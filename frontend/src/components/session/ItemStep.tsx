@@ -1,0 +1,367 @@
+import clsx from 'clsx'
+import { AlertTriangle, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Sparkles, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { api, type AnswerResult, type Step } from '../../api'
+import { Markdown } from '../Markdown'
+import type { TutorThread } from '../Tutor'
+import { Badge, Button, LEVEL_NAMES } from '../ui'
+import { draftText, hasAnswer, initialDraft, ItemInput, TestList, toResponse, type Draft } from './ItemInputs'
+
+type ItemStepData = Extract<Step, { type: 'item' }>
+
+const CONFIDENCE = [
+  { value: 1, label: 'Guessing' },
+  { value: 2, label: 'Unsure' },
+  { value: 3, label: 'Fairly sure' },
+  { value: 4, label: 'Certain' },
+]
+
+const CONTEXT_LABEL: Record<string, string> = {
+  review: 'Review',
+  practice: 'Practice',
+  try_first: 'Try first',
+  remediation: 'Shoring up a prerequisite',
+  diagnostic: 'Diagnostic',
+  recall: 'Recall from your reading',
+}
+
+const MAX_HINTS = 4
+
+function isTyping(e: KeyboardEvent) {
+  const el = e.target as HTMLElement
+  return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
+}
+
+export function ItemStep({
+  data,
+  sessionId,
+  tutor,
+  onAnswered,
+  onContinue,
+  onDraftChange,
+}: {
+  data: ItemStepData
+  sessionId: number
+  tutor: TutorThread
+  onAnswered: () => void
+  onContinue: () => void
+  onDraftChange: (text: string, hintLevel: number) => void
+}) {
+  const { item } = data
+  const [draft, setDraftState] = useState<Draft>(() => initialDraft(item))
+  const [hints, setHints] = useState(0)
+  const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
+  const [result, setResult] = useState<AnswerResult | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const started = useRef(Date.now())
+  const isDiagnostic = data.context === 'diagnostic'
+
+  const setDraft = (d: Draft) => {
+    setDraftState(d)
+    onDraftChange(draftText(item, d), hints)
+  }
+
+  const submit = async (confidence: number | null, dontKnow = false) => {
+    if (submitting || result) return
+    if (!dontKnow && !hasAnswer(item, draft)) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
+        response: dontKnow ? {} : toResponse(item, draft),
+        confidence: dontKnow ? null : confidence,
+        duration_ms: Date.now() - started.current,
+        dont_know: dontKnow,
+        hints_used: hints,
+      })
+      setResult(r)
+      onAnswered()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const hint = () => {
+    if (hints >= MAX_HINTS || result || isDiagnostic) return
+    const next = hints + 1
+    setHints(next)
+    onDraftChange(draftText(item, draft), next)
+    tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
+      draft: draftText(item, draft),
+      hintLevel: next,
+    })
+  }
+
+  const reveal = async () => {
+    if (!confirm("Show the model answer? This question will count as assisted and come back sooner.")) return
+    setRevealed(await api.post(`/sessions/${sessionId}/reveal`))
+  }
+
+  // Keyboard: A-E choose, 1-4 submit with confidence, 0 = I don't know, H = hint, Enter = continue.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey
+      if (result) {
+        if (e.key === 'Enter' && (!isTyping(e) || mod)) {
+          e.preventDefault()
+          onContinue()
+        }
+        return
+      }
+      if (isTyping(e) && !mod) return
+      if (/^[1-4]$/.test(e.key)) {
+        e.preventDefault()
+        submit(Number(e.key))
+      } else if (e.key === '0' && !mod) {
+        submit(null, true)
+      } else if (!mod && (e.key === 'h' || e.key === 'H')) {
+        hint()
+      } else if (!mod && item.kind === 'mcq') {
+        const idx = 'abcde'.indexOf(e.key.toLowerCase())
+        if (idx >= 0 && idx < (item.choices?.length ?? 0)) setDraft({ choice: idx })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={data.context === 'review' ? 'neutral' : data.context === 'diagnostic' ? 'warn' : 'accent'}>
+          {CONTEXT_LABEL[data.context] ?? data.context}
+        </Badge>
+        <Badge>
+          L{item.level} · {LEVEL_NAMES[item.level]}
+        </Badge>
+        <span className="text-sm text-muted">{data.topic.name}</span>
+      </div>
+
+      {data.source && (
+        <p className="text-sm text-muted">
+          A question on{' '}
+          <a href={data.source.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+            {data.source.title}
+          </a>
+          , which you finished. Answer from memory: recalling it is what makes it stick.
+        </p>
+      )}
+
+      {data.context === 'try_first' && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          <strong>Try first.</strong> Have a go before the lesson. It's fine not to know: attempting first makes the
+          explanation that follows stick much better.
+        </div>
+      )}
+      {isDiagnostic && !result && (
+        <div className="rounded-lg border border-warn/30 bg-warn-soft p-3 text-sm">
+          Mapping what you already know. If you don't know, say so (<kbd>0</kbd>): an honest "I don't know" is more
+          useful than a guess.
+        </div>
+      )}
+
+      <Markdown>{item.prompt}</Markdown>
+
+      <ItemInput
+        item={item}
+        draft={draft}
+        setDraft={setDraft}
+        disabled={!!result || submitting}
+        correctChoice={result?.feedback.correct_choice}
+      />
+
+      {revealed && !result && (
+        <div className="rounded-lg border border-warn/40 bg-warn-soft p-4">
+          <p className="mb-2 text-sm font-medium text-warn">Model answer (this attempt counts as assisted)</p>
+          <Markdown>{revealed.reference_answer || revealed.explanation}</Markdown>
+        </div>
+      )}
+
+      {error && <p className="text-sm text-bad">{error}</p>}
+
+      {!result ? (
+        <div className="space-y-3 border-t border-border pt-4">
+          <p className="text-sm text-muted">How sure are you? Choosing submits your answer.</p>
+          <div className="flex flex-wrap gap-2">
+            {CONFIDENCE.map((c) => (
+              <Button
+                key={c.value}
+                onClick={() => submit(c.value)}
+                disabled={!hasAnswer(item, draft)}
+                loading={submitting}
+                variant={c.value >= 3 ? 'primary' : 'secondary'}
+              >
+                <kbd className="border-current/30 bg-transparent text-current">{c.value}</kbd> {c.label}
+              </Button>
+            ))}
+            <Button variant="ghost" onClick={() => submit(null, true)} disabled={submitting}>
+              <kbd>0</kbd> I don't know
+            </Button>
+          </div>
+          {!isDiagnostic && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Button variant="ghost" size="sm" onClick={hint} disabled={hints >= MAX_HINTS || tutor.busy}>
+                <Lightbulb className="h-4 w-4" /> Hint {hints > 0 && `(${hints}/${MAX_HINTS})`} <kbd>H</kbd>
+              </Button>
+              {hints >= MAX_HINTS && !revealed && (
+                <Button variant="ghost" size="sm" onClick={reveal}>
+                  Show solution
+                </Button>
+              )}
+              {hints > 0 && <span className="text-xs text-muted">Hints reduce the credit for this answer a little.</span>}
+            </div>
+          )}
+        </div>
+      ) : (
+        <FeedbackView result={result} kind={item.kind} onContinue={onContinue} diagnostic={isDiagnostic} />
+      )}
+    </div>
+  )
+}
+
+function FeedbackView({
+  result,
+  kind,
+  onContinue,
+  diagnostic,
+}: {
+  result: AnswerResult
+  kind: string
+  onContinue: () => void
+  diagnostic: boolean
+}) {
+  const f = result.feedback
+  const verdict = f.verdict ?? (result.score >= 0.85 ? 'correct' : result.score >= 0.4 ? 'partially_correct' : 'incorrect')
+  const [disputing, setDisputing] = useState(false)
+  const [reason, setReason] = useState('')
+  const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
+  const claudeGraded = ['short', 'scenario', 'design'].includes(kind)
+
+  const tone =
+    verdict === 'correct' ? 'good' : verdict === 'partially_correct' ? 'warn' : verdict === 'dont_know' ? 'neutral' : 'bad'
+  const Icon = verdict === 'correct' ? CheckCircle2 : verdict === 'dont_know' ? CircleHelp : verdict === 'partially_correct' ? AlertTriangle : XCircle
+  const title = {
+    correct: 'Correct',
+    partially_correct: 'Partly right',
+    incorrect: 'Not quite',
+    dont_know: "That's fine: here's the answer",
+  }[verdict]
+
+  const dispute = async () => {
+    if (!result.attempt_id || !reason.trim()) return
+    const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
+    setDisputeResult(r)
+    setDisputing(false)
+  }
+
+  return (
+    <div className="space-y-4 border-t border-border pt-4">
+      <div
+        className={clsx(
+          'flex items-center gap-3 rounded-lg p-3',
+          tone === 'good' && 'bg-good-soft text-good',
+          tone === 'warn' && 'bg-warn-soft text-warn',
+          tone === 'bad' && 'bg-bad-soft text-bad',
+          tone === 'neutral' && 'bg-surface-2 text-text',
+        )}
+      >
+        <Icon className="h-5 w-5 shrink-0" />
+        <span className="font-medium">{title}</span>
+        {verdict !== 'dont_know' && <span className="text-sm opacity-80">{Math.round(result.score * 100)}%</span>}
+        {result.newly_mastered && (
+          <span className="ml-auto flex items-center gap-1 text-sm font-medium text-good">
+            <Sparkles className="h-4 w-4" /> Level {result.mastery.level} mastered
+          </span>
+        )}
+      </div>
+
+      {result.high_confidence_error && (
+        <div className="flex gap-2 rounded-lg border border-warn/40 p-3 text-sm">
+          <MessageSquareWarning className="h-4 w-4 shrink-0 text-warn" />
+          <span>
+            You were confident but wrong. That's actually useful: confident mistakes are the ones people correct best
+            after feedback. Read the explanation carefully; this will come back soon.
+          </span>
+        </div>
+      )}
+
+      {f.feedback && <Markdown>{f.feedback}</Markdown>}
+
+      {f.expected_output !== undefined && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">Actual output</p>
+          <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{f.expected_output || '(nothing)'}</pre>
+        </div>
+      )}
+      {f.correct_lines && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">Correct order</p>
+          <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{f.correct_lines.join('\n')}</pre>
+        </div>
+      )}
+      {f.tests && <TestList passed={f.passed ?? 0} total={f.total ?? 0} error={f.error} tests={f.tests} />}
+
+      {!!f.misconceptions?.length && (
+        <div className="text-sm">
+          <p className="font-medium">Misconceptions spotted</p>
+          <ul className="mt-1 list-disc pl-5 text-muted">
+            {f.misconceptions.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {(f.explanation || (f.reference_answer && verdict !== 'correct')) && (
+        <details className="rounded-lg border border-border p-3" open={verdict !== 'correct'}>
+          <summary className="cursor-pointer text-sm font-medium">
+            Explanation{f.reference_answer && kind !== 'mcq' ? ' and model answer' : ''}
+          </summary>
+          <div className="mt-3 space-y-3">
+            {f.explanation && <Markdown>{f.explanation}</Markdown>}
+            {f.reference_answer && kind !== 'mcq' && (
+              <>
+                <p className="text-sm font-medium text-muted">Model answer</p>
+                <Markdown>{kind === 'code' ? '```python\n' + f.reference_answer + '\n```' : f.reference_answer}</Markdown>
+              </>
+            )}
+          </div>
+        </details>
+      )}
+
+      {disputeResult && (
+        <p className="text-sm text-muted">
+          Re-graded: {Math.round(disputeResult.previous * 100)}% → {Math.round(disputeResult.score * 100)}%
+        </p>
+      )}
+      {disputing && (
+        <div className="space-y-2">
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            placeholder="Why do you think the grade is wrong?"
+            className="w-full rounded-lg border border-border bg-surface p-3 text-sm outline-none focus:border-accent"
+          />
+          <Button size="sm" onClick={dispute} disabled={!reason.trim()}>
+            Ask for a re-grade
+          </Button>
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        <Button variant="primary" onClick={onContinue} autoFocus>
+          Continue <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
+        </Button>
+        {claudeGraded && !disputing && !disputeResult && !diagnostic && verdict !== 'correct' && (
+          <Button variant="ghost" size="sm" onClick={() => setDisputing(true)}>
+            Dispute grade
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,79 @@
+id: codebase
+name: Reading this tutor's code
+description: >
+  A guided reading of the app you study with: a real full-stack Python + React codebase with a
+  database, an LLM layer, background work and tests. Each topic unlocks once you've learned the
+  ideas it relies on, and its lessons and questions are built from the actual source files.
+order: 17
+weight: 0.8
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: cb-architecture
+    name: How the tutor fits together
+    summary: The big picture - FastAPI backend, SQLite, the learning engine, the Claude layer, the React UI and the vault.
+    prereqs: [be-web-frameworks, fe-react@1]
+    files: [docs/ARCHITECTURE.md, src/swe_tutor/api/app.py, src/swe_tutor/config.py]
+  - id: cb-data-model
+    name: The tutor's database models
+    summary: How attempts, mastery, review units and items are stored, and how migrations evolve the schema.
+    prereqs: [db-orm-migrations, db-data-modelling, cb-architecture@1]
+    files: [src/swe_tutor/db/models.py, src/swe_tutor/db/base.py, src/swe_tutor/db/migrate.py]
+  - id: cb-curriculum-loader
+    name: Loading and validating the curriculum graph
+    summary: Parsing YAML into a prerequisite graph and rejecting cycles with a depth-first search.
+    prereqs: [dsa-graphs, py-files@3, cb-architecture@1]
+    files: [src/swe_tutor/curriculum/loader.py, src/swe_tutor/engine/graph.py]
+  - id: cb-mastery-model
+    name: The mastery model
+    summary: Beta posteriors per topic and depth level, evidence weighting, and computing your edge.
+    prereqs: [math-distributions, py-functions@3, cb-architecture@1]
+    files: [src/swe_tutor/engine/mastery.py, src/swe_tutor/engine/frontier.py]
+  - id: cb-diagnostic
+    name: The adaptive diagnostic
+    summary: Binary search on a DAG - choosing the question that best splits the remaining uncertainty.
+    prereqs: [cb-mastery-model, cb-curriculum-loader, dsa-binary-search@2]
+    files: [src/swe_tutor/engine/diagnostic.py, tests/test_engine.py]
+  - id: cb-scheduler
+    name: Spaced repetition with FSRS
+    summary: Review units, FSRS ratings from graded attempts, interleaving and implicit knock-out reviews.
+    prereqs: [cb-mastery-model]
+    files: [src/swe_tutor/engine/scheduler.py]
+  - id: cb-sessions
+    name: The study session state machine
+    summary: How a session queues steps, serves questions and updates the learner model, while a priority-queue worker pool prepares upcoming questions in parallel and the Batch API stocks up overnight.
+    prereqs: [cb-scheduler, sys-concurrency@2, be-background-jobs@2]
+    target_level: 4
+    files: [src/swe_tutor/engine/session.py, src/swe_tutor/engine/prepare.py, src/swe_tutor/llm/batch.py]
+  - id: cb-llm-client
+    name: Calling Claude - routing, caching and budgets
+    summary: Model routing per task, structured outputs, prompt caching, refusal fallbacks and cost tracking.
+    prereqs: [ai-llm-apis, be-resilience@2, cb-architecture@1]
+    target_level: 4
+    files: [src/swe_tutor/llm/client.py, src/swe_tutor/llm/schemas.py, src/swe_tutor/llm/generate.py]
+  - id: cb-code-runner
+    name: Running learner code
+    summary: Subprocesses, timeouts, resource limits and parsing pytest results.
+    prereqs: [sys-processes, tool-pytest, cb-architecture@1]
+    files: [src/swe_tutor/runner/code_runner.py, tests/test_runner.py]
+  - id: cb-vault
+    name: Writing the Obsidian vault
+    summary: Marker-based merging so the tutor and you can both edit the same notes safely, layout upgrades that keep your text, and notes designed for self-testing.
+    prereqs: [py-files@3, tool-git-basics, cb-architecture@1]
+    files: [src/swe_tutor/vault/writer.py, src/swe_tutor/vault/notes.py, src/swe_tutor/vault/obsidian.py]
+  - id: cb-api
+    name: The HTTP API
+    summary: FastAPI routes, request models, error handling and streaming the tutor's replies.
+    prereqs: [be-api-design, net-realtime@2, cb-architecture@1]
+    files: [src/swe_tutor/api/learn.py, src/swe_tutor/api/content.py, src/swe_tutor/api/meta.py]
+  - id: cb-frontend
+    name: The React frontend
+    summary: Pages, server state with TanStack Query, the session UI and keyboard handling.
+    prereqs: [fe-data-fetching, cb-api@2]
+    files: [frontend/src/api.ts, frontend/src/pages/Session.tsx, frontend/src/components/session/ItemStep.tsx]
+  - id: cb-tests
+    name: How the tutor is tested
+    summary: Unit tests, simulated learners, fake LLMs and HTTP-level tests.
+    prereqs: [tool-test-design, cb-sessions@2]
+    files: [tests/conftest.py, tests/test_session.py, tests/test_api.py]

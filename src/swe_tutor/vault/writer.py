@@ -1,0 +1,279 @@
+"""Write the learner's knowledge into an Obsidian vault as plain markdown.
+
+Ownership rules (so the tutor and the learner can both edit notes safely):
+- The tutor only rewrites content between `<!-- tutor:start NAME -->` and
+  `<!-- tutor:end NAME -->` markers, plus the frontmatter keys it owns.
+- Everything else - the "My notes" section, any section or text you add, and your tags -
+  belongs to the learner and is never changed. If the learner deletes a tutor block, it is not
+  re-added.
+- When the tutor's note layout changes (VAULT_VERSION goes up), an older note is rebuilt once
+  from the new template, and everything the learner wrote in it is carried over (see `rebuild`).
+- Wikilinks mirror the prerequisite graph and the core concepts, so Obsidian's graph view is a
+  map of what you know.
+"""
+
+import logging
+import re
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+
+import frontmatter
+
+from swe_tutor.vault import obsidian
+
+log = logging.getLogger(__name__)
+
+# Bump when note templates gain sections; existing notes are upgraded on their next write.
+VAULT_VERSION = 4
+
+BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
+MY_NOTES_HEADING = "## My notes"
+MY_NOTES_PLACEHOLDER = (
+    "_Write anything here. The tutor never changes this section, and reads it when preparing your lessons._"
+)
+# Sections the learner writes in, and the placeholder each starts with.
+USER_SECTIONS = {
+    MY_NOTES_HEADING: MY_NOTES_PLACEHOLDER,
+    "## Reflections": "_What clicked today? What's still fuzzy?_",
+    "## Build log": "_Decisions, problems and what you learned._",
+}
+# Headings older layouts put outside tutor blocks; on a rebuild they're the tutor's to drop.
+RETIRED_HEADINGS = {"## Lessons", "## My explanation", "## Misconceptions I've had", "## Resources",
+                    "## Questions answered", "## Tutor Q&A"}
+# Frontmatter keys older layouts wrote and the current one doesn't.
+RETIRED_KEYS = ("mastery",)
+GITIGNORE = ".obsidian/workspace*\n.obsidian/cache\n.trash/\n.DS_Store\n"
+FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects")
+TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project")
+
+
+def safe_filename(name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|#^\[\]]', "-", name).strip()
+
+
+def block(name: str, body: str) -> str:
+    return f"<!-- tutor:start {name} -->\n{body.rstrip()}\n<!-- tutor:end {name} -->"
+
+
+def merge_blocks(existing: str, blocks: dict[str, str]) -> str:
+    """Replace the bodies of tutor blocks present in `existing`; leave everything else alone."""
+
+    def replace(m: re.Match) -> str:
+        name = m.group("name")
+        if name not in blocks:
+            return m.group(0)
+        return block(name, blocks[name])
+
+    return BLOCK_RE.sub(replace, existing)
+
+
+def _h2_sections(text: str) -> list[tuple[str | None, str]]:
+    """Split markdown into (`## heading` or None for the text before the first one, body) pairs.
+    Lines inside code fences are never headings."""
+    sections: list[tuple[str | None, list[str]]] = [(None, [])]
+    fenced = False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        if not fenced and line.startswith("## "):
+            sections.append((line.strip(), []))
+        else:
+            sections[-1][1].append(line)
+    return [(h, "\n".join(body)) for h, body in sections]
+
+
+def rebuild(old: str, fresh: str) -> str:
+    """The new layout `fresh`, plus everything the learner wrote in the old note `old`.
+
+    Tutor blocks, the title and the old layout's own headings are dropped. The learner's
+    sections (My notes, Reflections, ...) keep their text; any other section or stray text the
+    learner added is appended at the end, in its original order.
+    """
+    learner = BLOCK_RE.sub("", old)
+    kept: dict[str, str] = {}
+    extra: list[str] = []
+    for heading, body in _h2_sections(learner):
+        text = body.strip()
+        if heading is None:
+            text = "\n".join(line for line in text.splitlines() if not line.startswith("# ")).strip()
+        if heading in USER_SECTIONS:
+            if text and text != USER_SECTIONS[heading]:
+                kept[heading] = text
+        elif heading is not None and heading not in RETIRED_HEADINGS:
+            extra.append(f"{heading}\n{body.strip()}".strip())
+        elif text:
+            extra.append(text)
+    out = fresh
+    for heading, text in kept.items():
+        placeholder = f"{heading}\n{USER_SECTIONS[heading]}"
+        if placeholder in out:
+            out = out.replace(placeholder, f"{heading}\n{text}", 1)
+        else:
+            extra.append(f"{heading}\n{text}")
+    if extra:
+        out = out.rstrip() + "\n\n" + "\n\n".join(extra) + "\n"
+    return out
+
+
+def quote(text: str) -> str:
+    """Prefix every line so multi-line markdown stays inside a blockquote or callout."""
+    return "\n".join(f"> {line}" if line else ">" for line in text.strip().splitlines())
+
+
+def extract_section(body: str, heading: str) -> str:
+    """Text under a markdown heading up to the next heading of the same or higher level."""
+    level = len(heading) - len(heading.lstrip("#"))
+    lines = body.splitlines()
+    out, inside = [], False
+    for line in lines:
+        if line.strip() == heading:
+            inside = True
+            continue
+        if inside and re.match(rf"^#{{1,{level}}}\s", line):
+            break
+        if inside:
+            out.append(line)
+    return "\n".join(out).strip()
+
+
+def _is_tutor_tag(tag: str) -> bool:
+    return any(tag == p or tag.startswith(p) for p in TUTOR_TAG_PREFIXES)
+
+
+# The last failure to write the vault, shown in the app; cleared by the next successful write.
+_last_error: str | None = None
+
+
+def vault_error() -> str | None:
+    return _last_error
+
+
+def record_error(e: OSError) -> None:
+    global _last_error
+    if isinstance(e, PermissionError) and e.errno == 1:  # EPERM: macOS privacy protection
+        _last_error = ("macOS is blocking access to your Obsidian vault folder. In System Settings → Privacy & "
+                       "Security → Files and Folders, allow SWE Tutor to use your Documents folder, then quit and "
+                       "reopen SWE Tutor.")
+    else:
+        _last_error = f"Couldn't write to your Obsidian vault: {e}"
+    log.warning("vault write failed: %s", e)
+
+
+class Vault:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    @property
+    def name(self) -> str:
+        return self.root.name
+
+    def path(self, rel: str) -> Path:
+        return self.root / rel
+
+    def ensure(self) -> None:
+        for sub in FOLDERS:
+            (self.root / sub).mkdir(parents=True, exist_ok=True)
+        gi = self.root / ".gitignore"
+        if not gi.exists():
+            gi.write_text(GITIGNORE)
+        if not (self.root / ".git").exists():
+            subprocess.run(["git", "init", "-q"], cwd=self.root, check=False)
+        obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
+
+    def write_file(self, rel: str, text: str) -> bool:
+        """Write a whole tutor-owned file (e.g. a canvas) if it changed; never fails the caller."""
+        global _last_error
+        path = self.path(rel)
+        try:
+            if path.exists() and path.read_text() == text:
+                return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        except OSError as e:
+            record_error(e)
+            return False
+        _last_error = None
+        return True
+
+    def version_file(self) -> Path:
+        return self.root / ".swe-tutor-version"
+
+    def needs_upgrade(self) -> bool:
+        try:
+            return int(self.version_file().read_text().strip()) < VAULT_VERSION
+        except (OSError, ValueError):
+            return True
+
+    def mark_upgraded(self) -> None:
+        self.version_file().write_text(str(VAULT_VERSION))
+
+    def write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path | None:
+        """Create a note from a template, or update its tutor blocks and frontmatter keys.
+
+        A note written by an older layout version is rebuilt from the template once, keeping
+        everything the learner wrote in it. The vault is a projection of the database, so a
+        failed write never fails the caller: it's logged and shown in the app (vault_error).
+        """
+        global _last_error
+        try:
+            path = self._write_note(rel, meta, body_template, blocks)
+        except OSError as e:
+            record_error(e)
+            return None
+        _last_error = None
+        return path
+
+    def _write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path:
+        path = self.path(rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        meta = {**meta, "tutor_version": VAULT_VERSION}
+        fresh = body_template
+        for name, body in blocks.items():
+            fresh = fresh.replace(f"{{{{{name}}}}}", block(name, body))
+        if path.exists():
+            post = frontmatter.load(path)
+            if int(post.get("tutor_version", 1) or 1) < VAULT_VERSION:
+                post.content = rebuild(post.content, fresh)
+                for key in RETIRED_KEYS:
+                    post.metadata.pop(key, None)
+            else:
+                post.content = merge_blocks(post.content, blocks)
+            for k, v in meta.items():
+                if k == "tags":
+                    mine = [t for t in (post.get("tags") or []) if not _is_tutor_tag(str(t)) and t not in v]
+                    v = list(v) + mine
+                post[k] = v
+        else:
+            post = frontmatter.Post(fresh, **meta)
+        new = frontmatter.dumps(post, sort_keys=False) + "\n"
+        if not path.exists() or path.read_text() != new:
+            path.write_text(new)
+        return path
+
+    def read_section(self, rel: str, heading: str) -> str:
+        path = self.path(rel)
+        if not path.exists():
+            return ""
+        text = extract_section(frontmatter.load(path).content, heading)
+        return "" if text == MY_NOTES_PLACEHOLDER else text
+
+    def commit(self, message: str) -> bool:
+        """Commit all changes in the vault. Returns True if a commit was made."""
+        if not (self.root / ".git").exists():
+            return False
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=False, capture_output=True)
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=self.root, capture_output=True, text=True)
+        if not status.stdout.strip():
+            return False
+        proc = subprocess.run(
+            ["git", "-c", "user.name=SWE Tutor", "-c", "user.email=tutor@localhost", "commit", "-q", "-m", message],
+            cwd=self.root, capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            log.warning("vault commit failed: %s", proc.stderr)
+        return proc.returncode == 0
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M")

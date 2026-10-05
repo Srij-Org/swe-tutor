@@ -1,0 +1,154 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bot, Flag, SkipForward, X } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { api, ApiError, type SessionSummary, type Step } from '../api'
+import { ItemStep } from '../components/session/ItemStep'
+import { WaitingForStep } from '../components/Preparation'
+import { CompleteView, ExplainStep, LessonStep } from '../components/session/LessonStep'
+import { TutorPanel, useTutor } from '../components/Tutor'
+import { Button, ErrorBox, ProgressBar } from '../components/ui'
+
+export function SessionPage() {
+  const { id } = useParams()
+  const sessionId = Number(id)
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const key = ['session', sessionId]
+  const current = useQuery({ queryKey: key, queryFn: () => api.get<Step>(`/sessions/${sessionId}/current`), retry: false })
+  const [advancing, setAdvancing] = useState(false)
+  const [advanceError, setAdvanceError] = useState<unknown>(null)
+  const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
+  const [panelOpen, setPanelOpen] = useState(true)
+  const [loadedOnce, setLoadedOnce] = useState(false)
+
+  const step = current.data
+  if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
+  const thread =
+    step?.type === 'item' ? `item:${step.item.id}` : step && step.type !== 'complete' ? `topic:${step.topic.id}` : null
+  const tutor = useTutor(thread)
+
+  const go = async (path: 'next' | 'skip') => {
+    setAdvancing(true)
+    setAdvanceError(null)
+    qc.setQueryData(key, undefined)
+    try {
+      const next = await api.post<Step>(`/sessions/${sessionId}/${path}`)
+      qc.setQueryData(key, next)
+      setDraft({ text: '', hintLevel: 0 })
+      window.scrollTo({ top: 0 })
+    } catch (e) {
+      setAdvanceError(e)
+    } finally {
+      setAdvancing(false)
+      qc.invalidateQueries({ queryKey: ['today'] })
+      qc.invalidateQueries({ queryKey: ['prepare'] })
+    }
+  }
+
+  // Leaving pauses the session; it can be resumed from Today.
+  const exit = () => navigate('/')
+
+  // Ending stops here: answers so far count, the rest of the queue is dropped, and the day's
+  // study log, dashboard and mistakes in Obsidian are updated.
+  const endSession = async () => {
+    if (!window.confirm('End this session now? Your answers so far are saved; the remaining steps are dropped.')) return
+    setAdvancing(true)
+    setAdvanceError(null)
+    try {
+      const r = await api.post<{ summary: SessionSummary }>(`/sessions/${sessionId}/end`)
+      qc.setQueryData(key, { type: 'complete', summary: r.summary })
+    } catch (e) {
+      setAdvanceError(e)
+    } finally {
+      setAdvancing(false)
+      qc.invalidateQueries({ queryKey: ['today'] })
+    }
+  }
+
+  const error = current.error ?? advanceError
+  const loading = current.isLoading || advancing
+  const progress = step && step.type !== 'complete' ? step.progress : null
+
+  return (
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3">
+          <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
+            <X className="h-5 w-5" />
+          </button>
+          <div className="flex-1">
+            {progress && (
+              <>
+                <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
+                <p className="mt-1 text-xs text-muted">
+                  {progress.done} of ~{progress.total} steps
+                </p>
+              </>
+            )}
+          </div>
+          {step?.type === 'item' && !step.step.answered && (
+            <Button variant="ghost" size="sm" onClick={() => go('skip')} title="Skip a broken or unclear question">
+              <SkipForward className="h-4 w-4" /> Skip
+            </Button>
+          )}
+          {step && step.type !== 'complete' && (
+            <Button variant="ghost" size="sm" onClick={endSession} title="Finish now and save what you've done">
+              <Flag className="h-4 w-4" /> End session
+            </Button>
+          )}
+          {!panelOpen && step?.type !== 'complete' && (
+            <Button variant="ghost" size="sm" onClick={() => setPanelOpen(true)}>
+              <Bot className="h-4 w-4" /> Tutor
+            </Button>
+          )}
+        </header>
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-3xl px-6 py-8">
+            {loading && <WaitingForStep sessionId={sessionId} first={!loadedOnce} />}
+            {!loading && error != null && (
+              <div className="space-y-3">
+                <ErrorBox error={error} onRetry={() => (advanceError ? go('next') : current.refetch())} />
+                {error instanceof ApiError && error.code === 'billing' && (
+                  <p className="text-sm">
+                    <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer" className="text-accent underline">
+                      Open Anthropic billing
+                    </a>
+                  </p>
+                )}
+                {error instanceof ApiError && error.code === 'no_api_key' && (
+                  <p className="text-sm">
+                    <Link to="/settings" className="text-accent underline">
+                      Add your API key in Settings
+                    </Link>
+                  </p>
+                )}
+              </div>
+            )}
+            {!loading && !error && step?.type === 'item' && (
+              <ItemStep
+                key={step.item.id}
+                data={step}
+                sessionId={sessionId}
+                tutor={tutor}
+                onAnswered={() => qc.invalidateQueries({ queryKey: ['status'] })}
+                onContinue={() => go('next')}
+                onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
+              />
+            )}
+            {!loading && !error && step?.type === 'lesson' && <LessonStep data={step} onContinue={() => go('next')} />}
+            {!loading && !error && step?.type === 'explain' && (
+              <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
+            )}
+            {!loading && !error && step?.type === 'complete' && <CompleteView summary={step.summary} />}
+          </div>
+        </div>
+      </div>
+      {panelOpen && step && step.type !== 'complete' && (
+        <aside className="w-96 shrink-0 border-l border-border bg-surface max-lg:hidden">
+          <TutorPanel tutor={tutor} draft={draft.text} hintLevel={draft.hintLevel} onClose={() => setPanelOpen(false)} />
+        </aside>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,71 @@
+id: tooling
+name: Developer tooling
+description: >
+  The everyday tools of a working engineer: the terminal, Git, environments, testing and
+  reading documentation. Learned alongside Python, not after it.
+order: 3
+weight: 1.2
+diagnostic_level: 3
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: tool-shell
+    name: Terminal and shell basics
+    summary: Navigating the filesystem, running commands, pipes, redirection and environment variables.
+    concepts: [cd/ls/mkdir, paths, pipes, redirection, environment variables, PATH]
+  - id: tool-editor
+    name: Editor and project setup
+    summary: Using an editor (VS Code) to open projects, run and debug code, and search.
+    prereqs: [tool-shell]
+    concepts: [workspace, run/debug, search, extensions]
+  - id: tool-git-basics
+    name: Git basics
+    summary: Repositories, staging, committing, diffs, history and .gitignore.
+    prereqs: [tool-shell]
+    concepts: [init, add, commit, diff, log, .gitignore, working tree vs index]
+  - id: tool-git-branching
+    name: Branching and merging
+    summary: Branches, merging, rebasing and resolving conflicts.
+    prereqs: [tool-git-basics@3]
+    concepts: [branch, merge, rebase, conflict, HEAD]
+  - id: tool-github
+    name: GitHub workflow
+    summary: Remotes, pushing and pulling, pull requests and code review.
+    prereqs: [tool-git-branching]
+    concepts: [remote, push, pull, pull request, code review]
+  - id: tool-envs
+    name: Environments and packages
+    summary: Virtual environments, dependencies, pyproject.toml and uv.
+    prereqs: [tool-shell, py-modules@2]
+    concepts: [virtual environment, uv, pyproject.toml, lockfile, dependency pinning]
+  - id: tool-pytest
+    name: Testing with pytest
+    summary: Writing tests, assertions, fixtures and parametrised tests.
+    prereqs: [py-functions, tool-envs@2]
+    concepts: [assert, test discovery, fixtures, parametrize, test isolation]
+  - id: tool-test-design
+    name: Test design
+    summary: Unit vs integration tests, test doubles, what to test, and test-driven development.
+    prereqs: [tool-pytest@3, py-classes@2]
+    target_level: 4
+    concepts: [unit test, integration test, mocks and fakes, TDD, flaky tests]
+  - id: tool-reading-docs
+    name: Reading docs, errors and source code
+    summary: Finding answers in documentation, error messages and library source code.
+    prereqs: [py-errors@2]
+    concepts: [official docs, API reference, reading tracebacks, reading library code]
+  - id: tool-linting
+    name: Linting, formatting and type checking
+    summary: Automated code quality with ruff, formatters and type checkers.
+    prereqs: [tool-envs, py-typing@2]
+    concepts: [linter, formatter, type checker, pre-commit]
+  - id: tool-http-cli
+    name: HTTP from the command line
+    summary: Making requests with curl and inspecting JSON with jq.
+    prereqs: [tool-shell, net-http@2]
+    concepts: [curl, headers, status codes, jq]
+  - id: tool-ai-assistants
+    name: Working with AI coding assistants
+    summary: Using AI assistants effectively without outsourcing your understanding.
+    prereqs: [tool-git-basics@2, py-debugging@2]
+    concepts: [specifying tasks, reviewing generated code, tests as guardrails]

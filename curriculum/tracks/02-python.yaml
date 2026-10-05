@@ -1,0 +1,148 @@
+id: python
+name: Programming foundations (Python)
+description: >
+  Writing, reading and debugging Python programs. The foundation for everything else: aim to
+  be fluent here before moving deep into the other tracks.
+order: 2
+weight: 1.4
+diagnostic_level: 3
+default_target_level: 3
+default_required_level: 3
+topics:
+  - id: py-running-code
+    name: Running Python code
+    summary: The interpreter, the REPL, scripts, print() and reading program output.
+    concepts: [interpreter, REPL, script, print, comments]
+  - id: py-values-types
+    name: Values, types and variables
+    summary: int, float, str, bool, None; variables as names; type() and conversions.
+    prereqs: [py-running-code]
+    concepts: [int, float, str, bool, None, assignment, type conversion]
+  - id: py-expressions
+    name: Operators and expressions
+    summary: Arithmetic, comparison and boolean operators, precedence and truthiness.
+    prereqs: [py-values-types]
+    concepts: [arithmetic operators, integer division, modulo, comparison, and/or/not, truthiness]
+  - id: py-strings
+    name: Strings and formatting
+    summary: Indexing, slicing, common string methods and f-strings.
+    prereqs: [py-expressions]
+    concepts: [indexing, slicing, f-strings, split/join, immutability of strings]
+  - id: py-conditionals
+    name: Conditionals
+    summary: if / elif / else and writing clear branching logic.
+    prereqs: [py-expressions]
+    concepts: [if, elif, else, nested conditions, guard clauses]
+  - id: py-loops
+    name: Loops
+    summary: for and while loops, range, break/continue, and accumulating results.
+    prereqs: [py-conditionals]
+    concepts: [for, while, range, break, continue, accumulator pattern, enumerate]
+  - id: py-functions
+    name: Functions
+    summary: Defining functions, parameters, return values, default arguments and scope.
+    prereqs: [py-loops]
+    concepts: [def, parameters, return, default arguments, keyword arguments, local scope]
+  - id: py-lists
+    name: Lists and tuples
+    summary: Creating, indexing, slicing and mutating lists; tuples and unpacking.
+    prereqs: [py-loops]
+    concepts: [list methods, slicing, sorting, tuples, unpacking, zip]
+  - id: py-dicts-sets
+    name: Dictionaries and sets
+    summary: Key-value lookups, iteration over dicts, sets and membership tests.
+    prereqs: [py-lists]
+    concepts: [dict, get, items, set, membership, counting with dicts]
+    levels:
+      4: Explain why dict and set lookups are fast on average, and when a list is still the better choice.
+  - id: py-mutability
+    name: References, mutability and aliasing
+    summary: Names refer to objects; mutable vs immutable; copying and aliasing bugs.
+    prereqs: [py-lists, py-functions]
+    concepts: [identity vs equality, mutable default argument, shallow vs deep copy]
+  - id: py-comprehensions
+    name: Comprehensions
+    summary: List, dict and set comprehensions and when a plain loop is clearer.
+    prereqs: [py-dicts-sets]
+    concepts: [list comprehension, dict comprehension, filtering, nested comprehension]
+  - id: py-errors
+    name: Exceptions and error handling
+    summary: Reading tracebacks, try/except/finally, raising exceptions and custom errors.
+    prereqs: [py-functions]
+    concepts: [traceback, try/except, finally, raise, exception hierarchy]
+  - id: py-files
+    name: Files and data formats
+    summary: Reading and writing files, pathlib, JSON and CSV.
+    prereqs: [py-errors, py-dicts-sets]
+    concepts: [open, with, pathlib, json, csv, encoding]
+  - id: py-modules
+    name: Modules, imports and the standard library
+    summary: Splitting code into modules and packages; the most useful standard library modules.
+    prereqs: [py-functions]
+    concepts: [import, packages, __name__ == "__main__", collections, itertools, datetime]
+  - id: py-classes
+    name: Classes and objects
+    summary: Defining classes, __init__, methods, attributes and instances.
+    prereqs: [py-functions, py-dicts-sets]
+    concepts: [class, __init__, self, methods, attributes, instances]
+  - id: py-oop-design
+    name: Inheritance, composition and special methods
+    summary: Inheritance vs composition, dunder methods and designing small class hierarchies.
+    prereqs: [py-classes]
+    target_level: 4
+    concepts: [inheritance, composition, __repr__, __eq__, polymorphism, abstract base classes]
+  - id: py-higher-order
+    name: Higher-order functions, closures and decorators
+    summary: Functions as values, lambdas, closures and decorators.
+    prereqs: [py-functions, py-comprehensions@2]
+    concepts: [first-class functions, lambda, closure, decorator, functools]
+  - id: py-iterators
+    name: Iterators and generators
+    summary: The iteration protocol, generators, yield and lazy evaluation.
+    prereqs: [py-lists, py-functions]
+    concepts: [iterator protocol, generator, yield, lazy evaluation]
+    levels:
+      4: Explain the memory tradeoff of generators vs lists when processing a 50 GB file.
+  - id: py-context-managers
+    name: Context managers
+    summary: The with statement, resource cleanup and writing your own context managers.
+    prereqs: [py-errors, py-classes@2]
+    concepts: [with, __enter__/__exit__, contextlib]
+  - id: py-recursion
+    name: Recursion
+    summary: Base cases, recursive cases, the call stack and when to use recursion.
+    prereqs: [py-functions, py-lists]
+    concepts: [base case, call stack, recursion depth, memoisation]
+  - id: py-typing
+    name: Type hints and dataclasses
+    summary: Annotating code with types, dataclasses, and why types help in larger codebases.
+    prereqs: [py-classes]
+    concepts: [type hints, Optional, generics, dataclass, Protocol]
+  - id: py-debugging
+    name: Debugging
+    summary: Reading tracebacks, print debugging, the debugger, and systematically isolating bugs.
+    prereqs: [py-errors]
+    target_level: 4
+    concepts: [traceback, breakpoint(), pdb, minimal reproduction, bisecting]
+  - id: py-idioms
+    name: Pythonic style and idioms
+    summary: PEP 8, naming, unpacking, EAFP, and writing code others can read.
+    prereqs: [py-comprehensions, py-functions]
+    concepts: [PEP 8, naming, EAFP vs LBYL, unpacking, early return]
+  - id: py-async
+    name: Async and await
+    summary: Coroutines, the event loop, asyncio and concurrent I/O in Python.
+    prereqs: [py-functions, py-iterators@2]
+    concepts: [coroutine, await, event loop, asyncio.gather, blocking calls]
+    levels:
+      4: Explain when async helps (many concurrent network calls) and when it does not (CPU-bound work).
+  - id: py-numpy
+    name: NumPy arrays and vectorisation
+    summary: ndarrays, shapes, broadcasting and replacing loops with vectorised operations.
+    prereqs: [py-lists, math-matrices@2]
+    concepts: [ndarray, shape, broadcasting, vectorisation, dtype]
+  - id: py-pandas
+    name: pandas DataFrames
+    summary: Loading, filtering, grouping and joining tabular data with pandas.
+    prereqs: [py-numpy]
+    concepts: [DataFrame, indexing, groupby, merge, missing values]

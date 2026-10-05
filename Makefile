@@ -1,0 +1,36 @@
+.PHONY: setup build run dev test test-live lint check stop launcher
+
+setup:
+	uv sync
+	pnpm -C frontend install
+	pnpm -C frontend build
+
+build:
+	pnpm -C frontend build
+
+# Builds the frontend first if it has never been built.
+run:
+	@test -f frontend/dist/index.html || pnpm -C frontend build
+	uv run tutor
+
+# API with auto-reload on :8765 plus the Vite dev server on :5173 (open that one).
+dev:
+	@trap 'kill 0' EXIT; uv run tutor --no-browser --reload & pnpm -C frontend dev
+
+test:
+	uv run pytest
+
+test-live:
+	uv run pytest -m live -v --tb=short
+
+lint:
+	uv run ruff check src tests scripts
+	pnpm -C frontend exec tsc -b
+
+check: lint test
+
+stop:
+	@pkill -f "$(CURDIR)/.venv/bin/tutor" && echo "SWE Tutor stopped." || echo "SWE Tutor isn't running."
+
+launcher:
+	bash scripts/make_launcher.sh

@@ -1,0 +1,429 @@
+import frontmatter
+import pytest
+
+from swe_tutor.engine import mastery
+from swe_tutor.vault import notes
+from swe_tutor.vault.writer import MY_NOTES_HEADING, Vault, extract_section, merge_blocks
+
+
+@pytest.fixture
+def vault(tmp_path, monkeypatch):
+    v = Vault(tmp_path / "SWE Brain")
+    v.ensure()
+    monkeypatch.setattr(notes, "get_vault", lambda: v)
+    return v
+
+
+def test_merge_blocks_only_touches_named_blocks():
+    text = "intro\n<!-- tutor:start a -->\nold\n<!-- tutor:end a -->\nmine\n<!-- tutor:start b -->\nkeep\n<!-- tutor:end b -->\n"
+    out = merge_blocks(text, {"a": "new"})
+    assert "new" in out and "old" not in out
+    assert "intro" in out and "mine" in out and "keep" in out
+
+
+def test_extract_section_stops_at_next_heading():
+    body = "## A\none\n## My notes\nhello\nworld\n## Later\nx"
+    assert extract_section(body, "## My notes") == "hello\nworld"
+
+
+def test_topic_note_round_trip_preserves_user_content(db, graph, vault):
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    path = vault.path(notes.topic_rel(graph.topics["py-loops"]))
+    assert path.exists()
+
+    # The learner edits: adds notes, an extra section, and a frontmatter key.
+    post = frontmatter.load(path)
+    post.content = post.content.replace(
+        notes.MY_NOTES_PLACEHOLDER, "for loops iterate over any iterable, not just ranges"
+    ) + "\n## Extra\nmy own section\n"
+    post["my_key"] = "keep me"
+    path.write_text(frontmatter.dumps(post))
+
+    # The tutor records progress and rewrites the note.
+    mastery.infer_known(db, "py-loops", 2)
+    notes.write_topic_note(db, graph, "py-loops", vault)
+
+    post = frontmatter.load(path)
+    assert "for loops iterate over any iterable" in post.content
+    assert "my own section" in post.content
+    assert post["my_key"] == "keep me"
+    assert post["edge"] == 2
+    assert "[[Conditionals]]" in post["prerequisites"]
+    assert vault.read_section(notes.topic_rel(graph.topics["py-loops"]), MY_NOTES_HEADING).startswith("for loops")
+
+
+def test_placeholder_notes_read_as_empty(db, graph, vault):
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    assert notes.read_my_notes(graph.topics["py-loops"], vault) == ""
+
+
+def test_sync_all_writes_everything_and_commits(db, vault):
+    result = notes.sync_all(db)
+    assert result["topics"] == len(list(vault.path("Topics").glob("*.md")))
+    assert vault.path("00 Dashboard.md").exists()
+    assert (vault.root / ".git").exists()
+    # A second sync with no changes makes no new commit.
+    assert vault.commit("noop") is False
+
+
+# ---------------------------------------------------------------- v2 notes: lessons, concepts, chats
+
+
+V2_NOTE = """---
+tutor_id: py-loops
+mastery:
+  L1: 0.5
+tags:
+- swe-tutor
+- track/python
+- my-own-tag
+tutor_version: 2
+---
+
+# Loops
+
+<!-- tutor:start overview -->
+old overview
+<!-- tutor:end overview -->
+
+## Lessons
+<!-- tutor:start lessons -->
+- old lesson link
+<!-- tutor:end lessons -->
+
+## Questions answered
+<!-- tutor:start questions -->
+old
+<!-- tutor:end questions -->
+
+## Tutor Q&A
+<!-- tutor:start tutor_qa -->
+x
+<!-- tutor:end tutor_qa -->
+
+## My notes
+loops are just repeated blocks
+
+## Loop gotchas
+off-by-one with range()
+"""
+
+
+def test_old_layout_is_rebuilt_once_keeping_everything_the_learner_wrote(db, graph, vault):
+    path = vault.path(notes.topic_rel(graph.topics["py-loops"]))
+    path.write_text(V2_NOTE)
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    text = path.read_text()
+    for gone in ("old overview", "## Questions answered", "## Tutor Q&A", "## Lessons", "old lesson link"):
+        assert gone not in text
+    assert "<!-- tutor:start topic -->" in text and "**Builds on:**" in text
+    assert text.index("## My notes") < text.index("loops are just repeated blocks") < text.index("## Loop gotchas")
+    assert "off-by-one with range()" in text
+    post = frontmatter.load(path)
+    from swe_tutor.vault.writer import VAULT_VERSION
+
+    assert post["tutor_version"] == VAULT_VERSION and "mastery" not in post
+    assert "my-own-tag" in post["tags"] and "status/not-started" in post["tags"]
+    # Rebuilt once: from now on only the tutor block changes.
+    path.write_text(text.replace("## Loop gotchas", "## Loop gotchas (edited)"))
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    assert "## Loop gotchas (edited)" in path.read_text()
+
+
+def test_rebuild_keeps_stray_text_and_ignores_headings_in_code():
+    from swe_tutor.vault.writer import block, rebuild
+
+    old = ("# Title\nmy intro line\n\n## Resources\n" + block("resources", "- x") + "\nmy comment on resources\n\n"
+           "## My notes\n```python\n## not a heading\n```\n")
+    fresh = "# Title\n\n" + block("topic", "new") + "\n\n## My notes\n" + notes.MY_NOTES_PLACEHOLDER + "\n"
+    out = rebuild(old, fresh)
+    assert "new" in out and "- x" not in out
+    assert "## not a heading" in out and notes.MY_NOTES_PLACEHOLDER not in out
+    assert "my intro line" in out and "my comment on resources" in out
+
+
+def test_topic_note_is_a_self_test_with_folded_answers(db, graph, vault):
+    from swe_tutor.db.models import Attempt, ChatMessage, Item
+
+    item = Item(topic_id="py-functions", level=3, kind="code", prompt="Write `double(n)`.",
+                data={"tests": "t", "reference_answer": "def double(n):\n    return 2 * n\n", "explanation": "x2"})
+    db.add(item)
+    db.flush()
+    db.add(Attempt(item_id=item.id, context="practice", response={"code": "def double(n):\n    return n + n\n"},
+                   score=1.0, feedback={"verdict": "correct", "passed": 2, "total": 2}))
+    db.add(ChatMessage(thread=f"item:{item.id}", role="user", content="Give me a hint."))
+    db.add(ChatMessage(thread=f"item:{item.id}", role="assistant", content="What does multiplying by 2 mean?"))
+    db.add(ChatMessage(thread="topic:py-functions", role="user", content="Why use functions at all?"))
+    db.add(ChatMessage(thread="topic:py-functions", role="assistant", content="To name and reuse behaviour."))
+    db.flush()
+    notes.write_topic_note(db, graph, "py-functions", vault)
+    text = vault.path(notes.topic_rel(graph.topics["py-functions"])).read_text()
+    assert "## Practice questions" in text and "**✅ Right** · L3 Apply" in text
+    assert "Write `double(n)`." in text  # the question is visible...
+    assert "> [!success]- Answer" in text and ">     return 2 * n" in text  # ...the answer is folded
+    assert "> [!note]- Your answer" in text and "> 2/2 tests passed" in text and ">     return n + n" in text
+    assert "> [!quote]- Tutor conversation (2 messages)" in text and "What does multiplying by 2 mean?" in text
+    assert "> [!question]- Why use functions at all?" in text and "To name and reuse behaviour." in text
+
+
+def test_mcq_self_test_shows_choices_and_the_right_one_folded(db, graph, vault):
+    from swe_tutor.db.models import Attempt, Item
+
+    item = Item(topic_id="py-loops", level=1, kind="mcq", prompt="Which loop?",
+                data={"choices": ["for", "goto"], "answer_index": 0, "explanation": "Python has no goto."})
+    db.add(item)
+    db.flush()
+    db.add(Attempt(item_id=item.id, context="practice", response={"choice": 1}, confidence=4, score=0.0,
+                   feedback={"verdict": "incorrect"}))
+    db.flush()
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    text = vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
+    assert "**❌ Wrong** · L1 Recall" in text and "⚠️ you were sure" in text
+    assert "A. for\nB. goto" in text
+    assert "> [!failure]- Your answer\n> **B.** goto" in text
+    assert "> [!success]- Answer\n> **A.** for" in text and "> **Why:** Python has no goto." in text
+
+
+def test_dont_know_is_labelled_readably(db, graph, vault):
+    from swe_tutor.db.models import Attempt, Item
+
+    item = Item(topic_id="py-loops", level=1, kind="mcq", prompt="Q", data={"choices": ["a", "b"], "answer_index": 0})
+    db.add(item)
+    db.flush()
+    db.add(Attempt(item_id=item.id, context="diagnostic", dont_know=True, score=0.0, feedback={"verdict": "dont_know"}))
+    db.flush()
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    text = vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
+    assert "didn't know yet" in text and "dont_know" not in text
+
+
+def test_lesson_note_is_written_and_linked(db, graph, vault):
+    from swe_tutor.db.models import Lesson, StudySession
+
+    db.add(StudySession(kind="daily", state={"history": [{"type": "lesson", "topic_id": "py-loops", "level": 2}]}))
+    lesson = Lesson(topic_id="py-loops", level=2, style="worked", content={
+        "title": "How loops work", "hook": "h", "explanation_md": "Loops repeat.",
+        "worked_example": {"problem": "p", "steps": [{"step": "s1", "why_prompt": "Why `range`?", "why_answer": "Counts."}],
+                           "final_answer": "done"},
+        "faded_example": {"problem": "fp", "partial_solution": "____", "solution": "answer"},
+        "key_takeaways": ["k"], "common_mistakes": ["m"]})
+    db.add(lesson)
+    db.flush()
+    notes.write_lesson_note(db, graph, lesson, vault)
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    lesson_text = vault.path("Lessons/Loops (L2).md").read_text()
+    assert "> [!summary] Key takeaways\n> - k" in lesson_text
+    assert "> [!question]- Why `range`?\n> Counts." in lesson_text
+    assert "> [!success]- Solution" in lesson_text and "**[[Loops]]**" in lesson_text
+    topic_text = vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
+    assert "[[Loops (L2)|L2 Explain: How loops work]]" in topic_text
+
+
+def test_concept_notes_link_topics_across_tracks(db, graph, vault):
+    n = notes.write_concept_notes(db, graph, None, vault)
+    assert n >= 80
+    caching = vault.path("Concepts/Caching.md").read_text()
+    assert "[[Caching with Redis]]" in caching and "[[Memory hierarchy and latency]]" in caching
+    assert "status/not-started" in caching
+    notes.write_topic_note(db, graph, "db-caching", vault)
+    topic = frontmatter.load(vault.path(notes.topic_rel(graph.topics["db-caching"])))
+    assert "[[Caching]]" in topic["concepts"] and "[[Caching]]" in topic.content
+
+
+def test_concept_status_follows_topic_progress(db, graph, vault):
+    from swe_tutor.engine import mastery
+
+    for t in ["py-running-code", "py-expressions", "py-conditionals"]:
+        mastery.infer_known(db, t, 3)
+    notes.write_concept_notes(db, graph, {"py-conditionals"}, vault)
+    assert "status/learning" in vault.path("Concepts/Control flow.md").read_text()
+
+
+def test_obsidian_setup_merges_with_your_settings_once(vault):
+    import json
+
+    from swe_tutor.vault import obsidian
+
+    root = vault.root
+    (root / obsidian.VERSION_FILE).unlink()  # as in a vault set up by an older tutor
+    cfg = root / ".obsidian"
+    (cfg / "graph.json").write_text(json.dumps({"showTags": True, "colorGroups": [
+        {"query": "path:Mine", "color": {"a": 1, "rgb": 1}}, {"query": "tag:#status/done", "color": {"a": 1, "rgb": 2}}]}))
+    (cfg / "bookmarks.json").write_text(json.dumps({"items": [{"type": "file", "ctime": 1, "path": "My note.md"}]}))
+    (cfg / "appearance.json").write_text(json.dumps({"enabledCssSnippets": ["mine"], "theme": "obsidian"}))
+    assert obsidian.setup(root)
+
+    graph = json.loads((cfg / "graph.json").read_text())
+    assert graph["showTags"] is False and graph["search"] == obsidian.NOT_THE_MAP and graph["hideUnresolved"]
+    queries = [g["query"] for g in graph["colorGroups"]]
+    assert queries[0] == "path:Tracks" and queries[-1] == "path:Mine" and queries.count("tag:#status/done") == 1
+
+    items = json.loads((cfg / "bookmarks.json").read_text())["items"]
+    group, mine = items
+    assert group["title"] == "SWE Tutor" and mine["path"] == "My note.md"
+    graphs = [b for b in group["items"] if b["type"] == "graph"]
+    assert {b["title"] for b in graphs} == set(obsidian.VIEWS) and all("search" in b["options"] for b in graphs)
+    assert {b["path"] for b in group["items"] if b["type"] == "file"} == {p for p, _ in obsidian.BOOKMARKED_NOTES}
+
+    appearance = json.loads((cfg / "appearance.json").read_text())
+    assert appearance["enabledCssSnippets"] == ["mine", "swe-tutor-graph"] and appearance["theme"] == "obsidian"
+    assert ".graph-view.color-line" in (cfg / "snippets" / "swe-tutor-graph.css").read_text()
+
+    # Applied once: your later tweaks stay.
+    (cfg / "graph.json").write_text(json.dumps({"search": "my filter"}))
+    assert not obsidian.setup(root)
+    assert json.loads((cfg / "graph.json").read_text()) == {"search": "my filter"}
+
+
+def test_obsidian_setup_never_clobbers_unreadable_settings(tmp_path):
+    from swe_tutor.vault import obsidian
+
+    cfg = tmp_path / ".obsidian"
+    cfg.mkdir()
+    (cfg / "graph.json").write_text("{not json")
+    obsidian.setup(tmp_path)
+    assert (cfg / "graph.json").read_text() == "{not json"
+
+
+def test_curriculum_canvas_is_a_tidy_map(db, graph, vault):
+    import json
+
+    mastery.infer_known(db, "py-running-code", 3)
+    notes.write_curriculum_canvas(db, graph, vault)
+    canvas = json.loads(vault.path(notes.CANVAS_REL).read_text())
+    nodes = {n["id"]: n for n in canvas["nodes"]}
+    groups = [n for n in canvas["nodes"] if n["type"] == "group"]
+    topics = [n for n in canvas["nodes"] if n["id"].startswith("topic-")]
+    assert len(groups) == len(graph.tracks) and len(topics) == len(graph.topics)
+    done = nodes["topic-py-running-code"]
+    assert done["color"] == "4" and "[[Running Python code]]" in done["text"]
+    assert "color" not in nodes["topic-py-classes"]  # not started: neutral
+    for e in canvas["edges"]:  # prerequisites point left to right, inside one track
+        a, b = nodes[e["fromNode"]], nodes[e["toNode"]]
+        assert a["x"] < b["x"]
+        assert graph.topics[e["fromNode"][6:]].track_id == graph.topics[e["toNode"][6:]].track_id
+    for t in topics:  # every topic card sits inside its track's box
+        g = nodes[f"track-{graph.topics[t['id'][6:]].track_id}"]
+        assert g["x"] <= t["x"] and t["x"] + t["width"] <= g["x"] + g["width"]
+        assert g["y"] <= t["y"] and t["y"] + t["height"] <= g["y"] + g["height"]
+    for a in groups:  # track boxes don't overlap
+        for b in groups:
+            if a is not b:
+                apart = (a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"]
+                         or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"])
+                assert apart, (a["id"], b["id"])
+
+
+def test_no_links_to_notes_that_dont_exist(db, graph, vault):
+    from swe_tutor.db.models import Lesson, StudySession
+
+    # A lesson written ahead of time but not studied yet, and a session with nothing in it.
+    db.add(Lesson(topic_id="py-loops", level=1, style="worked", content={"title": "Ahead"}))
+    db.add(StudySession(kind="daily", state={"history": []}))
+    db.flush()
+    notes.sync_all(db, commit=False)
+    import re
+
+    names = {p.stem for p in vault.root.rglob("*.md")} | {str(p.relative_to(vault.root).with_suffix(""))
+                                                         for p in vault.root.rglob("*.md")} | {"Curriculum map.canvas"}
+    for path in vault.root.rglob("*.md"):
+        post = frontmatter.load(path)  # as Obsidian reads it (YAML unescaped)
+        for link in re.findall(r"\[\[([^\]]+)\]\]", post.content + " " + str(post.metadata)):
+            target = link.split("|")[0].split("#")[0].rstrip("\\")
+            assert target in names, f"{path.name} links to missing {target}"
+
+
+def test_sync_all_marks_the_vault_upgraded(db, vault):
+    assert vault.needs_upgrade()
+    result = notes.sync_all(db, commit=False)
+    assert result["concepts"] >= 80 and not vault.needs_upgrade()
+    assert len(list(vault.path("Concepts").glob("*.md"))) == result["concepts"]
+
+
+def _wikilinks_in_tables(text):
+    import re
+
+    return [link for line in text.splitlines() if line.startswith("|") for link in re.findall(r"\[\[[^\]]*\]\]", line)]
+
+
+def test_tables_escape_aliased_links(db, graph, vault):
+    notes.sync_all(db, commit=False)
+    for rel in ("00 Dashboard.md", "Tracks/Maths for ML.md"):
+        links = _wikilinks_in_tables(vault.path(rel).read_text())
+        assert links, rel
+        for link in links:
+            assert "|" not in link.replace("\\|", ""), f"unescaped pipe in a table in {rel}: {link}"
+    assert "[[Tracks/Maths for ML\\|Maths for ML]]" in vault.path("00 Dashboard.md").read_text()
+
+
+def test_mistakes_log_puts_confident_errors_first_and_tracks_fixes(db, graph, vault):
+    from datetime import timedelta
+
+    from swe_tutor.db.models import Attempt, Item
+    from swe_tutor.engine.scheduler import now_utc
+
+    def mcq(topic, prompt):
+        item = Item(topic_id=topic, level=1, kind="mcq", prompt=prompt, data={"choices": ["a", "b"], "answer_index": 0})
+        db.add(item)
+        db.flush()
+        return item
+
+    t0 = now_utc() - timedelta(days=2)
+    unsure = mcq("py-loops", "Unsure question")
+    sure = mcq("py-conditionals", "Sure question")
+    fixed = mcq("py-functions", "Fixed question")
+    db.add_all([
+        Attempt(item_id=unsure.id, context="practice", response={"choice": 1}, confidence=1, score=0.0,
+                feedback={"verdict": "incorrect", "misconceptions": ["loops run once"]}, created_at=t0),
+        Attempt(item_id=sure.id, context="review", response={"choice": 1}, confidence=4, score=0.0,
+                feedback={"verdict": "incorrect"}, created_at=t0),
+        Attempt(item_id=fixed.id, context="practice", response={"choice": 1}, score=0.0, feedback={}, created_at=t0),
+        Attempt(item_id=fixed.id, context="practice", response={"choice": 0}, score=1.0, feedback={},
+                created_at=t0 + timedelta(days=1)),
+    ])
+    db.flush()
+    notes.write_mistakes_note(db, graph, vault)
+    text = vault.path("Mistakes.md").read_text()
+    assert "**2 to fix** · 1 you were sure about · 1 fixed" in text
+    assert text.index("Sure question") < text.index("Unsure question") < text.index("## Fixed")
+    assert "- loops run once ([[Loops]])" in text
+    assert text.index("## Fixed") < text.index("“Fixed question”")
+
+
+def test_dashboard_is_an_overview(db, graph, vault):
+    from swe_tutor.db.models import Attempt, Item, StudySession
+
+    s = StudySession(kind="daily", state={"history": []})
+    db.add(s)
+    db.flush()
+    item = Item(topic_id="py-loops", level=1, kind="mcq", prompt="Q?", data={"choices": ["a", "b"], "answer_index": 0})
+    db.add(item)
+    db.flush()
+    db.add(Attempt(item_id=item.id, session_id=s.id, context="practice", response={"choice": 1}, score=0.0, feedback={}))
+    db.flush()
+    notes.write_dashboard(db, graph, {}, vault)
+    text = vault.path("00 Dashboard.md").read_text()
+    assert "| 🔥 Streak |" in text and "**1 day**" in text
+    for section in ("## ▶️ Continue", "## ❌ Mistakes to revisit", "## 🧭 Up next", "## 🗺️ Tracks", "## 📅 Recent study"):
+        assert section in text
+    assert "[[Loops]]" in text.split("## ▶️ Continue")[1].split("##")[0]
+    assert "> [!info]- How this vault works" in text
+
+
+def test_study_time_counts_activity_not_a_session_left_open(db):
+    from datetime import timedelta
+
+    from swe_tutor.db.models import Attempt, Item, StudySession
+    from swe_tutor.engine import stats
+    from swe_tutor.engine.scheduler import now_utc
+
+    start = now_utc() - timedelta(days=3)
+    s = StudySession(kind="daily", state={}, started_at=start, ended_at=start + timedelta(days=3))
+    item = Item(topic_id="py-loops", level=1, kind="mcq", prompt="Q", data={})
+    db.add_all([s, item])
+    db.flush()
+    db.add_all([Attempt(item_id=item.id, session_id=s.id, context="practice", response={}, score=1.0, feedback={},
+                        created_at=start + timedelta(minutes=m)) for m in (5, 9, 12)])
+    db.flush()
+    # 5 + 4 + 3 minutes of answering, then the final gap to the (days later) end counts as at most 15.
+    assert stats.session_minutes(db, s) == 12 + 15

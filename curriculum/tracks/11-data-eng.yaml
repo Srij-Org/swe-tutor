@@ -1,0 +1,47 @@
+id: data-eng
+name: Data engineering
+description: >
+  Moving and shaping data reliably: file formats, batch and stream processing, warehouses and
+  orchestration - the plumbing under every ML system.
+order: 11
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: de-formats
+    name: Data formats
+    summary: CSV, JSON, Parquet and Arrow - row vs columnar, schemas and compression.
+    prereqs: [py-files, db-olap@1]
+    concepts: [CSV, JSON lines, Parquet, Arrow, schema evolution, compression]
+  - id: de-pipelines
+    name: ETL and ELT pipelines
+    summary: Extract, transform, load; idempotent and incremental pipelines.
+    prereqs: [de-formats, db-sql-joins@2]
+    concepts: [ETL vs ELT, incremental loads, idempotent jobs, backfills]
+  - id: de-batch
+    name: Batch processing
+    summary: Processing large datasets with DuckDB, pandas and Spark.
+    prereqs: [de-pipelines, py-pandas@2]
+    target_level: 4
+    concepts: [DuckDB, Spark, partitions, shuffle, out-of-core processing]
+  - id: de-streaming
+    name: Stream processing
+    summary: Processing events continuously, windows, late data and exactly-once semantics.
+    prereqs: [de-pipelines, ds-queues-streams@2]
+    concepts: [event time vs processing time, windows, watermarks, stateful processing]
+  - id: de-warehouses
+    name: Warehouses and lakehouses
+    summary: Data warehouses, lakes, lakehouses and table formats like Iceberg.
+    prereqs: [de-formats, db-olap]
+    concepts: [warehouse, data lake, lakehouse, Iceberg/Delta, dbt]
+  - id: de-orchestration
+    name: Workflow orchestration
+    summary: Scheduling and monitoring pipelines with Airflow, Dagster or Prefect.
+    prereqs: [de-pipelines]
+    concepts: [DAG, scheduling, retries, backfills, data lineage]
+  - id: de-data-quality
+    name: Data quality
+    summary: Validating data, schema checks, freshness and anomaly detection.
+    prereqs: [de-pipelines]
+    concepts: [schema validation, null checks, freshness, data contracts]

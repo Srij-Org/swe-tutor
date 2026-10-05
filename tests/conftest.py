@@ -1,0 +1,97 @@
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy.orm import Session
+
+from swe_tutor.config import PROJECT_ROOT
+from swe_tutor.curriculum.loader import load_curriculum
+from swe_tutor.db.base import init_engine, session_scope
+from swe_tutor.engine.graph import Graph, load_graph
+
+
+@pytest.fixture(autouse=True)
+def offline(request, monkeypatch):
+    """Every test except `-m live` ones runs with Claude switched off, even if .env has a key."""
+    from swe_tutor.config import get_settings
+    from swe_tutor.engine.prepare import preparer
+    from swe_tutor.llm.client import llm
+
+    if request.node.get_closest_marker("live") is None:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    get_settings.cache_clear()
+    llm.reset()
+    preparer.reset()
+    yield
+    preparer.reset()  # queued jobs must never leak into another test's database
+    get_settings.cache_clear()
+    llm.reset()
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    """A fresh in-memory database with the real curriculum loaded."""
+    init_engine(":memory:")
+    with session_scope() as session:
+        load_curriculum(session, PROJECT_ROOT / "curriculum")
+        yield session
+
+
+@pytest.fixture
+def graph(db: Session) -> Graph:
+    return load_graph(db)
+
+
+@pytest.fixture
+def fake_llm(monkeypatch, tmp_path):
+    """Items are MCQs whose correct answer is choice 0; lessons and explanation grades are canned.
+
+    Returns a list recording each Claude call: ("items", topic_id, level, n) or ("lesson",).
+    """
+    from swe_tutor.db.models import Item
+    from swe_tutor.engine import session as sess
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import FadedExample, GradeResult, LessonContent, WorkedExample
+
+    calls = []
+
+    def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
+        calls.append(("items", topic_id, level, n))
+        rows = []
+        for i in range(n):
+            row = Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i} about {topic_id} L{level}",
+                       data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "because",
+                             "reference_answer": "right"}, model="fake")
+            db.add(row)
+            rows.append(row)
+        db.flush()
+        return rows
+
+    def fake_structured(purpose, system, prompt, output, **kw):
+        if output is LessonContent:
+            calls.append(("lesson",))
+            return LessonContent(title="t", hook="h", explanation_md="e",
+                                 worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+                                 faded_example=FadedExample(problem="p", partial_solution="__", solution="s"),
+                                 key_takeaways=[], common_mistakes=[])
+        return GradeResult(score=0.9, verdict="correct", feedback="good", rubric_hits=[], missing=[], misconceptions=[])
+
+
+    def fake_resource_items(db, graph, resource, n=4):
+        rows = [Item(topic_id=resource.topic_id, level=1, kind="mcq", prompt=f"About {resource.title} {i}", model="fake",
+                     resource_id=resource.id,
+                     data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "e", "reference_answer": "a"})
+                for i in range(n)]
+        db.add_all(rows)
+        db.flush()
+        return rows
+
+    monkeypatch.setattr(generate, "generate_items", fake_generate)
+    monkeypatch.setattr(generate.llm, "structured", fake_structured)
+    monkeypatch.setattr(sess.llm, "structured", fake_structured)
+    monkeypatch.setattr(generate, "resource_items", fake_resource_items)
+    # Keep vault writes out of the real vault.
+    from swe_tutor.vault import notes
+    from swe_tutor.vault.writer import Vault
+
+    monkeypatch.setattr(notes, "get_vault", lambda: Vault(tmp_path / "vault"))
+    return calls

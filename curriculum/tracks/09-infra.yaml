@@ -1,0 +1,65 @@
+id: infra
+name: Infrastructure and DevOps
+description: >
+  Getting code running reliably somewhere other than your laptop: Linux, containers, CI/CD,
+  cloud basics and keeping costs sane.
+order: 9
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: inf-linux
+    name: Linux essentials
+    summary: Users, permissions, processes, services and logs on a Linux server.
+    prereqs: [tool-shell, sys-processes@2]
+    concepts: [permissions, users, systemd, journalctl, SSH]
+  - id: inf-docker
+    name: Containers and Docker
+    summary: Images, containers, Dockerfiles, layers and why containers help deployment.
+    prereqs: [inf-linux@2, tool-envs]
+    concepts: [image, container, Dockerfile, layers, volumes, ports]
+  - id: inf-compose
+    name: Multi-container apps with Docker Compose
+    summary: Running an app, database and cache together locally.
+    prereqs: [inf-docker]
+    concepts: [services, networks, volumes, environment]
+  - id: inf-ci-cd
+    name: CI/CD
+    summary: Automated tests and deployments with GitHub Actions.
+    prereqs: [tool-github, tool-pytest@2, inf-docker@2]
+    concepts: [pipeline, workflow, build/test/deploy, artefacts, environments]
+  - id: inf-cloud-basics
+    name: Cloud fundamentals
+    summary: Compute, storage, networking and IAM on a major cloud provider.
+    prereqs: [net-internet-basics@2]
+    concepts: [VM, object storage, VPC, IAM, regions and availability zones]
+  - id: inf-deploy
+    name: Deploying a web app
+    summary: PaaS vs VMs vs containers vs serverless, and shipping your first deployment.
+    prereqs: [inf-docker, inf-cloud-basics, be-config-secrets@2]
+    target_level: 4
+    concepts: [PaaS, serverless, container hosting, environment config, rollbacks]
+  - id: inf-iac
+    name: Infrastructure as code
+    summary: Declaring infrastructure with Terraform and why it beats clicking in a console.
+    prereqs: [inf-cloud-basics]
+    concepts: [declarative config, state, plan/apply, modules, drift]
+  - id: inf-kubernetes
+    name: Kubernetes basics
+    summary: Pods, deployments, services and when Kubernetes is (and isn't) worth it.
+    prereqs: [inf-docker, net-proxies-lb@2]
+    target_level: 2
+    concepts: [pod, deployment, service, ingress, autoscaling]
+  - id: inf-monitoring
+    name: Monitoring, alerting and incidents
+    summary: Dashboards, SLOs, alerts and running an incident.
+    prereqs: [be-observability@2, inf-deploy@2]
+    target_level: 4
+    concepts: [SLO, SLI, error budget, alerting, postmortem]
+  - id: inf-cost
+    name: Cloud cost awareness
+    summary: What drives a cloud bill and how to keep it under control.
+    prereqs: [inf-cloud-basics]
+    target_level: 4
+    concepts: [compute vs storage vs egress costs, reserved capacity, autoscaling, cost per request]

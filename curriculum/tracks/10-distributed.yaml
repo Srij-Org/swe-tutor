@@ -1,0 +1,71 @@
+id: distributed
+name: Distributed systems and system design
+description: >
+  Designing systems that span many machines: estimation, caching, queues, consistency and
+  failure handling - the core of "how would you scale this?".
+order: 10
+weight: 1.1
+diagnostic_level: 2
+default_target_level: 4
+default_required_level: 2
+topics:
+  - id: ds-estimation
+    name: Back-of-the-envelope estimation
+    summary: Estimating QPS, storage, bandwidth and cost from a few assumptions.
+    prereqs: [sys-memory-hierarchy@2]
+    concepts: [QPS, storage per year, bandwidth, powers of ten, peak vs average]
+  - id: ds-scalability
+    name: Scalability fundamentals
+    summary: Vertical vs horizontal scaling, stateless services and load balancing.
+    prereqs: [net-proxies-lb@2, be-web-frameworks@2]
+    concepts: [vertical scaling, horizontal scaling, stateless services, load balancing]
+  - id: ds-caching
+    name: Caching at scale
+    summary: Layered caching from CDN to application to database, and consistency tradeoffs.
+    prereqs: [db-caching, ds-scalability@2]
+    concepts: [CDN, application cache, hit ratio, invalidation, thundering herd]
+  - id: ds-queues-streams
+    name: Message queues and event streams
+    summary: Decoupling services with queues and logs such as SQS and Kafka.
+    prereqs: [be-background-jobs@2, ds-scalability@2]
+    concepts: [queue, pub/sub, log-based streams, consumer groups, ordering, backpressure]
+  - id: ds-delivery-guarantees
+    name: Delivery guarantees and idempotency
+    summary: At-most-once, at-least-once and effectively-once processing.
+    prereqs: [ds-queues-streams, be-resilience@2]
+    concepts: [at-least-once, deduplication, idempotent consumers, outbox pattern]
+  - id: ds-consistency
+    name: Consistency models and CAP
+    summary: Strong vs eventual consistency, CAP and PACELC, and what users actually notice.
+    prereqs: [db-replication@2]
+    concepts: [linearizability, eventual consistency, CAP, PACELC, read-your-writes]
+  - id: ds-consensus
+    name: Consensus and leader election
+    summary: Why agreement is hard and how Raft-style consensus works at a high level.
+    prereqs: [ds-consistency]
+    target_level: 2
+    concepts: [consensus, quorum, leader election, Raft, split brain]
+  - id: ds-failure
+    name: Failure modes and resilience
+    summary: Partial failures, timeouts, cascading failures, backpressure and graceful degradation.
+    prereqs: [be-resilience@2, ds-scalability@2]
+    concepts: [partial failure, cascading failure, bulkhead, backpressure, graceful degradation]
+  - id: ds-search
+    name: Search systems
+    summary: Inverted indexes, BM25 ranking and how full-text search scales.
+    prereqs: [db-indexes@2, dsa-arrays-hashing@2]
+    concepts: [inverted index, tokenisation, BM25, sharded search, hybrid search]
+    levels:
+      4: Explain how searching 2M documents on one node differs from searching 2T documents across a cluster - index sharding, scatter-gather, ranking and latency.
+  - id: ds-design-process
+    name: The system design process
+    summary: Requirements, estimates, high-level design, deep dives and tradeoffs.
+    prereqs: [ds-estimation, ds-scalability, ds-caching@2]
+    target_level: 5
+    concepts: [functional vs non-functional requirements, API design, data model, bottlenecks]
+  - id: ds-case-studies
+    name: Classic system designs
+    summary: URL shortener, news feed, chat, rate limiter and typeahead as worked design studies.
+    prereqs: [ds-design-process@3, ds-queues-streams@2, ds-consistency@2]
+    target_level: 5
+    concepts: [URL shortener, news feed, chat system, rate limiter, typeahead]

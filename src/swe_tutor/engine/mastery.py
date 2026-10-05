@@ -1,0 +1,174 @@
+"""Learner model: a Beta(alpha, beta) belief per (topic, level).
+
+alpha/beta start at 1/1 (no information). Each graded attempt adds `weight * score` to alpha
+and `weight * (1 - score)` to beta. A (topic, level) is mastered when the posterior mean is at
+least MASTERY_THRESHOLD and there is at least MIN_EVIDENCE worth of observations. With the
+default direct weight of 2.0 that means roughly two clean successes in a row.
+
+The learner's *edge* on a topic is the highest level L such that levels 1..L are all
+mastered; the next level up is where learning should happen.
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.models import Mastery
+
+MASTERY_THRESHOLD = 0.8
+MIN_EVIDENCE = 2.0
+DIRECT_WEIGHT = 2.0
+# Pseudo-counts given to (topic, level) units inferred as known by the diagnostic; enough to
+# count as mastered (mean 5/6) but overturned by two failures.
+INFERRED_ALPHA = 5.0
+# Fraction of a success credited to the levels below the one attempted.
+LOWER_LEVEL_SHARE = 0.5
+# Fraction of a success credited to a prerequisite, multiplied by the edge weight.
+PREREQ_SHARE = 0.25
+MAX_LEVEL = 5
+
+
+@dataclass(frozen=True)
+class Evidence:
+    score: float  # effective score in [0, 1]
+    weight: float
+
+
+def attempt_evidence(
+    score: float,
+    *,
+    confidence: int | None = None,
+    hints_used: int = 0,
+    assisted: bool = False,
+    dont_know: bool = False,
+    slow: bool = False,
+    context: str = "practice",
+) -> Evidence:
+    """Turn a graded attempt into evidence for the mastery update.
+
+    - "I don't know" is a clear, honest signal: score 0 at slightly reduced weight.
+    - Seeing the full solution (assisted) caps the score: the learner didn't produce it.
+    - Hints reduce the score credited (each hint takes 20%, down to 30%).
+    - A correct answer given with the lowest confidence may be a guess: less weight.
+    - A slow correct answer is weaker evidence of fluent mastery.
+    - Try-first attempts (before instruction) are low-stakes and weigh less.
+    """
+    if dont_know:
+        return Evidence(0.0, DIRECT_WEIGHT * 0.75)
+    s = max(0.0, min(1.0, score))
+    w = DIRECT_WEIGHT
+    if assisted:
+        s = min(s, 0.3)
+    elif hints_used:
+        s *= max(0.3, 1 - 0.2 * hints_used)
+    if s >= 0.8 and confidence == 1:
+        w *= 0.7
+    if s >= 0.8 and slow:
+        w *= 0.75
+    if context == "try_first":
+        w *= 0.5
+    return Evidence(s, w)
+
+
+def mean(m: Mastery) -> float:
+    return m.alpha / (m.alpha + m.beta)
+
+
+def evidence(m: Mastery) -> float:
+    return m.alpha + m.beta - 2.0
+
+
+def is_mastered(m: Mastery | None) -> bool:
+    return m is not None and mean(m) >= MASTERY_THRESHOLD and evidence(m) >= MIN_EVIDENCE
+
+
+def status(m: Mastery | None) -> str:
+    """unknown | struggling | learning | mastered"""
+    if m is None or evidence(m) < 0.5:
+        return "unknown"
+    if is_mastered(m):
+        return "mastered"
+    if mean(m) < 0.45 and evidence(m) >= 1.5:
+        return "struggling"
+    return "learning"
+
+
+def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
+    row = db.get(Mastery, (topic_id, level))
+    if row is None:
+        row = Mastery(topic_id=topic_id, level=level, alpha=1.0, beta=1.0, direct_attempts=0, inferred=False)
+        db.add(row)
+    return row
+
+
+def _add(row: Mastery, ev: Evidence) -> None:
+    row.alpha += ev.weight * ev.score
+    row.beta += ev.weight * (1 - ev.score)
+    row.updated_at = datetime.now(UTC)
+
+
+def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Mastery:
+    """Record a directly observed attempt at (topic, level).
+
+    Success also lends partial credit to lower levels of the same topic (the depth ladder is
+    cumulative). Failures only count at the level attempted: failing an L4 tradeoff question
+    says nothing about whether you can recall the definitions.
+    """
+    row = get_or_create(db, topic_id, level)
+    _add(row, ev)
+    row.direct_attempts += 1
+    row.inferred = False
+    if ev.score >= 0.5:
+        for lower in range(1, level):
+            lr = get_or_create(db, topic_id, lower)
+            _add(lr, Evidence(ev.score, ev.weight * LOWER_LEVEL_SHARE))
+    db.flush()
+    return row
+
+
+def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, edge_weight: float) -> None:
+    """Implicit credit: working on an advanced topic partially exercises its prerequisites."""
+    if ev.score < 0.8:
+        return
+    row = db.get(Mastery, (prereq_id, level))
+    if row is None:
+        return  # never credit units the learner hasn't started
+    _add(row, Evidence(ev.score, ev.weight * PREREQ_SHARE * edge_weight))
+
+
+def infer_known(db: Session, topic_id: str, up_to_level: int) -> None:
+    """Mark levels 1..up_to_level as provisionally mastered (diagnostic inference)."""
+    for level in range(1, up_to_level + 1):
+        row = get_or_create(db, topic_id, level)
+        if row.alpha < INFERRED_ALPHA and not is_mastered(row):
+            row.alpha = INFERRED_ALPHA
+            row.beta = min(row.beta, 1.0)
+            if row.direct_attempts == 0:
+                row.inferred = True
+            row.updated_at = datetime.now(UTC)
+    db.flush()
+
+
+def mastery_map(db: Session) -> dict[tuple[str, int], Mastery]:
+    return {(m.topic_id, m.level): m for m in db.scalars(select(Mastery))}
+
+
+def edge_level(levels: dict[int, Mastery | None]) -> int:
+    """Highest L such that 1..L are all mastered (0 if level 1 isn't)."""
+    edge = 0
+    for level in range(1, MAX_LEVEL + 1):
+        if is_mastered(levels.get(level)):
+            edge = level
+        else:
+            break
+    return edge
+
+
+def topic_edges(db: Session) -> dict[str, int]:
+    """Edge level for every topic that has any mastery rows (others are 0)."""
+    by_topic: dict[str, dict[int, Mastery]] = {}
+    for (topic_id, level), m in mastery_map(db).items():
+        by_topic.setdefault(topic_id, {})[level] = m
+    return {tid: edge_level(levels) for tid, levels in by_topic.items()}

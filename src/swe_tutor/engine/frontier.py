@@ -1,0 +1,86 @@
+"""The knowledge frontier: what you are ready to learn next.
+
+A topic is on the frontier when every prerequisite has reached its required level and the
+topic itself hasn't reached its target level yet. The level to learn is edge + 1.
+"""
+
+from dataclasses import dataclass
+
+from swe_tutor.engine.graph import Graph
+
+
+@dataclass(frozen=True)
+class FrontierItem:
+    topic_id: str
+    level: int
+    track_id: str
+    priority: float
+    in_progress: bool
+
+
+def is_unlocked(graph: Graph, edges: dict[str, int], topic_id: str) -> bool:
+    return all(edges.get(e.prereq_id, 0) >= e.required_level for e in graph.prereqs.get(topic_id, []))
+
+
+def missing_prereqs(graph: Graph, edges: dict[str, int], topic_id: str) -> list[tuple[str, int]]:
+    """Prerequisites that still block the topic, as (prereq_id, required_level)."""
+    return [
+        (e.prereq_id, e.required_level)
+        for e in graph.prereqs.get(topic_id, [])
+        if edges.get(e.prereq_id, 0) < e.required_level
+    ]
+
+
+def compute_frontier(
+    graph: Graph,
+    edges: dict[str, int],
+    in_progress: set[str] | None = None,
+    track_filter: str | None = None,
+) -> list[FrontierItem]:
+    """Rank frontier topics.
+
+    Priority favours (a) your goal-weighted tracks, (b) topics that unblock many others,
+    (c) earlier topics within a track, and (d) finishing what you've started.
+    """
+    in_progress = in_progress or set()
+    items = []
+    for topic in graph.topics.values():
+        if track_filter and topic.track_id != track_filter:
+            continue
+        edge = edges.get(topic.id, 0)
+        if edge >= topic.target_level or not is_unlocked(graph, edges, topic.id):
+            continue
+        track = graph.tracks[topic.track_id]
+        unlocks = len(graph.dependents.get(topic.id, []))
+        priority = track.weight * (1 + 0.15 * unlocks) / (1 + 0.03 * topic.order_index)
+        started = topic.id in in_progress
+        if started:
+            priority *= 1.5
+        items.append(FrontierItem(topic.id, edge + 1, topic.track_id, round(priority, 4), started))
+    items.sort(key=lambda i: (-i.priority, graph.topics[i.topic_id].order_index))
+    return items
+
+
+def pick_spaced(graph: Graph, frontier: list[FrontierItem], n: int) -> list[FrontierItem]:
+    """Pick n frontier items, avoiding two new topics that are directly related.
+
+    Learning closely related ideas back to back causes interference, so prefer spreading new
+    material across unrelated topics (Math Academy does the same).
+    """
+    chosen: list[FrontierItem] = []
+    for item in frontier:
+        if len(chosen) >= n:
+            break
+        related = {e.prereq_id for e in graph.prereqs.get(item.topic_id, [])} | {
+            e.topic_id for e in graph.dependents.get(item.topic_id, [])
+        }
+        if any(c.topic_id in related for c in chosen):
+            continue
+        chosen.append(item)
+    # Fall back to related topics if there aren't enough unrelated ones.
+    for item in frontier:
+        if len(chosen) >= n:
+            break
+        if item not in chosen:
+            chosen.append(item)
+    return chosen

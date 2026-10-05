@@ -1,0 +1,227 @@
+import { CheckCircle2, Eye } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { api, type SessionSummary, type Step } from '../../api'
+import { Markdown } from '../Markdown'
+import { Badge, Button, LEVEL_NAMES } from '../ui'
+
+type LessonData = Extract<Step, { type: 'lesson' }>
+type ExplainData = Extract<Step, { type: 'explain' }>
+
+export function LessonStep({ data, onContinue }: { data: LessonData; onContinue: () => void }) {
+  const { lesson } = data
+  const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
+  const [fadedAttempt, setFadedAttempt] = useState('')
+  const [showFaded, setShowFaded] = useState(false)
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="accent">Lesson</Badge>
+        <Badge>
+          L{data.step.level} · {LEVEL_NAMES[data.step.level]}
+        </Badge>
+        <span className="text-sm text-muted">{data.topic.track}</span>
+      </div>
+      <div>
+        <h2 className="text-xl font-semibold">{lesson.title}</h2>
+        <p className="mt-1 text-muted">{lesson.hook}</p>
+      </div>
+      {data.style === 'try_first' && (
+        <p className="rounded-lg bg-accent-soft p-3 text-sm">
+          Compare this with your attempt: what did you get right, and where did your thinking differ?
+        </p>
+      )}
+
+      <Markdown>{lesson.explanation_md}</Markdown>
+
+      <section className="rounded-xl border border-border p-5">
+        <h3 className="font-semibold">Worked example</h3>
+        <div className="mt-2">
+          <Markdown>{lesson.worked_example.problem}</Markdown>
+        </div>
+        <ol className="mt-4 space-y-4">
+          {lesson.worked_example.steps.map((s, i) => (
+            <li key={i} className="border-l-2 border-accent/40 pl-4">
+              <p className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">Step {i + 1}</p>
+              <Markdown>{s.step}</Markdown>
+              <div className="mt-2 rounded-lg bg-surface-2 p-3 text-sm">
+                <Markdown className="prose-sm! font-medium [&_p]:my-0">{`🤔 ${s.why_prompt}`}</Markdown>
+                {revealedWhy.has(i) ? (
+                  <div className="mt-2 text-muted">
+                    <Markdown>{s.why_answer}</Markdown>
+                  </div>
+                ) : (
+                  <button
+                    className="mt-2 flex items-center gap-1 text-xs text-accent"
+                    onClick={() => setRevealedWhy(new Set(revealedWhy).add(i))}
+                  >
+                    <Eye className="h-3 w-3" /> Answer it in your head first, then reveal
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {lesson.worked_example.final_answer && (
+          <div className="mt-4">
+            <p className="text-sm font-medium text-muted">Result</p>
+            <Markdown>{lesson.worked_example.final_answer}</Markdown>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border p-5">
+        <h3 className="font-semibold">Your turn: complete the blanks</h3>
+        <div className="mt-2">
+          <Markdown>{lesson.faded_example.problem}</Markdown>
+        </div>
+        <div className="mt-3">
+          <Markdown>{lesson.faded_example.partial_solution}</Markdown>
+        </div>
+        <textarea
+          value={fadedAttempt}
+          onChange={(e) => setFadedAttempt(e.target.value)}
+          rows={4}
+          placeholder="Fill in the ____ parts here…"
+          className="mt-3 w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
+        />
+        {showFaded ? (
+          <div className="mt-3 rounded-lg bg-good-soft p-3">
+            <p className="mb-1 text-sm font-medium text-good">Solution: compare with yours</p>
+            <Markdown>{lesson.faded_example.solution}</Markdown>
+          </div>
+        ) : (
+          <Button size="sm" className="mt-2" onClick={() => setShowFaded(true)} disabled={!fadedAttempt.trim()}>
+            Check against the solution
+          </Button>
+        )}
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <section>
+          <h3 className="mb-2 font-semibold">Key takeaways</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            {lesson.key_takeaways.map((k) => (
+              <li key={k}>
+                <Markdown className="prose-sm! [&_p]:my-0">{k}</Markdown>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3 className="mb-2 font-semibold">Common mistakes</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            {lesson.common_mistakes.map((k) => (
+              <li key={k}>
+                <Markdown className="prose-sm! [&_p]:my-0">{k}</Markdown>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <div className="border-t border-border pt-4">
+        <Button variant="primary" onClick={onContinue}>
+          Start practising
+        </Button>
+        <span className="ml-3 text-sm text-muted">The lesson is saved; you can reopen it from the topic page.</span>
+      </div>
+    </div>
+  )
+}
+
+export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData; sessionId: number; onContinue: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ score: number; feedback: { feedback: string; missing: string[]; misconceptions: string[] } } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const words = text.trim().split(/\s+/).filter(Boolean).length
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      setResult(await api.post(`/sessions/${sessionId}/answer`, { response: { text } }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-2">
+        <Badge tone="good">Explain it back</Badge>
+        <span className="text-sm text-muted">{data.topic.name}</span>
+      </div>
+      <Markdown>{data.prompt}</Markdown>
+      <p className="text-sm text-muted">
+        Writing it in your own words is one of the best ways to find gaps. Your explanation is saved to this topic's
+        note in Obsidian.
+      </p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        disabled={!!result}
+        rows={10}
+        className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"
+      />
+      <p className="text-right text-xs text-muted">{words} words</p>
+      {error && <p className="text-sm text-bad">{error}</p>}
+      {!result ? (
+        <Button variant="primary" onClick={submit} loading={busy} disabled={words < 20}>
+          Submit explanation
+        </Button>
+      ) : (
+        <div className="space-y-3 border-t border-border pt-4">
+          <p className="font-medium">
+            <CheckCircle2 className="mr-1 inline h-4 w-4 text-good" /> Score: {Math.round(result.score * 100)}%
+          </p>
+          <Markdown>{result.feedback.feedback}</Markdown>
+          {!!result.feedback.missing?.length && (
+            <p className="text-sm text-muted">Missing: {result.feedback.missing.join('; ')}</p>
+          )}
+          <Button variant="primary" onClick={onContinue} autoFocus>
+            Continue
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function CompleteView({ summary, kind }: { summary: SessionSummary; kind?: string }) {
+  const accuracy = summary.questions ? Math.round((summary.correct / summary.questions) * 100) : 0
+  return (
+    <div className="space-y-6 text-center">
+      <div>
+        <p className="text-4xl">🎉</p>
+        <h2 className="mt-2 text-2xl font-semibold">{kind === 'diagnostic' ? 'Diagnostic complete' : 'Session complete'}</h2>
+        <p className="mt-1 text-muted">
+          {summary.questions} questions · {accuracy}% correct · {summary.minutes} min
+        </p>
+      </div>
+      {summary.known !== undefined && (
+        <div className="mx-auto max-w-lg text-left text-sm">
+          <p>
+            <strong>{summary.known.length}</strong> topics already known,{' '}
+            <strong>{summary.unknown?.length ?? 0}</strong> to learn
+            {summary.uncertain?.length ? `, ${summary.uncertain.length} still uncertain (they'll be checked as you go)` : ''}.
+          </p>
+          <p className="mt-2 text-muted">
+            Knowledge the diagnostic inferred is provisional: your first reviews confirm it or send you back to fill the
+            gap.
+          </p>
+        </div>
+      )}
+      <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>
+      <div className="flex justify-center gap-3">
+        <Link to="/">
+          <Button variant="primary">Back to Today</Button>
+        </Link>
+        <Link to="/map">
+          <Button>See your map</Button>
+        </Link>
+      </div>
+    </div>
+  )
+}

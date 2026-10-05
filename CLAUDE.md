@@ -1,0 +1,23 @@
+# SWE Tutor - notes for Claude
+
+Personal learning app for the owner (strong maths, new to programming, goal: founding engineer
+at an applied-AI/MLOps startup). See docs/ARCHITECTURE.md for the design.
+
+- Backend: Python 3.13, uv, FastAPI, SQLAlchemy 2 + Alembic, SQLite (`data/tutor.db`, gitignored).
+- Frontend: `frontend/` - Vite, React 19, TypeScript, Tailwind v4, TanStack Query, react-router 8.
+- Claude calls only go through `src/swe_tutor/llm/client.py` (per-purpose model routing, cost log,
+  budget, server-side refusal fallbacks). Default models: Sonnet 5.5 for routine work, Opus 5.5 for
+  judgement-heavy work; see `db/settings_store.py`.
+- Never point dev scripts or tests at the real data dir or the real vault
+  (`~/Documents/Obsidian/SWE Brain`); use `TUTOR_DATA_DIR` / `TUTOR_VAULT_DIR` temp paths.
+
+- Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without
+  threads: queued jobs wait until a test calls `preparer.drain()`, and conftest resets the queue.
+
+Commands: `make test` (must stay fast and offline), `make check`, `make build`.
+Schema change: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`, and give
+new NOT NULL columns a `server_default`.
+Curriculum: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core concept);
+`tests/test_curriculum.py` validates both.
+Vault: changing a note layout needs a `VAULT_VERSION` bump; older notes are rebuilt once, keeping the
+learner's text (`writer.rebuild`). Aliased links inside tables must escape the pipe (`notes.aliased(..., in_table=True)`).

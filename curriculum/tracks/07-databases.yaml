@@ -1,0 +1,101 @@
+id: databases
+name: Databases and data modelling
+description: >
+  Storing and querying data correctly and fast: SQL, modelling, indexes, transactions, and
+  how everything changes as data grows from millions to trillions of rows.
+order: 7
+weight: 1.2
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: db-sql-basics
+    name: Relational model and SQL basics
+    summary: Tables, rows, columns and basic SELECT/INSERT/UPDATE/DELETE queries.
+    prereqs: [py-values-types@2]
+    concepts: [table, primary key, SELECT, WHERE, ORDER BY, INSERT, UPDATE]
+  - id: db-sql-joins
+    name: Joins, aggregation and subqueries
+    summary: Combining tables with joins, GROUP BY aggregation, subqueries and CTEs.
+    prereqs: [db-sql-basics@3]
+    concepts: [inner/left join, GROUP BY, HAVING, subquery, CTE, window functions]
+  - id: db-data-modelling
+    name: Data modelling and normalisation
+    summary: Entities and relationships, keys, normal forms and when to denormalise.
+    prereqs: [db-sql-joins]
+    target_level: 4
+    concepts: [one-to-many, many-to-many, foreign key, normalisation, denormalisation]
+  - id: db-indexes
+    name: Indexes
+    summary: How B-tree indexes speed up lookups, composite and covering indexes, and their costs.
+    prereqs: [db-sql-joins, dsa-trees@2, dsa-complexity@2]
+    target_level: 4
+    concepts: [B-tree, composite index, covering index, selectivity, index write cost]
+    levels:
+      3: Choose indexes for a set of queries and verify with EXPLAIN that they are used.
+      4: Explain what changes from 2M to 2T rows - B-tree depth, index size vs RAM, write amplification, when to partition, and when an LSM-based store fits better.
+      5: Design the indexing strategy for a given read/write workload and justify each index against its write and storage cost.
+  - id: db-query-planning
+    name: Query planning and optimisation
+    summary: How the planner chooses a plan, reading EXPLAIN output and fixing slow queries.
+    prereqs: [db-indexes]
+    target_level: 4
+    concepts: [EXPLAIN, sequential scan, index scan, join algorithms, statistics]
+  - id: db-transactions
+    name: Transactions and isolation
+    summary: ACID, isolation levels, anomalies and locking vs MVCC.
+    prereqs: [db-sql-joins, sys-concurrency@2]
+    target_level: 4
+    concepts: [ACID, isolation levels, dirty read, lost update, MVCC, deadlock]
+  - id: db-orm-migrations
+    name: ORMs and migrations
+    summary: Mapping tables to objects with SQLAlchemy and evolving schemas with migrations.
+    prereqs: [db-data-modelling@2, py-classes]
+    concepts: [ORM, session, N+1 queries, migration, Alembic]
+  - id: db-storage-engines
+    name: Storage engines - B-trees vs LSM-trees
+    summary: How databases lay data out on disk and the read/write tradeoffs of each design.
+    prereqs: [db-indexes, sys-filesystems@2, sys-memory-hierarchy@2]
+    target_level: 4
+    concepts: [B-tree, LSM-tree, write-ahead log, compaction, read/write amplification]
+  - id: db-nosql
+    name: NoSQL data models
+    summary: Document, key-value, wide-column and graph databases and when each fits.
+    prereqs: [db-data-modelling]
+    target_level: 4
+    concepts: [document store, key-value store, wide-column, graph database, access patterns]
+  - id: db-caching
+    name: Caching with Redis
+    summary: Cache-aside and write-through patterns, eviction, TTLs and invalidation.
+    prereqs: [db-sql-basics, sys-memory-hierarchy@2]
+    target_level: 4
+    concepts: [cache-aside, write-through, TTL, eviction, cache stampede, invalidation]
+  - id: db-replication
+    name: Replication
+    summary: Leader-follower and multi-leader replication, replication lag and failover.
+    prereqs: [db-transactions@2, net-tcp-udp@2]
+    target_level: 4
+    concepts: [leader/follower, synchronous vs asynchronous, replication lag, failover, read-your-writes]
+  - id: db-partitioning
+    name: Partitioning and sharding
+    summary: Splitting data by range or hash, choosing shard keys, hot spots and rebalancing.
+    prereqs: [db-indexes, db-replication@2]
+    target_level: 4
+    concepts: [range partitioning, hash partitioning, shard key, hot spot, rebalancing, secondary indexes]
+  - id: db-olap
+    name: OLTP vs OLAP and columnar storage
+    summary: Transactional vs analytical workloads, columnar formats and analytical databases.
+    prereqs: [db-indexes@2, db-storage-engines@2]
+    concepts: [row vs column store, OLAP, compression, DuckDB, BigQuery/Snowflake]
+  - id: db-scale-capstone
+    name: Scaling data from 2M to 2T rows
+    summary: Putting it together - how storage, querying and search change at each order of magnitude.
+    prereqs: [db-partitioning, db-caching, db-olap@2, db-query-planning]
+    target_level: 5
+    concepts: [capacity estimation, read replicas, partitioning, sharding, distributed SQL, OLAP offload, archiving]
+    levels:
+      1: Name the techniques for scaling a database - indexes, caching, replicas, partitioning, sharding, denormalisation, archiving.
+      2: Explain which bottleneck each technique removes (CPU, RAM, disk I/O, storage, write throughput).
+      3: Given workload numbers, estimate data size and QPS and identify which resource saturates first.
+      4: Compare 2M vs 2B vs 2T rows - single node, replicas, partitioned tables, sharded or distributed SQL, columnar/OLAP - and how you search each.
+      5: Design the data layer for a product at 2T rows under specific latency, cost and consistency constraints, and defend the tradeoffs.

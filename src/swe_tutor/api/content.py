@@ -1,0 +1,295 @@
+"""Knowledge map, topics, resources, LeetCode, projects and curriculum research."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.api.meta import obsidian_uri
+from swe_tutor.config import get_settings
+from swe_tutor.db.base import get_db
+from swe_tutor.db.models import (
+    Attempt,
+    Explanation,
+    Item,
+    LeetCodeProblem,
+    Mastery,
+    Milestone,
+    Project,
+    Resource,
+    ReviewUnit,
+)
+from swe_tutor.engine import leetcode, mastery, scheduler
+from swe_tutor.engine.frontier import compute_frontier, missing_prereqs
+from swe_tutor.engine.graph import load_graph
+from swe_tutor.llm import curriculum_research, projects, resources
+from swe_tutor.llm.schemas import TopicProposal
+from swe_tutor.vault import notes
+
+router = APIRouter()
+
+
+# ---------------------------------------------------------------- map & topics
+
+
+@router.get("/graph")
+def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
+    g = load_graph(db)
+    edges = mastery.topic_edges(db)
+    frontier = {f.topic_id: f.level for f in compute_frontier(g, edges)}
+    started = {m.topic_id for m in db.scalars(select(Mastery).where(Mastery.direct_attempts > 0))}
+    topics = []
+    for t in g.topics.values():
+        e = edges.get(t.id, 0)
+        state = ("done" if e >= t.target_level else "frontier" if t.id in frontier
+                 else "learning" if t.id in started or e > 0 else "locked" if missing_prereqs(g, edges, t.id) else "ready")
+        topics.append({"id": t.id, "name": t.name, "track_id": t.track_id, "edge": e, "target": t.target_level,
+                       "state": state, "order": t.order_index})
+    return {
+        "tracks": [{"id": t.id, "name": t.name, "description": t.description, "weight": t.weight, "order": t.order_index}
+                   for t in sorted(g.tracks.values(), key=lambda t: t.order_index)],
+        "topics": topics,
+        "edges": [{"from": e.prereq_id, "to": e.topic_id, "level": e.required_level}
+                  for es in g.prereqs.values() for e in es],
+    }
+
+
+@router.get("/topics/{topic_id}")
+def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    g = load_graph(db)
+    t = g.topics.get(topic_id)
+    if t is None:
+        raise HTTPException(404, "Topic not found")
+    edges = mastery.topic_edges(db)
+    levels = {m.level: m for m in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id))}
+    units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
+    attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id)
+                               .order_by(Attempt.created_at.desc()).limit(30)))
+    explanation = db.scalars(select(Explanation).where(Explanation.topic_id == topic_id)
+                             .order_by(Explanation.created_at.desc())).first()
+    return {
+        "id": t.id, "name": t.name, "summary": t.summary, "track_id": t.track_id, "track": g.tracks[t.track_id].name,
+        "key_concepts": t.key_concepts, "target": t.target_level, "edge": edges.get(topic_id, 0),
+        "levels": [{
+            "level": lvl, "description": t.levels.get(str(lvl), ""),
+            "p": round(mastery.mean(levels[lvl]), 3) if lvl in levels else None,
+            "status": mastery.status(levels.get(lvl)), "inferred": bool(levels[lvl].inferred) if lvl in levels else False,
+            "next_review": scheduler._as_utc(units[lvl].due).isoformat() if lvl in units else None,
+        } for lvl in range(1, 6)],
+        "prereqs": [{"id": e.prereq_id, "name": g.topics[e.prereq_id].name, "required": e.required_level,
+                     "edge": edges.get(e.prereq_id, 0)} for e in g.prereqs.get(topic_id, [])],
+        "unlocks": [{"id": e.topic_id, "name": g.topics[e.topic_id].name} for e in g.dependents.get(topic_id, [])],
+        "attempts": [{"id": a.id, "created_at": a.created_at.isoformat(), "kind": a.item.kind, "level": a.item.level,
+                      "score": a.score, "context": a.context, "prompt": a.item.prompt[:300],
+                      "verdict": a.feedback.get("verdict")} for a in attempts],
+        "resources": [_resource(r) for r in db.scalars(select(Resource).where(Resource.topic_id == topic_id))],
+        "explanation": {"text": explanation.text, "score": explanation.score,
+                        "feedback": explanation.feedback.get("feedback", "")} if explanation else None,
+        "leetcode": [leetcode.as_dict(p, edges) for p in db.scalars(
+            select(LeetCodeProblem).where(LeetCodeProblem.topic_id == topic_id).order_by(LeetCodeProblem.order_index))],
+        "obsidian_uri": obsidian_uri(notes.topic_rel(t)),
+    }
+
+
+# ---------------------------------------------------------------- resources
+
+
+def _resource(r: Resource) -> dict[str, Any]:
+    return {"id": r.id, "topic_id": r.topic_id, "url": r.url, "title": r.title, "kind": r.kind, "why": r.why,
+            "est_minutes": r.est_minutes, "level": r.level, "free": r.free, "author": r.author, "status": r.status,
+            "rating": r.rating, "validated": r.validated, "created_at": r.created_at.isoformat()}
+
+
+@router.get("/resources")
+def list_resources(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    g = load_graph(db)
+    out = []
+    for r in db.scalars(select(Resource).order_by(Resource.created_at.desc())):
+        d = _resource(r)
+        d["topic_name"] = g.topics[r.topic_id].name if r.topic_id in g.topics else r.topic_id
+        out.append(d)
+    return out
+
+
+@router.post("/topics/{topic_id}/resources/find")
+def find_resources(topic_id: str, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    g = load_graph(db)
+    if topic_id not in g.topics:
+        raise HTTPException(404, "Topic not found")
+    level = min(5, mastery.topic_edges(db).get(topic_id, 0) + 1)
+    rows = resources.find_resources(db, g, topic_id, level)
+    notes.write_topic_note(db, g, topic_id)
+    return [_resource(r) for r in rows]
+
+
+class ResourceUpdate(BaseModel):
+    status: str | None = None
+    rating: int | None = None
+
+
+@router.patch("/resources/{resource_id}")
+def update_resource(resource_id: int, body: ResourceUpdate, bg: BackgroundTasks,
+                    db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.engine import prepare
+    from swe_tutor.engine import session as sess
+
+    r = db.get(Resource, resource_id)
+    if r is None:
+        raise HTTPException(404, "Resource not found")
+    if body.status is not None:
+        if body.status not in ("todo", "doing", "done", "skipped"):
+            raise ValueError("status must be todo, doing, done or skipped")
+        if body.status == "done" and r.status != "done":
+            # Quiz on it next session and a week later; write the questions now so they're ready.
+            sess.queue_resource_recall(db, r)
+            bg.add_task(prepare.resource_questions_later, r.id)
+        elif body.status != "done" and r.status == "done":
+            sess.forget_resource_recall(db, r.id)
+        r.status = body.status
+        r.completed_at = datetime.now(UTC) if body.status == "done" else None
+    if body.rating is not None:
+        r.rating = max(1, min(5, body.rating))
+    db.flush()
+    notes.write_topic_note(db, load_graph(db), r.topic_id)
+    db.commit()  # before the background job reads it
+    return _resource(r)
+
+
+# ---------------------------------------------------------------- leetcode
+
+
+@router.get("/leetcode")
+def list_leetcode(db: Session = Depends(get_db)) -> dict[str, Any]:
+    edges = mastery.topic_edges(db)
+    problems = list(db.scalars(select(LeetCodeProblem).order_by(LeetCodeProblem.order_index)))
+    return {"problems": [leetcode.as_dict(p, edges) for p in problems],
+            "recommended": [p.slug for p in leetcode.recommended(db, edges, 5)],
+            "due": [p.slug for p in leetcode.due_resolves(db)]}
+
+
+class LeetCodeSubmit(BaseModel):
+    code: str
+    minutes: int | None = None
+    used_help: bool = False
+
+
+@router.post("/leetcode/{slug}/submit")
+def submit_leetcode(slug: str, body: LeetCodeSubmit, db: Session = Depends(get_db)) -> dict[str, Any]:
+    if not body.code.strip():
+        raise ValueError("Paste your solution first.")
+    return leetcode.submit_solution(db, slug, body.code, body.minutes, body.used_help)
+
+
+# ---------------------------------------------------------------- projects
+
+
+def _project(p: Project, g) -> dict[str, Any]:
+    return {
+        "id": p.id, "title": p.title, "pitch": p.pitch, "status": p.status, "est_hours": p.est_hours,
+        "stack": p.stack, "scale_challenges": p.scale_challenges, "repo_path": p.repo_path,
+        "topics": [{"id": t, "name": g.topics[t].name} for t in p.topic_ids if t in g.topics],
+        "milestones": [{"id": m.id, "title": m.title, "description": m.description, "acceptance": m.acceptance,
+                        "status": m.status, "review": m.review,
+                        "topics": [{"id": t, "name": g.topics[t].name} for t in m.topic_ids if t in g.topics]}
+                       for m in p.milestones],
+        "obsidian_uri": obsidian_uri(f"Projects/{notes.safe_filename(p.title)}.md"),
+    }
+
+
+@router.get("/projects")
+def list_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    g = load_graph(db)
+    return [_project(p, g) for p in db.scalars(select(Project).order_by(Project.created_at.desc()))]
+
+
+@router.post("/projects/propose")
+def propose_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    g = load_graph(db)
+    # Clear stale proposals so the list stays focused.
+    for p in db.scalars(select(Project).where(Project.status == "proposed")):
+        db.delete(p)
+    db.flush()
+    return [_project(p, g) for p in projects.propose(db, g)]
+
+
+class ProjectStatus(BaseModel):
+    status: str
+
+
+@router.post("/projects/{project_id}/status")
+def set_project_status(project_id: int, body: ProjectStatus, db: Session = Depends(get_db)) -> dict[str, Any]:
+    p = db.get(Project, project_id)
+    if p is None:
+        raise HTTPException(404, "Project not found")
+    if body.status not in ("active", "done", "dropped", "proposed"):
+        raise ValueError("Invalid status")
+    p.status = body.status
+    db.flush()
+    g = load_graph(db)
+    if body.status != "proposed":
+        notes.write_project_note(db, g, p)
+    return _project(p, g)
+
+
+class MilestoneReview(BaseModel):
+    repo_path: str
+    notes: str = ""
+
+
+@router.post("/milestones/{milestone_id}/review")
+def review_milestone(milestone_id: int, body: MilestoneReview, db: Session = Depends(get_db)) -> dict[str, Any]:
+    m = db.get(Milestone, milestone_id)
+    if m is None:
+        raise HTTPException(404, "Milestone not found")
+    g = load_graph(db)
+    review = projects.review_milestone(db, g, m, body.repo_path, body.notes)
+    notes.write_project_note(db, g, m.project)
+    return {"review": review.model_dump(), "project": _project(m.project, g)}
+
+
+class MilestoneStatus(BaseModel):
+    status: str
+
+
+@router.post("/milestones/{milestone_id}/status")
+def set_milestone_status(milestone_id: int, body: MilestoneStatus, db: Session = Depends(get_db)) -> dict[str, Any]:
+    m = db.get(Milestone, milestone_id)
+    if m is None:
+        raise HTTPException(404, "Milestone not found")
+    if body.status not in ("todo", "doing", "done"):
+        raise ValueError("Invalid status")
+    m.status = body.status
+    db.flush()
+    g = load_graph(db)
+    notes.write_project_note(db, g, m.project)
+    return _project(m.project, g)
+
+
+# ---------------------------------------------------------------- curriculum research
+
+
+class ResearchBody(BaseModel):
+    focus: str = ""
+
+
+@router.post("/curriculum/research")
+def research(body: ResearchBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    proposal = curriculum_research.research(load_graph(db), body.focus)
+    return proposal.model_dump()
+
+
+class ApproveBody(BaseModel):
+    topics: list[TopicProposal]
+
+
+@router.post("/curriculum/approve")
+def approve(body: ApproveBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    counts = curriculum_research.approve(db, get_settings().curriculum_dir, body.topics)
+    g = load_graph(db)
+    for t in body.topics:
+        if t.id in g.topics:
+            notes.write_topic_note(db, g, t.id)
+    return counts

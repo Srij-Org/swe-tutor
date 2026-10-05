@@ -1,0 +1,544 @@
+"""Prepare questions and lessons ahead of time, in parallel, so the learner rarely waits.
+
+Writing a question takes Claude a few seconds. Instead of writing each one when it's needed, a
+small pool of worker threads writes everything a session will need as soon as it's known:
+
+- an active session: every queued step's lesson and questions, nearest first;
+- a diagnostic: the questions the next three answers could lead to (both outcomes of each),
+  then every other topic that is still uncertain;
+- the Today page: the session that "Start" would create, so starting is instant.
+
+Jobs sit in a priority queue keyed by what they make, so the same thing is never queued twice,
+and a more urgent request moves a queued job up. Preparation never touches session state: it
+only adds unseen items to the bank and lessons to the cache, which `session.current()` picks
+up. When a request needs something a worker is writing right now, `wait_for()` waits for it
+instead of writing it twice; when it's only queued, the request takes it over.
+"""
+
+import heapq
+import itertools
+import logging
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from functools import partial
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.base import session_scope
+from swe_tutor.db.models import Resource, StudySession
+from swe_tutor.db.settings_store import get_setting
+from swe_tutor.engine import diagnostic, mastery
+from swe_tutor.engine.graph import Graph, load_graph
+from swe_tutor.llm import generate
+from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, RateLimited
+
+log = logging.getLogger(__name__)
+
+# Lower runs sooner. Session jobs add the step's position, so nearer steps come first.
+PRIORITY_SESSION = 0
+PRIORITY_DIAGNOSTIC_REST = 50
+PRIORITY_PLANNED = 100
+PRIORITY_BACKGROUND = 200
+
+RATE_LIMIT_PAUSE = 30.0  # seconds all workers wait after a rate limit
+BLOCK_SECONDS = 120.0  # after "no credits" / "no key", stop preparing for a while
+
+ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic"}
+MIN_BATCH, MAX_BATCH = 2, 5  # questions per generation call
+RESOURCE_QUESTIONS = 4  # per finished resource: two next session, one a week later, one spare
+
+
+# ---------------------------------------------------------------- the worker pool
+
+
+@dataclass(order=True)
+class Job:
+    priority: float
+    seq: int
+    key: tuple = field(compare=False)
+    fn: Callable[[], Any] = field(compare=False)
+    retries: int = field(default=0, compare=False)
+    cancelled: bool = field(default=False, compare=False)
+
+
+class Preparer:
+    """A priority queue of preparation jobs and the daemon threads that run them.
+
+    With no threads started (tests), jobs wait in the queue until `drain()` runs them.
+    """
+
+    def __init__(self) -> None:
+        self._cv = threading.Condition()
+        self._heap: list[Job] = []
+        self._queued: dict[tuple, Job] = {}
+        self._running: dict[tuple, threading.Event] = {}
+        self._seq = itertools.count()
+        self._workers: list[threading.Thread] = []
+        self._timers: list[threading.Thread] = []
+        self._stopping = threading.Event()
+        self._paused_until = 0.0
+        self._blocked_until = 0.0
+        self.last_error: str | None = None
+
+    # ------------------------------------------------------------ queue
+
+    def submit(self, key: tuple, fn: Callable[[], Any], priority: float, retries: int = 0) -> bool:
+        """Queue `fn` under `key`. A key that's already queued only moves if this is more urgent."""
+        with self._cv:
+            if time.monotonic() < self._blocked_until or key in self._running:
+                return False
+            old = self._queued.get(key)
+            if old is not None:
+                if priority >= old.priority:
+                    return False
+                old.cancelled = True  # left in the heap and skipped when popped
+            job = Job(priority, next(self._seq), key, fn, retries)
+            self._queued[key] = job
+            heapq.heappush(self._heap, job)
+            self._cv.notify()
+            return True
+
+    def _pop(self) -> Job | None:
+        """The most urgent live job, now marked running. The caller holds the lock."""
+        while self._heap:
+            job = heapq.heappop(self._heap)
+            if not job.cancelled:
+                del self._queued[job.key]
+                self._running[job.key] = threading.Event()
+                return job
+        return None
+
+    def wait_for(self, key: tuple, timeout: float = 120.0) -> None:
+        """For a request that needs `key` now: wait while a worker is producing it. If it's only
+        queued, withdraw it, so the caller produces it straight away instead of queueing behind."""
+        with self._cv:
+            job = self._queued.pop(key, None)
+            if job is not None:
+                job.cancelled = True
+            ev = self._running.get(key)
+        if ev is not None:
+            ev.wait(timeout)
+
+    def clear(self) -> None:
+        with self._cv:
+            for job in self._queued.values():
+                job.cancelled = True
+            self._queued.clear()
+            self._heap.clear()
+
+    # ------------------------------------------------------------ running jobs
+
+    def _run(self, job: Job) -> None:
+        retry = False
+        try:
+            job.fn()
+            self.last_error = None
+        except RateLimited as e:
+            log.info("rate limited while preparing %s; pausing", job.key)
+            with self._cv:
+                self._paused_until = time.monotonic() + RATE_LIMIT_PAUSE
+            self.last_error = str(e)
+            retry = job.retries < 1
+        except (NoCredits, NoAPIKey) as e:
+            log.warning("preparation stopped: %s", e)
+            self.clear()
+            with self._cv:
+                self._blocked_until = time.monotonic() + BLOCK_SECONDS
+            self.last_error = str(e)
+        except LLMError as e:
+            log.info("preparing %s skipped: %s", job.key, e)  # the step itself will surface it
+        except Exception:
+            log.exception("preparing %s failed", job.key)
+        finally:
+            with self._cv:
+                ev = self._running.pop(job.key, None)
+            if ev is not None:
+                ev.set()
+        if retry:
+            self.submit(job.key, job.fn, job.priority, retries=job.retries + 1)
+
+    def _next_job(self) -> Job | None:
+        with self._cv:
+            while not self._stopping.is_set():
+                pause = self._paused_until - time.monotonic()
+                if pause > 0:
+                    self._cv.wait(pause)
+                    continue
+                job = self._pop()
+                if job is not None:
+                    return job
+                self._cv.wait()
+        return None
+
+    def _work(self) -> None:
+        while (job := self._next_job()) is not None:
+            self._run(job)
+
+    def drain(self) -> int:
+        """Run every queued job in this thread (tests, or when no workers are running)."""
+        n = 0
+        while True:
+            with self._cv:
+                job = self._pop()
+            if job is None:
+                return n
+            self._run(job)
+            n += 1
+
+    # ------------------------------------------------------------ lifecycle
+
+    def start(self, workers: int) -> None:
+        if any(t.is_alive() for t in self._workers):
+            return
+        self._stopping.clear()
+        self._workers = [threading.Thread(target=self._work, name=f"prepare-{i}", daemon=True)
+                         for i in range(max(1, workers))]
+        for t in self._workers:
+            t.start()
+
+    def every(self, seconds: float, key: tuple, fn: Callable[[], Any]) -> None:
+        """Queue `fn` now and then every `seconds`, at background priority."""
+
+        def tick() -> None:
+            while True:
+                self.submit(key, fn, PRIORITY_BACKGROUND)
+                if self._stopping.wait(seconds):
+                    return
+
+        t = threading.Thread(target=tick, name=f"prepare-every-{key[0]}", daemon=True)
+        self._timers.append(t)
+        t.start()
+
+    def stop(self) -> None:
+        self._stopping.set()
+        with self._cv:
+            self._cv.notify_all()
+        for t in self._workers + self._timers:
+            t.join(timeout=2)
+        self._workers, self._timers = [], []
+
+    def reset(self) -> None:
+        """Stop, forget everything and unblock (tests)."""
+        self.stop()
+        self.clear()
+        with self._cv:
+            self._running.clear()
+            self._paused_until = self._blocked_until = 0.0
+        self.last_error = None
+
+    def unblock(self) -> None:
+        """Try again now (e.g. after the API key or credits were fixed)."""
+        with self._cv:
+            self._blocked_until = self._paused_until = 0.0
+        self.last_error = None
+
+    def status(self) -> dict[str, Any]:
+        with self._cv:
+            return {"queued": len(self._queued), "running": len(self._running), "last_error": self.last_error,
+                    "workers": sum(t.is_alive() for t in self._workers)}
+
+
+preparer = Preparer()
+wait_for = preparer.wait_for
+
+
+def start(workers: int | None = None) -> None:
+    if workers is None:
+        with session_scope() as db:
+            workers = int(get_setting(db, "generation_concurrency"))
+    preparer.start(workers)
+
+
+# ---------------------------------------------------------------- what a set of steps needs
+
+
+def items_key(topic_id: str, level: int, kinds: list[str]) -> tuple:
+    return ("items", topic_id, level, tuple(kinds))
+
+
+def lesson_key(topic_id: str, level: int) -> tuple:
+    return ("lesson", topic_id, level)
+
+
+def resource_key(resource_id: int) -> tuple:
+    return ("resource", resource_id)
+
+
+def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
+    """The preparation job that makes what this step needs."""
+    if step.get("resource_id"):
+        return resource_key(step["resource_id"])
+    if step["type"] == "lesson":
+        return lesson_key(step["topic_id"], step["level"])
+    return items_key(step["topic_id"], step["level"], _step_kinds(graph, step))
+
+
+@dataclass
+class Need:
+    """Something steps need that isn't prepared yet: a lesson, or `want` unseen questions."""
+
+    kind: str  # "items" | "lesson" | "resource" (questions about a finished resource)
+    topic_id: str
+    level: int
+    position: int  # index of the first step that needs it
+    kinds: list[str] = field(default_factory=list)
+    want: int = 0
+    purpose: str = "generate_items"
+    style: str = "worked"
+    resource_id: int | None = None
+
+    @property
+    def key(self) -> tuple:
+        if self.kind == "resource":
+            return resource_key(self.resource_id)
+        if self.kind == "lesson":
+            return lesson_key(self.topic_id, self.level)
+        return items_key(self.topic_id, self.level, self.kinds)
+
+
+def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
+    return generate.kinds_for_step(graph.topics[step["topic_id"]].track_id, step["type"], step["level"])
+
+
+def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[int]) -> list[Need]:
+    """What's missing for `steps` to be served without waiting, nearest first.
+
+    Each (topic, level, kinds) wants one unseen question per step that will draw on it, plus
+    one spare (so a skipped or extra practice question never waits).
+    """
+    wanted: dict[tuple, Need] = {}
+    for pos, step in enumerate(steps):
+        if step["topic_id"] not in graph.topics:
+            continue
+        if step.get("resource_id") and not step.get("item_id"):
+            need = wanted.setdefault(resource_key(step["resource_id"]), Need(
+                "resource", step["topic_id"], step["level"], pos, want=1, resource_id=step["resource_id"]))
+            need.want += 1
+        elif step["type"] == "lesson":
+            need = Need("lesson", step["topic_id"], step["level"], pos, style=step.get("style", "worked"))
+            wanted.setdefault(need.key, need)
+        elif step["type"] in ITEM_STEPS and not step.get("item_id"):
+            kinds = _step_kinds(graph, step)
+            purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
+            need = wanted.setdefault(items_key(step["topic_id"], step["level"], kinds),
+                                     Need("items", step["topic_id"], step["level"], pos, kinds, 1, purpose))
+            need.want += 1
+    missing = []
+    for need in wanted.values():
+        if need.kind == "resource":
+            if len(generate.unseen_resource_items(db, need.resource_id, exclude)) < need.want:
+                missing.append(need)
+        elif need.kind == "lesson":
+            if generate.cached_lesson(db, need.topic_id, need.level) is None:
+                missing.append(need)
+        elif len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude)) < need.want:
+            missing.append(need)
+    return sorted(missing, key=lambda n: n.position)
+
+
+def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[int]) -> list[bool]:
+    """Whether each step could be served right now without asking Claude for anything."""
+    stock: dict[tuple, int] = {}
+    out = []
+    for step in steps:
+        if step.get("resource_id") and not step.get("item_id"):
+            key = resource_key(step["resource_id"])
+            if key not in stock:
+                stock[key] = len(generate.unseen_resource_items(db, step["resource_id"], exclude))
+            out.append(stock[key] > 0)
+            stock[key] -= 1
+        elif step["type"] == "lesson":
+            out.append(generate.cached_lesson(db, step["topic_id"], step["level"]) is not None)
+        elif step["type"] in ITEM_STEPS and not step.get("item_id"):
+            kinds = _step_kinds(graph, step)
+            key = items_key(step["topic_id"], step["level"], kinds)
+            if key not in stock:
+                stock[key] = len(generate.unseen_items(db, step["topic_id"], step["level"], kinds, exclude))
+            out.append(stock[key] > 0)
+            stock[key] -= 1
+        else:
+            out.append(True)  # explanations, and steps whose question is already chosen
+    return out
+
+
+# ---------------------------------------------------------------- jobs
+
+
+def _write_items(need: Need, exclude: frozenset[int]) -> None:
+    with session_scope() as db:
+        graph = load_graph(db)
+        edges = mastery.topic_edges(db)
+        for _ in range(2):  # a second call only when validation dropped too many questions
+            have = len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, set(exclude)))
+            missing = need.want - have
+            if missing <= 0:
+                return
+            n = max(MIN_BATCH, min(MAX_BATCH, missing))
+            generate.generate_items(db, graph, edges, need.topic_id, need.level, need.kinds, n=n, purpose=need.purpose)
+            db.commit()  # visible to requests straight away
+
+
+def _write_lesson(need: Need) -> None:
+    from swe_tutor.vault.notes import read_my_notes
+
+    with session_scope() as db:
+        if generate.cached_lesson(db, need.topic_id, need.level) is not None:
+            return
+        graph = load_graph(db)
+        notes = read_my_notes(graph.topics[need.topic_id])
+        generate.get_lesson(db, graph, mastery.topic_edges(db), need.topic_id, need.level, need.style, notes)
+
+
+def _write_resource_items(resource_id: int, want: int, exclude: frozenset[int] = frozenset()) -> None:
+    with session_scope() as db:
+        resource = db.get(Resource, resource_id)
+        graph = load_graph(db)
+        if resource is None or resource.topic_id not in graph.topics:
+            return
+        missing = want - len(generate.unseen_resource_items(db, resource_id, set(exclude)))
+        if missing > 0:
+            generate.resource_items(db, graph, resource, n=max(MIN_BATCH, min(MAX_BATCH, missing)))
+
+
+def resource_questions_later(resource_id: int) -> None:
+    """Right after a resource is marked done: write the questions the next sessions will ask."""
+    preparer.submit(resource_key(resource_id), partial(_write_resource_items, resource_id, RESOURCE_QUESTIONS),
+                    PRIORITY_PLANNED)
+
+
+def enqueue(missing: list[Need], exclude: set[int], priority: Callable[[Need], float]) -> int:
+    queued = 0
+    for need in missing:
+        if need.kind == "resource":
+            fn = partial(_write_resource_items, need.resource_id, need.want, frozenset(exclude))
+        elif need.kind == "lesson":
+            fn = partial(_write_lesson, need)
+        else:
+            fn = partial(_write_items, need, frozenset(exclude))
+        queued += preparer.submit(need.key, fn, priority(need))
+    return queued
+
+
+# ---------------------------------------------------------------- what to prepare
+
+
+def _diagnostic_steps(graph: Graph, s: StudySession) -> tuple[list[dict[str, Any]], int]:
+    """Probe steps in preparation order, and how many of them are the likely next questions."""
+    from swe_tutor.engine.session import diagnostic_step
+
+    d = s.state["diagnostic"]
+    if d["done"]:
+        return [], 0
+    cur = s.state.get("current")
+    pending = cur["topic_id"] if cur and cur.get("type") == "diagnostic" and not cur.get("answered") else None
+    near = diagnostic.likely_next(graph, d, depth=3, pending=pending)
+    rest = [t for t in diagnostic.uncertain(graph, d) if t not in near and t != pending]
+    return [diagnostic_step(graph, d, t) for t in near + rest], len(near)
+
+
+def session_steps(graph: Graph, s: StudySession) -> list[dict[str, Any]]:
+    """The steps a session will still serve, in order."""
+    from swe_tutor.engine.session import remaining_steps
+
+    if s.kind == "diagnostic":
+        return _diagnostic_steps(graph, s)[0]
+    return remaining_steps(s)
+
+
+def prepare_session(session_id: int) -> int:
+    """Queue everything the rest of a session needs. Cheap when it's already prepared."""
+    from swe_tutor.engine.session import session_item_ids
+
+    with session_scope() as db:
+        s = db.get(StudySession, session_id)
+        if s is None or s.ended_at is not None:
+            return 0
+        graph = load_graph(db)
+        exclude = session_item_ids(s)
+        if s.kind == "diagnostic":
+            steps, near = _diagnostic_steps(graph, s)
+            return enqueue(needs(db, graph, steps, exclude), exclude, lambda n: n.position if n.position < near
+                           else PRIORITY_DIAGNOSTIC_REST + n.position)
+        return enqueue(needs(db, graph, session_steps(graph, s), exclude), exclude,
+                       lambda n: PRIORITY_SESSION + n.position)
+
+
+def planned_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
+    """The steps the Today page's Start button would create (without changing anything)."""
+    from swe_tutor.engine.session import plan_daily
+
+    return plan_daily(db, graph, consume_recall=False)
+
+
+def prepare_planned() -> int:
+    """Warm up the session that Start would create, so starting is instant."""
+    from swe_tutor.llm import batch
+
+    with session_scope() as db:
+        if batch.pending(db):
+            return 0  # an overnight batch is already writing these at half price
+        graph = load_graph(db)
+        return enqueue(needs(db, graph, planned_steps(db, graph), set()), set(),
+                       lambda n: PRIORITY_PLANNED + n.position)
+
+
+def status(session_id: int | None = None) -> dict[str, Any]:
+    """How prepared the given session (or, without one, the planned session) is."""
+    from swe_tutor.engine.session import session_item_ids
+    from swe_tutor.llm import batch
+
+    out = preparer.status()
+    with session_scope() as db:
+        graph = load_graph(db)
+        s = db.get(StudySession, session_id) if session_id is not None else None
+        if s is not None and s.ended_at is None:
+            steps, exclude = session_steps(graph, s), session_item_ids(s)
+            out["kind"] = s.kind
+        else:
+            steps, exclude = planned_steps(db, graph), set()
+            out["kind"] = "planned"
+        ready = readiness(db, graph, steps, exclude)
+        out.update(ready_steps=sum(ready), total_steps=len(steps), next_ready=bool(ready) and ready[0],
+                   overnight=batch.recently_collected(db), batch_pending=batch.pending(db))
+    out["preparing"] = out["queued"] + out["running"] > 0
+    return out
+
+
+# ---------------------------------------------------------------- resources
+
+
+def _find_resources(topic_id: str) -> None:
+    from swe_tutor.llm.resources import find_resources
+    from swe_tutor.vault.notes import write_topic_note
+
+    with session_scope() as db:
+        if db.scalar(select(Resource.id).where(Resource.topic_id == topic_id)):
+            return
+        graph = load_graph(db)
+        level = min(5, mastery.topic_edges(db).get(topic_id, 0) + 1)
+        find_resources(db, graph, topic_id, level)
+        write_topic_note(db, graph, topic_id)
+
+
+def find_resources_later(topic_id: str) -> None:
+    """When a new topic starts, find resources for it in the background (if enabled)."""
+    with session_scope() as db:
+        if not get_setting(db, "auto_find_resources"):
+            return
+        if db.scalar(select(Resource.id).where(Resource.topic_id == topic_id)):
+            return
+    preparer.submit(("resources", topic_id), partial(_find_resources, topic_id), PRIORITY_BACKGROUND)
+
+
+# ---------------------------------------------------------------- overnight stock-up
+
+
+def stock_up_later() -> None:
+    """After a session: send the next session's questions to the Batch API (half price)."""
+    from swe_tutor.llm import batch
+
+    preparer.submit(("stock-up",), batch.submit_stockup, PRIORITY_BACKGROUND)

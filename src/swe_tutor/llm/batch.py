@@ -1,0 +1,192 @@
+"""Overnight stock-up: the next session's questions and lessons, written at half price.
+
+The Message Batches API runs requests asynchronously (usually within an hour) at 50% of the
+normal price. When a session ends, `submit_stockup` sends one batch with what the next session
+is likely to need: questions for reviews due within a day, and lessons and questions for the
+next few frontier topics. `collect_batches` (on start, then every 10 minutes) stores the
+results through the same validation as live generation.
+
+Batches don't take betas or server-side fallbacks, so these requests use plain structured
+output (a JSON schema). Anything that fails is simply written live when it's needed.
+"""
+
+import json
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import anthropic
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.config import get_settings
+from swe_tutor.db.base import session_scope
+from swe_tutor.db.models import LLMBatch
+from swe_tutor.db.settings_store import get_setting
+from swe_tutor.engine import mastery, scheduler
+from swe_tutor.engine.graph import Graph, load_graph
+from swe_tutor.llm import generate, prompts
+from swe_tutor.llm.client import _price, budget_status, friendly_error, llm, text_of
+from swe_tutor.llm.schemas import ItemBatch, LessonContent
+
+log = logging.getLogger(__name__)
+
+MAX_REQUESTS = 40
+STOCKUP_NEW_TOPICS = 4
+REVIEW_HORIZON = timedelta(days=1)
+BATCH_PRICE = 0.5
+PENDING_FOR = timedelta(hours=24)  # batches expire after a day
+
+
+def pending(db: Session) -> bool:
+    """Is a stock-up batch still being written?"""
+    since = datetime.now(UTC) - PENDING_FOR
+    return db.scalar(select(LLMBatch.id).where(LLMBatch.status == "in_progress", LLMBatch.created_at >= since)) is not None
+
+
+def recently_collected(db: Session) -> dict[str, Any] | None:
+    """What the last stock-up added, if it was collected within the last day."""
+    row = db.scalars(select(LLMBatch).where(LLMBatch.status == "collected").order_by(LLMBatch.collected_at.desc())).first()
+    if row is None or row.collected_at is None or row.collected_at < datetime.now(UTC) - timedelta(days=1):
+        return None
+    if not (row.result.get("items") or row.result.get("lessons")):
+        return None
+    return {"items": row.result.get("items", 0), "lessons": row.result.get("lessons", 0),
+            "collected_at": row.collected_at.isoformat()}
+
+
+# ---------------------------------------------------------------- submitting
+
+
+def stockup_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
+    """The next session's likely steps, plus reviews that fall due within a day."""
+    from swe_tutor.engine.session import plan_daily
+
+    steps = plan_daily(db, graph, STOCKUP_NEW_TOPICS, consume_recall=False)
+    seen = {(s["topic_id"], s["level"]) for s in steps if s["type"] == "review"}
+    for unit in scheduler.due_units(db, when=datetime.now(UTC) + REVIEW_HORIZON, limit=MAX_REQUESTS):
+        if (unit.topic_id, unit.level) not in seen and unit.topic_id in graph.topics:
+            seen.add((unit.topic_id, unit.level))
+            steps.append({"type": "review", "topic_id": unit.topic_id, "level": unit.level})
+    return steps
+
+
+def build_requests(db: Session, graph: Graph) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Batch requests for everything the next session is missing, and what each one is for."""
+    from swe_tutor.engine import prepare
+    from swe_tutor.vault.notes import read_my_notes
+
+    edges = mastery.topic_edges(db)
+    requests, meta = [], {}
+    # Questions on a finished resource need its page read first, so they're written live instead.
+    batchable = [n for n in prepare.needs(db, graph, stockup_steps(db, graph), set()) if n.kind != "resource"]
+    for need in batchable[:MAX_REQUESTS]:
+        custom_id = f"r{len(requests) + 1:04d}"
+        if need.kind == "lesson":
+            notes = read_my_notes(graph.topics[need.topic_id])
+            prompt = generate.lesson_request(db, graph, edges, need.topic_id, need.level, notes)
+            params = llm.batch_params("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
+        else:
+            n = max(prepare.MIN_BATCH, min(prepare.MAX_BATCH, need.want))
+            prompt = generate.item_request(db, graph, edges, need.topic_id, need.level, need.kinds, n)
+            params = llm.batch_params(need.purpose, prompts.ITEM_WRITER, prompt, ItemBatch)
+        requests.append({"custom_id": custom_id, "params": params})
+        meta[custom_id] = {"kind": need.kind, "topic_id": need.topic_id, "level": need.level, "kinds": need.kinds,
+                           "purpose": need.purpose, "style": need.style}
+    return requests, meta
+
+
+def submit_stockup() -> str | None:
+    """Send tonight's stock-up batch. Returns the batch id, or None when there's nothing to do."""
+    if not get_settings().anthropic_api_key:
+        return None
+    with session_scope() as db:
+        if not get_setting(db, "overnight_batches") or pending(db):
+            return None
+        if budget_status()["exceeded"]:
+            return None
+        requests, meta = build_requests(db, load_graph(db))
+    if not requests:
+        return None
+    try:
+        created = llm.client.messages.batches.create(requests=requests)
+    except anthropic.APIError as e:
+        raise friendly_error(e) from e
+    with session_scope() as db:
+        db.add(LLMBatch(batch_id=created.id, requests=meta))
+    log.info("submitted stock-up batch %s with %d requests", created.id, len(requests))
+    return created.id
+
+
+# ---------------------------------------------------------------- collecting
+
+
+def collect_batches() -> int:
+    """Store the results of finished stock-up batches. Returns how many batches were collected."""
+    if not get_settings().anthropic_api_key:
+        return 0
+    with session_scope() as db:
+        open_batches = [(b.id, b.batch_id) for b in db.scalars(select(LLMBatch).where(LLMBatch.status == "in_progress"))]
+    collected = 0
+    for row_id, batch_id in open_batches:
+        try:
+            remote = llm.client.messages.batches.retrieve(batch_id)
+        except anthropic.NotFoundError:
+            _finish(row_id, "failed", {"error": "batch not found"})
+            continue
+        except anthropic.APIError as e:
+            raise friendly_error(e) from e
+        if remote.processing_status != "ended":
+            continue
+        _collect(row_id, batch_id)
+        collected += 1
+    return collected
+
+
+def _collect(row_id: int, batch_id: str) -> None:
+    counts = {"items": 0, "lessons": 0, "errored": 0, "cost_usd": 0.0}
+    with session_scope() as db:
+        meta = dict(db.get(LLMBatch, row_id).requests)
+    with session_scope() as db:
+        for result in llm.client.messages.batches.results(batch_id):
+            info = meta.get(result.custom_id)
+            if info is None or result.result.type != "succeeded":
+                counts["errored"] += 1
+                continue
+            message = result.result.message
+            llm._log("batch", message.model, message, price_factor=BATCH_PRICE)
+            counts["cost_usd"] += _price(message.model, message.usage) * BATCH_PRICE
+            try:
+                stored = _store(db, info, message)
+                db.commit()  # keep write locks short: other threads write too
+            except ValueError as e:  # bad JSON, schema mismatch, cut off
+                db.rollback()
+                log.info("unusable batch result %s: %s", result.custom_id, e)
+                counts["errored"] += 1
+                continue
+            counts["lessons" if info["kind"] == "lesson" else "items"] += stored
+    counts["cost_usd"] = round(counts["cost_usd"], 4)
+    _finish(row_id, "collected", counts)
+    log.info("collected stock-up batch %s: %s", batch_id, counts)
+
+
+def _store(db: Session, info: dict[str, Any], message: Any) -> int:
+    """Validate and store one result; returns how many questions or lessons it added."""
+    if message.stop_reason != "end_turn":
+        raise ValueError(f"stopped with {message.stop_reason}")
+    data = json.loads(text_of(message))
+    if info["kind"] == "lesson":
+        if generate.cached_lesson(db, info["topic_id"], info["level"]) is not None:
+            return 0  # written live in the meantime
+        generate.store_lesson(db, info["topic_id"], info["level"], info["style"], LessonContent.model_validate(data))
+        return 1
+    batch = ItemBatch.model_validate(data)
+    return len(generate.store_items(db, info["topic_id"], info["level"], info["kinds"], batch, message.model))
+
+
+def _finish(row_id: int, status: str, result: dict[str, Any]) -> None:
+    with session_scope() as db:
+        row = db.get(LLMBatch, row_id)
+        row.status = status
+        row.result = result
+        row.collected_at = datetime.now(UTC)

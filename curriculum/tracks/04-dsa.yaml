@@ -1,0 +1,115 @@
+id: dsa
+name: Data structures and algorithms
+description: >
+  Complexity analysis and the core patterns behind most coding problems. Topics mirror the
+  NeetCode 150 categories so LeetCode practice maps directly onto them.
+order: 4
+weight: 1.0
+diagnostic_level: 3
+default_target_level: 3
+default_required_level: 3
+topics:
+  - id: dsa-complexity
+    name: Big-O and complexity analysis
+    summary: Time and space complexity, common growth rates and analysing loops and recursion.
+    prereqs: [py-loops, py-functions]
+    target_level: 4
+    concepts: [Big-O, time vs space, amortised cost, O(n log n), best/worst/average case]
+    levels:
+      4: Estimate whether an algorithm finishes in time for n = 10^3, 10^6 and 10^9, and explain when constant factors and memory dominate.
+  - id: dsa-arrays-hashing
+    name: Arrays and hashing
+    summary: Using arrays, hash maps and hash sets to solve lookup and counting problems.
+    prereqs: [dsa-complexity, py-dicts-sets]
+    concepts: [hash map, hash set, frequency counting, prefix sums, collisions]
+  - id: dsa-sorting
+    name: Sorting
+    summary: How common sorting algorithms work and how to use sorting as a problem-solving step.
+    prereqs: [dsa-complexity, py-recursion@2]
+    concepts: [merge sort, quicksort, stability, custom keys, sorting as preprocessing]
+  - id: dsa-two-pointers
+    name: Two pointers
+    summary: Moving two indices through a sequence to solve pair and partition problems.
+    prereqs: [dsa-arrays-hashing, dsa-sorting@2]
+    concepts: [opposite ends, fast/slow pointers, in-place partitioning]
+  - id: dsa-sliding-window
+    name: Sliding window
+    summary: Maintaining a window over a sequence for substring and subarray problems.
+    prereqs: [dsa-two-pointers]
+    concepts: [fixed window, variable window, window invariants]
+  - id: dsa-stack
+    name: Stacks
+    summary: LIFO structures for matching, parsing and monotonic-stack problems.
+    prereqs: [dsa-arrays-hashing]
+    concepts: [push/pop, matching brackets, monotonic stack]
+  - id: dsa-binary-search
+    name: Binary search
+    summary: Searching sorted data and searching over answer spaces.
+    prereqs: [dsa-complexity, dsa-sorting@2]
+    concepts: [invariants, off-by-one errors, search on answer, lower/upper bound]
+  - id: dsa-linked-lists
+    name: Linked lists
+    summary: Node-based lists, pointer manipulation, cycle detection and merging.
+    prereqs: [dsa-two-pointers@2, py-classes]
+    concepts: [nodes, reversal, dummy head, Floyd's cycle detection]
+  - id: dsa-trees
+    name: Trees
+    summary: Binary trees, binary search trees, traversals and recursive tree algorithms.
+    prereqs: [py-recursion, dsa-linked-lists@2]
+    concepts: [DFS traversals, BFS, BST property, height, balanced trees]
+  - id: dsa-tries
+    name: Tries
+    summary: Prefix trees for word search and autocomplete.
+    prereqs: [dsa-trees]
+    concepts: [prefix tree, insert/search, autocomplete]
+  - id: dsa-heaps
+    name: Heaps and priority queues
+    summary: Binary heaps, heapq, top-k and scheduling problems.
+    prereqs: [dsa-trees@2]
+    concepts: [heap property, heapq, top-k, two heaps]
+  - id: dsa-backtracking
+    name: Backtracking
+    summary: Exploring choice trees for subsets, permutations and constraint problems.
+    prereqs: [py-recursion]
+    concepts: [choose/explore/unchoose, pruning, subsets, permutations]
+  - id: dsa-graphs
+    name: Graphs
+    summary: Graph representations and BFS/DFS for connectivity and grid problems.
+    prereqs: [dsa-trees, dsa-arrays-hashing]
+    concepts: [adjacency list, BFS, DFS, visited set, grids as graphs, connected components]
+  - id: dsa-advanced-graphs
+    name: Advanced graphs
+    summary: Shortest paths, topological sort, minimum spanning trees and union-find.
+    prereqs: [dsa-graphs, dsa-heaps@2]
+    concepts: [Dijkstra, topological sort, union-find, minimum spanning tree]
+  - id: dsa-dp-1d
+    name: Dynamic programming (1-D)
+    summary: Breaking problems into overlapping subproblems with memoisation and tabulation.
+    prereqs: [py-recursion, dsa-complexity]
+    concepts: [overlapping subproblems, memoisation, tabulation, state definition]
+  - id: dsa-dp-2d
+    name: Dynamic programming (2-D)
+    summary: Grid and sequence-pair DP such as edit distance and longest common subsequence.
+    prereqs: [dsa-dp-1d]
+    concepts: [2-D state, edit distance, LCS, knapsack]
+  - id: dsa-greedy
+    name: Greedy algorithms
+    summary: Making locally optimal choices and proving when that works.
+    prereqs: [dsa-sorting]
+    concepts: [greedy choice, exchange argument, counterexamples]
+  - id: dsa-intervals
+    name: Intervals
+    summary: Merging, inserting and scheduling intervals.
+    prereqs: [dsa-sorting, dsa-greedy@2]
+    concepts: [sort by start, merging, overlap detection, sweep line]
+  - id: dsa-math-geometry
+    name: Maths and geometry problems
+    summary: Matrix manipulation, number theory and geometry-flavoured coding problems.
+    prereqs: [dsa-arrays-hashing]
+    concepts: [matrix rotation, modular arithmetic, overflow]
+  - id: dsa-bit-manipulation
+    name: Bit manipulation
+    summary: Binary representations and bitwise tricks.
+    prereqs: [dsa-complexity, sys-binary-data@2]
+    target_level: 2
+    concepts: [AND/OR/XOR, shifts, masks]

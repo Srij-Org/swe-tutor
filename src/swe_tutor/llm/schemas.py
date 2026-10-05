@@ -1,0 +1,147 @@
+"""Shapes of everything Claude returns, enforced with structured outputs.
+
+Fields are all required (structured outputs work best that way); "not applicable" values are
+empty strings, empty lists or -1, as documented per field.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "scenario", "design"]
+
+
+class GeneratedItem(BaseModel):
+    kind: ItemKind
+    difficulty: int = Field(description="1 easy, 2 medium, 3 hard (within the level)")
+    prompt: str = Field(description="Markdown question. Put code in fenced ```python blocks.")
+    choices: list[str] = Field(description="mcq only: 3-5 options; otherwise []")
+    answer_index: int = Field(description="mcq only: index of the correct choice; otherwise -1")
+    expected_output: str = Field(description="predict_output only: exact stdout of the code; otherwise ''")
+    parsons_lines: list[str] = Field(
+        description="parsons only: the solution's lines in the correct order, with indentation; otherwise []"
+    )
+    starter_code: str = Field(description="code only: function signature and docstring to start from; otherwise ''")
+    tests: str = Field(
+        description="code only: a pytest file that does `from solution import *` and tests the function; otherwise ''"
+    )
+    reference_answer: str = Field(
+        description="A model answer. For code items: a complete correct solution.py. For mcq: why the answer is right."
+    )
+    rubric: list[str] = Field(description="Key points a full-credit answer must contain (short/scenario/design); else []")
+    explanation: str = Field(description="Shown after answering: why the correct answer is correct, common traps")
+
+
+class ItemBatch(BaseModel):
+    items: list[GeneratedItem]
+
+
+class GradeResult(BaseModel):
+    score: float = Field(description="0.0 to 1.0")
+    verdict: Literal["correct", "partially_correct", "incorrect"]
+    feedback: str = Field(description="Markdown feedback addressed to the learner (second person)")
+    rubric_hits: list[str]
+    missing: list[str] = Field(description="Key points the answer missed")
+    misconceptions: list[str] = Field(description="Specific wrong beliefs revealed by the answer; [] if none")
+
+
+class WorkedStep(BaseModel):
+    step: str = Field(description="What is done in this step (markdown, may include code)")
+    why_prompt: str = Field(description="A self-explanation question: why is this step done this way?")
+    why_answer: str = Field(description="The answer to why_prompt")
+
+
+class WorkedExample(BaseModel):
+    problem: str
+    steps: list[WorkedStep]
+    final_answer: str
+
+
+class FadedExample(BaseModel):
+    problem: str
+    partial_solution: str = Field(description="The solution with 1-3 key parts replaced by ____ blanks")
+    solution: str = Field(description="The full solution")
+
+
+class LessonContent(BaseModel):
+    title: str
+    hook: str = Field(description="1-2 sentences: why this matters when building real products")
+    explanation_md: str = Field(description="The core explanation in markdown: concise, concrete, with examples")
+    worked_example: WorkedExample
+    faded_example: FadedExample
+    key_takeaways: list[str]
+    common_mistakes: list[str]
+
+
+class FoundResource(BaseModel):
+    url: str
+    title: str
+    kind: Literal["article", "video", "book", "docs", "course", "lab", "leetcode"]
+    why: str = Field(description="One or two sentences: why this resource, for this learner, now")
+    est_minutes: int
+    level: Literal["beginner", "intermediate", "advanced"]
+    free: bool
+    author: str = Field(description="Author, channel or publisher; '' if unknown")
+
+
+class ResourceList(BaseModel):
+    resources: list[FoundResource]
+
+
+class MilestoneSpec(BaseModel):
+    title: str
+    description: str
+    acceptance: list[str] = Field(description="Concrete, checkable acceptance criteria")
+    topic_ids: list[str]
+
+
+class ProjectSpec(BaseModel):
+    title: str
+    pitch: str
+    why_this_helps: str
+    topic_ids: list[str]
+    est_hours: int
+    stack: list[str]
+    milestones: list[MilestoneSpec]
+    scale_challenges: list[str] = Field(description="'Now make it handle X' extensions that force tradeoff thinking")
+
+
+class ProjectProposals(BaseModel):
+    projects: list[ProjectSpec]
+
+
+class ReviewIssue(BaseModel):
+    severity: Literal["blocker", "important", "nit"]
+    location: str = Field(description="file:line or area of the code")
+    explanation: str
+    hint: str = Field(description="A nudge toward the fix, not the fix itself")
+
+
+class TopicEvidence(BaseModel):
+    topic_id: str
+    level: int
+    score: float
+
+
+class CodeReview(BaseModel):
+    summary: str
+    strengths: list[str]
+    issues: list[ReviewIssue]
+    design_questions: list[str] = Field(description="Questions about the tradeoffs behind the design choices")
+    acceptance_met: list[bool] = Field(description="One entry per acceptance criterion, in order ([] if none given)")
+    passed: bool
+    topic_evidence: list[TopicEvidence]
+
+
+class TopicProposal(BaseModel):
+    track_id: str
+    id: str
+    name: str
+    summary: str
+    prereq_ids: list[str]
+    rationale: str
+
+
+class CurriculumProposal(BaseModel):
+    summary: str
+    new_topics: list[TopicProposal]

@@ -1,0 +1,102 @@
+"""Socratic tutor chat, streamed.
+
+Threads: "item:<id>" (help on the current question), "topic:<id>" (questions about a topic)
+or "general". The hint ladder and the "full solution allowed" rule are enforced by passing
+them as context on every turn; the system prompt tells Claude never to exceed them.
+"""
+
+from collections.abc import Iterator
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.base import session_scope
+from swe_tutor.db.models import Attempt, ChatMessage, Item, Topic
+from swe_tutor.llm import prompts
+from swe_tutor.llm.client import llm
+
+HISTORY_TURNS = 20
+MAX_HINT_LEVEL = 4
+
+
+def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
+    if thread.startswith("item:"):
+        item = db.get(Item, int(thread.split(":", 1)[1]))
+        if item is None:
+            return ""
+        topic = db.get(Topic, item.topic_id)
+        answered = db.scalar(select(Attempt.id).where(Attempt.item_id == item.id)) is not None
+        lines = [
+            f"Current question: L{item.level} {item.kind} on '{topic.name}'.",
+            f"Question:\n{item.prompt}",
+        ]
+        if item.kind == "mcq":
+            # Lettered as the learner sees them in the app.
+            lines.append("Options: " + " | ".join(f"{chr(65 + i)}. {c}" for i, c in enumerate(item.data.get("choices", []))))
+        if draft.strip():
+            lines.append(f"Learner's current draft:\n{draft[:4000]}")
+        lines.append(f"Allowed hint level: {hint_level} of {MAX_HINT_LEVEL}.")
+        if answered:
+            lines.append("The learner has already submitted an answer: full solution allowed. "
+                         f"Reference answer:\n{item.data.get('reference_answer', '')}")
+            if item.kind == "mcq" and 0 <= item.data.get("answer_index", -1) < len(item.data.get("choices", [])):
+                lines.append(f"Correct option: {chr(65 + item.data['answer_index'])}")
+        else:
+            lines.append("Full solution NOT allowed yet.")
+        return "\n".join(lines)
+    if thread.startswith("topic:"):
+        topic = db.get(Topic, thread.split(":", 1)[1])
+        if topic:
+            return f"The learner is asking about the topic '{topic.name}': {topic.summary}"
+    return "General question from the learner."
+
+
+def history(db: Session, thread: str) -> list[ChatMessage]:
+    rows = db.scalars(
+        select(ChatMessage).where(ChatMessage.thread == thread).order_by(ChatMessage.created_at.desc()).limit(HISTORY_TURNS)
+    ).all()
+    return list(reversed(rows))
+
+
+def chat(thread: str, message: str, draft: str = "", hint_level: int = 0) -> Iterator[str]:
+    """Stream the tutor's reply and store both turns."""
+    with session_scope() as db:
+        context = _context(db, thread, draft, hint_level)
+        past = [{"role": m.role, "content": m.content} for m in history(db, thread)]
+        db.add(ChatMessage(thread=thread, role="user", content=message, hint_level=hint_level or None))
+    turn = f"[Context]\n{context}\n[/Context]\n\n{message}" if context else message
+    messages = past + [{"role": "user", "content": turn}]
+    reply: list[str] = []
+    try:
+        for chunk in llm.stream("tutor", prompts.TUTOR, messages):
+            reply.append(chunk)
+            yield chunk
+    finally:
+        if reply:
+            with session_scope() as db:
+                db.add(ChatMessage(thread=thread, role="assistant", content="".join(reply)))
+            _save_to_vault(thread)
+
+
+def _topic_for_thread(db: Session, thread: str) -> str | None:
+    if thread.startswith("item:"):
+        item = db.get(Item, int(thread.split(":", 1)[1]))
+        return item.topic_id if item else None
+    if thread.startswith("topic:"):
+        return thread.split(":", 1)[1]
+    return None
+
+
+def _save_to_vault(thread: str) -> None:
+    """Keep the tutor conversation in the topic's Obsidian note."""
+    try:
+        from swe_tutor.engine.graph import load_graph
+        from swe_tutor.vault.notes import write_topic_note
+
+        with session_scope() as db:
+            topic_id = _topic_for_thread(db, thread)
+            graph = load_graph(db)
+            if topic_id in graph.topics:
+                write_topic_note(db, graph, topic_id)
+    except OSError:
+        pass

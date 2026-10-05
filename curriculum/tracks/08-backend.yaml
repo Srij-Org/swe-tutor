@@ -1,0 +1,77 @@
+id: backend
+name: Backend and API engineering
+description: >
+  Building web services that are correct, observable and pleasant to use: frameworks, API
+  design, auth, background work and resilience.
+order: 8
+weight: 1.0
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: be-web-frameworks
+    name: Web frameworks and request handling
+    summary: How a framework like FastAPI routes requests to handlers and returns responses.
+    prereqs: [net-http, py-higher-order@2, py-typing@2]
+    concepts: [routing, handlers, middleware, dependency injection, ASGI]
+  - id: be-validation
+    name: Validation and serialisation
+    summary: Validating input and shaping output with Pydantic models.
+    prereqs: [be-web-frameworks, py-typing]
+    concepts: [schema, validation errors, serialisation, Pydantic]
+  - id: be-api-design
+    name: API design
+    summary: Resource design, pagination, filtering, errors, versioning and idempotency keys.
+    prereqs: [be-web-frameworks, net-rest]
+    target_level: 4
+    concepts: [pagination, cursor vs offset, error format, versioning, idempotency keys]
+  - id: be-persistence
+    name: Using a database from a service
+    summary: Connection pools, sessions per request, migrations and avoiding N+1 queries.
+    prereqs: [be-web-frameworks, db-orm-migrations]
+    concepts: [connection pool, session lifecycle, N+1, transactions in handlers]
+  - id: be-auth
+    name: Authentication and authorisation
+    summary: Passwords, sessions, tokens (JWT), OAuth and permission checks.
+    prereqs: [be-web-frameworks, sec-crypto-basics@2]
+    target_level: 4
+    concepts: [password hashing, session cookie, JWT, OAuth 2.0, RBAC]
+  - id: be-config-secrets
+    name: Configuration and secrets
+    summary: 12-factor configuration, environment variables and keeping secrets out of code.
+    prereqs: [be-web-frameworks, tool-shell@2]
+    concepts: [environment variables, .env, secret managers, config per environment]
+  - id: be-background-jobs
+    name: Background jobs and task queues
+    summary: Moving slow work out of the request path with queues and workers.
+    prereqs: [be-web-frameworks, py-async@2]
+    target_level: 4
+    concepts: [task queue, worker, retries, scheduling, Celery/RQ/arq]
+  - id: be-resilience
+    name: Timeouts, retries and idempotency
+    summary: Handling failing dependencies safely with timeouts, retries with backoff and idempotent operations.
+    prereqs: [be-api-design@2, be-background-jobs@2]
+    target_level: 4
+    concepts: [timeout, exponential backoff, jitter, idempotency, circuit breaker]
+  - id: be-rate-limiting
+    name: Rate limiting
+    summary: Token bucket and sliding window limits, per-user quotas and 429 responses.
+    prereqs: [be-api-design@2, db-caching@2]
+    target_level: 4
+    concepts: [token bucket, sliding window, quota, 429, distributed rate limiting]
+  - id: be-observability
+    name: Logging, metrics and tracing
+    summary: Structured logs, metrics, traces and using them to debug production issues.
+    prereqs: [be-web-frameworks]
+    target_level: 4
+    concepts: [structured logging, metrics, RED/USE, distributed tracing, OpenTelemetry]
+  - id: be-object-storage
+    name: File and object storage
+    summary: Storing files in object storage (S3), presigned URLs and upload flows.
+    prereqs: [be-web-frameworks, inf-cloud-basics@1]
+    concepts: [object storage, S3, presigned URL, multipart upload]
+  - id: be-testing-apis
+    name: Testing services
+    summary: Integration tests for APIs, test databases and contract tests.
+    prereqs: [be-persistence, tool-test-design@2]
+    concepts: [integration test, test client, test database, fixtures, contract testing]

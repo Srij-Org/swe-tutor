@@ -1,0 +1,233 @@
+import { useQuery } from '@tanstack/react-query'
+import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import clsx from 'clsx'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { api, type GraphData, type GraphTopic } from '../api'
+import { ErrorBox, LevelDots, Loading, PageHeader } from '../components/ui'
+
+const STATE_STYLE: Record<GraphTopic['state'], string> = {
+  done: 'border-good/50 bg-good-soft',
+  frontier: 'border-accent bg-accent-soft',
+  learning: 'border-warn/50 bg-warn-soft',
+  ready: 'border-border bg-surface',
+  locked: 'border-dashed border-border bg-transparent opacity-60',
+}
+
+const STATE_LABEL: Record<GraphTopic['state'], string> = {
+  frontier: 'Ready to learn now',
+  learning: 'In progress',
+  done: 'At target depth',
+  ready: 'Unlocked',
+  locked: 'Needs prerequisites',
+}
+
+function Legend() {
+  return (
+    <div className="flex flex-wrap gap-3 text-xs text-muted">
+      {(Object.keys(STATE_LABEL) as GraphTopic['state'][]).map((s) => (
+        <span key={s} className="inline-flex items-center gap-1.5">
+          <span className={clsx('h-3 w-3 rounded border', STATE_STYLE[s])} /> {STATE_LABEL[s]}
+        </span>
+      ))}
+      <span className="inline-flex items-center gap-1.5">
+        <LevelDots edge={2} target={3} /> depth reached / target
+      </span>
+    </div>
+  )
+}
+
+export function MapPage() {
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const [view, setView] = useState<'tracks' | 'graph'>('tracks')
+  if (graph.isLoading) return <Loading />
+  if (graph.error) return <div className="p-8"><ErrorBox error={graph.error} /></div>
+  const g = graph.data!
+  return (
+    <div className={clsx('px-6 py-8', view === 'tracks' && 'mx-auto max-w-6xl')}>
+      <PageHeader
+        title="Knowledge map"
+        subtitle="Every topic in your curriculum, coloured by where you are. Click a topic for details."
+        actions={
+          <div className="flex rounded-lg border border-border p-0.5 text-sm">
+            {(['tracks', 'graph'] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                className={clsx('rounded-md px-3 py-1.5 capitalize', view === v ? 'bg-accent text-accent-fg' : 'text-muted')}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        }
+      />
+      <div className="mb-6">
+        <Legend />
+      </div>
+      {view === 'tracks' ? <TracksView g={g} /> : <GraphView g={g} />}
+    </div>
+  )
+}
+
+function TracksView({ g }: { g: GraphData }) {
+  return (
+    <div className="space-y-8">
+      {g.tracks.map((track) => {
+        const topics = g.topics.filter((t) => t.track_id === track.id).sort((a, b) => a.order - b.order)
+        const done = topics.filter((t) => t.state === 'done').length
+        return (
+          <section key={track.id}>
+            <div className="mb-3 flex items-baseline justify-between gap-4">
+              <h2 className="font-semibold">{track.name}</h2>
+              <span className="text-sm text-muted">
+                {done}/{topics.length}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {topics.map((t) => (
+                <Link
+                  key={t.id}
+                  to={`/topic/${t.id}`}
+                  className={clsx('rounded-lg border px-3 py-2 transition-colors hover:border-accent', STATE_STYLE[t.state])}
+                >
+                  <p className="truncate text-sm font-medium" title={t.name}>
+                    {t.name}
+                  </p>
+                  <div className="mt-1">
+                    <LevelDots edge={t.edge} target={t.target} />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+const NODE_COLOURS: Record<GraphTopic['state'], { bg: string; border: string }> = {
+  done: { bg: 'var(--good-soft)', border: 'var(--good)' },
+  frontier: { bg: 'var(--accent-soft)', border: 'var(--accent)' },
+  learning: { bg: 'var(--warn-soft)', border: 'var(--warn)' },
+  ready: { bg: 'var(--surface)', border: 'var(--border)' },
+  locked: { bg: 'var(--surface-2)', border: 'var(--border)' },
+}
+
+function GraphView({ g }: { g: GraphData }) {
+  const navigate = useNavigate()
+  const [track, setTrack] = useState<string>('all')
+  const [selected, setSelected] = useState<string | null>(null)
+
+  const { nodes, edges } = useMemo(() => {
+    const byId = new Map(g.topics.map((t) => [t.id, t]))
+    const prereqs = new Map<string, string[]>()
+    for (const e of g.edges) prereqs.set(e.to, [...(prereqs.get(e.to) ?? []), e.from])
+    // Visible set: the chosen track plus the direct prerequisites it pulls in from other tracks.
+    let visible = new Set(g.topics.map((t) => t.id))
+    if (track !== 'all') {
+      const own = g.topics.filter((t) => t.track_id === track).map((t) => t.id)
+      visible = new Set(own)
+      for (const id of own) for (const p of prereqs.get(id) ?? []) visible.add(p)
+    }
+    // Longest-path depth gives a left-to-right layering of the DAG.
+    const depth = new Map<string, number>()
+    const depthOf = (id: string): number => {
+      if (depth.has(id)) return depth.get(id)!
+      const ps = (prereqs.get(id) ?? []).filter((p) => visible.has(p))
+      const d = ps.length ? 1 + Math.max(...ps.map(depthOf)) : 0
+      depth.set(id, d)
+      return d
+    }
+    const trackOrder = new Map(g.tracks.map((t) => [t.id, t.order]))
+    const columns = new Map<number, GraphTopic[]>()
+    for (const id of visible) {
+      const d = depthOf(id)
+      columns.set(d, [...(columns.get(d) ?? []), byId.get(id)!])
+    }
+    const nodes: Node[] = []
+    for (const [d, col] of columns) {
+      col.sort((a, b) => (trackOrder.get(a.track_id)! - trackOrder.get(b.track_id)!) || a.order - b.order)
+      col.forEach((t, i) => {
+        const c = NODE_COLOURS[t.state]
+        const faded = selected && selected !== t.id && !(prereqs.get(selected) ?? []).includes(t.id) &&
+          !(prereqs.get(t.id) ?? []).includes(selected)
+        nodes.push({
+          id: t.id,
+          position: { x: d * 250, y: i * 58 },
+          data: { label: `${t.name}${t.edge ? `  ·  L${t.edge}` : ''}` },
+          style: {
+            background: c.bg,
+            border: `1.5px ${t.state === 'locked' ? 'dashed' : 'solid'} ${c.border}`,
+            color: 'var(--text)',
+            fontSize: 12,
+            width: 210,
+            borderRadius: 8,
+            padding: 6,
+            opacity: faded ? 0.25 : 1,
+          },
+        })
+      })
+    }
+    const edges: Edge[] = g.edges
+      .filter((e) => visible.has(e.from) && visible.has(e.to))
+      .map((e) => {
+        const hot = selected === e.from || selected === e.to
+        return {
+          id: `${e.from}->${e.to}`,
+          source: e.from,
+          target: e.to,
+          type: 'smoothstep',
+          markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
+          style: { stroke: hot ? 'var(--accent)' : 'var(--border)', strokeWidth: hot ? 2 : 1 },
+          zIndex: hot ? 1 : 0,
+        }
+      })
+    return { nodes, edges }
+  }, [g, track, selected])
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-3 text-sm">
+        <label className="text-muted">Track</label>
+        <select
+          value={track}
+          onChange={(e) => {
+            setTrack(e.target.value)
+            setSelected(null)
+          }}
+          className="rounded-lg border border-border bg-surface px-3 py-1.5"
+        >
+          <option value="all">All tracks</option>
+          {g.tracks.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <span className="text-muted">Click a topic to highlight its links; double-click to open it.</span>
+      </div>
+      <div className="h-[calc(100vh-240px)] rounded-xl border border-border bg-surface">
+        <ReactFlow
+          key={track}
+          nodes={nodes}
+          edges={edges}
+          colorMode="system"
+          fitView
+          fitViewOptions={{ padding: 0.1, minZoom: 0.35 }}
+          minZoom={0.1}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          onNodeClick={(_, n) => setSelected(n.id === selected ? null : n.id)}
+          onNodeDoubleClick={(_, n) => navigate(`/topic/${n.id}`)}
+          onPaneClick={() => setSelected(null)}
+        >
+          <Background color="var(--border)" gap={24} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+    </div>
+  )
+}

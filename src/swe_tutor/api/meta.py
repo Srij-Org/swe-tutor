@@ -1,0 +1,180 @@
+"""Status, Today, settings, stats and vault endpoints."""
+
+import subprocess
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, BackgroundTasks, Depends
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.config import get_settings
+from swe_tutor.db.base import get_db
+from swe_tutor.db.models import Project, ReviewUnit, StudySession
+from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
+from swe_tutor.engine import leetcode, mastery, prepare, stats
+from swe_tutor.engine.frontier import compute_frontier
+from swe_tutor.engine.graph import load_graph
+from swe_tutor.llm.client import PRICES, budget_status, llm
+
+router = APIRouter()
+
+
+def obsidian_uri(rel_path: str) -> str:
+    vault = get_settings().vault_name
+    return f"obsidian://open?vault={quote(vault)}&file={quote(rel_path.removesuffix('.md'))}"
+
+
+@router.get("/status")
+def status(db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.vault.writer import vault_error
+
+    s = get_settings()
+    try:
+        vault_exists = s.vault_dir.exists()
+    except OSError:  # e.g. macOS privacy protection on ~/Documents
+        vault_exists = False
+    return {
+        "api_key": bool(s.anthropic_api_key),
+        "vault_dir": str(s.vault_dir),
+        "vault_name": s.vault_name,
+        "vault_exists": vault_exists,
+        "vault_error": vault_error(),
+        "onboarded": bool(get_setting(db, "onboarded")),
+        "budget": budget_status(),
+    }
+
+
+@router.get("/today")
+def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    graph = load_graph(db)
+    edges = mastery.topic_edges(db)
+    now = datetime.now(UTC)
+    due = db.query(ReviewUnit).filter(ReviewUnit.due <= now).count()
+    due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
+    frontier = compute_frontier(graph, edges)[:6]
+    open_session = db.scalars(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12))
+        .order_by(StudySession.started_at.desc())
+    ).first()
+    # Get the session you're about to resume or start ready while you look at this page.
+    if open_session is not None:
+        bg.add_task(prepare.prepare_session, open_session.id)
+    else:
+        bg.add_task(prepare.prepare_planned)
+    diagnosed = sorted({s.track_id for s in db.scalars(select(StudySession).where(
+        StudySession.kind == "diagnostic", StudySession.ended_at.is_not(None))) if s.track_id})
+    project = db.scalars(select(Project).where(Project.status == "active")).first()
+    next_milestone = next((m for m in project.milestones if m.status != "done"), None) if project else None
+    return {
+        "streak": stats.streak(db),
+        "minutes_today": stats.minutes_on(db, datetime.now().astimezone().date()),
+        "daily_target_minutes": get_setting(db, "daily_target_minutes"),
+        "due_reviews": due,
+        "due_tomorrow": due_tomorrow,
+        "frontier": [{"topic_id": f.topic_id, "name": graph.topics[f.topic_id].name, "level": f.level,
+                      "target": graph.topics[f.topic_id].target_level,
+                      "track": graph.tracks[f.track_id].name, "in_progress": f.in_progress} for f in frontier],
+        "open_session": {"id": open_session.id, "kind": open_session.kind} if open_session else None,
+        "diagnosed_tracks": diagnosed,
+        "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)],
+        "leetcode_due": len(leetcode.due_resolves(db)),
+        "leetcode_next": [leetcode.as_dict(p, edges) for p in leetcode.recommended(db, edges, 3)],
+        "project": {"id": project.id, "title": project.title,
+                    "next_milestone": next_milestone.title if next_milestone else None} if project else None,
+        "budget": budget_status(),
+        "api_key": bool(get_settings().anthropic_api_key),
+        "onboarded": bool(get_setting(db, "onboarded")),
+        "topics_done": sum(1 for t, e in edges.items() if e >= graph.topics[t].target_level),
+        "topics_total": len(graph.topics),
+    }
+
+
+@router.get("/settings")
+def read_settings(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"settings": all_settings(db), "models_available": list(PRICES), "defaults": DEFAULTS}
+
+
+class SettingsUpdate(BaseModel):
+    settings: dict[str, Any]
+
+
+@router.put("/settings")
+def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict[str, Any]:
+    for key, value in body.settings.items():
+        if key not in DEFAULTS:
+            raise ValueError(f"Unknown setting '{key}'")
+        if key == "models":
+            unknown = [m for m in value.values() if m not in PRICES]
+            if unknown:
+                raise ValueError(f"Unknown model(s): {', '.join(unknown)}")
+        if key == "generation_concurrency" and not (isinstance(value, int) and 1 <= value <= 8):
+            raise ValueError("Questions written in parallel must be between 1 and 8")
+        set_setting(db, key, value)
+    return {"settings": all_settings(db)}
+
+
+@router.post("/settings/reload-key")
+def reload_key() -> dict[str, bool]:
+    """Re-read .env after the user adds their API key, without restarting."""
+    get_settings.cache_clear()
+    llm.reset()
+    prepare.preparer.unblock()
+    return {"api_key": bool(get_settings().anthropic_api_key)}
+
+
+class Quit(BaseModel):
+    confirm: bool
+
+
+@router.post("/shutdown")
+def shutdown(body: Quit, bg: BackgroundTasks) -> dict[str, bool]:
+    """Stop the local server; the Dock launcher starts it again. Takes a JSON body, so a page on
+    another site can't trigger it (browsers won't send cross-site JSON without a CORS check)."""
+    if body.confirm:
+        bg.add_task(_stop_server)
+    return {"stopping": body.confirm}
+
+
+def _stop_server() -> None:
+    import os
+    import signal
+
+    os.kill(os.getpid(), signal.SIGINT)  # uvicorn shuts down cleanly on Ctrl+C
+
+
+@router.get("/stats")
+def get_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
+    graph = load_graph(db)
+    return {
+        "calibration": stats.calibration(db),
+        "activity": stats.activity(db),
+        "retention": stats.retention(db),
+        "tracks": stats.track_progress(db, graph),
+        "weak_spots": stats.weak_spots(db, graph),
+        "spend": stats.spend(db),
+        "budget": budget_status(),
+        "streak": stats.streak(db),
+    }
+
+
+@router.post("/vault/sync")
+def vault_sync(db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.vault.notes import sync_all
+    from swe_tutor.vault.writer import record_error, vault_error
+
+    try:
+        return sync_all(db, commit=bool(get_setting(db, "vault_git_autocommit")))
+    except OSError as e:
+        record_error(e)
+        raise ValueError(vault_error()) from e
+
+
+@router.post("/vault/open")
+def vault_open(body: dict[str, str]) -> dict[str, str]:
+    """Open a note (or the vault) in the Obsidian app."""
+    uri = obsidian_uri(body.get("path", "00 Dashboard.md"))
+    subprocess.run(["open", uri], check=False)
+    return {"uri": uri}

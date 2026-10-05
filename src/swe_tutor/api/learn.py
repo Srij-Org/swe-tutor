@@ -1,0 +1,206 @@
+"""Study sessions, diagnostics, tutor chat and the code runner."""
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.base import get_db
+from swe_tutor.db.models import Attempt, Item, StudySession
+from swe_tutor.db.settings_store import set_setting
+from swe_tutor.engine import mastery, prepare
+from swe_tutor.engine import session as sess
+from swe_tutor.llm import grade, tutor
+from swe_tutor.llm.client import LLMError
+from swe_tutor.runner.code_runner import run_python, run_tests
+
+router = APIRouter()
+
+
+def _session(db: Session, session_id: int) -> StudySession:
+    s = db.get(StudySession, session_id)
+    if s is None:
+        raise HTTPException(404, "Session not found")
+    return s
+
+
+class StartDaily(BaseModel):
+    new_topics: int = sess.NEW_TOPICS_PER_SESSION
+
+
+def _after_step(bg: BackgroundTasks, db: Session, session_id: int, step: dict[str, Any]) -> dict[str, Any]:
+    """After serving a step, queue background work: prepare the rest of the session, find
+    resources for a new topic, and stock up for next time once the session is complete.
+
+    Commits first: background work uses its own DB sessions and must not wait on this one.
+    """
+    db.commit()
+    bg.add_task(prepare.prepare_session, session_id)
+    if step.get("type") == "lesson":
+        bg.add_task(prepare.find_resources_later, step["topic"]["id"])
+    if step.get("type") == "complete":
+        bg.add_task(prepare.stock_up_later)
+    return step
+
+
+@router.post("/sessions/daily")
+def start_daily(body: StartDaily, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = sess.start_daily(db, max(0, min(6, body.new_topics)))
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "steps": len(s.state["queue"])}
+
+
+class StartFocus(BaseModel):
+    topic_id: str
+
+
+@router.post("/sessions/focus")
+def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = sess.start_focus(db, body.topic_id)
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id}
+
+
+class StartDiagnostic(BaseModel):
+    track_id: str
+    from_scratch: bool = False
+
+
+@router.post("/sessions/diagnostic")
+def start_diagnostic(body: StartDiagnostic, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = sess.start_diagnostic(db, body.track_id, body.from_scratch)
+    set_setting(db, "onboarded", True)
+    db.commit()
+    if s.ended_at is None:
+        bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "ended": s.ended_at is not None}
+
+
+@router.get("/sessions/{session_id}/current")
+def current(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _after_step(bg, db, session_id, sess.current(db, _session(db, session_id)))
+
+
+class Answer(BaseModel):
+    response: dict[str, Any] = {}
+    confidence: int | None = None
+    duration_ms: int | None = None
+    dont_know: bool = False
+    hints_used: int = 0
+
+
+@router.post("/sessions/{session_id}/answer")
+def answer(session_id: int, body: Answer, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = _session(db, session_id)
+    if body.confidence is not None and not 1 <= body.confidence <= 4:
+        raise ValueError("confidence must be 1-4")
+    result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know, body.hints_used)
+    db.commit()
+    bg.add_task(prepare.prepare_session, session_id)
+    return result
+
+
+@router.post("/sessions/{session_id}/next")
+def next_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _after_step(bg, db, session_id, sess.advance(db, _session(db, session_id)))
+
+
+@router.post("/sessions/{session_id}/skip")
+def skip_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _after_step(bg, db, session_id, sess.skip(db, _session(db, session_id)))
+
+
+@router.post("/sessions/{session_id}/reveal")
+def reveal(session_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return sess.reveal_solution(db, _session(db, session_id))
+
+
+@router.post("/sessions/{session_id}/end")
+def end_session(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = sess.end(db, _session(db, session_id))
+    db.commit()
+    bg.add_task(prepare.stock_up_later)
+    return {"summary": s.summary}
+
+
+@router.get("/prepare/status")
+def prepare_status(session_id: int | None = None) -> dict[str, Any]:
+    """How much of a session (or, without one, the session Start would create) is ready to serve."""
+    return prepare.status(session_id)
+
+
+class Dispute(BaseModel):
+    reason: str
+
+
+@router.post("/attempts/{attempt_id}/dispute")
+def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Ask Opus to re-grade a free-text answer, considering the learner's argument."""
+    attempt = db.get(Attempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(404, "Attempt not found")
+    if attempt.item.kind in grade.AUTO_KINDS:
+        raise ValueError("Auto-graded answers can't be disputed: they're checked mechanically.")
+    old = attempt.score
+    outcome = grade.regrade_disputed(attempt.item, attempt.response, body.reason)
+    attempt.disputed = True
+    attempt.score = outcome.score
+    attempt.feedback = {**outcome.feedback, "regraded_from": old, "dispute": body.reason}
+    # Correct the mastery belief: undo the old evidence and apply the new.
+    row = mastery.get_or_create(db, attempt.item.topic_id, attempt.item.level)
+    w = mastery.DIRECT_WEIGHT
+    row.alpha = max(1.0, row.alpha - w * old + w * outcome.score)
+    row.beta = max(1.0, row.beta - w * (1 - old) + w * (1 - outcome.score))
+    return {"score": outcome.score, "previous": old, "feedback": attempt.feedback}
+
+
+class ChatBody(BaseModel):
+    thread: str
+    message: str
+    draft: str = ""
+    hint_level: int = 0
+
+
+@router.post("/tutor/chat")
+def chat(body: ChatBody) -> StreamingResponse:
+    """Server-sent events: `data: {"text": ...}` chunks, then `data: {"done": true}`."""
+
+    def events():
+        try:
+            for chunk in tutor.chat(body.thread, body.message, body.draft, max(0, min(4, body.hint_level))):
+                yield f"data: {json.dumps({'text': chunk})}\n\n"
+        except LLMError as e:
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+        yield f"data: {json.dumps({'done': True})}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@router.get("/tutor/history")
+def chat_history(thread: str, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    return [{"role": m.role, "content": m.content, "created_at": m.created_at.isoformat()}
+            for m in tutor.history(db, thread)]
+
+
+class RunBody(BaseModel):
+    code: str
+    item_id: int | None = None
+
+
+@router.post("/code/run")
+def run_code(body: RunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Run code from the editor. With an item_id, also run that exercise's tests (without grading)."""
+    if body.item_id is not None:
+        item = db.get(Item, body.item_id)
+        if item is not None and item.kind == "code":
+            result = run_tests(body.code, item.data["tests"])
+            return {"mode": "tests", "passed": result.passed, "total": result.total, "error": result.error,
+                    "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
+                    "output": result.output[-4000:], "timed_out": result.timed_out}
+    r = run_python(body.code, timeout=10)
+    return {"mode": "run", "stdout": r.stdout, "stderr": r.stderr, "returncode": r.returncode, "timed_out": r.timed_out}

@@ -1,0 +1,314 @@
+"""Background preparation: the worker pool, what gets prepared, serving what's ready, and batches."""
+
+import json
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from swe_tutor.db.models import Item, Lesson, LLMBatch, LLMCall, StudySession
+from swe_tutor.engine import diagnostic, mastery, prepare, scheduler
+from swe_tutor.engine import session as sess
+from swe_tutor.engine.prepare import Preparer
+from swe_tutor.llm.client import NoCredits, RateLimited
+
+# ---------------------------------------------------------------- the worker pool
+
+
+def test_jobs_run_most_urgent_first_and_dedup():
+    p, ran = Preparer(), []
+    assert p.submit(("a",), lambda: ran.append("a"), 5)
+    assert p.submit(("b",), lambda: ran.append("b"), 1)
+    assert p.submit(("c",), lambda: ran.append("c"), 3)
+    assert not p.submit(("a",), lambda: ran.append("a2"), 9)  # already queued, not more urgent
+    assert p.drain() == 3
+    assert ran == ["b", "c", "a"]
+
+
+def test_a_more_urgent_submit_bumps_the_queued_job():
+    p, ran = Preparer(), []
+    p.submit(("x",), lambda: ran.append("x"), 10)
+    p.submit(("y",), lambda: ran.append("y"), 5)
+    assert p.submit(("x",), lambda: ran.append("x-bumped"), 1)
+    p.drain()
+    assert ran == ["x-bumped", "y"]
+
+
+def test_wait_for_takes_over_a_queued_job():
+    p, ran = Preparer(), []
+    p.submit(("k",), lambda: ran.append("k"), 1)
+    p.wait_for(("k",))  # returns at once: the caller will make it itself
+    assert p.drain() == 0 and ran == []
+
+
+def test_wait_for_waits_for_a_running_job():
+    p = Preparer()
+    started, release, finished = threading.Event(), threading.Event(), []
+
+    def slow():
+        started.set()
+        release.wait(5)
+        finished.append(True)
+
+    p.submit(("k",), slow, 1)
+    p.start(1)
+    try:
+        assert started.wait(5)
+        waiter = threading.Thread(target=p.wait_for, args=(("k",),))
+        waiter.start()
+        waiter.join(0.2)
+        assert waiter.is_alive(), "should wait while the job runs"
+        release.set()
+        waiter.join(5)
+        assert not waiter.is_alive() and finished == [True]
+    finally:
+        p.stop()
+
+
+def test_no_credits_stops_preparation_until_unblocked():
+    p, ran = Preparer(), []
+
+    def broke():
+        raise NoCredits("no credits")
+
+    p.submit(("a",), broke, 1)
+    p.submit(("b",), lambda: ran.append("b"), 2)
+    p.drain()
+    assert ran == [] and p.status()["last_error"] == "no credits"
+    assert not p.submit(("c",), lambda: ran.append("c"), 1)
+    p.unblock()
+    assert p.submit(("c",), lambda: ran.append("c"), 1)
+    p.drain()
+    assert ran == ["c"] and p.status()["last_error"] is None
+
+
+def test_rate_limit_retries_once():
+    p, tries = Preparer(), []
+
+    def limited():
+        tries.append(1)
+        raise RateLimited("slow down")
+
+    p.submit(("a",), limited, 1)
+    p.drain()
+    assert len(tries) == 2 and "slow down" in p.status()["last_error"]
+
+
+# ---------------------------------------------------------------- what gets prepared
+
+
+def test_preparing_a_session_means_serving_it_never_calls_claude(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    db.commit()
+    assert prepare.prepare_session(s.id) == 2  # the lesson, and questions for the practice steps
+    prepare.preparer.drain()
+    assert fake_llm == [("lesson",), ("items", "py-running-code", 1, 4)]  # 3 practice + 1 spare
+    fake_llm.clear()
+    assert sess.current(db, s)["type"] == "lesson"
+    for _ in range(3):
+        step = sess.advance(db, s)
+        if step["type"] != "item":
+            break
+        sess.submit(db, s, {"choice": 1}, 2, 20_000)
+    assert fake_llm == []
+    db.commit()
+    # Three wrong answers added another practice step; preparing tops the bank up for it.
+    assert [st["type"] for st in s.state["queue"]] == ["practice"]
+    assert prepare.prepare_session(s.id) == 1
+    prepare.preparer.drain()
+    assert prepare.prepare_session(s.id) == 0  # stocked: nothing more to do
+
+
+def test_planned_preview_does_not_consume_the_recall_queue(db, graph):
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    set_setting(db, "recall_queue", ["py-loops"])
+    steps = sess.plan_daily(db, graph, consume_recall=False)
+    assert steps[0]["type"] == "recall"
+    assert get_setting(db, "recall_queue") == ["py-loops"]
+
+
+def test_diagnostic_prepares_the_likely_next_questions_first(db, graph, fake_llm):
+    s = sess.start_diagnostic(db, "python")
+    db.commit()
+    d = s.state["diagnostic"]
+    near = diagnostic.likely_next(graph, d)
+    assert near[0] == diagnostic.choose_next(graph, d) and 3 <= len(near) <= 7
+    prepare.prepare_session(s.id)
+    queued = sorted(prepare.preparer._queued.values())
+    first = [j.key[1] for j in queued[:len(near)]]
+    assert first == near and all(j.priority >= prepare.PRIORITY_DIAGNOSTIC_REST for j in queued[len(near):])
+    assert all(j.key[0] == "items" for j in queued)
+    prepare.preparer.drain()
+    assert {c[3] for c in fake_llm} == {2}  # two questions per topic: one to ask, one spare
+    fake_llm.clear()
+    step = sess.current(db, s)
+    assert step["type"] == "item" and fake_llm == []
+
+
+# ---------------------------------------------------------------- serving what's ready
+
+
+def _lesson(db, topic_id, level):
+    db.add(Lesson(topic_id=topic_id, level=level, style="worked", content={}))
+
+
+def _items(db, topic_id, level, n=2):
+    for i in range(n):
+        db.add(Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"{topic_id} {i}",
+                    data={"choices": ["a", "b"], "answer_index": 0}))
+    db.flush()
+
+
+def _daily(db, queue):
+    s = StudySession(kind="daily", state={"queue": queue, "current": None, "history": [], "requeued": [],
+                                          "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    return s
+
+
+def _block(topic_id, level=1):
+    base = {"topic_id": topic_id, "level": level}
+    return [{"type": "lesson", "style": "worked", **base}] + [{"type": "practice", **base} for _ in range(3)]
+
+
+def test_an_unprepared_block_lets_a_ready_block_go_first_whole(db, graph):
+    _lesson(db, "tool-shell", 1)
+    queue = _block("py-running-code") + _block("tool-shell")
+    s = _daily(db, queue)
+    step, rest = sess._take_next(db, graph, s, queue)
+    assert (step["type"], step["topic_id"]) == ("lesson", "tool-shell")
+    # tool-shell's practice stays right after its lesson; py-running-code's block is intact.
+    assert [(x["type"], x["topic_id"]) for x in rest] == [("practice", "tool-shell")] * 3 + [
+        ("lesson", "py-running-code")] + [("practice", "py-running-code")] * 3
+
+
+def test_mid_block_only_reviews_move_forward(db, graph):
+    _lesson(db, "tool-shell", 1)
+    mastery.infer_known(db, "py-loops", 2)
+    _items(db, "py-loops", 2)
+    review = {"type": "review", "topic_id": "py-loops", "level": 2}
+    queue = [{"type": "practice", "topic_id": "py-running-code", "level": 1}] + _block("tool-shell") + [review]
+    s = _daily(db, queue)
+    step, rest = sess._take_next(db, graph, s, queue)
+    assert step == review
+    assert rest == queue[:-1]
+
+
+def test_a_ready_first_step_is_always_served_first(db, graph):
+    _lesson(db, "py-running-code", 1)
+    _lesson(db, "tool-shell", 1)
+    queue = _block("py-running-code") + _block("tool-shell")
+    s = _daily(db, queue)
+    assert sess._take_next(db, graph, s, queue) == (queue[0], queue[1:])
+
+
+def test_diagnostic_asks_a_near_best_topic_that_is_ready(db, graph, fake_llm):
+    s = sess.start_diagnostic(db, "python")
+    d = s.state["diagnostic"]
+    options = diagnostic.acceptable(graph, d)
+    assert len(options) >= 2, "the python track should have near-best alternatives"
+    alt = options[1]
+    _items(db, alt, sess.diagnostic_step(graph, d, alt)["level"])
+    step = sess.current(db, s)
+    assert step["topic"]["id"] == alt and fake_llm == []
+
+
+# ---------------------------------------------------------------- overnight batches
+
+
+@pytest.fixture
+def fake_batches(monkeypatch):
+    """A fake Message Batches API (the real one is never called offline)."""
+    from swe_tutor.config import get_settings
+    from swe_tutor.llm.client import llm
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    get_settings.cache_clear()
+    api = SimpleNamespace(created=[], results=[], status="ended")
+    batches = SimpleNamespace(
+        create=lambda requests: api.created.append(requests) or SimpleNamespace(id="msgbatch_test"),
+        retrieve=lambda batch_id: SimpleNamespace(id=batch_id, processing_status=api.status),
+        results=lambda batch_id: iter(api.results),
+    )
+    llm._client = SimpleNamespace(messages=SimpleNamespace(batches=batches))
+    return api
+
+
+def _message(data, model="claude-sonnet-5-5"):
+    usage = SimpleNamespace(input_tokens=1000, output_tokens=2000, cache_read_input_tokens=0,
+                            cache_creation_input_tokens=0, server_tool_use=None)
+    return SimpleNamespace(model=model, usage=usage, stop_reason="end_turn",
+                           content=[SimpleNamespace(type="text", text=json.dumps(data))])
+
+
+def _succeeded(custom_id, data):
+    return SimpleNamespace(custom_id=custom_id, result=SimpleNamespace(type="succeeded", message=_message(data)))
+
+
+MCQ = {"kind": "mcq", "difficulty": 1, "prompt": "What does `print` do?", "choices": ["prints", "returns"],
+       "answer_index": 0, "expected_output": "", "parsons_lines": [], "starter_code": "", "tests": "",
+       "reference_answer": "It writes text to stdout.", "rubric": [], "explanation": "e"}
+LESSON = {"title": "t", "hook": "h", "explanation_md": "e",
+          "worked_example": {"problem": "p", "steps": [], "final_answer": "a"},
+          "faded_example": {"problem": "p", "partial_solution": "_", "solution": "s"},
+          "key_takeaways": [], "common_mistakes": []}
+
+
+def test_stockup_requests_are_valid_batch_requests(db, graph, fake_llm, fake_batches):
+    from swe_tutor.llm import batch
+
+    mastery.infer_known(db, "py-loops", 2)
+    scheduler.ensure_unit(db, "py-loops", 2).due = scheduler.now_utc()
+    db.commit()
+    assert batch.submit_stockup() == "msgbatch_test"
+    [requests] = fake_batches.created
+    assert 0 < len(requests) <= batch.MAX_REQUESTS
+    ids = [r["custom_id"] for r in requests]
+    assert len(set(ids)) == len(ids) and all(len(i) <= 64 for i in ids)
+    for r in requests:
+        params = r["params"]
+        assert "betas" not in params and "fallbacks" not in params
+        assert params["output_config"]["format"]["type"] == "json_schema"
+        assert params["output_config"]["format"]["schema"]["type"] == "object"
+    row = db.query(LLMBatch).one()
+    assert set(row.requests) == set(ids) and {m["kind"] for m in row.requests.values()} == {"items", "lesson"}
+    assert any(m["topic_id"] == "py-loops" for m in row.requests.values()), "due reviews are stocked"
+    # One batch at a time; and Today's live warm-up leaves the batch's work to it.
+    assert batch.submit_stockup() is None
+    assert prepare.prepare_planned() == 0
+
+
+def test_collecting_a_batch_stores_validated_results_at_half_price(db, graph, fake_llm, fake_batches):
+    from swe_tutor.llm import batch
+
+    db.add(LLMBatch(batch_id="msgbatch_test", requests={
+        "r0001": {"kind": "items", "topic_id": "py-running-code", "level": 1, "kinds": ["mcq", "short"],
+                  "purpose": "generate_items", "style": "worked"},
+        "r0002": {"kind": "lesson", "topic_id": "py-running-code", "level": 1, "kinds": [],
+                  "purpose": "generate_items", "style": "worked"},
+        "r0003": {"kind": "items", "topic_id": "py-loops", "level": 1, "kinds": ["mcq"],
+                  "purpose": "generate_items", "style": "worked"},
+    }))
+    db.commit()
+    bad_mcq = {**MCQ, "answer_index": 7}  # fails validation
+    fake_batches.results = [
+        _succeeded("r0001", {"items": [MCQ, MCQ, bad_mcq]}),
+        _succeeded("r0002", LESSON),
+        SimpleNamespace(custom_id="r0003", result=SimpleNamespace(type="errored")),
+    ]
+    fake_batches.status = "in_progress"
+    assert batch.collect_batches() == 0 and batch.pending(db)
+    fake_batches.status = "ended"
+    assert batch.collect_batches() == 1
+    db.expire_all()
+    assert db.query(Item).filter_by(topic_id="py-running-code", model="claude-sonnet-5-5").count() == 2
+    assert db.query(Lesson).filter_by(topic_id="py-running-code").count() == 1
+    row = db.query(LLMBatch).one()
+    assert row.status == "collected" and row.result["items"] == 2 and row.result["lessons"] == 1
+    assert row.result["errored"] == 1
+    calls = db.query(LLMCall).filter_by(purpose="batch").all()
+    full_price = (1000 * 2.0 + 2000 * 10.0) / 1_000_000
+    assert len(calls) == 2 and all(c.cost_usd == pytest.approx(full_price / 2) for c in calls)
+    assert batch.recently_collected(db)["items"] == 2 and not batch.pending(db)

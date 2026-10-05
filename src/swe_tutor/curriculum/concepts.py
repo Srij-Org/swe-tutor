@@ -1,0 +1,60 @@
+"""Core concepts (curriculum/concepts.yaml): cross-cutting ideas that link topics together.
+
+They aren't stored in the database: they only shape the Obsidian vault, where each concept
+is a note linked to every topic that uses it.
+"""
+
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from swe_tutor.curriculum.loader import CurriculumError
+
+
+@dataclass(frozen=True)
+class Concept:
+    id: str
+    name: str
+    definition: str
+    topics: tuple[str, ...]
+
+
+def read_concepts(curriculum_dir: Path) -> list[Concept]:
+    path = curriculum_dir / "concepts.yaml"
+    if not path.exists():
+        return []
+    return _read(path, path.stat().st_mtime)
+
+
+@lru_cache(maxsize=4)
+def _read(path: Path, _mtime: float) -> list[Concept]:
+    data = yaml.safe_load(path.read_text()) or {}
+    return [Concept(c["id"], str(c["name"]), str(c.get("definition", "")), tuple(c.get("topics", [])))
+            for c in data.get("concepts", [])]
+
+
+def validate_concepts(concepts: list[Concept], topic_names: dict[str, str]) -> None:
+    """Raise CurriculumError on unknown topics, duplicate concepts, or names clashing with topics."""
+    lowered_topics = {n.lower() for n in topic_names.values()}
+    seen_ids, seen_names = set(), set()
+    for c in concepts:
+        if c.id in seen_ids or c.name.lower() in seen_names:
+            raise CurriculumError(f"duplicate concept '{c.id}'")
+        seen_ids.add(c.id)
+        seen_names.add(c.name.lower())
+        if c.name.lower() in lowered_topics:
+            # Both would become notes with the same title, and links would be ambiguous.
+            raise CurriculumError(f"concept name '{c.name}' is also a topic name")
+        for t in c.topics:
+            if t not in topic_names:
+                raise CurriculumError(f"concept '{c.id}' lists unknown topic '{t}'")
+
+
+def concepts_by_topic(concepts: list[Concept]) -> dict[str, list[Concept]]:
+    out: dict[str, list[Concept]] = {}
+    for c in concepts:
+        for t in c.topics:
+            out.setdefault(t, []).append(c)
+    return out

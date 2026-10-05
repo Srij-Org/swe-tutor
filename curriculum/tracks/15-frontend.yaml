@@ -1,0 +1,35 @@
+id: frontend
+name: Frontend basics
+description: >
+  Just enough frontend to ship a product end to end: HTML/CSS, JavaScript, TypeScript and
+  React.
+order: 15
+weight: 0.5
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: fe-html-css
+    name: HTML and CSS
+    summary: Page structure, styling, layout with flexbox/grid and responsive design.
+    concepts: [semantic HTML, CSS selectors, flexbox, grid, responsive design]
+  - id: fe-javascript
+    name: JavaScript essentials
+    summary: JavaScript syntax, the DOM, events, promises and async/await.
+    prereqs: [fe-html-css@2, py-functions@2]
+    concepts: [let/const, functions, objects/arrays, DOM, events, promises]
+  - id: fe-typescript
+    name: TypeScript
+    summary: Static types for JavaScript - annotations, interfaces, unions and generics.
+    prereqs: [fe-javascript, py-typing@2]
+    concepts: [type annotations, interfaces, union types, generics]
+  - id: fe-react
+    name: React
+    summary: Components, props, state, effects and rendering lists.
+    prereqs: [fe-typescript@2]
+    concepts: [component, props, state, hooks, effects, keys]
+  - id: fe-data-fetching
+    name: Data fetching and client state
+    summary: Calling APIs from the browser, loading/error states and server-state libraries.
+    prereqs: [fe-react, net-rest@2]
+    concepts: [fetch, loading and error states, caching, TanStack Query, CORS]

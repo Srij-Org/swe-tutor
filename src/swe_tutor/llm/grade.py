@@ -1,0 +1,142 @@
+"""Grading: automatic where the answer is checkable, Claude against a rubric otherwise."""
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from swe_tutor.db.models import Item
+from swe_tutor.llm import prompts
+from swe_tutor.llm.client import llm
+from swe_tutor.llm.schemas import GradeResult
+from swe_tutor.runner.code_runner import run_python, run_tests
+
+AUTO_KINDS = {"mcq", "predict_output", "parsons", "code"}
+
+
+@dataclass
+class Outcome:
+    score: float
+    graded_by: str
+    feedback: dict[str, Any] = field(default_factory=dict)
+
+
+def _verdict(score: float) -> str:
+    return "correct" if score >= 0.85 else "partially_correct" if score >= 0.4 else "incorrect"
+
+
+def _normalise_output(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.strip().splitlines())
+
+
+def _lcs(a: list[str], b: list[str]) -> int:
+    dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            dp[i + 1][j + 1] = dp[i][j] + 1 if x == y else max(dp[i][j + 1], dp[i + 1][j])
+    return dp[-1][-1]
+
+
+def _reveal(item: Item) -> dict[str, Any]:
+    """What the learner sees after answering: the explanation and the model answer."""
+    return {"explanation": item.data.get("explanation", ""), "reference_answer": item.data.get("reference_answer", "")}
+
+
+def grade_mcq(item: Item, response: dict) -> Outcome:
+    choice = response.get("choice")
+    correct = choice == item.data["answer_index"]
+    return Outcome(1.0 if correct else 0.0, "auto", {
+        "verdict": "correct" if correct else "incorrect",
+        "correct_choice": item.data["answer_index"],
+        **_reveal(item),
+    })
+
+
+def grade_predict_output(item: Item, response: dict) -> Outcome:
+    expected = _normalise_output(item.data["expected_output"])
+    given = _normalise_output(response.get("output", ""))
+    if given == expected:
+        score = 1.0
+    elif given.split() == expected.split():
+        score = 0.9  # right values, whitespace differs
+    else:
+        exp_lines, giv_lines = expected.splitlines(), given.splitlines()
+        score = 0.5 * _lcs(exp_lines, giv_lines) / max(1, len(exp_lines))
+    return Outcome(round(score, 3), "auto", {
+        "verdict": _verdict(score),
+        "expected_output": item.data["expected_output"],
+        **_reveal(item),
+    })
+
+
+def grade_parsons(item: Item, response: dict) -> Outcome:
+    correct = item.data["lines"]
+    given = response.get("lines", [])
+    if given == correct:
+        score = 1.0
+    else:
+        # A different order that behaves identically (same output, no error) also counts.
+        a, b = run_python("\n".join(given), timeout=3), run_python("\n".join(correct), timeout=3)
+        same = a.returncode == 0 and not a.timed_out and a.stdout == b.stdout and a.stdout.strip()
+        score = 1.0 if same and sorted(given) == sorted(correct) else round(0.6 * _lcs(given, correct) / len(correct), 3)
+    return Outcome(score, "auto", {"verdict": _verdict(score), "correct_lines": correct, **_reveal(item)})
+
+
+def grade_code(item: Item, response: dict) -> Outcome:
+    result = run_tests(response.get("code", ""), item.data["tests"])
+    tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
+    score = result.score
+    return Outcome(round(score, 3), "auto", {
+        "verdict": _verdict(score),
+        "tests": tests,
+        "passed": result.passed,
+        "total": result.total,
+        "error": result.error or ("Timed out" if result.timed_out else ""),
+        "output": result.output[-4000:],
+        **_reveal(item),
+    })
+
+
+def grade_with_claude(item: Item, response: dict, deep: bool) -> Outcome:
+    answer = response.get("text", "").strip()
+    if not answer:
+        return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": "No answer given.", **_reveal(item)})
+    prompt = (
+        f"Question (depth L{item.level}, kind {item.kind}):\n{item.prompt}\n\n"
+        f"Rubric (key points):\n" + "\n".join(f"- {r}" for r in item.data.get("rubric", [])) +
+        f"\n\nReference answer:\n{item.data.get('reference_answer', '')}\n\n"
+        f"Learner's answer:\n{answer}"
+    )
+    result = llm.structured("grade_deep" if deep else "grade", prompts.GRADER, prompt, GradeResult, max_tokens=4000)
+    score = max(0.0, min(1.0, result.score))
+    return Outcome(round(score, 3), "claude", {
+        "verdict": result.verdict,
+        "feedback": result.feedback,
+        "rubric_hits": result.rubric_hits,
+        "missing": result.missing,
+        "misconceptions": result.misconceptions,
+        **_reveal(item),
+    })
+
+
+def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
+    if dont_know:
+        return Outcome(0.0, "auto", {"verdict": "dont_know", **_reveal(item),
+                                     **({"expected_output": item.data["expected_output"]} if item.kind == "predict_output" else {}),
+                                     **({"correct_choice": item.data["answer_index"]} if item.kind == "mcq" else {}),
+                                     **({"correct_lines": item.data["lines"]} if item.kind == "parsons" else {})})
+    if item.kind == "mcq":
+        return grade_mcq(item, response)
+    if item.kind == "predict_output":
+        return grade_predict_output(item, response)
+    if item.kind == "parsons":
+        return grade_parsons(item, response)
+    if item.kind == "code":
+        return grade_code(item, response)
+    deep = item.level >= 3 or item.kind in ("scenario", "design")
+    return grade_with_claude(item, response, deep)
+
+
+def regrade_disputed(item: Item, response: dict, reason: str) -> Outcome:
+    """Opus re-grades an answer the learner disputes, seeing their argument."""
+    disputed = dict(response)
+    disputed["text"] = f"{response.get('text', '')}\n\n[The learner disputes the previous grade: {reason}]"
+    return grade_with_claude(item, disputed, deep=True)

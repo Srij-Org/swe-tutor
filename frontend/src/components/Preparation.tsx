@@ -1,0 +1,127 @@
+// Shows how much of a session is written ahead of time, so waiting is visible and explained.
+
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, CheckCircle2, Loader2, Moon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { api, type PrepStatus } from '../api'
+import { ProgressBar, Spinner } from './ui'
+
+const POLL_MS = 2500
+
+/**
+ * Preparation progress for a session, or (with null) for the session Start would create.
+ * Polls while questions are being written; also for the first few seconds, because the page
+ * that triggers preparation may ask before the work is queued.
+ */
+function usePrepStatus(sessionId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ['prepare', sessionId],
+    queryFn: () => api.get<PrepStatus>(`/prepare/status${sessionId != null ? `?session_id=${sessionId}` : ''}`),
+    enabled,
+    refetchInterval: (query) => {
+      const d = query.state.data
+      if (!d || d.preparing) return POLL_MS
+      const settling = d.ready_steps < d.total_steps && !d.last_error && query.state.dataUpdateCount < 4
+      return settling ? POLL_MS : false
+    },
+  })
+}
+
+function plural(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+/** For the Today card: "Preparing your session… 7/12 ready", then "Ready". */
+export function SessionReadiness({ sessionId }: { sessionId: number | null }) {
+  const p = usePrepStatus(sessionId).data
+  if (!p || p.total_steps === 0) return null
+  const allReady = p.ready_steps >= p.total_steps
+  return (
+    <div className="mt-4 space-y-2 text-sm">
+      {p.last_error ? (
+        <p className="flex items-start gap-2 text-warn">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Couldn't prepare questions ahead: {p.last_error}</span>
+        </p>
+      ) : allReady ? (
+        <p className="flex items-center gap-2 text-good">
+          <CheckCircle2 className="h-4 w-4" /> Ready: every step is prepared, so there's no waiting between questions.
+        </p>
+      ) : p.preparing ? (
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 className="h-3 w-3 animate-spin" /> Preparing your session…
+            </span>
+            <span>
+              {p.ready_steps}/{p.total_steps} steps ready
+            </span>
+          </div>
+          <ProgressBar value={p.ready_steps / p.total_steps} />
+        </div>
+      ) : p.batch_pending ? (
+        <p className="flex items-start gap-2 text-muted">
+          <Moon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Your next questions are being written at half price (overnight batch). Anything not ready when you start is
+            written as you go.
+          </span>
+        </p>
+      ) : (
+        <p className="text-xs text-muted">
+          {p.ready_steps}/{p.total_steps} steps prepared; the rest are written as you go.
+        </p>
+      )}
+      {p.overnight && (
+        <p className="flex items-center gap-2 text-xs text-muted">
+          <Moon className="h-3.5 w-3.5" />
+          {plural(p.overnight.items, 'question', 'questions')}
+          {p.overnight.lessons ? ` and ${plural(p.overnight.lessons, 'lesson', 'lessons')}` : ''} were prepared
+          overnight at half price.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** For the Session page, while the next step loads. */
+export function WaitingForStep({ sessionId, first }: { sessionId: number; first: boolean }) {
+  const p = usePrepStatus(sessionId).data
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 8000)
+    return () => clearTimeout(t)
+  }, [])
+  const diagnostic = p?.kind === 'diagnostic'
+
+  let title = 'Writing your next question…'
+  let note = ''
+  if (first && diagnostic) {
+    title = 'Preparing your diagnostic…'
+    note = 'The first question takes a few seconds. The next ones are written while you answer, so they should appear straight away.'
+  } else if (first) {
+    title = p ? 'Preparing your session…' : 'Getting ready…'
+  } else if (p && p.ready_steps > 0) {
+    note = diagnostic
+      ? `${p.ready_steps} of ${p.total_steps} remaining topics already have a question ready.`
+      : `${plural(p.ready_steps, 'more step is', 'more steps are')} ready after this one.`
+  }
+
+  return (
+    <div className="flex h-64 flex-col items-center justify-center gap-3 text-center">
+      <Spinner label={title} />
+      {note && <p className="max-w-md text-xs text-muted">{note}</p>}
+      {slow && !p?.last_error && (
+        <p className="max-w-md text-xs text-muted">
+          Still checking: coding questions are only shown once their reference solution passes its tests.
+        </p>
+      )}
+      {p?.last_error && (
+        <p className="flex max-w-md items-start gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-left text-sm text-warn">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          {p.last_error}
+        </p>
+      )}
+    </div>
+  )
+}

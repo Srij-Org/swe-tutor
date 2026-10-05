@@ -1,0 +1,57 @@
+id: networking
+name: Networking and the web
+description: >
+  How machines talk: IP, TCP, DNS, HTTP and TLS, and the building blocks every web service
+  sits on.
+order: 6
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: net-internet-basics
+    name: How the internet works
+    summary: IP addresses, packets, routing, ports and the layered network model.
+    concepts: [IP address, packet, router, port, network layers]
+  - id: net-tcp-udp
+    name: TCP and UDP
+    summary: Reliable streams vs datagrams; handshakes, ordering and congestion control.
+    prereqs: [net-internet-basics]
+    concepts: [three-way handshake, reliability, ordering, UDP use cases, head-of-line blocking]
+  - id: net-dns
+    name: DNS
+    summary: How names resolve to addresses; records, caching and TTLs.
+    prereqs: [net-internet-basics]
+    concepts: [resolver, A/CNAME records, TTL, caching]
+  - id: net-http
+    name: HTTP
+    summary: Requests and responses, methods, status codes, headers, cookies and HTTP versions.
+    prereqs: [net-tcp-udp@2]
+    concepts: [methods, status codes, headers, cookies, keep-alive, HTTP/2, HTTP/3]
+  - id: net-tls
+    name: TLS and HTTPS
+    summary: What TLS protects, certificates and the handshake at a high level.
+    prereqs: [net-http, sec-crypto-basics@1]
+    concepts: [certificate, certificate authority, handshake, encryption in transit]
+  - id: net-url-journey
+    name: What happens when you type a URL
+    summary: The end-to-end journey from browser to server and back.
+    prereqs: [net-dns, net-http, net-tls@1]
+    target_level: 4
+    concepts: [DNS lookup, TCP/TLS setup, request routing, rendering]
+  - id: net-rest
+    name: REST API conventions
+    summary: Resources, verbs, status codes and JSON as used by most web APIs.
+    prereqs: [net-http]
+    concepts: [resources, idempotent methods, status codes, JSON]
+  - id: net-realtime
+    name: gRPC, WebSockets and server-sent events
+    summary: Alternatives to request/response for streaming and bidirectional communication.
+    prereqs: [net-http]
+    concepts: [gRPC, protobuf, WebSockets, SSE, streaming LLM responses]
+  - id: net-proxies-lb
+    name: Proxies, load balancers and CDNs
+    summary: Reverse proxies, L4 vs L7 load balancing and content delivery networks.
+    prereqs: [net-http, net-dns@2]
+    target_level: 4
+    concepts: [reverse proxy, load balancer, health checks, CDN, edge caching]

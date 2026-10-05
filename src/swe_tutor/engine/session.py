@@ -1,0 +1,677 @@
+"""Study sessions: planning, serving steps, grading answers and updating the learner model.
+
+A session is a queue of steps stored as JSON on the StudySession row:
+
+  review      retrieve a mastered (topic, level) with a fresh item; FSRS-scheduled
+  lesson      read a lesson (worked example + faded example) for a frontier (topic, level)
+  try_first   attempt a frontier question *before* the lesson (productive failure)
+  practice    answer questions at the frontier level until mastered
+  explain     explain the topic in your own words (Feynman check)
+  remediation practise a weak prerequisite after struggling
+  recall      retrieval questions about a resource you finished (next session, then a week later)
+  diagnostic  one adaptive diagnostic question (diagnostic sessions only)
+"""
+
+import copy
+import random
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
+
+from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession
+from swe_tutor.engine import diagnostic, mastery, prepare, scheduler, stats
+from swe_tutor.engine.frontier import compute_frontier, pick_spaced
+from swe_tutor.engine.graph import Graph, load_graph
+from swe_tutor.llm import generate, grade, prompts
+from swe_tutor.llm.client import llm
+from swe_tutor.llm.schemas import GradeResult
+
+MAX_PRACTICE_PER_LEVEL = 6
+REVIEW_CAP = 15
+NEW_TOPICS_PER_SESSION = 3
+REVIEW_CHUNK = 5
+
+EXPECTED_SECONDS = {"mcq": 60, "predict_output": 120, "short": 180, "parsons": 180,
+                    "code": 900, "scenario": 600, "design": 1200}
+
+
+def _state(s: StudySession) -> dict[str, Any]:
+    return copy.deepcopy(s.state)
+
+
+def _save(s: StudySession, state: dict[str, Any]) -> None:
+    s.state = state
+    flag_modified(s, "state")
+
+
+# ---------------------------------------------------------------- planning
+
+
+def _in_progress_topics(db: Session) -> set[str]:
+    return {m.topic_id for m in db.scalars(select(mastery.Mastery).where(mastery.Mastery.direct_attempts > 0))}
+
+
+def choose_style(db: Session, topic_id: str, level: int) -> str:
+    """worked (study an example first) or try_first (attempt before instruction).
+
+    Recall (L1) can't be attempted before learning, so it's always worked. At higher levels,
+    if you've directly shown mastery of the level below, attempting first is more effective.
+    """
+    if level <= 1:
+        return "worked"
+    below = db.get(mastery.Mastery, (topic_id, level - 1))
+    if below is not None and mastery.is_mastered(below) and below.direct_attempts > 0:
+        return "try_first"
+    return "worked"
+
+
+def topic_block(db: Session, topic_id: str, level: int) -> list[dict[str, Any]]:
+    style = choose_style(db, topic_id, level)
+    base = {"topic_id": topic_id, "level": level}
+    if style == "try_first":
+        return [{"type": "try_first", **base}, {"type": "lesson", "style": style, **base},
+                {"type": "practice", **base}, {"type": "practice", **base}]
+    return [{"type": "lesson", "style": style, **base}, {"type": "practice", **base},
+            {"type": "practice", **base}, {"type": "practice", **base}]
+
+
+# Finishing a resource: two questions on it next session, one more a week later (spaced retrieval).
+RESOURCE_QUESTIONS_NOW = 2
+RECALL_FOLLOW_UP = timedelta(days=7)
+
+
+def _recall_entry(raw: Any) -> dict[str, Any]:
+    """Recall queue entries are {"topic_id", "resource_id", "due", "round"}; older ones were topic ids."""
+    if isinstance(raw, str):
+        return {"topic_id": raw, "resource_id": None, "due": "", "round": 1}
+    return dict(raw)
+
+
+def queue_resource_recall(db: Session, resource: Resource) -> None:
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    queue = [_recall_entry(e) for e in get_setting(db, "recall_queue") or []]
+    queue.append({"topic_id": resource.topic_id, "resource_id": resource.id,
+                  "due": datetime.now(UTC).isoformat(), "round": 1})
+    set_setting(db, "recall_queue", queue)
+
+
+def forget_resource_recall(db: Session, resource_id: int) -> None:
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    queue = [_recall_entry(e) for e in get_setting(db, "recall_queue") or []]
+    set_setting(db, "recall_queue", [e for e in queue if e.get("resource_id") != resource_id])
+
+
+def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> list[dict[str, Any]]:
+    """Retrieval questions on resources you finished (reading alone doesn't stick).
+
+    consume=False previews them. Consuming a first-round entry schedules its second round a
+    week later.
+    """
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    now = datetime.now(UTC)
+    entries = [_recall_entry(e) for e in get_setting(db, "recall_queue") or []]
+    due = [e for e in entries if not e.get("due") or datetime.fromisoformat(e["due"]) <= now]
+    if consume and due:
+        later = [e for e in entries if e not in due]
+        follow_ups = [{**e, "round": 2, "due": (now + RECALL_FOLLOW_UP).isoformat()}
+                      for e in due if e.get("resource_id") and e.get("round", 1) == 1]
+        set_setting(db, "recall_queue", later + follow_ups)
+    steps: list[dict[str, Any]] = []
+    seen = set()
+    for e in due:
+        key = (e["topic_id"], e.get("resource_id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        step: dict[str, Any] = {"type": "recall", "topic_id": e["topic_id"],
+                                "level": max(1, min(5, edges.get(e["topic_id"], 0) or 1))}
+        n = 1
+        if e.get("resource_id"):
+            step["resource_id"] = e["resource_id"]
+            n = RESOURCE_QUESTIONS_NOW if e.get("round", 1) == 1 else 1
+        steps += [dict(step) for _ in range(n)]
+    return steps
+
+
+def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSION,
+               consume_recall: bool = True) -> list[dict[str, Any]]:
+    """The steps of a daily session. consume_recall=False previews it without changing anything."""
+    edges = mastery.topic_edges(db)
+    recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
+    reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
+               for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
+    frontier = compute_frontier(graph, edges, _in_progress_topics(db))
+    picks = pick_spaced(graph, frontier, new_topics)
+    # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
+    # retrieval of older material rather than done in one block.
+    steps: list[dict[str, Any]] = list(recalls)
+    review_chunks = [reviews[i:i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
+    for i in range(max(len(review_chunks), len(picks))):
+        if i < len(review_chunks):
+            steps += review_chunks[i]
+        if i < len(picks):
+            steps += topic_block(db, picks[i].topic_id, picks[i].level)
+    return steps
+
+
+def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION) -> StudySession:
+    graph = load_graph(db)
+    s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics), "current": None,
+                                          "history": [], "requeued": [], "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    return s
+
+
+def start_focus(db: Session, topic_id: str) -> StudySession:
+    """A session on one chosen topic (from the Map), at its next level."""
+    edges = mastery.topic_edges(db)
+    level = min(5, edges.get(topic_id, 0) + 1)
+    s = StudySession(kind="focus", state={"queue": topic_block(db, topic_id, level), "current": None,
+                                          "history": [], "requeued": [], "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    return s
+
+
+def start_diagnostic(db: Session, track_id: str, from_scratch: bool = False) -> StudySession:
+    graph = load_graph(db)
+    edges = mastery.topic_edges(db)
+    state = diagnostic.new_state(graph, track_id, edges)
+    if from_scratch:
+        state["done"] = True
+    s = StudySession(kind="diagnostic", track_id=track_id,
+                     state={"queue": [], "current": None, "history": [], "diagnostic": state})
+    db.add(s)
+    db.flush()
+    if from_scratch:
+        end(db, s)
+    return s
+
+
+# ---------------------------------------------------------------- serving steps
+
+
+def _topic_payload(graph: Graph, topic_id: str) -> dict[str, Any]:
+    t = graph.topics[topic_id]
+    return {"id": t.id, "name": t.name, "track_id": t.track_id, "track": graph.tracks[t.track_id].name,
+            "summary": t.summary}
+
+
+def shuffled_lines(item: Item) -> list[str]:
+    lines = list(item.data.get("lines", []))
+    rng = random.Random(item.id)
+    shuffled = lines[:]
+    rng.shuffle(shuffled)
+    if shuffled == lines and len(lines) > 1:
+        shuffled = shuffled[1:] + shuffled[:1]
+    return shuffled
+
+
+def item_payload(item: Item) -> dict[str, Any]:
+    """What the learner sees: never includes answers, tests or rubrics."""
+    p: dict[str, Any] = {"id": item.id, "kind": item.kind, "prompt": item.prompt, "level": item.level,
+                         "difficulty": item.difficulty}
+    if item.kind == "mcq":
+        p["choices"] = item.data.get("choices", [])
+    if item.kind == "parsons":
+        p["lines"] = shuffled_lines(item)
+    if item.kind == "code":
+        p["starter_code"] = item.data.get("starter_code", "")
+    return p
+
+
+def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
+    return generate.kinds_for_step(graph.topics[step["topic_id"]].track_id, step["type"], step["level"])
+
+
+def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[int]) -> Item | None:
+    if step.get("resource_id"):
+        return generate.select_resource_item(db, graph, step["resource_id"], exclude)
+    purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
+    return generate.select_item(db, graph, mastery.topic_edges(db), step["topic_id"], step["level"],
+                                _step_kinds(graph, step), exclude, purpose=purpose)
+
+
+def session_item_ids(s: StudySession) -> set[int]:
+    """Questions this session has already used (never served twice in one session)."""
+    ids = {h["item_id"] for h in s.state.get("history", []) if h.get("item_id")}
+    cur = s.state.get("current") or {}
+    if cur.get("item_id"):
+        ids.add(cur["item_id"])
+    return ids
+
+
+def remaining_steps(s: StudySession) -> list[dict[str, Any]]:
+    """Steps a daily/focus session will still serve: the current one if it isn't resolved, then the queue."""
+    steps = list(s.state.get("queue", []))
+    cur = s.state.get("current")
+    if cur and not cur.get("answered") and not cur.get("item_id") and cur["type"] not in ("diagnostic", "explain"):
+        steps.insert(0, cur)
+    return steps
+
+
+def diagnostic_step(graph: Graph, d: dict[str, Any], topic_id: str) -> dict[str, Any]:
+    return {"type": "diagnostic", "topic_id": topic_id, "level": min(d["probe_level"], graph.topics[topic_id].target_level)}
+
+
+# Steps that can be served out of order when the next one isn't prepared yet.
+INDEPENDENT = {"review", "recall"}
+BLOCK_HEADS = {"lesson", "try_first"}
+
+
+def _ready(db: Session, graph: Graph, s: StudySession, step: dict[str, Any]) -> bool:
+    return prepare.readiness(db, graph, [step], session_item_ids(s))[0]
+
+
+def _pick_ready(db: Session, graph: Graph, s: StudySession, queue: list[dict[str, Any]]) -> int:
+    """Index of the step to serve next: the first, unless it isn't prepared and a later one is.
+
+    Only independent steps move: a review or recall question, or (when the next step starts a
+    topic block or is a review) another topic's whole block. A block's own order (lesson then
+    practice) never changes, and remediation and explanations stay where they are.
+    """
+    if _ready(db, graph, s, queue[0]):
+        return 0
+    head = queue[0]
+    blocks_may_move = head["type"] in BLOCK_HEADS | INDEPENDENT
+    for i, step in enumerate(queue[1:], start=1):
+        movable = step["type"] in INDEPENDENT or (
+            blocks_may_move and step["type"] in BLOCK_HEADS and step["topic_id"] != head["topic_id"])
+        if movable and _ready(db, graph, s, step):
+            return i
+    return 0
+
+
+def _take_next(db: Session, graph: Graph, s: StudySession, queue: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Pop the step to serve now (see _pick_ready) and return it with the rest of the queue."""
+    i = _pick_ready(db, graph, s, queue)
+    if i == 0:
+        return queue[0], queue[1:]
+    if queue[i]["type"] in BLOCK_HEADS:
+        # Move that topic's whole block forward, so its lesson and practice stay together.
+        topic_level = (queue[i]["topic_id"], queue[i]["level"])
+        j = i + 1
+        while j < len(queue) and queue[j]["type"] not in INDEPENDENT and (queue[j]["topic_id"], queue[j]["level"]) == topic_level:
+            j += 1
+        block = queue[i:j]
+        return block[0], block[1:] + queue[:i] + queue[j:]
+    return queue[i], queue[:i] + queue[i + 1:]
+
+
+def _ready_probe(db: Session, graph: Graph, s: StudySession, d: dict[str, Any]) -> str | None:
+    """The best topic to probe next, or a near-best one whose question is already written."""
+    options = diagnostic.acceptable(graph, d)
+    for topic_id in options:
+        if _ready(db, graph, s, diagnostic_step(graph, d, topic_id)):
+            return topic_id
+    return options[0] if options else None
+
+
+def current(db: Session, s: StudySession) -> dict[str, Any]:
+    """The step the learner should see now (resolving items/lessons lazily)."""
+    if s.ended_at is not None:
+        return {"type": "complete", "summary": s.summary}
+    graph = load_graph(db)
+    state = _state(s)
+    step = state.get("current")
+
+    if step is None:
+        if s.kind == "diagnostic":
+            d = state["diagnostic"]
+            topic_id = _ready_probe(db, graph, s, d) if not d["done"] else None
+            if topic_id is None:
+                end(db, s)
+                return {"type": "complete", "summary": s.summary}
+            step = diagnostic_step(graph, d, topic_id)
+        else:
+            queue = list(state.get("queue", []))
+            if not queue:
+                end(db, s)
+                return {"type": "complete", "summary": s.summary}
+            step, state["queue"] = _take_next(db, graph, s, queue)
+        state["current"] = step
+        _save(s, state)
+        db.flush()
+
+    topic = _topic_payload(graph, step["topic_id"])
+    progress = _progress(s)
+
+    if step["type"] == "lesson":
+        edges = mastery.topic_edges(db)
+        from swe_tutor.vault.notes import read_my_notes
+
+        notes = read_my_notes(graph.topics[step["topic_id"]])
+        db.commit()  # never hold a write lock during a Claude call
+        prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"]))
+        lesson = generate.get_lesson(db, graph, edges, step["topic_id"], step["level"], step.get("style", "worked"), notes)
+        _write_lesson_to_vault(db, graph, lesson)
+        return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content, "lesson_id": lesson.id,
+                "style": step.get("style"), "progress": progress}
+
+    if step["type"] == "explain":
+        return {"type": "explain", "step": step, "topic": topic, "progress": progress,
+                "prompt": explain_prompt(graph, step["topic_id"], step["level"])}
+
+    if not step.get("item_id"):
+        db.commit()
+        # If a worker is writing this question right now, wait for it rather than write it twice.
+        prepare.wait_for(prepare.step_key(graph, step))
+        item = _resolve_item(db, graph, step, session_item_ids(s))
+        if item is None:
+            # Nothing could be produced (e.g. generation failed validation): skip the step.
+            state = _state(s)
+            state["current"] = None
+            _save(s, state)
+            db.flush()
+            return current(db, s)
+        step = {**step, "item_id": item.id, "served_at": datetime.now(UTC).isoformat()}
+        state = _state(s)
+        state["current"] = step
+        _save(s, state)
+        db.flush()
+    item = db.get(Item, step["item_id"])
+    return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
+            "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": _source(db, item)}
+
+
+def _source(db: Session, item: Item) -> dict[str, Any] | None:
+    """The resource a question is about, if it's a question on something you read or watched."""
+    r = db.get(Resource, item.resource_id) if item.resource_id else None
+    return {"title": r.title, "url": r.url, "kind": r.kind} if r else None
+
+
+def _progress(s: StudySession) -> dict[str, int]:
+    if s.kind == "diagnostic":
+        d = s.state["diagnostic"]
+        return {"done": len(d["asked"]), "total": d["max_items"]}
+    done = len(s.state.get("history", []))
+    remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
+    return {"done": done, "total": done + remaining}
+
+
+def explain_prompt(graph: Graph, topic_id: str, level: int) -> str:
+    t = graph.topics[topic_id]
+    depth = {2: "how it works and why", 3: "how you'd use it, with a concrete example",
+             4: "the tradeoffs and how it behaves at scale", 5: "how you'd design with it under real constraints"}
+    return (f"Explain **{t.name}** to a junior engineer who hasn't met it before. Cover {depth.get(level, 'the core idea')}, "
+            f"and include one concrete example. Aim for 100-250 words, in your own words.")
+
+
+# ---------------------------------------------------------------- answering
+
+
+def _slow(item: Item, duration_ms: int | None) -> bool:
+    return duration_ms is not None and duration_ms > 2000 * EXPECTED_SECONDS.get(item.kind, 300)
+
+
+def submit(
+    db: Session,
+    s: StudySession,
+    response: dict[str, Any],
+    confidence: int | None,
+    duration_ms: int | None,
+    dont_know: bool = False,
+    hints_used: int = 0,
+) -> dict[str, Any]:
+    state = _state(s)
+    step = state.get("current")
+    if step is None:
+        raise ValueError("No current step to answer")
+    graph = load_graph(db)
+
+    if step["type"] == "explain":
+        return _submit_explanation(db, s, graph, step, response.get("text", ""), duration_ms)
+
+    item = db.get(Item, step["item_id"])
+    assisted = bool(step.get("assisted"))
+    db.commit()
+    outcome = grade.grade(item, response, dont_know=dont_know)
+    context = "try_first" if step["type"] == "try_first" else step["type"]
+    attempt = Attempt(item_id=item.id, session_id=s.id, context=context, response=response, dont_know=dont_know,
+                      confidence=confidence, duration_ms=duration_ms, score=outcome.score, feedback=outcome.feedback,
+                      hints_used=hints_used, assisted=assisted, graded_by=outcome.graded_by)
+    db.add(attempt)
+    db.flush()
+
+    effects = apply_learning(db, s, graph, step, item, attempt)
+    state = _state(s)
+    state.setdefault("history", []).append({**step, "attempt_id": attempt.id, "score": outcome.score})
+    state["current"] = {**step, "answered": True, "attempt_id": attempt.id}
+    _save(s, state)
+    db.flush()
+    _update_notes(db, graph, item.topic_id)
+    return {"attempt_id": attempt.id, "score": outcome.score, "feedback": outcome.feedback,
+            "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, **effects}
+
+
+def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt) -> dict[str, Any]:
+    """Update mastery, review schedules and the session queue after an answer."""
+    topic_id, level = item.topic_id, item.level
+    before = mastery.is_mastered(db.get(mastery.Mastery, (topic_id, level)))
+    ev = mastery.attempt_evidence(
+        attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used, assisted=attempt.assisted,
+        dont_know=attempt.dont_know, slow=_slow(item, attempt.duration_ms), context=attempt.context,
+    )
+    row = mastery.record_direct(db, topic_id, level, ev)
+    for edge in graph.prereqs.get(topic_id, []):
+        mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
+    after = mastery.is_mastered(row)
+    effects: dict[str, Any] = {"mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": after},
+                               "newly_mastered": after and not before, "knocked_out": []}
+
+    if step["type"] == "diagnostic":
+        correct = attempt.score >= 0.8
+        state = _state(s)
+        d = state["diagnostic"]
+        inferred = diagnostic.record_result(graph, d, topic_id, correct)
+        for t, lvl in inferred:
+            mastery.infer_known(db, t, lvl)
+            for l2 in range(1, lvl + 1):
+                scheduler.ensure_unit(db, t, l2)
+        state["diagnostic"] = d
+        _save(s, state)
+        effects["diagnostic"] = diagnostic.summary(graph, d)
+        return effects
+
+    if step["type"] in ("review", "remediation", "recall"):
+        unit = db.get(ReviewUnit, (topic_id, level))
+        if unit is not None:
+            rating = scheduler.rating_for(attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used,
+                                          assisted=attempt.assisted, slow=_slow(item, attempt.duration_ms))
+            scheduler.review(db, unit, rating)
+            effects["next_review"] = scheduler._as_utc(unit.due).isoformat()
+        if attempt.score < 0.6 and step["type"] == "review":
+            _requeue_review(s, step)
+
+    if attempt.score >= 0.85 and step["type"] in ("review", "practice", "try_first", "remediation", "recall"):
+        effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id)
+
+    if step["type"] in ("practice", "try_first"):
+        _after_practice(db, s, graph, topic_id, level, after)
+
+    if after:
+        for lvl in range(1, level + 1):
+            if mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl))):
+                scheduler.ensure_unit(db, topic_id, lvl)
+    return effects
+
+
+def _requeue_review(s: StudySession, step: dict) -> None:
+    """Failed reviews come back once later in the session, with a different question."""
+    state = _state(s)
+    key = f"{step['topic_id']}:{step['level']}"
+    if key in state.get("requeued", []):
+        return
+    state["requeued"] = state.get("requeued", []) + [key]
+    queue = list(state.get("queue", []))
+    queue.insert(min(len(queue), 4), {"type": "review", "topic_id": step["topic_id"], "level": step["level"]})
+    state["queue"] = queue
+    _save(s, state)
+
+
+def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, level: int, mastered_now: bool) -> None:
+    state = _state(s)
+    queue = list(state.get("queue", []))
+    key = f"{topic_id}:{level}"
+    counts = dict(state.get("practice_counts", {}))
+    counts[key] = counts.get(key, 0) + 1
+    state["practice_counts"] = counts
+    same = [st for st in queue if st["type"] == "practice" and st["topic_id"] == topic_id and st["level"] == level]
+
+    if mastered_now:
+        # Mastered: skip remaining practice, then (from L2 up) ask for an explanation.
+        queue = [st for st in queue if st not in same]
+        has_explanation = db.scalar(select(Explanation.id).where(Explanation.topic_id == topic_id, Explanation.level == level))
+        if level >= 2 and not has_explanation:
+            queue.insert(0, {"type": "explain", "topic_id": topic_id, "level": level})
+    elif not same:
+        if counts[key] < MAX_PRACTICE_PER_LEVEL:
+            queue.insert(0, {"type": "practice", "topic_id": topic_id, "level": level})
+        else:
+            # Struggling after several attempts: shore up the weakest prerequisite, then move on.
+            weakest = _weakest_prereq(db, graph, topic_id)
+            if weakest:
+                queue[0:0] = [{"type": "remediation", "topic_id": weakest[0], "level": weakest[1]}] * 2
+    state["queue"] = queue
+    _save(s, state)
+
+
+def _weakest_prereq(db: Session, graph: Graph, topic_id: str) -> tuple[str, int] | None:
+    best = None
+    for e in graph.prereqs.get(topic_id, []):
+        m = db.get(mastery.Mastery, (e.prereq_id, e.required_level))
+        p = mastery.mean(m) if m else 0.5
+        if best is None or p < best[0]:
+            best = (p, e.prereq_id, e.required_level)
+    return (best[1], best[2]) if best else None
+
+
+def _submit_explanation(db: Session, s: StudySession, graph: Graph, step: dict, text: str, duration_ms: int | None) -> dict[str, Any]:
+    topic = graph.topics[step["topic_id"]]
+    level = step["level"]
+    if not text.strip():
+        result = GradeResult(score=0.0, verdict="incorrect", feedback="No explanation written.", rubric_hits=[],
+                             missing=[], misconceptions=[])
+    else:
+        prompt = (f"Topic: {topic.name}\nSummary: {topic.summary}\nKey concepts: {', '.join(topic.key_concepts)}\n"
+                  f"Depth requested: L{level} - {topic.levels.get(str(level), '')}\n\nLearner's explanation:\n{text}")
+        db.commit()
+        result = llm.structured("grade_deep", prompts.EXPLAIN_GRADER, prompt, GradeResult, max_tokens=4000)
+    feedback = result.model_dump()
+    db.add(Explanation(topic_id=topic.id, level=level, text=text, score=result.score, feedback=feedback))
+    # A good explanation is evidence of understanding the mechanism (L2).
+    row = mastery.record_direct(db, topic.id, 2, mastery.Evidence(result.score, 1.0))
+    state = _state(s)
+    state.setdefault("history", []).append({**step, "score": result.score})
+    state["current"] = {**step, "answered": True}
+    _save(s, state)
+    db.flush()
+    _update_notes(db, graph, topic.id)
+    return {"score": result.score, "feedback": feedback, "mastery": {"level": 2, "p": round(mastery.mean(row), 3),
+            "mastered": mastery.is_mastered(row)}, "newly_mastered": False, "knocked_out": []}
+
+
+def reveal_solution(db: Session, s: StudySession) -> dict[str, Any]:
+    """Show the model answer before answering; the attempt then counts as assisted."""
+    state = _state(s)
+    step = state.get("current")
+    if not step or not step.get("item_id"):
+        raise ValueError("No question to reveal")
+    item = db.get(Item, step["item_id"])
+    state["current"] = {**step, "assisted": True}
+    _save(s, state)
+    db.flush()
+    return {"reference_answer": item.data.get("reference_answer", ""), "explanation": item.data.get("explanation", "")}
+
+
+def advance(db: Session, s: StudySession) -> dict[str, Any]:
+    state = _state(s)
+    step = state.get("current")
+    if step and step["type"] == "lesson":
+        state.setdefault("history", []).append({**step})
+    state["current"] = None
+    _save(s, state)
+    db.flush()
+    return current(db, s)
+
+
+def skip(db: Session, s: StudySession) -> dict[str, Any]:
+    """Skip the current step without answering (e.g. a bad question)."""
+    state = _state(s)
+    step = state.get("current")
+    if step and step.get("item_id"):
+        item = db.get(Item, step["item_id"])
+        if item is not None:
+            item.retired = True
+    state["current"] = None
+    _save(s, state)
+    db.flush()
+    return current(db, s)
+
+
+def end(db: Session, s: StudySession) -> StudySession:
+    if s.ended_at is None:
+        s.ended_at = datetime.now(UTC)
+    graph = load_graph(db)
+    attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
+    summary: dict[str, Any] = {
+        "questions": len(attempts),
+        "correct": sum(a.score >= 0.85 for a in attempts),
+        "topics": sorted({a.item.topic_id for a in attempts}),
+        "minutes": max(1, stats.session_minutes(db, s, attempts)),
+    }
+    if s.kind == "diagnostic":
+        summary.update(diagnostic.summary(graph, s.state["diagnostic"]))
+    s.summary = summary
+    db.flush()
+    try:
+        from swe_tutor.vault import notes
+
+        vault = notes.get_vault()
+        vault.ensure()
+        edges = mastery.topic_edges(db)
+        touched = set(summary["topics"]) | set(summary.get("known", []))
+        for tid in touched:
+            notes.write_topic_note(db, graph, tid, vault)
+        for track_id in {graph.topics[t].track_id for t in touched}:
+            notes.write_track_note(db, graph, track_id, edges, vault)
+        notes.write_concept_notes(db, graph, touched, vault)
+        notes.write_mistakes_note(db, graph, vault)
+        notes.write_curriculum_canvas(db, graph, vault)
+        notes.write_dashboard(db, graph, edges, vault)
+        notes.write_session_log(db, graph, s, vault)
+        from swe_tutor.db.settings_store import get_setting
+
+        if get_setting(db, "vault_git_autocommit"):
+            vault.commit(f"tutor: {s.kind} session {s.started_at.astimezone():%Y-%m-%d %H:%M}")
+    except OSError:
+        pass  # the vault is a projection; never fail a session because of it
+    return s
+
+
+def _write_lesson_to_vault(db: Session, graph: Graph, lesson) -> None:
+    """Save the lesson as its own note and link it from the topic note."""
+    try:
+        from swe_tutor.vault import notes
+
+        vault = notes.get_vault()
+        notes.write_lesson_note(db, graph, lesson, vault)
+        notes.write_topic_note(db, graph, lesson.topic_id, vault)
+    except OSError:
+        pass
+
+
+def _update_notes(db: Session, graph: Graph, topic_id: str) -> None:
+    try:
+        from swe_tutor.vault import notes
+
+        notes.refresh_after_answer(db, graph, topic_id)
+    except OSError:
+        pass

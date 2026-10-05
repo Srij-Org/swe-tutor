@@ -1,0 +1,61 @@
+"""User-editable settings stored in the `settings` table, with defaults."""
+
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.models import Setting
+
+OPUS = "claude-opus-5-5"
+SONNET = "claude-sonnet-5-5"
+
+DEFAULTS: dict[str, Any] = {
+    # Which model handles each kind of LLM work. Editable on the Settings page.
+    "models": {
+        "generate_items": SONNET,
+        "generate_diagnostic": SONNET,
+        "lesson": SONNET,
+        "tutor": SONNET,
+        "grade": SONNET,
+        "grade_deep": OPUS,  # L3+ free response, design answers, explanations, disputes
+        "resources": SONNET,
+        "projects": OPUS,
+        "code_review": OPUS,
+        "curriculum_research": OPUS,
+    },
+    "monthly_budget_usd": 100.0,
+    "daily_target_minutes": 180,
+    "server_side_fallbacks": True,
+    "vault_git_autocommit": True,
+    # Search for resources in the background when a new topic's lesson starts.
+    "auto_find_resources": True,
+    # How many questions/lessons are written in parallel ahead of time.
+    "generation_concurrency": 3,
+    # After a session, write the next session's questions with the Message Batches API (half price).
+    "overnight_batches": True,
+    "onboarded": False,
+    # Topics to quiz at the start of the next session (after finishing a resource).
+    "recall_queue": [],
+}
+
+
+def get_setting(db: Session, key: str) -> Any:
+    row = db.get(Setting, key)
+    if row is None:
+        return DEFAULTS.get(key)
+    if isinstance(DEFAULTS.get(key), dict) and isinstance(row.value, dict):
+        # New default keys (e.g. a new model purpose) appear without a migration.
+        return {**DEFAULTS[key], **row.value}
+    return row.value
+
+
+def set_setting(db: Session, key: str, value: Any) -> None:
+    row = db.get(Setting, key)
+    if row is None:
+        db.add(Setting(key=key, value=value))
+    else:
+        row.value = value
+
+
+def all_settings(db: Session) -> dict[str, Any]:
+    return {key: get_setting(db, key) for key in DEFAULTS}

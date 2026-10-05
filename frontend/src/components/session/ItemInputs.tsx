@@ -1,0 +1,301 @@
+import clsx from 'clsx'
+import { Play, RotateCcw } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { api, type ItemPayload } from '../../api'
+import { Markdown } from '../Markdown'
+import { Button } from '../ui'
+
+export type Draft = {
+  choice?: number
+  output?: string
+  lines?: string[]
+  code?: string
+  text?: string
+}
+
+export function initialDraft(item: ItemPayload): Draft {
+  if (item.kind === 'code') return { code: item.starter_code ?? '' }
+  if (item.kind === 'parsons') return { lines: [] }
+  return {}
+}
+
+export function hasAnswer(item: ItemPayload, d: Draft): boolean {
+  switch (item.kind) {
+    case 'mcq':
+      return d.choice !== undefined
+    case 'predict_output':
+      return !!d.output?.trim()
+    case 'parsons':
+      return (d.lines?.length ?? 0) === (item.lines?.length ?? 0) && (d.lines?.length ?? 0) > 0
+    case 'code':
+      return !!d.code?.trim() && d.code !== item.starter_code
+    default:
+      return !!d.text?.trim()
+  }
+}
+
+/** The response body the API expects for this kind. */
+export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown> {
+  switch (item.kind) {
+    case 'mcq':
+      return { choice: d.choice }
+    case 'predict_output':
+      return { output: d.output ?? '' }
+    case 'parsons':
+      return { lines: d.lines ?? [] }
+    case 'code':
+      return { code: d.code ?? '' }
+    default:
+      return { text: d.text ?? '' }
+  }
+}
+
+/** Plain-text version of the draft, sent to the tutor as context. */
+export function draftText(item: ItemPayload, d: Draft): string {
+  if (item.kind === 'mcq') return d.choice !== undefined ? `Leaning towards: ${item.choices?.[d.choice]}` : ''
+  if (item.kind === 'parsons') return (d.lines ?? []).join('\n')
+  return d.output ?? d.code ?? d.text ?? ''
+}
+
+// Monaco is large: load it only when a coding question appears.
+const CodeEditor = lazy(() => import('../CodeEditor'))
+
+const LETTERS = 'ABCDE'
+
+export function ItemInput({
+  item,
+  draft,
+  setDraft,
+  disabled,
+  correctChoice,
+}: {
+  item: ItemPayload
+  draft: Draft
+  setDraft: (d: Draft) => void
+  disabled: boolean
+  correctChoice?: number
+}) {
+  switch (item.kind) {
+    case 'mcq':
+      return (
+        <div className="space-y-2">
+          {item.choices?.map((c, i) => {
+            const chosen = draft.choice === i
+            const isCorrect = correctChoice === i
+            const isWrongChoice = correctChoice !== undefined && chosen && !isCorrect
+            return (
+              <button
+                key={i}
+                disabled={disabled}
+                onClick={() => setDraft({ choice: i })}
+                className={clsx(
+                  'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors',
+                  isCorrect && 'border-good bg-good-soft',
+                  isWrongChoice && 'border-bad bg-bad-soft',
+                  !isCorrect && !isWrongChoice && chosen && 'border-accent bg-accent-soft',
+                  !isCorrect && !isWrongChoice && !chosen && 'border-border hover:bg-surface-2',
+                  disabled && 'cursor-default',
+                )}
+              >
+                <kbd className="mt-0.5">{LETTERS[i]}</kbd>
+                <Markdown className="prose-sm! [&_p]:my-0">{c}</Markdown>
+              </button>
+            )
+          })}
+        </div>
+      )
+    case 'predict_output':
+      return (
+        <div>
+          <label className="mb-1 block text-sm font-medium text-muted">What does it print? (exactly)</label>
+          <textarea
+            value={draft.output ?? ''}
+            disabled={disabled}
+            onChange={(e) => setDraft({ output: e.target.value })}
+            rows={4}
+            spellCheck={false}
+            className="w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
+          />
+        </div>
+      )
+    case 'parsons':
+      return <ParsonsInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'code':
+      return <CodeInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    default:
+      return (
+        <div>
+          <textarea
+            value={draft.text ?? ''}
+            disabled={disabled}
+            onChange={(e) => setDraft({ text: e.target.value })}
+            rows={item.kind === 'design' ? 14 : item.kind === 'scenario' ? 9 : 5}
+            placeholder={
+              item.kind === 'design'
+                ? 'Requirements → high-level design → data model → tradeoffs → failure modes…'
+                : 'Your answer, in your own words…'
+            }
+            className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"
+          />
+          <p className="mt-1 text-right text-xs text-muted">{(draft.text ?? '').trim().split(/\s+/).filter(Boolean).length} words</p>
+        </div>
+      )
+  }
+}
+
+function ParsonsInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const all = item.lines ?? []
+  const chosen = draft.lines ?? []
+  // Track remaining lines by index so duplicate lines are handled correctly.
+  const used = new Map<string, number>()
+  chosen.forEach((l) => used.set(l, (used.get(l) ?? 0) + 1))
+  const remaining: string[] = []
+  const seen = new Map<string, number>()
+  for (const l of all) {
+    const n = (seen.get(l) ?? 0) + 1
+    seen.set(l, n)
+    if (n > (used.get(l) ?? 0)) remaining.push(l)
+  }
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir
+    if (j < 0 || j >= chosen.length) return
+    const copy = chosen.slice()
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+    setDraft({ lines: copy })
+  }
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <div>
+        <p className="mb-2 text-sm font-medium text-muted">Lines (click to add)</p>
+        <div className="space-y-1.5">
+          {remaining.map((l, i) => (
+            <button
+              key={`${l}-${i}`}
+              disabled={disabled}
+              onClick={() => setDraft({ lines: [...chosen, l] })}
+              className="block w-full rounded-md border border-border bg-surface-2 px-3 py-1.5 text-left font-mono text-sm whitespace-pre hover:border-accent"
+            >
+              {l}
+            </button>
+          ))}
+          {remaining.length === 0 && <p className="text-sm text-muted">All lines placed.</p>}
+        </div>
+      </div>
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-sm font-medium text-muted">Your program (in order)</p>
+          {chosen.length > 0 && !disabled && (
+            <button onClick={() => setDraft({ lines: [] })} className="flex items-center gap-1 text-xs text-muted hover:text-text">
+              <RotateCcw className="h-3 w-3" /> reset
+            </button>
+          )}
+        </div>
+        <div className="min-h-24 space-y-1.5 rounded-lg border border-dashed border-border p-2">
+          {chosen.map((l, i) => (
+            <div key={`${l}-${i}`} className="flex items-center gap-1">
+              <span className="w-5 text-right font-mono text-xs text-muted">{i + 1}</span>
+              <button
+                disabled={disabled}
+                onClick={() => setDraft({ lines: chosen.filter((_, k) => k !== i) })}
+                title="Click to remove"
+                className="flex-1 rounded-md border border-accent/40 bg-accent-soft px-3 py-1.5 text-left font-mono text-sm whitespace-pre"
+              >
+                {l}
+              </button>
+              {!disabled && (
+                <div className="flex flex-col">
+                  <button onClick={() => move(i, -1)} className="px-1 text-xs text-muted hover:text-text" aria-label="Move up">
+                    ▲
+                  </button>
+                  <button onClick={() => move(i, 1)} className="px-1 text-xs text-muted hover:text-text" aria-label="Move down">
+                    ▼
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type RunResult =
+  | { mode: 'run'; stdout: string; stderr: string; returncode: number; timed_out: boolean }
+  | { mode: 'tests'; passed: number; total: number; error: string; tests: { name: string; passed: boolean; message: string }[]; timed_out: boolean }
+
+function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<RunResult | null>(null)
+  const run = async (tests: boolean) => {
+    setRunning(true)
+    try {
+      setResult(await api.post<RunResult>('/code/run', { code: draft.code ?? '', item_id: tests ? item.id : undefined }))
+    } finally {
+      setRunning(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <Suspense fallback={<div className="h-[340px] rounded-lg border border-border bg-surface-2" />}>
+        <CodeEditor value={draft.code ?? ''} onChange={(code) => setDraft({ code })} readOnly={disabled} height={340} />
+      </Suspense>
+      {!disabled && (
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => run(false)} loading={running}>
+            <Play className="h-3.5 w-3.5" /> Run
+          </Button>
+          <Button size="sm" onClick={() => run(true)} loading={running}>
+            Run tests
+          </Button>
+          <span className="self-center text-xs text-muted">Running tests doesn't submit. Submit when you're happy.</span>
+        </div>
+      )}
+      {result && !disabled && <RunOutput result={result} />}
+    </div>
+  )
+}
+
+export function RunOutput({ result }: { result: RunResult }) {
+  if (result.mode === 'run') {
+    return (
+      <pre className="max-h-60 overflow-auto rounded-lg bg-[#1e2228] p-3 font-mono text-xs text-gray-100">
+        {result.stdout}
+        {result.stderr && <span className="text-red-300">{result.stderr}</span>}
+        {!result.stdout && !result.stderr && <span className="text-gray-400">(no output)</span>}
+      </pre>
+    )
+  }
+  return <TestList passed={result.passed} total={result.total} error={result.error} tests={result.tests} />
+}
+
+export function TestList({
+  passed,
+  total,
+  error,
+  tests,
+}: {
+  passed: number
+  total: number
+  error?: string
+  tests: { name: string; passed: boolean; message: string }[]
+}) {
+  return (
+    <div className="rounded-lg border border-border">
+      <div className="border-b border-border px-3 py-2 text-sm font-medium">
+        {error ? <span className="text-bad">{error}</span> : `${passed}/${total} tests passed`}
+      </div>
+      <ul className="divide-y divide-border">
+        {tests.map((t) => (
+          <li key={t.name} className="px-3 py-2 text-sm">
+            <span className={t.passed ? 'text-good' : 'text-bad'}>{t.passed ? '✓' : '✗'}</span>{' '}
+            <span className="font-mono">{t.name}</span>
+            {!t.passed && t.message && (
+              <pre className="mt-1 max-h-40 overflow-auto rounded bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap">{t.message}</pre>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

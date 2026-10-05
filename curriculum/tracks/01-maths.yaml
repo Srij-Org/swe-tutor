@@ -1,0 +1,76 @@
+id: maths
+name: Maths for ML
+description: >
+  Linear algebra, calculus, probability and statistics as used in ML engineering. You are
+  expected to be strong here; the diagnostic should confirm it quickly so the time goes
+  elsewhere.
+order: 1
+weight: 0.6
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: math-vectors
+    name: Vectors and vector operations
+    summary: Vectors as arrays and as geometry; addition, scaling, dot product, norms.
+    concepts: [dot product, L1/L2 norm, linear combination, orthogonality]
+  - id: math-similarity
+    name: Similarity and distance measures
+    summary: Cosine similarity, Euclidean distance and dot product as used to compare embeddings.
+    prereqs: [math-vectors]
+    concepts: [cosine similarity, euclidean distance, normalisation, curse of dimensionality]
+    levels:
+      4: Explain why cosine and dot product rank identically for normalised vectors, and how distance concentration affects nearest-neighbour search in high dimensions.
+  - id: math-matrices
+    name: Matrices and matrix multiplication
+    summary: Matrices as data and as linear maps; multiplication, transpose, identity.
+    prereqs: [math-vectors]
+    concepts: [matrix multiplication, transpose, shape rules, identity]
+  - id: math-linear-maps
+    name: Linear maps, rank and inverses
+    summary: Rank, span, null space, inverses and when a system has a solution.
+    prereqs: [math-matrices]
+    concepts: [rank, span, basis, inverse, determinant]
+  - id: math-eigen
+    name: Eigenvalues, eigenvectors and SVD
+    summary: Eigendecomposition, SVD and their use in PCA and low-rank approximation.
+    prereqs: [math-linear-maps]
+    concepts: [eigenvector, SVD, PCA, low-rank approximation]
+  - id: math-derivatives
+    name: Derivatives and the chain rule
+    summary: Single-variable derivatives, the chain rule and why it powers backpropagation.
+    concepts: [derivative, chain rule, product rule]
+  - id: math-gradients
+    name: Partial derivatives and gradients
+    summary: Gradients, Jacobians and computing them for simple models.
+    prereqs: [math-derivatives, math-vectors]
+    concepts: [partial derivative, gradient, Jacobian]
+  - id: math-optimisation
+    name: Gradient descent and optimisation
+    summary: Gradient descent, learning rates, convexity, SGD and its variants.
+    prereqs: [math-gradients]
+    concepts: [gradient descent, learning rate, convexity, SGD, Adam, local minima]
+  - id: math-probability
+    name: Probability and Bayes' rule
+    summary: Events, conditional probability, independence and Bayes' rule.
+    concepts: [conditional probability, independence, Bayes' rule]
+  - id: math-distributions
+    name: Random variables and distributions
+    summary: Discrete and continuous distributions, expectation and variance.
+    prereqs: [math-probability]
+    concepts: [expectation, variance, Bernoulli, binomial, normal, softmax as a distribution]
+  - id: math-statistics
+    name: Estimation and hypothesis testing
+    summary: MLE, confidence intervals, hypothesis tests and A/B testing.
+    prereqs: [math-distributions]
+    concepts: [MLE, confidence interval, p-value, A/B test, statistical power]
+  - id: math-linear-regression
+    name: Linear regression and least squares
+    summary: Least squares, the normal equations and linear regression as optimisation.
+    prereqs: [math-matrices, math-optimisation, math-statistics@2]
+    concepts: [least squares, normal equations, residuals, regularisation]
+  - id: math-information-theory
+    name: Entropy, cross-entropy and KL divergence
+    summary: Information-theoretic quantities used in ML losses and LLM evaluation.
+    prereqs: [math-distributions]
+    concepts: [entropy, cross-entropy, KL divergence, perplexity]

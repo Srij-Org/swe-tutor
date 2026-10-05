@@ -1,0 +1,36 @@
+id: security
+name: Security fundamentals
+description: >
+  Enough security to avoid the common disasters: threat modelling, the OWASP basics,
+  cryptography concepts, secrets and LLM-specific risks.
+order: 14
+weight: 0.7
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: sec-fundamentals
+    name: Security mindset and threat modelling
+    summary: Thinking like an attacker; assets, threats and mitigations.
+    prereqs: [net-http@1]
+    concepts: [threat model, attack surface, defence in depth, least privilege]
+  - id: sec-crypto-basics
+    name: Cryptography basics
+    summary: Hashing, symmetric and asymmetric encryption and signatures - what to use, not how to build.
+    prereqs: [sys-binary-data@1]
+    concepts: [hash function, salt, symmetric encryption, public-key cryptography, signatures]
+  - id: sec-web-vulns
+    name: Common web vulnerabilities
+    summary: Injection, XSS, CSRF, broken access control and the OWASP Top 10.
+    prereqs: [sec-fundamentals, db-sql-basics@2, be-web-frameworks@1]
+    concepts: [SQL injection, XSS, CSRF, broken access control, SSRF]
+  - id: sec-secrets-access
+    name: Secrets and access control
+    summary: Managing secrets, rotating keys and least-privilege access.
+    prereqs: [sec-fundamentals, be-config-secrets@2]
+    concepts: [secret manager, key rotation, IAM policies, audit logs]
+  - id: sec-llm-security
+    name: LLM application security
+    summary: Prompt injection, data leakage and securing tool-using agents.
+    prereqs: [sec-fundamentals, ai-llm-apis@2]
+    concepts: [direct and indirect prompt injection, data exfiltration, sandboxing]

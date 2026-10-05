@@ -1,0 +1,238 @@
+"""HTTP-level smoke tests with a temporary data dir and vault, and a fake Claude."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from swe_tutor.config import get_settings
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, request):
+    monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("TUTOR_VAULT_DIR", str(tmp_path / "SWE Brain"))
+    monkeypatch.setenv("TUTOR_FRONTEND_DIST", str(tmp_path / "no-dist"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("TUTOR_VAULT_SYNC_ON_START", "false")
+    monkeypatch.setenv("TUTOR_BACKGROUND_WORKERS", "false")  # tests drain the preparation queue by hand
+    get_settings.cache_clear()
+    request.getfixturevalue("fake_llm")
+    from swe_tutor.api.app import create_app
+
+    with TestClient(create_app()) as c:
+        yield c
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    from swe_tutor.db.models import Item
+    from swe_tutor.engine import session as sess
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import FadedExample, LessonContent, WorkedExample
+
+    def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
+        rows = [Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i}", model="fake",
+                     data={"choices": ["a", "b"], "answer_index": 0, "explanation": "e", "reference_answer": "a"})
+                for i in range(n)]
+        db.add_all(rows)
+        db.flush()
+        return rows
+
+    def fake_structured(purpose, system, prompt, output, **kw):
+        return LessonContent(title="t", hook="h", explanation_md="e",
+                             worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+                             faded_example=FadedExample(problem="p", partial_solution="_", solution="s"),
+                             key_takeaways=[], common_mistakes=[])
+
+
+    def fake_resource_items(db, graph, resource, n=4):
+        rows = [Item(topic_id=resource.topic_id, level=1, kind="mcq", prompt=f"About {resource.title} {i}", model="fake",
+                     resource_id=resource.id,
+                     data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "e", "reference_answer": "a"})
+                for i in range(n)]
+        db.add_all(rows)
+        db.flush()
+        return rows
+
+    monkeypatch.setattr(generate, "generate_items", fake_generate)
+    monkeypatch.setattr(generate.llm, "structured", fake_structured)
+    monkeypatch.setattr(sess.llm, "structured", fake_structured)
+    monkeypatch.setattr(generate, "resource_items", fake_resource_items)
+
+
+def test_status_and_today(client):
+    s = client.get("/api/status").json()
+    assert s["api_key"] is False and s["vault_exists"] is True
+    t = client.get("/api/today").json()
+    assert t["topics_total"] >= 180 and t["due_reviews"] == 0
+    assert t["frontier"], "a new learner should have root topics on the frontier"
+
+
+def test_graph_and_topic(client):
+    g = client.get("/api/graph").json()
+    states = {t["id"]: t["state"] for t in g["topics"]}
+    assert states["py-running-code"] == "frontier"
+    assert states["py-functions"] == "locked"
+    d = client.get("/api/topics/db-indexes").json()
+    assert d["target"] == 4 and "2M" in d["levels"][3]["description"]
+    assert d["obsidian_uri"].startswith("obsidian://open?vault=SWE%20Brain")
+
+
+def test_daily_session_flow(client):
+    sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
+    step = client.get(f"/api/sessions/{sid}/current").json()
+    assert step["type"] == "lesson"
+    step = client.post(f"/api/sessions/{sid}/next").json()
+    assert step["type"] == "item" and "answer_index" not in step["item"]
+    result = client.post(f"/api/sessions/{sid}/answer",
+                         json={"response": {"choice": 0}, "confidence": 3, "duration_ms": 9000}).json()
+    assert result["score"] == 1.0
+    summary = client.post(f"/api/sessions/{sid}/end").json()["summary"]
+    assert summary["questions"] == 1
+    stats = client.get("/api/stats").json()
+    assert stats["streak"] == 1
+    assert any(c["count"] for c in stats["calibration"])
+
+
+def test_diagnostic_from_scratch_marks_onboarded(client):
+    r = client.post("/api/sessions/diagnostic", json={"track_id": "python", "from_scratch": True}).json()
+    assert r["ended"] is True
+    assert client.get("/api/status").json()["onboarded"] is True
+
+
+def test_settings_roundtrip_and_validation(client):
+    s = client.get("/api/settings").json()["settings"]
+    s["models"]["tutor"] = "claude-opus-5-5"
+    r = client.put("/api/settings", json={"settings": {"models": s["models"], "monthly_budget_usd": 60}})
+    assert r.status_code == 200 and r.json()["settings"]["monthly_budget_usd"] == 60
+    bad = client.put("/api/settings", json={"settings": {"models": {"tutor": "gpt-5"}}})
+    assert bad.status_code == 400
+
+
+def test_code_run(client):
+    r = client.post("/api/code/run", json={"code": "print(6 * 7)"}).json()
+    assert r["stdout"].strip() == "42"
+
+
+def test_leetcode_list(client):
+    data = client.get("/api/leetcode").json()
+    assert len(data["problems"]) == 150
+    assert data["recommended"] == []  # nothing unlocked for a new learner
+
+
+def test_llm_features_without_key_explain_themselves(client):
+    r = client.post("/api/topics/py-loops/resources/find")
+    assert r.status_code == 400 and r.json()["code"] == "no_api_key"
+
+
+def test_starting_a_session_prepares_all_of_it(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Item, Lesson
+    from swe_tutor.engine.prepare import preparer
+
+    sid = client.post("/api/sessions/focus", json={"topic_id": "py-running-code"}).json()["session_id"]
+    status = client.get(f"/api/prepare/status?session_id={sid}").json()
+    assert status["queued"] >= 2 and status["ready_steps"] == 0 and status["total_steps"] == 4
+    preparer.drain()
+    # The lesson and enough questions for every practice step (plus a spare) are now written.
+    with session_scope() as db:
+        assert db.query(Lesson).filter_by(topic_id="py-running-code").count() == 1
+        assert db.query(Item).filter_by(topic_id="py-running-code").count() >= 4
+    status = client.get(f"/api/prepare/status?session_id={sid}").json()
+    assert status["ready_steps"] == status["total_steps"] == 4 and status["next_ready"] and not status["preparing"]
+    assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"
+
+
+def test_today_warms_up_the_planned_session(client):
+    from swe_tutor.engine.prepare import preparer
+
+    assert client.get("/api/prepare/status").json()["ready_steps"] == 0
+    client.get("/api/today")
+    assert preparer.drain() >= 2
+    status = client.get("/api/prepare/status").json()
+    assert status["kind"] == "planned" and status["ready_steps"] == status["total_steps"] > 0
+
+
+def test_finishing_a_resource_means_questions_on_it_now_and_in_a_week(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Item, Resource
+    from swe_tutor.db.settings_store import get_setting
+    from swe_tutor.engine.prepare import preparer
+
+    with session_scope() as db:
+        r = Resource(topic_id="py-loops", url="https://example.com", title="Loops explained", kind="video")
+        db.add(r)
+        db.flush()
+        rid = r.id
+    assert client.patch(f"/api/resources/{rid}", json={"status": "done"}).json()["status"] == "done"
+    preparer.drain()  # the questions are written as soon as it's marked done
+    with session_scope() as db:
+        assert db.query(Item).filter_by(resource_id=rid).count() == 4
+    sid = client.post("/api/sessions/daily", json={"new_topics": 0}).json()["session_id"]
+    for _ in range(2):
+        step = client.get(f"/api/sessions/{sid}/current").json()
+        assert step["context"] == "recall" and step["source"]["title"] == "Loops explained"
+        assert step["item"]["prompt"].startswith("About Loops explained")
+        client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 0}, "confidence": 3})
+        client.post(f"/api/sessions/{sid}/next")
+    with session_scope() as db:
+        [follow_up] = get_setting(db, "recall_queue")
+    assert follow_up["resource_id"] == rid and follow_up["round"] == 2
+
+
+def test_a_resource_status_change_survives_a_vault_it_cannot_write(client, monkeypatch):
+    from pathlib import Path
+
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Resource
+
+    with session_scope() as db:
+        r = Resource(topic_id="py-loops", url="https://example.com/a", title="A", kind="article")
+        db.add(r)
+        db.flush()
+        rid = r.id
+
+    def blocked(*args, **kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(Path, "write_text", blocked)
+    r = client.patch(f"/api/resources/{rid}", json={"status": "done"})
+    assert r.status_code == 200 and r.json()["status"] == "done"
+    assert "Privacy & Security" in client.get("/api/status").json()["vault_error"]
+
+
+def test_quit_needs_a_json_confirmation(client, monkeypatch):
+    from swe_tutor.api import meta
+
+    stopped = []
+    monkeypatch.setattr(meta, "_stop_server", lambda: stopped.append(True))
+    # A cross-site form or text/plain POST (no CORS preflight) is rejected.
+    assert client.post("/api/shutdown", content="confirm=true",
+                       headers={"Content-Type": "text/plain"}).status_code == 422
+    assert client.post("/api/shutdown", json={"confirm": False}).json() == {"stopping": False}
+    assert stopped == []
+    assert client.post("/api/shutdown", json={"confirm": True}).json() == {"stopping": True}
+    assert stopped == [True]
+
+
+def test_unknown_api_calls_explain_themselves(client):
+    r = client.post("/api/no-such-thing", json={})
+    assert r.status_code == 404 and "start it again" in r.json()["detail"]
+    assert client.get("/api/status").status_code == 200
+
+
+def test_undoing_done_cancels_the_questions_on_it(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Resource
+    from swe_tutor.db.settings_store import get_setting
+
+    with session_scope() as db:
+        r = Resource(topic_id="py-loops", url="https://example.com/b", title="B", kind="video")
+        db.add(r)
+        db.flush()
+        rid = r.id
+    client.patch(f"/api/resources/{rid}", json={"status": "done"})
+    undone = client.patch(f"/api/resources/{rid}", json={"status": "todo"}).json()
+    assert undone["status"] == "todo"
+    with session_scope() as db:
+        assert get_setting(db, "recall_queue") == []

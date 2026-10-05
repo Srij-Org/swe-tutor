@@ -1,0 +1,356 @@
+# Core concepts: the ideas that cut across topics and tracks.
+#
+# Each concept becomes a note in the Obsidian vault (Concepts/<name>.md) linked to every topic
+# listed here, so the graph view shows how your knowledge connects: "Caching" joins CPU caches,
+# Redis, CDNs, memoisation and prompt caching. tests/test_curriculum.py checks that every id
+# exists, that names don't clash with topic names, and that every topic has a concept.
+concepts:
+  # ---------------------------------------------------------------- programming
+  - id: control-flow
+    name: Control flow
+    definition: "The order in which a program's statements run - branching, looping, returning and raising."
+    topics: [py-running-code, py-expressions, py-conditionals, py-loops, py-functions, py-errors, sys-how-code-runs]
+  - id: types
+    name: Types and type systems
+    definition: "What kinds of values exist and which operations are valid on them, checked at runtime or before it."
+    topics: [py-values-types, py-expressions, py-typing, fe-typescript, be-validation, sys-binary-data, tool-linting]
+  - id: collections
+    name: Sequences and collections
+    definition: "Ways of grouping many values - arrays, strings, lists, maps and sets - and the cost of each operation on them."
+    topics: [py-strings, py-lists, py-dicts-sets, py-comprehensions, dsa-arrays-hashing, dsa-two-pointers, dsa-sliding-window, dsa-linked-lists, py-numpy]
+  - id: functions-composition
+    name: Functions and composition
+    definition: "Packaging behaviour into named, reusable units and building bigger behaviour by combining them."
+    topics: [py-functions, py-higher-order, py-recursion, fe-javascript, py-context-managers, py-idioms]
+  - id: state-mutability
+    name: State and mutability
+    definition: "Data that changes over time, who can change it, and the bugs that shared changeable state causes."
+    topics: [py-mutability, py-classes, fe-react, ds-scalability, sys-concurrency, db-transactions, cb-sessions]
+  - id: abstraction
+    name: Abstraction and interfaces
+    definition: "Hiding how something works behind a simpler contract, so the parts of a system can change independently."
+    topics: [py-functions, py-classes, py-oop-design, py-typing, be-api-design, net-rest, fdr-design-docs, cb-architecture]
+  - id: modularity
+    name: Modularity and packages
+    definition: "Splitting code into modules and packages with clear boundaries and dependencies between them."
+    topics: [py-modules, py-oop-design, tool-envs, be-web-frameworks, cb-architecture]
+  - id: iteration-laziness
+    name: Iteration and laziness
+    definition: "Processing items one at a time, and only computing values when they are actually needed."
+    topics: [py-loops, py-iterators, py-comprehensions, py-higher-order, de-batch]
+  - id: error-handling
+    name: Error handling
+    definition: "Detecting, reporting and recovering from things going wrong instead of crashing or failing silently."
+    topics: [py-errors, py-context-managers, be-resilience, be-api-design, ai-llm-apis, cb-llm-client]
+  - id: debugging
+    name: Debugging and diagnosis
+    definition: "Finding the cause of unexpected behaviour systematically - reproduce, observe, narrow down, fix, verify."
+    topics: [py-debugging, py-errors, tool-reading-docs, be-observability, sys-performance, inf-monitoring]
+  - id: code-quality
+    name: Code quality and maintainability
+    definition: "Writing code that others (and future you) can read, change and trust."
+    topics: [py-idioms, tool-linting, tool-test-design, fdr-tech-debt, py-oop-design, tool-github]
+  - id: testing
+    name: Testing and verification
+    definition: "Checking automatically that software does what it should, from unit tests to evals of model output."
+    topics: [tool-pytest, tool-test-design, be-testing-apis, ai-evals, de-data-quality, inf-ci-cd, cb-tests, cb-code-runner]
+
+  # ---------------------------------------------------------------- algorithms & data structures
+  - id: complexity
+    name: Algorithmic complexity
+    definition: "How an algorithm's time and memory grow with input size, and why that decides what scales."
+    topics: [dsa-complexity, dsa-sorting, dsa-binary-search, py-dicts-sets, db-query-planning, sys-performance, ds-estimation, cb-diagnostic]
+  - id: recursion
+    name: Recursion and divide-and-conquer
+    definition: "Solving a problem by solving smaller instances of the same problem and combining the results."
+    topics: [py-recursion, dsa-trees, dsa-backtracking, dsa-sorting, dsa-dp-1d, dsa-graphs]
+  - id: stacks
+    name: Stacks and LIFO order
+    definition: "Last-in-first-out structures - from matching brackets to the call stack that runs every function call."
+    topics: [dsa-stack, py-recursion, sys-memory-management, dsa-graphs, dsa-backtracking]
+  - id: hashing
+    name: Hashing
+    definition: "Turning data into a fixed-size fingerprint - for constant-time lookups, spreading data across machines and security."
+    topics: [dsa-arrays-hashing, py-dicts-sets, db-partitioning, sec-crypto-basics, be-auth, db-caching]
+  - id: trees
+    name: Trees and hierarchies
+    definition: "Branching structures with a root - binary trees, B-trees, tries, heaps, the DOM and file systems."
+    topics: [dsa-trees, dsa-tries, dsa-heaps, db-indexes, db-storage-engines, sys-filesystems, fe-javascript]
+  - id: graphs
+    name: Graphs and DAGs
+    definition: "Nodes connected by edges - networks, dependencies, routes, workflows and nearest-neighbour indexes."
+    topics: [dsa-graphs, dsa-advanced-graphs, ai-vector-search, de-orchestration, ml-training-pipelines, net-internet-basics, cb-curriculum-loader, cb-diagnostic]
+  - id: dynamic-programming
+    name: Dynamic programming and memoisation
+    definition: "Solving overlapping subproblems once and reusing the answers."
+    topics: [dsa-dp-1d, dsa-dp-2d, py-recursion, py-higher-order]
+  - id: greedy-optimisation
+    name: Greedy choices and optimisation
+    definition: "Finding the best solution by making locally optimal moves - and knowing when that's guaranteed to work."
+    topics: [dsa-greedy, dsa-intervals, dsa-advanced-graphs, math-optimisation]
+  - id: search-retrieval
+    name: Search and retrieval
+    definition: "Finding the right items quickly among many - binary search, inverted indexes, vector search and RAG."
+    topics: [dsa-binary-search, ds-search, db-indexes, ai-vector-search, ai-rag, ai-embeddings, dsa-tries]
+  - id: binary-encoding
+    name: Binary representation and encoding
+    definition: "How numbers, text and data are really stored as bits and bytes, and the surprises that causes."
+    topics: [sys-binary-data, dsa-bit-manipulation, dsa-math-geometry, py-strings, sec-crypto-basics, de-formats]
+
+  # ---------------------------------------------------------------- maths & ML
+  - id: linear-algebra
+    name: Vectors and linear algebra
+    definition: "Vectors, matrices and linear maps - the language of embeddings, neural networks and much of ML."
+    topics: [math-vectors, math-matrices, math-linear-maps, math-eigen, py-numpy, ml-pytorch, ai-embeddings, dsa-math-geometry]
+  - id: similarity
+    name: Similarity and distance
+    definition: "Measuring how alike two things are, e.g. cosine similarity between embeddings."
+    topics: [math-similarity, math-vectors, ai-embeddings, ai-vector-search, ai-rag]
+  - id: probability
+    name: Probability and uncertainty
+    definition: "Reasoning quantitatively about what you don't know - distributions, Bayes' rule and sampling."
+    topics: [math-probability, math-distributions, math-statistics, ai-llm-basics, ml-evaluation, cb-mastery-model]
+  - id: inference-experiments
+    name: Statistical inference and experiments
+    definition: "Drawing reliable conclusions from data - estimates, confidence intervals and A/B tests."
+    topics: [math-statistics, math-linear-regression, ml-evaluation, ai-evals, fdr-product-metrics, ml-monitoring]
+  - id: gradient-optimisation
+    name: Gradients and optimisation
+    definition: "Following the slope of a loss function downhill to fit a model's parameters."
+    topics: [math-derivatives, math-gradients, math-optimisation, math-linear-regression, ml-pytorch, ml-fundamentals, ai-fine-tuning]
+  - id: information-entropy
+    name: Information and entropy
+    definition: "Measuring information and surprise - behind compression, cross-entropy loss and perplexity."
+    topics: [math-information-theory, ai-llm-basics, ml-fundamentals, de-formats]
+  - id: training-generalisation
+    name: Model training and generalisation
+    definition: "Fitting models that work on new data rather than memorising the training set."
+    topics: [ml-fundamentals, ml-pytorch, ml-evaluation, ai-fine-tuning, ml-distributed-training, math-linear-regression, ml-data-labelling]
+  - id: evaluation-metrics
+    name: Evaluation and metrics
+    definition: "Deciding what 'good' means for a system and measuring it, offline and in production."
+    topics: [ml-evaluation, ai-evals, ml-monitoring, fdr-product-metrics, inf-monitoring, be-observability]
+  - id: data-quality
+    name: Data quality and labelling
+    definition: "Making sure the data feeding a system is correct, complete, fresh and labelled consistently."
+    topics: [de-data-quality, ml-data-labelling, ml-features, be-validation, ml-evaluation]
+  - id: embeddings
+    name: Vector embeddings
+    definition: "Representing text, images or users as vectors so that similar things end up close together."
+    topics: [ai-embeddings, ai-vector-search, ai-rag, math-similarity, ml-features]
+  - id: prompts-context
+    name: Prompts and context windows
+    definition: "What a language model sees on each call, and how to give it the instructions and information it needs."
+    topics: [ai-llm-basics, ai-prompting, ai-rag, ai-tools-agents, ai-cost-latency, ai-llm-apis]
+  - id: agents
+    name: Agents and tool use
+    definition: "Letting a model take actions through tools in a loop - powerful, and risky without guardrails."
+    topics: [ai-tools-agents, ai-safety-guardrails, sec-llm-security, tool-ai-assistants, ai-llm-apis]
+  - id: inference-serving
+    name: Inference and serving
+    definition: "Running trained models for real users - batching, latency, hardware and cost."
+    topics: [ml-serving, ai-cost-latency, ai-llm-apis, sys-gpus, ml-model-registry]
+  - id: learner-modelling
+    name: Spaced repetition and learner modelling
+    definition: "How this tutor estimates what you know and schedules reviews - probability applied to your own memory."
+    topics: [cb-mastery-model, cb-scheduler, cb-diagnostic, cb-sessions]
+
+  # ---------------------------------------------------------------- systems & performance
+  - id: processes-os
+    name: Operating systems
+    definition: "What the OS does for your program - processes, system calls, memory and isolation."
+    topics: [sys-processes, sys-memory-management, sys-how-code-runs, inf-linux, tool-shell, cb-code-runner]
+  - id: compilation
+    name: Compilation and interpretation
+    definition: "How source code becomes something a machine runs - compilers, interpreters, bytecode and transpilers."
+    topics: [sys-how-code-runs, py-running-code, fe-typescript, fe-javascript]
+  - id: memory-storage
+    name: Memory and storage hierarchy
+    definition: "Registers to RAM to disk to network - each level bigger and slower, which shapes every performance decision."
+    topics: [sys-memory-hierarchy, sys-memory-management, sys-filesystems, db-storage-engines, sys-gpus, py-iterators, de-formats]
+  - id: concurrency
+    name: Concurrency and parallelism
+    definition: "Doing several things at once - threads, processes, async and GPUs - without corrupting shared state."
+    topics: [sys-concurrency, sys-io-models, py-async, db-transactions, ml-distributed-training, sys-gpus, be-background-jobs, cb-sessions]
+  - id: async-events
+    name: Asynchronous and event-driven processing
+    definition: "Reacting to events and doing slow work without blocking everything else."
+    topics: [py-async, sys-io-models, be-background-jobs, ds-queues-streams, de-streaming, net-realtime]
+  - id: latency-throughput
+    name: Latency and throughput
+    definition: "How long one request takes versus how many you can handle - the two numbers every system trades off."
+    topics: [sys-memory-hierarchy, sys-performance, ds-estimation, ml-serving, ai-cost-latency, net-tcp-udp, ds-scalability, net-proxies-lb]
+  - id: caching
+    name: Caching
+    definition: "Keeping a copy of something expensive to get somewhere faster - CPU caches, Redis, CDNs, memoisation, prompt caching."
+    topics: [sys-memory-hierarchy, db-caching, ds-caching, net-proxies-lb, net-dns, ai-cost-latency, dsa-dp-1d, py-recursion]
+  - id: indexing
+    name: Indexing for fast lookup
+    definition: "Building an extra structure so reads don't scan everything, paid for with storage and slower writes."
+    topics: [db-indexes, db-query-planning, db-storage-engines, ds-search, ai-vector-search]
+  - id: estimation
+    name: Estimation and sizing
+    definition: "Rough numbers for requests, storage, bandwidth and cost, to decide what a design must handle."
+    topics: [ds-estimation, ds-design-process, db-scale-capstone, inf-cost, ai-cost-latency]
+  - id: batching
+    name: Batch and stream processing
+    definition: "Processing data in large chunks later versus continuously as it arrives."
+    topics: [de-batch, de-streaming, ds-queues-streams, ml-serving, py-iterators, de-pipelines]
+  - id: analytical-data
+    name: Analytical (columnar) data
+    definition: "Storing and querying data for analysis rather than transactions - columns, compression and warehouses."
+    topics: [db-olap, de-warehouses, de-formats, de-batch, py-pandas]
+
+  # ---------------------------------------------------------------- data & distributed systems
+  - id: relational-sql
+    name: Relational data and SQL
+    definition: "Tables, keys and joins - the most widely used way to store and query structured data."
+    topics: [db-sql-basics, db-sql-joins, db-data-modelling, db-orm-migrations, db-olap, de-warehouses, cb-data-model]
+  - id: schemas
+    name: Schemas and data modelling
+    definition: "Deciding the shape of your data and the rules it must follow, in databases, APIs and pipelines."
+    topics: [db-data-modelling, db-sql-basics, db-nosql, be-validation, de-formats, de-data-quality, py-typing, cb-data-model]
+  - id: serialisation
+    name: Serialisation and data formats
+    definition: "Turning in-memory data into bytes to store or send - JSON, CSV, Parquet, protobuf, markdown."
+    topics: [de-formats, py-files, be-validation, net-realtime, net-rest, cb-vault]
+  - id: transactions
+    name: Atomicity and transactions
+    definition: "All-or-nothing changes that keep data consistent even when things fail halfway."
+    topics: [db-transactions, sys-filesystems, ds-delivery-guarantees, be-persistence, db-orm-migrations]
+  - id: consistency
+    name: Consistency
+    definition: "Whether everyone sees the same data at the same time, and what you give up to guarantee it."
+    topics: [ds-consistency, db-transactions, db-replication, ds-caching, ds-consensus, ds-delivery-guarantees]
+  - id: replication
+    name: Replication and redundancy
+    definition: "Keeping copies on several machines so data survives failures and reads can spread out."
+    topics: [db-replication, ds-consistency, ds-consensus, inf-cloud-basics, ds-failure]
+  - id: partitioning
+    name: Data partitioning
+    definition: "Splitting data across tables, disks or machines by key so no single one has to hold or serve it all."
+    topics: [db-partitioning, db-scale-capstone, de-batch, ds-search, ds-queues-streams, ai-vector-search]
+  - id: scalability
+    name: Scalability
+    definition: "Handling 10x or 1000x more load - scaling up a machine versus scaling out across many."
+    topics: [ds-scalability, db-partitioning, db-replication, inf-kubernetes, ml-serving, db-scale-capstone, ds-case-studies]
+  - id: distributed-systems
+    name: Distributed systems
+    definition: "Many machines cooperating over an unreliable network - partial failures, clocks and agreement."
+    topics: [ds-consistency, ds-consensus, db-replication, db-partitioning, ds-queues-streams, ds-failure, ml-distributed-training]
+  - id: messaging
+    name: Queues and messaging
+    definition: "Passing work and events between components through queues and logs so they can run at their own pace."
+    topics: [ds-queues-streams, be-background-jobs, dsa-heaps, de-streaming, ds-delivery-guarantees]
+  - id: idempotency
+    name: Idempotency
+    definition: "Operations that are safe to repeat - the key to retries, at-least-once delivery and re-runnable pipelines."
+    topics: [ds-delivery-guarantees, be-resilience, be-api-design, de-pipelines, inf-iac, be-background-jobs]
+  - id: resilience
+    name: Failure handling and resilience
+    definition: "Designing for things going wrong - timeouts, retries, failover, graceful degradation and rollbacks."
+    topics: [be-resilience, ds-failure, py-errors, inf-monitoring, fdr-shipping, db-replication, cb-llm-client]
+  - id: retries-backoff
+    name: Retries, timeouts and backoff
+    definition: "Waiting a bounded time and trying again sensibly, without making an overloaded system worse."
+    topics: [be-resilience, ds-failure, be-background-jobs, ai-llm-apis, net-tcp-udp, cb-llm-client]
+  - id: rate-limiting
+    name: Rate limiting and backpressure
+    definition: "Controlling how fast work arrives so a system stays healthy under load."
+    topics: [be-rate-limiting, ds-failure, ds-queues-streams, ai-llm-apis, ai-cost-latency]
+  - id: pipelines
+    name: Data and ML pipelines
+    definition: "Chains of automated steps that move and transform data or train models, re-runnable and monitored."
+    topics: [de-pipelines, de-orchestration, ml-training-pipelines, ml-features, de-data-quality, inf-ci-cd]
+  - id: dataframes
+    name: Arrays and dataframes
+    definition: "Working with whole tables and arrays of numbers at once instead of looping item by item."
+    topics: [py-numpy, py-pandas, de-batch, ml-features, ml-pytorch]
+
+  # ---------------------------------------------------------------- web, infra & security
+  - id: protocols
+    name: Networking protocols
+    definition: "The agreed rules machines use to talk - IP, TCP, DNS, HTTP, TLS and friends."
+    topics: [net-internet-basics, net-tcp-udp, net-dns, net-http, net-tls, net-realtime, net-url-journey]
+  - id: http-apis
+    name: HTTP and APIs
+    definition: "Request/response contracts between programs - the way almost every service, including Claude, is used."
+    topics: [net-http, net-rest, be-web-frameworks, be-api-design, tool-http-cli, fe-data-fetching, ai-llm-apis, cb-api]
+  - id: load-balancing
+    name: Load balancing and proxies
+    definition: "Spreading traffic across servers and putting smart middlemen in front of them."
+    topics: [net-proxies-lb, ds-scalability, inf-kubernetes, net-url-journey]
+  - id: frontend-ui
+    name: Frontend rendering and UI state
+    definition: "Turning data into what users see in the browser and keeping it in sync as things change."
+    topics: [fe-html-css, fe-javascript, fe-react, fe-data-fetching, net-url-journey, cb-frontend]
+  - id: containers
+    name: Containers and deployment
+    definition: "Packaging an app with everything it needs so it runs the same anywhere, then shipping it."
+    topics: [inf-docker, inf-compose, inf-deploy, inf-kubernetes, ml-serving]
+  - id: cloud
+    name: Cloud infrastructure
+    definition: "Renting compute, storage and networking on demand - and wiring it together safely."
+    topics: [inf-cloud-basics, inf-deploy, inf-iac, inf-cost, be-object-storage, inf-kubernetes]
+  - id: automation
+    name: Automation and CI/CD
+    definition: "Letting machines build, test, check and deploy every change the same way every time."
+    topics: [inf-ci-cd, inf-iac, tool-linting, fdr-shipping, ml-training-pipelines]
+  - id: observability
+    name: Monitoring and observability
+    definition: "Being able to tell what a running system is doing and why - logs, metrics, traces and alerts."
+    topics: [be-observability, inf-monitoring, ml-monitoring, ai-llmops, sys-performance]
+  - id: versioning
+    name: Versioning and reproducibility
+    definition: "Recording exactly what changed and being able to get back to any earlier state - code, data, models, prompts, schemas."
+    topics: [tool-git-basics, tool-git-branching, ml-experiment-tracking, ml-model-registry, be-api-design, tool-envs, ai-llmops, db-orm-migrations]
+  - id: dev-environment
+    name: Developer environment and the command line
+    definition: "The terminal, editor, environments and configuration you work in every day."
+    topics: [tool-shell, tool-editor, tool-envs, inf-linux, tool-http-cli, be-config-secrets]
+  - id: dependencies
+    name: Dependency management
+    definition: "Using other people's code safely - declaring, pinning, isolating and updating dependencies."
+    topics: [tool-envs, py-modules, inf-docker, fdr-build-vs-buy]
+  - id: authn-authz
+    name: Identity and access
+    definition: "Proving who someone is, then deciding what they're allowed to do."
+    topics: [be-auth, sec-secrets-access, net-tls, sec-web-vulns, inf-cloud-basics]
+  - id: least-privilege
+    name: Secrets and least privilege
+    definition: "Giving every person, service and AI tool only the access it needs, and keeping credentials out of code."
+    topics: [sec-secrets-access, be-config-secrets, sec-fundamentals, ai-safety-guardrails, inf-cloud-basics]
+  - id: cryptography
+    name: Cryptography
+    definition: "Hashing, encryption and signatures - the maths that keeps data private and proves who sent it."
+    topics: [sec-crypto-basics, net-tls, be-auth]
+  - id: threats
+    name: Threats and attacks
+    definition: "Thinking like an attacker - what can go wrong, how likely it is and how to defend."
+    topics: [sec-fundamentals, sec-web-vulns, sec-llm-security, ai-safety-guardrails]
+  - id: input-validation
+    name: Input validation
+    definition: "Never trusting data from outside your code - check it, constrain it, escape it."
+    topics: [be-validation, sec-web-vulns, ai-safety-guardrails, de-data-quality, sec-llm-security]
+  - id: privacy-compliance
+    name: Privacy and compliance
+    definition: "Handling people's data lawfully and provably - retention, access controls and audits."
+    topics: [fdr-compliance, sec-secrets-access, sec-fundamentals, ai-safety-guardrails]
+
+  # ---------------------------------------------------------------- founding-engineer judgement
+  - id: tradeoffs
+    name: System design tradeoffs
+    definition: "There is no best design, only one that fits the constraints - knowing what you give up for what you get."
+    topics: [ds-design-process, ds-case-studies, fdr-design-docs, fdr-build-vs-buy, db-scale-capstone, db-storage-engines, db-nosql]
+  - id: scoping
+    name: Scoping and prioritisation
+    definition: "Choosing the smallest valuable thing to build next and deliberately not building the rest."
+    topics: [fdr-scoping, fdr-tech-debt, fdr-shipping, fdr-product-metrics]
+  - id: cost
+    name: Cost awareness
+    definition: "Knowing what your system costs to run per user or request, and designing with that in mind."
+    topics: [inf-cost, ai-cost-latency, fdr-build-vs-buy, ds-estimation, cb-llm-client]
+  - id: collaboration
+    name: Version control and collaboration
+    definition: "Working on shared code with other people and AI assistants without stepping on each other."
+    topics: [tool-git-basics, tool-git-branching, tool-github, fdr-team, fdr-design-docs, tool-ai-assistants]

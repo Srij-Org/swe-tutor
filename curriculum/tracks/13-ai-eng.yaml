@@ -1,0 +1,80 @@
+id: ai-eng
+name: AI and LLM engineering
+description: >
+  Building products on foundation models: LLM APIs, embeddings, retrieval, agents, evals and
+  the cost/latency tradeoffs of inference. The highest-priority track for your goals.
+order: 13
+weight: 1.5
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: ai-llm-basics
+    name: How LLMs work
+    summary: Tokens, context windows, next-token prediction, sampling and what models can't do.
+    prereqs: [math-probability@2, math-information-theory@1]
+    concepts: [tokenisation, context window, next-token prediction, temperature, hallucination]
+  - id: ai-llm-apis
+    name: Calling LLM APIs
+    summary: Messages APIs, system prompts, streaming, structured outputs and error handling.
+    prereqs: [ai-llm-basics, py-functions, net-http@2]
+    concepts: [messages API, system prompt, streaming, structured outputs, rate limits]
+  - id: ai-prompting
+    name: Prompt engineering
+    summary: Writing clear instructions, examples, and decomposing tasks for reliable outputs.
+    prereqs: [ai-llm-apis@2]
+    concepts: [clear instructions, few-shot examples, task decomposition, output formats]
+  - id: ai-embeddings
+    name: Embeddings
+    summary: What embeddings capture, embedding models and measuring similarity.
+    prereqs: [ai-llm-basics@2, math-similarity]
+    concepts: [embedding model, semantic similarity, dimensionality, normalisation]
+  - id: ai-vector-search
+    name: Vector search and ANN indexes
+    summary: Exact vs approximate nearest-neighbour search, HNSW and IVF, and vector databases.
+    prereqs: [ai-embeddings, db-indexes@2, dsa-graphs@2]
+    target_level: 4
+    concepts: [k-NN, ANN, HNSW, IVF, recall vs latency, vector database, metadata filtering]
+    levels:
+      4: Explain how vector search changes from 2M to 2B embeddings - memory footprint, quantisation, sharding, recall/latency tradeoffs and filtered search.
+  - id: ai-rag
+    name: Retrieval-augmented generation
+    summary: Chunking, retrieval, reranking and grounding answers in your own data.
+    prereqs: [ai-vector-search@2, ai-prompting@2, ds-search@2]
+    target_level: 4
+    concepts: [chunking, hybrid retrieval, reranking, citations, context stuffing]
+  - id: ai-tools-agents
+    name: Tool use and agents
+    summary: Letting models call tools, agent loops and when an agent is the wrong answer.
+    prereqs: [ai-llm-apis, ai-prompting@2]
+    target_level: 4
+    concepts: [tool calling, agent loop, planning, workflows vs agents, MCP]
+  - id: ai-evals
+    name: Evaluating LLM systems
+    summary: Building eval sets, LLM-as-judge, regression testing and measuring quality.
+    prereqs: [ai-prompting@2, ml-evaluation@2]
+    target_level: 4
+    concepts: [eval set, golden answers, LLM-as-judge, regression tests, human review]
+  - id: ai-cost-latency
+    name: Inference cost, latency and caching
+    summary: Token economics, model choice, prompt caching, batching and streaming UX.
+    prereqs: [ai-llm-apis, ds-estimation@2]
+    target_level: 4
+    concepts: [token pricing, prompt caching, batch APIs, model routing, time to first token]
+  - id: ai-fine-tuning
+    name: Fine-tuning
+    summary: When fine-tuning beats prompting or RAG, and how LoRA-style tuning works.
+    prereqs: [ai-evals@2, ml-pytorch@2]
+    target_level: 2
+    concepts: [supervised fine-tuning, LoRA, data requirements, overfitting, distillation]
+  - id: ai-safety-guardrails
+    name: Guardrails and prompt injection
+    summary: Input/output guardrails, prompt injection and safe tool permissions.
+    prereqs: [ai-tools-agents@2, sec-fundamentals@2]
+    concepts: [prompt injection, data exfiltration, least privilege for tools, output validation]
+  - id: ai-llmops
+    name: LLMOps
+    summary: Tracing, prompt versioning, monitoring quality and cost in production.
+    prereqs: [ai-evals@2, be-observability@2]
+    target_level: 4
+    concepts: [tracing, prompt versioning, online evals, cost dashboards, feedback collection]

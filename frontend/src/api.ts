@@ -1,0 +1,333 @@
+// Typed client for the FastAPI backend.
+
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    let code: string | undefined
+    try {
+      const data = await res.json()
+      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+      code = data.code
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(detail, res.status, code)
+  }
+  return res.json() as Promise<T>
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+}
+
+/** Stream the tutor's reply (server-sent events over a POST). */
+export async function streamChat(
+  body: { thread: string; message: string; draft?: string; hint_level?: number },
+  onText: (chunk: string) => void,
+): Promise<void> {
+  const res = await fetch('/api/tutor/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok || !res.body) throw new ApiError('The tutor is unavailable right now.', res.status)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const events = buffer.split('\n\n')
+    buffer = events.pop() ?? ''
+    for (const ev of events) {
+      const line = ev.trim()
+      if (!line.startsWith('data:')) continue
+      const data = JSON.parse(line.slice(5))
+      if (data.error) throw new ApiError(data.error, 502)
+      if (data.text) onText(data.text)
+    }
+  }
+}
+
+// ---------------------------------------------------------------- types
+
+export type Budget = { spent: number; budget: number; warn: boolean; exceeded: boolean }
+
+export type Today = {
+  streak: number
+  minutes_today: number
+  daily_target_minutes: number
+  due_reviews: number
+  due_tomorrow: number
+  frontier: { topic_id: string; name: string; level: number; target: number; track: string; in_progress: boolean }[]
+  open_session: { id: number; kind: string } | null
+  diagnosed_tracks: string[]
+  tracks: { id: string; name: string }[]
+  leetcode_due: number
+  leetcode_next: LeetCodeProblem[]
+  project: { id: number; title: string; next_milestone: string | null } | null
+  budget: Budget
+  api_key: boolean
+  onboarded: boolean
+  topics_done: number
+  topics_total: number
+}
+
+export type TopicRef = { id: string; name: string; track_id: string; track: string; summary: string }
+
+export type ItemPayload = {
+  id: number
+  kind: 'mcq' | 'short' | 'predict_output' | 'parsons' | 'code' | 'scenario' | 'design'
+  prompt: string
+  level: number
+  difficulty: number
+  choices?: string[]
+  lines?: string[]
+  starter_code?: string
+}
+
+export type Lesson = {
+  title: string
+  hook: string
+  explanation_md: string
+  worked_example: { problem: string; steps: { step: string; why_prompt: string; why_answer: string }[]; final_answer: string }
+  faded_example: { problem: string; partial_solution: string; solution: string }
+  key_takeaways: string[]
+  common_mistakes: string[]
+}
+
+export type Progress = { done: number; total: number }
+
+export type Step =
+  | { type: 'complete'; summary: SessionSummary }
+  | { type: 'lesson'; step: StepInfo; topic: TopicRef; lesson: Lesson; style: string; progress: Progress }
+  | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
+  | {
+      type: 'item'
+      step: StepInfo
+      context: string
+      topic: TopicRef
+      item: ItemPayload
+      progress: Progress
+      solution_revealed: boolean
+      /** The resource the question is about (questions on something you read or watched). */
+      source?: { title: string; url: string; kind: string } | null
+    }
+
+export type StepInfo = { type: string; topic_id: string; level: number; item_id?: number; answered?: boolean }
+
+export type SessionSummary = {
+  questions: number
+  correct: number
+  topics: string[]
+  minutes: number
+  known?: string[]
+  unknown?: string[]
+  uncertain?: string[]
+  known_fraction?: number
+}
+
+export type Feedback = {
+  verdict?: string
+  feedback?: string
+  explanation?: string
+  reference_answer?: string
+  correct_choice?: number
+  expected_output?: string
+  correct_lines?: string[]
+  tests?: { name: string; passed: boolean; message: string }[]
+  passed?: number
+  total?: number
+  error?: string
+  output?: string
+  missing?: string[]
+  misconceptions?: string[]
+  rubric_hits?: string[]
+}
+
+export type AnswerResult = {
+  attempt_id?: number
+  score: number
+  feedback: Feedback
+  high_confidence_error?: boolean
+  mastery: { level: number; p: number; mastered: boolean }
+  newly_mastered: boolean
+  knocked_out: [string, number][]
+  next_review?: string
+  diagnostic?: { questions: number; known: string[]; unknown: string[]; uncertain: string[] }
+}
+
+export type GraphTopic = {
+  id: string
+  name: string
+  track_id: string
+  edge: number
+  target: number
+  state: 'done' | 'frontier' | 'learning' | 'locked' | 'ready'
+  order: number
+}
+
+export type GraphData = {
+  tracks: { id: string; name: string; description: string; weight: number; order: number }[]
+  topics: GraphTopic[]
+  edges: { from: string; to: string; level: number }[]
+}
+
+export type Resource = {
+  id: number
+  topic_id: string
+  topic_name?: string
+  url: string
+  title: string
+  kind: string
+  why: string
+  est_minutes: number | null
+  level: string
+  free: boolean
+  author: string
+  status: 'todo' | 'doing' | 'done' | 'skipped'
+  rating: number | null
+  validated: boolean
+}
+
+/** Short enough for one sitting: up to 15 minutes, and never a course or a book. */
+export function isShortResource(r: Resource) {
+  if (r.kind === 'course' || r.kind === 'book') return false
+  return (r.est_minutes ?? (r.kind === 'video' ? 10 : 20)) <= 15
+}
+
+export type LeetCodeProblem = {
+  slug: string
+  title: string
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  pattern: string
+  topic_id: string
+  premium: boolean
+  status: 'todo' | 'solved'
+  url: string
+  review: { score?: number; feedback?: string; verdict?: string }
+  unlocked: boolean
+  due: string | null
+  solved_at: string | null
+}
+
+export type TopicDetail = {
+  id: string
+  name: string
+  summary: string
+  track_id: string
+  track: string
+  key_concepts: string[]
+  target: number
+  edge: number
+  levels: { level: number; description: string; p: number | null; status: string; inferred: boolean; next_review: string | null }[]
+  prereqs: { id: string; name: string; required: number; edge: number }[]
+  unlocks: { id: string; name: string }[]
+  attempts: { id: number; created_at: string; kind: string; level: number; score: number; context: string; prompt: string; verdict?: string }[]
+  resources: Resource[]
+  explanation: { text: string; score: number; feedback: string } | null
+  leetcode: LeetCodeProblem[]
+  obsidian_uri: string
+}
+
+export type Milestone = {
+  id: number
+  title: string
+  description: string
+  acceptance: string[]
+  status: 'todo' | 'doing' | 'done'
+  review: {
+    summary?: string
+    strengths?: string[]
+    issues?: { severity: string; location: string; explanation: string; hint: string }[]
+    design_questions?: string[]
+    acceptance_met?: boolean[]
+    passed?: boolean
+  }
+  topics: { id: string; name: string }[]
+}
+
+export type Project = {
+  id: number
+  title: string
+  pitch: string
+  status: 'proposed' | 'active' | 'done' | 'dropped'
+  est_hours: number | null
+  stack: string[]
+  scale_challenges: string[]
+  repo_path: string
+  topics: { id: string; name: string }[]
+  milestones: Milestone[]
+  obsidian_uri: string
+}
+
+export type Stats = {
+  calibration: { confidence: number; label: string; count: number; accuracy: number | null; expected: number }[]
+  activity: { day: string; questions: number; correct: number; reviews: number }[]
+  retention: { reviews_30d: number; review_success: number | null; units: number; avg_retrievability: number | null }
+  tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number }[]
+  weak_spots: { topic_id: string; name: string; weight: number }[]
+  spend: { by_day: { day: string; usd: number }[]; by_purpose: Record<string, number>; month_total: number }
+  budget: Budget
+  streak: number
+}
+
+export type SettingsData = {
+  settings: {
+    models: Record<string, string>
+    monthly_budget_usd: number
+    daily_target_minutes: number
+    server_side_fallbacks: boolean
+    vault_git_autocommit: boolean
+    auto_find_resources: boolean
+    generation_concurrency: number
+    overnight_batches: boolean
+    onboarded: boolean
+  }
+  models_available: string[]
+}
+
+/** How much of a session (or the session Start would create) is written ahead of time. */
+export type PrepStatus = {
+  kind: 'planned' | 'daily' | 'focus' | 'diagnostic'
+  queued: number
+  running: number
+  workers: number
+  preparing: boolean
+  last_error: string | null
+  ready_steps: number
+  total_steps: number
+  next_ready: boolean
+  batch_pending: boolean
+  overnight: { items: number; lessons: number; collected_at: string } | null
+}
+
+export type StatusData = {
+  api_key: boolean
+  vault_dir: string
+  vault_name: string
+  vault_exists: boolean
+  /** Why the Obsidian vault couldn't be written, if it couldn't. */
+  vault_error: string | null
+  onboarded: boolean
+  budget: Budget
+}

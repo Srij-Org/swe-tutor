@@ -1,0 +1,71 @@
+id: mlops
+name: ML engineering and MLOps
+description: >
+  Taking models from notebook to production: training pipelines, experiment tracking,
+  serving, monitoring and the infrastructure around them. A priority track for your goals.
+order: 12
+weight: 1.4
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: ml-fundamentals
+    name: ML fundamentals
+    summary: Supervised learning, train/validation/test splits, overfitting and baselines.
+    prereqs: [math-linear-regression@2, py-numpy@2]
+    concepts: [supervised learning, train/val/test split, overfitting, regularisation, baseline]
+  - id: ml-pytorch
+    name: PyTorch basics
+    summary: Tensors, autograd, modules and writing a training loop.
+    prereqs: [ml-fundamentals, py-classes, math-gradients@2]
+    concepts: [tensor, autograd, nn.Module, optimiser, training loop, device]
+  - id: ml-evaluation
+    name: Model evaluation and metrics
+    summary: Choosing metrics, validation strategy, leakage and offline vs online evaluation.
+    prereqs: [ml-fundamentals, math-statistics@2]
+    target_level: 4
+    concepts: [precision/recall, ROC-AUC, cross-validation, data leakage, online vs offline metrics]
+  - id: ml-data-labelling
+    name: Data collection and labelling
+    summary: Getting training data, labelling workflows and label quality.
+    prereqs: [ml-fundamentals@2]
+    concepts: [labelling, inter-annotator agreement, weak supervision, active learning]
+  - id: ml-features
+    name: Features and feature stores
+    summary: Feature engineering, training/serving skew and feature stores.
+    prereqs: [ml-fundamentals, de-pipelines@2]
+    concepts: [feature engineering, training-serving skew, point-in-time correctness, feature store]
+  - id: ml-experiment-tracking
+    name: Experiment tracking and reproducibility
+    summary: Tracking runs, parameters and artefacts with MLflow or Weights & Biases.
+    prereqs: [ml-pytorch@2, tool-git-basics@2]
+    concepts: [run tracking, hyperparameters, artefacts, seeds, reproducibility]
+  - id: ml-training-pipelines
+    name: Training pipelines
+    summary: Automating data prep, training and evaluation as a repeatable pipeline.
+    prereqs: [ml-experiment-tracking, de-orchestration@2]
+    target_level: 4
+    concepts: [pipeline steps, caching, retraining triggers, validation gates]
+  - id: ml-model-registry
+    name: Model versioning and registry
+    summary: Versioning models, promotion between stages and rollbacks.
+    prereqs: [ml-experiment-tracking]
+    concepts: [model registry, versioning, staging vs production, rollback]
+  - id: ml-serving
+    name: Model serving
+    summary: Batch vs online inference, latency, batching and serving frameworks.
+    prereqs: [ml-model-registry@2, be-web-frameworks@2, sys-gpus@1]
+    target_level: 4
+    concepts: [batch inference, online inference, dynamic batching, latency vs throughput, autoscaling]
+  - id: ml-monitoring
+    name: Monitoring and drift
+    summary: Detecting data drift, concept drift and silent model degradation.
+    prereqs: [ml-serving@2, ml-evaluation@2, be-observability@1]
+    target_level: 4
+    concepts: [data drift, concept drift, performance monitoring, alerting, feedback loops]
+  - id: ml-distributed-training
+    name: GPU infrastructure and distributed training
+    summary: Data and model parallelism, mixed precision and GPU utilisation at a high level.
+    prereqs: [ml-pytorch, sys-gpus]
+    target_level: 2
+    concepts: [data parallelism, model parallelism, mixed precision, GPU utilisation]

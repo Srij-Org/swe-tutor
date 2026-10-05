@@ -1,0 +1,49 @@
+[project]
+name = "swe-tutor"
+version = "0.1.0"
+description = "A local, evidence-based AI tutor for software engineering"
+authors = [
+    { name = "Srijan-T", email = "srijantyagi04@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.20.0",
+    "anthropic>=1.9.0",
+    "fastapi>=0.142.2",
+    "fsrs>=6.3.2",
+    "httpx>=0.28.1",
+    "pydantic>=2.13.5",
+    "pydantic-settings>=2.15.0",
+    "python-frontmatter>=1.3.0",
+    "pyyaml>=6.0.3",
+    "sqlalchemy>=2.1.1",
+    "sse-starlette>=3.5.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+tutor = "swe_tutor:main"
+
+[build-system]
+requires = ["uv_build>=0.12.17,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "ruff>=0.16.9",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: calls the real Claude API (costs a few cents); run with -m live"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "B008"]

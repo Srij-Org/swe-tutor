@@ -1,0 +1,340 @@
+"""Database tables.
+
+SQLite is the source of truth for everything the tutor measures (attempts, mastery,
+review schedules, spend). The Obsidian vault is a readable projection of it.
+"""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
+
+from swe_tutor.db.base import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class UTCDateTime(TypeDecorator):
+    """Stored as naive UTC (SQLite has no time zones); always returned timezone-aware in UTC."""
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is not None:
+            value = value.astimezone(UTC).replace(tzinfo=None)
+        return value
+
+    def process_result_value(self, value, dialect):
+        return value.replace(tzinfo=UTC) if value is not None else None
+
+
+# ---------------------------------------------------------------- curriculum
+
+
+class Track(Base):
+    __tablename__ = "tracks"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(Text, default="")
+    weight: Mapped[float] = mapped_column(Float, default=1.0)
+    order_index: Mapped[int] = mapped_column(Integer, default=0)
+    # Level asked by the diagnostic: 3 (apply) for hands-on tracks, 2 (explain) otherwise.
+    diagnostic_level: Mapped[int] = mapped_column(Integer, default=2)
+
+    topics: Mapped[list["Topic"]] = relationship(back_populates="track", order_by="Topic.order_index")
+
+
+class Topic(Base):
+    __tablename__ = "topics"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    track_id: Mapped[str] = mapped_column(ForeignKey("tracks.id"))
+    name: Mapped[str]
+    summary: Mapped[str] = mapped_column(Text, default="")
+    # {"1": "Recall ...", ..., "5": "Design ..."}: what each depth level means for this topic.
+    levels: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    key_concepts: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Depth at which the topic counts as done for the user's goals.
+    target_level: Mapped[int] = mapped_column(Integer, default=3)
+    # Repo files the topic teaches from (the codebase-reading track), relative to the project root.
+    files: Mapped[list[str]] = mapped_column(JSON, default=list)
+    order_index: Mapped[int] = mapped_column(Integer, default=0)
+
+    track: Mapped[Track] = relationship(back_populates="topics")
+
+
+class Prerequisite(Base):
+    """`prereq_id` must reach `required_level` before `topic_id` unlocks.
+
+    `weight` is how much of the prerequisite is practised implicitly when working on the
+    dependent topic (Math Academy's "encompassing" weight); it drives implicit review credit.
+    """
+
+    __tablename__ = "prerequisites"
+
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), primary_key=True)
+    prereq_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), primary_key=True)
+    required_level: Mapped[int] = mapped_column(Integer, default=2)
+    weight: Mapped[float] = mapped_column(Float, default=0.5)
+
+
+# ---------------------------------------------------------------- learner model
+
+
+class Mastery(Base):
+    """Beta(alpha, beta) belief that the learner passes items for (topic, level)."""
+
+    __tablename__ = "mastery"
+
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), primary_key=True)
+    level: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alpha: Mapped[float] = mapped_column(Float, default=1.0)
+    beta: Mapped[float] = mapped_column(Float, default=1.0)
+    direct_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    # True when the belief came only from inference (diagnostic implication), not direct answers.
+    inferred: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class ReviewUnit(Base):
+    """FSRS memory unit for one (topic, level). Each review draws a fresh item."""
+
+    __tablename__ = "review_units"
+
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), primary_key=True)
+    level: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card: Mapped[dict[str, Any]] = mapped_column(JSON)
+    due: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    reps: Mapped[int] = mapped_column(Integer, default=0)
+    lapses: Mapped[int] = mapped_column(Integer, default=0)
+    implicit_reps: Mapped[int] = mapped_column(Integer, default=0)
+    last_review: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+# ---------------------------------------------------------------- items & attempts
+
+
+class Item(Base):
+    """A question in the reusable bank.
+
+    kind: mcq | short | predict_output | parsons | code | scenario | design | explain
+    data holds kind-specific fields: choices/answer_index, expected_output, lines, tests,
+    starter_code, rubric, reference_answer, explanation.
+    """
+
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), index=True)
+    level: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str]
+    prompt: Mapped[str] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    difficulty: Mapped[int] = mapped_column(Integer, default=2)  # 1 easy, 2 medium, 3 hard
+    model: Mapped[str] = mapped_column(String, default="")
+    times_used: Mapped[int] = mapped_column(Integer, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    retired: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Set for questions about a resource the learner finished (asked in their next sessions).
+    resource_id: Mapped[int | None] = mapped_column(ForeignKey("resources.id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Attempt(Base):
+    __tablename__ = "attempts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), index=True)
+    session_id: Mapped[int | None] = mapped_column(ForeignKey("study_sessions.id"), nullable=True)
+    # diagnostic | lesson | review | practice | explain | remediation
+    context: Mapped[str]
+    response: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    dont_know: Mapped[bool] = mapped_column(Boolean, default=False)
+    confidence: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..4
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    feedback: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    hints_used: Mapped[int] = mapped_column(Integer, default=0)
+    assisted: Mapped[bool] = mapped_column(Boolean, default=False)
+    graded_by: Mapped[str] = mapped_column(String, default="auto")
+    disputed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+    item: Mapped[Item] = relationship()
+
+
+class StudySession(Base):
+    __tablename__ = "study_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str]  # daily | diagnostic
+    track_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Queue of planned steps plus diagnostic state; see engine.session_planner / engine.diagnostic.
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class Lesson(Base):
+    """Cached generated lesson content for (topic, level, style)."""
+
+    __tablename__ = "lessons"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    style: Mapped[str]  # worked | try_first
+    content: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    thread: Mapped[str] = mapped_column(String, index=True)  # item:<id> | topic:<id> | general
+    role: Mapped[str]  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    hint_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Explanation(Base):
+    """The learner's own graded explanation of a topic (Feynman check)."""
+
+    __tablename__ = "explanations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    score: Mapped[float] = mapped_column(Float)
+    feedback: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+# ---------------------------------------------------------------- resources & projects
+
+
+class Resource(Base):
+    __tablename__ = "resources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), index=True)
+    url: Mapped[str]
+    title: Mapped[str]
+    kind: Mapped[str]  # article | video | book | docs | course | lab | leetcode
+    why: Mapped[str] = mapped_column(Text, default="")
+    est_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    level: Mapped[str] = mapped_column(String, default="beginner")
+    free: Mapped[bool] = mapped_column(Boolean, default=True)
+    author: Mapped[str] = mapped_column(String, default="")
+    status: Mapped[str] = mapped_column(String, default="todo")  # todo | doing | done | skipped
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    validated: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class LeetCodeProblem(Base):
+    __tablename__ = "leetcode_problems"
+
+    slug: Mapped[str] = mapped_column(String, primary_key=True)
+    title: Mapped[str]
+    difficulty: Mapped[str]
+    pattern: Mapped[str]
+    premium: Mapped[bool] = mapped_column(Boolean, default=False)
+    topic_id: Mapped[str | None] = mapped_column(ForeignKey("topics.id"), nullable=True)
+    order_index: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="todo")  # todo | solved
+    solution: Mapped[str] = mapped_column(Text, default="")
+    review: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    card: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    due: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    solved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str]
+    pitch: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String, default="proposed")  # proposed|active|done|dropped
+    topic_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    est_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    scale_challenges: Mapped[list[str]] = mapped_column(JSON, default=list)
+    stack: Mapped[list[str]] = mapped_column(JSON, default=list)
+    repo_path: Mapped[str] = mapped_column(String, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    milestones: Mapped[list["Milestone"]] = relationship(
+        back_populates="project", order_by="Milestone.order_index", cascade="all, delete-orphan"
+    )
+
+
+class Milestone(Base):
+    __tablename__ = "milestones"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    order_index: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str]
+    description: Mapped[str] = mapped_column(Text, default="")
+    acceptance: Mapped[list[str]] = mapped_column(JSON, default=list)
+    topic_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String, default="todo")  # todo | doing | done
+    review: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    project: Mapped[Project] = relationship(back_populates="milestones")
+
+
+# ---------------------------------------------------------------- ops
+
+
+class LLMCall(Base):
+    __tablename__ = "llm_calls"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    purpose: Mapped[str] = mapped_column(String, index=True)
+    model: Mapped[str]
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    web_searches: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class LLMBatch(Base):
+    """A Message Batches API job that stocks up questions and lessons at half price."""
+
+    __tablename__ = "llm_batches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    batch_id: Mapped[str] = mapped_column(String, unique=True)
+    # in_progress -> collected | failed
+    status: Mapped[str] = mapped_column(String, default="in_progress", index=True)
+    # custom_id -> what the request asks for: {"kind", "topic_id", "level", "kinds", "purpose", "style"}
+    requests: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # After collection: {"items": n, "lessons": n, "errored": n, "cost_usd": x}
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    collected_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON)

@@ -1,0 +1,67 @@
+id: systems
+name: Computer systems
+description: >
+  How computers actually run your code: memory, processes, threads, I/O and performance. This
+  is where intuition for "why is this slow?" comes from.
+order: 5
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: sys-how-code-runs
+    name: How computers run code
+    summary: CPU, memory and instructions; compiled vs interpreted languages; what Python does under the hood.
+    prereqs: [py-functions@2]
+    concepts: [CPU, instructions, RAM, compiler, interpreter, bytecode]
+  - id: sys-binary-data
+    name: Binary and data representation
+    summary: Bits and bytes, integers, floating point and text encodings like UTF-8.
+    prereqs: [sys-how-code-runs]
+    concepts: [bits and bytes, two's complement, floating-point error, UTF-8]
+  - id: sys-memory-hierarchy
+    name: Memory hierarchy and latency
+    summary: Registers, caches, RAM, SSD, network; latency numbers every engineer should know.
+    prereqs: [sys-how-code-runs]
+    target_level: 4
+    concepts: [CPU cache, locality, RAM vs SSD vs network latency, sequential vs random access]
+    levels:
+      4: Use latency numbers to explain why an index that fits in RAM is fast and one that spills to disk is not, and why sequential reads beat random reads.
+  - id: sys-processes
+    name: Processes and the operating system
+    summary: Processes, system calls, the process lifecycle and what the OS manages for you.
+    prereqs: [sys-how-code-runs]
+    concepts: [process, system call, fork/exec, signals, exit codes]
+  - id: sys-memory-management
+    name: Memory management
+    summary: Stack vs heap, garbage collection, reference counting and memory leaks.
+    prereqs: [sys-processes, py-mutability@2]
+    concepts: [stack, heap, garbage collection, reference counting, memory leak]
+  - id: sys-concurrency
+    name: Threads and concurrency
+    summary: Threads, race conditions, locks, deadlocks and Python's GIL.
+    prereqs: [sys-processes]
+    target_level: 4
+    concepts: [thread, race condition, lock, deadlock, GIL, multiprocessing]
+  - id: sys-io-models
+    name: I/O models and event loops
+    summary: Blocking vs non-blocking I/O, event loops and why async servers scale.
+    prereqs: [sys-concurrency@2, py-async@2]
+    concepts: [blocking I/O, non-blocking I/O, event loop, epoll, CPU-bound vs I/O-bound]
+  - id: sys-filesystems
+    name: Files, filesystems and durability
+    summary: How files are stored, buffering, fsync and what "durable" really means.
+    prereqs: [sys-processes, py-files@2]
+    concepts: [inode, buffering, fsync, atomic rename, page cache]
+  - id: sys-performance
+    name: Profiling and performance
+    summary: Measuring before optimising; CPU vs I/O bound; profilers and benchmarks.
+    prereqs: [sys-memory-hierarchy@2, dsa-complexity@2]
+    target_level: 4
+    concepts: [profiler, benchmark, hot path, CPU-bound vs I/O-bound, Amdahl's law]
+  - id: sys-gpus
+    name: GPUs and accelerators
+    summary: Why ML uses GPUs, memory bandwidth, and what limits model throughput.
+    prereqs: [sys-memory-hierarchy@2]
+    target_level: 2
+    concepts: [parallelism, GPU memory, memory bandwidth, batching]

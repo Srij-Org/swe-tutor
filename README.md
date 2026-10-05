@@ -1,0 +1,60 @@
+# SWE Tutor
+
+A local, evidence-based AI tutor for becoming a founding engineer at an ML startup. It finds
+the edge of your understanding with adaptive diagnostics, teaches at your frontier, schedules
+reviews with FSRS, finds resources on the web, proposes projects, and writes everything into
+an Obsidian vault.
+
+## Setup (once)
+
+```bash
+cd ~/code/swe-tutor
+make setup          # Python deps (uv), frontend deps (pnpm), frontend build
+```
+
+Create an API key at <https://console.anthropic.com/settings/keys> (set a monthly spend limit
+there too), then put it in `~/code/swe-tutor/.env`:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+In Obsidian, choose **Open folder as vault** and pick `~/Documents/Obsidian/SWE Brain` (the
+tutor creates it on first start).
+
+## Daily use
+
+```bash
+make run            # or: uv run tutor
+```
+
+This opens <http://127.0.0.1:8765>. Press **Start today's session**. Optional: `make launcher`
+adds a *SWE Tutor* app to `~/Applications` so you can start it from Spotlight or the Dock: it
+stays in the Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor.
+The first time, allow it to use your Documents folder when macOS asks, so it can update your
+Obsidian vault.
+
+Keyboard, while answering: `A`–`E` pick an option · `1`–`4` submit with your confidence (hold
+⌘ while typing in a text box) · `0` I don't know · `H` hint · `Enter` continue.
+
+## How it teaches
+
+| Principle | In the app |
+|---|---|
+| Retrieval practice, spacing | Almost everything is a question; FSRS schedules reviews per topic and depth level |
+| Knowledge frontier (Math Academy) | Prerequisite graph, adaptive diagnostic, implicit review credit |
+| Interleaving | Reviews alternate across tracks |
+| Worked examples → fading, productive failure | Lessons for new material; "try first" when you know the level below |
+| Confidence calibration | Rate confidence on every answer; confident mistakes are flagged |
+| Guardrailed AI tutoring | Hints escalate step by step; full solutions only after an attempt |
+
+## Development
+
+```bash
+make dev            # API on :8765 with reload + Vite on :5173
+make test           # pytest (fast, no API calls)
+make test-live      # a few real Claude calls (costs cents)
+make check          # lint + type-check + tests
+```
+
+See `docs/ARCHITECTURE.md` for how the code fits together.

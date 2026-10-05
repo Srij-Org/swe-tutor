@@ -1,0 +1,142 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/github-dark-dimmed.css";
+
+/* Semantic colour tokens; components only use these, so dark mode is automatic. */
+:root {
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #f0f0f4;
+  --border: #e3e3e8;
+  --text: #17171c;
+  --muted: #6b6b76;
+  --accent: #4f46e5;
+  --accent-soft: #eef0ff;
+  --accent-fg: #ffffff;
+  --good: #15803d;
+  --good-soft: #e9f7ee;
+  --warn: #b45309;
+  --warn-soft: #fdf3e2;
+  --bad: #b91c1c;
+  --bad-soft: #fdecec;
+  --lvl-0: #d9d9e0;
+  --lvl-1: #c7d2fe;
+  --lvl-2: #a5b4fc;
+  --lvl-3: #818cf8;
+  --lvl-4: #6366f1;
+  --lvl-5: #4338ca;
+  /* Chart series (validated categorical slots 1-2) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f13;
+    --surface: #17171c;
+    --surface-2: #202027;
+    --border: #2d2d36;
+    --text: #ececf1;
+    --muted: #a0a0ab;
+    --accent: #8b93ff;
+    --accent-soft: #23244a;
+    --accent-fg: #0f0f13;
+    --good: #4ade80;
+    --good-soft: #13291c;
+    --warn: #fbbf24;
+    --warn-soft: #2e2410;
+    --bad: #f87171;
+    --bad-soft: #321616;
+    --lvl-0: #34343e;
+    --lvl-1: #2e3170;
+    --lvl-2: #3b40a0;
+    --lvl-3: #5058d0;
+    --lvl-4: #7078f0;
+    --lvl-5: #a5abff;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Markdown rendered inside cards */
+.prose-tutor {
+  color: var(--text);
+  max-width: none;
+  --tw-prose-body: var(--text);
+  --tw-prose-headings: var(--text);
+  --tw-prose-bold: var(--text);
+  --tw-prose-links: var(--accent);
+  --tw-prose-code: var(--text);
+  --tw-prose-quotes: var(--muted);
+  --tw-prose-bullets: var(--muted);
+  --tw-prose-counters: var(--muted);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+  --tw-prose-hr: var(--border);
+}
+.prose-tutor :where(code):not(:where(pre *)) {
+  background: var(--surface-2);
+  padding: 0.1em 0.35em;
+  border-radius: 0.3em;
+  font-weight: 500;
+}
+.prose-tutor :where(code):not(:where(pre *))::before,
+.prose-tutor :where(code):not(:where(pre *))::after {
+  content: none;
+}
+.prose-tutor pre {
+  background: #1e2228;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  padding: 0 0.3rem;
+  color: var(--muted);
+  background: var(--surface);
+}

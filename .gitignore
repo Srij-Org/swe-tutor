@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Your data and secrets - never commit
+data/
+.env
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+.DS_Store
