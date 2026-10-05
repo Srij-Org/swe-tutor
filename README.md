@@ -35,7 +35,8 @@ The first time, allow it to use your Documents folder when macOS asks, so it can
 Obsidian vault.
 
 Keyboard, while answering: `A`–`E` pick an option · `1`–`4` submit with your confidence (hold
-⌘ while typing in a text box) · `0` I don't know · `H` hint · `Enter` continue.
+⌘ while typing in a text box) · `0` I don't know · `N` new to me (learn the missing ideas first,
+then come back to the question) · `H` hint · `Enter` continue.
 
 ## How it teaches
 

@@ -316,6 +316,32 @@ class LLMCall(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
 
+class Catchup(Base):
+    """A detour to learn the ideas a question relied on that the learner had never met.
+
+    Created from "New to me": the unfamiliar concepts become lessons and practice on existing
+    or newly added topics, then the original question comes back.
+    """
+
+    __tablename__ = "catchups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int | None] = mapped_column(ForeignKey("study_sessions.id"), nullable=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    attempt_id: Mapped[int | None] = mapped_column(ForeignKey("attempts.id"), nullable=True)
+    topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"))
+    # [{"name", "what", "unknown", "topic_id", "level", "new"}]
+    concepts: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    extra: Mapped[str] = mapped_column(Text, default="")
+    # The steps it adds to a session, so a pending catch-up can lead the next one.
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # active (in a session) | pending (waiting for the next session) | done | dismissed
+    status: Mapped[str] = mapped_column(String, default="active", index=True)
+    depth: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
 class LLMBatch(Base):
     """A Message Batches API job that stocks up questions and lessons at half price."""
 

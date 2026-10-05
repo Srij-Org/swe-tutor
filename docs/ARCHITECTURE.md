@@ -45,6 +45,17 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    and lessons go to the Message Batches API at half price; results are collected on start
    and every 10 minutes, through the same validation as live questions.
 
+8. **Catch-ups** (`engine/catchup.py`): "New to me" on a question you can't even start. The
+   question's ideas (written with it by the question writer, or worked out on demand) are shown
+   as chips and highlighted in the question; you tick the new ones. Claude maps each to the
+   topic that teaches it, or defines a **new curriculum topic**, which goes in
+   `data/added-topics.yaml` with `required_by` making the question's topic depend on it (so the
+   map, frontier, canvas and graph show the gap). Saying "new to me" overrides what the
+   diagnostic inferred (`mastery.mark_unfamiliar`). A lesson and practice per topic, most
+   fundamental first, then the original question (a `retry` step) go to the front of the
+   session; the answer stays hidden until then. A diagnostic keeps them for the next session,
+   and an unfinished catch-up carries over when a session ends.
+
 ## Talking to Claude
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*

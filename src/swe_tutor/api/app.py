@@ -22,7 +22,7 @@ def startup() -> None:
     settings = get_settings()
     init_engine(settings.db_path)
     with session_scope() as db:
-        counts = load_curriculum(db, settings.curriculum_dir)
+        counts = load_curriculum(db, settings.curriculum_dir, settings.added_topics_path)
         leetcode.load_problems(db, settings.curriculum_dir)
     log.info("curriculum loaded: %s", counts)
     try:

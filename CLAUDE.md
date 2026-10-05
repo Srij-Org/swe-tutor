@@ -19,5 +19,8 @@ Schema change: edit `db/models.py`, then `uv run alembic revision --autogenerate
 new NOT NULL columns a `server_default`.
 Curriculum: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core concept);
 `tests/test_curriculum.py` validates both.
+Topics created for the learner by catch-ups live in `data/added-topics.yaml` (their data, not the repo's):
+pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curriculum` call that syncs the DB
+(never in tests).
 Vault: changing a note layout needs a `VAULT_VERSION` bump; older notes are rebuilt once, keeping the
 learner's text (`writer.rebuild`). Aliased links inside tables must escape the pipe (`notes.aliased(..., in_table=True)`).

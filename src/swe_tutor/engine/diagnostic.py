@@ -140,6 +140,20 @@ def record_result(graph: Graph, state: dict[str, Any], topic_id: str, correct: b
     return inferred
 
 
+def mark_unknown(graph: Graph, state: dict[str, Any], topic_id: str) -> None:
+    """Settle an uncertain topic, and what depends on it in this track, as unknown without asking
+    a question about it (the learner said its ideas are new to them)."""
+    if topic_id not in uncertain(graph, state):
+        return
+    track_topics = graph.track_topics(state["track_id"])
+    known = set(state["known"])
+    unknown = set(state["unknown"]) | {t for t in ({topic_id} | graph.descendants(topic_id)) & set(track_topics)
+                                       if t not in known}
+    order = {t: i for i, t in enumerate(track_topics)}
+    state["unknown"] = sorted(unknown, key=lambda t: order.get(t, 10_000))
+    state["done"] = choose_next(graph, state) is None
+
+
 def summary(graph: Graph, state: dict[str, Any]) -> dict[str, Any]:
     track_topics = graph.track_topics(state["track_id"])
     known = [t for t in state["known"] if t in track_topics]

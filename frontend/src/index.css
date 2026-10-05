@@ -140,3 +140,23 @@ kbd {
   color: var(--muted);
   background: var(--surface);
 }
+
+/* Ideas a question relies on ("New to me"): a dotted underline; tinted when ticked as new. */
+mark.concept-mark {
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 2px;
+  text-decoration: underline dotted var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  transition: background-color 0.15s ease;
+}
+mark.concept-mark:hover {
+  background: var(--accent-soft);
+}
+mark.concept-mark.is-active {
+  background: var(--accent-soft);
+  text-decoration-style: solid;
+}

@@ -109,3 +109,26 @@ def test_questions_about_a_finished_resource(db, graph):
     db.flush()
     items = generate.resource_items(db, graph, r, n=3)
     assert items and all(i.resource_id == r.id and i.kind in ("mcq", "short") for i in items)
+
+
+def test_new_to_me_breakdown_and_plan(db, graph):
+    """A real question you couldn't start: its ideas, and how each would be taught."""
+    from swe_tutor.db.models import Item
+    from swe_tutor.engine import catchup
+    from swe_tutor.llm import generate
+
+    prompt = ("You fit a linear model by least squares, $\\hat{w} = \\arg\\min_w \\|Xw - y\\|^2$, where $X$ has an "
+              "intercept column. After fitting, you compute the residual vector $r = y - X\\hat{w}$. Which statement "
+              "about $r$ is always true?")
+    item = Item(topic_id="math-linear-regression", level=2, kind="mcq", prompt=prompt, data={
+        "choices": ["$r$ is orthogonal to every column of $X$", "Every entry of $r$ is zero", "$r$ is orthogonal to $y$"],
+        "answer_index": 0})
+    db.add(item)
+    db.flush()
+    concepts = generate.breakdown(db, graph, item)
+    assert 2 <= len(concepts) <= 6 and all(c["name"] and c["what"] for c in concepts)
+    assert any(c["phrase"] for c in concepts), "some ideas should be found in the question's own words"
+    planned = catchup.plan(graph, item, concepts[:3])
+    assert planned
+    for p in planned:
+        assert p.existing_topic_id in graph.topics or (p.new_name and p.new_track_id in graph.tracks), p

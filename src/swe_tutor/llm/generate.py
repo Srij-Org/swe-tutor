@@ -11,7 +11,7 @@ from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
-from swe_tutor.llm.schemas import GeneratedItem, ItemBatch, LessonContent
+from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, LessonContent
 from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
 
 log = logging.getLogger(__name__)
@@ -101,6 +101,7 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "reference_answer": g.reference_answer,
         "rubric": g.rubric,
         "explanation": g.explanation,
+        "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
     }
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,
                 difficulty=max(1, min(3, g.difficulty)), model=model)
@@ -255,6 +256,36 @@ def select_item(
             return c.last_used_at or datetime.min.replace(tzinfo=UTC)
         return _mark_used(min(candidates, key=last_used))
     return None
+
+
+# ---------------------------------------------------------------- what a question relies on
+
+
+def usable_phrase(phrase: str, prompt: str) -> str:
+    """A phrase the app can highlight in the rendered question: words that really are in it,
+    outside maths and code (those are rendered, so the source text never matches)."""
+    phrase = phrase.strip()
+    if not phrase or phrase not in prompt or any(ch in phrase for ch in "$\\`"):
+        return ""
+    return phrase
+
+
+def breakdown(db: Session, graph: Graph, item: Item) -> list[dict]:
+    """The ideas a question relies on (for "New to me"): written with the question when it was
+    generated, otherwise worked out now and cached on the item."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    if item.data.get("concepts"):
+        return item.data["concepts"]
+    topic = graph.topics[item.topic_id]
+    prompt = (f"Topic: {topic.name} - {topic.summary}\nLevel: L{item.level}\n\nQuestion:\n{item.prompt}"
+              + (f"\n\nOptions: {' | '.join(item.data.get('choices', []))}" if item.kind == "mcq" else ""))
+    result = llm.structured("breakdown", prompts.BREAKDOWN, prompt, Breakdown, max_tokens=2000)
+    concepts = [{**c.model_dump(), "phrase": usable_phrase(c.phrase, item.prompt)} for c in result.concepts[:6]]
+    item.data = {**item.data, "concepts": concepts}
+    flag_modified(item, "data")
+    db.flush()
+    return concepts
 
 
 # ---------------------------------------------------------------- questions about a finished resource

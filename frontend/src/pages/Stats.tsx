@@ -16,6 +16,8 @@ const PURPOSE_LABEL: Record<string, string> = {
   code_review: 'Code reviews',
   curriculum_research: 'Curriculum research',
   batch: 'Overnight stock-up (half price)',
+  breakdown: "Question breakdowns ('New to me')",
+  catchup_plan: 'Catch-up plans',
 }
 
 const axisTick = { fill: 'var(--muted)', fontSize: 11 }

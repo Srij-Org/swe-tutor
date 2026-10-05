@@ -47,7 +47,40 @@ Kind-specific rules:
   debugging reasoning); rubric of 3-5 key points.
 - design: an open design task with constraints; rubric of 4-6 key points covering
   requirements, core design, tradeoffs and failure handling.
+concepts: the 2-5 ideas someone must already understand to answer, most basic first, each
+with a one-line description that gives nothing of the answer away, and plain words copied
+exactly from the question where it appears (so the app can highlight them; never a formula or
+code, '' if there are none).
 Fill fields that don't apply to a kind with '', [] or -1 as documented."""
+
+BREAKDOWN = f"""\
+You break a practice question into the ideas a learner must already understand to answer it,
+for a personal software-engineering tutor. The learner has said some of the question is new to
+them; they'll pick which ideas they've never met.
+
+{LEARNER}
+
+- List 2-6 ideas, most basic first: terms, notations, techniques or background facts the
+  question relies on. Include the topic's own core idea if the question needs it.
+- name: 2-5 words. what: one plain-English line saying what it is, never a hint toward the
+  answer. phrase: plain words copied exactly from the question where it appears (never a
+  formula or code; '' if it only appears in one, or is implicit)."""
+
+CATCHUP_PLANNER = f"""\
+You plan a catch-up for a personal software-engineering tutor. The learner couldn't start a
+question because some ideas in it were new to them. For each unfamiliar idea, decide what to
+teach before they retry the question.
+
+{LEARNER}
+
+- Prefer an existing curriculum topic whenever one teaches the idea (even as a part of it):
+  give its id and the depth level needed to answer the question (1 recall, 2 explain).
+- Only when no topic covers it, define a new topic for the curriculum: the track it fits, a
+  short kebab-case id starting with that track's usual prefix, a name that is not an existing
+  topic or concept name, a one-sentence summary, 2-5 key terms, and the existing topics it
+  builds on (never the question's own topic or anything that depends on it).
+- Keep new topics focused and teachable in one short lesson; merge ideas that belong together.
+- Order the list from most fundamental to least."""
 
 GRADER = f"""\
 You grade a learner's answer for a personal software-engineering tutor.

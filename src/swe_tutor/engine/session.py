@@ -10,6 +10,9 @@ A session is a queue of steps stored as JSON on the StudySession row:
   remediation practise a weak prerequisite after struggling
   recall      retrieval questions about a resource you finished (next session, then a week later)
   diagnostic  one adaptive diagnostic question (diagnostic sessions only)
+  retry       the question you couldn't start, again, at the end of a catch-up ("New to me")
+
+Steps tagged with "catchup" belong to a catch-up (engine/catchup.py).
 """
 
 import copy
@@ -150,7 +153,11 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     picks = pick_spaced(graph, frontier, new_topics)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.
-    steps: list[dict[str, Any]] = list(recalls)
+    # A catch-up left over from a diagnostic or an unfinished session comes first: it unblocks a question.
+    from swe_tutor.engine import catchup
+
+    _, waiting = catchup.pending_steps(db)
+    steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls)
     review_chunks = [reviews[i:i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     for i in range(max(len(review_chunks), len(picks))):
         if i < len(review_chunks):
@@ -161,11 +168,16 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
 
 
 def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION) -> StudySession:
+    from swe_tutor.db.models import Catchup
+
     graph = load_graph(db)
     s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics), "current": None,
                                           "history": [], "requeued": [], "practice_counts": {}})
     db.add(s)
     db.flush()
+    for cid in {st["catchup"] for st in s.state["queue"] if st.get("catchup")}:
+        c = db.get(Catchup, cid)
+        c.status, c.session_id = "active", s.id
     return s
 
 
@@ -280,7 +292,8 @@ def _pick_ready(db: Session, graph: Graph, s: StudySession, queue: list[dict[str
     if _ready(db, graph, s, queue[0]):
         return 0
     head = queue[0]
-    blocks_may_move = head["type"] in BLOCK_HEADS | INDEPENDENT
+    # A catch-up was asked for now: only quick reviews may go before it, never another topic's block.
+    blocks_may_move = head["type"] in BLOCK_HEADS | INDEPENDENT and not head.get("catchup")
     for i, step in enumerate(queue[1:], start=1):
         movable = step["type"] in INDEPENDENT or (
             blocks_may_move and step["type"] in BLOCK_HEADS and step["topic_id"] != head["topic_id"])
@@ -342,6 +355,9 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
 
     topic = _topic_payload(graph, step["topic_id"])
     progress = _progress(s)
+    from swe_tutor.engine import catchup
+
+    catchup_info = catchup.progress(db, s, step)
 
     if step["type"] == "lesson":
         edges = mastery.topic_edges(db)
@@ -353,7 +369,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         lesson = generate.get_lesson(db, graph, edges, step["topic_id"], step["level"], step.get("style", "worked"), notes)
         _write_lesson_to_vault(db, graph, lesson)
         return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content, "lesson_id": lesson.id,
-                "style": step.get("style"), "progress": progress}
+                "style": step.get("style"), "progress": progress, "catchup": catchup_info}
 
     if step["type"] == "explain":
         return {"type": "explain", "step": step, "topic": topic, "progress": progress,
@@ -378,7 +394,8 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         db.flush()
     item = db.get(Item, step["item_id"])
     return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
-            "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": _source(db, item)}
+            "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": _source(db, item),
+            "catchup": catchup_info}
 
 
 def _source(db: Session, item: Item) -> dict[str, Any] | None:
@@ -419,7 +436,11 @@ def submit(
     duration_ms: int | None,
     dont_know: bool = False,
     hints_used: int = 0,
+    unfamiliar: bool = False,
 ) -> dict[str, Any]:
+    """Grade an answer. unfamiliar ("New to me") counts as "I don't know"; the reply then leaves
+    out the answer, which comes back after the catch-up."""
+    dont_know = dont_know or unfamiliar
     state = _state(s)
     step = state.get("current")
     if step is None:
@@ -433,6 +454,8 @@ def submit(
     assisted = bool(step.get("assisted"))
     db.commit()
     outcome = grade.grade(item, response, dont_know=dont_know)
+    if unfamiliar:
+        outcome.feedback["unfamiliar"] = True
     context = "try_first" if step["type"] == "try_first" else step["type"]
     attempt = Attempt(item_id=item.id, session_id=s.id, context=context, response=response, dont_know=dont_know,
                       confidence=confidence, duration_ms=duration_ms, score=outcome.score, feedback=outcome.feedback,
@@ -446,9 +469,20 @@ def submit(
     state["current"] = {**step, "answered": True, "attempt_id": attempt.id}
     _save(s, state)
     db.flush()
+    if step["type"] == "retry" and step.get("catchup"):
+        from swe_tutor.engine import catchup
+
+        catchup.finish(db, step["catchup"])
     _update_notes(db, graph, item.topic_id)
-    return {"attempt_id": attempt.id, "score": outcome.score, "feedback": outcome.feedback,
+    feedback = outcome.feedback
+    if unfamiliar:
+        feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
+    return {"attempt_id": attempt.id, "item_id": item.id, "score": outcome.score, "feedback": feedback,
             "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, **effects}
+
+
+# What answering shows that "New to me" holds back until the retry.
+REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines")
 
 
 def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt) -> dict[str, Any]:
@@ -490,11 +524,11 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
         if attempt.score < 0.6 and step["type"] == "review":
             _requeue_review(s, step)
 
-    if attempt.score >= 0.85 and step["type"] in ("review", "practice", "try_first", "remediation", "recall"):
+    if attempt.score >= 0.85 and step["type"] in ("review", "practice", "try_first", "remediation", "recall", "retry"):
         effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id)
 
     if step["type"] in ("practice", "try_first"):
-        _after_practice(db, s, graph, topic_id, level, after)
+        _after_practice(db, s, graph, topic_id, level, after, step.get("catchup"))
 
     if after:
         for lvl in range(1, level + 1):
@@ -516,7 +550,9 @@ def _requeue_review(s: StudySession, step: dict) -> None:
     _save(s, state)
 
 
-def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, level: int, mastered_now: bool) -> None:
+def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, level: int, mastered_now: bool,
+                    catchup_id: int | None = None) -> None:
+    tag = {"catchup": catchup_id} if catchup_id else {}
     state = _state(s)
     queue = list(state.get("queue", []))
     key = f"{topic_id}:{level}"
@@ -530,15 +566,15 @@ def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, l
         queue = [st for st in queue if st not in same]
         has_explanation = db.scalar(select(Explanation.id).where(Explanation.topic_id == topic_id, Explanation.level == level))
         if level >= 2 and not has_explanation:
-            queue.insert(0, {"type": "explain", "topic_id": topic_id, "level": level})
+            queue.insert(0, {"type": "explain", "topic_id": topic_id, "level": level, **tag})
     elif not same:
         if counts[key] < MAX_PRACTICE_PER_LEVEL:
-            queue.insert(0, {"type": "practice", "topic_id": topic_id, "level": level})
+            queue.insert(0, {"type": "practice", "topic_id": topic_id, "level": level, **tag})
         else:
             # Struggling after several attempts: shore up the weakest prerequisite, then move on.
             weakest = _weakest_prereq(db, graph, topic_id)
             if weakest:
-                queue[0:0] = [{"type": "remediation", "topic_id": weakest[0], "level": weakest[1]}] * 2
+                queue[0:0] = [{"type": "remediation", "topic_id": weakest[0], "level": weakest[1], **tag}] * 2
     state["queue"] = queue
     _save(s, state)
 
@@ -619,6 +655,9 @@ def skip(db: Session, s: StudySession) -> dict[str, Any]:
 def end(db: Session, s: StudySession) -> StudySession:
     if s.ended_at is None:
         s.ended_at = datetime.now(UTC)
+        from swe_tutor.engine import catchup
+
+        catchup.park_unfinished(db, s)
     graph = load_graph(db)
     attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
     summary: dict[str, Any] = {

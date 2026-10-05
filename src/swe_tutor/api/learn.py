@@ -92,6 +92,8 @@ class Answer(BaseModel):
     duration_ms: int | None = None
     dont_know: bool = False
     hints_used: int = 0
+    # "New to me": some ideas in the question are new; the answer is held back for the retry.
+    unfamiliar: bool = False
 
 
 @router.post("/sessions/{session_id}/answer")
@@ -99,7 +101,8 @@ def answer(session_id: int, body: Answer, bg: BackgroundTasks, db: Session = Dep
     s = _session(db, session_id)
     if body.confidence is not None and not 1 <= body.confidence <= 4:
         raise ValueError("confidence must be 1-4")
-    result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know, body.hints_used)
+    result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know, body.hints_used,
+                         unfamiliar=body.unfamiliar)
     db.commit()
     bg.add_task(prepare.prepare_session, session_id)
     return result
@@ -132,6 +135,90 @@ def end_session(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_
 def prepare_status(session_id: int | None = None) -> dict[str, Any]:
     """How much of a session (or, without one, the session Start would create) is ready to serve."""
     return prepare.status(session_id)
+
+
+# ---------------------------------------------------------------- "New to me" catch-ups
+
+
+@router.get("/items/{item_id}/breakdown")
+def item_breakdown(item_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The ideas a question relies on, for picking which are new to you."""
+    from swe_tutor.engine.graph import load_graph
+    from swe_tutor.llm import generate
+
+    item = db.get(Item, item_id)
+    if item is None:
+        raise HTTPException(404, "Question not found")
+    db.commit()  # never hold a write lock during a Claude call
+    return {"concepts": generate.breakdown(db, load_graph(db), item)}
+
+
+class CatchupBody(BaseModel):
+    attempt_id: int
+    unknown: list[str] = []
+    extra: str = ""
+
+
+@router.post("/sessions/{session_id}/catchup")
+def start_catchup(session_id: int, body: CatchupBody, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Plan a catch-up on the ideas that were new to you and put it at the front of the session."""
+    from swe_tutor.engine import catchup
+    from swe_tutor.engine.graph import load_graph
+
+    s = _session(db, session_id)
+    attempt = db.get(Attempt, body.attempt_id)
+    if attempt is None or attempt.session_id != s.id:
+        raise HTTPException(404, "Answer not found in this session")
+    c = catchup.create(db, s, attempt, body.unknown, body.extra)
+    graph = load_graph(db)
+    plan = catchup.describe(db, graph, c)
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    bg.add_task(_notes_after_catchup, c.id)
+    return plan
+
+
+def _notes_after_catchup(catchup_id: int) -> None:
+    """New topics, the question's topic (which now builds on them), their tracks, the map."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Catchup
+    from swe_tutor.engine.graph import load_graph
+    from swe_tutor.vault import notes
+
+    with session_scope() as db:
+        c = db.get(Catchup, catchup_id)
+        graph = load_graph(db)
+        topics = {c.topic_id} | {st["topic_id"] for st in c.steps}
+        for tid in topics & set(graph.topics):
+            notes.write_topic_note(db, graph, tid)
+        for track_id in {graph.topics[t].track_id for t in topics if t in graph.topics}:
+            notes.write_track_note(db, graph, track_id, mastery.topic_edges(db))
+        notes.write_curriculum_canvas(db, graph)
+        notes.write_dashboard(db, graph, mastery.topic_edges(db))
+
+
+@router.post("/attempts/{attempt_id}/reveal")
+def reveal_attempt_answer(attempt_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The answer to a question you marked "New to me" (normally held back for the retry)."""
+    from swe_tutor.engine.session import REVEAL_KEYS
+
+    attempt = db.get(Attempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(404, "Answer not found")
+    return {k: attempt.feedback[k] for k in REVEAL_KEYS if k in attempt.feedback}
+
+
+@router.get("/catchups")
+def list_catchups(status: str = "pending", db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    from sqlalchemy import select
+
+    from swe_tutor.db.models import Catchup
+    from swe_tutor.engine import catchup
+    from swe_tutor.engine.graph import load_graph
+
+    graph = load_graph(db)
+    return [catchup.describe(db, graph, c) | {"concepts": [x["name"] for x in c.concepts if x.get("unknown")]}
+            for c in db.scalars(select(Catchup).where(Catchup.status == status).order_by(Catchup.created_at))]
 
 
 class Dispute(BaseModel):

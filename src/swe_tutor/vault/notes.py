@@ -31,6 +31,7 @@ from swe_tutor.curriculum.concepts import Concept, concepts_by_topic, read_conce
 from swe_tutor.curriculum.loader import GENERIC_LEVELS
 from swe_tutor.db.models import (
     Attempt,
+    Catchup,
     ChatMessage,
     Explanation,
     Item,
@@ -56,7 +57,7 @@ STATUS_LABEL = {"done": "at target", "learning": "learning", "to-learn": "to lea
 # The same colours as the graph view (see writer.GRAPH_GROUPS).
 STATUS_ICON = {"done": "🟢", "learning": "🟡", "to-learn": "🔴", "not-started": "⚪"}
 VERDICT_LABEL = {"correct": "Right", "partially_correct": "Partly right", "incorrect": "Wrong",
-                 "dont_know": "Didn't know yet"}
+                 "dont_know": "Didn't know yet", "unfamiliar": "New to me"}
 CONTEXT_LABEL = {"practice": "practice", "try_first": "try-first", "review": "review", "diagnostic": "diagnostic",
                  "remediation": "catch-up", "recall": "recall"}
 SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic": "Diagnostic"}
@@ -298,11 +299,13 @@ def _source_md(source: Resource | None) -> str:
     return f"on [{source.title}]({source.url})" if source is not None else ""
 
 
-def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], source: Resource | None = None) -> str:
+def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], source: Resource | None = None,
+               caught_up: str = "") -> str:
     """One question for review: visible question, folded answers. `history` is newest first."""
     latest = history[0]
     right = latest.score >= RIGHT
-    verdict = VERDICT_LABEL.get(latest.feedback.get("verdict", ""), "Right" if right else "Wrong")
+    verdict = VERDICT_LABEL.get("unfamiliar" if latest.feedback.get("unfamiliar") else latest.feedback.get("verdict", ""),
+                                "Right" if right else "Wrong")
     meta = [f"L{item.level} {LEVEL_NAMES.get(item.level, '')}", day_label(latest.created_at)]
     if source is not None:
         meta.append(_source_md(source))
@@ -310,7 +313,11 @@ def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], sour
         meta.append(f"answered {len(history)}×, right {sum(a.score >= RIGHT for a in history)}×")
     if not right and (latest.confidence or 0) >= 3:
         meta.append("⚠️ you were sure")
-    parts = [f"**{'✅' if right else '❌'} {verdict}** · " + " · ".join(meta), _question_md(item)]
+    icon = "✅" if right else "🧩" if latest.feedback.get("unfamiliar") else "❌"
+    parts = [f"**{icon} {verdict}** · " + " · ".join(meta)]
+    if caught_up:
+        parts.append(f"_Caught up via {caught_up} first._")
+    parts.append(_question_md(item))
     if not right or _shows_own_work(item):
         parts.append(callout("failure" if not right else "note", "Your answer", _your_answer_md(item, latest)))
     parts.append(callout("success", "Answer", _right_answer_md(item)))
@@ -318,6 +325,15 @@ def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], sour
         convo = "\n\n".join(f"**{'You' if m.role == 'user' else 'Tutor'}:** {_clip(m.content)}" for m in chat)
         parts.append(callout("quote", f"Tutor conversation ({len(chat)} messages)", convo))
     return "\n\n".join(parts)
+
+
+def _caught_up_links(db: Session, graph: Graph, attempt_ids: list[int]) -> dict[int, str]:
+    """{attempt id: links to the topics its catch-up taught} for "New to me" answers."""
+    out = {}
+    for c in db.scalars(select(Catchup).where(Catchup.attempt_id.in_(attempt_ids))):
+        topics = dict.fromkeys(st["topic_id"] for st in c.steps if st["type"] != "retry" and st["topic_id"] in graph.topics)
+        out[c.attempt_id] = ", ".join(link(graph.topics[t]) for t in topics)
+    return out
 
 
 def _chats(db: Session, threads: list[str]) -> dict[str, list[ChatMessage]]:
@@ -364,8 +380,8 @@ def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
             rights.setdefault((a.item.topic_id, a.item.level), []).append(a.created_at)
     out = []
     for a in attempts:
-        if a.score >= RIGHT or (a.dont_know and a.context == "diagnostic"):
-            continue
+        if a.score >= RIGHT or (a.dont_know and a.context == "diagnostic") or a.feedback.get("unfamiliar"):
+            continue  # a diagnostic "don't know" or "New to me" is a gap to learn, not a mistake
         later = [t for t in rights.get((a.item.topic_id, a.item.level), []) if t > a.created_at]
         out.append(Mistake(a, min(later) if later else None))
     return out[::-1]
@@ -519,10 +535,12 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         shown = list(by_item.values())[:QUESTIONS_PER_TOPIC]
         chats = _chats(db, [f"item:{h[0].item_id}" for h in shown])
         sources = {r.id: r for r in resources}
+        caught_up = _caught_up_links(db, graph, [a.id for h in shown for a in h])
         out += ["", "## Practice questions",
                 "_Answer each one before you open its answer. ❌ marks the ones still to get right._",
                 "", "\n\n---\n\n".join(
-                    _self_test(h[0].item, h, chats.get(f"item:{h[0].item_id}", []), sources.get(h[0].item.resource_id))
+                    _self_test(h[0].item, h, chats.get(f"item:{h[0].item_id}", []), sources.get(h[0].item.resource_id),
+                               next((caught_up[a.id] for a in h if a.id in caught_up), ""))
                     for h in shown)]
 
     if explanation is not None:
@@ -955,7 +973,8 @@ def _session_section(db: Session, graph: Graph, s: StudySession) -> tuple[str, i
         known, unknown = s.summary.get("known", []), [t for t in s.summary.get("unknown", []) if t in graph.topics]
         lines.append(f"- **Diagnostic:** {len(known)} topics already known, {len(unknown)} to learn"
                      + (": " + ", ".join(link(graph.topics[t]) for t in unknown) if unknown else ""))
-    wrong = [a for a in attempts if a.score < RIGHT and not (a.dont_know and a.context == "diagnostic")]
+    wrong = [a for a in attempts if a.score < RIGHT and not (a.dont_know and a.context == "diagnostic")
+             and not a.feedback.get("unfamiliar")]
     if wrong:
         lines.append("- **Mistakes** (answers in [[Mistakes]]):")
         lines += [f"    - {link(graph.topics[a.item.topic_id])} L{a.item.level}"
@@ -963,6 +982,14 @@ def _session_section(db: Session, graph: Graph, s: StudySession) -> tuple[str, i
     mcs = list(dict.fromkeys(m for a in attempts for m in a.feedback.get("misconceptions", [])))
     if mcs:
         lines.append("- **Misconceptions spotted:** " + "; ".join(mcs))
+    for c in db.scalars(select(Catchup).where(Catchup.session_id == s.id)):
+        topics = [graph.topics[t] for t in dict.fromkeys(st["topic_id"] for st in c.steps if st["type"] != "retry")
+                  if t in graph.topics]
+        retry = next((a for a in reversed(attempts) if a.context == "retry" and a.item_id == c.item_id), None)
+        outcome = "✅ then answered it" if retry and retry.score >= RIGHT else "retried, still learning" if retry else (
+            "continues next session" if c.status == "pending" else "in progress")
+        origin = db.get(Item, c.item_id)
+        lines.append(f"- **🧩 Caught up on** {', '.join(link(t) for t in topics)} for “{gist(origin.prompt)}”: {outcome}")
     return "\n".join(lines), minutes, len(attempts), right
 
 

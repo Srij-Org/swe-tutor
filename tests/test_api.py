@@ -236,3 +236,28 @@ def test_undoing_done_cancels_the_questions_on_it(client):
     assert undone["status"] == "todo"
     with session_scope() as db:
         assert get_setting(db, "recall_queue") == []
+
+
+def test_new_to_me_over_http(client, monkeypatch):
+    from swe_tutor.engine import catchup
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import CatchupTopic
+
+    concepts = [{"name": "Comparisons", "what": "Checking if values match", "phrase": ""}]
+    monkeypatch.setattr(generate, "breakdown", lambda db, graph, item: concepts)
+    monkeypatch.setattr(catchup, "plan", lambda graph, item, unfamiliar: [CatchupTopic(
+        concept="Comparisons", existing_topic_id="py-conditionals", level=1, new_track_id="", new_id="", new_name="",
+        new_summary="", new_key_terms=[], new_prereq_ids=[])])
+    sid = client.post("/api/sessions/focus", json={"topic_id": "py-loops"}).json()["session_id"]
+    client.get(f"/api/sessions/{sid}/current")
+    item = client.post(f"/api/sessions/{sid}/next").json()["item"]
+    r = client.post(f"/api/sessions/{sid}/answer", json={"unfamiliar": True}).json()
+    assert r["feedback"]["verdict"] == "dont_know" and "explanation" not in r["feedback"]
+    assert client.get(f"/api/items/{item['id']}/breakdown").json()["concepts"] == concepts
+    plan = client.post(f"/api/sessions/{sid}/catchup",
+                       json={"attempt_id": r["attempt_id"], "unknown": ["Comparisons"]}).json()
+    assert [st["kind"] for st in plan["steps"]] == ["topic", "retry"] and plan["minutes"] > 0
+    assert plan["steps"][0]["topic"] == "Conditionals" and plan["steps"][0]["practice"] == 2
+    assert "explanation" in client.post(f"/api/attempts/{r['attempt_id']}/reveal").json()
+    step = client.post(f"/api/sessions/{sid}/next").json()
+    assert step["type"] == "lesson" and step["topic"]["id"] == "py-conditionals" and step["catchup"]["total"] == 4

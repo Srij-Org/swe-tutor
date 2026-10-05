@@ -36,6 +36,11 @@ class Settings(BaseSettings):
         return self.data_dir / "tutor.db"
 
     @property
+    def added_topics_path(self) -> Path:
+        """Curriculum topics created for this learner (by catch-ups): their data, not the repo's."""
+        return self.data_dir / "added-topics.yaml"
+
+    @property
     def vault_name(self) -> str:
         return self.vault_dir.name
 

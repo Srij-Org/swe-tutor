@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowRight, Code2, Flame, FolderKanban, Play, RotateCcw, Target } from 'lucide-react'
+import { ArrowRight, Code2, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { api, type GraphData, type Today } from '../api'
+import { api, type CatchupPlan, type GraphData, type Today } from '../api'
 import { SessionReadiness } from '../components/Preparation'
 import { Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar } from '../components/ui'
 
@@ -14,6 +14,10 @@ export function TodayPage() {
   const navigate = useNavigate()
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const waiting = useQuery({
+    queryKey: ['catchups', 'pending'],
+    queryFn: () => api.get<(CatchupPlan & { concepts: string[] })[]>('/catchups?status=pending'),
+  })
   const start = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', {}),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
@@ -62,6 +66,20 @@ export function TodayPage() {
       {!t.api_key && (
         <div className="mb-6 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn">
           Add your Anthropic API key to start learning. <Link to="/settings" className="underline">Settings →</Link>
+        </div>
+      )}
+
+      {!!waiting.data?.length && (
+        <div className="mb-6 flex items-start gap-3 rounded-lg border border-accent/30 bg-accent-soft/40 p-4 text-sm">
+          <Puzzle className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+          <div>
+            <p className="font-medium">
+              Catch-up waiting: {waiting.data[0].concepts.join(', ') || 'a few new ideas'}
+            </p>
+            <p className="text-muted">
+              So you can answer “{waiting.data[0].gist}”. It starts your next session (~{waiting.data[0].minutes} min).
+            </p>
+          </div>
         </div>
       )}
 

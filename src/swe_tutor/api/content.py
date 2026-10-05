@@ -287,7 +287,8 @@ class ApproveBody(BaseModel):
 
 @router.post("/curriculum/approve")
 def approve(body: ApproveBody, db: Session = Depends(get_db)) -> dict[str, Any]:
-    counts = curriculum_research.approve(db, get_settings().curriculum_dir, body.topics)
+    counts = curriculum_research.approve(db, get_settings().curriculum_dir, body.topics,
+                                         get_settings().added_topics_path)
     g = load_graph(db)
     for t in body.topics:
         if t.id in g.topics:

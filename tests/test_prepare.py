@@ -249,7 +249,8 @@ def _succeeded(custom_id, data):
 
 MCQ = {"kind": "mcq", "difficulty": 1, "prompt": "What does `print` do?", "choices": ["prints", "returns"],
        "answer_index": 0, "expected_output": "", "parsons_lines": [], "starter_code": "", "tests": "",
-       "reference_answer": "It writes text to stdout.", "rubric": [], "explanation": "e"}
+       "reference_answer": "It writes text to stdout.", "rubric": [], "explanation": "e",
+       "concepts": [{"name": "stdout", "what": "Where a program's normal output goes", "phrase": "print"}]}
 LESSON = {"title": "t", "hook": "h", "explanation_md": "e",
           "worked_example": {"problem": "p", "steps": [], "final_answer": "a"},
           "faded_example": {"problem": "p", "partial_solution": "_", "solution": "s"},

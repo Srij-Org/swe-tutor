@@ -151,6 +151,32 @@ def infer_known(db: Session, topic_id: str, up_to_level: int) -> None:
     db.flush()
 
 
+def mark_unfamiliar(db: Session, topic_id: str) -> None:
+    """The learner says they've never met this topic's ideas ("New to me").
+
+    Never having met something means no knowledge, the same as a fresh start, not a penalty:
+    so levels the diagnostic only inferred go back to uninformed (and their review units are
+    dropped: there's nothing to review yet), and learning it then takes the usual couple of
+    good answers. Only a topic practised before (so: forgotten) records a failure at L1, at
+    half weight.
+    """
+    from swe_tutor.db.models import ReviewUnit
+
+    practised = False
+    for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id)):
+        if row.inferred:
+            row.alpha, row.beta, row.inferred = 1.0, 1.0, False
+            row.updated_at = datetime.now(UTC)
+            unit = db.get(ReviewUnit, (topic_id, row.level))
+            if unit is not None:
+                db.delete(unit)
+        elif row.direct_attempts > 0:
+            practised = True
+    if practised:
+        record_direct(db, topic_id, 1, Evidence(0.0, DIRECT_WEIGHT / 2))
+    db.flush()
+
+
 def mastery_map(db: Session) -> dict[tuple[str, int], Mastery]:
     return {(m.topic_id, m.level): m for m in db.scalars(select(Mastery))}
 

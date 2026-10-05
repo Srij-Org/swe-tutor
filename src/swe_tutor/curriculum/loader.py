@@ -107,22 +107,35 @@ def parse_track(data: dict) -> TrackSpec:
     )
 
 
-def read_custom_topics(curriculum_dir: Path) -> list[dict]:
-    """Topics added outside the track files (e.g. approved curriculum research)."""
+def read_custom_topics(curriculum_dir: Path, additions: Path | None = None) -> list[dict]:
+    """Topics added outside the track files: approved curriculum research (curriculum/custom/)
+    and, when given, the learner's own additions file (topics created by catch-ups)."""
     entries: list[dict] = []
-    for path in sorted((curriculum_dir / "custom").glob("*.yaml")):
+    paths = sorted((curriculum_dir / "custom").glob("*.yaml"))
+    if additions is not None and additions.exists():
+        paths.append(additions)
+    for path in paths:
         data = yaml.safe_load(path.read_text()) or {}
         entries += data.get("topics", [])
     return entries
 
 
 def merge_custom(tracks: list[TrackSpec], entries: list[dict]) -> list[TrackSpec]:
+    """Append custom topics to their tracks. An entry's `required_by: [{id, level}]` makes those
+    existing topics depend on it (e.g. a gap found while answering one of their questions)."""
     by_id = {t.id: t for t in tracks}
     for e in entries:
         track = by_id.get(e.get("track", ""))
         if track is None:
             raise CurriculumError(f"custom topic '{e.get('id')}' names unknown track '{e.get('track')}'")
         track.topics.append(_parse_topic(e, track.id, len(track.topics), 3, 2))
+    topics = {t.id: t for track in tracks for t in track.topics}
+    for e in entries:
+        for req in e.get("required_by", []):
+            target = topics.get(req.get("id", ""))
+            if target is None:
+                raise CurriculumError(f"custom topic '{e.get('id')}' is required by unknown topic '{req.get('id')}'")
+            target.prereqs.append(PrereqSpec(e["id"], int(req.get("level", 1)), float(req.get("weight", 0.75))))
     return tracks
 
 
@@ -178,7 +191,14 @@ def validate(tracks: list[TrackSpec]) -> None:
                 path.pop()
 
 
-def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None) -> list[TrackSpec]:
+def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
+                additions: Path | None = None) -> list[TrackSpec]:
+    """The curriculum: track files, custom topics, and the learner's additions file if given.
+
+    `additions` is always passed explicitly (never read from settings here), so tests can't
+    pick up a learner's real data. Every caller that syncs the database must pass it, or the
+    learner's topics would lose their prerequisite edges.
+    """
     files = sorted((curriculum_dir / "tracks").glob("*.yaml"))
     if not files:
         raise CurriculumError(f"no track files found in {curriculum_dir / 'tracks'}")
@@ -189,7 +209,7 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None) ->
                 tracks.append(parse_track(yaml.safe_load(f)))
             except CurriculumError as e:
                 raise CurriculumError(f"{path.name}: {e}") from e
-    merge_custom(tracks, read_custom_topics(curriculum_dir) + (extra_custom or []))
+    merge_custom(tracks, read_custom_topics(curriculum_dir, additions) + (extra_custom or []))
     validate(tracks)
     return tracks
 
@@ -239,5 +259,5 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
     }
 
 
-def load_curriculum(db: Session, curriculum_dir: Path) -> dict[str, int]:
-    return sync_to_db(db, read_tracks(curriculum_dir))
+def load_curriculum(db: Session, curriculum_dir: Path, additions: Path | None = None) -> dict[str, int]:
+    return sync_to_db(db, read_tracks(curriculum_dir, additions=additions))

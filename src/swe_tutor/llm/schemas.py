@@ -11,6 +11,16 @@ from pydantic import BaseModel, Field
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "scenario", "design"]
 
 
+class QuestionConcept(BaseModel):
+    name: str = Field(description="A short name for an idea the learner must already understand (2-5 words)")
+    what: str = Field(description="One plain-English line saying what it is. Never hints at the answer.")
+    phrase: str = Field(description="Plain words copied exactly from the question where it appears (not a formula); else ''")
+
+
+class Breakdown(BaseModel):
+    concepts: list[QuestionConcept]
+
+
 class GeneratedItem(BaseModel):
     kind: ItemKind
     difficulty: int = Field(description="1 easy, 2 medium, 3 hard (within the level)")
@@ -30,6 +40,9 @@ class GeneratedItem(BaseModel):
     )
     rubric: list[str] = Field(description="Key points a full-credit answer must contain (short/scenario/design); else []")
     explanation: str = Field(description="Shown after answering: why the correct answer is correct, common traps")
+    concepts: list[QuestionConcept] = Field(
+        description="The 2-5 ideas a learner must already understand to answer, most basic first"
+    )
 
 
 class ItemBatch(BaseModel):
@@ -145,3 +158,21 @@ class TopicProposal(BaseModel):
 class CurriculumProposal(BaseModel):
     summary: str
     new_topics: list[TopicProposal]
+
+
+class CatchupTopic(BaseModel):
+    """How one unfamiliar concept is taught: an existing topic, or a new one for the curriculum."""
+
+    concept: str = Field(description="The concept's name, as given")
+    existing_topic_id: str = Field(description="Id of the curriculum topic that teaches it; '' if none does")
+    level: int = Field(description="Depth level needed to answer the question: 1 or 2")
+    new_track_id: str = Field(description="For a new topic: the track it belongs in; otherwise ''")
+    new_id: str = Field(description="For a new topic: a short kebab-case id with the track's prefix; otherwise ''")
+    new_name: str = Field(description="For a new topic: its name, unique and not an existing topic or concept name; else ''")
+    new_summary: str = Field(description="For a new topic: one sentence on what it covers; otherwise ''")
+    new_key_terms: list[str] = Field(description="For a new topic: 2-5 key terms; otherwise []")
+    new_prereq_ids: list[str] = Field(description="For a new topic: ids of existing topics it builds on; otherwise []")
+
+
+class CatchupPlanResult(BaseModel):
+    topics: list[CatchupTopic] = Field(description="One entry per concept, most fundamental first")

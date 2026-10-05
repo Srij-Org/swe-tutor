@@ -1,10 +1,11 @@
 import clsx from 'clsx'
-import { AlertTriangle, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Sparkles, XCircle } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { api, type AnswerResult, type Step } from '../../api'
+import { AlertTriangle, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Puzzle, Sparkles, XCircle } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, type AnswerResult, type CatchupPlan, type Concept, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
+import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { draftText, hasAnswer, initialDraft, ItemInput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -23,6 +24,7 @@ const CONTEXT_LABEL: Record<string, string> = {
   remediation: 'Shoring up a prerequisite',
   diagnostic: 'Diagnostic',
   recall: 'Recall from your reading',
+  retry: 'Back to the question',
 }
 
 const MAX_HINTS = 4
@@ -56,26 +58,44 @@ export function ItemStep({
   const [error, setError] = useState<string | null>(null)
   const started = useRef(Date.now())
   const isDiagnostic = data.context === 'diagnostic'
+  // "New to me": pick the unfamiliar ideas, then a catch-up plan.
+  const [newToMe, setNewToMe] = useState(false)
+  const [concepts, setConcepts] = useState<Concept[]>([])
+  const [unknown, setUnknown] = useState<Set<string>>(new Set())
+  const [plan, setPlan] = useState<CatchupPlan | null>(null)
+  const onConcepts = useCallback((c: Concept[]) => setConcepts(c), [])
+  const toggleUnknown = (name: string) => {
+    const next = new Set(unknown)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    setUnknown(next)
+  }
+  const marks =
+    newToMe && !plan
+      ? concepts.filter((c) => c.phrase).map((c) => ({ text: c.phrase, key: c.name, active: unknown.has(c.name) }))
+      : undefined
 
   const setDraft = (d: Draft) => {
     setDraftState(d)
     onDraftChange(draftText(item, d), hints)
   }
 
-  const submit = async (confidence: number | null, dontKnow = false) => {
+  const submit = async (confidence: number | null, dontKnow = false, unfamiliar = false) => {
     if (submitting || result) return
-    if (!dontKnow && !hasAnswer(item, draft)) return
+    if (!dontKnow && !unfamiliar && !hasAnswer(item, draft)) return
     setSubmitting(true)
     setError(null)
     try {
       const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
-        response: dontKnow ? {} : toResponse(item, draft),
-        confidence: dontKnow ? null : confidence,
+        response: dontKnow || unfamiliar ? {} : toResponse(item, draft),
+        confidence: dontKnow || unfamiliar ? null : confidence,
         duration_ms: Date.now() - started.current,
         dont_know: dontKnow,
+        unfamiliar,
         hints_used: hints,
       })
       setResult(r)
+      if (unfamiliar) setNewToMe(true)
       onAnswered()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -95,15 +115,24 @@ export function ItemStep({
     })
   }
 
+  // "Just show me the answer": back to the plain "I don't know" view, with the answer.
+  const showAnswer = async () => {
+    if (!result?.attempt_id) return
+    const answer = await api.post<Partial<AnswerResult['feedback']>>(`/attempts/${result.attempt_id}/reveal`)
+    setResult({ ...result, feedback: { ...result.feedback, ...answer } })
+    setNewToMe(false)
+  }
+
   const reveal = async () => {
     if (!confirm("Show the model answer? This question will count as assisted and come back sooner.")) return
     setRevealed(await api.post(`/sessions/${sessionId}/reveal`))
   }
 
-  // Keyboard: A-E choose, 1-4 submit with confidence, 0 = I don't know, H = hint, Enter = continue.
+  // Keyboard: A-E choose, 1-4 submit with confidence, 0 = I don't know, N = new to me, H = hint, Enter = continue.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
+      if (newToMe || plan) return // the panel and the plan have their own keys
       if (result) {
         if (e.key === 'Enter' && (!isTyping(e) || mod)) {
           e.preventDefault()
@@ -117,6 +146,8 @@ export function ItemStep({
         submit(Number(e.key))
       } else if (e.key === '0' && !mod) {
         submit(null, true)
+      } else if (!mod && (e.key === 'n' || e.key === 'N')) {
+        submit(null, false, true)
       } else if (!mod && (e.key === 'h' || e.key === 'H')) {
         hint()
       } else if (!mod && item.kind === 'mcq') {
@@ -163,7 +194,9 @@ export function ItemStep({
         </div>
       )}
 
-      <Markdown>{item.prompt}</Markdown>
+      <Markdown marks={marks} onMarkClick={toggleUnknown}>
+        {item.prompt}
+      </Markdown>
 
       <ItemInput
         item={item}
@@ -200,6 +233,14 @@ export function ItemStep({
             <Button variant="ghost" onClick={() => submit(null, true)} disabled={submitting}>
               <kbd>0</kbd> I don't know
             </Button>
+            <Button
+              variant="ghost"
+              onClick={() => submit(null, false, true)}
+              disabled={submitting}
+              title="Some ideas in this question are new to you: learn them first, then come back to it"
+            >
+              <Puzzle className="h-4 w-4" /> New to me <kbd>N</kbd>
+            </Button>
           </div>
           {!isDiagnostic && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -215,8 +256,28 @@ export function ItemStep({
             </div>
           )}
         </div>
+      ) : plan ? (
+        <CatchupPlanCard plan={plan} onStart={onContinue} />
+      ) : newToMe && result.attempt_id ? (
+        <NewToMePanel
+          sessionId={sessionId}
+          itemId={item.id}
+          attemptId={result.attempt_id}
+          diagnostic={isDiagnostic}
+          selected={unknown}
+          setSelected={setUnknown}
+          onConcepts={onConcepts}
+          onPlanned={setPlan}
+          onShowAnswer={showAnswer}
+        />
       ) : (
-        <FeedbackView result={result} kind={item.kind} onContinue={onContinue} diagnostic={isDiagnostic} />
+        <FeedbackView
+          result={result}
+          kind={item.kind}
+          onContinue={onContinue}
+          diagnostic={isDiagnostic}
+          onNewToMe={() => setNewToMe(true)}
+        />
       )}
     </div>
   )
@@ -227,11 +288,13 @@ function FeedbackView({
   kind,
   onContinue,
   diagnostic,
+  onNewToMe,
 }: {
   result: AnswerResult
   kind: string
   onContinue: () => void
   diagnostic: boolean
+  onNewToMe: () => void
 }) {
   const f = result.feedback
   const verdict = f.verdict ?? (result.score >= 0.85 ? 'correct' : result.score >= 0.4 ? 'partially_correct' : 'incorrect')
@@ -356,6 +419,11 @@ function FeedbackView({
         <Button variant="primary" onClick={onContinue} autoFocus>
           Continue <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
+        {verdict !== 'correct' && result.attempt_id && (
+          <Button variant="ghost" size="sm" onClick={onNewToMe} title="Learn the ideas you were missing, then try it again">
+            <Puzzle className="h-4 w-4" /> Some of this was new to me
+          </Button>
+        )}
         {claudeGraded && !disputing && !disputeResult && !diagnostic && verdict !== 'correct' && (
           <Button variant="ghost" size="sm" onClick={() => setDisputing(true)}>
             Dispute grade

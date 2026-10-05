@@ -15,6 +15,8 @@ const PURPOSES: [string, string][] = [
   ['projects', 'Project proposals'],
   ['code_review', 'Code reviews'],
   ['curriculum_research', 'Curriculum research'],
+  ['breakdown', "Breaking a question into its ideas ('New to me')"],
+  ['catchup_plan', 'Planning catch-ups and new topics'],
 ]
 
 type Proposal = {

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type SessionSummary, type Step } from '../api'
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
+import { CatchupBanner } from '../components/session/Catchup'
 import { CompleteView, ExplainStep, LessonStep } from '../components/session/LessonStep'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { Button, ErrorBox, ProgressBar } from '../components/ui'
@@ -123,6 +124,11 @@ export function SessionPage() {
                     </Link>
                   </p>
                 )}
+              </div>
+            )}
+            {!loading && !error && (step?.type === 'item' || step?.type === 'lesson') && step.catchup && (
+              <div className="mb-5">
+                <CatchupBanner info={step.catchup} retry={step.type === 'item' && step.context === 'retry'} />
               </div>
             )}
             {!loading && !error && step?.type === 'item' && (

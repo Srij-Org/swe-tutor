@@ -117,9 +117,23 @@ export type Lesson = {
 
 export type Progress = { done: number; total: number }
 
+/** An idea a question relies on ("New to me"). phrase: where it appears in the question. */
+export type Concept = { name: string; what: string; phrase: string }
+
+/** Where you are in a catch-up (the detour to learn what a question needed). */
+export type CatchupInfo = { id: number; gist: string; index: number; total: number; covered: string[]; concepts: string[] }
+
+export type CatchupPlan = {
+  catchup_id: number
+  gist: string
+  minutes: number
+  saved_for_later: boolean
+  steps: { kind: 'new' | 'topic' | 'retry'; topic_id: string; topic: string; track: string; level: number; practice: number }[]
+}
+
 export type Step =
   | { type: 'complete'; summary: SessionSummary }
-  | { type: 'lesson'; step: StepInfo; topic: TopicRef; lesson: Lesson; style: string; progress: Progress }
+  | { type: 'lesson'; step: StepInfo; topic: TopicRef; lesson: Lesson; style: string; progress: Progress; catchup?: CatchupInfo | null }
   | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
   | {
       type: 'item'
@@ -131,6 +145,7 @@ export type Step =
       solution_revealed: boolean
       /** The resource the question is about (questions on something you read or watched). */
       source?: { title: string; url: string; kind: string } | null
+      catchup?: CatchupInfo | null
     }
 
 export type StepInfo = { type: string; topic_id: string; level: number; item_id?: number; answered?: boolean }
@@ -166,6 +181,7 @@ export type Feedback = {
 
 export type AnswerResult = {
   attempt_id?: number
+  item_id?: number
   score: number
   feedback: Feedback
   high_confidence_error?: boolean

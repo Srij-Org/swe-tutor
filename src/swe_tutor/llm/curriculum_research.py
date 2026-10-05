@@ -45,11 +45,12 @@ def research(graph: Graph, focus: str = "") -> CurriculumProposal:
     return proposal
 
 
-def approve(db: Session, curriculum_dir: Path, topics: list[TopicProposal]) -> dict[str, int]:
+def approve(db: Session, curriculum_dir: Path, topics: list[TopicProposal],
+            additions: Path | None = None) -> dict[str, int]:
     new = [{"track": t.track_id, "id": t.id, "name": t.name, "summary": t.summary,
             "prereqs": t.prereq_ids, "rationale": t.rationale} for t in topics]
     # Validate the whole curriculum with the additions before writing anything.
-    tracks = read_tracks(curriculum_dir, extra_custom=new)
+    tracks = read_tracks(curriculum_dir, extra_custom=new, additions=additions)
     path = curriculum_dir / CUSTOM_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {"topics": []}
