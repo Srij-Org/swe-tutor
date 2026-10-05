@@ -204,6 +204,7 @@ export function ItemStep({
         setDraft={setDraft}
         disabled={!!result || submitting}
         correctChoice={result?.feedback.correct_choice}
+        topic={data.topic}
       />
 
       {revealed && !result && (

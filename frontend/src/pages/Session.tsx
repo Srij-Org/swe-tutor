@@ -152,7 +152,13 @@ export function SessionPage() {
       </div>
       {panelOpen && step && step.type !== 'complete' && (
         <aside className="w-96 shrink-0 border-l border-border bg-surface max-lg:hidden">
-          <TutorPanel tutor={tutor} draft={draft.text} hintLevel={draft.hintLevel} onClose={() => setPanelOpen(false)} />
+          <TutorPanel
+            tutor={tutor}
+            draft={draft.text}
+            hintLevel={draft.hintLevel}
+            onClose={() => setPanelOpen(false)}
+            topic={step.topic}
+          />
         </aside>
       )}
     </div>

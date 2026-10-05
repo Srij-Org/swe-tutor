@@ -4,6 +4,7 @@ import { lazy, Suspense, useState } from 'react'
 import { api, type ItemPayload } from '../../api'
 import { Markdown } from '../Markdown'
 import { Button } from '../ui'
+import { MathTextarea } from '../math/MathTextarea'
 
 export type Draft = {
   choice?: number
@@ -68,12 +69,15 @@ export function ItemInput({
   setDraft,
   disabled,
   correctChoice,
+  topic,
 }: {
   item: ItemPayload
   draft: Draft
   setDraft: (d: Draft) => void
   disabled: boolean
   correctChoice?: number
+  /** For the maths symbols most used in this topic. */
+  topic?: { id: string; track_id: string }
 }) {
   switch (item.kind) {
     case 'mcq':
@@ -125,10 +129,11 @@ export function ItemInput({
     default:
       return (
         <div>
-          <textarea
+          <MathTextarea
             value={draft.text ?? ''}
             disabled={disabled}
-            onChange={(e) => setDraft({ text: e.target.value })}
+            onChange={(text) => setDraft({ text })}
+            topic={topic}
             rows={item.kind === 'design' ? 14 : item.kind === 'scenario' ? 9 : 5}
             placeholder={
               item.kind === 'design'

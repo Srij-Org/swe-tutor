@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type SessionSummary, type Step } from '../../api'
 import { Markdown } from '../Markdown'
+import { MathTextarea } from '../math/MathTextarea'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
 
 type LessonData = Extract<Step, { type: 'lesson' }>
@@ -78,9 +79,10 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
         <div className="mt-3">
           <Markdown>{lesson.faded_example.partial_solution}</Markdown>
         </div>
-        <textarea
+        <MathTextarea
           value={fadedAttempt}
-          onChange={(e) => setFadedAttempt(e.target.value)}
+          onChange={setFadedAttempt}
+          topic={data.topic}
           rows={4}
           placeholder="Fill in the ____ parts here…"
           className="mt-3 w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
@@ -158,10 +160,11 @@ export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData
         Writing it in your own words is one of the best ways to find gaps. Your explanation is saved to this topic's
         note in Obsidian.
       </p>
-      <textarea
+      <MathTextarea
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={setText}
         disabled={!!result}
+        topic={data.topic}
         rows={10}
         className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"
       />

@@ -36,7 +36,9 @@ Obsidian vault.
 
 Keyboard, while answering: `A`–`E` pick an option · `1`–`4` submit with your confidence (hold
 ⌘ while typing in a text box) · `0` I don't know · `N` new to me (learn the missing ideas first,
-then come back to the question) · `H` hint · `Enter` continue.
+then come back to the question) · `H` hint · `Enter` continue. In answer boxes, the symbols above
+the box insert maths (LaTeX between `$` signs, previewed as you type); `⌥M` searches every symbol by
+name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
 
 ## How it teaches
 

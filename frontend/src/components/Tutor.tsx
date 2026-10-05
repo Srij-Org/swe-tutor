@@ -2,6 +2,7 @@ import { Bot, Send, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, streamChat } from '../api'
 import { Markdown } from './Markdown'
+import { MathTextarea } from './math/MathTextarea'
 import { Button, Spinner } from './ui'
 
 export type ChatMsg = { role: 'user' | 'assistant'; content: string }
@@ -63,12 +64,14 @@ export function TutorPanel({
   hintLevel,
   placeholder = 'Ask the tutor…',
   onClose,
+  topic,
 }: {
   tutor: TutorThread
   draft?: string
   hintLevel?: number
   placeholder?: string
   onClose?: () => void
+  topic?: { id: string; track_id: string }
 }) {
   const [input, setInput] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
@@ -118,9 +121,11 @@ export function TutorPanel({
       </div>
       <div className="border-t border-border p-3">
         <div className="flex gap-2">
-          <textarea
+          <MathTextarea
+            compact
+            topic={topic}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={setInput}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
@@ -130,7 +135,7 @@ export function TutorPanel({
             }}
             rows={2}
             placeholder={placeholder}
-            className="flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+            className="w-full resize-none rounded-lg border border-border bg-surface py-2 pl-3 pr-9 text-sm outline-none focus:border-accent"
           />
           <Button variant="primary" onClick={submit} disabled={!input.trim()} loading={tutor.busy} aria-label="Send">
             <Send className="h-4 w-4" />

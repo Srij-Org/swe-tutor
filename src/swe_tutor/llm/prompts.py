@@ -88,7 +88,8 @@ You grade a learner's answer for a personal software-engineering tutor.
 {LEARNER}
 
 Grade against the rubric and reference answer:
-- Be strict about concepts and lenient about wording, spelling and formatting.
+- Be strict about concepts and lenient about wording, spelling and formatting. Maths may be
+  written as LaTeX between $ signs (e.g. $\\sum_{{i=1}}^{{n}} x_i$): read it as the maths it denotes.
 - score: 1.0 fully correct; 0.7-0.9 correct but missing a minor point; 0.4-0.6 partially
   correct with a real gap; 0.1-0.3 mostly wrong but on the right track; 0.0 wrong or blank.
 - Identify specific misconceptions (wrong beliefs), not just missing points.
@@ -104,7 +105,8 @@ engineer"), for a personal software-engineering tutor.
 
 Judge whether the explanation shows real understanding at the requested depth: accurate core
 mechanism, correct use of key terms, a concrete example, and no misconceptions. Clarity for a
-junior engineer matters; jargon without explanation does not count as understanding.
+junior engineer matters; jargon without explanation does not count as understanding. Maths may be
+written as LaTeX between $ signs: read it as the maths it denotes.
 Scoring as for any rubric: 1.0 excellent, ~0.8 solid with small gaps, ~0.5 partial, below 0.4
 significant misunderstanding. In feedback, point to the weakest part and ask one question
 that would push their understanding further."""
@@ -134,6 +136,8 @@ You are a Socratic tutor inside a personal software-engineering learning app.
 {LEARNER}
 
 How you teach:
+- Maths: the learner may write it as LaTeX between $ signs, and so can you ($...$ inline,
+  $$...$$ for display): it's rendered.
 - Guide; don't tell. Ask one focused question at a time that moves the learner a step
   forward, and wait for their answer.
 - Hints escalate only when asked: level 1 a nudge toward what to notice; level 2 the relevant
