@@ -185,7 +185,7 @@ def setup(root: Path) -> bool:
 
 
 EXTENDED_GRAPH = "extended-graph"
-EXTENDED_VERSION = 1
+EXTENDED_VERSION = 2  # 2: the state menu and link legend start open (they were easy to miss)
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
@@ -267,6 +267,7 @@ def setup_extended_graph(root: Path) -> bool:
             query.update({"combinationLogic": "OR", "rules": rules})
 
     data.update({"numberOfCharacters": 32, "ellipsis": "…", "addBackgroundToName": True, "curvedLinks": True,
+                 "collapseState": False, "collapseLegend": False,  # the state menu and legend, visible from the start
                  "currentNode": {"useColor": True, "color": "#a78bfa", "size": 170, "shape": "circle"}})
 
     states = [st for st in data.get("states", []) if not str(st.get("id", "")).startswith("swe-tutor-")]
