@@ -93,7 +93,10 @@ hairball when everything is shown at once. So `vault/obsidian.py` sets the graph
 `SETUP_VERSION`, merged with your own settings): it opens on a filtered *knowledge map*
 (topics around their track's hub, coloured by status, orphans and empty links hidden), a
 *SWE Tutor* bookmark group switches between saved graph views (What I know, Concept web,
-Everything), and a CSS snippet makes link lines faint. For a tidy overview, `Curriculum
+Everything), and a CSS snippet makes link lines faint. With the Extended Graph community plugin
+installed, those views become its states instead, and links are typed by the property they're in
+(`prerequisites`, `track`, `concepts`, `topic`), so the map shows only prerequisite and track
+links; node shapes mark tracks, concepts, lessons and logs (`obsidian.setup_extended_graph`). For a tidy overview, `Curriculum
 map.canvas` is a generated Obsidian canvas: one box per track, topics in columns by prerequisite
 depth, coloured by status.
 

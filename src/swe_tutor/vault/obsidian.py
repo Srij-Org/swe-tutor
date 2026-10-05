@@ -9,6 +9,11 @@ options). A CSS snippet makes link lines faint, so the nodes and their colours s
 All of this is written once per SETUP_VERSION, merged with what's there (your own colour
 groups, bookmarks and snippets are kept). After that it's yours: the tutor doesn't undo your
 tweaks until a new version of this setup ships.
+
+With the Extended Graph community plugin installed, the views become its *states* instead of
+graph bookmarks, and links get types from the note property they're in (prerequisites,
+concepts, track, topic), so each view shows only the links that matter to it. See
+setup_extended_graph.
 """
 
 import json
@@ -159,7 +164,8 @@ def setup(root: Path) -> bool:
         now = int(time.time() * 1000)
         items = [b for b in bookmarks.get("items", []) if not (b.get("type") == "group" and b.get("title") == BOOKMARK_GROUP)]
         ours = [{"type": "file", "ctime": now, "path": path, "title": title} for path, title in BOOKMARKED_NOTES]
-        ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
+        if not (config / "plugins" / EXTENDED_GRAPH).is_dir():  # with Extended Graph, its states do this
+            ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
         _save(config / "bookmarks.json", {**bookmarks, "items": [{"type": "group", "ctime": now, "title": BOOKMARK_GROUP,
                                                                    "items": ours}, *items]})
 
@@ -172,4 +178,110 @@ def setup(root: Path) -> bool:
             _save(config / "appearance.json", {**appearance, "enabledCssSnippets": [*enabled, SNIPPET]})
 
     marker.write_text(str(SETUP_VERSION))
+    return True
+
+
+# ---------------------------------------------------------------- Extended Graph (community plugin)
+
+
+EXTENDED_GRAPH = "extended-graph"
+EXTENDED_VERSION = 1
+EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
+
+# Extended Graph types a link by the note property it's in: topic notes list their
+# `prerequisites`, `concepts` and `track`, lessons their `topic`. Links in the text are "none".
+LINK_COLOURS = {"prerequisites": "#cbd5e1", "track": "#3b82f6", "concepts": "#06b6d4", "topic": "#8b5cf6"}
+LINK_TYPES = [*LINK_COLOURS, "none"]
+# The link types each view shows; the rest are switched off. In the map, prerequisites and
+# track membership are the structure; the same links repeated in the text ("none") and the
+# concept links would only tangle it.
+VIEW_LINKS = {
+    "🗺️ Knowledge map": {"prerequisites", "track"},
+    "🧠 What I know": {"prerequisites", "track"},
+    "🧩 Concept web": {"concepts"},
+    "🕸️ Everything": set(LINK_TYPES),
+}
+
+
+def _path_has(folder: str) -> dict[str, str]:
+    return {"source": "path", "property": "", "value": f"{folder}/", "logic": "contains"}
+
+
+def _file_is(name: str) -> dict[str, str]:
+    return {"source": "file", "property": "", "value": name, "logic": "is"}
+
+
+# Shapes say what kind of note a node is at a glance; topics stay circles.
+SHAPES = {
+    "hexagon": [_path_has("Tracks")],
+    "diamond": [_path_has("Concepts")],
+    "triangle": [_path_has("Lessons")],
+    "square": [_path_has("Sessions")],
+    "star5": [_path_has("Projects")],
+    "star8": [_file_is("00 Dashboard"), _file_is("Mistakes"), _file_is("Resources")],
+}
+# The core graph options a state stores.
+ENGINE_KEYS = ("colorGroups", "search", "hideUnresolved", "showAttachments", "showOrphans", "showTags",
+               "lineSizeMultiplier", "nodeSizeMultiplier", "showArrow", "textFadeMultiplier", "centerStrength",
+               "linkDistance", "linkStrength", "repelStrength")
+
+
+def _state_id(title: str) -> str:
+    return "swe-tutor-" + "".join(ch for ch in title.lower() if ch.isalnum() or ch == " ").strip().replace(" ", "-")
+
+
+def _engine(options: dict[str, Any]) -> dict[str, Any]:
+    return {"localBacklinks": True, "localForelinks": True, "localInterlinks": False, "localJumps": 1,
+            **{k: options[k] for k in ENGINE_KEYS}}
+
+
+def setup_extended_graph(root: Path) -> bool:
+    """If Extended Graph is installed: the tutor's views as its states (the map opens by default),
+    typed and coloured links, node shapes per note kind, the open note highlighted, tidy labels.
+    Written once per EXTENDED_VERSION, merged with your own settings."""
+    config = root / ".obsidian"
+    plugin = config / "plugins" / EXTENDED_GRAPH
+    marker = root / EXTENDED_MARKER
+    try:
+        if int(marker.read_text().strip()) >= EXTENDED_VERSION:
+            return False
+    except (OSError, ValueError):
+        pass
+    if not plugin.is_dir():
+        return False
+    data = _load(plugin / "data.json")
+    if data is None:
+        return False
+
+    data.setdefault("enableFeatures", {}).setdefault("graph", {}).update(
+        {"auto-enabled": True, "links": True, "shapes": True, "focus": True, "names": True})
+    link = data.setdefault("interactiveSettings", {}).setdefault("link", {})
+    link.update({"enableByDefault": True, "showOnGraph": True, "noneType": link.get("noneType") or "none"})
+    yours = [c for c in link.get("colors", []) if c.get("type") not in LINK_COLOURS]
+    link["colors"] = [{"type": t, "color": c} for t, c in LINK_COLOURS.items()] + yours
+
+    queries = data.setdefault("shapeQueries", {})
+    for shape, rules in SHAPES.items():
+        query = queries.setdefault(shape, {"combinationLogic": "OR", "index": len(queries), "rules": []})
+        if not query.get("rules"):  # never replace shape rules you set yourself
+            query.update({"combinationLogic": "OR", "rules": rules})
+
+    data.update({"numberOfCharacters": 32, "ellipsis": "…", "addBackgroundToName": True, "curvedLinks": True,
+                 "currentNode": {"useColor": True, "color": "#a78bfa", "size": 170, "shape": "circle"}})
+
+    states = [st for st in data.get("states", []) if not str(st.get("id", "")).startswith("swe-tutor-")]
+    for title, options in VIEWS.items():
+        states.append({
+            "id": _state_id(title), "name": title, "engineOptions": _engine(options),
+            "toggleTypes": {"tag": [], "link": [t for t in LINK_TYPES if t not in VIEW_LINKS[title]], "folder": []},
+            "logicTypes": {"tag": "OR", "link": "OR", "folder": "OR"},
+            "pinNodes": {}, "hiddenLegendRows": [], "collapsedLegendRows": [], "enableLayers": False,
+            "currentLayerLevel": 0,
+        })
+    data["states"] = states
+    data["startingStateID"] = _state_id(DEFAULT_VIEW)
+    # What the graph goes back to when you switch the plugin off: the map, not the old hairball.
+    data["backupGraphOptions"] = _engine(VIEWS[DEFAULT_VIEW])
+    _save(plugin / "data.json", data)
+    marker.write_text(str(EXTENDED_VERSION))
     return True

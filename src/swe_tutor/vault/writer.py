@@ -180,6 +180,7 @@ class Vault:
         if not (self.root / ".git").exists():
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=False)
         obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
+        obsidian.setup_extended_graph(self.root)  # if that plugin is installed (once per version)
 
     def write_file(self, rel: str, text: str) -> bool:
         """Write a whole tutor-owned file (e.g. a canvas) if it changed; never fails the caller."""

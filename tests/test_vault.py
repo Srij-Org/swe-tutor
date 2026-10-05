@@ -427,3 +427,45 @@ def test_study_time_counts_activity_not_a_session_left_open(db):
     db.flush()
     # 5 + 4 + 3 minutes of answering, then the final gap to the (days later) end counts as at most 15.
     assert stats.session_minutes(db, s) == 12 + 15
+
+
+def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_path):
+    import json
+
+    from swe_tutor.vault import obsidian
+
+    plugin = tmp_path / ".obsidian" / "plugins" / "extended-graph"
+    plugin.mkdir(parents=True)
+    (plugin / "data.json").write_text(json.dumps({
+        "enableFeatures": {"graph": {"auto-enabled": False, "links": False, "tags": False}},
+        "interactiveSettings": {"link": {"colors": [{"type": "mine", "color": "#ff0000"}], "noneType": "none",
+                                         "enableByDefault": True}},
+        "shapeQueries": {"square": {"combinationLogic": "AND", "index": 1,
+                                    "rules": [{"source": "tag", "property": "", "value": "x", "logic": "is"}]}},
+        "states": [{"id": "default-vault", "name": "Default state"}], "startingStateID": "default-vault",
+        "maxNodes": 20}))
+    assert obsidian.setup_extended_graph(tmp_path)
+    data = json.loads((plugin / "data.json").read_text())
+    graph = data["enableFeatures"]["graph"]
+    assert graph["auto-enabled"] and graph["links"] and graph["shapes"] and graph["tags"] is False
+    assert {c["type"] for c in data["interactiveSettings"]["link"]["colors"]} == {*obsidian.LINK_COLOURS, "mine"}
+    assert data["shapeQueries"]["hexagon"]["rules"][0]["value"] == "Tracks/"
+    assert data["shapeQueries"]["square"]["rules"][0]["value"] == "x"  # your own shape rule stays
+    ids = [s["id"] for s in data["states"]]
+    assert ids[0] == "default-vault" and len(ids) == 1 + len(obsidian.VIEWS)
+    assert data["startingStateID"] == obsidian._state_id(obsidian.DEFAULT_VIEW) in ids
+    knowledge_map = next(s for s in data["states"] if s["id"] == data["startingStateID"])
+    assert set(knowledge_map["toggleTypes"]["link"]) == {"concepts", "topic", "none"}  # only structure links
+    assert knowledge_map["engineOptions"]["search"] == obsidian.NOT_THE_MAP and data["maxNodes"] == 20
+    assert not obsidian.setup_extended_graph(tmp_path)  # once per version: your later tweaks stay
+
+
+def test_no_graph_bookmarks_when_extended_graph_has_states(tmp_path):
+    import json
+
+    from swe_tutor.vault import obsidian
+
+    (tmp_path / ".obsidian" / "plugins" / "extended-graph").mkdir(parents=True)
+    obsidian.setup(tmp_path)
+    group = json.loads((tmp_path / ".obsidian" / "bookmarks.json").read_text())["items"][0]
+    assert {b["type"] for b in group["items"]} == {"file"}
