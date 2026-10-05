@@ -185,7 +185,9 @@ def setup(root: Path) -> bool:
 
 
 EXTENDED_GRAPH = "extended-graph"
-EXTENDED_VERSION = 2  # 2: the state menu and link legend start open (they were easy to miss)
+MAX_NODES = 1000
+# 2: the state menu and link legend start open (easy to miss). 3: the node limit fits the vault.
+EXTENDED_VERSION = 3
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
@@ -268,6 +270,9 @@ def setup_extended_graph(root: Path) -> bool:
 
     data.update({"numberOfCharacters": 32, "ellipsis": "…", "addBackgroundToName": True, "curvedLinks": True,
                  "collapseState": False, "collapseLegend": False,  # the state menu and legend, visible from the start
+                 # The plugin switches itself off above this many nodes; its default (20) is far below
+                 # this vault's ~300 notes. Fine for this size on a modern machine.
+                 "maxNodes": max(int(data.get("maxNodes") or 0), MAX_NODES),
                  "currentNode": {"useColor": True, "color": "#a78bfa", "size": 170, "shape": "circle"}})
 
     states = [st for st in data.get("states", []) if not str(st.get("id", "")).startswith("swe-tutor-")]

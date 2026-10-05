@@ -456,7 +456,8 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
     assert data["startingStateID"] == obsidian._state_id(obsidian.DEFAULT_VIEW) in ids
     knowledge_map = next(s for s in data["states"] if s["id"] == data["startingStateID"])
     assert set(knowledge_map["toggleTypes"]["link"]) == {"concepts", "topic", "none"}  # only structure links
-    assert knowledge_map["engineOptions"]["search"] == obsidian.NOT_THE_MAP and data["maxNodes"] == 20
+    assert knowledge_map["engineOptions"]["search"] == obsidian.NOT_THE_MAP
+    assert data["maxNodes"] == obsidian.MAX_NODES  # the default of 20 would switch the plugin off
     assert data["collapseState"] is False and data["collapseLegend"] is False  # the state menu shows
     assert not obsidian.setup_extended_graph(tmp_path)  # once per version: your later tweaks stay
 
