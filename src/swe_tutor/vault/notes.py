@@ -450,17 +450,6 @@ def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -
 TOPIC_TEMPLATE = "# {title}\n\n{{topic}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
-def studied_lessons(db: Session) -> set[tuple[str, int]]:
-    """(topic, level) of lessons you've opened in a session. Lessons written ahead of time
-    don't get notes or links until you study them (no empty links in the graph)."""
-    seen = set()
-    for s in db.scalars(select(StudySession)):
-        for step in [*s.state.get("history", []), s.state.get("current") or {}]:
-            if step.get("type") == "lesson":
-                seen.add((step["topic_id"], step["level"]))
-    return seen
-
-
 def _latest_per_level(lessons: list[Lesson]) -> list[Lesson]:
     latest: dict[int, Lesson] = {}
     for les in lessons:
@@ -495,7 +484,7 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     attempts = list(db.scalars(
         select(Attempt).join(Item).where(Item.topic_id == topic_id).order_by(Attempt.created_at.desc()).limit(200)
     ))
-    studied = studied_lessons(db)
+    studied = stats.studied_lessons(db)
     lessons = [les for les in _latest_per_level(list(db.scalars(select(Lesson).where(Lesson.topic_id == topic_id))))
                if (topic_id, les.level) in studied]
     explanation = db.scalars(
@@ -628,7 +617,7 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
 
 def write_lesson_notes(db: Session, graph: Graph, topic_id: str, vault: Vault | None = None,
                        studied: set[tuple[str, int]] | None = None) -> None:
-    studied = studied_lessons(db) if studied is None else studied
+    studied = stats.studied_lessons(db) if studied is None else studied
     lessons = list(db.scalars(select(Lesson).where(Lesson.topic_id == topic_id)))
     for les in _latest_per_level(lessons):
         if (topic_id, les.level) in studied:
@@ -1112,7 +1101,7 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
     vault.ensure()
     graph = load_graph(db)
     edges = mastery_mod.topic_edges(db)
-    studied = studied_lessons(db)
+    studied = stats.studied_lessons(db)
     for tid in graph.topics:
         write_topic_note(db, graph, tid, vault)
         write_lesson_notes(db, graph, tid, vault, studied)

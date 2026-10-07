@@ -1,7 +1,8 @@
-import { CheckCircle2, Eye } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { CheckCircle2, Eye, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type SessionSummary, type Step } from '../../api'
+import { api, type Lesson, type SessionSummary, type Step, type TopicRef } from '../../api'
 import { Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
@@ -10,10 +11,6 @@ type LessonData = Extract<Step, { type: 'lesson' }>
 type ExplainData = Extract<Step, { type: 'explain' }>
 
 export function LessonStep({ data, onContinue }: { data: LessonData; onContinue: () => void }) {
-  const { lesson } = data
-  const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
-  const [fadedAttempt, setFadedAttempt] = useState('')
-  const [showFaded, setShowFaded] = useState(false)
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -23,11 +20,61 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
         </Badge>
         <span className="text-sm text-muted">{data.topic.track}</span>
       </div>
+      <LessonBody lesson={data.lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+
+      <div className="border-t border-border pt-4">
+        <Button variant="primary" onClick={onContinue}>
+          Start practising
+        </Button>
+        <span className="ml-3 text-sm text-muted">
+          You won't see this lesson again before its questions, but you can reopen it from any of them (📖 Lesson).
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** A lesson you studied before, reopened above a practice question. */
+export function LessonPanel({ topic, level, onClose }: { topic: TopicRef; level: number; onClose: () => void }) {
+  const lesson = useQuery({
+    queryKey: ['lesson', topic.id, level],
+    queryFn: () => api.get<{ lesson: Lesson }>(`/lessons/${topic.id}/${level}`),
+    staleTime: Infinity,
+  })
+  return (
+    <section className="rounded-xl border border-accent/30 p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <Badge tone="accent">Lesson</Badge>
+        <Badge>
+          L{level} · {LEVEL_NAMES[level]}
+        </Badge>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-auto inline-flex items-center gap-1 text-xs text-muted hover:text-accent"
+        >
+          <X className="h-3.5 w-3.5" /> Close
+        </button>
+      </div>
+      {lesson.isPending && <p className="text-sm text-muted">Opening the lesson…</p>}
+      {lesson.error && <p className="text-sm text-bad">Couldn't open the lesson: {lesson.error.message}</p>}
+      {lesson.data && <LessonBody lesson={lesson.data.lesson} topic={topic} />}
+    </section>
+  )
+}
+
+/** The lesson itself: explanation, worked example, a faded example to finish, takeaways. */
+export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson; topic: TopicRef; tryFirst?: boolean }) {
+  const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
+  const [fadedAttempt, setFadedAttempt] = useState('')
+  const [showFaded, setShowFaded] = useState(false)
+  return (
+    <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold">{lesson.title}</h2>
         <p className="mt-1 text-muted">{lesson.hook}</p>
       </div>
-      {data.style === 'try_first' && (
+      {tryFirst && (
         <p className="rounded-lg bg-accent-soft p-3 text-sm">
           Compare this with your attempt: what did you get right, and where did your thinking differ?
         </p>
@@ -82,7 +129,7 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
         <MathTextarea
           value={fadedAttempt}
           onChange={setFadedAttempt}
-          topic={data.topic}
+          topic={topic}
           rows={4}
           placeholder="Fill in the ____ parts here…"
           className="mt-3 w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
@@ -120,13 +167,6 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
             ))}
           </ul>
         </section>
-      </div>
-
-      <div className="border-t border-border pt-4">
-        <Button variant="primary" onClick={onContinue}>
-          Start practising
-        </Button>
-        <span className="ml-3 text-sm text-muted">The lesson is saved; you can reopen it from the topic page.</span>
       </div>
     </div>
   )

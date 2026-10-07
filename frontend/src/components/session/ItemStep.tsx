@@ -1,11 +1,12 @@
 import clsx from 'clsx'
-import { AlertTriangle, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Puzzle, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Puzzle, Sparkles, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type AnswerResult, type CatchupPlan, type Concept, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
+import { LessonPanel } from './LessonStep'
 import { draftText, hasAnswer, initialDraft, ItemInput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -58,6 +59,7 @@ export function ItemStep({
   const [error, setError] = useState<string | null>(null)
   const started = useRef(Date.now())
   const isDiagnostic = data.context === 'diagnostic'
+  const [showLesson, setShowLesson] = useState(false)
   // "New to me": pick the unfamiliar ideas, then a catch-up plan.
   const [newToMe, setNewToMe] = useState(false)
   const [concepts, setConcepts] = useState<Concept[]>([])
@@ -169,7 +171,19 @@ export function ItemStep({
           L{item.level} · {LEVEL_NAMES[item.level]}
         </Badge>
         <span className="text-sm text-muted">{data.topic.name}</span>
+        {data.has_lesson && (
+          <button
+            type="button"
+            onClick={() => setShowLesson((v) => !v)}
+            title="Reopen the lesson for this level"
+            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+          >
+            <BookOpen className="h-3.5 w-3.5" /> {showLesson ? 'Hide lesson' : 'Lesson'}
+          </button>
+        )}
       </div>
+
+      {showLesson && <LessonPanel topic={data.topic} level={item.level} onClose={() => setShowLesson(false)} />}
 
       {data.source && (
         <p className="text-sm text-muted">

@@ -97,6 +97,8 @@ class Mastery(Base):
     alpha: Mapped[float] = mapped_column(Float, default=1.0)
     beta: Mapped[float] = mapped_column(Float, default=1.0)
     direct_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    # Correct answers in a row at this level, up to the latest (engine/mastery.py STREAK_TO_MASTER).
+    streak: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # True when the belief came only from inference (diagnostic implication), not direct answers.
     inferred: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

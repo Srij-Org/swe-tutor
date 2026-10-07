@@ -1,3 +1,4 @@
+import itertools
 from collections.abc import Iterator
 
 import pytest
@@ -53,12 +54,16 @@ def fake_llm(monkeypatch, tmp_path):
     from swe_tutor.llm.schemas import FadedExample, GradeResult, LessonContent, WorkedExample
 
     calls = []
+    written = itertools.count()
 
     def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
         calls.append(("items", topic_id, level, n))
         rows = []
         for i in range(n):
-            row = Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i} about {topic_id} L{level}",
+            # Each question its own situation, as the writer is asked to (near copies count as seen).
+            k = next(written)
+            situation = " ".join(f"case{k}{part}" for part in "abcd")
+            row = Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i} about {topic_id} L{level}: {situation}",
                        data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "because",
                              "reference_answer": "right"}, model="fake")
             db.add(row)

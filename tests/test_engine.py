@@ -21,6 +21,31 @@ def test_two_clean_successes_master_a_level(db):
     assert mastery.is_mastered(db.get(mastery.Mastery, ("py-loops", 2)))
 
 
+def test_three_correct_in_a_row_master_a_level_whatever_came_before(db):
+    """Misses from before it clicked don't keep you practising (Beta alone would need ~20 more)."""
+    for score in [0.0, 0.1, 0.3, 0.0, 0.2, 0.0, 0.4, 0.0]:
+        mastery.record_direct(db, "tool-shell", 2, attempt_evidence(score, confidence=3))
+    row = db.get(mastery.Mastery, ("tool-shell", 2))
+    for score in [0.9, 0.85]:
+        mastery.record_direct(db, "tool-shell", 2, attempt_evidence(score, confidence=3))
+    assert row.streak == 2 and not mastery.is_mastered(row)
+    mastery.record_direct(db, "tool-shell", 2, attempt_evidence(1.0, confidence=3))
+    assert row.streak == 3 and mastery.is_mastered(row)
+    assert mastery.mean(row) >= 5 / 6 - 1e-9
+
+
+def test_a_miss_restarts_the_streak(db):
+    for score in [0.0, 0.0, 0.0, 1.0, 1.0, 0.5, 1.0, 1.0]:
+        mastery.record_direct(db, "tool-shell", 2, attempt_evidence(score, confidence=3))
+    row = db.get(mastery.Mastery, ("tool-shell", 2))
+    assert row.streak == 2 and not mastery.is_mastered(row)
+    # "I don't know" and seeing the solution first aren't correct answers either.
+    mastery.record_direct(db, "tool-shell", 2, attempt_evidence(1.0, dont_know=True))
+    assert row.streak == 0
+    mastery.record_direct(db, "tool-shell", 2, attempt_evidence(1.0, assisted=True))
+    assert row.streak == 0
+
+
 def test_failure_does_not_propagate_to_lower_levels(db):
     mastery.record_direct(db, "py-loops", 3, attempt_evidence(0.0))
     assert db.get(mastery.Mastery, ("py-loops", 1)) is None

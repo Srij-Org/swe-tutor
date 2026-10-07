@@ -53,6 +53,73 @@ def test_mastering_level_two_asks_for_an_explanation(db, graph, fake_llm):
     assert db.query(Explanation).count() == 1
 
 
+def test_explanation_is_asked_once_per_topic(db, graph, fake_llm):
+    """Explained at L2 already: mastering L3 goes straight on, with no second write-up."""
+    mastery.infer_known(db, "py-running-code", 2)
+    db.add(Explanation(topic_id="py-running-code", level=2, text="t", score=0.6, feedback={}))
+    db.flush()
+    s = sess.start_focus(db, "py-running-code")
+    assert sess.current(db, s)["type"] == "lesson"
+    sess.advance(db, s)
+    answer(db, s)
+    sess.advance(db, s)
+    r = answer(db, s)
+    assert r["newly_mastered"]
+    assert sess.advance(db, s)["type"] == "complete"
+
+
+def test_explain_step_queued_before_explaining_is_skipped(db, graph, fake_llm):
+    """A session planned before the once-per-topic rule may still hold a second explain step."""
+    db.add(Explanation(topic_id="py-running-code", level=2, text="t", score=0.6, feedback={}))
+    s = sess.start_focus(db, "py-running-code")
+    s.state = {**s.state, "queue": [{"type": "explain", "topic_id": "py-running-code", "level": 3}]}
+    db.flush()
+    assert sess.current(db, s)["type"] == "complete"
+
+
+def test_explanation_counts_at_the_level_asked(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    s.state = {**s.state, "queue": [], "current": {"type": "explain", "topic_id": "py-running-code", "level": 3}}
+    db.flush()
+    result = sess.submit(db, s, {"text": "Python runs a file top to bottom ..."}, None, 60_000)
+    assert result["mastery"]["level"] == 3
+    assert db.get(mastery.Mastery, ("py-running-code", 3)).direct_attempts == 1
+    assert db.get(mastery.Mastery, ("py-running-code", 2)).direct_attempts == 0  # only the usual credit below
+
+
+def test_a_studied_lesson_is_not_shown_again(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    assert sess.current(db, s)["type"] == "lesson"
+    sess.advance(db, s)
+    first = sess.current(db, s)
+    assert first["context"] == "practice" and first["has_lesson"]
+    sess.end(db, s)
+
+    again = sess.start_focus(db, "py-running-code")
+    assert [st["type"] for st in again.state["queue"]] == ["practice"] * 3
+    step = sess.current(db, again)
+    assert step["type"] == "item" and step["has_lesson"]
+    # Planned sessions skip it too.
+    assert all(st["type"] != "lesson" or st["topic_id"] != "py-running-code" for st in sess.plan_daily(db, graph))
+
+
+def test_steps_for_a_level_mastered_since_planning_are_dropped(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    mastery.infer_known(db, "py-running-code", 1)  # e.g. learned elsewhere in the meantime
+    assert sess.current(db, s)["type"] == "complete"
+
+
+def test_reviews_dont_offer_the_lesson(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    sess.current(db, s)  # writes the lesson
+    mastery.infer_known(db, "py-running-code", 1)
+    unit = scheduler.ensure_unit(db, "py-running-code", 1)
+    unit.due = scheduler.now_utc()
+    review = sess.start_daily(db, new_topics=0)
+    step = sess.current(db, review)
+    assert step["context"] == "review" and not step["has_lesson"]
+
+
 def test_wrong_answers_keep_practising_then_remediate(db, graph, fake_llm):
     for t in ["py-running-code", "py-values-types", "py-expressions"]:
         mastery.infer_known(db, t, 3)

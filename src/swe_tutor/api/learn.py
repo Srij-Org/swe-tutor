@@ -13,7 +13,7 @@ from swe_tutor.db.models import Attempt, Item, StudySession
 from swe_tutor.db.settings_store import set_setting
 from swe_tutor.engine import mastery, prepare
 from swe_tutor.engine import session as sess
-from swe_tutor.llm import grade, tutor
+from swe_tutor.llm import generate, grade, tutor
 from swe_tutor.llm.client import LLMError
 from swe_tutor.runner.code_runner import run_python, run_tests
 
@@ -135,6 +135,15 @@ def end_session(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_
 def prepare_status(session_id: int | None = None) -> dict[str, Any]:
     """How much of a session (or, without one, the session Start would create) is ready to serve."""
     return prepare.status(session_id)
+
+
+@router.get("/lessons/{topic_id}/{level}")
+def lesson(topic_id: str, level: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A lesson you studied before, to reread while practising (never written on demand)."""
+    found = generate.cached_lesson(db, topic_id, level)
+    if found is None:
+        raise HTTPException(404, "No lesson for this topic and level yet")
+    return {"lesson": found.content, "lesson_id": found.id}
 
 
 # ---------------------------------------------------------------- "New to me" catch-ups

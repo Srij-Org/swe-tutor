@@ -5,6 +5,13 @@ and `weight * (1 - score)` to beta. A (topic, level) is mastered when the poster
 least MASTERY_THRESHOLD and there is at least MIN_EVIDENCE worth of observations. With the
 default direct weight of 2.0 that means roughly two clean successes in a row.
 
+The Beta never forgets, so misses from before something clicked would hold a level back long
+after you'd learned it. So STREAK_TO_MASTER correct answers in a row also master a level,
+whatever came before: the earlier misses are dropped from the belief (learning is a change of
+state, as in knowledge tracing). Three in a row is the criterion the research supports: Rawson &
+Dunlosky (2011) for initial learning, then one correct answer per spaced review; Kelly et al.
+(2015) for N-in-a-row mastery rules in tutoring systems.
+
 The learner's *edge* on a topic is the highest level L such that levels 1..L are all
 mastered; the next level up is where learning should happen.
 """
@@ -28,6 +35,10 @@ LOWER_LEVEL_SHARE = 0.5
 # Fraction of a success credited to a prerequisite, multiplied by the edge weight.
 PREREQ_SHARE = 0.25
 MAX_LEVEL = 5
+# An answer scoring at least this counts as correct for the streak: right open answers often
+# lose a few points on wording.
+CORRECT_SCORE = 0.8
+STREAK_TO_MASTER = 3
 
 
 @dataclass(frozen=True)
@@ -98,7 +109,7 @@ def status(m: Mastery | None) -> str:
 def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
     row = db.get(Mastery, (topic_id, level))
     if row is None:
-        row = Mastery(topic_id=topic_id, level=level, alpha=1.0, beta=1.0, direct_attempts=0, inferred=False)
+        row = Mastery(topic_id=topic_id, level=level, alpha=1.0, beta=1.0, direct_attempts=0, streak=0, inferred=False)
         db.add(row)
     return row
 
@@ -120,12 +131,26 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Maste
     _add(row, ev)
     row.direct_attempts += 1
     row.inferred = False
+    row.streak = (row.streak or 0) + 1 if ev.score >= CORRECT_SCORE else 0
+    if row.streak >= STREAK_TO_MASTER and not is_mastered(row):
+        forget_early_misses(row)
     if ev.score >= 0.5:
         for lower in range(1, level):
             lr = get_or_create(db, topic_id, lower)
             _add(lr, Evidence(ev.score, ev.weight * LOWER_LEVEL_SHARE))
     db.flush()
     return row
+
+
+def forget_early_misses(row: Mastery) -> None:
+    """A streak shows the level is learned: keep the successes, drop the misses from before.
+
+    Leaves the belief at a mean of 5/6 (like a diagnostic inference), so one later slip after a
+    long history doesn't undo it, while a slip soon after learning sends you back to practise.
+    """
+    row.alpha = max(row.alpha, INFERRED_ALPHA)
+    row.beta = min(row.beta, row.alpha / INFERRED_ALPHA)  # mean >= 5/6, the inferred level's 5:1
+    row.updated_at = datetime.now(UTC)
 
 
 def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, edge_weight: float) -> None:
@@ -165,7 +190,7 @@ def mark_unfamiliar(db: Session, topic_id: str) -> None:
     practised = False
     for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id)):
         if row.inferred:
-            row.alpha, row.beta, row.inferred = 1.0, 1.0, False
+            row.alpha, row.beta, row.inferred, row.streak = 1.0, 1.0, False, 0
             row.updated_at = datetime.now(UTC)
             unit = db.get(ReviewUnit, (topic_id, row.level))
             if unit is not None:

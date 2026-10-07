@@ -22,7 +22,12 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    every start.
 2. **Mastery** (`engine/mastery.py`) keeps a Beta(α, β) belief per (topic, depth level). Every
    graded answer adds evidence, weighted by confidence, hints, speed and whether you saw the
-   solution. Your *edge* on a topic is the highest level where all levels up to it are mastered.
+   solution. A level is mastered when the belief reaches 80% (about two clean answers from a
+   fresh start) or after three correct answers (≥ 0.8) in a row, whatever came before: the misses
+   from before it clicked are dropped, so a slow start can't keep you practising for dozens of
+   questions (Rawson & Dunlosky, 2011: three correct, then one per spaced review; Kelly et al.,
+   2015: three in a row in a tutoring system). Your *edge* on a topic is the highest level where
+   all levels up to it are mastered.
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
    level but which aren't at target depth yet. Ranked by track priority, how many topics they
    unlock, and whether you've started them.
@@ -32,7 +37,12 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    explain, remediation, recall: questions on a resource you marked done, written from its page,
    asked next session and again a week later). Answers update mastery, FSRS review schedules
    (`engine/scheduler.py`) and the queue itself (keep practising until mastered; remediate a
-   weak prerequisite after repeated failure; ask for an explanation after mastering L2+).
+   weak prerequisite after repeated failure; ask for an explanation after mastering L2+, once
+   per topic). A lesson is shown once: when a level comes round again, its block goes straight
+   to questions, and practice questions can reopen the lesson (`GET /api/lessons/{topic}/{level}`).
+   Questions avoid repeating themselves: the writer sees the situations already used on that
+   topic and level, and a stocked question that is a near copy of one you've answered (word
+   overlap ≥ 0.5) counts as seen.
 6. **Preparation** (`engine/prepare.py`): a pool of worker threads (Settings: *generation
    concurrency*, default 3) takes jobs from a priority queue and writes questions and lessons
    before they're needed: the whole of an active session (nearest steps first), the next three

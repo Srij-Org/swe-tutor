@@ -143,6 +143,16 @@ def test_starting_a_session_prepares_all_of_it(client):
     assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"
 
 
+def test_a_studied_lesson_can_be_reopened(client):
+    assert client.get("/api/lessons/py-running-code/1").status_code == 404  # never written on demand
+    sid = client.post("/api/sessions/focus", json={"topic_id": "py-running-code"}).json()["session_id"]
+    assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"
+    step = client.post(f"/api/sessions/{sid}/next").json()
+    assert step["type"] == "item" and step["has_lesson"]
+    reopened = client.get("/api/lessons/py-running-code/1").json()
+    assert reopened["lesson"]["title"]
+
+
 def test_today_warms_up_the_planned_session(client):
     from swe_tutor.engine.prepare import preparer
 

@@ -146,6 +146,8 @@ export type Step =
       /** The resource the question is about (questions on something you read or watched). */
       source?: { title: string; url: string; kind: string } | null
       catchup?: CatchupInfo | null
+      /** Practice only: the lesson for this level can be reopened. */
+      has_lesson?: boolean
     }
 
 export type StepInfo = { type: string; topic_id: string; level: number; item_id?: number; answered?: boolean }

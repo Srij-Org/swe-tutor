@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -160,17 +161,20 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
                  kinds: list[str], n: int) -> str:
     """The prompt asking for `n` new questions (the system prompt is prompts.ITEM_WRITER)."""
     topic = graph.topics[topic_id]
-    recent = db.scalars(
+    existing = db.scalars(
         select(Item.prompt).where(Item.topic_id == topic_id, Item.level == level)
-        .order_by(Item.created_at.desc()).limit(8)
+        .order_by(Item.created_at.desc()).limit(MAX_AVOID)
     ).all()
-    avoid = "\n".join(f"- {p[:160]!r}" for p in recent) or "- (none yet)"
+    avoid = "\n".join(f"- {' '.join(p.split())[:140]}" for p in existing) or "- (none yet)"
     return (
         f"{_topic_context(graph, topic, level, edges)}\n\n"
         f"Write {n} questions. Allowed kinds, in order of preference: {', '.join(kinds)}. "
         f"Use the first kind for at least half of them.\n"
         f"Vary difficulty (1-3) within the level.\n\n"
-        f"Existing questions to avoid repeating:\n{avoid}"
+        f"Questions already written for this topic and level. Their situations are used up: each new "
+        f"question needs a different situation (a different command, example, numbers or context), not "
+        f"a rewording of one below, and should test a part of the topic these cover least. The new "
+        f"questions must differ from each other in the same way.\n{avoid}"
     )
 
 
@@ -204,17 +208,43 @@ def generate_items(
     return store_items(db, topic_id, level, kinds, batch, llm._config(purpose)[0])
 
 
+# Existing questions shown to the writer, so it doesn't reuse their situations.
+MAX_AVOID = 40
+# A question sharing this much of its wording with one you've answered is the same situation
+# reworded (e.g. `echo "a" > log.txt` twice vs `echo "first" > log.txt` twice): it counts as seen.
+NEAR_DUPLICATE = 0.5
+_STOPWORDS = set(
+    "a an the and or of to in on at is are be it its this that with for from as by you your what which how why when "
+    "does do did can will would should into than then there their they them we our".split()
+)
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9_~./-]+", text.lower()) if len(w) > 1 and w not in _STOPWORDS}
+
+
+def similarity(a: set[str], b: set[str]) -> float:
+    """Word overlap (Jaccard) of two questions' wording."""
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
 def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclude: set[int] | None = None) -> list[Item]:
-    """Bank items for (topic, level) of an allowed kind that have never been answered."""
+    """Bank items for (topic, level) of an allowed kind that you haven't answered, nor a near
+    copy of. Least like what you've answered first."""
     exclude = exclude or set()
-    candidates = [
-        i for i in db.scalars(
-            select(Item).where(Item.topic_id == topic_id, Item.level == level, Item.retired.is_(False))
-        )
-        if i.kind in kinds and i.id not in exclude
-    ]
-    attempted = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([c.id for c in candidates]))))
-    return [c for c in candidates if c.id not in attempted]
+    items = list(db.scalars(
+        select(Item).where(Item.topic_id == topic_id, Item.level == level, Item.retired.is_(False))
+    ))
+    attempted = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([i.id for i in items]))))
+    answered = [_words(i.prompt) for i in items if i.id in attempted]
+
+    def closest(item: Item) -> float:
+        words = _words(item.prompt)
+        return max((similarity(words, a) for a in answered), default=0.0)
+
+    scored = [(closest(i), i) for i in items if i.kind in kinds and i.id not in exclude and i.id not in attempted]
+    scored.sort(key=lambda pair: pair[0])
+    return [i for sim, i in scored if sim < NEAR_DUPLICATE]
 
 
 def select_item(

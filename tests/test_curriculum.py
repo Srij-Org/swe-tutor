@@ -73,6 +73,44 @@ def test_migrations_match_models(tmp_path):
     command.check(cfg)
 
 
+def test_streak_migration_backfills_from_past_answers(tmp_path):
+    """Levels whose history shows three correct in a row (and a correct latest answer) become learned."""
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    db = tmp_path / "t.db"
+    cfg = Config(str(PROJECT_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db}")
+    cfg.attributes["configure_logger"] = False
+    command.upgrade(cfg, "c1564a936d9f")  # just before the streak column
+
+    histories = {"t-learned": [0, 0, 0, 0, 1, 1, 1], "t-slipped": [1, 1, 1, 0], "t-recovered": [1, 1, 1, 0, 1]}
+    con = sqlite3.connect(db)
+    for topic, scores in histories.items():
+        con.execute("INSERT INTO mastery (topic_id, level, alpha, beta, direct_attempts, inferred, updated_at) "
+                    "VALUES (?, 2, 4.0, 9.0, ?, 0, '2026-10-01')", (topic, len(scores)))
+        item = con.execute("INSERT INTO items (topic_id, level, kind, prompt, data, difficulty, model, times_used, "
+                           "retired, created_at) VALUES (?, 2, 'short', 'q', '{}', 1, 'm', 0, 0, '2026-10-01')",
+                           (topic,)).lastrowid
+        for score in scores:
+            con.execute("INSERT INTO attempts (item_id, context, response, dont_know, score, feedback, hints_used, "
+                        "assisted, graded_by, disputed, created_at) VALUES (?, 'practice', '{}', 0, ?, '{}', 0, 0, "
+                        "'auto', 0, '2026-10-01')", (item, float(score)))
+    con.commit()
+    con.close()
+
+    command.upgrade(cfg, "head")
+    con = sqlite3.connect(db)
+    rows = {t: (a, b, s) for t, a, b, s in con.execute("SELECT topic_id, alpha, beta, streak FROM mastery")}
+    con.close()
+    assert rows["t-learned"] == (5.0, 1.0, 3)
+    assert rows["t-slipped"] == (4.0, 9.0, 0)  # latest answer wrong: still practising
+    assert rows["t-recovered"] == (5.0, 1.0, 1)
+
+
 def test_concepts_are_valid_and_cover_every_topic():
     from swe_tutor.curriculum.concepts import concepts_by_topic, read_concepts, validate_concepts
 

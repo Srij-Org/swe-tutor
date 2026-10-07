@@ -128,3 +128,14 @@ def spend(db: Session, days: int = 30) -> dict:
         "by_purpose": {k: round(v, 4) for k, v in sorted(by_purpose.items(), key=lambda kv: -kv[1])},
         "month_total": round(sum(by_purpose.values()), 4),
     }
+
+
+def studied_lessons(db: Session) -> set[tuple[str, int]]:
+    """(topic, level) of lessons you've opened in a session. A lesson isn't shown again once
+    studied, and lessons written ahead of time get no vault note until then."""
+    seen = set()
+    for s in db.scalars(select(StudySession)):
+        for step in [*s.state.get("history", []), s.state.get("current") or {}]:
+            if step.get("type") == "lesson":
+                seen.add((step["topic_id"], step["level"]))
+    return seen

@@ -313,3 +313,38 @@ def test_collecting_a_batch_stores_validated_results_at_half_price(db, graph, fa
     full_price = (1000 * 2.0 + 2000 * 10.0) / 1_000_000
     assert len(calls) == 2 and all(c.cost_usd == pytest.approx(full_price / 2) for c in calls)
     assert batch.recently_collected(db)["items"] == 2 and not batch.pending(db)
+
+
+# ---------------------------------------------------------------- question variety
+
+
+def _question(db, prompt):
+    row = Item(topic_id="tool-shell", level=2, kind="short", prompt=prompt, data={}, model="fake")
+    db.add(row)
+    db.flush()
+    return row
+
+
+def test_near_copies_of_answered_questions_count_as_seen(db):
+    from swe_tutor.db.models import Attempt
+    from swe_tutor.llm import generate
+
+    done = _question(db, 'You run `echo "hello" > log.txt` and then `echo "world" > log.txt`. What does `cat log.txt` print, and why?')
+    reworded = _question(db, 'You run `echo "first" > log.txt` and then `echo "second" > log.txt`. What does `cat log.txt` print, and why?')
+    related = _question(db, "You run `ls missing_folder > out.txt` and still see the error on screen. Why?")
+    fresh = _question(db, "Your PATH lists two folders that both hold a `python3`. Which one runs, and how is it chosen?")
+    db.add(Attempt(item_id=done.id, context="practice", response={}, score=1.0, feedback={}))
+    db.flush()
+    unseen = generate.unseen_items(db, "tool-shell", 2, ["short"])
+    assert reworded not in unseen and done not in unseen
+    assert unseen == [fresh, related]  # least like what you've answered first
+
+
+def test_the_writer_is_shown_every_situation_already_used(db, graph):
+    from swe_tutor.llm import generate
+
+    for i in range(12):
+        _question(db, f"Situation {i}: its own command and context")
+    prompt = generate.item_request(db, graph, {}, "tool-shell", 2, ["short"], 3)
+    assert all(f"Situation {i}:" in prompt for i in range(12))
+    assert "not a rewording" in prompt
