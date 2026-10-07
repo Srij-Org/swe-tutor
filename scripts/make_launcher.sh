@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Creates ~/Applications/SWE Tutor.app: starts the tutor in the background (if it isn't running)
-# and opens it in your browser. It stays in the Dock while the tutor runs; quit it there (or use
-# Settings → Quit in the app, or `make stop`) to stop the tutor. Safe to re-run.
+# Creates ~/Applications/SWE Tutor.app (and a shortcut to it on the Desktop): starts the tutor in
+# the background (if it isn't running) and opens it in your browser. It stays in the Dock while the
+# tutor runs; quit it there (or use Settings → Quit in the app, or `make stop`) to stop the tutor.
+# Safe to re-run.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UV="$(command -v uv)"
@@ -107,11 +108,31 @@ rm -rf "$(dirname "$ICONSET")"
 
 # Stay open (osacompile's -s flag is ignored on recent macOS), then re-sign the changed bundle.
 plutil -replace OSAAppletStayOpen -bool YES "$APP/Contents/Info.plist"
+# osacompile leaves out the bundle identifier, and macOS records privacy permissions by it: without
+# one, SWE Tutor never appears in Privacy & Security → Files and Folders and can't be allowed to use
+# the vault in Documents. (Rebuilding changes the ad-hoc signature, so macOS asks again after.)
+plutil -replace CFBundleIdentifier -string "local.swe-tutor.launcher" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null || true
 touch "$APP"
 
-echo "Created $APP - find it with Spotlight or drag it to the Dock."
+# A Desktop shortcut: a Finder alias, not a copy. A copy of the app keeps the version it was
+# copied from (an old one hung while starting), and a Desktop synced to iCloud can offload it.
+DESKTOP_LINK="$HOME/Desktop/SWE Tutor"
+if [ ! -e "$DESKTOP_LINK" ]; then
+    osascript -l JavaScript - "$APP" "$DESKTOP_LINK" <<'JXA' > /dev/null || echo "Couldn't add the Desktop shortcut."
+ObjC.import("Foundation");
+function run([target, link]) {
+    const opts = $.NSURLBookmarkCreationSuitableForBookmarkFile;
+    const data = $.NSURL.fileURLWithPath(target)
+        .bookmarkDataWithOptionsIncludingResourceValuesForKeysRelativeToURLError(opts, $(), $(), $());
+    if (data.isNil() || !$.NSURL.writeBookmarkDataToURLOptionsError(data, $.NSURL.fileURLWithPath(link), opts, $()))
+        throw new Error("alias not written");
+}
+JXA
+fi
+
+echo "Created $APP, with a shortcut on your Desktop. Find it with Spotlight or drag it to the Dock."
 # Copies (e.g. one dragged to the Desktop) don't get these updates; point them out.
-mdfind 'kMDItemFSName == "SWE Tutor.app"' 2>/dev/null | grep -vxF "$APP" | while read -r copy; do
-    echo "Note: an older copy is at $copy. Delete it and use the one in ~/Applications instead."
+mdfind 'kMDItemFSName == "SWE Tutor.app"' 2>/dev/null | { grep -vxF "$APP" || true; } | while read -r copy; do
+    echo "Note: an older copy is at $copy. Move it to the Trash and use the Desktop shortcut instead."
 done

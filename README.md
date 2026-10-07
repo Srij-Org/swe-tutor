@@ -29,8 +29,10 @@ make run            # or: uv run tutor
 ```
 
 This opens <http://127.0.0.1:8765>. Press **Start today's session**. Optional: `make launcher`
-adds a *SWE Tutor* app to `~/Applications` so you can start it from Spotlight or the Dock: it
-stays in the Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor.
+adds a *SWE Tutor* app to `~/Applications`, with a shortcut on the Desktop, so you can start it
+from there, Spotlight or the Dock: it stays in the Dock while the tutor runs, and quitting it (or
+Settings → Quit) stops the tutor. Use the shortcut rather than copying the app: a copy doesn't get
+the launcher's fixes.
 The first time, allow it to use your Documents folder when macOS asks, so it can update your
 Obsidian vault.
 
