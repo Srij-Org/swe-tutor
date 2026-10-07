@@ -65,6 +65,7 @@ export function TutorPanel({
   placeholder = 'Ask the tutor…',
   onClose,
   topic,
+  note,
 }: {
   tutor: TutorThread
   draft?: string
@@ -72,6 +73,8 @@ export function TutorPanel({
   placeholder?: string
   onClose?: () => void
   topic?: { id: string; track_id: string }
+  /** Shown above the input, e.g. what asking costs before you've answered. */
+  note?: string
 }) {
   const [input, setInput] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
@@ -120,6 +123,7 @@ export function TutorPanel({
         <div ref={bottom} />
       </div>
       <div className="border-t border-border p-3">
+        {note && <p className="mb-2 text-xs text-muted">{note}</p>}
         <div className="flex gap-2">
           <MathTextarea
             compact

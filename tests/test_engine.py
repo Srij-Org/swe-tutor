@@ -235,6 +235,40 @@ def test_rating_mapping():
     assert r(0.9, confidence=2, hints_used=0, assisted=False, slow=False) == Rating.Hard
     assert r(1.0, confidence=4, hints_used=0, assisted=False, slow=False) == Rating.Easy
     assert r(1.0, confidence=3, hints_used=0, assisted=False, slow=False) == Rating.Good
+    # One meaning of right: 0.8 is right everywhere, for reviews as on screen.
+    assert r(0.8, confidence=3, hints_used=0, assisted=False, slow=False) == Rating.Good
+    assert r(0.7, confidence=3, hints_used=0, assisted=False, slow=False) == Rating.Hard
+    from swe_tutor.llm.grade import _verdict
+
+    assert _verdict(0.8) == "correct" and _verdict(0.7) == "partially_correct"
+
+
+def test_a_topic_is_reviewed_once_at_its_highest_due_level(db, graph):
+    from fsrs import Rating
+
+    now = scheduler.now_utc()
+    units = {level: scheduler.ensure_unit(db, "py-loops", level, now) for level in (1, 2)}
+    for unit in units.values():
+        unit.due = now - timedelta(hours=1)
+    scheduler.ensure_unit(db, "tool-shell", 1, now).due = now - timedelta(hours=2)
+    due = [(u.topic_id, u.level) for u in scheduler.due_units(db, now)]
+    assert due == [("tool-shell", 1), ("py-loops", 2)]
+    # Passing the L2 review reviews L1 too.
+    scheduler.review(db, units[2], Rating.Good, now)
+    done = scheduler.knock_out_prerequisites(db, graph, "py-loops", now, level=2)
+    assert ("py-loops", 1) in done
+    assert [(u.topic_id, u.level) for u in scheduler.due_units(db, now)] == [("tool-shell", 1)]
+
+
+def test_every_learned_level_gets_a_review_schedule(db):
+    from swe_tutor.db.models import ReviewUnit
+
+    db.add(mastery.Mastery(topic_id="tool-shell", level=2, alpha=45.0, beta=9.0, direct_attempts=37, streak=8))
+    db.add(mastery.Mastery(topic_id="py-loops", level=1, alpha=2.0, beta=2.0, direct_attempts=2, streak=0))
+    db.flush()
+    assert scheduler.ensure_units_for_learned(db) == [("tool-shell", 2)]
+    assert db.get(ReviewUnit, ("tool-shell", 2)) is not None and db.get(ReviewUnit, ("py-loops", 1)) is None
+    assert scheduler.ensure_units_for_learned(db) == []
 
 
 def test_interleave_alternates_tracks(db, graph):
@@ -245,3 +279,81 @@ def test_interleave_alternates_tracks(db, graph):
     ]
     order = [graph.topics[u.topic_id].track_id for u in scheduler.interleave(units, graph)]
     assert order[:4] == ["python", "tooling", "python", "tooling"]
+
+
+def test_programming_questions_read_before_write():
+    from swe_tutor.llm.generate import kinds_for, kinds_for_step
+
+    assert kinds_for("python", 1)[0] == "predict_output"  # tracing from the start
+    assert "code" in kinds_for("python", 2) and kinds_for("python", 2)[0] == "parsons"
+    assert kinds_for_step("python", "pretest", 1) == ["mcq", "short"]
+    assert kinds_for("maths", 1) == ["mcq", "short"]
+
+
+def test_written_answers_are_scored_point_by_point():
+    from swe_tutor.llm.grade import rubric_score
+    from swe_tutor.llm.schemas import RubricGrade, RubricPoint
+
+    def graded(*met, misconceptions=(), score=0.5):
+        return RubricGrade(score=score, verdict="correct", feedback="", rubric_hits=[], missing=[],
+                           misconceptions=list(misconceptions),
+                           points=[RubricPoint(point=f"p{i}", met=m, note="") for i, m in enumerate(met)])
+
+    assert rubric_score(graded("yes", "yes", "partly", "no")) == 0.625
+    assert rubric_score(graded("yes", "yes")) == 1.0
+    # Covering every point but also saying something wrong isn't right.
+    assert rubric_score(graded("yes", "yes", misconceptions=["indexes compress the table"])) == 0.7
+    assert rubric_score(graded(score=0.9)) == 0.9  # no rubric: Claude's own score
+
+
+def test_reviews_are_logged_and_the_scheduler_fits_to_them(db, monkeypatch):
+    import sys
+    import types
+
+    from fsrs import Rating
+
+    from swe_tutor.db.models import ReviewLog
+    from swe_tutor.db.settings_store import get_setting
+
+    now = scheduler.now_utc()
+    unit = scheduler.ensure_unit(db, "py-loops", 1, now)
+    scheduler.review(db, unit, Rating.Hard, now + timedelta(days=2))
+    scheduler.review(db, unit, Rating.Good, now + timedelta(days=3), implicit=True)
+    assert [(r.rating, r.implicit) for r in db.query(ReviewLog).order_by(ReviewLog.id)] == [(3, False), (2, False), (3, True)]
+    assert scheduler.fit_parameters(db) is None  # far too few reviews to beat the defaults
+
+    from fsrs import Scheduler
+
+    fitted = [0.25, *list(Scheduler().parameters)[1:]]  # the defaults, but remembering a first "Again" longer
+
+    class FakeOptimizer:
+        def __init__(self, logs):
+            assert all(not getattr(log, "implicit", False) for log in logs)
+
+        def compute_optimal_parameters(self):
+            return fitted
+
+    monkeypatch.setitem(sys.modules, "fsrs.optimizer", types.SimpleNamespace(Optimizer=FakeOptimizer))
+    for i in range(scheduler.MIN_REVIEWS_TO_FIT):
+        db.add(ReviewLog(topic_id="py-loops", level=1, rating=3, implicit=False, reviewed_at=now + timedelta(days=i)))
+    db.flush()
+    try:
+        assert scheduler.fit_parameters(db) == fitted
+        assert get_setting(db, "fsrs_parameters") == fitted
+        assert list(scheduler._scheduler.parameters) == fitted
+        assert scheduler.fit_parameters(db) is None  # not again until REFIT_AFTER more reviews
+    finally:
+        scheduler.use_parameters(None)
+
+
+def test_a_level_is_confirmed_by_its_first_spaced_review(db, graph):
+    from fsrs import Rating
+
+    now = scheduler.now_utc()
+    unit = scheduler.ensure_unit(db, "py-loops", 1, now)
+    assert not scheduler.confirmed(unit)  # learned, but only just
+    scheduler.review(db, unit, Rating.Again, now + timedelta(days=2))
+    assert not scheduler.confirmed(unit)  # forgotten: still not confirmed
+    scheduler.review(db, unit, Rating.Good, now + timedelta(days=3))
+    assert scheduler.confirmed(unit)
+

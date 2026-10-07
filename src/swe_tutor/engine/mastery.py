@@ -35,9 +35,12 @@ LOWER_LEVEL_SHARE = 0.5
 # Fraction of a success credited to a prerequisite, multiplied by the edge weight.
 PREREQ_SHARE = 0.25
 MAX_LEVEL = 5
-# An answer scoring at least this counts as correct for the streak: right open answers often
-# lose a few points on wording.
+# An answer scoring at least this counts as right, everywhere: on screen, in stats and the vault,
+# for the streak and for review ratings. Right open answers often lose a few points on wording.
 CORRECT_SCORE = 0.8
+# Below this, a review counts as forgotten (FSRS "Again"); between it and CORRECT_SCORE, as
+# remembered with difficulty ("Hard").
+FORGOTTEN_BELOW = 0.6
 STREAK_TO_MASTER = 3
 
 
@@ -64,7 +67,8 @@ def attempt_evidence(
     - Hints reduce the score credited (each hint takes 20%, down to 30%).
     - A correct answer given with the lowest confidence may be a guess: less weight.
     - A slow correct answer is weaker evidence of fluent mastery.
-    - Try-first attempts (before instruction) are low-stakes and weigh less.
+    - Try-first attempts (before instruction) are low-stakes and weigh less, as do a lesson's
+      checks (right after a worked example, they show performance more than learning).
     """
     if dont_know:
         return Evidence(0.0, DIRECT_WEIGHT * 0.75)
@@ -74,11 +78,11 @@ def attempt_evidence(
         s = min(s, 0.3)
     elif hints_used:
         s *= max(0.3, 1 - 0.2 * hints_used)
-    if s >= 0.8 and confidence == 1:
+    if s >= CORRECT_SCORE and confidence == 1:
         w *= 0.7
-    if s >= 0.8 and slow:
+    if s >= CORRECT_SCORE and slow:
         w *= 0.75
-    if context == "try_first":
+    if context in ("try_first", "check"):
         w *= 0.5
     return Evidence(s, w)
 
@@ -155,7 +159,7 @@ def forget_early_misses(row: Mastery) -> None:
 
 def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, edge_weight: float) -> None:
     """Implicit credit: working on an advanced topic partially exercises its prerequisites."""
-    if ev.score < 0.8:
+    if ev.score < CORRECT_SCORE:
         return
     row = db.get(Mastery, (prereq_id, level))
     if row is None:

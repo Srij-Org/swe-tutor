@@ -58,6 +58,18 @@ class GradeResult(BaseModel):
     misconceptions: list[str] = Field(description="Specific wrong beliefs revealed by the answer; [] if none")
 
 
+class RubricPoint(BaseModel):
+    point: str = Field(description="The rubric point, copied as given")
+    met: Literal["yes", "partly", "no"]
+    note: str = Field(description="One short line: what in the answer meets it, or what's missing or wrong")
+
+
+class RubricGrade(GradeResult):
+    """A grade with every rubric point judged separately; the score is worked out from them."""
+
+    points: list[RubricPoint] = Field(description="One entry per rubric point, in the rubric's order")
+
+
 class WorkedStep(BaseModel):
     step: str = Field(description="What is done in this step (markdown, may include code)")
     why_prompt: str = Field(description="A self-explanation question: why is this step done this way?")
@@ -70,18 +82,20 @@ class WorkedExample(BaseModel):
     final_answer: str
 
 
-class FadedExample(BaseModel):
-    problem: str
-    partial_solution: str = Field(description="The solution with 1-3 key parts replaced by ____ blanks")
-    solution: str = Field(description="The full solution")
+class LessonPart(BaseModel):
+    skill: str = Field(description="The one small skill this part teaches, 2-6 words")
+    explanation_md: str = Field(description="Markdown, at most about 150 words: just enough to follow the worked example")
+    worked_example: WorkedExample
+    questions: list[GeneratedItem] = Field(
+        description="2 quick questions on exactly this skill, like the worked example; the second is asked only "
+        "if the first is missed"
+    )
 
 
 class LessonContent(BaseModel):
     title: str
     hook: str = Field(description="1-2 sentences: why this matters when building real products")
-    explanation_md: str = Field(description="The core explanation in markdown: concise, concrete, with examples")
-    worked_example: WorkedExample
-    faded_example: FadedExample
+    parts: list[LessonPart] = Field(description="2-4 parts, one small skill each, in teaching order")
     key_takeaways: list[str]
     common_mistakes: list[str]
 

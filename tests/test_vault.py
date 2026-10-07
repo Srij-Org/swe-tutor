@@ -471,3 +471,24 @@ def test_no_graph_bookmarks_when_extended_graph_has_states(tmp_path):
     obsidian.setup(tmp_path)
     group = json.loads((tmp_path / ".obsidian" / "bookmarks.json").read_text())["items"][0]
     assert {b["type"] for b in group["items"]} == {"file"}
+
+
+def test_a_learned_level_shows_as_confirmed_after_its_first_spaced_review(db, graph, vault):
+    from datetime import timedelta
+
+    from fsrs import Rating
+
+    from swe_tutor.engine import scheduler
+
+    for _ in range(2):
+        mastery.record_direct(db, "py-loops", 1, mastery.attempt_evidence(1.0, confidence=3))
+    unit = scheduler.ensure_unit(db, "py-loops", 1)
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    text = vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
+    assert "| ☑️ |" in text and "not yet confirmed: first spaced review L1 on" in text
+    scheduler.review(db, unit, Rating.Good, scheduler.now_utc() + timedelta(days=3))
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    notes.write_dashboard(db, graph, mastery.topic_edges(db), vault)
+    assert "| ✅ |" in vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
+    assert "**1** confirmed · 0 awaiting review" in vault.path("00 Dashboard.md").read_text()
+

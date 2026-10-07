@@ -78,6 +78,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
             "p": round(mastery.mean(levels[lvl]), 3) if lvl in levels else None,
             "status": mastery.status(levels.get(lvl)), "inferred": bool(levels[lvl].inferred) if lvl in levels else False,
             "next_review": scheduler._as_utc(units[lvl].due).isoformat() if lvl in units else None,
+            "confirmed": scheduler.confirmed(units.get(lvl)),
         } for lvl in range(1, 6)],
         "prereqs": [{"id": e.prereq_id, "name": g.topics[e.prereq_id].name, "required": e.required_level,
                      "edge": edges.get(e.prereq_id, 0)} for e in g.prereqs.get(topic_id, [])],

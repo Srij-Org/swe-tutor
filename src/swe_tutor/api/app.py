@@ -12,7 +12,7 @@ from swe_tutor.api import content, learn, meta
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
 from swe_tutor.db.base import init_engine, session_scope
-from swe_tutor.engine import leetcode, prepare
+from swe_tutor.engine import leetcode, prepare, scheduler
 from swe_tutor.llm.client import BudgetExceeded, LLMError, NoAPIKey, NoCredits, Refused
 
 log = logging.getLogger(__name__)
@@ -24,7 +24,12 @@ def startup() -> None:
     with session_scope() as db:
         counts = load_curriculum(db, settings.curriculum_dir, settings.added_topics_path)
         leetcode.load_problems(db, settings.curriculum_dir)
+        added = scheduler.ensure_units_for_learned(db)
+        scheduler.load_parameters(db)
     log.info("curriculum loaded: %s", counts)
+    threading.Thread(target=_fit_scheduler, name="fit-fsrs", daemon=True).start()
+    if added:
+        log.info("review schedules added for learned levels that had none: %s", added)
     try:
         from swe_tutor.vault.notes import get_vault
 
@@ -45,6 +50,16 @@ def startup() -> None:
         prepare.start()
         # Pick up overnight stock-up results now, then every 10 minutes.
         prepare.preparer.every(600, ("collect-batches",), batch.collect_batches)
+
+
+def _fit_scheduler() -> None:
+    """Refit the review scheduler to your reviews when there are enough new ones (rarely; slow)."""
+    try:
+        with session_scope() as db:
+            if scheduler.fit_parameters(db) is not None:
+                log.info("review scheduler fitted to your reviews")
+    except Exception:
+        log.exception("fitting the review scheduler failed; keeping its current parameters")
 
 
 def _sync_vault() -> None:

@@ -46,10 +46,14 @@ name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
 
 | Principle | In the app |
 |---|---|
-| Retrieval practice, spacing | Almost everything is a question; FSRS schedules reviews per topic and depth level |
+| Retrieval practice, spacing | Almost everything is a question; FSRS schedules reviews per topic and depth level, fitted to you once there's enough history |
 | Knowledge frontier (Math Academy) | Prerequisite graph, adaptive diagnostic, implicit review credit |
 | Interleaving | Reviews alternate across tracks |
-| Worked examples → fading, productive failure | Lessons for new material; "try first" when you know the level below |
+| Small learner-paced segments, worked examples | Lessons in 2-4 parts, one skill each, with a check question after each part |
+| Pretesting, productive failure (with prior knowledge) | A question before each new topic; "try first" in maths, worked examples first in programming |
+| Mastery criteria, desirable difficulty | 3 right in a row to move on; difficulty rises with each right answer |
+| Re-testing errors | Missed ideas come back with a new question at the end of the session and next session |
+| Reading before writing code | Python questions go trace → reorder lines → write functions; build tasks combine topics |
 | Confidence calibration | Rate confidence on every answer; confident mistakes are flagged |
 | Guardrailed AI tutoring | Hints escalate step by step; full solutions only after an attempt |
 

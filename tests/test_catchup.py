@@ -62,6 +62,9 @@ def _new_to_me(db, s):
 
 def _practice_session(db):
     s = sess.start_focus(db, "py-loops")
+    assert sess.current(db, s)["context"] == "pretest"  # a question before a new topic's lesson
+    sess.submit(db, s, {"choice": 1}, 2, 5_000)
+    sess.advance(db, s)
     assert sess.current(db, s)["type"] == "lesson"
     sess.advance(db, s)
     return s

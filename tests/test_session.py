@@ -15,9 +15,20 @@ def answer(db, s, correct=True, confidence=3):
     return sess.submit(db, s, {"choice": 0 if correct else 1}, confidence, 20_000)
 
 
+def past_pretest(db, s):
+    """A new topic's Level 1 block opens with a question whose answer is held back until after the lesson."""
+    step = sess.current(db, s)
+    assert step["type"] == "item" and step["context"] == "pretest", step
+    result = sess.submit(db, s, {"choice": 1}, 2, 10_000)
+    assert result["score"] is None and result["feedback"] == {"verdict": "pretest"}
+    assert db.get(mastery.Mastery, (step["topic"]["id"], 1)) is None  # no evidence before learning
+    sess.advance(db, s)
+    return step
+
+
 def test_new_learner_daily_plan_starts_with_lessons_on_roots(db, graph, fake_llm):
     steps = sess.plan_daily(db, graph)
-    assert _kinds(steps)[:4] == ["lesson", "practice", "practice", "practice"]
+    assert _kinds(steps)[:5] == ["pretest", "lesson", "practice", "practice", "practice"]
     first_topics = {s["topic_id"] for s in steps}
     for t in first_topics:
         assert not graph.prereqs.get(t), f"{t} is not a root topic"
@@ -25,10 +36,13 @@ def test_new_learner_daily_plan_starts_with_lessons_on_roots(db, graph, fake_llm
 
 def test_practice_until_mastered_then_review_unit_created(db, graph, fake_llm):
     s = sess.start_focus(db, "py-running-code")
+    pretest = past_pretest(db, s)
     assert sess.current(db, s)["type"] == "lesson"
     sess.advance(db, s)
+    again = sess.current(db, s)  # the question from before the lesson, now with its answer
+    assert again["context"] == "check" and again["step"]["pretest"] and again["item"]["id"] == pretest["item"]["id"]
     r1 = answer(db, s)
-    assert not r1["newly_mastered"]
+    assert not r1["newly_mastered"] and r1["feedback"]["verdict"] == "correct"
     sess.advance(db, s)
     r2 = answer(db, s)
     assert r2["newly_mastered"]
@@ -51,6 +65,202 @@ def test_mastering_level_two_asks_for_an_explanation(db, graph, fake_llm):
     result = sess.submit(db, s, {"text": "Python runs code top to bottom ..."}, None, 60_000)
     assert result["score"] == 0.9
     assert db.query(Explanation).count() == 1
+
+
+def _two_part_lesson(monkeypatch):
+    """Claude's lesson: two parts, each with two multiple-choice checks."""
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import GeneratedItem, LessonContent, LessonPart, WorkedExample
+
+    def check(n):
+        return GeneratedItem(kind="mcq", difficulty=1, prompt=f"Check {n}: which is it?",
+                             choices=["right one", "wrong one", "wrong two", "wrong three"], answer_index=0,
+                             expected_output="", parsons_lines=[], starter_code="", tests="", reference_answer="",
+                             rubric=[], explanation="Because.", concepts=[])
+
+    lesson = LessonContent(title="t", hook="h", key_takeaways=[], common_mistakes=[], parts=[
+        LessonPart(skill=f"skill {i}", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+                   questions=[check(f"{i}a"), check(f"{i}b")]) for i in (1, 2)])
+    fake = generate.llm.structured
+    monkeypatch.setattr(generate.llm, "structured",
+                        lambda purpose, system, prompt, output, **k: lesson if output is LessonContent
+                        else fake(purpose, system, prompt, output, **k))
+
+
+def _answer_right(db, s, right=True):
+    step = sess.current(db, s)
+    item = db.get(Item, step["item"]["id"])
+    answer_index = item.data["answer_index"]
+    sess.submit(db, s, {"choice": answer_index if right else (answer_index + 1) % 4}, 3, 20_000)
+    return step
+
+
+def test_a_lesson_is_taught_one_skill_at_a_time(db, graph, fake_llm, monkeypatch):
+    _two_part_lesson(monkeypatch)
+    s = sess.start_focus(db, "py-running-code")
+    past_pretest(db, s)
+    first = sess.current(db, s)
+    assert first["type"] == "lesson" and first["step"]["part"] == 0 and len(first["lesson"]["parts"]) == 2
+    sess.advance(db, s)
+    step = _answer_right(db, s, right=False)  # missed: the part's second question comes next
+    assert step["context"] == "check" and step["step"]["part"] == 0
+    sess.advance(db, s)
+    spare = _answer_right(db, s)
+    assert spare["context"] == "check" and spare["item"]["id"] != step["item"]["id"]
+    part2 = sess.advance(db, s)
+    assert part2["type"] == "lesson" and part2["step"]["part"] == 1
+    sess.advance(db, s)
+    assert _answer_right(db, s)["context"] == "check"  # right first time: no second question
+    again = sess.advance(db, s)
+    assert again["context"] == "check" and again["step"]["pretest"]  # then the question from before the lesson
+    _answer_right(db, s)
+    # Three right in a row: the level is learned, so the block's practice is dropped. The missed
+    # check's idea is re-tested with a new question at the end.
+    assert mastery.is_mastered(db.get(mastery.Mastery, ("py-running-code", 1)))
+    nxt = sess.advance(db, s)
+    assert nxt["type"] == "item" and nxt["context"] == "retest" and nxt["step"]["reason"] == "mistake"
+    assert not any(st["type"] == "practice" for st in s.state["queue"])
+    # The unused check went into the bank, tagged with its part, for later practice.
+    lesson_items = db.query(Item).filter(Item.prompt.like("Check 2b%")).all()
+    assert lesson_items and lesson_items[0].data["part"] == 1
+
+
+def test_practice_gets_harder_with_each_right_answer(db, graph, fake_llm):
+    from swe_tutor.llm import generate
+
+    for d in (3, 2, 1):  # bank order shouldn't matter
+        db.add(Item(topic_id="py-loops", level=1, kind="mcq", prompt=f"difficulty {d} loop question {d * 7}",
+                    difficulty=d, model="fake", data={"choices": ["a", "b"], "answer_index": 0}))
+    db.flush()
+    step = {"type": "practice", "topic_id": "py-loops", "level": 1}
+    picked = []
+    for _ in range(3):
+        target = sess.target_difficulty(db, step)
+        item = generate.select_item(db, graph, {}, "py-loops", 1, ["mcq"], {i.id for i in picked}, generate=False,
+                                    difficulty=target)
+        picked.append(item)
+        mastery.record_direct(db, "py-loops", 1, mastery.attempt_evidence(1.0, confidence=3))
+    assert [i.difficulty for i in picked] == [1, 2, 3]
+    mastery.record_direct(db, "py-loops", 1, mastery.attempt_evidence(0.0))
+    assert sess.target_difficulty(db, step) == 1  # a miss eases off
+    assert sess.target_difficulty(db, {**step, "type": "review"}) == 2
+
+
+def test_mistakes_and_unsure_answers_are_re_tested_next_session(db, graph, fake_llm):
+    from datetime import UTC, datetime, timedelta
+
+    from swe_tutor.db.settings_store import get_setting
+
+    mastery.infer_known(db, "py-loops", 2)
+    mastery.infer_known(db, "math-vectors", 2)
+    for topic in ("py-loops", "math-vectors"):
+        scheduler.ensure_unit(db, topic, 2).due = scheduler.now_utc()
+    s = sess.start_daily(db, new_topics=0)
+    missed = answer(db, s, correct=False)  # first review: missed
+    sess.advance(db, s)
+    unsure = answer(db, s, correct=True, confidence=2)  # second: right, but unsure
+    sess.end(db, s)
+    follow = {e["topic_id"]: e for e in get_setting(db, "follow_ups")}
+    assert {e["reason"] for e in follow.values()} == {"mistake", "unsure"}
+    assert {e["attempt_id"] for e in follow.values()} == {missed["attempt_id"], unsure["attempt_id"]}
+    assert sess.follow_up_steps(db, consume=False) == []  # due tomorrow, not now
+    for e in follow.values():
+        e["due"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    from swe_tutor.db.settings_store import set_setting
+
+    set_setting(db, "follow_ups", list(follow.values()))
+    nxt = sess.start_daily(db, new_topics=0)
+    retests = [st for st in nxt.state["queue"] if st["type"] == "retest"]
+    assert {st["of"] for st in retests} == {missed["attempt_id"], unsure["attempt_id"]}
+    assert get_setting(db, "follow_ups") == []
+    # A re-test is a new question on the same idea, written for that answer.
+    while sess.current(db, nxt)["context"] != "retest":
+        answer(db, nxt)
+        sess.advance(db, nxt)
+    step = sess.current(db, nxt)
+    item = db.get(Item, step["item"]["id"])
+    assert item.data["retest_of"] in {missed["attempt_id"], unsure["attempt_id"]}
+
+
+def test_try_first_in_maths_worked_examples_first_in_programming(db, graph):
+    def direct(topic, level):
+        for _ in range(2):
+            mastery.record_direct(db, topic, level, mastery.attempt_evidence(1.0, confidence=3))
+
+    direct("math-vectors", 1)
+    assert sess.choose_style(db, "math-vectors", 2) == "try_first"  # your strong subject
+    direct("py-loops", 1)
+    assert sess.choose_style(db, "py-loops", 2) == "worked"  # new to programming: examples first
+    direct("py-loops", 2)
+    assert sess.choose_style(db, "py-loops", 3) == "try_first"  # fluent at the level below
+    assert sess.choose_style(db, "math-vectors", 1) == "worked"
+
+
+def test_practice_going_well_is_mixed_with_reviews(db, graph, fake_llm):
+    mastery.infer_known(db, "math-vectors", 2)
+    scheduler.ensure_unit(db, "math-vectors", 2).due = scheduler.now_utc()
+    for _ in range(2):
+        mastery.record_direct(db, "py-loops", 1, mastery.attempt_evidence(1.0, confidence=1))  # 2 right, not mastered
+    review = {"type": "review", "topic_id": "math-vectors", "level": 2}
+    for topic, level in (("math-vectors", 2), ("py-loops", 1), ("py-loops", 1)):  # written ahead, as in use
+        db.add(Item(topic_id=topic, level=level, kind="mcq", prompt=f"{topic} question {len(topic) * level}",
+                    model="fake", data={"choices": ["a", "b"], "answer_index": 0}))
+    db.flush()
+    s = sess.start_daily(db, new_topics=0)
+    s.state = {**s.state, "queue": [{"type": "practice", "topic_id": "py-loops", "level": 1}] * 2 + [review],
+               "history": [{"type": "practice", "topic_id": "py-loops", "level": 1, "attempt_id": 1}]}
+    db.flush()
+    assert sess.current(db, s)["context"] == "review"  # alternated in
+    sess.submit(db, s, {"choice": 0}, 3, 20_000)
+    sess.advance(db, s)
+    assert sess.current(db, s)["context"] == "practice"  # then back
+
+
+def test_a_build_task_comes_every_few_levels_learned(db, graph, fake_llm, monkeypatch):
+    from swe_tutor.db.settings_store import get_setting
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import GeneratedItem, ItemBatch
+
+    def learn(topic, level):
+        for _ in range(2):
+            mastery.record_direct(db, topic, level, mastery.attempt_evidence(1.0, confidence=3))
+
+    for topic in ("py-loops", "math-vectors"):
+        learn(topic, 1)
+    assert sess.build_step(db, graph) is None  # can't write functions yet
+    for level in (1, 2, 3):
+        learn("py-functions", level)
+    learn("math-similarity", 1)
+    step = sess.build_step(db, graph)
+    assert step["type"] == "build" and step["level"] == 3 and len(step["topics"]) >= 2
+    assert step["topic_id"] in step["topics"] and graph.topics[step["topic_id"]].track_id == "python"
+
+    code = GeneratedItem(kind="code", difficulty=2, prompt="Write `dot(a, b)` and `norm(a)`.", choices=[], answer_index=-1,
+                         expected_output="", parsons_lines=[], starter_code="def dot(a, b): ...",
+                         tests="from solution import *\n\ndef test_dot():\n    assert dot([1, 2], [3, 4]) == 11\n",
+                         reference_answer="def dot(a, b):\n    return sum(x * y for x, y in zip(a, b))\n",
+                         rubric=[], explanation="e", concepts=[])
+    fake = generate.llm.structured
+    monkeypatch.setattr(generate.llm, "structured", lambda purpose, system, prompt, output, **k: ItemBatch(items=[code])
+                        if output is ItemBatch else fake(purpose, system, prompt, output, **k))
+    s = sess.start_daily(db, new_topics=0)
+    assert s.state["queue"][-1]["type"] == "build"
+    s.state = {**s.state, "queue": [s.state["queue"][-1]]}
+    shown = sess.current(db, s)
+    assert shown["context"] == "build" and shown["build_topics"] == [graph.topics[t].name for t in step["topics"]]
+    item = db.get(Item, shown["item"]["id"])
+    assert item.data["build_topics"] == step["topics"]
+    result = sess.submit(db, s, {"code": "def dot(a, b):\n    return sum(x * y for x, y in zip(a, b))\n"}, 3, 600_000)
+    assert result["score"] == 1.0
+    assert get_setting(db, "learned_at_last_build") == len(sess.learned_levels(db, graph))
+    assert sess.build_step(db, graph) is None  # the next one comes after more learning
+
+
+def test_a_guessed_diagnostic_answer_settles_nothing_as_known(db, graph, fake_llm):
+    s = sess.start_diagnostic(db, "python")
+    step = sess.current(db, s)
+    sess.submit(db, s, {"choice": 0}, 1, 20_000)  # right, but a guess
+    assert step["topic"]["id"] not in s.state["diagnostic"]["known"]
 
 
 def test_explanation_is_asked_once_per_topic(db, graph, fake_llm):
@@ -89,7 +299,10 @@ def test_explanation_counts_at_the_level_asked(db, graph, fake_llm):
 
 def test_a_studied_lesson_is_not_shown_again(db, graph, fake_llm):
     s = sess.start_focus(db, "py-running-code")
+    past_pretest(db, s)
     assert sess.current(db, s)["type"] == "lesson"
+    sess.advance(db, s)
+    answer(db, s, correct=False)  # the pretest question again
     sess.advance(db, s)
     first = sess.current(db, s)
     assert first["context"] == "practice" and first["has_lesson"]
@@ -120,6 +333,35 @@ def test_reviews_dont_offer_the_lesson(db, graph, fake_llm):
     assert step["context"] == "review" and not step["has_lesson"]
 
 
+def _ask_tutor(db, item_id):
+    from swe_tutor.db.models import ChatMessage
+
+    db.add(ChatMessage(thread=f"item:{item_id}", role="user", content="what does this mean?"))
+    db.flush()
+
+
+def test_asking_the_tutor_before_answering_counts_as_a_hint(db, graph, fake_llm):
+    from swe_tutor.db.models import Attempt
+
+    s = sess.start_focus(db, "py-running-code")
+    past_pretest(db, s)
+    sess.current(db, s)
+    sess.advance(db, s)  # past the lesson
+    step = sess.current(db, s)
+    _ask_tutor(db, step["item"]["id"])
+    result = sess.submit(db, s, {"choice": 0}, 3, 20_000)
+    assert result["tutor_help"] == 1
+    assert db.get(Attempt, result["attempt_id"]).hints_used == 1
+
+
+def test_a_diagnostic_answer_the_tutor_helped_with_settles_nothing_as_known(db, graph, fake_llm):
+    s = sess.start_diagnostic(db, "python")
+    step = sess.current(db, s)
+    _ask_tutor(db, step["item"]["id"])
+    sess.submit(db, s, {"choice": 0}, 4, 20_000)  # right, after being taught
+    assert step["topic"]["id"] not in s.state["diagnostic"]["known"]
+
+
 def test_wrong_answers_keep_practising_then_remediate(db, graph, fake_llm):
     for t in ["py-running-code", "py-values-types", "py-expressions"]:
         mastery.infer_known(db, t, 3)
@@ -147,11 +389,13 @@ def test_failed_review_is_requeued_once(db, graph, fake_llm):
     unit.due = scheduler.now_utc()
     s = sess.start_daily(db, new_topics=0)
     assert [st["type"] for st in s.state["queue"]] == ["review"]
-    answer(db, s, correct=False)
-    assert [st["type"] for st in s.state["queue"]] == ["review"]
+    first = answer(db, s, correct=False)
+    # The review comes back once, and the idea is re-tested with a new question at the end.
+    assert [st["type"] for st in s.state["queue"]] == ["review", "retest"]
+    assert s.state["queue"][1]["of"] == first["attempt_id"]
     sess.advance(db, s)
-    answer(db, s, correct=False)
-    assert s.state["queue"] == []
+    second = answer(db, s, correct=False)
+    assert [(st["type"], st["of"]) for st in s.state["queue"]] == [("retest", second["attempt_id"])]  # the latest miss
 
 
 def test_diagnostic_session_end_to_end(db, graph, fake_llm):

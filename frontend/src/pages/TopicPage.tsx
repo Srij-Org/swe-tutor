@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { BookMarked, Bot, ExternalLink, Play, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, type TopicDetail } from '../api'
+import { api, CORRECT_SCORE, type TopicDetail } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
@@ -99,7 +99,13 @@ export function TopicPage() {
                       <>
                         <ProgressBar value={l.p} tone={l.status === 'mastered' ? 'good' : 'accent'} />
                         <p className="mt-1 text-xs text-muted">
-                          {l.status === 'mastered' ? (l.inferred ? 'inferred ✓' : 'mastered ✓') : l.status}
+                          {l.status !== 'mastered'
+                            ? l.status
+                            : l.confirmed
+                              ? 'mastered ✓'
+                              : l.inferred
+                                ? 'inferred: first review confirms it'
+                                : 'learned: first review confirms it'}
                           {l.next_review && ` · review ${when(l.next_review)}`}
                         </p>
                       </>
@@ -212,7 +218,7 @@ export function TopicPage() {
                     <span className="truncate text-muted">{a.prompt.replace(/[`#*]/g, '')}</span>
                     <span className="shrink-0 text-xs">
                       L{a.level} {a.kind} ·{' '}
-                      <span className={a.score >= 0.85 ? 'text-good' : a.score >= 0.4 ? 'text-warn' : 'text-bad'}>
+                      <span className={a.score >= CORRECT_SCORE ? 'text-good' : a.score >= 0.4 ? 'text-warn' : 'text-bad'}>
                         {Math.round(a.score * 100)}%
                       </span>
                     </span>

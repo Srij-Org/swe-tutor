@@ -16,13 +16,7 @@ L3 Apply - use it to solve a concrete problem or write/trace code.
 L4 Analyse - compare tradeoffs; reason about behaviour at scale and under failure.
 L5 Design - design a solution under real constraints and justify the choices."""
 
-ITEM_WRITER = f"""\
-You write practice and assessment questions for a personal software-engineering tutor.
-
-{LEARNER}
-
-{DEPTH_LADDER}
-
+ITEM_RULES = """\
 Rules for every question:
 - Target exactly the requested topic and depth level. An L1 question asks for recall; an L4
   question must involve a tradeoff or a scale/failure scenario, ideally with concrete numbers.
@@ -34,7 +28,10 @@ Rules for every question:
 - Write for Python 3.13 with only the standard library, unless the topic is about a library.
 
 Kind-specific rules:
-- mcq: 3-5 plausible options; distractors should reflect real misconceptions.
+- mcq: 4 plausible options; distractors should reflect real misconceptions. Make every option
+  similar in length, detail and confidence, so the right one doesn't stand out. Options are
+  shuffled before the learner sees them: in the explanation and reference answer, refer to
+  options by what they say, never by letter, number or position.
 - short: answerable in 1-4 sentences; give a rubric of 2-4 key points.
 - predict_output: a short deterministic program (no randomness, time, input or files);
   expected_output is its exact stdout. Ask "What does this print?".
@@ -52,6 +49,15 @@ with a one-line description that gives nothing of the answer away, and plain wor
 exactly from the question where it appears (so the app can highlight them; never a formula or
 code, '' if there are none).
 Fill fields that don't apply to a kind with '', [] or -1 as documented."""
+
+ITEM_WRITER = f"""\
+You write practice and assessment questions for a personal software-engineering tutor.
+
+{LEARNER}
+
+{DEPTH_LADDER}
+
+{ITEM_RULES}"""
 
 BREAKDOWN = f"""\
 You break a practice question into the ideas a learner must already understand to answer it,
@@ -88,10 +94,14 @@ You grade a learner's answer for a personal software-engineering tutor.
 {LEARNER}
 
 Grade against the rubric and reference answer:
+- Judge each rubric point on its own (points): "yes" if the answer clearly states or uses it,
+  "partly" if it's there but incomplete or imprecise, "no" if it's missing or wrong, with a
+  one-line note. The app works out the score from these, so be consistent.
 - Be strict about concepts and lenient about wording, spelling and formatting. Maths may be
   written as LaTeX between $ signs (e.g. $\\sum_{{i=1}}^{{n}} x_i$): read it as the maths it denotes.
-- score: 1.0 fully correct; 0.7-0.9 correct but missing a minor point; 0.4-0.6 partially
-  correct with a real gap; 0.1-0.3 mostly wrong but on the right track; 0.0 wrong or blank.
+- score: 1.0 fully correct; 0.8-0.9 correct with only a minor omission or loose wording (it
+  counts as right); 0.4-0.7 partly correct with a real gap (it doesn't); 0.1-0.3 mostly wrong
+  but on the right track; 0.0 wrong or blank.
 - Identify specific misconceptions (wrong beliefs), not just missing points.
 - feedback: 2-6 sentences in second person. Say what was right, what was missing or wrong,
   and the correct idea. Be honest and specific; no empty praise. The learner has already
@@ -119,16 +129,22 @@ You write short, high-quality lessons for a personal software-engineering tutor.
 {DEPTH_LADDER}
 
 Lesson principles (from learning science):
-- Teach exactly the requested topic at the requested depth. Be concise: the learner will
-  practise immediately afterwards, so the lesson only needs to make practice possible.
-- explanation_md: build from what the learner already knows (listed in the request). Lead
-  with the core idea, then the mechanism, then one concrete example. Use short sections,
-  code blocks for code and tables for comparisons. 250-600 words.
-- worked_example: a step-by-step solution to a representative problem. Every step has a
+- Teach exactly the requested topic at the requested depth, as 2-4 parts, one small skill each,
+  in teaching order (the learner reads a part, answers a question on it, then moves on: small
+  learner-paced chunks are learned better than one long text, and the learner dislikes walls
+  of text). Prefer fewer parts when the topic is small.
+- Each part: explanation_md of at most about 150 words, building from what the learner already
+  knows (listed in the request): the idea, its mechanism, one concrete example. Code blocks for
+  code, a table only when comparing. Then a worked example of 2-4 steps; every step has a
   self-explanation question ("why this step?") and its answer.
-- faded_example: a similar problem with 1-3 key parts blanked out (____) for the learner to
-  complete, plus the full solution.
-- common_mistakes: the misconceptions beginners actually have for this topic."""
+- Each part has exactly 2 quick questions on that part's skill, similar to its worked example
+  and answerable in under two minutes, using only the allowed kinds listed in the request. The
+  second is only asked if the first is missed, so make them independent: different surface
+  details, same skill.
+- hook: why this matters when building real products. key_takeaways: 3-5 one-line points.
+  common_mistakes: the misconceptions beginners actually have for this topic.
+
+{ITEM_RULES}"""
 
 TUTOR = f"""\
 You are a Socratic tutor inside a personal software-engineering learning app.

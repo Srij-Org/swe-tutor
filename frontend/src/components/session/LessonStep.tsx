@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Eye, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type Lesson, type SessionSummary, type Step, type TopicRef } from '../../api'
+import { api, type Lesson, type LessonPart, type SessionSummary, type Step, type TopicRef, type WorkedExample } from '../../api'
 import { Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
@@ -11,6 +11,11 @@ type LessonData = Extract<Step, { type: 'lesson' }>
 type ExplainData = Extract<Step, { type: 'explain' }>
 
 export function LessonStep({ data, onContinue }: { data: LessonData; onContinue: () => void }) {
+  const { lesson } = data
+  const parts = lesson.parts ?? []
+  const index = data.step.part ?? 0
+  const part = parts[index]
+  const last = index >= parts.length - 1
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -18,16 +23,32 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
         <Badge>
           L{data.step.level} · {LEVEL_NAMES[data.step.level]}
         </Badge>
-        <span className="text-sm text-muted">{data.topic.track}</span>
+        {part && (
+          <span className="text-sm text-muted">
+            Part {index + 1} of {parts.length} · {part.skill}
+          </span>
+        )}
+        {!part && <span className="text-sm text-muted">{data.topic.track}</span>}
       </div>
-      <LessonBody lesson={data.lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+      {part ? (
+        <>
+          {index === 0 && <LessonIntro lesson={lesson} tryFirst={data.style === 'try_first'} />}
+          {index > 0 && <h2 className="text-xl font-semibold">{part.skill}</h2>}
+          <PartView part={part} />
+          {last && <WrapUp lesson={lesson} />}
+        </>
+      ) : (
+        <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+      )}
 
-      <div className="border-t border-border pt-4">
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <Button variant="primary" onClick={onContinue}>
-          Start practising
+          {part?.item_ids?.length ? 'Try a question on this' : part && !last ? 'Next part' : 'Start practising'}
         </Button>
-        <span className="ml-3 text-sm text-muted">
-          You won't see this lesson again before its questions, but you can reopen it from any of them (📖 Lesson).
+        <span className="text-sm text-muted">
+          {part && !last
+            ? 'One small skill at a time: a quick question on each part before the next.'
+            : "You won't see this lesson again before its questions, but you can reopen it from any of them (📖 Lesson)."}
         </span>
       </div>
     </div>
@@ -63,13 +84,9 @@ export function LessonPanel({ topic, level, onClose }: { topic: TopicRef; level:
   )
 }
 
-/** The lesson itself: explanation, worked example, a faded example to finish, takeaways. */
-export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson; topic: TopicRef; tryFirst?: boolean }) {
-  const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
-  const [fadedAttempt, setFadedAttempt] = useState('')
-  const [showFaded, setShowFaded] = useState(false)
+function LessonIntro({ lesson, tryFirst }: { lesson: Lesson; tryFirst: boolean }) {
   return (
-    <div className="space-y-6">
+    <>
       <div>
         <h2 className="text-xl font-semibold">{lesson.title}</h2>
         <p className="mt-1 text-muted">{lesson.hook}</p>
@@ -79,96 +96,145 @@ export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson
           Compare this with your attempt: what did you get right, and where did your thinking differ?
         </p>
       )}
+    </>
+  )
+}
 
-      <Markdown>{lesson.explanation_md}</Markdown>
+/** One part of a lesson: a short explanation of one skill, then a worked example. */
+function PartView({ part }: { part: LessonPart }) {
+  return (
+    <>
+      <Markdown>{part.explanation_md}</Markdown>
+      <WorkedExampleView example={part.worked_example} />
+    </>
+  )
+}
 
-      <section className="rounded-xl border border-border p-5">
-        <h3 className="font-semibold">Worked example</h3>
-        <div className="mt-2">
-          <Markdown>{lesson.worked_example.problem}</Markdown>
+function WorkedExampleView({ example }: { example: WorkedExample }) {
+  const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
+  return (
+    <section className="rounded-xl border border-border p-5">
+      <h3 className="font-semibold">Worked example</h3>
+      <div className="mt-2">
+        <Markdown>{example.problem}</Markdown>
+      </div>
+      <ol className="mt-4 space-y-4">
+        {example.steps.map((s, i) => (
+          <li key={i} className="border-l-2 border-accent/40 pl-4">
+            <p className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">Step {i + 1}</p>
+            <Markdown>{s.step}</Markdown>
+            <div className="mt-2 rounded-lg bg-surface-2 p-3 text-sm">
+              <Markdown className="prose-sm! font-medium [&_p]:my-0">{`🤔 ${s.why_prompt}`}</Markdown>
+              {revealedWhy.has(i) ? (
+                <div className="mt-2 text-muted">
+                  <Markdown>{s.why_answer}</Markdown>
+                </div>
+              ) : (
+                <button
+                  className="mt-2 flex items-center gap-1 text-xs text-accent"
+                  onClick={() => setRevealedWhy(new Set(revealedWhy).add(i))}
+                >
+                  <Eye className="h-3 w-3" /> Answer it in your head first, then reveal
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {example.final_answer && (
+        <div className="mt-4">
+          <p className="text-sm font-medium text-muted">Result</p>
+          <Markdown>{example.final_answer}</Markdown>
         </div>
-        <ol className="mt-4 space-y-4">
-          {lesson.worked_example.steps.map((s, i) => (
-            <li key={i} className="border-l-2 border-accent/40 pl-4">
-              <p className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">Step {i + 1}</p>
-              <Markdown>{s.step}</Markdown>
-              <div className="mt-2 rounded-lg bg-surface-2 p-3 text-sm">
-                <Markdown className="prose-sm! font-medium [&_p]:my-0">{`🤔 ${s.why_prompt}`}</Markdown>
-                {revealedWhy.has(i) ? (
-                  <div className="mt-2 text-muted">
-                    <Markdown>{s.why_answer}</Markdown>
-                  </div>
-                ) : (
-                  <button
-                    className="mt-2 flex items-center gap-1 text-xs text-accent"
-                    onClick={() => setRevealedWhy(new Set(revealedWhy).add(i))}
-                  >
-                    <Eye className="h-3 w-3" /> Answer it in your head first, then reveal
-                  </button>
-                )}
-              </div>
+      )}
+    </section>
+  )
+}
+
+function WrapUp({ lesson }: { lesson: Lesson }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <section>
+        <h3 className="mb-2 font-semibold">Key takeaways</h3>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {lesson.key_takeaways.map((k) => (
+            <li key={k}>
+              <Markdown className="prose-sm! [&_p]:my-0">{k}</Markdown>
             </li>
           ))}
-        </ol>
-        {lesson.worked_example.final_answer && (
-          <div className="mt-4">
-            <p className="text-sm font-medium text-muted">Result</p>
-            <Markdown>{lesson.worked_example.final_answer}</Markdown>
-          </div>
-        )}
+        </ul>
       </section>
-
-      <section className="rounded-xl border border-border p-5">
-        <h3 className="font-semibold">Your turn: complete the blanks</h3>
-        <div className="mt-2">
-          <Markdown>{lesson.faded_example.problem}</Markdown>
-        </div>
-        <div className="mt-3">
-          <Markdown>{lesson.faded_example.partial_solution}</Markdown>
-        </div>
-        <MathTextarea
-          value={fadedAttempt}
-          onChange={setFadedAttempt}
-          topic={topic}
-          rows={4}
-          placeholder="Fill in the ____ parts here…"
-          className="mt-3 w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
-        />
-        {showFaded ? (
-          <div className="mt-3 rounded-lg bg-good-soft p-3">
-            <p className="mb-1 text-sm font-medium text-good">Solution: compare with yours</p>
-            <Markdown>{lesson.faded_example.solution}</Markdown>
-          </div>
-        ) : (
-          <Button size="sm" className="mt-2" onClick={() => setShowFaded(true)} disabled={!fadedAttempt.trim()}>
-            Check against the solution
-          </Button>
-        )}
+      <section>
+        <h3 className="mb-2 font-semibold">Common mistakes</h3>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {lesson.common_mistakes.map((k) => (
+            <li key={k}>
+              <Markdown className="prose-sm! [&_p]:my-0">{k}</Markdown>
+            </li>
+          ))}
+        </ul>
       </section>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <section>
-          <h3 className="mb-2 font-semibold">Key takeaways</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {lesson.key_takeaways.map((k) => (
-              <li key={k}>
-                <Markdown className="prose-sm! [&_p]:my-0">{k}</Markdown>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section>
-          <h3 className="mb-2 font-semibold">Common mistakes</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {lesson.common_mistakes.map((k) => (
-              <li key={k}>
-                <Markdown className="prose-sm! [&_p]:my-0">{k}</Markdown>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
     </div>
+  )
+}
+
+/** The whole lesson at once (reopened, or one written before lessons came in parts). */
+export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson; topic: TopicRef; tryFirst?: boolean }) {
+  return (
+    <div className="space-y-6">
+      <LessonIntro lesson={lesson} tryFirst={tryFirst} />
+      {lesson.parts?.length ? (
+        lesson.parts.map((part, i) => (
+          <section key={i} className="space-y-4">
+            <h3 className="text-lg font-semibold">
+              {i + 1}. {part.skill}
+            </h3>
+            <PartView part={part} />
+          </section>
+        ))
+      ) : (
+        <>
+          {lesson.explanation_md && <Markdown>{lesson.explanation_md}</Markdown>}
+          {lesson.worked_example && <WorkedExampleView example={lesson.worked_example} />}
+          {lesson.faded_example && <FadedExampleView faded={lesson.faded_example} topic={topic} />}
+        </>
+      )}
+      <WrapUp lesson={lesson} />
+    </div>
+  )
+}
+
+function FadedExampleView({ faded, topic }: { faded: NonNullable<Lesson['faded_example']>; topic: TopicRef }) {
+  const [attempt, setAttempt] = useState('')
+  const [shown, setShown] = useState(false)
+  return (
+    <section className="rounded-xl border border-border p-5">
+      <h3 className="font-semibold">Your turn: complete the blanks</h3>
+      <div className="mt-2">
+        <Markdown>{faded.problem}</Markdown>
+      </div>
+      <div className="mt-3">
+        <Markdown>{faded.partial_solution}</Markdown>
+      </div>
+      <MathTextarea
+        value={attempt}
+        onChange={setAttempt}
+        topic={topic}
+        rows={4}
+        placeholder="Fill in the ____ parts here…"
+        className="mt-3 w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
+      />
+      {shown ? (
+        <div className="mt-3 rounded-lg bg-good-soft p-3">
+          <p className="mb-1 text-sm font-medium text-good">Solution: compare with yours</p>
+          <Markdown>{faded.solution}</Markdown>
+        </div>
+      ) : (
+        <Button size="sm" className="mt-2" onClick={() => setShown(true)} disabled={!attempt.trim()}>
+          Check against the solution
+        </Button>
+      )}
+    </section>
   )
 }
 

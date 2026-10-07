@@ -21,6 +21,10 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
+[project.optional-dependencies]
+# Fits the review scheduler to your own reviews once you have a few hundred (large: PyTorch).
+fit = ["fsrs[optimizer]>=6.3.2"]
+
 [project.scripts]
 tutor = "swe_tutor:main"
 

@@ -25,7 +25,7 @@ from swe_tutor.vault import obsidian
 log = logging.getLogger(__name__)
 
 # Bump when note templates gain sections; existing notes are upgraded on their next write.
-VAULT_VERSION = 4
+VAULT_VERSION = 5
 
 BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
 MY_NOTES_HEADING = "## My notes"

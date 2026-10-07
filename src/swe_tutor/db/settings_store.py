@@ -16,7 +16,8 @@ DEFAULTS: dict[str, Any] = {
         "generate_diagnostic": SONNET,
         "lesson": SONNET,
         "tutor": SONNET,
-        "grade": SONNET,
+        # Grading decides what counts as learned, so it gets the strongest model (cost so far is cents).
+        "grade": OPUS,
         "grade_deep": OPUS,  # L3+ free response, design answers, explanations, disputes
         "resources": SONNET,
         "projects": OPUS,
@@ -38,6 +39,13 @@ DEFAULTS: dict[str, Any] = {
     "onboarded": False,
     # Topics to quiz at the start of the next session (after finishing a resource).
     "recall_queue": [],
+    # Answers to re-test next session with a new question on the same idea (engine/session.py).
+    "follow_ups": [],
+    # How many levels you'd learned when you last did a build task (engine/session.py).
+    "learned_at_last_build": 0,
+    # The review scheduler fitted to your own reviews (engine/scheduler.py fit_parameters); None: defaults.
+    "fsrs_parameters": None,
+    "fsrs_fitted_reviews": 0,
 }
 
 

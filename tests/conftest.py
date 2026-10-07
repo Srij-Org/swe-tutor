@@ -51,7 +51,7 @@ def fake_llm(monkeypatch, tmp_path):
     from swe_tutor.db.models import Item
     from swe_tutor.engine import session as sess
     from swe_tutor.llm import generate
-    from swe_tutor.llm.schemas import FadedExample, GradeResult, LessonContent, WorkedExample
+    from swe_tutor.llm.schemas import GeneratedItem, GradeResult, ItemBatch, LessonContent, LessonPart, WorkedExample
 
     calls = []
     written = itertools.count()
@@ -74,10 +74,18 @@ def fake_llm(monkeypatch, tmp_path):
     def fake_structured(purpose, system, prompt, output, **kw):
         if output is LessonContent:
             calls.append(("lesson",))
-            return LessonContent(title="t", hook="h", explanation_md="e",
-                                 worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
-                                 faded_example=FadedExample(problem="p", partial_solution="__", solution="s"),
-                                 key_takeaways=[], common_mistakes=[])
+            # One part and no check questions, so a lesson is one step (tests of parts set their own).
+            return LessonContent(title="t", hook="h", parts=[LessonPart(
+                skill="s", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+                questions=[])], key_takeaways=[], common_mistakes=[])
+        if output is ItemBatch:  # e.g. a re-test of a missed question
+            calls.append(("retest",))
+            k = next(written)
+            return ItemBatch(items=[GeneratedItem(
+                kind="mcq", difficulty=2, prompt=f"Retest {k}: case{k}x case{k}y case{k}z", answer_index=0,
+                choices=[f"right {k}", f"wrong {k}a", f"wrong {k}b", f"wrong {k}c"], expected_output="",
+                parsons_lines=[], starter_code="", tests="", reference_answer="", rubric=[], explanation="e",
+                concepts=[])])
         return GradeResult(score=0.9, verdict="correct", feedback="good", rubric_hits=[], missing=[], misconceptions=[])
 
 

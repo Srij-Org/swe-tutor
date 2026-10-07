@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.base import session_scope
-from swe_tutor.db.models import Resource, StudySession
+from swe_tutor.db.models import Attempt, Resource, StudySession
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, mastery
 from swe_tutor.engine.graph import Graph, load_graph
@@ -47,7 +47,7 @@ PRIORITY_BACKGROUND = 200
 RATE_LIMIT_PAUSE = 30.0  # seconds all workers wait after a rate limit
 BLOCK_SECONDS = 120.0  # after "no credits" / "no key", stop preparing for a while
 
-ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic"}
+ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic", "pretest"}
 MIN_BATCH, MAX_BATCH = 2, 5  # questions per generation call
 RESOURCE_QUESTIONS = 4  # per finished resource: two next session, one a week later, one spare
 
@@ -268,10 +268,22 @@ def resource_key(resource_id: int) -> tuple:
     return ("resource", resource_id)
 
 
+def retest_key(attempt_id: int) -> tuple:
+    return ("retest", attempt_id)
+
+
+def build_key(topics: list[str]) -> tuple:
+    return ("build", *topics)
+
+
 def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
     """The preparation job that makes what this step needs."""
     if step.get("resource_id"):
         return resource_key(step["resource_id"])
+    if step["type"] == "retest":
+        return retest_key(step["of"])
+    if step["type"] == "build":
+        return build_key(step["topics"])
     if step["type"] == "lesson":
         return lesson_key(step["topic_id"], step["level"])
     return items_key(step["topic_id"], step["level"], _step_kinds(graph, step))
@@ -281,7 +293,7 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
 class Need:
     """Something steps need that isn't prepared yet: a lesson, or `want` unseen questions."""
 
-    kind: str  # "items" | "lesson" | "resource" (questions about a finished resource)
+    kind: str  # "items" | "lesson" | "resource" (questions about a finished resource) | "retest" | "build"
     topic_id: str
     level: int
     position: int  # index of the first step that needs it
@@ -290,11 +302,17 @@ class Need:
     purpose: str = "generate_items"
     style: str = "worked"
     resource_id: int | None = None
+    attempt_id: int | None = None  # retest: the answer to re-test
+    topics: tuple[str, ...] = ()  # build: the topics it combines
 
     @property
     def key(self) -> tuple:
         if self.kind == "resource":
             return resource_key(self.resource_id)
+        if self.kind == "retest":
+            return retest_key(self.attempt_id)
+        if self.kind == "build":
+            return build_key(list(self.topics))
         if self.kind == "lesson":
             return lesson_key(self.topic_id, self.level)
         return items_key(self.topic_id, self.level, self.kinds)
@@ -321,6 +339,12 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
         elif step["type"] == "lesson":
             need = Need("lesson", step["topic_id"], step["level"], pos, style=step.get("style", "worked"))
             wanted.setdefault(need.key, need)
+        elif step["type"] == "retest" and not step.get("item_id"):
+            need = Need("retest", step["topic_id"], step["level"], pos, attempt_id=step["of"])
+            wanted.setdefault(need.key, need)
+        elif step["type"] == "build" and not step.get("item_id"):
+            need = Need("build", step["topic_id"], step["level"], pos, topics=tuple(step["topics"]))
+            wanted.setdefault(need.key, need)
         elif step["type"] in ITEM_STEPS and not step.get("item_id"):
             kinds = _step_kinds(graph, step)
             purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
@@ -334,6 +358,12 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
                 missing.append(need)
         elif need.kind == "lesson":
             if generate.cached_lesson(db, need.topic_id, need.level) is None:
+                missing.append(need)
+        elif need.kind == "retest":
+            if not generate.retest_items(db, need.attempt_id, exclude):
+                missing.append(need)
+        elif need.kind == "build":
+            if not generate.build_items(db, list(need.topics), exclude):
                 missing.append(need)
         elif len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude)) < need.want:
             missing.append(need)
@@ -353,6 +383,10 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             stock[key] -= 1
         elif step["type"] == "lesson":
             out.append(generate.cached_lesson(db, step["topic_id"], step["level"]) is not None)
+        elif step["type"] == "retest" and not step.get("item_id"):
+            out.append(bool(generate.retest_items(db, step["of"], exclude)))
+        elif step["type"] == "build" and not step.get("item_id"):
+            out.append(bool(generate.build_items(db, step["topics"], exclude)))
         elif step["type"] in ITEM_STEPS and not step.get("item_id"):
             kinds = _step_kinds(graph, step)
             key = items_key(step["topic_id"], step["level"], kinds)
@@ -404,6 +438,23 @@ def _write_resource_items(resource_id: int, want: int, exclude: frozenset[int] =
             generate.resource_items(db, graph, resource, n=max(MIN_BATCH, min(MAX_BATCH, missing)))
 
 
+def _write_retest(attempt_id: int, exclude: frozenset[int] = frozenset()) -> None:
+    with session_scope() as db:
+        attempt = db.get(Attempt, attempt_id)
+        graph = load_graph(db)
+        if attempt is None or attempt.item.topic_id not in graph.topics:
+            return
+        if not generate.retest_items(db, attempt_id, set(exclude)):
+            generate.write_retest(db, graph, attempt)
+
+
+def _write_build(topics: tuple[str, ...], primary: str, exclude: frozenset[int] = frozenset()) -> None:
+    with session_scope() as db:
+        graph = load_graph(db)
+        if all(t in graph.topics for t in topics) and not generate.build_items(db, list(topics), set(exclude)):
+            generate.write_build(db, graph, list(topics), primary)
+
+
 def resource_questions_later(resource_id: int) -> None:
     """Right after a resource is marked done: write the questions the next sessions will ask."""
     preparer.submit(resource_key(resource_id), partial(_write_resource_items, resource_id, RESOURCE_QUESTIONS),
@@ -417,6 +468,10 @@ def enqueue(missing: list[Need], exclude: set[int], priority: Callable[[Need], f
             fn = partial(_write_resource_items, need.resource_id, need.want, frozenset(exclude))
         elif need.kind == "lesson":
             fn = partial(_write_lesson, need)
+        elif need.kind == "retest":
+            fn = partial(_write_retest, need.attempt_id, frozenset(exclude))
+        elif need.kind == "build":
+            fn = partial(_write_build, need.topics, need.topic_id, frozenset(exclude))
         else:
             fn = partial(_write_items, need, frozenset(exclude))
         queued += preparer.submit(need.key, fn, priority(need))

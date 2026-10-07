@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 MAX_TOPICS = 4  # taught in one catch-up; the rest are still added and marked, just not queued
 MAX_DEPTH = 2  # a catch-up inside a catch-up is fine; a third level is a sign to stop and ask
 PRACTICE_PER_TOPIC = 2
-MINUTES = {"lesson": 6, "practice": 3, "retry": 3}
+MINUTES = {"lesson": 5, "check": 2, "practice": 3, "retry": 3}
 ADDITIONS_HEADER = ("# Topics added to your curriculum by catch-ups (\"New to me\"). Safe to edit by hand;\n"
                     "# delete an entry to remove the topic.\n")
 
@@ -276,8 +276,9 @@ def park_unfinished(db: Session, s: StudySession) -> None:
         remaining = ([cur] if cur.get("catchup") == c.id and not cur.get("answered") else []) + [
             q for q in s.state.get("queue", []) if q.get("catchup") == c.id]
         if remaining:
-            c.steps = [{k: v for k, v in st.items() if k not in ("item_id", "served_at")} | (
-                {"item_id": st["item_id"]} if st["type"] == "retry" else {}) for st in remaining]
+            # Questions chosen in advance (the retry, a lesson's checks) stay chosen; others are picked again.
+            c.steps = [{k: v for k, v in st.items() if k not in ("item_id", "served_at", "answered", "attempt_id")} | (
+                {"item_id": st["item_id"]} if st["type"] in ("retry", "check") else {}) for st in remaining]
             c.status = "pending"
         else:
             finish(db, c.id)

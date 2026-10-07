@@ -2,11 +2,13 @@
 
 import json
 import logging
+import random
 import re
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine.graph import Graph
@@ -28,10 +30,13 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         if code and level >= 2:
             return ["predict_output", "mcq"]
         return ["mcq", "short"]
+    # Programming is learned reading before writing: tracing code, then putting given lines in
+    # order, then writing it (Xie, Loksa & Ko, 2019). So code tracks trace from L1 and write small
+    # functions from L2, rather than mostly recognising answers.
     if level == 1:
-        return ["mcq", "short"]
+        return ["predict_output", "mcq", "short"] if code else ["mcq", "short"]
     if level == 2:
-        return ["predict_output", "mcq", "short"] if code else ["short", "mcq"]
+        return ["parsons", "predict_output", "code", "short"] if code else ["short", "mcq"]
     if level == 3:
         if code:
             return ["code", "parsons", "predict_output"]
@@ -46,6 +51,9 @@ def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
     if step_type == "diagnostic":
         return kinds_for(track_id, level, diagnostic=True)
     kinds = kinds_for(track_id, level)
+    if step_type == "pretest":
+        # Before the lesson: a quick question to think about, not a program to write.
+        return [k for k in ("mcq", "short") if k in kinds] or ["mcq"]
     if step_type == "try_first":
         # A try-first question should be answerable by reasoning, not a full program.
         kinds = [k for k in kinds if k != "code"] or kinds
@@ -55,6 +63,35 @@ def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
 # ---------------------------------------------------------------- validation
 
 
+# Multiple choice: the writer tends to put the right answer first and make it the longest option
+# (on this app's first 91 questions: first in 68%, longest in 82%), so a question could be
+# answered without knowing the material. Options are shuffled when a question is saved, which
+# breaks any explanation that names options by position, and a right answer much longer than
+# every distractor gives itself away.
+POSITIONAL = re.compile(
+    r"\b(?:[Oo]ption|[Cc]hoice|[Aa]nswer)s?\s+\(?[A-E1-5]\b(?!')"
+    r"|(?<![A-Za-z_])\([A-E]\)"
+    r"|\b(?:[Ff]irst|[Ss]econd|[Tt]hird|[Ff]ourth|[Ff]ifth|[Ll]ast)\s+(?:option|choice|answer)s?\b"
+)
+MAX_ANSWER_LENGTH_RATIO = 1.5
+
+
+def mcq_cue(choices: list[str], answer_index: int, explanation: str) -> str:
+    """Why a multiple-choice question would give its answer away ('' if it doesn't)."""
+    if POSITIONAL.search(explanation):
+        return "names options by position"
+    others = [len(c) for i, c in enumerate(choices) if i != answer_index]
+    if others and len(choices[answer_index]) > MAX_ANSWER_LENGTH_RATIO * max(others):
+        return "answer much longer than the other options"
+    return ""
+
+
+def shuffle_choices(choices: list[str], answer_index: int, rng: random.Random | None = None) -> tuple[list[str], int]:
+    order = list(range(len(choices)))
+    (rng or random).shuffle(order)
+    return [choices[i] for i in order], order.index(answer_index)
+
+
 def validate_item(g: GeneratedItem) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't."""
     if not g.prompt.strip():
@@ -62,6 +99,11 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
     if g.kind == "mcq":
         if len(g.choices) < 2 or not 0 <= g.answer_index < len(g.choices):
             return None
+        cue = mcq_cue(g.choices, g.answer_index, f"{g.explanation}\n{g.reference_answer}")
+        if cue:
+            log.info("dropping multiple-choice question that gives its answer away (%s)", cue)
+            return None
+        g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
     elif g.kind == "predict_output":
         code = extract_code(g.prompt)
         if not code:
@@ -257,13 +299,16 @@ def select_item(
     exclude: set[int] | None = None,
     purpose: str = "generate_items",
     generate: bool = True,
+    difficulty: int | None = None,
 ) -> Item | None:
-    """Reuse an unseen (or least recently used) bank item; generate more when needed."""
+    """Reuse an unseen (or least recently used) bank item; generate more when needed. Among
+    unseen items: the closest to `difficulty` (1-3, if given), then the most typical kind."""
     exclude = exclude or set()
     unseen = unseen_items(db, topic_id, level, kinds, exclude)
-    # Prefer the most typical kind for the level among unseen items.
-    def rank(c: Item) -> int:
-        return kinds.index(c.kind) if c.kind in kinds else len(kinds)
+
+    def rank(c: Item) -> float:
+        kind = kinds.index(c.kind) if c.kind in kinds else len(kinds)
+        return kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind
 
     unseen.sort(key=rank)
     if unseen:
@@ -286,6 +331,119 @@ def select_item(
             return c.last_used_at or datetime.min.replace(tzinfo=UTC)
         return _mark_used(min(candidates, key=last_used))
     return None
+
+
+# ---------------------------------------------------------------- re-testing a mistake
+
+
+def answer_text(item: Item, response: dict) -> str:
+    """The learner's answer as text, whatever the kind of question."""
+    if item.kind == "mcq":
+        choices, i = item.data.get("choices", []), response.get("choice")
+        return choices[i] if isinstance(i, int) and 0 <= i < len(choices) else "(no option chosen)"
+    if item.kind == "predict_output":
+        return response.get("output", "")
+    if item.kind == "parsons":
+        return "\n".join(response.get("lines", []))
+    if item.kind == "code":
+        return response.get("code", "")
+    return response.get("text", "")
+
+
+def retest_items(db: Session, attempt_id: int, exclude: set[int] | None = None) -> list[Item]:
+    """Questions written to re-test an answer that you haven't answered yet."""
+    rows = list(db.scalars(select(Item).where(func.json_extract(Item.data, "$.retest_of") == attempt_id,
+                                              Item.retired.is_(False))))
+    answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([r.id for r in rows]))))
+    return [r for r in rows if r.id not in answered and r.id not in (exclude or set())]
+
+
+def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, list[str]]:
+    """The prompt for a question on the same idea as one you missed (or got right unsure)."""
+    item = attempt.item
+    topic = graph.topics[item.topic_id]
+    kinds = [item.kind] + [k for k in kinds_for(topic.track_id, item.level) if k != item.kind]
+    from swe_tutor.engine import mastery
+
+    missed = attempt.score < mastery.CORRECT_SCORE or attempt.dont_know
+    f = attempt.feedback or {}
+    situation = (
+        f"The learner answered this question {'wrongly' if missed else 'right, but said they were unsure'}.\n"
+        f"Question:\n{item.prompt}\n"
+        + (f"Options: {' | '.join(item.data.get('choices', []))}\n" if item.kind == "mcq" else "")
+        + f"Their answer:\n{'(they said they did not know)' if attempt.dont_know else answer_text(item, attempt.response)[:2000]}\n"
+        + (f"Misconceptions spotted: {'; '.join(f['misconceptions'])}\n" if f.get("misconceptions") else "")
+        + (f"Feedback they were given: {f['feedback']}\n" if f.get("feedback") else "")
+    )
+    return (
+        f"{_topic_context(graph, topic, item.level, mastery.topic_edges(db))}\n\n{situation}\n"
+        f"Write 1 new question that tests the same idea"
+        f"{', and specifically whether that misconception is now fixed' if missed else ''}, in a different "
+        f"situation (different example, numbers or context), so it can't be answered by remembering the "
+        f"original. Allowed kinds, in order of preference: {', '.join(kinds)}.",
+        kinds,
+    )
+
+
+def select_retest(db: Session, graph: Graph, attempt_id: int, exclude: set[int]) -> Item | None:
+    """A question re-testing an answer: one written ahead if there is one, else written now."""
+    found = retest_items(db, attempt_id, exclude)
+    if not found and (attempt := db.get(Attempt, attempt_id)) is not None:
+        found = [i for i in write_retest(db, graph, attempt) if i.id not in exclude]
+    return _mark_used(found[0]) if found else None
+
+
+def write_retest(db: Session, graph: Graph, attempt: Attempt) -> list[Item]:
+    prompt, kinds = retest_request(db, graph, attempt)
+    batch = llm.structured("generate_items", prompts.ITEM_WRITER, prompt, ItemBatch)
+    rows = store_items(db, attempt.item.topic_id, attempt.item.level, kinds, batch, llm._config("generate_items")[0])
+    for row in rows:
+        row.data = {**row.data, "retest_of": attempt.id}
+    db.flush()
+    return rows
+
+
+# ---------------------------------------------------------------- build tasks
+
+
+def build_items(db: Session, topics: list[str], exclude: set[int] | None = None) -> list[Item]:
+    """Build tasks written for this set of topics that you haven't answered yet."""
+    rows = [i for i in db.scalars(select(Item).where(Item.kind == "code", Item.retired.is_(False),
+                                                    func.json_extract(Item.data, "$.build_topics").is_not(None)))
+            if i.data.get("build_topics") == topics]
+    answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([r.id for r in rows]))))
+    return [r for r in rows if r.id not in answered and r.id not in (exclude or set())]
+
+
+def build_request(db: Session, graph: Graph, topics: list[str]) -> str:
+    from swe_tutor.engine import mastery
+
+    edges = mastery.topic_edges(db)
+    lines = [f"- {graph.topics[t].name} ({t}, {graph.tracks[graph.topics[t].track_id].name}): {graph.topics[t].summary}"
+             for t in topics]
+    return (
+        "Topics the learner has learned recently:\n" + "\n".join(lines) + "\n\n"
+        f"Python they can use: {', '.join(sorted(graph.topics[t].name for t, e in edges.items() if t.startswith('py-') and e >= 2)) or 'basics'}.\n\n"
+        "Write 1 'code' question that is a small build task: a piece of a real product, in 2-4 functions "
+        "(a reference solution of about 30-60 lines), that needs at least two of the topics above working "
+        "together. Say what each function must do in starter_code docstrings, with examples. tests: 5-8 "
+        "focused tests, edge cases included. Only use what the learner can already write; no new ideas. "
+        "difficulty 2."
+    )
+
+
+def write_build(db: Session, graph: Graph, topics: list[str], primary: str) -> list[Item]:
+    batch = llm.structured("generate_items", prompts.ITEM_WRITER, build_request(db, graph, topics), ItemBatch)
+    rows = store_items(db, primary, 3, ["code"], batch, llm._config("generate_items")[0])
+    for row in rows:
+        row.data = {**row.data, "build_topics": topics}
+    db.flush()
+    return rows
+
+
+def select_build(db: Session, graph: Graph, topics: list[str], primary: str, exclude: set[int]) -> Item | None:
+    found = build_items(db, topics, exclude) or [i for i in write_build(db, graph, topics, primary) if i.id not in exclude]
+    return _mark_used(found[0]) if found else None
 
 
 # ---------------------------------------------------------------- what a question relies on
@@ -392,10 +550,23 @@ def _mark_used(item: Item) -> Item:
 # ---------------------------------------------------------------- lessons
 
 
-def cached_lesson(db: Session, topic_id: str, level: int) -> Lesson | None:
-    return db.scalars(
+# Quick kinds for the questions inside a lesson: each is answered right after its worked example.
+CHECK_KINDS = ("mcq", "short", "predict_output", "parsons")
+
+
+def check_kinds(track_id: str, level: int) -> list[str]:
+    return [k for k in kinds_for(track_id, level) if k in CHECK_KINDS] or ["mcq", "short"]
+
+
+def cached_lesson(db: Session, topic_id: str, level: int, any_format: bool = False) -> Lesson | None:
+    """The latest lesson for (topic, level). Lessons from before lessons came in parts (one skill
+    each, with questions) are only for rereading (any_format): a new session writes a new one."""
+    for lesson in db.scalars(
         select(Lesson).where(Lesson.topic_id == topic_id, Lesson.level == level).order_by(Lesson.created_at.desc())
-    ).first()
+    ):
+        if any_format or lesson.content.get("parts"):
+            return lesson
+    return None
 
 
 def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int, notes: str = "") -> str:
@@ -409,14 +580,36 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
     return (
         f"{_topic_context(graph, topic, level, edges)}\n\n"
         f"Write the lesson for this topic at depth L{level}.\n"
+        f"Allowed kinds for the questions in each part, in order of preference: "
+        f"{', '.join(check_kinds(topic.track_id, level))}.\n"
         f"Misconceptions this learner has shown on this topic: {json.dumps(misconceptions[:6]) if misconceptions else 'none yet'}\n"
         + (f"\nThe learner's own notes on this topic (build on them, correct them if wrong):\n{notes[:3000]}\n" if notes.strip() else "")
     )
 
 
-def store_lesson(db: Session, topic_id: str, level: int, style: str, content: LessonContent) -> Lesson:
-    lesson = Lesson(topic_id=topic_id, level=level, style=style, content=content.model_dump())
+def store_lesson(db: Session, topic_id: str, level: int, style: str, content: LessonContent, model: str = "") -> Lesson:
+    """Save a lesson. Each part's questions are checked like any question and go in the bank,
+    tagged with their part; the lesson keeps their ids (`parts[i].item_ids`)."""
+    data = content.model_dump()
+    lesson = Lesson(topic_id=topic_id, level=level, style=style, content=data)
     db.add(lesson)
+    db.flush()
+    track_id = db.get(Topic, topic_id).track_id
+    allowed = check_kinds(track_id, level)
+    for i, (part, raw) in enumerate(zip(content.parts, data["parts"], strict=True)):
+        ids = []
+        for g in part.questions:
+            valid = validate_item(g) if g.kind in allowed else None
+            if valid is None:
+                continue
+            row = _to_row(topic_id, level, valid, model)
+            row.data = {**row.data, "lesson_id": lesson.id, "part": i, "skill": part.skill}
+            db.add(row)
+            db.flush()
+            ids.append(row.id)
+        raw.pop("questions", None)
+        raw["item_ids"] = ids
+    flag_modified(lesson, "content")
     db.flush()
     return lesson
 
@@ -437,4 +630,4 @@ def get_lesson(
             return cached
     prompt = lesson_request(db, graph, edges, topic_id, level, notes)
     content = llm.structured("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
-    return store_lesson(db, topic_id, level, style, content)
+    return store_lesson(db, topic_id, level, style, content, llm._config("lesson")[0])

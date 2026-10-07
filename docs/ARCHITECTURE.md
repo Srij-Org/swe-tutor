@@ -27,7 +27,10 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    from before it clicked are dropped, so a slow start can't keep you practising for dozens of
    questions (Rawson & Dunlosky, 2011: three correct, then one per spaced review; Kelly et al.,
    2015: three in a row in a tutoring system). Your *edge* on a topic is the highest level where
-   all levels up to it are mastered.
+   all levels up to it are mastered. "Right" means a score of at least 0.8 everywhere (on screen,
+   stats, the vault, the streak and review ratings: `mastery.CORRECT_SCORE`). A learned level
+   only shows as confirmed (✅) once it has passed its first spaced review (`scheduler.confirmed`):
+   right answers just after a lesson overstate lasting learning (Soderstrom & Bjork, 2015).
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
    level but which aren't at target depth yet. Ranked by track priority, how many topics they
    unlock, and whether you've started them.
@@ -42,7 +45,27 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    to questions, and practice questions can reopen the lesson (`GET /api/lessons/{topic}/{level}`).
    Questions avoid repeating themselves: the writer sees the situations already used on that
    topic and level, and a stocked question that is a near copy of one you've answered (word
-   overlap ≥ 0.5) counts as seen.
+   overlap ≥ 0.5) counts as seen. How a block runs:
+   - **Lessons come in 2-4 parts**, one small skill each (Math Academy's knowledge points; the
+     segmenting principle): a short explanation and worked example, then a check question on
+     that part (a second if the first is missed), then the next part (`session._lay_out_lesson`).
+     The checks are written with the lesson and saved as tagged bank questions; they count at
+     half weight, as performance straight after an example.
+   - **A pretest** opens a new topic's Level 1 block: one question with its answer held back,
+     asked again after the lesson (pretesting). It's no evidence either way.
+   - **Try first** (a question before the lesson) is used from L2 in maths, the learner's strong
+     subject, and elsewhere only from L3 once the level below was mastered directly (expertise
+     reversal: worked examples first for novices).
+   - **Difficulty** follows performance: practice starts easy and gets harder with each right
+     answer in a row (`session.target_difficulty`, aiming at roughly 85% right).
+   - **Mixing**: once a topic's practice is going well (2 right in a row), its remaining questions
+     alternate with reviews and other topics being practised (`session._mix_in`).
+   - **Re-tests**: a miss brings a new question on the same idea at the end of the session and
+     next session; a right answer you weren't sure of, next session (`retest` steps, written by
+     `generate.write_retest`).
+   - **Build tasks**: once you can write functions, every 5 levels learned add a small program
+     combining recent topics, checked by tests (`session.build_step`).
+   Asking the tutor before answering counts like a hint; in a diagnostic, as "I don't know".
 6. **Preparation** (`engine/prepare.py`): a pool of worker threads (Settings: *generation
    concurrency*, default 3) takes jobs from a priority queue and writes questions and lessons
    before they're needed: the whole of an active session (nearest steps first), the next three
@@ -73,8 +96,18 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
 tokens and cost go into `llm_calls`, which powers the Stats page and the monthly budget.
 
 Generated questions are checked mechanically before you see them (`llm/generate.py`):
-"predict the output" answers are replaced by the program's real output, and coding exercises
-are dropped unless the reference solution passes its own tests.
+"predict the output" answers are replaced by the program's real output, coding exercises are
+dropped unless the reference solution passes its own tests, and multiple-choice options are
+shuffled (the writer put the right answer first 68% of the time), with questions dropped whose
+explanation names options by position or whose answer is far longer than the rest. Written
+answers are graded rubric point by rubric point (met / partly / not), and the score is worked out
+from those (`grade.rubric_score`); an answer that also states a misconception can't count as
+right.
+
+The review scheduler (FSRS) logs every review (`review_logs`). With a few hundred and the
+optional optimizer installed (`uv sync --extra fit`, PyTorch), it fits its parameters to your
+own memory on start (`scheduler.fit_parameters`). A passed review of a level also counts for the
+levels below it, and a topic is reviewed once per session, at its highest due level.
 
 ## Data ownership
 

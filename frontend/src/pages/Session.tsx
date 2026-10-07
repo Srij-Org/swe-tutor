@@ -20,6 +20,7 @@ export function SessionPage() {
   const [advancing, setAdvancing] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
+  const [answered, setAnswered] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [loadedOnce, setLoadedOnce] = useState(false)
 
@@ -37,6 +38,7 @@ export function SessionPage() {
       const next = await api.post<Step>(`/sessions/${sessionId}/${path}`)
       qc.setQueryData(key, next)
       setDraft({ text: '', hintLevel: 0 })
+      setAnswered(false)
       window.scrollTo({ top: 0 })
     } catch (e) {
       setAdvanceError(e)
@@ -137,7 +139,10 @@ export function SessionPage() {
                 data={step}
                 sessionId={sessionId}
                 tutor={tutor}
-                onAnswered={() => qc.invalidateQueries({ queryKey: ['status'] })}
+                onAnswered={() => {
+                  setAnswered(true)
+                  qc.invalidateQueries({ queryKey: ['status'] })
+                }}
                 onContinue={() => go('next')}
                 onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
               />
@@ -158,6 +163,13 @@ export function SessionPage() {
             hintLevel={draft.hintLevel}
             onClose={() => setPanelOpen(false)}
             topic={step.topic}
+            note={
+              step.type !== 'item' || answered || step.step.answered
+                ? undefined
+                : step.context === 'diagnostic'
+                  ? "The diagnostic finds what you already know, so asking about this question counts it as \"I don't know\"."
+                  : 'Asking before you answer counts like a hint: a little less credit for this answer.'
+            }
           />
         </aside>
       )}

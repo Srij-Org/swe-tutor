@@ -45,14 +45,18 @@ def test_grade_short_answer(db):
     good = grade(item, {"text": "Instead of scanning every row, the B-tree keeps keys sorted so we find a row in about log n steps."})
     bad = grade(item, {"text": "Indexes compress the table so it is smaller."})
     assert good.score > bad.score
-    assert good.score >= 0.7
+    assert good.score >= 0.8 and good.feedback["verdict"] == "correct"  # both points met
+    assert [pt["met"] for pt in good.feedback["points"]] == ["yes", "yes"]
+    assert bad.feedback["points"] and all(pt["met"] == "no" for pt in bad.feedback["points"])
 
 
 def test_lesson(db, graph):
     from swe_tutor.llm.generate import get_lesson
 
     lesson = get_lesson(db, graph, {}, "py-functions", 1, "worked")
-    assert lesson.content["worked_example"]["steps"]
+    parts = lesson.content["parts"]
+    assert 2 <= len(parts) <= 4 and all(p["worked_example"]["steps"] for p in parts)
+    assert sum(len(p["item_ids"]) for p in parts) >= len(parts)  # each part's checks passed validation
 
 
 def test_tutor_streams(db):
@@ -132,3 +136,31 @@ def test_new_to_me_breakdown_and_plan(db, graph):
     assert planned
     for p in planned:
         assert p.existing_topic_id in graph.topics or (p.new_name and p.new_track_id in graph.tracks), p
+
+
+def test_a_retest_is_a_new_question_on_the_same_idea(db, graph):
+    from swe_tutor.db.models import Attempt, Item
+    from swe_tutor.llm import generate
+
+    item = Item(topic_id="tool-shell", level=2, kind="short", model="test",
+                prompt="You run `echo hi > log.txt` twice. What does `cat log.txt` show, and why?",
+                data={"rubric": ["> truncates the file before writing", "so only one 'hi' remains"],
+                      "reference_answer": "One line, hi: > overwrites; >> would append."})
+    db.add(item)
+    db.flush()
+    attempt = Attempt(item_id=item.id, context="practice", response={"text": "hi twice, because it adds a line"},
+                      score=0.2, feedback={"misconceptions": ["> appends rather than overwrites"]})
+    db.add(attempt)
+    db.flush()
+    rows = generate.write_retest(db, graph, attempt)
+    assert rows and rows[0].data["retest_of"] == attempt.id
+    assert "echo hi" not in rows[0].prompt  # a different situation, not the same question
+
+
+def test_a_build_task_combines_topics_and_passes_its_own_tests(db, graph):
+    from swe_tutor.llm import generate
+
+    rows = generate.write_build(db, graph, ["py-functions", "math-vectors", "math-similarity"], "py-functions")
+    assert rows, "the build task's reference solution didn't pass its tests"
+    assert rows[0].kind == "code" and rows[0].data["build_topics"] == ["py-functions", "math-vectors", "math-similarity"]
+

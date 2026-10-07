@@ -28,7 +28,7 @@ def fake_llm(monkeypatch):
     from swe_tutor.db.models import Item
     from swe_tutor.engine import session as sess
     from swe_tutor.llm import generate
-    from swe_tutor.llm.schemas import FadedExample, LessonContent, WorkedExample
+    from swe_tutor.llm.schemas import LessonContent, LessonPart, WorkedExample
 
     def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
         rows = [Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i}", model="fake",
@@ -39,10 +39,9 @@ def fake_llm(monkeypatch):
         return rows
 
     def fake_structured(purpose, system, prompt, output, **kw):
-        return LessonContent(title="t", hook="h", explanation_md="e",
-                             worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
-                             faded_example=FadedExample(problem="p", partial_solution="_", solution="s"),
-                             key_takeaways=[], common_mistakes=[])
+        return LessonContent(title="t", hook="h", parts=[LessonPart(
+            skill="s", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+            questions=[])], key_takeaways=[], common_mistakes=[])
 
 
     def fake_resource_items(db, graph, resource, n=4):
@@ -81,14 +80,18 @@ def test_graph_and_topic(client):
 def test_daily_session_flow(client):
     sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
     step = client.get(f"/api/sessions/{sid}/current").json()
-    assert step["type"] == "lesson"
+    assert step["type"] == "item" and step["context"] == "pretest" and "answer_index" not in step["item"]
+    held_back = client.post(f"/api/sessions/{sid}/answer",
+                            json={"response": {"choice": 1}, "confidence": 1, "duration_ms": 9000}).json()
+    assert held_back["feedback"] == {"verdict": "pretest"}  # the lesson answers it
+    assert client.post(f"/api/sessions/{sid}/next").json()["type"] == "lesson"
     step = client.post(f"/api/sessions/{sid}/next").json()
-    assert step["type"] == "item" and "answer_index" not in step["item"]
+    assert step["type"] == "item" and step["step"]["pretest"]  # the same question, after the lesson
     result = client.post(f"/api/sessions/{sid}/answer",
                          json={"response": {"choice": 0}, "confidence": 3, "duration_ms": 9000}).json()
     assert result["score"] == 1.0
     summary = client.post(f"/api/sessions/{sid}/end").json()["summary"]
-    assert summary["questions"] == 1
+    assert summary["questions"] == 2
     stats = client.get("/api/stats").json()
     assert stats["streak"] == 1
     assert any(c["count"] for c in stats["calibration"])
@@ -132,23 +135,27 @@ def test_starting_a_session_prepares_all_of_it(client):
 
     sid = client.post("/api/sessions/focus", json={"topic_id": "py-running-code"}).json()["session_id"]
     status = client.get(f"/api/prepare/status?session_id={sid}").json()
-    assert status["queued"] >= 2 and status["ready_steps"] == 0 and status["total_steps"] == 4
+    assert status["queued"] >= 2 and status["ready_steps"] == 0 and status["total_steps"] == 5
     preparer.drain()
     # The lesson and enough questions for every practice step (plus a spare) are now written.
     with session_scope() as db:
         assert db.query(Lesson).filter_by(topic_id="py-running-code").count() == 1
         assert db.query(Item).filter_by(topic_id="py-running-code").count() >= 4
     status = client.get(f"/api/prepare/status?session_id={sid}").json()
-    assert status["ready_steps"] == status["total_steps"] == 4 and status["next_ready"] and not status["preparing"]
-    assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"
+    assert status["ready_steps"] == status["total_steps"] == 5 and status["next_ready"] and not status["preparing"]
+    assert client.get(f"/api/sessions/{sid}/current").json()["context"] == "pretest"
 
 
 def test_a_studied_lesson_can_be_reopened(client):
     assert client.get("/api/lessons/py-running-code/1").status_code == 404  # never written on demand
     sid = client.post("/api/sessions/focus", json={"topic_id": "py-running-code"}).json()["session_id"]
-    assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"
+    client.get(f"/api/sessions/{sid}/current")  # the question before the lesson
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 1})
+    assert client.post(f"/api/sessions/{sid}/next").json()["type"] == "lesson"
+    client.post(f"/api/sessions/{sid}/next")  # that question again
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 0}, "confidence": 3})
     step = client.post(f"/api/sessions/{sid}/next").json()
-    assert step["type"] == "item" and step["has_lesson"]
+    assert step["type"] == "item" and step["context"] == "practice" and step["has_lesson"]
     reopened = client.get("/api/lessons/py-running-code/1").json()
     assert reopened["lesson"]["title"]
 
@@ -259,7 +266,9 @@ def test_new_to_me_over_http(client, monkeypatch):
         concept="Comparisons", existing_topic_id="py-conditionals", level=1, new_track_id="", new_id="", new_name="",
         new_summary="", new_key_terms=[], new_prereq_ids=[])])
     sid = client.post("/api/sessions/focus", json={"topic_id": "py-loops"}).json()["session_id"]
-    client.get(f"/api/sessions/{sid}/current")
+    client.get(f"/api/sessions/{sid}/current")  # the question before the lesson
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 1})
+    client.post(f"/api/sessions/{sid}/next")  # the lesson
     item = client.post(f"/api/sessions/{sid}/next").json()["item"]
     r = client.post(f"/api/sessions/{sid}/answer", json={"unfamiliar": True}).json()
     assert r["feedback"]["verdict"] == "dont_know" and "explanation" not in r["feedback"]

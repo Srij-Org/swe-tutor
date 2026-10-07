@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Puzzle, Sparkles, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type AnswerResult, type CatchupPlan, type Concept, type Step } from '../../api'
+import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
@@ -26,6 +26,10 @@ const CONTEXT_LABEL: Record<string, string> = {
   diagnostic: 'Diagnostic',
   recall: 'Recall from your reading',
   retry: 'Back to the question',
+  check: 'Quick check',
+  pretest: 'Before the lesson',
+  retest: 'Back to an idea',
+  build: 'Build',
 }
 
 const MAX_HINTS = 4
@@ -195,6 +199,31 @@ export function ItemStep({
         </p>
       )}
 
+      {data.context === 'pretest' && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          <strong>Before the lesson.</strong> Have a go even if you don't know: trying first makes what the lesson says
+          about it stick. The answer comes with the lesson, and so does this question again.
+        </div>
+      )}
+      {data.step.pretest && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          The question from before the lesson. Try it again now.
+        </div>
+      )}
+      {data.context === 'retest' && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          {data.step.reason === 'unsure'
+            ? "You got a question on this right but weren't sure. Here's a new one on the same idea: checking it now makes it stick."
+            : 'You missed a question on this earlier. Here is a new one on the same idea, to make sure it has clicked.'}
+        </div>
+      )}
+      {data.context === 'build' && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          <strong>Put it together.</strong> A small program that uses what you've learned recently
+          {data.build_topics?.length ? `: ${data.build_topics.join(', ')}` : ''}. Take your time, and run it against
+          the tests as often as you like.
+        </div>
+      )}
       {data.context === 'try_first' && !result && (
         <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
           <strong>Try first.</strong> Have a go before the lesson. It's fine not to know: attempting first makes the
@@ -312,21 +341,52 @@ function FeedbackView({
   onNewToMe: () => void
 }) {
   const f = result.feedback
-  const verdict = f.verdict ?? (result.score >= 0.85 ? 'correct' : result.score >= 0.4 ? 'partially_correct' : 'incorrect')
+  const score = result.score ?? 0
+  const verdict = f.verdict ?? (score >= CORRECT_SCORE ? 'correct' : score >= 0.4 ? 'partially_correct' : 'incorrect')
   const [disputing, setDisputing] = useState(false)
   const [reason, setReason] = useState('')
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
   const claudeGraded = ['short', 'scenario', 'design'].includes(kind)
 
   const tone =
-    verdict === 'correct' ? 'good' : verdict === 'partially_correct' ? 'warn' : verdict === 'dont_know' ? 'neutral' : 'bad'
-  const Icon = verdict === 'correct' ? CheckCircle2 : verdict === 'dont_know' ? CircleHelp : verdict === 'partially_correct' ? AlertTriangle : XCircle
+    verdict === 'correct'
+      ? 'good'
+      : verdict === 'partially_correct'
+        ? 'warn'
+        : verdict === 'dont_know' || verdict === 'pretest'
+          ? 'neutral'
+          : 'bad'
+  const Icon =
+    verdict === 'correct'
+      ? CheckCircle2
+      : verdict === 'dont_know' || verdict === 'pretest'
+        ? CircleHelp
+        : verdict === 'partially_correct'
+          ? AlertTriangle
+          : XCircle
   const title = {
     correct: 'Correct',
     partially_correct: 'Partly right',
     incorrect: 'Not quite',
     dont_know: "That's fine: here's the answer",
+    pretest: 'Answer saved: the lesson is next',
   }[verdict]
+
+  if (verdict === 'pretest')
+    return (
+      <div className="space-y-4 border-t border-border pt-4">
+        <div className="flex items-center gap-3 rounded-lg bg-surface-2 p-3">
+          <Icon className="h-5 w-5 shrink-0" />
+          <span className="font-medium">{title}</span>
+        </div>
+        <p className="text-sm text-muted">
+          Keep this question in mind while you read: the lesson answers it, and you'll get it again right after.
+        </p>
+        <Button variant="primary" onClick={onContinue} autoFocus>
+          Continue <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
+        </Button>
+      </div>
+    )
 
   const dispute = async () => {
     if (!result.attempt_id || !reason.trim()) return
@@ -348,8 +408,10 @@ function FeedbackView({
       >
         <Icon className="h-5 w-5 shrink-0" />
         <span className="font-medium">{title}</span>
-        {verdict !== 'dont_know' && <span className="text-sm opacity-80">{Math.round(result.score * 100)}%</span>}
-        {result.newly_mastered && (
+        {verdict !== 'dont_know' && verdict !== 'pretest' && (
+          <span className="text-sm opacity-80">{Math.round(score * 100)}%</span>
+        )}
+        {result.newly_mastered && result.mastery && (
           <span className="ml-auto flex items-center gap-1 text-sm font-medium text-good">
             <Sparkles className="h-4 w-4" /> Level {result.mastery.level} mastered
           </span>
@@ -367,6 +429,30 @@ function FeedbackView({
       )}
 
       {f.feedback && <Markdown>{f.feedback}</Markdown>}
+
+      {!!f.points?.length && (
+        <ul className="space-y-1.5 text-sm">
+          {f.points.map((p) => (
+            <li key={p.point} className="flex gap-2">
+              <span
+                className={clsx(
+                  'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                  p.met === 'yes' && 'bg-good-soft text-good',
+                  p.met === 'partly' && 'bg-warn-soft text-warn',
+                  p.met === 'no' && 'bg-bad-soft text-bad',
+                )}
+                aria-label={p.met === 'yes' ? 'Met' : p.met === 'partly' ? 'Partly met' : 'Missed'}
+              >
+                {p.met === 'yes' ? '✓' : p.met === 'partly' ? '½' : '✗'}
+              </span>
+              <span>
+                <Markdown className="prose-sm! inline [&_p]:inline [&_p]:my-0">{p.point}</Markdown>
+                {p.note && <span className="text-muted"> · {p.note}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {f.expected_output !== undefined && (
         <div>

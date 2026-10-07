@@ -140,7 +140,7 @@ def prepare_status(session_id: int | None = None) -> dict[str, Any]:
 @router.get("/lessons/{topic_id}/{level}")
 def lesson(topic_id: str, level: int, db: Session = Depends(get_db)) -> dict[str, Any]:
     """A lesson you studied before, to reread while practising (never written on demand)."""
-    found = generate.cached_lesson(db, topic_id, level)
+    found = generate.cached_lesson(db, topic_id, level, any_format=True)
     if found is None:
         raise HTTPException(404, "No lesson for this topic and level yet")
     return {"lesson": found.content, "lesson_id": found.id}

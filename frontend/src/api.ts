@@ -31,6 +31,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return res.json() as Promise<T>
 }
 
+/** A score at or above this counts as right everywhere (engine/mastery.py CORRECT_SCORE). */
+export const CORRECT_SCORE = 0.8
+
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),
@@ -105,12 +108,23 @@ export type ItemPayload = {
   starter_code?: string
 }
 
+export type WorkedExample = {
+  problem: string
+  steps: { step: string; why_prompt: string; why_answer: string }[]
+  final_answer: string
+}
+
+/** One small skill: a short explanation, a worked example, and the ids of its check questions. */
+export type LessonPart = { skill: string; explanation_md: string; worked_example: WorkedExample; item_ids?: number[] }
+
 export type Lesson = {
   title: string
   hook: string
-  explanation_md: string
-  worked_example: { problem: string; steps: { step: string; why_prompt: string; why_answer: string }[]; final_answer: string }
-  faded_example: { problem: string; partial_solution: string; solution: string }
+  /** Lessons come in parts; older ones are a single explanation with a faded example. */
+  parts?: LessonPart[]
+  explanation_md?: string
+  worked_example?: WorkedExample
+  faded_example?: { problem: string; partial_solution: string; solution: string }
   key_takeaways: string[]
   common_mistakes: string[]
 }
@@ -148,9 +162,23 @@ export type Step =
       catchup?: CatchupInfo | null
       /** Practice only: the lesson for this level can be reopened. */
       has_lesson?: boolean
+      /** A build task: the recent topics it combines. */
+      build_topics?: string[]
     }
 
-export type StepInfo = { type: string; topic_id: string; level: number; item_id?: number; answered?: boolean }
+export type StepInfo = {
+  type: string
+  topic_id: string
+  level: number
+  item_id?: number
+  answered?: boolean
+  /** Which part of the lesson (lesson and check steps). */
+  part?: number
+  /** A check that repeats the question asked before the lesson. */
+  pretest?: boolean
+  /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
+  reason?: 'mistake' | 'unsure'
+}
 
 export type SessionSummary = {
   questions: number
@@ -179,15 +207,18 @@ export type Feedback = {
   missing?: string[]
   misconceptions?: string[]
   rubric_hits?: string[]
+  /** Written answers: each rubric point judged on its own; the score is worked out from these. */
+  points?: { point: string; met: 'yes' | 'partly' | 'no'; note: string }[]
 }
 
 export type AnswerResult = {
   attempt_id?: number
   item_id?: number
-  score: number
+  /** null for a question before a lesson: its answer is held back until after it. */
+  score: number | null
   feedback: Feedback
   high_confidence_error?: boolean
-  mastery: { level: number; p: number; mastered: boolean }
+  mastery: { level: number; p: number; mastered: boolean } | null
   newly_mastered: boolean
   knocked_out: [string, number][]
   next_review?: string
@@ -257,7 +288,16 @@ export type TopicDetail = {
   key_concepts: string[]
   target: number
   edge: number
-  levels: { level: number; description: string; p: number | null; status: string; inferred: boolean; next_review: string | null }[]
+  levels: {
+    level: number
+    description: string
+    p: number | null
+    status: string
+    inferred: boolean
+    next_review: string | null
+    /** Learned and has passed a spaced review (or been credited by later work). */
+    confirmed: boolean
+  }[]
   prereqs: { id: string; name: string; required: number; edge: number }[]
   unlocks: { id: string; name: string }[]
   attempts: { id: number; created_at: string; kind: string; level: number; score: number; context: string; prompt: string; verdict?: string }[]

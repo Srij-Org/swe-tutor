@@ -100,22 +100,27 @@ def test_rate_limit_retries_once():
 def test_preparing_a_session_means_serving_it_never_calls_claude(db, graph, fake_llm):
     s = sess.start_focus(db, "py-running-code")
     db.commit()
-    assert prepare.prepare_session(s.id) == 2  # the lesson, and questions for the practice steps
+    assert prepare.prepare_session(s.id) == 3  # the pretest question, the lesson, questions for practice
     prepare.preparer.drain()
-    assert fake_llm == [("lesson",), ("items", "py-running-code", 1, 4)]  # 3 practice + 1 spare
+    # The pretest's questions (2: one and a spare) also stock practice, which only needs 2 more.
+    assert sorted(fake_llm) == [("items", "py-running-code", 1, 2), ("items", "py-running-code", 1, 2), ("lesson",)]
     fake_llm.clear()
-    assert sess.current(db, s)["type"] == "lesson"
-    for _ in range(3):
+    assert sess.current(db, s)["context"] == "pretest"
+    sess.submit(db, s, {"choice": 1}, 2, 20_000)
+    assert sess.advance(db, s)["type"] == "lesson"
+    for _ in range(4):
         step = sess.advance(db, s)
         if step["type"] != "item":
             break
         sess.submit(db, s, {"choice": 1}, 2, 20_000)
     assert fake_llm == []
     db.commit()
-    # Three wrong answers added another practice step; preparing tops the bank up for it.
-    assert [st["type"] for st in s.state["queue"]] == ["practice"]
-    assert prepare.prepare_session(s.id) == 1
+    # Wrong answers added another practice step, and a re-test of the idea at the end; preparing
+    # tops the bank up for the one and writes the other's new question.
+    assert [st["type"] for st in s.state["queue"]] == ["practice", "retest"]
+    assert prepare.prepare_session(s.id) == 2
     prepare.preparer.drain()
+    assert ("retest",) in fake_llm
     assert prepare.prepare_session(s.id) == 0  # stocked: nothing more to do
 
 
@@ -150,7 +155,7 @@ def test_diagnostic_prepares_the_likely_next_questions_first(db, graph, fake_llm
 
 
 def _lesson(db, topic_id, level):
-    db.add(Lesson(topic_id=topic_id, level=level, style="worked", content={}))
+    db.add(Lesson(topic_id=topic_id, level=level, style="worked", content={"parts": [{"skill": "s", "item_ids": []}]}))
 
 
 def _items(db, topic_id, level, n=2):
@@ -186,9 +191,9 @@ def test_an_unprepared_block_lets_a_ready_block_go_first_whole(db, graph):
 
 def test_mid_block_only_reviews_move_forward(db, graph):
     _lesson(db, "tool-shell", 1)
-    mastery.infer_known(db, "py-loops", 2)
-    _items(db, "py-loops", 2)
-    review = {"type": "review", "topic_id": "py-loops", "level": 2}
+    mastery.infer_known(db, "math-vectors", 2)
+    _items(db, "math-vectors", 2)
+    review = {"type": "review", "topic_id": "math-vectors", "level": 2}
     queue = [{"type": "practice", "topic_id": "py-running-code", "level": 1}] + _block("tool-shell") + [review]
     s = _daily(db, queue)
     step, rest = sess._take_next(db, graph, s, queue)
@@ -251,9 +256,9 @@ MCQ = {"kind": "mcq", "difficulty": 1, "prompt": "What does `print` do?", "choic
        "answer_index": 0, "expected_output": "", "parsons_lines": [], "starter_code": "", "tests": "",
        "reference_answer": "It writes text to stdout.", "rubric": [], "explanation": "e",
        "concepts": [{"name": "stdout", "what": "Where a program's normal output goes", "phrase": "print"}]}
-LESSON = {"title": "t", "hook": "h", "explanation_md": "e",
-          "worked_example": {"problem": "p", "steps": [], "final_answer": "a"},
-          "faded_example": {"problem": "p", "partial_solution": "_", "solution": "s"},
+LESSON = {"title": "t", "hook": "h",
+          "parts": [{"skill": "s", "explanation_md": "e", "worked_example": {"problem": "p", "steps": [], "final_answer": "a"},
+                     "questions": [MCQ]}],
           "key_takeaways": [], "common_mistakes": []}
 
 
@@ -304,8 +309,12 @@ def test_collecting_a_batch_stores_validated_results_at_half_price(db, graph, fa
     fake_batches.status = "ended"
     assert batch.collect_batches() == 1
     db.expire_all()
-    assert db.query(Item).filter_by(topic_id="py-running-code", model="claude-sonnet-5-5").count() == 2
-    assert db.query(Lesson).filter_by(topic_id="py-running-code").count() == 1
+    # Two questions, plus the lesson's check question on its one part.
+    assert db.query(Item).filter_by(topic_id="py-running-code", model="claude-sonnet-5-5").count() == 3
+    lesson = db.query(Lesson).filter_by(topic_id="py-running-code").one()
+    check = db.get(Item, lesson.content["parts"][0]["item_ids"][0])
+    assert check.data["lesson_id"] == lesson.id and check.data["part"] == 0
+    assert "questions" not in lesson.content["parts"][0]
     row = db.query(LLMBatch).one()
     assert row.status == "collected" and row.result["items"] == 2 and row.result["lessons"] == 1
     assert row.result["errored"] == 1
@@ -348,3 +357,33 @@ def test_the_writer_is_shown_every_situation_already_used(db, graph):
     prompt = generate.item_request(db, graph, {}, "tool-shell", 2, ["short"], 3)
     assert all(f"Situation {i}:" in prompt for i in range(12))
     assert "not a rewording" in prompt
+
+
+def _mcq(choices, answer=0, explanation="Because it is."):
+    from swe_tutor.llm.schemas import GeneratedItem
+
+    return GeneratedItem(kind="mcq", difficulty=1, prompt="Which one?", choices=choices, answer_index=answer,
+                         expected_output="", parsons_lines=[], starter_code="", tests="", reference_answer="",
+                         rubric=[], explanation=explanation, concepts=[])
+
+
+def test_multiple_choice_is_shuffled_and_gives_nothing_away():
+    import random
+
+    from swe_tutor.llm import generate
+
+    random.seed(3)
+    positions = set()
+    for _ in range(40):
+        item = generate.validate_item(_mcq(["right one", "wrong one", "wrong two", "wrong three"]))
+        assert item.choices[item.answer_index] == "right one"
+        positions.add(item.answer_index)
+    assert positions == {0, 1, 2, 3}  # the right answer isn't always first
+    # Explanations that name options by position break when shuffled; a far longer answer is a giveaway.
+    assert generate.validate_item(_mcq(["a", "b", "c", "d"], explanation="Option B confuses pipes with redirection.")) is None
+    assert generate.validate_item(_mcq(["a", "b", "c", "d"], explanation="The second option is the usual mix-up.")) is None
+    long_answer = ["the right answer, explained at length with every caveat", "short", "brief", "terse"]
+    assert generate.validate_item(_mcq(long_answer)) is None
+    # Event notation such as P(A) isn't a reference to an option.
+    assert generate.validate_item(_mcq(["a", "b", "c", "d"], explanation="P(A) = P(A|B)P(B) here.")) is not None
+

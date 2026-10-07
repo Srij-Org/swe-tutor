@@ -111,6 +111,49 @@ def test_streak_migration_backfills_from_past_answers(tmp_path):
     assert rows["t-recovered"] == (5.0, 1.0, 1)
 
 
+def test_stocked_multiple_choice_is_shuffled_unless_answered(tmp_path):
+    import json
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    db = tmp_path / "t.db"
+    cfg = Config(str(PROJECT_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db}")
+    cfg.attributes["configure_logger"] = False
+    command.upgrade(cfg, "9997b3c35b52")
+
+    con = sqlite3.connect(db)
+    choices = ["right", "wrong one", "wrong two", "wrong three"]
+
+    def add(explanation):
+        data = {"choices": choices, "answer_index": 0, "explanation": explanation}
+        return con.execute("INSERT INTO items (topic_id, level, kind, prompt, data, difficulty, model, times_used, "
+                           "retired, created_at) VALUES ('t', 1, 'mcq', 'q', ?, 1, 'm', 0, 0, '2026-10-01')",
+                           (json.dumps(data),)).lastrowid
+
+    stocked = [add("fine") for _ in range(12)]
+    answered, cued = add("fine"), add("Option B is the usual mix-up.")
+    con.execute("INSERT INTO attempts (item_id, context, response, dont_know, score, feedback, hints_used, assisted, "
+                "graded_by, disputed, created_at) VALUES (?, 'practice', '{\"choice\": 0}', 0, 1, '{}', 0, 0, 'auto', 0, "
+                "'2026-10-01')", (answered,))
+    con.commit()
+    con.close()
+
+    command.upgrade(cfg, "head")
+    con = sqlite3.connect(db)
+    rows = {i: (json.loads(d), r) for i, d, r in con.execute("SELECT id, data, retired FROM items")}
+    con.close()
+    for i in stocked:
+        data, _ = rows[i]
+        assert data["choices"][data["answer_index"]] == "right"
+    assert {rows[i][0]["answer_index"] for i in stocked} != {0}
+    assert rows[answered][0]["answer_index"] == 0  # your answer still points at the right option
+    assert rows[cued][1] == 1  # retired
+
+
 def test_concepts_are_valid_and_cover_every_topic():
     from swe_tutor.curriculum.concepts import concepts_by_topic, read_concepts, validate_concepts
 

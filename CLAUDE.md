@@ -13,6 +13,9 @@ at an applied-AI/MLOps startup). See docs/ARCHITECTURE.md for the design.
 
 - Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without
   threads: queued jobs wait until a test calls `preparer.drain()`, and conftest resets the queue.
+- A new session step type needs handling in `prepare.needs`/`readiness`/`step_key` (or a preset
+  `item_id`), `session.current`/`apply_learning`, and the frontend's `CONTEXT_LABEL`.
+- "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
 
 Commands: `make test` (must stay fast and offline), `make check`, `make build`.
 Schema change: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`, and give

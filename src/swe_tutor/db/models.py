@@ -104,6 +104,20 @@ class Mastery(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
+class ReviewLog(Base):
+    """Every review of a (topic, level), for fitting the review scheduler to your memory
+    (engine/scheduler.py fit_parameters). implicit: credited by other work, not asked."""
+
+    __tablename__ = "review_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(String, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    rating: Mapped[int] = mapped_column(Integer)  # fsrs.Rating: 1 Again, 2 Hard, 3 Good, 4 Easy
+    implicit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    reviewed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class ReviewUnit(Base):
     """FSRS memory unit for one (topic, level). Each review draws a fresh item."""
 

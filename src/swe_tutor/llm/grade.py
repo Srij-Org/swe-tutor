@@ -4,9 +4,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from swe_tutor.db.models import Item
+from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
-from swe_tutor.llm.schemas import GradeResult
+from swe_tutor.llm.schemas import RubricGrade
 from swe_tutor.runner.code_runner import run_python, run_tests
 
 AUTO_KINDS = {"mcq", "predict_output", "parsons", "code"}
@@ -20,7 +21,7 @@ class Outcome:
 
 
 def _verdict(score: float) -> str:
-    return "correct" if score >= 0.85 else "partially_correct" if score >= 0.4 else "incorrect"
+    return "correct" if score >= CORRECT_SCORE else "partially_correct" if score >= 0.4 else "incorrect"
 
 
 def _normalise_output(text: str) -> str:
@@ -105,16 +106,35 @@ def grade_with_claude(item: Item, response: dict, deep: bool) -> Outcome:
         f"\n\nReference answer:\n{item.data.get('reference_answer', '')}\n\n"
         f"Learner's answer:\n{answer}"
     )
-    result = llm.structured("grade_deep" if deep else "grade", prompts.GRADER, prompt, GradeResult, max_tokens=4000)
-    score = max(0.0, min(1.0, result.score))
+    result = llm.structured("grade_deep" if deep else "grade", prompts.GRADER, prompt, RubricGrade, max_tokens=4000)
+    score = rubric_score(result)
     return Outcome(round(score, 3), "claude", {
-        "verdict": result.verdict,
+        "verdict": _verdict(score),
         "feedback": result.feedback,
+        "points": [p.model_dump() for p in result.points],
         "rubric_hits": result.rubric_hits,
         "missing": result.missing,
         "misconceptions": result.misconceptions,
         **_reveal(item),
     })
+
+
+POINT_CREDIT = {"yes": 1.0, "partly": 0.5, "no": 0.0}
+# An answer that also says something wrong isn't right, however many points it covers.
+MISCONCEPTION_CAP = 0.7
+
+
+def rubric_score(result: RubricGrade) -> float:
+    """The score from the rubric points judged one by one: checklist-style judgements agree with
+    human graders better than one overall number (AI graders agree with people only moderately,
+    least on holistic and higher-order judgements). Without points, Claude's own score."""
+    if not result.points:
+        score = result.score
+    else:
+        score = sum(POINT_CREDIT[p.met] for p in result.points) / len(result.points)
+    if result.misconceptions:
+        score = min(score, MISCONCEPTION_CAP)
+    return max(0.0, min(1.0, score))
 
 
 def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:

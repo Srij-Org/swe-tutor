@@ -8,6 +8,12 @@ A session is a queue of steps stored as JSON on the StudySession row:
   practice    answer questions at the frontier level until mastered
   explain     explain the topic in your own words (Feynman check)
   remediation practise a weak prerequisite after struggling
+  check       a quick question on one part of a lesson, right after that part (a lesson comes in
+              2-4 parts, one small skill each; its steps are laid out when its first part is shown)
+  pretest     one question before a Level 1 lesson, answer held back: asked again after the lesson
+  retest      a new question on the idea of one you missed (end of the session, and next session),
+              or got right but weren't sure of (next session)
+  build       every few levels learned, a small program that puts recent topics together
   recall      retrieval questions about a resource you finished (next session, then a week later)
   diagnostic  one adaptive diagnostic question (diagnostic sessions only)
   retry       the question you couldn't start, again, at the end of a catch-up ("New to me")
@@ -24,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession
+from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.engine import diagnostic, mastery, prepare, scheduler, stats
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
@@ -57,16 +63,26 @@ def _in_progress_topics(db: Session) -> set[str]:
     return {m.topic_id for m in db.scalars(select(mastery.Mastery).where(mastery.Mastery.direct_attempts > 0))}
 
 
+# Tracks where the learner has a strong background (prompts.LEARNER: strong maths, new to programming).
+STRONG_TRACKS = {"maths"}
+
+
 def choose_style(db: Session, topic_id: str, level: int) -> str:
     """worked (study an example first) or try_first (attempt before instruction).
 
-    Recall (L1) can't be attempted before learning, so it's always worked. At higher levels,
-    if you've directly shown mastery of the level below, attempting first is more effective.
+    Attempting first helps when you know enough to make a real attempt (Sinha & Kapur, 2021);
+    without that background, worked examples first are better (the expertise reversal effect,
+    Kalyuga, 2007). So: Level 1 is always worked (it starts with a pretest question instead).
+    In maths, your strong subject, every later level is tried first. Elsewhere, worked examples
+    come first until you're fluent: from L3, once you've directly mastered the level below.
     """
     if level <= 1:
         return "worked"
+    topic = db.get(Topic, topic_id)
+    if topic is not None and topic.track_id in STRONG_TRACKS:
+        return "try_first"
     below = db.get(mastery.Mastery, (topic_id, level - 1))
-    if below is not None and mastery.is_mastered(below) and below.direct_attempts > 0:
+    if level >= 3 and below is not None and mastery.is_mastered(below) and below.direct_attempts > 0:
         return "try_first"
     return "worked"
 
@@ -82,8 +98,12 @@ def topic_block(db: Session, topic_id: str, level: int,
     if style == "try_first":
         return [{"type": "try_first", **base}, {"type": "lesson", "style": style, **base},
                 {"type": "practice", **base}, {"type": "practice", **base}]
-    return [{"type": "lesson", "style": style, **base}, {"type": "practice", **base},
-            {"type": "practice", **base}, {"type": "practice", **base}]
+    # A question before a new topic's first lesson, even one you can't answer, makes the lesson's
+    # answer to it stick (pretesting: g = 0.54 for the pretested ideas, St. Hilaire et al., 2024;
+    # Kornell et al., 2009). Its answer is held back and it's asked again after the lesson.
+    pretest = [{"type": "pretest", **base}] if level == 1 else []
+    return pretest + [{"type": "lesson", "style": style, **base}, {"type": "practice", **base},
+                      {"type": "practice", **base}, {"type": "practice", **base}]
 
 
 # Finishing a resource: two questions on it next session, one more a week later (spaced retrieval).
@@ -147,6 +167,103 @@ def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> li
     return steps
 
 
+# Re-testing: a new question on the same idea as one you missed, at the end of the session and
+# again next session (re-testing corrected errors, especially confident ones, consolidates the
+# correction: Metcalfe, 2017), and next session for one you got right but weren't sure of
+# (feedback doubles how well low-confidence right answers are kept: Butler et al., 2008).
+RETEST_CONTEXTS = ("practice", "check", "review", "recall", "remediation", "retest")
+MAX_RETESTS = 4  # in one session
+MAX_FOLLOW_UPS = 5  # carried to the next session
+
+
+def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> None:
+    """After a miss: re-test the idea at the end of this session (one per topic and level)."""
+    if step["type"] not in RETEST_CONTEXTS or attempt.feedback.get("unfamiliar"):
+        return
+    if attempt.score >= mastery.CORRECT_SCORE and not attempt.dont_know:
+        return
+    state = _state(s)
+    queue = list(state.get("queue", []))
+    key = (step["topic_id"], step["level"])
+    queued = next((st for st in queue if st["type"] == "retest" and (st["topic_id"], st["level"]) == key), None)
+    if queued is not None:
+        queued.pop("item_id", None)
+        queued["of"] = attempt.id  # the latest miss
+    elif sum(st.get("type") == "retest" for st in [*state.get("history", []), *queue]) < MAX_RETESTS:
+        queue.append({"type": "retest", "topic_id": key[0], "level": key[1], "of": attempt.id, "reason": "mistake"})
+    state["queue"] = queue
+    _save(s, state)
+
+
+def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
+    """At the end of a session: what to re-test next session (the latest miss per topic and
+    level, else an unsure right answer), newest first."""
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    chosen: dict[tuple[str, int], dict[str, Any]] = {}
+    for a in sorted(attempts, key=lambda a: a.id):
+        if a.context not in RETEST_CONTEXTS or a.feedback.get("unfamiliar"):
+            continue
+        key = (a.item.topic_id, a.item.level)
+        missed = a.score < mastery.CORRECT_SCORE or a.dont_know
+        if missed or ((a.confidence or 4) <= 2 and chosen.get(key, {}).get("reason") != "mistake"):
+            chosen[key] = {"attempt_id": a.id, "topic_id": key[0], "level": key[1],
+                           "reason": "mistake" if missed else "unsure"}
+    if not chosen:
+        return
+    tomorrow = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    new = sorted(chosen.values(), key=lambda e: -e["attempt_id"])[:MAX_FOLLOW_UPS]
+    keep = [e for e in get_setting(db, "follow_ups") or [] if (e["topic_id"], e["level"]) not in chosen]
+    set_setting(db, "follow_ups", keep + [{**e, "due": tomorrow.astimezone(UTC).isoformat()} for e in new])
+
+
+def follow_up_steps(db: Session, consume: bool = True) -> list[dict[str, Any]]:
+    """Re-tests due now. consume=False previews them."""
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    entries = get_setting(db, "follow_ups") or []
+    now = datetime.now(UTC)
+    due = [e for e in entries if datetime.fromisoformat(e["due"]) <= now][:MAX_FOLLOW_UPS]
+    if consume and due:
+        set_setting(db, "follow_ups", [e for e in entries if e not in due])
+    return [{"type": "retest", "topic_id": e["topic_id"], "level": e["level"], "of": e["attempt_id"],
+             "reason": e["reason"]} for e in due]
+
+
+# Building: combining what you've learned into working code is the point of learning it, and it
+# exercises the pieces together, which separate questions don't. Once you can write functions,
+# every BUILD_EVERY levels learned bring a small program that combines recent topics.
+BUILD_EVERY = 5
+BUILD_TOPICS = 4
+BUILD_GATE = ("py-functions", 3)
+
+
+def learned_levels(db: Session, graph: Graph) -> list[mastery.Mastery]:
+    """Levels you've learned by answering (not only inferred)."""
+    return [m for m in db.scalars(select(mastery.Mastery))
+            if m.direct_attempts > 0 and m.topic_id in graph.topics and mastery.is_mastered(m)]
+
+
+def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
+    from swe_tutor.db.settings_store import get_setting
+
+    if mastery.topic_edges(db).get(BUILD_GATE[0], 0) < BUILD_GATE[1] or BUILD_GATE[0] not in graph.topics:
+        return None
+    learned = learned_levels(db, graph)
+    if len(learned) - (get_setting(db, "learned_at_last_build") or 0) < BUILD_EVERY:
+        return None
+    recent: list[str] = []
+    for m in sorted(learned, key=lambda m: scheduler._as_utc(m.updated_at), reverse=True):
+        if m.topic_id not in recent:
+            recent.append(m.topic_id)
+    topics = recent[:BUILD_TOPICS]
+    primary = next((t for t in topics if graph.topics[t].track_id == graph.topics[BUILD_GATE[0]].track_id), None)
+    if primary is None:  # it's written in Python either way
+        primary = BUILD_GATE[0]
+        topics = [primary, *topics[:BUILD_TOPICS - 1]]
+    return {"type": "build", "topic_id": primary, "level": 3, "topics": topics}
+
+
 def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSION,
                consume_recall: bool = True) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything."""
@@ -162,7 +279,8 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     from swe_tutor.engine import catchup
 
     _, waiting = catchup.pending_steps(db)
-    steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls)
+    follow_ups = [st for st in follow_up_steps(db, consume_recall) if st["topic_id"] in graph.topics]
+    steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
     review_chunks = [reviews[i:i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
     for i in range(max(len(review_chunks), len(picks))):
@@ -170,7 +288,8 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
             steps += review_chunks[i]
         if i < len(picks):
             steps += topic_block(db, picks[i].topic_id, picks[i].level, studied)
-    return steps
+    build = build_step(db, graph)
+    return steps + ([build] if build else [])
 
 
 def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION) -> StudySession:
@@ -252,17 +371,38 @@ def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
 def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[int]) -> Item | None:
     if step.get("resource_id"):
         return generate.select_resource_item(db, graph, step["resource_id"], exclude)
+    if step["type"] == "retest":
+        item = generate.select_retest(db, graph, step["of"], exclude)
+        if item is not None:
+            return item  # else any question on the topic will do
+    if step["type"] == "build":
+        return generate.select_build(db, graph, step["topics"], step["topic_id"], exclude)
     purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
     return generate.select_item(db, graph, mastery.topic_edges(db), step["topic_id"], step["level"],
-                                _step_kinds(graph, step), exclude, purpose=purpose)
+                                _step_kinds(graph, step), exclude, purpose=purpose,
+                                difficulty=target_difficulty(db, step))
+
+
+def target_difficulty(db: Session, step: dict[str, Any]) -> int:
+    """How hard the next question should be (1-3). Learning is fastest when you get most, but not
+    all, questions right (about 85%: Wilson et al., 2019), so practice starts easy after a lesson,
+    gets harder with each right answer in a row and eases off after a miss. The last question
+    before a level counts as learned is a hard one. Reviews and probes are medium."""
+    if step["type"] not in ("practice", "remediation"):
+        return 2
+    row = db.get(mastery.Mastery, (step["topic_id"], step["level"]))
+    return min(3, 1 + (row.streak if row else 0))
 
 
 def session_item_ids(s: StudySession) -> set[int]:
-    """Questions this session has already used (never served twice in one session)."""
+    """Questions this session has used or set aside for a later step (a lesson's checks): never
+    served twice in one session, nor picked for another step."""
     ids = {h["item_id"] for h in s.state.get("history", []) if h.get("item_id")}
     cur = s.state.get("current") or {}
     if cur.get("item_id"):
         ids.add(cur["item_id"])
+    for st in s.state.get("queue", []):
+        ids.update(i for i in [st.get("item_id"), *st.get("spare", [])] if i)
     return ids
 
 
@@ -295,6 +435,9 @@ def _pick_ready(db: Session, graph: Graph, s: StudySession, queue: list[dict[str
     topic block or is a review) another topic's whole block. A block's own order (lesson then
     practice) never changes, and remediation and explanations stay where they are.
     """
+    mix = _mix_in(db, s, queue)
+    if mix and _ready(db, graph, s, queue[mix]):
+        return mix
     if _ready(db, graph, s, queue[0]):
         return 0
     head = queue[0]
@@ -304,6 +447,34 @@ def _pick_ready(db: Session, graph: Graph, s: StudySession, queue: list[dict[str
         movable = step["type"] in INDEPENDENT or (
             blocks_may_move and step["type"] in BLOCK_HEADS and step["topic_id"] != head["topic_id"])
         if movable and _ready(db, graph, s, step):
+            return i
+    return 0
+
+
+def _mix_in(db: Session, s: StudySession, queue: list[dict[str, Any]]) -> int:
+    """Once a topic's practice is going well (2 right in a row), alternate its remaining practice
+    with reviews and other topics you're practising, instead of finishing it in one block.
+    Mixing helps you tell similar ideas apart (interleaving, g = 0.42: Brunmair & Richter, 2019).
+    Returns the index of the step to serve instead of the head, or 0."""
+    head = queue[0]
+    if head["type"] != "practice" or head.get("catchup"):
+        return 0
+    row = db.get(mastery.Mastery, (head["topic_id"], head["level"]))
+    history = s.state.get("history", [])
+    if row is None or row.streak < 2 or not history:
+        return 0
+    if (history[-1].get("topic_id"), history[-1].get("level")) != (head["topic_id"], head["level"]):
+        return 0  # just alternated
+    practised = {(h["topic_id"], h["level"]) for h in history if h.get("attempt_id")}
+    for i, st in enumerate(queue[1:], start=1):
+        if st.get("catchup"):
+            continue
+        if st["type"] in INDEPENDENT:
+            return i
+        key = (st["topic_id"], st["level"])
+        if st["type"] == "practice" and key != (head["topic_id"], head["level"]) and key in practised and not any(
+                q["type"] in ("lesson", "check", "try_first", "pretest") and (q["topic_id"], q["level"]) == key
+                for q in queue[:i]):
             return i
     return 0
 
@@ -327,7 +498,7 @@ def _take_next(db: Session, graph: Graph, s: StudySession, queue: list[dict[str,
 def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
     Catch-ups keep theirs (you asked to learn it)."""
-    return (step["type"] in ("lesson", "try_first", "practice") and not step.get("catchup")
+    return (step["type"] in ("lesson", "try_first", "practice", "pretest", "check") and not step.get("catchup")
             and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"]))))
 
 
@@ -380,6 +551,9 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         db.commit()  # never hold a write lock during a Claude call
         prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"]))
         lesson = generate.get_lesson(db, graph, edges, step["topic_id"], step["level"], step.get("style", "worked"), notes)
+        if step.get("part") is None and lesson.content.get("parts"):
+            step = _lay_out_lesson(s, step, lesson)
+            progress = _progress(s)
         _write_lesson_to_vault(db, graph, lesson)
         return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content, "lesson_id": lesson.id,
                 "style": step.get("style"), "progress": progress, "catchup": catchup_info}
@@ -395,6 +569,13 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         return {"type": "explain", "step": step, "topic": topic, "progress": progress,
                 "prompt": explain_prompt(graph, step["topic_id"], step["level"])}
 
+    if step.get("item_id") and not step.get("served_at"):
+        # A question chosen in advance (a lesson's check, a catch-up's retry), shown from now.
+        step = {**step, "served_at": datetime.now(UTC).isoformat()}
+        state = _state(s)
+        state["current"] = step
+        _save(s, state)
+        db.flush()
     if not step.get("item_id"):
         db.commit()
         # If a worker is writing this question right now, wait for it rather than write it twice.
@@ -417,7 +598,33 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
     has_lesson = step["type"] in ("practice", "remediation") and generate.cached_lesson(db, item.topic_id, item.level) is not None
     return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
             "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": _source(db, item),
-            "catchup": catchup_info, "has_lesson": has_lesson}
+            "catchup": catchup_info, "has_lesson": has_lesson,
+            "build_topics": [graph.topics[t].name for t in step.get("topics", []) if t in graph.topics]}
+
+
+def _lay_out_lesson(s: StudySession, step: dict[str, Any], lesson) -> dict[str, Any]:
+    """Show a lesson part by part: part 1, a check on it, part 2, a check on it, and so on, then
+    the block's practice. Each part is one small skill (Math Academy's knowledge points; small
+    learner-paced segments are learned better than one long text: Mayer's segmenting principle)."""
+    keep = {k: step[k] for k in ("topic_id", "level", "style", "catchup") if k in step}
+    steps: list[dict[str, Any]] = []
+    for i, part in enumerate(lesson.content["parts"]):
+        if i:
+            steps.append({"type": "lesson", **keep, "part": i})
+        ids = part.get("item_ids", [])
+        if ids:
+            steps.append({"type": "check", **keep, "part": i, "item_id": ids[0], "spare": ids[1:2]})
+    pretest = next((h for h in reversed(s.state.get("history", [])) if h.get("type") == "pretest"
+                    and (h["topic_id"], h["level"]) == (step["topic_id"], step["level"]) and h.get("item_id")), None)
+    if pretest:
+        steps.append({"type": "check", **keep, "part": len(lesson.content["parts"]) - 1, "item_id": pretest["item_id"],
+                      "spare": [], "pretest": True})
+    step = {**step, "part": 0}
+    state = _state(s)
+    state["current"] = step
+    state["queue"] = steps + list(state.get("queue", []))
+    _save(s, state)
+    return step
 
 
 def _source(db: Session, item: Item) -> dict[str, Any] | None:
@@ -474,6 +681,13 @@ def submit(
 
     item = db.get(Item, step["item_id"])
     assisted = bool(step.get("assisted"))
+    # Asking the tutor before answering is help, like a hint: an answer it led you to is weaker
+    # evidence that you knew it (unguarded AI help during practice lowers later performance:
+    # Bastani et al., 2025). In a diagnostic, which infers whole chains of topics from one answer,
+    # it counts as "I don't know".
+    asked = tutor_questions(db, item.id, step.get("served_at"))
+    hints_used = min(MAX_HINTS, max(hints_used, asked))
+    taught = bool(asked) and step["type"] == "diagnostic"
     db.commit()
     outcome = grade.grade(item, response, dont_know=dont_know)
     if unfamiliar:
@@ -485,7 +699,7 @@ def submit(
     db.add(attempt)
     db.flush()
 
-    effects = apply_learning(db, s, graph, step, item, attempt)
+    effects = apply_learning(db, s, graph, step, item, attempt, taught=taught)
     state = _state(s)
     state.setdefault("history", []).append({**step, "attempt_id": attempt.id, "score": outcome.score})
     state["current"] = {**step, "answered": True, "attempt_id": attempt.id}
@@ -496,20 +710,43 @@ def submit(
 
         catchup.finish(db, step["catchup"])
     _update_notes(db, graph, item.topic_id)
+    if step["type"] not in ("diagnostic", "pretest"):
+        _queue_retest(s, step, attempt)
     feedback = outcome.feedback
     if unfamiliar:
         feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
+    if step["type"] == "pretest":
+        # Held back: the lesson answers it, then it's asked again.
+        return {"attempt_id": attempt.id, "item_id": item.id, "score": None, "feedback": {"verdict": "pretest"},
+                "high_confidence_error": False, "tutor_help": asked, **effects}
     return {"attempt_id": attempt.id, "item_id": item.id, "score": outcome.score, "feedback": feedback,
-            "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, **effects}
+            "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, "tutor_help": asked, **effects}
+
+
+MAX_HINTS = 4
+
+
+def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
+    """Messages you sent the tutor about this question since it was put in front of you."""
+    from swe_tutor.db.models import ChatMessage
+
+    q = select(ChatMessage.id).where(ChatMessage.thread == f"item:{item_id}", ChatMessage.role == "user")
+    if served_at:
+        q = q.where(ChatMessage.created_at >= datetime.fromisoformat(served_at))
+    return len(db.scalars(q).all())
 
 
 # What answering shows that "New to me" holds back until the retry.
 REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines")
 
 
-def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt) -> dict[str, Any]:
-    """Update mastery, review schedules and the session queue after an answer."""
+def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt,
+                   taught: bool = False) -> dict[str, Any]:
+    """Update mastery, review schedules and the session queue after an answer. taught: the tutor
+    helped with a diagnostic question, so it doesn't show what you already knew."""
     topic_id, level = item.topic_id, item.level
+    if step["type"] == "pretest":
+        return {"mastery": None, "newly_mastered": False, "knocked_out": []}  # before learning: no evidence
     before = mastery.is_mastered(db.get(mastery.Mastery, (topic_id, level)))
     ev = mastery.attempt_evidence(
         attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used, assisted=attempt.assisted,
@@ -523,7 +760,9 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
                                "newly_mastered": after and not before, "knocked_out": []}
 
     if step["type"] == "diagnostic":
-        correct = attempt.score >= 0.8
+        # A right answer you marked as a guess doesn't show you know it: on a multiple-choice
+        # question, a guess is right a quarter of the time, and one answer here settles a chain.
+        correct = attempt.score >= mastery.CORRECT_SCORE and not taught and attempt.confidence != 1
         state = _state(s)
         d = state["diagnostic"]
         inferred = diagnostic.record_result(graph, d, topic_id, correct)
@@ -543,14 +782,19 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
                                           assisted=attempt.assisted, slow=_slow(item, attempt.duration_ms))
             scheduler.review(db, unit, rating)
             effects["next_review"] = scheduler._as_utc(unit.due).isoformat()
-        if attempt.score < 0.6 and step["type"] == "review":
+        if attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review":
             _requeue_review(s, step)
 
-    if attempt.score >= 0.85 and step["type"] in ("review", "practice", "try_first", "remediation", "recall", "retry"):
-        effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id)
+    if attempt.score >= mastery.CORRECT_SCORE and step["type"] in ("review", "practice", "try_first", "remediation",
+                                                                    "recall", "retry", "check", "retest", "build"):
+        effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id, level=level)
 
     if step["type"] in ("practice", "try_first"):
         _after_practice(db, s, graph, topic_id, level, after, step.get("catchup"))
+    if step["type"] == "check":
+        _after_check(db, s, graph, step, attempt, after)
+    if step["type"] == "build":
+        _after_build(db, graph, step, attempt)
 
     if after:
         for lvl in range(1, level + 1):
@@ -604,6 +848,40 @@ def explained(db: Session, topic_id: str) -> bool:
     """Whether you've explained this topic in your own words. Once per topic: writing the same
     explanation again at each level adds little; spaced questions do the rest."""
     return db.scalar(select(Explanation.id).where(Explanation.topic_id == topic_id).limit(1)) is not None
+
+
+def _after_build(db: Session, graph: Graph, step: dict, attempt: Attempt) -> None:
+    """A build that works exercises every topic in it: credit them (and their due reviews) like
+    working on an advanced topic credits its prerequisites. The next build comes BUILD_EVERY
+    learned levels later, whatever the result."""
+    from swe_tutor.db.settings_store import set_setting
+
+    if attempt.score >= mastery.CORRECT_SCORE:
+        ev = mastery.attempt_evidence(attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used,
+                                      assisted=attempt.assisted)
+        edges = mastery.topic_edges(db)
+        for t in step["topics"]:
+            if t != step["topic_id"] and edges.get(t):
+                mastery.credit_prerequisite(db, t, edges[t], ev, 1.0)
+                scheduler.knock_out_prerequisites(db, graph, t, level=edges[t] + 1)
+    set_setting(db, "learned_at_last_build", len(learned_levels(db, graph)))
+
+
+def _after_check(db: Session, s: StudySession, graph: Graph, step: dict, attempt: Attempt, mastered: bool) -> None:
+    """A missed check gets the part's second question before moving on; once the lesson is done
+    and the level mastered, the block's practice isn't needed."""
+    state = _state(s)
+    queue = list(state.get("queue", []))
+    if attempt.score < mastery.CORRECT_SCORE and step.get("spare"):
+        queue.insert(0, {**{k: v for k, v in step.items() if k not in ("served_at", "answered", "attempt_id")},
+                         "item_id": step["spare"][0], "spare": []})
+        state["queue"] = queue
+        _save(s, state)
+        return
+    lesson_left = any(st["type"] in ("lesson", "check") and (st["topic_id"], st["level"]) == (step["topic_id"], step["level"])
+                      for st in queue)
+    if mastered and not lesson_left:
+        _after_practice(db, s, graph, step["topic_id"], step["level"], True, step.get("catchup"))
 
 
 def _weakest_prereq(db: Session, graph: Graph, topic_id: str) -> tuple[str, int] | None:
@@ -680,7 +958,8 @@ def skip(db: Session, s: StudySession) -> dict[str, Any]:
 
 
 def end(db: Session, s: StudySession) -> StudySession:
-    if s.ended_at is None:
+    first = s.ended_at is None  # ending twice (a double click) mustn't redo the bookkeeping
+    if first:
         s.ended_at = datetime.now(UTC)
         from swe_tutor.engine import catchup
 
@@ -689,12 +968,14 @@ def end(db: Session, s: StudySession) -> StudySession:
     attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
     summary: dict[str, Any] = {
         "questions": len(attempts),
-        "correct": sum(a.score >= 0.85 for a in attempts),
+        "correct": sum(a.score >= mastery.CORRECT_SCORE for a in attempts),
         "topics": sorted({a.item.topic_id for a in attempts}),
         "minutes": max(1, stats.session_minutes(db, s, attempts)),
     }
     if s.kind == "diagnostic":
         summary.update(diagnostic.summary(graph, s.state["diagnostic"]))
+    elif first:
+        _keep_follow_ups(db, attempts)
     s.summary = summary
     db.flush()
     try:

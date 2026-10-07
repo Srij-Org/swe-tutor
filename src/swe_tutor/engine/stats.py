@@ -54,7 +54,8 @@ def minutes_on(db: Session, day: date) -> int:
 def calibration(db: Session) -> list[dict]:
     """Accuracy at each confidence level: well calibrated means confidence tracks accuracy."""
     buckets: dict[int, list[float]] = defaultdict(list)
-    for a in db.scalars(select(Attempt).where(Attempt.confidence.is_not(None), Attempt.dont_know.is_(False))):
+    for a in db.scalars(select(Attempt).where(Attempt.confidence.is_not(None), Attempt.dont_know.is_(False),
+                                              Attempt.context != "pretest")):  # before learning it
         buckets[a.confidence].append(a.score)
     labels = {1: "Guessing", 2: "Unsure", 3: "Fairly sure", 4: "Certain"}
     expected = {1: 0.25, 2: 0.5, 3: 0.75, 4: 0.95}
@@ -69,7 +70,7 @@ def activity(db: Session, days: int = 30) -> list[dict]:
     for a in db.scalars(select(Attempt).where(Attempt.created_at >= since)):
         d = by_day[_local_day(a.created_at)]
         d["questions"] += 1
-        d["correct"] += a.score >= 0.85
+        d["correct"] += a.score >= mastery.CORRECT_SCORE
         d["reviews"] += a.context == "review"
     today = datetime.now().astimezone().date()
     return [{"day": (today - timedelta(days=i)).isoformat(), **by_day[today - timedelta(days=i)]}
@@ -82,7 +83,7 @@ def retention(db: Session) -> dict:
     units = list(db.scalars(select(ReviewUnit)))
     return {
         "reviews_30d": len(reviews),
-        "review_success": round(sum(a.score >= 0.6 for a in reviews) / len(reviews), 3) if reviews else None,
+        "review_success": round(sum(a.score >= mastery.FORGOTTEN_BELOW for a in reviews) / len(reviews), 3) if reviews else None,
         "units": len(units),
         "avg_retrievability": round(sum(scheduler.retrievability(u) for u in units) / len(units), 3) if units else None,
     }
@@ -105,7 +106,8 @@ def weak_spots(db: Session, graph: Graph, limit: int = 8) -> list[dict]:
     """Topics with the most recent errors, especially confident ones."""
     since = datetime.now(UTC) - timedelta(days=30)
     score: dict[str, float] = defaultdict(float)
-    for a in db.scalars(select(Attempt).join(Item).where(Attempt.created_at >= since, Attempt.score < 0.6)):
+    for a in db.scalars(select(Attempt).join(Item).where(Attempt.created_at >= since, Attempt.score < mastery.CORRECT_SCORE,
+                                                         Attempt.context != "pretest")):
         score[a.item.topic_id] += 2.0 if (a.confidence or 0) >= 3 else 1.0
     ranked = sorted(score.items(), key=lambda kv: -kv[1])[:limit]
     return [{"topic_id": t, "name": graph.topics[t].name, "weight": w} for t, w in ranked]

@@ -78,8 +78,9 @@ def build_requests(db: Session, graph: Graph) -> tuple[list[dict[str, Any]], dic
 
     edges = mastery.topic_edges(db)
     requests, meta = [], {}
-    # Questions on a finished resource need its page read first, so they're written live instead.
-    batchable = [n for n in prepare.needs(db, graph, stockup_steps(db, graph), set()) if n.kind != "resource"]
+    # Questions on a finished resource need its page read first, and re-tests the answer they
+    # re-test, so they're written live instead.
+    batchable = [n for n in prepare.needs(db, graph, stockup_steps(db, graph), set()) if n.kind in ("lesson", "items")]
     for need in batchable[:MAX_REQUESTS]:
         custom_id = f"r{len(requests) + 1:04d}"
         if need.kind == "lesson":
@@ -178,7 +179,8 @@ def _store(db: Session, info: dict[str, Any], message: Any) -> int:
     if info["kind"] == "lesson":
         if generate.cached_lesson(db, info["topic_id"], info["level"]) is not None:
             return 0  # written live in the meantime
-        generate.store_lesson(db, info["topic_id"], info["level"], info["style"], LessonContent.model_validate(data))
+        generate.store_lesson(db, info["topic_id"], info["level"], info["style"], LessonContent.model_validate(data),
+                              message.model)
         return 1
     batch = ItemBatch.model_validate(data)
     return len(generate.store_items(db, info["topic_id"], info["level"], info["kinds"], batch, message.model))

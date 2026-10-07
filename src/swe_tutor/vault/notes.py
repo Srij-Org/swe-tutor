@@ -61,7 +61,7 @@ VERDICT_LABEL = {"correct": "Right", "partially_correct": "Partly right", "incor
 CONTEXT_LABEL = {"practice": "practice", "try_first": "try-first", "review": "review", "diagnostic": "diagnostic",
                  "remediation": "catch-up", "recall": "recall"}
 SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic": "Diagnostic"}
-RIGHT = 0.85  # a score at or above this counts as right (as in the session engine)
+RIGHT = mastery_mod.CORRECT_SCORE  # a score at or above this counts as right, as everywhere
 MAX_CODE_LINES = 80
 MAX_CHAT_CHARS = 2000
 QUESTIONS_PER_TOPIC = 12
@@ -380,8 +380,9 @@ def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
             rights.setdefault((a.item.topic_id, a.item.level), []).append(a.created_at)
     out = []
     for a in attempts:
-        if a.score >= RIGHT or (a.dont_know and a.context == "diagnostic") or a.feedback.get("unfamiliar"):
-            continue  # a diagnostic "don't know" or "New to me" is a gap to learn, not a mistake
+        if (a.score >= RIGHT or (a.dont_know and a.context == "diagnostic") or a.feedback.get("unfamiliar")
+                or a.context == "pretest"):
+            continue  # a diagnostic "don't know", "New to me" or a question before the lesson: a gap, not a mistake
         later = [t for t in rights.get((a.item.topic_id, a.item.level), []) if t > a.created_at]
         out.append(Mistake(a, min(later) if later else None))
     return out[::-1]
@@ -458,16 +459,26 @@ def _latest_per_level(lessons: list[Lesson]) -> list[Lesson]:
     return [latest[k] for k in sorted(latest)]
 
 
-def _levels_table(topic: Topic, levels: dict[int, Mastery]) -> list[str]:
-    """Mastery per level, up to the target (and beyond it only where there's evidence)."""
+def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, ReviewUnit] | None = None) -> list[str]:
+    """Mastery per level, up to the target (and beyond it only where there's evidence). ✅ a
+    learned level that has passed a spaced review; ☑️ learned, its first review still to come."""
+    units = units or {}
     top = max([topic.target_level] + [lvl for lvl, m in levels.items() if mastery_mod.evidence(m) > 0])
     rows = ["| Level | | Mastery |", "|---|:-:|---|"]
+    pending = []
     for lvl in range(1, top + 1):
         m = levels.get(lvl)
         p = mastery_mod.mean(m) if m is not None and mastery_mod.evidence(m) > 0 else None
         name = f"L{lvl} {LEVEL_NAMES[lvl]}" + (" 🎯" if lvl == topic.target_level else "")
         shown = f"{bar(p, 8)} {p:.0%}" if p is not None else "–"
-        rows.append(f"| {name} | {'✅' if mastery_mod.is_mastered(m) else ''} | {shown} |")
+        mark = ""
+        if mastery_mod.is_mastered(m):
+            mark = "✅" if scheduler.confirmed(units.get(lvl)) else "☑️"
+            if mark == "☑️" and lvl in units:
+                pending.append(f"L{lvl} on {units[lvl].due.astimezone():%-d %b}")
+        rows.append(f"| {name} | {mark} | {shown} |")
+    if pending:
+        rows += ["", f"☑️ learned, not yet confirmed: first spaced review {', '.join(pending)}."]
     return rows
 
 
@@ -501,7 +512,8 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         f"depth {_depth(edge, topic.target_level)}",
     ]
     if started:
-        out += ["", *_levels_table(topic, levels)]
+        units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
+        out += ["", *_levels_table(topic, levels, units)]
     if edge < topic.target_level and _level_text(topic, edge + 1):
         out += ["", f"**Next, L{edge + 1} {LEVEL_NAMES[edge + 1]}:** {_level_text(topic, edge + 1)}"]
     out += [
@@ -590,15 +602,25 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
         parts += ["", callout("summary", "Key takeaways", "\n".join(f"- {t}" for t in c["key_takeaways"]), folded=False)]
     if c.get("hook"):
         parts += ["", f"_{c['hook'].strip()}_"]
-    parts += ["", c.get("explanation_md", "").strip()]
-    worked = c.get("worked_example", {})
-    if worked.get("problem"):
-        parts += ["", "## Worked example", worked["problem"].strip()]
+
+    def worked_example(worked: dict, heading: str) -> list[str]:
+        if not worked.get("problem"):
+            return []
+        out = ["", heading, worked["problem"].strip()]
         for i, step in enumerate(worked.get("steps", []), 1):
-            parts += ["", f"**Step {i}.** {step.get('step', '').strip()}", "",
-                      callout("question", " ".join(step.get("why_prompt", "").split()) or "Why?", step.get("why_answer", ""))]
+            out += ["", f"**Step {i}.** {step.get('step', '').strip()}", "",
+                    callout("question", " ".join(step.get("why_prompt", "").split()) or "Why?", step.get("why_answer", ""))]
         if worked.get("final_answer", "").strip():
-            parts += ["", f"**Result:** {worked['final_answer'].strip()}"]
+            out += ["", f"**Result:** {worked['final_answer'].strip()}"]
+        return out
+
+    # Lessons come in parts, one small skill each; older ones are one explanation and example.
+    for i, part in enumerate(c.get("parts") or [], 1):
+        parts += ["", f"## {i}. {part.get('skill', '').strip()}", "", part.get("explanation_md", "").strip()]
+        parts += worked_example(part.get("worked_example", {}), "### Worked example")
+    if not c.get("parts"):
+        parts += ["", c.get("explanation_md", "").strip()]
+        parts += worked_example(c.get("worked_example", {}), "## Worked example")
     faded = c.get("faded_example", {})
     if faded.get("problem"):
         parts += ["", "## Your turn", faded["problem"].strip(), "", faded.get("partial_solution", "").strip(), "",
@@ -744,14 +766,18 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     due = list(db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now).order_by(ReviewUnit.due)))
     streak = stats.streak(db)
     at_target = sum(st == "done" for st, _ in statuses.values())
+    units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))}
+    learned = [m for m in db.scalars(select(Mastery)) if m.direct_attempts > 0 and mastery_mod.is_mastered(m)]
+    held = sum(scheduler.confirmed(units.get((m.topic_id, m.level))) for m in learned)
 
     out = [
         f"_Updated {now_iso()}_",
         "",
-        "| 🔥 Streak | ⏱️ Last 7 days | ✍️ Questions | 🔁 Reviews due | 🎯 At target |",
-        "|:-:|:-:|:-:|:-:|:-:|",
+        "| 🔥 Streak | ⏱️ Last 7 days | ✍️ Questions | 🧠 Learned | 🔁 Reviews due | 🎯 At target |",
+        "|:-:|:-:|:-:|:-:|:-:|:-:|",
         f"| **{streak} day{'' if streak == 1 else 's'}** | **{duration(week_minutes)}** | **{len(week)}** · "
-        f"{f'{right / len(week):.0%} right' if week else '–'} | **{len(due)}** | **{at_target}** of {len(graph.topics)} topics |",
+        f"{f'{right / len(week):.0%} right' if week else '–'} | **{held}** confirmed · {len(learned) - held} awaiting "
+        f"review | **{len(due)}** | **{at_target}** of {len(graph.topics)} topics |",
     ]
 
     out += ["", f"🗺️ {aliased(CANVAS_REL, 'Curriculum map')}: every track at a glance, coloured by progress. "
