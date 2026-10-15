@@ -3,8 +3,9 @@ import clsx from 'clsx'
 import { BookMarked, Bot, ExternalLink, Play, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, CORRECT_SCORE, type TopicDetail } from '../api'
+import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
 import { Markdown } from '../components/Markdown'
+import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar } from '../components/ui'
@@ -157,6 +158,8 @@ export function TopicPage() {
             </Card>
           </div>
 
+          <MyNotesCard topic={{ id: t.id, track_id: t.track_id }} level={Math.min(t.target, t.edge + 1)} />
+
           {t.explanation && (
             <Card className="mt-6">
               <h3 className="font-semibold">Your explanation</h3>
@@ -237,3 +240,42 @@ export function TopicPage() {
     </div>
   )
 }
+
+/** Your notes on this topic, lower levels first, with a way to add one. */
+function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }; level: number }) {
+  const notes = useQuery({ queryKey: ['notes', topic.id], queryFn: () => api.get<LearnerNote[]>(`/topics/${topic.id}/notes`) })
+  const [noteLevel, setNoteLevel] = useState(level)
+  const list = notes.data ?? []
+  return (
+    <Card className="mt-6">
+      <div className="flex items-center gap-2">
+        <h3 className="font-semibold">My notes</h3>
+        <span className="text-xs text-muted">In your own words, checked for accuracy. Lower levels first.</span>
+      </div>
+      <div className="mt-3 space-y-4">
+        {list.length > 0 ? (
+          <NotesByLevel notes={list} topic={topic} />
+        ) : (
+          <p className="text-sm text-muted">
+            None yet. After you miss a question, the tutor offers to note what you missed in your own words; they show
+            up here and in this topic's lessons.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={noteLevel}
+            onChange={(e) => setNoteLevel(Number(e.target.value))}
+            className="rounded-md border border-border bg-surface px-2 py-1 text-xs"
+            aria-label="Level for a new note"
+          >
+            {[1, 2, 3, 4, 5].map((l) => (
+              <option key={l} value={l}>L{l} {LEVEL_NAMES[l]}</option>
+            ))}
+          </select>
+          <NoteComposer key={noteLevel} topic={topic} level={noteLevel} title="Add a note" showSaved={false} />
+        </div>
+      </div>
+    </Card>
+  )
+}
+

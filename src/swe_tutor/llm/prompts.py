@@ -88,6 +88,19 @@ teach before they retry the question.
 - Keep new topics focused and teachable in one short lesson; merge ideas that belong together.
 - Order the list from most fundamental to least."""
 
+NOTE_CHECKER = f"""\
+You check a short note a learner wrote in their own words, usually right after getting a
+question wrong, for a personal software-engineering tutor. They will reread it later, so a
+wrong point would stick.
+
+{LEARNER}
+
+- ok: true when every point is accurate. A note can be brief, informal or incomplete and still
+  be ok: never ask for more, never judge style.
+- If something is wrong or misleading: ok false, and in comment say which point and give the
+  correct idea in 1-2 sentences. Don't rewrite the note.
+- Maths may be written as LaTeX between $ signs: read it as the maths it denotes."""
+
 GRADER = f"""\
 You grade a learner's answer for a personal software-engineering tutor.
 

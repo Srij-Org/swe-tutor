@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
+from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
@@ -376,7 +377,8 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
         + (f"Feedback they were given: {f['feedback']}\n" if f.get("feedback") else "")
     )
     return (
-        f"{_topic_context(graph, topic, item.level, mastery.topic_edges(db))}\n\n{situation}\n"
+        f"{_topic_context(graph, topic, item.level, mastery.topic_edges(db))}\n\n{situation}"
+        f"{learner_notes.for_claude(db, item.topic_id, item.level)}\n"
         f"Write 1 new question that tests the same idea"
         f"{', and specifically whether that misconception is now fixed' if missed else ''}, in a different "
         f"situation (different example, numbers or context), so it can't be answered by remembering the "
@@ -584,6 +586,7 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         f"{', '.join(check_kinds(topic.track_id, level))}.\n"
         f"Misconceptions this learner has shown on this topic: {json.dumps(misconceptions[:6]) if misconceptions else 'none yet'}\n"
         + (f"\nThe learner's own notes on this topic (build on them, correct them if wrong):\n{notes[:3000]}\n" if notes.strip() else "")
+        + learner_notes.for_claude(db, topic_id, level)
     )
 
 

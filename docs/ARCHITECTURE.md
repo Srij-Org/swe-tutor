@@ -89,6 +89,23 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    session; the answer stays hidden until then. A diagnostic keeps them for the next session,
    and an unfinished catch-up carries over when a session ends.
 
+9. **Notes in your own words** (`engine/notes.py`, table `learner_notes`). After a miss, the
+   feedback offers to note what you missed, prompted by the rubric points you missed (else the
+   explanation's key idea). Claude checks each note for accuracy in the background (purpose
+   `note_check`), since a wrong point in your own words sticks too. Notes show on the topic page
+   by level, at the top of that topic's lessons (lower levels too), and right after you answer a
+   question on that topic and level. During practice they can be opened before answering, which
+   counts like a hint (retrieval stays honest). The lesson and re-test writers build on them, and
+   the vault topic note lists them (*My fix notes*).
+
+10. **Progress** (`stats.progress`, `GET /api/progress`, the Progress tab). Levels learned and
+    confirmed over time (from `progress_events`, written when a level is learned, lost or first
+    confirmed by a spaced review; history before the table existed is estimated by replaying your
+    answers), right-first-time per week, study minutes per day over 12 weeks, best topics and the
+    ones needing work (with a Practise button), depth per track and milestones. Everything
+    compares you with your own past: the progress principle (Amabile & Kramer, 2011), goal
+    gradient (Kivetz et al., 2006) and progress monitoring (Harkin et al., 2016).
+
 ## Talking to Claude
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*

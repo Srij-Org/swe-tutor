@@ -18,6 +18,7 @@ const PURPOSE_LABEL: Record<string, string> = {
   batch: 'Overnight stock-up (half price)',
   breakdown: "Question breakdowns ('New to me')",
   catchup_plan: 'Catch-up plans',
+  note_check: 'Checking your notes',
 }
 
 const axisTick = { fill: 'var(--muted)', fontSize: 11 }
@@ -63,7 +64,15 @@ export function StatsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-8">
-      <PageHeader title="Stats" subtitle="How your learning is going, and whether your confidence matches your results." />
+      <PageHeader
+        title="Stats"
+        subtitle={
+          <>
+            Whether your confidence matches your results, memory and costs. For how far you've come, see{' '}
+            <Link to="/progress" className="text-accent hover:underline">Progress</Link>.
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         <Tile label="Streak" value={`${s.streak} day${s.streak === 1 ? "" : "s"}`} />

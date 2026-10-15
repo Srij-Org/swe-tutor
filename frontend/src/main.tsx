@@ -10,6 +10,7 @@ import { ProjectsPage } from './pages/Projects'
 import { SessionPage } from './pages/Session'
 import { SettingsPage } from './pages/Settings'
 import { StatsPage } from './pages/Stats'
+import { ProgressPage } from './pages/Progress'
 import { TodayPage } from './pages/Today'
 import { TopicPage } from './pages/TopicPage'
 import { WelcomePage } from './pages/Welcome'
@@ -31,6 +32,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/topic/:id" element={<TopicPage />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/progress" element={<ProgressPage />} />
             <Route path="/stats" element={<StatsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>

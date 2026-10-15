@@ -70,6 +70,12 @@ class RubricGrade(GradeResult):
     points: list[RubricPoint] = Field(description="One entry per rubric point, in the rubric's order")
 
 
+class NoteCheck(BaseModel):
+    ok: bool = Field(description="True when every point in the note is accurate (incomplete is fine)")
+    comment: str = Field(description="If not ok: which point is wrong and the correct idea, 1-2 sentences, "
+                                     "addressed to the learner as 'you'. '' if ok")
+
+
 class WorkedStep(BaseModel):
     step: str = Field(description="What is done in this step (markdown, may include code)")
     why_prompt: str = Field(description="A self-explanation question: why is this step done this way?")

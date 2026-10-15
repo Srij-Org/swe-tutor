@@ -9,9 +9,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.base import get_db
-from swe_tutor.db.models import Attempt, Item, StudySession
+from swe_tutor.db.models import Attempt, Item, LearnerNote, StudySession
 from swe_tutor.db.settings_store import set_setting
 from swe_tutor.engine import mastery, prepare
+from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import session as sess
 from swe_tutor.llm import generate, grade, tutor
 from swe_tutor.llm.client import LLMError
@@ -144,6 +145,87 @@ def lesson(topic_id: str, level: int, db: Session = Depends(get_db)) -> dict[str
     if found is None:
         raise HTTPException(404, "No lesson for this topic and level yet")
     return {"lesson": found.content, "lesson_id": found.id}
+
+
+# ---------------------------------------------------------------- notes in your own words
+
+
+class NewNote(BaseModel):
+    topic_id: str
+    level: int
+    text: str
+    attempt_id: int | None = None
+    part: str = ""
+
+
+class NoteEdit(BaseModel):
+    text: str | None = None
+    archived: bool | None = None
+
+
+def _note(db: Session, note_id: int) -> LearnerNote:
+    note = db.get(LearnerNote, note_id)
+    if note is None:
+        raise HTTPException(404, "Note not found")
+    return note
+
+
+def _refresh_topic_note(db: Session, topic_id: str) -> None:
+    from swe_tutor.engine.graph import load_graph
+    from swe_tutor.vault.notes import write_topic_note
+
+    try:
+        graph = load_graph(db)
+        if topic_id in graph.topics:
+            write_topic_note(db, graph, topic_id)
+    except OSError:
+        pass  # the vault is a projection
+
+
+@router.get("/topics/{topic_id}/notes")
+def topic_notes(topic_id: str, up_to: int | None = None, archived: bool = False,
+                db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    return [learner_notes.as_dict(db, n) for n in learner_notes.notes_for(db, topic_id, up_to, archived)]
+
+
+@router.post("/notes")
+def add_note(body: NewNote, db: Session = Depends(get_db)) -> dict[str, Any]:
+    if not body.text.strip():
+        raise HTTPException(400, "A note needs some text")
+    if not 1 <= body.level <= 5:
+        raise HTTPException(400, "Level must be 1-5")
+    note = learner_notes.create(db, body.topic_id, body.level, body.text, body.attempt_id, body.part)
+    db.commit()
+    learner_notes.check_later(note.id)
+    _refresh_topic_note(db, note.topic_id)
+    return learner_notes.as_dict(db, note)
+
+
+@router.get("/notes/{note_id}")
+def get_note(note_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    return learner_notes.as_dict(db, _note(db, note_id))
+
+
+@router.patch("/notes/{note_id}")
+def edit_note(note_id: int, body: NoteEdit, db: Session = Depends(get_db)) -> dict[str, Any]:
+    note = _note(db, note_id)
+    if body.text is not None and not body.text.strip():
+        raise HTTPException(400, "A note needs some text")
+    changed = learner_notes.update(db, note, body.text, body.archived)
+    db.commit()
+    if changed:
+        learner_notes.check_later(note.id)
+    _refresh_topic_note(db, note.topic_id)
+    return learner_notes.as_dict(db, note)
+
+
+@router.post("/sessions/{session_id}/notes-opened")
+def notes_opened(session_id: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Your notes for the current practice question (opening them counts like a hint)."""
+    s = _session(db, session_id)
+    out = sess.open_notes(db, s)
+    db.commit()
+    return out
 
 
 # ---------------------------------------------------------------- "New to me" catch-ups

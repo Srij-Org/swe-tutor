@@ -53,6 +53,7 @@ EFFORT: dict[str, str] = {
     "curriculum_research": "high",
     "breakdown": "low",
     "catchup_plan": "medium",
+    "note_check": "low",
 }
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,

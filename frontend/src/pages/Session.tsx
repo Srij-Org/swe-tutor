@@ -46,6 +46,7 @@ export function SessionPage() {
       setAdvancing(false)
       qc.invalidateQueries({ queryKey: ['today'] })
       qc.invalidateQueries({ queryKey: ['prepare'] })
+      qc.invalidateQueries({ queryKey: ['progress'] })
     }
   }
 

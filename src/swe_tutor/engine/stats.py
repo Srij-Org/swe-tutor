@@ -141,3 +141,165 @@ def studied_lessons(db: Session) -> set[tuple[str, int]]:
             if step.get("type") == "lesson":
                 seen.add((step["topic_id"], step["level"]))
     return seen
+
+
+# ---------------------------------------------------------------- the Progress tab
+#
+# Seeing small wins is the strongest day-to-day motivator (the progress principle, Amabile &
+# Kramer, 2011), effort rises as a goal visibly nears (goal gradient, Kivetz et al., 2006) and
+# monitoring progress helps people reach goals (Harkin et al., 2016). So: growth that only
+# climbs when you learn, comparisons with your own past only, and consistency per week rather
+# than a streak one missed day breaks (habits survive missed days: Lally et al., 2010).
+
+PROGRESS_WEEKS = 12
+MILESTONE_COUNTS = (10, 25, 50, 100, 200)
+# Answers that measure what you know: not pretests (before learning), diagnostics or "New to me".
+_SCORED_OUT = ("pretest", "diagnostic")
+
+
+def _monday(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def _scored(attempts: list[Attempt]) -> list[Attempt]:
+    return [a for a in attempts if a.context not in _SCORED_OUT and not (a.feedback or {}).get("unfamiliar")]
+
+
+def _pct_right(attempts: list[Attempt]) -> float | None:
+    return round(sum(a.score >= mastery.CORRECT_SCORE for a in attempts) / len(attempts), 3) if attempts else None
+
+
+def progress(db: Session, graph: Graph) -> dict:
+    from swe_tutor.db.models import LearnerNote, ProgressEvent
+
+    today = datetime.now().astimezone().date()
+    week_start = _monday(today)
+    attempts = list(db.scalars(select(Attempt).order_by(Attempt.id)))
+    scored = _scored(attempts)
+
+    # Growth: levels learned (net of any lost) and confirmed by a spaced review, per day.
+    events = list(db.scalars(select(ProgressEvent).order_by(ProgressEvent.at)))
+    start = min([_local_day(e.at) for e in events] + [_local_day(a.created_at) for a in attempts[:1]] + [today])
+    learned = confirmed = 0
+    by_day: dict[date, list[ProgressEvent]] = defaultdict(list)
+    for e in events:
+        by_day[_local_day(e.at)].append(e)
+    growth = []
+    d = start
+    while d <= today:
+        for e in by_day.get(d, []):
+            learned += {"learned": 1, "lost": -1}.get(e.kind, 0)
+            confirmed += e.kind == "confirmed"
+        growth.append({"day": d.isoformat(), "learned": max(0, learned), "confirmed": confirmed})
+        d += timedelta(days=1)
+    estimated = [e for e in events if e.estimated]
+
+    # Accuracy per week, on first tries (a question's later attempts follow its feedback).
+    first: dict[int, Attempt] = {}
+    for a in scored:
+        first.setdefault(a.item_id, a)
+    weekly: dict[date, list[Attempt]] = defaultdict(list)
+    for a in first.values():
+        weekly[_monday(_local_day(a.created_at))].append(a)
+    weeks = [week_start - timedelta(weeks=i) for i in range(PROGRESS_WEEKS - 1, -1, -1)]
+    # From your first week with answers (at least 4 weeks shown), so the chart isn't mostly empty.
+    first_week = next((w for w in weeks if weekly.get(w)), week_start)
+    shown = [w for w in weeks if w >= min(first_week, week_start - timedelta(weeks=3))]
+    accuracy = [{"week": w.isoformat(), "right": _pct_right(weekly.get(w, [])), "count": len(weekly.get(w, []))}
+                for w in shown]
+
+    # Study minutes per day, for the consistency calendar.
+    minutes: dict[date, int] = defaultdict(int)
+    since = datetime.now(UTC) - timedelta(weeks=PROGRESS_WEEKS + 1)
+    for s in db.scalars(select(StudySession).where(StudySession.started_at >= since)):
+        minutes[_local_day(s.started_at)] += session_minutes(db, s)
+    calendar_start = weeks[0]
+    daily = [{"day": (calendar_start + timedelta(days=i)).isoformat(),
+              "minutes": minutes.get(calendar_start + timedelta(days=i), 0)}
+             for i in range((today - calendar_start).days + 1)]
+
+    def week_numbers(monday: date) -> dict:
+        days = [monday + timedelta(days=i) for i in range(7)]
+        week_attempts = [a for a in scored if monday <= _local_day(a.created_at) < monday + timedelta(days=7)]
+        return {"minutes": sum(minutes.get(x, 0) for x in days), "days": sum(minutes.get(x, 0) > 0 for x in days),
+                "right": _pct_right(week_attempts), "questions": len(week_attempts)}
+
+    best_week = max(({"week": w.isoformat(), **week_numbers(w)} for w in weeks), key=lambda w: w["minutes"])
+
+    # Best and worst topics.
+    units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))}
+    levels: dict[str, list[mastery.Mastery]] = defaultdict(list)
+    for m in db.scalars(select(mastery.Mastery)):
+        if m.topic_id in graph.topics and m.direct_attempts > 0 and mastery.is_mastered(m):
+            levels[m.topic_id].append(m)
+    recent_since = datetime.now(UTC) - timedelta(days=30)
+    recent: dict[str, list[Attempt]] = defaultdict(list)
+    for a in scored:
+        if scheduler._as_utc(a.created_at) >= recent_since and a.item.topic_id in graph.topics:
+            recent[a.item.topic_id].append(a)
+    noted = set(db.scalars(select(LearnerNote.topic_id).where(LearnerNote.archived.is_(False))))
+
+    def topic_row(tid: str) -> dict:
+        t = graph.topics[tid]
+        ats = recent.get(tid, [])
+        return {"topic_id": tid, "name": t.name, "track": graph.tracks[t.track_id].name,
+                "learned": max((m.level for m in levels.get(tid, [])), default=0),
+                "confirmed": max((m.level for m in levels.get(tid, []) if scheduler.confirmed(units.get((tid, m.level)))),
+                                 default=0),
+                "target": t.target_level, "right": _pct_right(ats), "answers": len(ats), "has_notes": tid in noted}
+
+    worst_scores = {}
+    for tid, ats in recent.items():
+        if len(ats) >= 3:
+            misses = sum(a.score < mastery.CORRECT_SCORE for a in ats)
+            confident = sum(a.score < mastery.CORRECT_SCORE and (a.confidence or 0) >= 3 for a in ats)
+            if misses:
+                worst_scores[tid] = (misses + confident) / len(ats)
+    worst = [{**topic_row(t), "misses": sum(a.score < mastery.CORRECT_SCORE for a in recent[t])}
+             for t in sorted(worst_scores, key=lambda t: -worst_scores[t])[:5]]
+    # A topic you're missing a lot lately isn't "going best", however deep it goes.
+    struggling = {r["topic_id"] for r in worst}
+    best = sorted((topic_row(t) for t in levels if t not in struggling),
+                  key=lambda r: (-r["confirmed"], -r["learned"], -(r["right"] or 0)))[:5]
+
+    # Milestones: real achievements, dated.
+    milestones = []
+    first_learned = next((e for e in events if e.kind == "learned"), None)
+    if first_learned:
+        milestones.append({"label": "First level learned", "day": _local_day(first_learned.at).isoformat()})
+    first_confirmed = next((e for e in events if e.kind == "confirmed"), None)
+    if first_confirmed:
+        milestones.append({"label": "First level confirmed by a review", "day": _local_day(first_confirmed.at).isoformat()})
+    for n in MILESTONE_COUNTS:
+        reached = next((g for g in growth if g["learned"] >= n), None)
+        if reached:
+            milestones.append({"label": f"{n} levels learned", "day": reached["day"]})
+    full_week = next((w for w in weeks if week_numbers(w)["days"] == 7), None)
+    if full_week:
+        milestones.append({"label": "Studied every day of a week", "day": full_week.isoformat()})
+    build = next((a for a in attempts if a.context == "build" and a.score >= mastery.CORRECT_SCORE), None)
+    if build:
+        milestones.append({"label": "First build task working", "day": _local_day(build.created_at).isoformat()})
+    note = db.scalars(select(LearnerNote).order_by(LearnerNote.created_at)).first()
+    if note:
+        milestones.append({"label": "First note in your own words", "day": _local_day(note.created_at).isoformat()})
+    milestones.sort(key=lambda m: m["day"])
+
+    this_week, last_week = week_numbers(week_start), week_numbers(week_start - timedelta(weeks=1))
+    last7 = [a for a in scored if (today - _local_day(a.created_at)).days < 7]
+    prev7 = [a for a in scored if 7 <= (today - _local_day(a.created_at)).days < 14]
+    return {
+        "hero": {"learned": growth[-1]["learned"] if growth else 0, "confirmed": growth[-1]["confirmed"] if growth else 0,
+                 "this_week": this_week, "last_week": last_week,
+                 "right_7d": _pct_right(last7), "right_prev_7d": _pct_right(prev7), "answers_7d": len(last7)},
+        "growth": growth,
+        "estimated_until": max(_local_day(e.at) for e in estimated).isoformat() if estimated else None,
+        "accuracy_weekly": accuracy,
+        "daily_minutes": daily,
+        "best_week": best_week,
+        "best": best,
+        "worst": worst,
+        "tracks": track_progress(db, graph),
+        "milestones": milestones,
+        "correct_score": mastery.CORRECT_SCORE,
+    }

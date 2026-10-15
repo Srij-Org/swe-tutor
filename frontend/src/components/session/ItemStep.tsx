@@ -1,10 +1,11 @@
 import clsx from 'clsx'
-import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, Puzzle, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type Step } from '../../api'
+import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
+import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { draftText, hasAnswer, initialDraft, ItemInput, TestList, toResponse, type Draft } from './ItemInputs'
@@ -64,6 +65,11 @@ export function ItemStep({
   const started = useRef(Date.now())
   const isDiagnostic = data.context === 'diagnostic'
   const [showLesson, setShowLesson] = useState(false)
+  const [myNotes, setMyNotes] = useState<LearnerNote[] | null>(null)
+  const openNotes = async () => {
+    if (myNotes) return setMyNotes(null)
+    setMyNotes(await api.post<LearnerNote[]>(`/sessions/${sessionId}/notes-opened`))
+  }
   // "New to me": pick the unfamiliar ideas, then a catch-up plan.
   const [newToMe, setNewToMe] = useState(false)
   const [concepts, setConcepts] = useState<Concept[]>([])
@@ -185,9 +191,28 @@ export function ItemStep({
             <BookOpen className="h-3.5 w-3.5" /> {showLesson ? 'Hide lesson' : 'Lesson'}
           </button>
         )}
+        {data.has_notes && !result && (
+          <button
+            type="button"
+            onClick={openNotes}
+            title="Your notes on this topic. Looking before you answer counts like a hint."
+            className={clsx(
+              'inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent',
+              !data.has_lesson && 'ml-auto',
+            )}
+          >
+            <NotebookPen className="h-3.5 w-3.5" /> {myNotes ? 'Hide notes' : 'My notes'}
+          </button>
+        )}
       </div>
 
       {showLesson && <LessonPanel topic={data.topic} level={item.level} onClose={() => setShowLesson(false)} />}
+      {myNotes && !result && (
+        <section className="space-y-2 rounded-xl border border-accent/30 p-4">
+          <p className="text-xs text-muted">Your notes, lower levels first. Looking counts like a hint for this answer.</p>
+          <NotesByLevel notes={myNotes} topic={data.topic} editable={false} />
+        </section>
+      )}
 
       {data.source && (
         <p className="text-sm text-muted">
@@ -318,6 +343,8 @@ export function ItemStep({
         <FeedbackView
           result={result}
           kind={item.kind}
+          level={item.level}
+          topic={data.topic}
           onContinue={onContinue}
           diagnostic={isDiagnostic}
           onNewToMe={() => setNewToMe(true)}
@@ -330,12 +357,16 @@ export function ItemStep({
 function FeedbackView({
   result,
   kind,
+  level,
+  topic,
   onContinue,
   diagnostic,
   onNewToMe,
 }: {
   result: AnswerResult
   kind: string
+  level: number
+  topic: { id: string; track_id: string }
   onContinue: () => void
   diagnostic: boolean
   onNewToMe: () => void
@@ -494,6 +525,18 @@ function FeedbackView({
             )}
           </div>
         </details>
+      )}
+
+      {result.your_note && (
+        <section className="space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-sm font-medium">
+            <NotebookPen className="h-4 w-4 text-accent" /> Your note on this
+          </p>
+          <NoteCard note={result.your_note} topic={topic} />
+        </section>
+      )}
+      {verdict !== 'correct' && !diagnostic && result.attempt_id && (
+        <NoteComposer topic={topic} level={level} attemptId={result.attempt_id} prompts={result.note_prompts ?? []} />
       )}
 
       {disputeResult && (

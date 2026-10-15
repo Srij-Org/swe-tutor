@@ -54,6 +54,8 @@ name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
 | Mastery criteria, desirable difficulty | 3 right in a row to move on; difficulty rises with each right answer |
 | Re-testing errors | Missed ideas come back with a new question at the end of the session and next session |
 | Reading before writing code | Python questions go trace → reorder lines → write functions; build tasks combine topics |
+| Explaining errors in your own words | After a miss, note what you missed; checked for accuracy, shown with lessons and after you answer |
+| Progress monitoring | The Progress tab: levels learned, weekly accuracy, consistency, best and weakest topics |
 | Confidence calibration | Rate confidence on every answer; confident mistakes are flagged |
 | Guardrailed AI tutoring | Hints escalate step by step; full solutions only after an attempt |
 

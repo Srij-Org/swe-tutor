@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Eye, X } from 'lucide-react'
+import { CheckCircle2, Eye, NotebookPen, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Lesson, type LessonPart, type SessionSummary, type Step, type TopicRef, type WorkedExample } from '../../api'
 import { Markdown } from '../Markdown'
+import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
 
@@ -30,11 +31,23 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
         )}
         {!part && <span className="text-sm text-muted">{data.topic.track}</span>}
       </div>
+      {index === 0 && !!data.my_notes?.length && (
+        <details className="rounded-xl border border-accent/30 p-4" open={data.step.level > 1}>
+          <summary className="cursor-pointer text-sm font-medium">
+            <NotebookPen className="mr-1.5 inline h-4 w-4 text-accent" />
+            Your notes on this topic ({data.my_notes.length}): read them first, this lesson builds on them
+          </summary>
+          <div className="mt-3">
+            <NotesByLevel notes={data.my_notes} topic={data.topic} />
+          </div>
+        </details>
+      )}
       {part ? (
         <>
           {index === 0 && <LessonIntro lesson={lesson} tryFirst={data.style === 'try_first'} />}
           {index > 0 && <h2 className="text-xl font-semibold">{part.skill}</h2>}
           <PartView part={part} />
+          <NoteComposer key={index} topic={data.topic} level={data.step.level} part={part.skill} title="Add to my notes" />
           {last && <WrapUp lesson={lesson} />}
         </>
       ) : (

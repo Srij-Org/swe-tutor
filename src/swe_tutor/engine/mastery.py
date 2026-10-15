@@ -206,6 +206,13 @@ def mark_unfamiliar(db: Session, topic_id: str) -> None:
     db.flush()
 
 
+def record_event(db: Session, topic_id: str, level: int, kind: str) -> None:
+    """History for the Progress tab: a level learned, confirmed by its first spaced review, or lost."""
+    from swe_tutor.db.models import ProgressEvent
+
+    db.add(ProgressEvent(topic_id=topic_id, level=level, kind=kind, at=datetime.now(UTC)))
+
+
 def mastery_map(db: Session) -> dict[tuple[str, int], Mastery]:
     return {(m.topic_id, m.level): m for m in db.scalars(select(Mastery))}
 

@@ -28,7 +28,7 @@ def fake_llm(monkeypatch):
     from swe_tutor.db.models import Item
     from swe_tutor.engine import session as sess
     from swe_tutor.llm import generate
-    from swe_tutor.llm.schemas import LessonContent, LessonPart, WorkedExample
+    from swe_tutor.llm.schemas import LessonContent, LessonPart, NoteCheck, WorkedExample
 
     def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
         rows = [Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i}", model="fake",
@@ -39,6 +39,8 @@ def fake_llm(monkeypatch):
         return rows
 
     def fake_structured(purpose, system, prompt, output, **kw):
+        if output is NoteCheck:
+            return NoteCheck(ok=True, comment="")
         return LessonContent(title="t", hook="h", parts=[LessonPart(
             skill="s", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
             questions=[])], key_takeaways=[], common_mistakes=[])
@@ -280,3 +282,25 @@ def test_new_to_me_over_http(client, monkeypatch):
     assert "explanation" in client.post(f"/api/attempts/{r['attempt_id']}/reveal").json()
     step = client.post(f"/api/sessions/{sid}/next").json()
     assert step["type"] == "lesson" and step["topic"]["id"] == "py-conditionals" and step["catchup"]["total"] == 4
+
+
+def test_notes_over_http(client):
+    from swe_tutor.engine.prepare import preparer
+
+    note = client.post("/api/notes", json={"topic_id": "tool-shell", "level": 2, "text": "`>` replaces the file"}).json()
+    assert note["check"] is None  # checked in the background
+    preparer.drain()
+    assert client.get(f"/api/notes/{note['id']}").json()["check"] is not None
+    assert [n["id"] for n in client.get("/api/topics/tool-shell/notes?up_to=2").json()] == [note["id"]]
+    assert client.get("/api/topics/tool-shell/notes?up_to=1").json() == []
+    edited = client.patch(f"/api/notes/{note['id']}", json={"text": "`>` replaces; `>>` appends"}).json()
+    assert edited["check"] is None and edited["text"].endswith("appends")  # checked again
+    client.patch(f"/api/notes/{note['id']}", json={"archived": True})
+    assert client.get("/api/topics/tool-shell/notes").json() == []
+    assert client.post("/api/notes", json={"topic_id": "tool-shell", "level": 2, "text": "  "}).status_code == 400
+
+
+def test_progress_over_http(client):
+    p = client.get("/api/progress").json()
+    assert {"hero", "growth", "accuracy_weekly", "daily_minutes", "best", "worst", "tracks", "milestones"} <= set(p)
+

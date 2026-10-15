@@ -118,6 +118,40 @@ class ReviewLog(Base):
     reviewed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
+class LearnerNote(Base):
+    """A note in your own words on a topic and level, usually written right after a mistake
+    (engine/notes.py). `check`: Claude's accuracy check, {"ok", "comment", "checked_at"}."""
+
+    __tablename__ = "learner_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(String, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    attempt_id: Mapped[int | None] = mapped_column(ForeignKey("attempts.id", name="fk_learner_notes_attempt_id_attempts"),
+                                                   nullable=True)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id", name="fk_learner_notes_item_id_items"),
+                                                nullable=True)
+    part: Mapped[str] = mapped_column(String, default="", server_default="")  # a lesson part's skill
+    check: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class ProgressEvent(Base):
+    """A level learned, confirmed by its first spaced review, or lost: the Progress tab's history."""
+
+    __tablename__ = "progress_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(String, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String)  # learned | confirmed | lost
+    estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # backfilled
+    at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
 class ReviewUnit(Base):
     """FSRS memory unit for one (topic, level). Each review draws a fresh item."""
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowRight, Code2, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target } from 'lucide-react'
+import { ArrowRight, Code2, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target, TrendingUp } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { api, type CatchupPlan, type GraphData, type Today } from '../api'
+import { api, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { SessionReadiness } from '../components/Preparation'
 import { Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar } from '../components/ui'
 
@@ -18,6 +18,8 @@ export function TodayPage() {
     queryKey: ['catchups', 'pending'],
     queryFn: () => api.get<(CatchupPlan & { concepts: string[] })[]>('/catchups?status=pending'),
   })
+  const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
+  const week = progress.data?.hero.this_week
   const start = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', {}),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
@@ -59,6 +61,14 @@ export function TodayPage() {
             <span>
               {t.topics_done}/{t.topics_total} topics at target depth
             </span>
+            {week && (
+              <>
+                <span>·</span>
+                <Link to="/progress" className="inline-flex items-center gap-1 hover:text-accent">
+                  <TrendingUp className="h-4 w-4" /> {week.days} of 7 days studied this week · {progress.data!.hero.learned} levels learned
+                </Link>
+              </>
+            )}
           </span>
         }
       />

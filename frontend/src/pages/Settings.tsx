@@ -17,6 +17,7 @@ const PURPOSES: [string, string][] = [
   ['curriculum_research', 'Curriculum research'],
   ['breakdown', "Breaking a question into its ideas ('New to me')"],
   ['catchup_plan', 'Planning catch-ups and new topics'],
+  ['note_check', 'Checking your notes for accuracy'],
 ]
 
 type Proposal = {

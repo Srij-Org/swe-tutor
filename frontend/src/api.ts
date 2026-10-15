@@ -147,7 +147,17 @@ export type CatchupPlan = {
 
 export type Step =
   | { type: 'complete'; summary: SessionSummary }
-  | { type: 'lesson'; step: StepInfo; topic: TopicRef; lesson: Lesson; style: string; progress: Progress; catchup?: CatchupInfo | null }
+  | {
+      type: 'lesson'
+      step: StepInfo
+      topic: TopicRef
+      lesson: Lesson
+      style: string
+      progress: Progress
+      catchup?: CatchupInfo | null
+      /** Your notes on this topic up to this level, lowest level first. */
+      my_notes?: LearnerNote[]
+    }
   | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
   | {
       type: 'item'
@@ -164,6 +174,8 @@ export type Step =
       has_lesson?: boolean
       /** A build task: the recent topics it combines. */
       build_topics?: string[]
+      /** Practice only: you have notes on this topic you can open (counts like a hint). */
+      has_notes?: boolean
     }
 
 export type StepInfo = {
@@ -223,6 +235,64 @@ export type AnswerResult = {
   knocked_out: [string, number][]
   next_review?: string
   diagnostic?: { questions: number; known: string[]; unknown: string[]; uncertain: string[] }
+  /** Your latest note on this topic and level (or below), shown back after you answer. */
+  your_note?: LearnerNote | null
+  /** After a miss: what to put in your own words (the points you missed). */
+  note_prompts?: string[]
+}
+
+/** A note in your own words, checked by Claude for accuracy (check is null until it's done). */
+export type LearnerNote = {
+  id: number
+  topic_id: string
+  level: number
+  text: string
+  part: string
+  attempt_id: number | null
+  item_id: number | null
+  question: string
+  check: { ok: boolean; comment: string; checked_at: string } | null
+  archived: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type TopicProgressRow = {
+  topic_id: string
+  name: string
+  track: string
+  learned: number
+  confirmed: number
+  target: number
+  right: number | null
+  answers: number
+  has_notes: boolean
+  misses?: number
+}
+
+export type WeekNumbers = { minutes: number; days: number; right: number | null; questions: number }
+
+export type ProgressData = {
+  hero: {
+    learned: number
+    confirmed: number
+    this_week: WeekNumbers
+    last_week: WeekNumbers
+    right_7d: number | null
+    right_prev_7d: number | null
+    answers_7d: number
+  }
+  growth: { day: string; learned: number; confirmed: number }[]
+  /** History before this day was reconstructed from your answers. */
+  estimated_until: string | null
+  accuracy_weekly: { week: string; right: number | null; count: number }[]
+  daily_minutes: { day: string; minutes: number }[]
+  best_week: WeekNumbers & { week: string }
+  best: TopicProgressRow[]
+  worst: TopicProgressRow[]
+  tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number }[]
+  milestones: { label: string; day: string }[]
+  correct_score: number
 }
 
 export type GraphTopic = {

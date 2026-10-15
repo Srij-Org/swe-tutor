@@ -1,0 +1,203 @@
+// Notes in your own words: written after a mistake (prompted by the points you missed),
+// checked by Claude for accuracy, and shown back next to lessons and after you answer.
+
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import clsx from 'clsx'
+import { Archive, CheckCircle2, NotebookPen, Pencil, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { api, type LearnerNote } from '../../api'
+import { Markdown } from '../Markdown'
+import { MathTextarea } from '../math/MathTextarea'
+import { Button, LEVEL_NAMES } from '../ui'
+
+const SOFT_LIMIT = 60 // words: what you'll actually remember
+
+function words(text: string) {
+  return text.trim().split(/\s+/).filter(Boolean).length
+}
+
+/** Polls a note until Claude's check is in (a few seconds), then stops. */
+function useNote(initial: LearnerNote) {
+  return useQuery({
+    queryKey: ['note', initial.id],
+    queryFn: () => api.get<LearnerNote>(`/notes/${initial.id}`),
+    initialData: initial,
+    refetchInterval: (q) => (q.state.data?.check ? false : 2000),
+  })
+}
+
+/** ✓, or what's off: a wrong point in your own words would stick, so it's flagged. */
+export function NoteCheckLine({ note }: { note: LearnerNote }) {
+  if (!note.check) return <p className="text-xs text-muted">Checking…</p>
+  if (note.check.ok)
+    return (
+      <p className="inline-flex items-center gap-1 text-xs text-good">
+        <CheckCircle2 className="h-3.5 w-3.5" /> Accurate
+      </p>
+    )
+  return (
+    <div className="flex gap-1.5 rounded-md bg-warn-soft p-2 text-xs text-warn">
+      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <Markdown className="prose-sm! [&_p]:my-0">{note.check.comment || 'Something in this note isn’t quite right.'}</Markdown>
+    </div>
+  )
+}
+
+/** One note: your words, its level and date, the check, and edit / archive. */
+export function NoteCard({ note: initial, topic, editable = true }: { note: LearnerNote; topic?: { id: string; track_id: string }; editable?: boolean }) {
+  const qc = useQueryClient()
+  const note = useNote(initial).data
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(note.text)
+  const save = async (body: { text?: string; archived?: boolean }) => {
+    const updated = await api.patch<LearnerNote>(`/notes/${note.id}`, body)
+    qc.setQueryData(['note', note.id], updated)
+    qc.invalidateQueries({ queryKey: ['notes', note.topic_id] })
+    setEditing(false)
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      {editing ? (
+        <>
+          <MathTextarea value={text} onChange={setText} topic={topic} compact rows={3}
+            className="w-full rounded-md border border-border bg-surface p-2 pr-9 text-sm outline-none focus:border-accent" />
+          <div className="flex gap-2">
+            <Button size="sm" variant="primary" onClick={() => save({ text })} disabled={!text.trim()}>Save</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+          </div>
+        </>
+      ) : (
+        <Markdown className="prose-sm!">{note.text}</Markdown>
+      )}
+      <NoteCheckLine note={note} />
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+        <span>
+          L{note.level} {LEVEL_NAMES[note.level]} · {new Date(note.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          {note.part && ` · ${note.part}`}
+        </span>
+        {editable && !editing && (
+          <>
+            <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => setEditing(true)}>
+              <Pencil className="h-3 w-3" /> Edit
+            </button>
+            <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save({ archived: true })}
+              title="Hide it: you don't need it any more">
+              <Archive className="h-3 w-3" /> Archive
+            </button>
+          </>
+        )}
+      </div>
+      {note.question && (
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer">The question it came from</summary>
+          <div className="mt-1"><Markdown className="prose-sm!">{note.question}</Markdown></div>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** Notes grouped by level, lowest first (your L1 notes next to your L2 ones). */
+export function NotesByLevel({ notes, topic, editable = true }: { notes: LearnerNote[]; topic?: { id: string; track_id: string }; editable?: boolean }) {
+  const levels = [...new Set(notes.map((n) => n.level))].sort()
+  return (
+    <div className="space-y-4">
+      {levels.map((lvl) => (
+        <section key={lvl}>
+          <h4 className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">L{lvl} {LEVEL_NAMES[lvl]}</h4>
+          <div className="space-y-2">
+            {notes.filter((n) => n.level === lvl).map((n) => <NoteCard key={n.id} note={n} topic={topic} editable={editable} />)}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Write a note: prompted by what you missed, a few bullets in your own words. */
+export function NoteComposer({
+  topic,
+  level,
+  attemptId,
+  part = '',
+  prompts = [],
+  title = 'Note it in your own words',
+  showSaved = true,
+  onSaved,
+}: {
+  topic: { id: string; track_id: string }
+  level: number
+  attemptId?: number
+  part?: string
+  prompts?: string[]
+  title?: string
+  /** Show the saved note here (false where a list of notes shows it already). */
+  showSaved?: boolean
+  onSaved?: (note: LearnerNote) => void
+}) {
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [saved, setSaved] = useState<LearnerNote | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const n = words(text)
+
+  if (saved)
+    return (
+      <div className="space-y-1">
+        <p className="inline-flex items-center gap-1.5 text-sm font-medium">
+          <NotebookPen className="h-4 w-4 text-accent" /> Saved to your notes for this topic
+        </p>
+        <NoteCard note={saved} topic={topic} />
+      </div>
+    )
+  if (!open)
+    return (
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} title="Write what you missed in your own words, to look back on">
+        <NotebookPen className="h-4 w-4" /> {title}
+      </Button>
+    )
+  const save = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const note = await api.post<LearnerNote>('/notes', { topic_id: topic.id, level, text, attempt_id: attemptId, part })
+      if (showSaved) setSaved(note)
+      else {
+        setText('')
+        setOpen(false)
+      }
+      qc.invalidateQueries({ queryKey: ['notes', topic.id] })
+      onSaved?.(note)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-accent/30 bg-accent-soft/40 p-3">
+      <p className="text-sm font-medium">{title}</p>
+      {prompts.length > 0 && (
+        <div className="text-sm text-muted">
+          <p className="mb-1">In your words, what you missed:</p>
+          <ul className="list-disc space-y-0.5 pl-5">
+            {prompts.map((p) => <li key={p}><Markdown className="prose-sm! inline [&_p]:inline [&_p]:my-0">{p}</Markdown></li>)}
+          </ul>
+        </div>
+      )}
+      <MathTextarea value={text} onChange={setText} topic={topic} compact rows={3} autoFocus
+        placeholder="- One point per line, the way you'd explain it to yourself"
+        className="w-full rounded-md border border-border bg-surface p-2 pr-9 text-sm outline-none focus:border-accent" />
+      <div className="flex items-center gap-3">
+        <Button size="sm" variant="primary" onClick={save} loading={busy} disabled={!text.trim()}>Save note</Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Not now</Button>
+        <span className={clsx('ml-auto text-xs', n > SOFT_LIMIT ? 'text-warn' : 'text-muted')}>
+          {n} words{n > SOFT_LIMIT && ': shorter is easier to remember'}
+        </span>
+      </div>
+      {error && <p className="text-sm text-bad">{error}</p>}
+    </div>
+  )
+}

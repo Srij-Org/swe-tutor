@@ -112,6 +112,7 @@ def ensure_units_for_learned(db: Session) -> list[tuple[str, int]]:
 
 def review(db: Session, unit: ReviewUnit, rating: Rating, when: datetime | None = None, implicit: bool = False) -> ReviewUnit:
     when = when or now_utc()
+    was_confirmed = confirmed(unit)
     card = Card.from_dict(unit.card)
     card, _ = _scheduler.review_card(card, rating, when)
     db.add(ReviewLog(topic_id=unit.topic_id, level=unit.level, rating=int(rating), implicit=implicit, reviewed_at=when))
@@ -124,6 +125,10 @@ def review(db: Session, unit: ReviewUnit, rating: Rating, when: datetime | None 
         unit.reps += 1
         if rating == Rating.Again:
             unit.lapses += 1
+    if not was_confirmed and confirmed(unit):
+        from swe_tutor.engine import mastery
+
+        mastery.record_event(db, unit.topic_id, unit.level, "confirmed")
     db.flush()
     return unit
 

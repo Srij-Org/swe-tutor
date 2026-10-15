@@ -51,7 +51,15 @@ def fake_llm(monkeypatch, tmp_path):
     from swe_tutor.db.models import Item
     from swe_tutor.engine import session as sess
     from swe_tutor.llm import generate
-    from swe_tutor.llm.schemas import GeneratedItem, GradeResult, ItemBatch, LessonContent, LessonPart, WorkedExample
+    from swe_tutor.llm.schemas import (
+        GeneratedItem,
+        GradeResult,
+        ItemBatch,
+        LessonContent,
+        LessonPart,
+        NoteCheck,
+        WorkedExample,
+    )
 
     calls = []
     written = itertools.count()
@@ -78,6 +86,10 @@ def fake_llm(monkeypatch, tmp_path):
             return LessonContent(title="t", hook="h", parts=[LessonPart(
                 skill="s", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
                 questions=[])], key_takeaways=[], common_mistakes=[])
+        if output is NoteCheck:
+            calls.append(("note_check",))
+            wrong = "WRONG" in prompt
+            return NoteCheck(ok=not wrong, comment="`>` replaces the file; `>>` appends." if wrong else "")
         if output is ItemBatch:  # e.g. a re-test of a missed question
             calls.append(("retest",))
             k = next(written)

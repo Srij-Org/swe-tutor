@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BarChart3, BookOpen, FolderKanban, Home, Map, Settings } from 'lucide-react'
+import { BarChart3, BookOpen, FolderKanban, Home, Map, Settings, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 import { api, type StatusData } from '../api'
 
@@ -9,6 +9,7 @@ const NAV = [
   { to: '/map', label: 'Map', icon: Map },
   { to: '/library', label: 'Library', icon: BookOpen },
   { to: '/projects', label: 'Projects', icon: FolderKanban },
+  { to: '/progress', label: 'Progress', icon: TrendingUp },
   { to: '/stats', label: 'Stats', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

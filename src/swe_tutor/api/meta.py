@@ -160,6 +160,12 @@ def get_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
+@router.get("/progress")
+def get_progress(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The Progress tab: growth, consistency, accuracy, best and worst topics, milestones."""
+    return stats.progress(db, load_graph(db))
+
+
 @router.post("/vault/sync")
 def vault_sync(db: Session = Depends(get_db)) -> dict[str, Any]:
     from swe_tutor.vault.notes import sync_all

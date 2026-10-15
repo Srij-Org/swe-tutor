@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
         "curriculum_research": OPUS,
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
+        "note_check": SONNET,  # is a note in your own words accurate?
     },
     "monthly_budget_usd": 100.0,
     "daily_target_minutes": 180,

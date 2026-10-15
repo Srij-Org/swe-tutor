@@ -45,6 +45,7 @@ from swe_tutor.db.models import (
     Track,
 )
 from swe_tutor.engine import mastery as mastery_mod
+from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import scheduler, stats
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import Graph, load_graph
@@ -528,6 +529,23 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     if misconceptions:
         out += ["", callout("warning", "Misconceptions you've shown", "\n".join(f"- {mc}" for mc in misconceptions[:10]),
                             folded=False)]
+
+    fix_notes = learner_notes.notes_for(db, topic_id)
+    if fix_notes:
+        out += ["", "## 📝 My fix notes", "_In your own words, mostly written after a mistake. Edit them in the app._"]
+        for lvl in sorted({n.level for n in fix_notes}):
+            out += ["", f"**L{lvl} {LEVEL_NAMES.get(lvl, '')}**"]
+            for n in (n for n in fix_notes if n.level == lvl):
+                checked = n.check or {}
+                mark = "" if not checked else (" ✓" if checked.get("ok") else " ⚠️")
+                out += ["", f"{n.text.strip()}{mark}"]
+                if checked and not checked.get("ok") and checked.get("comment"):
+                    out += ["", callout("warning", "The tutor's check", checked["comment"], folded=False)]
+                source = db.get(Item, n.item_id) if n.item_id else None
+                meta = f"_{day_label(n.created_at)}" + (f" · from a lesson part: {n.part}" if n.part else "") + "_"
+                out += ["", callout("question", "The question it came from", source.prompt) if source else meta]
+                if source:
+                    out += ["", meta]
 
     if attempts:
         by_item: dict[int, list[Attempt]] = {}

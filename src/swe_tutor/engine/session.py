@@ -32,6 +32,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.engine import diagnostic, mastery, prepare, scheduler, stats
+from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, prompts
@@ -555,8 +556,9 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             step = _lay_out_lesson(s, step, lesson)
             progress = _progress(s)
         _write_lesson_to_vault(db, graph, lesson)
+        prior = [learner_notes.as_dict(db, n) for n in learner_notes.notes_for(db, step["topic_id"], step["level"])]
         return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content, "lesson_id": lesson.id,
-                "style": step.get("style"), "progress": progress, "catchup": catchup_info}
+                "style": step.get("style"), "progress": progress, "catchup": catchup_info, "my_notes": prior}
 
     if step["type"] == "explain":
         if not step.get("answered") and explained(db, step["topic_id"]):
@@ -596,9 +598,10 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
     item = db.get(Item, step["item_id"])
     # While practising, the lesson for this level can be reopened (not in reviews: those test recall).
     has_lesson = step["type"] in ("practice", "remediation") and generate.cached_lesson(db, item.topic_id, item.level) is not None
+    has_notes = step["type"] in ("practice", "remediation") and bool(learner_notes.notes_for(db, item.topic_id, item.level))
     return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
             "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": _source(db, item),
-            "catchup": catchup_info, "has_lesson": has_lesson,
+            "catchup": catchup_info, "has_lesson": has_lesson, "has_notes": has_notes,
             "build_topics": [graph.topics[t].name for t in step.get("topics", []) if t in graph.topics]}
 
 
@@ -685,7 +688,7 @@ def submit(
     # evidence that you knew it (unguarded AI help during practice lowers later performance:
     # Bastani et al., 2025). In a diagnostic, which infers whole chains of topics from one answer,
     # it counts as "I don't know".
-    asked = tutor_questions(db, item.id, step.get("served_at"))
+    asked = tutor_questions(db, item.id, step.get("served_at")) + (1 if step.get("notes_opened") else 0)
     hints_used = min(MAX_HINTS, max(hints_used, asked))
     taught = bool(asked) and step["type"] == "diagnostic"
     db.commit()
@@ -719,6 +722,11 @@ def submit(
         # Held back: the lesson answers it, then it's asked again.
         return {"attempt_id": attempt.id, "item_id": item.id, "score": None, "feedback": {"verdict": "pretest"},
                 "high_confidence_error": False, "tutor_help": asked, **effects}
+    # Your own words, back right after you answer (not when the answer is held back for a catch-up).
+    mine = None if unfamiliar else learner_notes.latest_for(db, item.topic_id, item.level)
+    effects["your_note"] = learner_notes.as_dict(db, mine) if mine else None
+    missed = outcome.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" and not unfamiliar
+    effects["note_prompts"] = learner_notes.note_prompts(attempt) if missed else []
     return {"attempt_id": attempt.id, "item_id": item.id, "score": outcome.score, "feedback": feedback,
             "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, "tutor_help": asked, **effects}
 
@@ -756,6 +764,8 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
     after = mastery.is_mastered(row)
+    if after != before and attempt.context != "diagnostic":
+        mastery.record_event(db, topic_id, level, "learned" if after else "lost")
     effects: dict[str, Any] = {"mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": after},
                                "newly_mastered": after and not before, "knocked_out": []}
 
@@ -917,6 +927,21 @@ def _submit_explanation(db: Session, s: StudySession, graph: Graph, step: dict, 
     _update_notes(db, graph, topic.id)
     return {"score": result.score, "feedback": feedback, "mastery": {"level": level, "p": round(mastery.mean(row), 3),
             "mastered": mastery.is_mastered(row)}, "newly_mastered": False, "knocked_out": []}
+
+
+def open_notes(db: Session, s: StudySession) -> list[dict[str, Any]]:
+    """Your notes for the current practice question's topic, up to its level. Looking at them
+    before answering counts like a hint: the answer then shows less of what you remember."""
+    state = _state(s)
+    step = state.get("current")
+    if not step or not step.get("item_id") or step["type"] not in ("practice", "remediation"):
+        raise ValueError("Notes open during practice questions only")
+    if not step.get("answered"):
+        state["current"] = {**step, "notes_opened": True}
+        _save(s, state)
+        db.flush()
+    item = db.get(Item, step["item_id"])
+    return [learner_notes.as_dict(db, n) for n in learner_notes.notes_for(db, item.topic_id, item.level)]
 
 
 def reveal_solution(db: Session, s: StudySession) -> dict[str, Any]:

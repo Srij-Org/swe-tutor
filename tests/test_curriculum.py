@@ -154,6 +154,41 @@ def test_stocked_multiple_choice_is_shuffled_unless_answered(tmp_path):
     assert rows[cued][1] == 1  # retired
 
 
+def test_progress_history_is_estimated_from_past_answers(tmp_path):
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    db = tmp_path / "t.db"
+    cfg = Config(str(PROJECT_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db}")
+    cfg.attributes["configure_logger"] = False
+    command.upgrade(cfg, "7f45e242b3c2")  # just before the history
+
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO mastery (topic_id, level, alpha, beta, direct_attempts, streak, inferred, updated_at) "
+                "VALUES ('t', 1, 7.0, 1.0, 4, 4, 0, '2026-10-05')")
+    item = con.execute("INSERT INTO items (topic_id, level, kind, prompt, data, difficulty, model, times_used, retired, "
+                       "created_at) VALUES ('t', 1, 'mcq', 'q', '{}', 1, 'm', 0, 0, '2026-10-01')").lastrowid
+    for day, score in (("01", 0.0), ("02", 1.0), ("03", 1.0), ("04", 1.0)):
+        con.execute("INSERT INTO attempts (item_id, context, response, dont_know, score, feedback, hints_used, assisted, "
+                    "graded_by, disputed, created_at) VALUES (?, 'practice', '{}', 0, ?, '{}', 0, 0, 'auto', 0, ?)",
+                    (item, score, f"2026-10-{day} 10:00:00"))
+    con.execute("INSERT INTO review_units (topic_id, level, card, due, reps, lapses, implicit_reps, last_review) "
+                "VALUES ('t', 1, '{}', '2026-10-20', 2, 0, 0, '2026-10-08 09:00:00')")
+    con.commit()
+    con.close()
+
+    command.upgrade(cfg, "head")
+    con = sqlite3.connect(db)
+    events = con.execute("SELECT kind, estimated, at FROM progress_events ORDER BY at").fetchall()
+    con.close()
+    # Learned when the answers first reached mastery (the third right in a row), confirmed by its review.
+    assert events == [("learned", 1, "2026-10-04 10:00:00"), ("confirmed", 1, "2026-10-08 09:00:00")]
+
+
 def test_concepts_are_valid_and_cover_every_topic():
     from swe_tutor.curriculum.concepts import concepts_by_topic, read_concepts, validate_concepts
 

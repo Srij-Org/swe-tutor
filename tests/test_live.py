@@ -164,3 +164,20 @@ def test_a_build_task_combines_topics_and_passes_its_own_tests(db, graph):
     assert rows, "the build task's reference solution didn't pass its tests"
     assert rows[0].kind == "code" and rows[0].data["build_topics"] == ["py-functions", "math-vectors", "math-similarity"]
 
+
+
+def test_a_note_is_checked_for_accuracy(db, graph, monkeypatch):
+    from swe_tutor.db.models import LearnerNote
+    from swe_tutor.engine import notes as learner_notes
+    from swe_tutor.engine.prepare import preparer
+
+    right = learner_notes.create(db, "tool-shell", 2, "- `>` replaces what's in the file\n- `>>` adds to the end")
+    wrong = learner_notes.create(db, "tool-shell", 2, "- `>` adds to the end of the file\n- `>>` replaces it")
+    db.commit()
+    for note in (right, wrong):
+        learner_notes.check_later(note.id)
+    preparer.drain()
+    db.expire_all()
+    assert db.get(LearnerNote, right.id).check["ok"] is True
+    checked = db.get(LearnerNote, wrong.id).check
+    assert checked["ok"] is False and checked["comment"]
