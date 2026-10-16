@@ -2,7 +2,7 @@
 
 A local, evidence-based AI tutor for becoming a founding engineer at an ML startup. It finds
 the edge of your understanding with adaptive diagnostics, teaches at your frontier, schedules
-reviews with FSRS, finds resources on the web, proposes projects, and writes everything into
+reviews with FSRS, finds resources on the web, guides you through projects, and writes everything into
 an Obsidian vault.
 
 ## Setup (once)
@@ -28,7 +28,8 @@ tutor creates it on first start).
 make run            # or: uv run tutor
 ```
 
-This opens <http://127.0.0.1:8765>. Press **Start today's session**. Optional: `make launcher`
+This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews and
+one coding question) and press **Start today's session**. Optional: `make launcher`
 adds a *SWE Tutor* app to `~/Applications`, with a shortcut on the Desktop, so you can start it
 from there, Spotlight or the Dock: it stays in the Dock while the tutor runs, and quitting it (or
 Settings → Quit) stops the tutor. Use the shortcut rather than copying the app: a copy doesn't get
@@ -53,11 +54,18 @@ name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
 | Pretesting, productive failure (with prior knowledge) | A question before each new topic; "try first" in maths, worked examples first in programming |
 | Mastery criteria, desirable difficulty | 3 right in a row to move on; difficulty rises with each right answer |
 | Re-testing errors | Missed ideas come back with a new question at the end of the session and next session |
-| Reading before writing code | Python questions go trace → reorder lines → write functions; build tasks combine topics |
+| Reading before writing code (PRIMM) | A coding block every session: predict the output → modify or fix working code → write your own; build tasks combine topics |
+| Quick retrieval | Reviews are quick questions (about 2 minutes); long written answers stay in practice |
+| Learning by doing | Shell tasks run for real in a sandboxed folder; maths answers are numbers checked exactly, and numpy at L3 |
+| Subgoal labels | Each worked-example step names its purpose, so the steps become a reusable plan |
+| Systematic debugging | "Fix the bug" questions, and the tutor walks you through reproduce → hypothesise → check → fix |
+| Founding-engineer skills | Code review of diffs, back-of-the-envelope estimates, design docs and post-mortems |
+| Building whole things | A project path (notes CLI → API → search by meaning → LLM tool), the first open from day one |
 | Explaining errors in your own words | After a miss, note what you missed; checked for accuracy, shown with lessons and after you answer |
 | Progress monitoring | The Progress tab: levels learned, weekly accuracy, consistency, best and weakest topics |
 | Confidence calibration | Rate confidence on every answer; confident mistakes are flagged |
-| Guardrailed AI tutoring | Hints escalate step by step; full solutions only after an attempt |
+| Guardrailed AI tutoring | The tutor knows the worked solution but reveals one step at a time; full solutions only after an attempt |
+| Sustainable habits | Session lengths of 15 / 30 / 45 minutes, a weekly target, and a break prompt after 40 minutes |
 
 ## Development
 

@@ -1,0 +1,222 @@
+"""The hands-on question kinds (modify, fix, shell, numeric, review_diff), session lengths,
+relearning, the project path and the tutor's hidden reference."""
+
+from pathlib import Path
+
+import pytest
+
+from swe_tutor.config import PROJECT_ROOT
+from swe_tutor.db.models import Attempt, Item, Mastery, ReviewUnit
+from swe_tutor.engine import mastery, project_path
+from swe_tutor.engine import session as sess
+from swe_tutor.llm import generate, grade
+from swe_tutor.llm.schemas import GeneratedItem
+from swe_tutor.runner import numeric, shell_runner
+
+needs_shell = pytest.mark.skipif(not shell_runner.available(), reason="needs bash")
+
+
+def _item(**kw) -> GeneratedItem:
+    base = {"kind": "short", "difficulty": 1, "prompt": "Q", "choices": [], "answer_index": -1, "expected_output": "",
+            "parsons_lines": [], "starter_code": "", "tests": "", "reference_answer": "", "rubric": [],
+            "explanation": "", "concepts": []}
+    return GeneratedItem(**{**base, **kw})
+
+
+def _row(g: GeneratedItem, level: int = 2) -> Item:
+    return generate._to_row("py-functions", level, g, "test")
+
+
+# ---------------------------------------------------------------- numeric
+
+
+@pytest.mark.parametrize(("given", "expected"), [
+    ("0.25", "1/4"), ("25%", "0.25"), ("$\\frac{\\sqrt{2}}{2}$", "sqrt(2)/2"), ("2x + x", "3*x"),
+    ("e^2", "exp(2)"), ("0.7071", "sqrt(2)/2"), ("1,000", "1000"),
+])
+def test_numeric_accepts_equivalent_forms(given, expected):
+    assert numeric.equivalent(given, expected)
+
+
+@pytest.mark.parametrize(("given", "expected"), [("0.3", "1/4"), ("2x", "x^2"), ("", "1"), ("banana(", "1")])
+def test_numeric_rejects_wrong_or_unreadable(given, expected):
+    assert not numeric.equivalent(given, expected)
+
+
+def test_numeric_estimates_use_their_tolerance():
+    assert numeric.equivalent("1.3e6", "1e6", tolerance=0.5)
+    assert not numeric.equivalent("1.3e6", "1e6")
+
+
+def test_numeric_item_validates_and_grades():
+    assert generate.validate_item(_item(kind="numeric", expected_output="not maths (")) is None
+    g = generate.validate_item(_item(kind="numeric", expected_output="3/4", tolerance=0))
+    assert g is not None and g.tolerance == numeric.DEFAULT_TOLERANCE
+    item = _row(g)
+    assert grade.grade(item, {"text": "0.75"}).score == 1.0
+    assert grade.grade(item, {"text": "0.7"}).score == 0.0
+    assert grade.grade(item, {}, dont_know=True).feedback["expected_output"] == "3/4"
+
+
+# ---------------------------------------------------------------- modify and fix
+
+TESTS = "from solution import *\n\ndef test_total():\n    assert total([1, 2, 3]) == 6\n\ndef test_empty():\n    assert total([]) == 0\n"
+FIXED = "def total(xs):\n    s = 0\n    for x in xs:\n        s += x\n    return s\n"
+BUGGY = "def total(xs):\n    s = 0\n    for x in xs[1:]:\n        s += x\n    return s\n"
+
+
+def test_fix_needs_a_failing_start_and_a_passing_reference():
+    assert generate.validate_item(_item(kind="fix", starter_code=BUGGY, tests=TESTS, reference_answer=FIXED))
+    # Nothing to fix: the starting code already passes.
+    assert generate.validate_item(_item(kind="fix", starter_code=FIXED, tests=TESTS, reference_answer=FIXED)) is None
+    # A reference that fails its own tests.
+    assert generate.validate_item(_item(kind="modify", starter_code=BUGGY, tests=TESTS, reference_answer=BUGGY)) is None
+
+
+def test_fix_is_graded_by_running_the_tests():
+    item = _row(_item(kind="fix", starter_code=BUGGY, tests=TESTS, reference_answer=FIXED))
+    assert grade.grade(item, {"code": FIXED}).score == 1.0
+    assert grade.grade(item, {"code": BUGGY}).score < 1.0
+    assert sess.item_payload(item)["starter_code"] == BUGGY
+
+
+# ---------------------------------------------------------------- shell
+
+SETUP = "mkdir logs\nprintf 'ok\\nERROR a\\nERROR b\\n' > logs/app.log\n"
+CHECK = '[ "$(cat errors.txt)" = "2" ]\n'
+ANSWER = "grep -c ERROR logs/app.log > errors.txt\n"
+
+
+@needs_shell
+def test_shell_item_validates_and_grades():
+    g = generate.validate_item(_item(kind="shell", starter_code=SETUP, tests=CHECK, reference_answer=ANSWER))
+    assert g is not None
+    # A check that passes before any command has nothing to teach.
+    assert generate.validate_item(_item(kind="shell", starter_code=SETUP, tests="true", reference_answer=ANSWER)) is None
+    item = _row(g)
+    good = grade.grade(item, {"text": ANSWER})
+    assert good.score == 1.0 and "errors.txt" in good.feedback["shell"]["files"]
+    assert grade.grade(item, {"text": "echo 3 > errors.txt"}).score == 0.0
+
+
+@needs_shell
+def test_shell_runs_in_its_own_folder(tmp_path: Path):
+    run, files = shell_runner.run_commands("touch a.txt", "pwd; ls")
+    assert "a.txt" in run.stdout and files == "a.txt"
+    if shell_runner.SANDBOX:  # macOS: writes outside the folder are refused
+        outside = tmp_path / "escaped.txt"
+        run, _ = shell_runner.run_commands("", f"echo hi > {outside}")
+        assert not outside.exists() and run.returncode != 0
+
+
+@needs_shell
+def test_shell_predict_output_is_checked_by_running_it():
+    prompt = "What does this print?\n```bash\nfor i in 1 2 3; do echo $((i * 2)); done\n```"
+    # The real output is the answer, whatever was predicted when it was written.
+    g = generate.validate_item(_item(kind="predict_output", prompt=prompt, expected_output="1\n2\n3"))
+    assert g is not None and g.expected_output.split() == ["2", "4", "6"]
+    broken = "```bash\nexit 3\n```"
+    assert generate.validate_item(_item(kind="predict_output", prompt=broken, expected_output="")) is None
+
+
+# ---------------------------------------------------------------- review_diff
+
+
+def test_review_diff_needs_a_diff_and_a_rubric():
+    diff = "Review this change:\n```diff\n-    if x > 0:\n+    if x >= 0:\n```"
+    assert generate.validate_item(_item(kind="review_diff", prompt=diff, rubric=["zero is now accepted"]))
+    assert generate.validate_item(_item(kind="review_diff", prompt="no diff here", rubric=["x"])) is None
+    assert generate.validate_item(_item(kind="review_diff", prompt=diff, rubric=[])) is None
+
+
+# ---------------------------------------------------------------- session lengths
+
+
+def _plan():
+    reviews = [{"type": "review", "topic_id": f"r{i}", "level": 1} for i in range(15)]
+    block = [{"type": "pretest", "topic_id": "a", "level": 1}, {"type": "lesson", "topic_id": "a", "level": 1}] + \
+        [{"type": "practice", "topic_id": "a", "level": 1}] * 3
+    coding = [{"type": "coding", "topic_id": "c", "level": 2, "stage": s} for s in ("predict", "modify", "make")]
+    retest = [{"type": "retest", "topic_id": "m", "level": 1, "of": 1}]
+    return retest + reviews[:5] + coding + block + reviews[5:]
+
+
+def test_minimum_day_is_reviews_and_one_question():
+    steps = sess.fit_to_minutes(_plan(), 15)
+    types = [s["type"] for s in steps]
+    assert types[0] == "retest"  # taken off its list when planned: never dropped
+    assert types.count("review") == 5 and [s.get("stage") for s in steps if s["type"] == "coding"] == ["predict"]
+    assert "lesson" not in types
+
+
+def test_half_hour_keeps_a_whole_new_topic_and_order():
+    plan = _plan()
+    steps = sess.fit_to_minutes(plan, 30)
+    types = [s["type"] for s in steps]
+    assert types.count("practice") == 3 and "pretest" in types  # the topic block whole
+    assert types.count("review") == 4  # with the re-test, a third of the time
+    assert steps == [s for s in plan if s in steps]  # same order as planned
+    assert sum(sess._step_minutes(s) for s in steps) <= 30 * sess.FIT_SLACK
+
+
+def test_longer_sessions_hold_more():
+    assert len(sess.fit_to_minutes(_plan(), 45)) > len(sess.fit_to_minutes(_plan(), 30))
+    assert sess.fit_to_minutes([], 15) == []
+
+
+# ---------------------------------------------------------------- relearn
+
+
+def test_relearn_starts_at_the_lowest_missed_level(db, graph, fake_llm):
+    topic = "math-statistics"
+    mastery.infer_known(db, topic, 3)
+    db.add(ReviewUnit(topic_id=topic, level=3, card={}, due=sess.datetime.now(sess.UTC)))
+    item = Item(topic_id=topic, level=2, kind="short", prompt="Q", data={}, difficulty=1)
+    db.add(item)
+    db.flush()
+    db.add(Attempt(item_id=item.id, response={}, score=0.2, context="review"))
+    db.flush()
+    s = sess.start_relearn(db, topic)
+    assert [st["type"] for st in s.state["queue"]] == ["lesson", "practice", "practice", "practice"]
+    assert {st["level"] for st in s.state["queue"]} == {2}
+    # The diagnostic's guesses from L2 up are dropped; L1 stays.
+    assert db.get(Mastery, (topic, 1)).inferred
+    assert not db.get(Mastery, (topic, 2)).inferred and db.get(Mastery, (topic, 2)).alpha == 1.0
+    assert db.get(ReviewUnit, (topic, 3)) is None
+
+
+# ---------------------------------------------------------------- project path
+
+
+def test_project_path_topics_exist(graph):
+    specs = project_path.load(PROJECT_ROOT / "curriculum")
+    assert len(specs) >= 3 and not specs[0]["unlock"]
+    for spec in specs:
+        ids = spec["topics"] + [project_path._requirement(r)[0] for r in spec["unlock"]] + \
+            [t for m in spec["milestones"] for t in m.get("topics", [])]
+        assert set(ids) <= set(graph.topics), spec["key"]
+        assert all(m["acceptance"] for m in spec["milestones"])
+
+
+def test_first_project_is_open_and_starts(db, graph):
+    root = PROJECT_ROOT / "curriculum"
+    states = project_path.path_status(db, graph, root)
+    assert states[0]["state"] == "available" and all(s["state"] == "locked" for s in states[1:])
+    p = project_path.start(db, graph, root, states[0]["key"])
+    assert p.status == "active" and len(p.milestones) >= 3
+    assert project_path.path_status(db, graph, root)[0]["state"] == "active"
+    with pytest.raises(ValueError):
+        project_path.start(db, graph, root, states[1]["key"])  # locked
+
+
+# ---------------------------------------------------------------- tutor
+
+
+def test_tutor_sees_the_reference_but_is_told_to_hide_it(db, graph):
+    from swe_tutor.llm import tutor
+
+    item = _row(_item(kind="short", reference_answer="SECRET STEPS", rubric=["x"]))
+    db.add(item)
+    db.flush()
+    context = tutor._context(db, f"item:{item.id}", "", 1)
+    assert "SECRET STEPS" in context and "never quote it" in context

@@ -67,6 +67,18 @@ def recommended(db: Session, edges: dict[str, int], limit: int = 5) -> list[Leet
     return todo[:limit]
 
 
+def for_topic(db: Session, topic_id: str, edges: dict[str, int]) -> dict | None:
+    """The easiest unsolved problem on this topic's pattern, once it's unlocked: shown in the
+    topic's lessons, where you'll see it, rather than only on a separate page."""
+    if edges.get(topic_id, 0) < UNLOCK_EDGE:
+        return None
+    order = {"Easy": 0, "Medium": 1, "Hard": 2}
+    todo = list(db.scalars(select(LeetCodeProblem).where(LeetCodeProblem.status == "todo",
+                                                         LeetCodeProblem.topic_id == topic_id)))
+    todo.sort(key=lambda p: (p.premium, order[p.difficulty], p.order_index))
+    return as_dict(todo[0], edges) if todo else None
+
+
 def due_resolves(db: Session, when: datetime | None = None) -> list[LeetCodeProblem]:
     when = when or datetime.now(UTC)
     return list(db.scalars(select(LeetCodeProblem).where(LeetCodeProblem.status == "solved", LeetCodeProblem.due <= when)

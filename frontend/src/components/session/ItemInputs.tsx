@@ -14,8 +14,11 @@ export type Draft = {
   text?: string
 }
 
+/** Kinds answered by writing Python in the editor (tests decide). */
+export const CODE_KINDS = ['code', 'modify', 'fix']
+
 export function initialDraft(item: ItemPayload): Draft {
-  if (item.kind === 'code') return { code: item.starter_code ?? '' }
+  if (CODE_KINDS.includes(item.kind)) return { code: item.starter_code ?? '' }
   if (item.kind === 'parsons') return { lines: [] }
   return {}
 }
@@ -29,6 +32,8 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
     case 'parsons':
       return (d.lines?.length ?? 0) === (item.lines?.length ?? 0) && (d.lines?.length ?? 0) > 0
     case 'code':
+    case 'modify':
+    case 'fix':
       return !!d.code?.trim() && d.code !== item.starter_code
     default:
       return !!d.text?.trim()
@@ -45,6 +50,8 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
     case 'parsons':
       return { lines: d.lines ?? [] }
     case 'code':
+    case 'modify':
+    case 'fix':
       return { code: d.code ?? '' }
     default:
       return { text: d.text ?? '' }
@@ -125,7 +132,26 @@ export function ItemInput({
     case 'parsons':
       return <ParsonsInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'code':
+    case 'modify':
+    case 'fix':
       return <CodeInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'shell':
+      return <ShellInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'numeric':
+      return (
+        <div>
+          <label className="mb-1 block text-sm font-medium text-muted">Your answer</label>
+          <MathTextarea
+            value={draft.text ?? ''}
+            disabled={disabled}
+            onChange={(text) => setDraft({ text })}
+            topic={topic}
+            rows={1}
+            placeholder="A number or expression: 0.25, 3/4, sqrt(2)/2, 2^10…"
+            className="w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
+          />
+        </div>
+      )
     default:
       return (
         <div>
@@ -304,3 +330,69 @@ export function TestList({
     </div>
   )
 }
+
+type ShellRun = { stdout: string; stderr: string; returncode: number; timed_out: boolean; files: string }
+
+/** Commands for a shell task, with a way to try them in a fresh copy of the starting folder. */
+function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<ShellRun | null>(null)
+  const run = async () => {
+    setRunning(true)
+    try {
+      setResult(await api.post<ShellRun>('/shell/run', { item_id: item.id, commands: draft.text ?? '' }))
+    } finally {
+      setRunning(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <label className="block text-sm font-medium text-muted">Your commands, one per line</label>
+      <textarea
+        value={draft.text ?? ''}
+        disabled={disabled}
+        onChange={(e) => setDraft({ text: e.target.value })}
+        rows={6}
+        spellCheck={false}
+        placeholder="$ "
+        className="w-full rounded-lg border border-border bg-[#1e2228] p-3 font-mono text-sm text-gray-100 outline-none focus:border-accent"
+      />
+      {!disabled && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={run} loading={running} disabled={!draft.text?.trim()}>
+            <Play className="h-3.5 w-3.5" /> Try it
+          </Button>
+          <span className="text-xs text-muted">
+            Runs in a fresh throwaway folder (nothing outside it is touched, no network). Trying doesn't submit.
+          </span>
+        </div>
+      )}
+      {result && !disabled && <ShellOutput run={result} />}
+    </div>
+  )
+}
+
+export function ShellOutput({ run, check }: { run: { stdout: string; stderr: string; files: string; timed_out?: boolean }; check?: string }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <div>
+        <p className="mb-1 text-xs font-medium text-muted">Output</p>
+        <pre className="max-h-56 overflow-auto rounded-lg bg-[#1e2228] p-3 font-mono text-xs text-gray-100">
+          {[run.stdout, run.stderr].filter(Boolean).join('\n') || '(nothing printed)'}
+          {run.timed_out && '\n(timed out)'}
+        </pre>
+      </div>
+      <div>
+        <p className="mb-1 text-xs font-medium text-muted">The folder afterwards</p>
+        <pre className="max-h-56 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs">{run.files}</pre>
+      </div>
+      {check && (
+        <div className="md:col-span-2">
+          <p className="mb-1 text-xs font-medium text-muted">The check</p>
+          <pre className="rounded-lg bg-surface-2 p-3 font-mono text-xs">{check}</pre>
+        </div>
+      )}
+    </div>
+  )
+}
+

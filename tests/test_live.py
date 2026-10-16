@@ -34,6 +34,18 @@ def test_generate_validated_items(db, graph):
         assert it.kind in ("code", "parsons", "predict_output")
 
 
+@pytest.mark.parametrize(("topic", "level", "kind"), [
+    ("py-loops", 2, "modify"), ("py-functions", 2, "fix"), ("tool-shell", 2, "shell"),
+    ("math-similarity", 2, "numeric"), ("be-api-design", 3, "review_diff"), ("math-similarity", 3, "code"),
+])
+def test_hands_on_kinds_pass_their_own_checks(db, graph, topic, level, kind):
+    """Each kind is written, then validated: its reference passes and its starting point fails."""
+    from swe_tutor.llm import generate
+
+    items = generate.generate_items(db, graph, {}, topic, level, [kind], n=2)
+    assert items and all(it.kind == kind for it in items), f"no {kind} question survived validation"
+
+
 def test_grade_short_answer(db):
     from swe_tutor.db.models import Item
     from swe_tutor.llm.grade import grade
@@ -56,6 +68,8 @@ def test_lesson(db, graph):
     lesson = get_lesson(db, graph, {}, "py-functions", 1, "worked")
     parts = lesson.content["parts"]
     assert 2 <= len(parts) <= 4 and all(p["worked_example"]["steps"] for p in parts)
+    steps = [s for p in parts for s in p["worked_example"]["steps"]]
+    assert sum(bool(s.get("subgoal", "").strip()) for s in steps) >= len(steps) - 1  # labelled with their purpose
     assert sum(len(p["item_ids"]) for p in parts) >= len(parts)  # each part's checks passed validation
 
 

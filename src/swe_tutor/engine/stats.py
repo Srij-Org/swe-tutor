@@ -1,6 +1,7 @@
 """Aggregates for the Today and Stats pages."""
 
 import itertools
+import statistics
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 
@@ -49,6 +50,14 @@ def minutes_on(db: Session, day: date) -> int:
     since = datetime.now(UTC) - timedelta(days=2)
     return sum(session_minutes(db, s) for s in db.scalars(select(StudySession).where(StudySession.started_at >= since))
                if _local_day(s.started_at) == day)
+
+
+def minutes_this_week(db: Session) -> int:
+    """Active study time since Monday (local time)."""
+    monday = _monday(datetime.now().astimezone().date())
+    since = datetime.now(UTC) - timedelta(days=8)
+    return sum(session_minutes(db, s) for s in db.scalars(select(StudySession).where(StudySession.started_at >= since))
+               if _local_day(s.started_at) >= monday)
 
 
 def calibration(db: Session) -> list[dict]:
@@ -167,6 +176,19 @@ def _scored(attempts: list[Attempt]) -> list[Attempt]:
 
 def _pct_right(attempts: list[Attempt]) -> float | None:
     return round(sum(a.score >= mastery.CORRECT_SCORE for a in attempts) / len(attempts), 3) if attempts else None
+
+
+def time_by_kind(attempts: list[Attempt], days: int = 30) -> list[dict]:
+    """Typical minutes per answer for each question kind lately, with how often it was right,
+    slowest first: a format that takes long and scores low costs more than it teaches."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    by_kind: dict[str, list[Attempt]] = defaultdict(list)
+    for a in attempts:
+        if a.duration_ms and scheduler._as_utc(a.created_at) >= since and not a.dont_know:
+            by_kind[a.item.kind].append(a)
+    rows = [{"kind": kind, "answers": len(ats), "median_minutes": round(statistics.median(a.duration_ms for a in ats) / 60000, 1),
+             "right": _pct_right(ats)} for kind, ats in by_kind.items()]
+    return sorted(rows, key=lambda r: -r["median_minutes"])
 
 
 def progress(db: Session, graph: Graph) -> dict:
@@ -301,5 +323,6 @@ def progress(db: Session, graph: Graph) -> dict:
         "worst": worst,
         "tracks": track_progress(db, graph),
         "milestones": milestones,
+        "time_by_kind": time_by_kind(scored),
         "correct_score": mastery.CORRECT_SCORE,
     }

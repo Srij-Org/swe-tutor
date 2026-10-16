@@ -8,9 +8,10 @@ from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import RubricGrade
+from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
-AUTO_KINDS = {"mcq", "predict_output", "parsons", "code"}
+AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric"}
 
 
 @dataclass
@@ -96,6 +97,27 @@ def grade_code(item: Item, response: dict) -> Outcome:
     })
 
 
+def grade_shell(item: Item, response: dict) -> Outcome:
+    """Run your commands in a fresh copy of the starting folder; the check script decides."""
+    commands = response.get("text", "")
+    result = shell_runner.run_task(item.data.get("starter_code", ""), commands, item.data["tests"])
+    score = 1.0 if result.passed else 0.0
+    return Outcome(score, "auto", {
+        "verdict": _verdict(score),
+        "shell": {"stdout": result.run.stdout[-3000:], "stderr": result.run.stderr[-2000:],
+                  "check": result.check_output[-1500:], "files": result.files, "error": result.error},
+        **_reveal(item),
+    })
+
+
+def grade_numeric(item: Item, response: dict) -> Outcome:
+    right = numeric.equivalent(response.get("text", ""), item.data["expected_output"],
+                               item.data.get("tolerance") or numeric.DEFAULT_TOLERANCE)
+    score = 1.0 if right else 0.0
+    return Outcome(score, "auto", {"verdict": _verdict(score), "expected_output": item.data["expected_output"],
+                                   **_reveal(item)})
+
+
 def grade_with_claude(item: Item, response: dict, deep: bool) -> Outcome:
     answer = response.get("text", "").strip()
     if not answer:
@@ -140,7 +162,8 @@ def rubric_score(result: RubricGrade) -> float:
 def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
     if dont_know:
         return Outcome(0.0, "auto", {"verdict": "dont_know", **_reveal(item),
-                                     **({"expected_output": item.data["expected_output"]} if item.kind == "predict_output" else {}),
+                                     **({"expected_output": item.data["expected_output"]}
+                                        if item.kind in ("predict_output", "numeric") else {}),
                                      **({"correct_choice": item.data["answer_index"]} if item.kind == "mcq" else {}),
                                      **({"correct_lines": item.data["lines"]} if item.kind == "parsons" else {})})
     if item.kind == "mcq":
@@ -149,9 +172,13 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_predict_output(item, response)
     if item.kind == "parsons":
         return grade_parsons(item, response)
-    if item.kind == "code":
+    if item.kind in ("code", "modify", "fix"):
         return grade_code(item, response)
-    deep = item.level >= 3 or item.kind in ("scenario", "design")
+    if item.kind == "shell":
+        return grade_shell(item, response)
+    if item.kind == "numeric":
+        return grade_numeric(item, response)
+    deep = item.level >= 3 or item.kind in ("scenario", "design", "review_diff")
     return grade_with_claude(item, response, deep)
 
 

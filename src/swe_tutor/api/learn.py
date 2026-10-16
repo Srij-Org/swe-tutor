@@ -16,6 +16,7 @@ from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import session as sess
 from swe_tutor.llm import generate, grade, tutor
 from swe_tutor.llm.client import LLMError
+from swe_tutor.runner import shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
 router = APIRouter()
@@ -30,6 +31,7 @@ def _session(db: Session, session_id: int) -> StudySession:
 
 class StartDaily(BaseModel):
     new_topics: int = sess.NEW_TOPICS_PER_SESSION
+    minutes: int | None = None  # about how long (15: a minimum day); None: the full session
 
 
 def _after_step(bg: BackgroundTasks, db: Session, session_id: int, step: dict[str, Any]) -> dict[str, Any]:
@@ -49,7 +51,8 @@ def _after_step(bg: BackgroundTasks, db: Session, session_id: int, step: dict[st
 
 @router.post("/sessions/daily")
 def start_daily(body: StartDaily, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
-    s = sess.start_daily(db, max(0, min(6, body.new_topics)))
+    minutes = max(10, min(180, body.minutes)) if body.minutes else None
+    s = sess.start_daily(db, max(0, min(6, body.new_topics)), minutes)
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
     return {"session_id": s.id, "steps": len(s.state["queue"])}
@@ -62,6 +65,14 @@ class StartFocus(BaseModel):
 @router.post("/sessions/focus")
 def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     s = sess.start_focus(db, body.topic_id)
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id}
+
+
+@router.post("/sessions/relearn")
+def start_relearn(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = sess.start_relearn(db, body.topic_id)
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
     return {"session_id": s.id}
@@ -370,12 +381,28 @@ class RunBody(BaseModel):
     item_id: int | None = None
 
 
+class ShellBody(BaseModel):
+    item_id: int
+    commands: str
+
+
+@router.post("/shell/run")
+def run_shell(body: ShellBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Try your commands in a fresh copy of a shell question's starting folder (doesn't submit)."""
+    item = db.get(Item, body.item_id)
+    if item is None or item.kind != "shell":
+        raise HTTPException(404, "Not a shell question")
+    run, files = shell_runner.run_commands(item.data.get("starter_code", ""), body.commands)
+    return {"stdout": run.stdout, "stderr": run.stderr, "returncode": run.returncode, "timed_out": run.timed_out,
+            "files": files}
+
+
 @router.post("/code/run")
 def run_code(body: RunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Run code from the editor. With an item_id, also run that exercise's tests (without grading)."""
     if body.item_id is not None:
         item = db.get(Item, body.item_id)
-        if item is not None and item.kind == "code":
+        if item is not None and item.kind in ("code", "modify", "fix"):
             result = run_tests(body.code, item.data["tests"])
             return {"mode": "tests", "passed": result.passed, "total": result.total, "error": result.error,
                     "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],

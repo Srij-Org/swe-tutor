@@ -189,20 +189,26 @@ def mark_unfamiliar(db: Session, topic_id: str) -> None:
     good answers. Only a topic practised before (so: forgotten) records a failure at L1, at
     half weight.
     """
+    practised = any(row.direct_attempts > 0 and not row.inferred
+                    for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id)))
+    forget_inferred(db, topic_id)
+    if practised:
+        record_direct(db, topic_id, 1, Evidence(0.0, DIRECT_WEIGHT / 2))
+    db.flush()
+
+
+def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
+    """Levels the diagnostic only inferred go back to uninformed, and their review units are
+    dropped (there's nothing to review yet). Levels learned by answering are untouched."""
     from swe_tutor.db.models import ReviewUnit
 
-    practised = False
-    for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id)):
+    for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id, Mastery.level >= from_level)):
         if row.inferred:
             row.alpha, row.beta, row.inferred, row.streak = 1.0, 1.0, False, 0
             row.updated_at = datetime.now(UTC)
             unit = db.get(ReviewUnit, (topic_id, row.level))
             if unit is not None:
                 db.delete(unit)
-        elif row.direct_attempts > 0:
-            practised = True
-    if practised:
-        record_direct(db, topic_id, 1, Evidence(0.0, DIRECT_WEIGHT / 2))
     db.flush()
 
 

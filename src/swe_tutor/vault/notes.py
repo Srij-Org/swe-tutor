@@ -238,7 +238,7 @@ def _question_md(item: Item) -> str:
         lines = list(item.data.get("lines", []))
         random.Random(item.id).shuffle(lines)
         parts.append("_Put these lines in order:_\n" + _fence("\n".join(lines)))
-    elif item.kind == "code" and item.data.get("starter_code"):
+    elif item.kind in ("code", "modify", "fix") and item.data.get("starter_code"):
         parts.append(_fence(item.data["starter_code"]))
     return "\n\n".join(parts)
 
@@ -251,14 +251,16 @@ def _right_answer_md(item: Item) -> str:
         choices, i = d.get("choices", []), d.get("answer_index", -1)
         if 0 <= i < len(choices):
             parts.append(f"**{chr(65 + i)}.** {choices[i]}")
-    elif item.kind == "predict_output":
+    elif item.kind in ("predict_output", "numeric"):
         parts.append(_fence(d.get("expected_output", ""), "text"))
     elif item.kind == "parsons":
         parts.append(_fence("\n".join(d.get("lines", []))))
     elif d.get("reference_answer"):
         ref = d["reference_answer"]
-        parts.append(_fence(ref) if item.kind == "code" and "```" not in ref else _clip(ref, 4000))
-    if d.get("rubric") and item.kind in ("short", "scenario", "design"):
+        lang = "bash" if item.kind == "shell" else "python"
+        parts.append(_fence(ref, lang) if item.kind in ("code", "modify", "fix", "shell") and "```" not in ref
+                     else _clip(ref, 4000))
+    if d.get("rubric") and item.kind in ("short", "scenario", "design", "review_diff"):
         parts.append("**Key points:**\n" + "\n".join(f"- {r}" for r in d["rubric"]))
     if d.get("explanation"):
         parts.append(f"**Why:** {_clip(d['explanation'], 1500)}")
@@ -276,7 +278,7 @@ def _your_answer_md(item: Item, a: Attempt) -> str:
             parts.append(f"**{chr(65 + choice)}.** {choices[choice]}")
     elif item.kind == "predict_output":
         parts.append(_fence(r.get("output", ""), "text"))
-    elif item.kind == "code":
+    elif item.kind in ("code", "modify", "fix"):
         parts.append(f"{a.feedback.get('passed', 0)}/{a.feedback.get('total', 0)} tests passed\n\n{_fence(r.get('code', ''))}")
         if a.feedback.get("error"):
             parts.append(f"**Error:** {_clip(a.feedback['error'], 600)}")
@@ -626,7 +628,8 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
             return []
         out = ["", heading, worked["problem"].strip()]
         for i, step in enumerate(worked.get("steps", []), 1):
-            out += ["", f"**Step {i}.** {step.get('step', '').strip()}", "",
+            label = f" _{step['subgoal'].strip()}_" if step.get("subgoal", "").strip() else ""
+            out += ["", f"**Step {i}.**{label} {step.get('step', '').strip()}", "",
                     callout("question", " ".join(step.get("why_prompt", "").split()) or "Why?", step.get("why_answer", ""))]
         if worked.get("final_answer", "").strip():
             out += ["", f"**Result:** {worked['final_answer'].strip()}"]

@@ -47,7 +47,7 @@ PRIORITY_BACKGROUND = 200
 RATE_LIMIT_PAUSE = 30.0  # seconds all workers wait after a rate limit
 BLOCK_SECONDS = 120.0  # after "no credits" / "no key", stop preparing for a while
 
-ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic", "pretest"}
+ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic", "pretest", "coding"}
 MIN_BATCH, MAX_BATCH = 2, 5  # questions per generation call
 RESOURCE_QUESTIONS = 4  # per finished resource: two next session, one a week later, one spare
 
@@ -319,6 +319,8 @@ class Need:
 
 
 def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
+    if step.get("kinds"):  # a step that asks for particular kinds (the coding block)
+        return step["kinds"]
     return generate.kinds_for_step(graph.topics[step["topic_id"]].track_id, step["type"], step["level"])
 
 

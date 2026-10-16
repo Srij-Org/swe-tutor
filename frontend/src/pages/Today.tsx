@@ -1,7 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { ArrowRight, Code2, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target, TrendingUp } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
+import { Markdown } from '../components/Markdown'
 import { SessionReadiness } from '../components/Preparation'
 import { Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar } from '../components/ui'
 
@@ -10,8 +12,35 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
+// Session lengths (engine/session.py SESSION_LENGTHS); null is the full session.
+const LENGTHS: { minutes: number | null; label: string; hint: string }[] = [
+  { minutes: 15, label: '15 min', hint: 'Minimum day: due reviews and one coding question. Keeps the habit on a low-energy day.' },
+  { minutes: 30, label: '30 min', hint: 'Some reviews, one new topic and the start of the coding block.' },
+  { minutes: 45, label: '45 min', hint: 'Reviews, a new topic and more of the coding block.' },
+  { minutes: null, label: 'Full', hint: 'Everything due: all reviews, new topics, the coding block and any build task.' },
+]
+const LENGTH_KEY = 'tutor.sessionMinutes'
+
+function savedLength(): number | null {
+  try {
+    const v = localStorage.getItem(LENGTH_KEY)
+    return v === null || v === 'full' ? null : Number(v) || null
+  } catch {
+    return null
+  }
+}
+
 export function TodayPage() {
   const navigate = useNavigate()
+  const [minutes, setMinutes] = useState<number | null>(savedLength)
+  const chooseLength = (m: number | null) => {
+    setMinutes(m)
+    try {
+      localStorage.setItem(LENGTH_KEY, m === null ? 'full' : String(m))
+    } catch {
+      // remembered for this visit only
+    }
+  }
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const waiting = useQuery({
@@ -21,7 +50,7 @@ export function TodayPage() {
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
   const week = progress.data?.hero.this_week
   const start = useMutation({
-    mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', {}),
+    mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const endOpen = useMutation({
@@ -31,6 +60,10 @@ export function TodayPage() {
   const focus = useMutation({
     mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/focus', { topic_id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
+  })
+  const startPath = useMutation({
+    mutationFn: (key: string) => api.post(`/projects/path/${key}/start`),
+    onSuccess: () => today.refetch(),
   })
   const diagnose = useMutation({
     mutationFn: (track_id: string) => api.post<{ session_id: number }>('/sessions/diagnostic', { track_id }),
@@ -46,7 +79,8 @@ export function TodayPage() {
   const reachable = new Set(graph.data?.topics.filter((x) => x.state !== 'locked').map((x) => x.track_id))
   const diagnosable = t.tracks.filter((tr) => !t.diagnosed_tracks.includes(tr.id) && reachable.has(tr.id))
 
-  const targetFrac = t.daily_target_minutes ? t.minutes_today / t.daily_target_minutes : 0
+  const targetFrac = t.weekly_target_minutes ? t.minutes_this_week / t.weekly_target_minutes : 0
+  const lengthHint = LENGTHS.find((l) => l.minutes === minutes)?.hint
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -140,17 +174,35 @@ export function TodayPage() {
                   </span>
                 </li>
               </ul>
-              <Button variant="primary" size="lg" className="mt-5" onClick={() => start.mutate()} loading={start.isPending}>
-                <Play className="h-4 w-4" /> Start today's session
-              </Button>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <div role="radiogroup" aria-label="Session length" className="inline-flex rounded-lg border border-border p-0.5">
+                  {LENGTHS.map((l) => (
+                    <button
+                      key={l.label}
+                      role="radio"
+                      aria-checked={minutes === l.minutes}
+                      onClick={() => chooseLength(l.minutes)}
+                      className={`rounded-md px-3 py-1.5 text-sm ${minutes === l.minutes ? 'bg-accent text-accent-fg' : 'text-muted hover:text-text'}`}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+                <Button variant="primary" size="lg" onClick={() => start.mutate()} loading={start.isPending}>
+                  <Play className="h-4 w-4" /> Start today's session
+                </Button>
+              </div>
+              {lengthHint && <p className="mt-2 text-xs text-muted">{lengthHint}</p>}
               <SessionReadiness sessionId={null} />
               {start.error && <div className="mt-3"><ErrorBox error={start.error} /></div>}
             </>
           )}
           <div className="mt-6">
             <div className="mb-1 flex justify-between text-xs text-muted">
-              <span>{t.minutes_today} min today</span>
-              <span>target {t.daily_target_minutes} min</span>
+              <span>
+                {t.minutes_this_week} min this week{t.minutes_today > 0 && ` (${t.minutes_today} today)`}
+              </span>
+              <span>weekly target {t.weekly_target_minutes} min</span>
             </div>
             <ProgressBar value={targetFrac} tone={targetFrac >= 1 ? 'good' : 'accent'} />
           </div>
@@ -192,11 +244,42 @@ export function TodayPage() {
               <Link to="/projects" className="text-xs text-accent">Open →</Link>
             </div>
             {t.project ? (
-              <p className="mt-2 text-sm">
-                <strong>{t.project.title}</strong>
-                <br />
-                <span className="text-muted">Next: {t.project.next_milestone ?? 'all milestones done 🎉'}</span>
-              </p>
+              <div className="mt-2 text-sm">
+                <p>
+                  <strong>{t.project.title}</strong>{' '}
+                  <span className="text-xs text-muted">
+                    {t.project.milestones_done} of {t.project.milestones_total} milestones
+                  </span>
+                </p>
+                {t.project.next_milestone ? (
+                  <>
+                    <p className="mt-2 text-xs font-medium tracking-wide text-muted uppercase">This week's milestone</p>
+                    <p className="font-medium">{t.project.next_milestone}</p>
+                    {t.project.milestone_description && <p className="text-muted">{t.project.milestone_description}</p>}
+                    {t.project.milestone_acceptance.length > 0 && (
+                      <ul className="mt-1 list-disc pl-5 text-xs text-muted">
+                        {t.project.milestone_acceptance.map((a) => (
+                          <li key={a}>{a}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-muted">All milestones done 🎉 Mark the project done on the Projects page.</p>
+                )}
+              </div>
+            ) : t.path_next ? (
+              <div className="mt-2 text-sm">
+                <p>
+                  <strong>{t.path_next.title}</strong>
+                  {t.path_next.est_hours && <span className="text-xs text-muted"> · ~{t.path_next.est_hours}h</span>}
+                </p>
+                <Markdown className="prose-sm! mt-1 text-muted [&_p]:my-0">{t.path_next.pitch}</Markdown>
+                <Button size="sm" className="mt-3" onClick={() => startPath.mutate(t.path_next!.key)} loading={startPath.isPending}>
+                  Start it
+                </Button>
+                {startPath.error && <div className="mt-2"><ErrorBox error={startPath.error} /></div>}
+              </div>
             ) : (
               <p className="mt-2 text-sm text-muted">No active project. Get proposals matched to your frontier.</p>
             )}

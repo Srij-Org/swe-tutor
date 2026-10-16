@@ -119,6 +119,36 @@ def test_code_run(client):
     assert r["stdout"].strip() == "42"
 
 
+def test_shell_try_it_runs_in_the_starting_folder(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Item
+    from swe_tutor.runner import shell_runner
+
+    if not shell_runner.available():
+        pytest.skip("needs bash")
+    with session_scope() as db:
+        item = Item(topic_id="tool-shell", level=2, kind="shell", prompt="Count the files", difficulty=1,
+                    data={"starter_code": "touch a b c", "tests": "true"})
+        db.add(item)
+        db.flush()
+        item_id = item.id
+    r = client.post("/api/shell/run", json={"item_id": item_id, "commands": "ls | wc -l"}).json()
+    assert r["stdout"].strip() == "3" and r["returncode"] == 0
+    assert client.post("/api/shell/run", json={"item_id": 999999, "commands": "ls"}).status_code == 404
+
+
+def test_relearn_and_project_path(client):
+    sid = client.post("/api/sessions/relearn", json={"topic_id": "py-loops"}).json()["session_id"]
+    assert sid
+    path = client.get("/api/projects/path").json()
+    assert path[0]["state"] == "available"
+    started = client.post(f"/api/projects/path/{path[0]['key']}/start").json()
+    assert started["status"] == "active"
+    assert client.get("/api/today").json()["project"]["milestones_total"] == len(started["milestones"])
+    locked = client.post(f"/api/projects/path/{path[1]['key']}/start")
+    assert locked.status_code == 400
+
+
 def test_leetcode_list(client):
     data = client.get("/api/leetcode").json()
     assert len(data["problems"]) == 150

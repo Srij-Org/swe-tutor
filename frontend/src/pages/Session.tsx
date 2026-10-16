@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Flag, SkipForward, X } from 'lucide-react'
-import { useState } from 'react'
+import { Bot, Coffee, Flag, SkipForward, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type SessionSummary, type Step } from '../api'
 import { ItemStep } from '../components/session/ItemStep'
@@ -9,6 +9,39 @@ import { CatchupBanner } from '../components/session/Catchup'
 import { CompleteView, ExplainStep, LessonStep } from '../components/session/LessonStep'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { Button, ErrorBox, ProgressBar } from '../components/ui'
+
+// A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
+// shorter stretches beat one long one.
+const BREAK_AFTER_MS = 40 * 60 * 1000
+
+function BreakNudge() {
+  const [since, setSince] = useState(() => Date.now())
+  const [due, setDue] = useState(false)
+  useEffect(() => {
+    const timer = window.setInterval(() => setDue(Date.now() - since >= BREAK_AFTER_MS), 30_000)
+    return () => window.clearInterval(timer)
+  }, [since])
+  if (!due) return null
+  const restart = () => {
+    setSince(Date.now())
+    setDue(false)
+  }
+  return (
+    <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-soft/40 p-4 text-sm">
+      <Coffee className="h-5 w-5 shrink-0 text-accent" />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium">40 minutes in: time for a 5-minute break.</span>{' '}
+        <span className="text-muted">Away from the screen (a walk, or just sit). A short rest helps what you've learned settle.</span>
+      </p>
+      <Button size="sm" onClick={restart}>
+        Back from my break
+      </Button>
+      <Button size="sm" variant="ghost" onClick={restart}>
+        Not now
+      </Button>
+    </div>
+  )
+}
 
 export function SessionPage() {
   const { id } = useParams()
@@ -109,6 +142,7 @@ export function SessionPage() {
         </header>
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl px-6 py-8">
+            {step?.type !== 'complete' && <BreakNudge />}
             {loading && <WaitingForStep sessionId={sessionId} first={!loadedOnce} />}
             {!loading && error != null && (
               <div className="space-y-3">

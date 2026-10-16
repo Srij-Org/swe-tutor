@@ -1,0 +1,119 @@
+"""Run shell commands for tooling practice in a throwaway folder.
+
+Shell skills are learned by doing them, so a `shell` question gives a starting folder (made by a
+setup script), you type the commands, and a check script says whether the folder ended up right.
+Everything runs in a fresh temp folder with HOME pointed at it. On macOS, `sandbox-exec` also
+blocks writes anywhere else and all network access, so a mistyped `rm` can't reach your files.
+Elsewhere only the temp folder, timeout and limits apply (as for the Python runner).
+"""
+
+import os
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from swe_tutor.runner.code_runner import _clip, _limits
+
+TIMEOUT = 10.0
+SANDBOX = shutil.which("sandbox-exec")
+
+
+@dataclass
+class ShellRun:
+    stdout: str
+    stderr: str
+    returncode: int
+    timed_out: bool
+
+
+@dataclass
+class ShellResult:
+    passed: bool
+    run: ShellRun  # your commands
+    check_output: str  # what the check script said
+    files: str  # the folder afterwards
+    error: str = ""
+
+
+def _profile(work: Path) -> str:
+    return ("(version 1)(allow default)(deny network*)"
+            f'(deny file-write* (require-not (require-any (subpath "{work}") (literal "/dev/null") '
+            '(literal "/dev/tty") (literal "/dev/dtracehelper"))))')
+
+
+def _env(work: Path) -> dict[str, str]:
+    return {"PATH": "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin", "HOME": str(work), "LANG": "en_US.UTF-8",
+            "TERM": "dumb", "GIT_AUTHOR_NAME": "Learner", "GIT_AUTHOR_EMAIL": "learner@example.com",
+            "GIT_COMMITTER_NAME": "Learner", "GIT_COMMITTER_EMAIL": "learner@example.com",
+            "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _bash(script: Path, work: Path, timeout: float = TIMEOUT) -> ShellRun:
+    cmd = ["bash", str(script)]
+    if SANDBOX:
+        cmd = [SANDBOX, "-p", _profile(work), *cmd]
+    try:
+        proc = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=timeout, env=_env(work),
+                              preexec_fn=_limits(int(timeout) + 1))
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return ShellRun(_clip(out), f"Timed out after {timeout:.0f}s", -1, True)
+    return ShellRun(_clip(proc.stdout), _clip(proc.stderr), proc.returncode, False)
+
+
+def _listing(work: Path) -> str:
+    lines = []
+    for path in sorted(work.rglob("*")):
+        rel = path.relative_to(work)
+        if rel.parts[0] == ".git" and len(rel.parts) > 1:
+            continue
+        lines.append(f"{rel}/" if path.is_dir() else str(rel))
+    return "\n".join(lines[:200]) or "(empty folder)"
+
+
+def _workspace(tmp: str) -> tuple[Path, Path]:
+    root = Path(tmp).resolve()
+    work, scripts = root / "work", root / "scripts"
+    work.mkdir()
+    scripts.mkdir()
+    return work, scripts
+
+
+def run_commands(setup: str, commands: str) -> tuple[ShellRun, str]:
+    """Your commands in the starting folder: what they printed, and the folder afterwards."""
+    with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
+        work, scripts = _workspace(tmp)
+        (scripts / "setup.sh").write_text(setup)
+        (scripts / "answer.sh").write_text(commands)
+        _bash(scripts / "setup.sh", work)
+        run = _bash(scripts / "answer.sh", work)
+        return run, _listing(work)
+
+
+def run_task(setup: str, commands: str, check: str) -> ShellResult:
+    """Set up the folder, run your commands, then the check script (exit 0: done)."""
+    with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
+        work, scripts = _workspace(tmp)
+        for name, text in (("setup.sh", setup), ("answer.sh", commands), ("check.sh", check)):
+            (scripts / name).write_text(text)
+        prepared = _bash(scripts / "setup.sh", work)
+        if prepared.returncode != 0:
+            return ShellResult(False, prepared, "", _listing(work), error=f"Setup failed: {prepared.stderr[-500:]}")
+        run = _bash(scripts / "answer.sh", work)
+        checked = _bash(scripts / "check.sh", work)
+        return ShellResult(checked.returncode == 0 and not checked.timed_out, run,
+                           (checked.stdout + checked.stderr).strip(), _listing(work))
+
+
+def run_script(script: str) -> ShellRun:
+    """A self-contained script in an empty folder (predict-the-output questions about the shell)."""
+    with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
+        work, scripts = _workspace(tmp)
+        (scripts / "main.sh").write_text(script)
+        return _bash(scripts / "main.sh", work)
+
+
+def available() -> bool:
+    return shutil.which("bash") is not None and os.name == "posix"

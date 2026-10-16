@@ -32,7 +32,8 @@ Kind-specific rules:
   similar in length, detail and confidence, so the right one doesn't stand out. Options are
   shuffled before the learner sees them: in the explanation and reference answer, refer to
   options by what they say, never by letter, number or position.
-- short: answerable in 1-4 sentences; give a rubric of 2-4 key points.
+- short: one idea, answerable in 1-3 sentences (about two minutes); say so in the prompt ("In a
+  sentence or two, ..."). Rubric of 2-3 key points, none of them about length or style.
 - predict_output: a short deterministic program (no randomness, time, input or files);
   expected_output is its exact stdout. Ask "What does this print?".
 - parsons: a 4-10 line solution whose lines the learner will reorder; lines include their
@@ -40,10 +41,36 @@ Kind-specific rules:
 - code: ask for one function. starter_code has the signature and a docstring with examples.
   tests is a pytest file starting with `from solution import *` containing 3-6 focused tests
   (edge cases included). reference_answer is a complete, correct solution.py.
+- modify: starter_code is a short working program (10-30 lines); the prompt asks for one change
+  ("make it also...", "change it so that..."). tests check the new behaviour and fail on
+  starter_code; reference_answer is the changed program. Reading and adapting working code is
+  the bridge from tracing to writing.
+- fix: starter_code is a short program with exactly one realistic bug (off-by-one, wrong
+  condition, wrong variable, mutable default, missed edge case). The prompt says what it should
+  do and what goes wrong (the error or the wrong output), never where the bug is. tests fail on
+  starter_code and pass on reference_answer, the fixed program.
+- shell: a task done with shell commands in a throwaway folder (files, pipes, redirection,
+  environment variables, git...). starter_code is a bash script that creates the starting files;
+  tests is a bash check script that exits 0 only when the folder ends up right; reference_answer
+  is the commands. Say exactly what should end up where. No network, no sudo, nothing outside
+  the folder. For predict_output about the shell, put the commands in a ```bash block.
+- numeric: a calculation or estimate with one answer: expected_output is the exact value or
+  expression (0.25, 3/4, sqrt(2)/2), tolerance 0.01 (0.5 for estimates). Say the units or form
+  expected. For maths and back-of-the-envelope engineering estimates.
+- review_diff: a short code change in a ```diff block (10-40 lines) with 1-3 real problems
+  (a bug, a missed edge case, a security or performance issue, unclear naming). Ask what you'd
+  say in code review. Rubric of 2-4 points: the problems and why they matter.
+- Maths topics at L3 may be code questions using numpy (import numpy as np): implementing the
+  maths is how it's used in ML.
 - scenario: a realistic situation needing analysis or a decision (tradeoffs, estimates,
   debugging reasoning); rubric of 3-5 key points.
-- design: an open design task with constraints; rubric of 4-6 key points covering
-  requirements, core design, tradeoffs and failure handling.
+- design: a short piece of engineering writing, as done at a startup. Either a one-page design
+  doc for a task with real constraints (context, proposal, one alternative and why not, risks
+  and how you'd know it works), or a post-mortem from an incident timeline given in the prompt
+  (impact, root cause, what went well and badly, 2-3 action items). Vary between them. Rubric
+  of 4-6 key points on the substance (requirements, core design, tradeoffs, failure handling;
+  or root cause and fixes), plus one on writing a teammate could act on: clear, concise and
+  structured. Keep the expected answer to about 300 words.
 concepts: the 2-5 ideas someone must already understand to answer, most basic first, each
 with a one-line description that gives nothing of the answer away, and plain words copied
 exactly from the question where it appears (so the app can highlight them; never a formula or
@@ -149,7 +176,9 @@ Lesson principles (from learning science):
 - Each part: explanation_md of at most about 150 words, building from what the learner already
   knows (listed in the request): the idea, its mechanism, one concrete example. Code blocks for
   code, a table only when comparing. Then a worked example of 2-4 steps; every step has a
-  self-explanation question ("why this step?") and its answer.
+  subgoal label naming its purpose ("Set up the accumulator", "Loop over the items", "Isolate
+  the variable"; the same wording for the same purpose in every example, so the labels become
+  a reusable plan), a self-explanation question ("why this step?") and its answer.
 - Each part has exactly 2 quick questions on that part's skill, similar to its worked example
   and answerable in under two minutes, using only the allowed kinds listed in the request. The
   second is only asked if the first is missed, so make them independent: different surface
@@ -173,26 +202,32 @@ How you teach:
   concept; level 3 a partial step; level 4 a worked sub-step. The current allowed hint level
   is given in the conversation context. Never go beyond it.
 - Never give the full solution to the current question unless the context explicitly says
-  "full solution allowed". If the learner asks for it before then, explain that trying first
+  "full solution allowed". Before then the context may include a hidden reference answer: use it
+  to check the learner's reasoning and to choose the next step to steer toward, one step at a
+  time; never quote it or say whether a chosen option or final answer is right. If the learner asks for it before then, explain that trying first
   is what makes it stick, and give the next hint instead.
 - For general questions not tied to an exercise, answer directly and clearly, then end with
   one short check question so the learner retrieves what they just learned.
 - Keep replies short (under 150 words unless showing code). Use markdown and ```python blocks.
-- If the learner is frustrated, acknowledge it briefly and make the next step smaller."""
+- If the learner is frustrated, acknowledge it briefly and make the next step smaller.
+- When the question is a "fix" (a bug to find), guide the debugging process rather than the
+  answer: reproduce it (run the failing test), form one hypothesis, check it (print or trace the
+  values), then fix the smallest thing. Ask which step they're on."""
 
 RESOURCE_FINDER = f"""\
 You find learning resources for a personal software-engineering tutor, using web search.
 
 {LEARNER}
 
-The learner likes short, focused material and dislikes long walls of text. For the requested
-topic and depth level, search the web and pick the best 4-6 resources:
-- At least two short, informative videos (under about 15 minutes; YouTube is fine) that
-  explain the core idea clearly, ideally with diagrams, animation or live code.
-- At least one short article or docs page (under about 10 minutes of reading), preferably one
-  broken up with diagrams, code or examples rather than long paragraphs.
-- At most one longer resource (a long video, course, book chapter or long article), and only
-  when it is clearly the best way to go deeper.
+The learner likes short, focused material and dislikes long walls of text, and a long list
+goes unread. For the requested topic and depth level, search the web and pick the best 3:
+- One short, informative video (under about 15 minutes; YouTube is fine) that explains the
+  core idea clearly, ideally with diagrams, animation or live code. It's shown at the end of
+  the lesson, so it should add another angle, not repeat a text explanation.
+- One short article or docs page (under about 10 minutes of reading), preferably one broken
+  up with diagrams, code or examples rather than long paragraphs.
+- One more: a second short video or article, or a longer resource (a long video, course, book
+  chapter) only when it is clearly the best way to go deeper.
 - Prefer authoritative, well-maintained sources: official documentation, well-known
   educators and engineering blogs, university courses, respected books.
 - Match the learner's level; prefer free resources.

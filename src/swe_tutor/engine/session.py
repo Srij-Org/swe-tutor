@@ -14,6 +14,7 @@ A session is a queue of steps stored as JSON on the StudySession row:
   retest      a new question on the idea of one you missed (end of the session, and next session),
               or got right but weren't sure of (next session)
   build       every few levels learned, a small program that puts recent topics together
+  coding      the daily coding block: predict what code does, change it, then write some
   recall      retrieval questions about a resource you finished (next session, then a week later)
   diagnostic  one adaptive diagnostic question (diagnostic sessions only)
   retry       the question you couldn't start, again, at the end of a catch-up ("New to me")
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
-from swe_tutor.engine import diagnostic, mastery, prepare, scheduler, stats
+from swe_tutor.engine import diagnostic, leetcode, mastery, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
@@ -44,8 +45,9 @@ REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
 
-EXPECTED_SECONDS = {"mcq": 60, "predict_output": 120, "short": 180, "parsons": 180,
-                    "code": 900, "scenario": 600, "design": 1200}
+EXPECTED_SECONDS = {"mcq": 60, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
+                    "code": 900, "modify": 600, "fix": 600, "shell": 420, "scenario": 600, "review_diff": 600,
+                    "design": 1200}
 
 
 def _state(s: StudySession) -> dict[str, Any]:
@@ -105,6 +107,22 @@ def topic_block(db: Session, topic_id: str, level: int,
     pretest = [{"type": "pretest", **base}] if level == 1 else []
     return pretest + [{"type": "lesson", "style": style, **base}, {"type": "practice", **base},
                       {"type": "practice", **base}, {"type": "practice", **base}]
+
+
+SHORT_VIDEO_MINUTES = 15
+
+
+def lesson_video(db: Session, topic_id: str) -> dict[str, Any] | None:
+    """One short video on the topic to watch after its lesson, if one was found (checked links
+    first). A single suggestion in the lesson gets watched; a list of 24 elsewhere doesn't."""
+    videos = [r for r in db.scalars(select(Resource).where(Resource.topic_id == topic_id, Resource.kind == "video",
+                                                           Resource.status.in_(("todo", "doing"))))
+              if (r.est_minutes or 10) <= SHORT_VIDEO_MINUTES and (r.rating or 3) >= 3]
+    if not videos:
+        return None
+    best = min(videos, key=lambda r: (not r.validated, r.status != "doing", r.est_minutes or 10))
+    return {"id": best.id, "url": best.url, "title": best.title, "author": best.author,
+            "est_minutes": best.est_minutes, "why": best.why}
 
 
 # Finishing a resource: two questions on it next session, one more a week later (spaced retrieval).
@@ -172,7 +190,7 @@ def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> li
 # again next session (re-testing corrected errors, especially confident ones, consolidates the
 # correction: Metcalfe, 2017), and next session for one you got right but weren't sure of
 # (feedback doubles how well low-confidence right answers are kept: Butler et al., 2008).
-RETEST_CONTEXTS = ("practice", "check", "review", "recall", "remediation", "retest")
+RETEST_CONTEXTS = ("practice", "check", "review", "recall", "remediation", "retest", "coding")
 MAX_RETESTS = 4  # in one session
 MAX_FOLLOW_UPS = 5  # carried to the next session
 
@@ -265,9 +283,112 @@ def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
     return {"type": "build", "topic_id": primary, "level": 3, "topics": topics}
 
 
+# The daily coding block. Tracing code predicts being able to write it (Lopez et al., 2008), and
+# predicting, then modifying working code, then making your own raised attainment (PRIMM:
+# Sentance et al., 2019). Writing code is the core skill for the goal, so every daily session has
+# a short block on a Python topic you've learned, the one practised least recently (spacing).
+CODING_TRACK = "python"
+CODING_STAGES = (("predict", ["predict_output"]), ("modify", ["modify", "fix"]), ("make", ["code"]))
+
+
+def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
+    edges = mastery.topic_edges(db)
+    learned = [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1] if CODING_TRACK in graph.tracks else []
+    if not learned:
+        return []
+    last: dict[str, datetime] = {}
+    for a in db.scalars(select(Attempt).join(Item).where(Item.topic_id.in_(learned))):
+        last[a.item.topic_id] = max(last.get(a.item.topic_id, a.created_at), a.created_at)
+    writable = [t for t in learned if edges[t] >= 2]  # changing and writing code needs L2 (explain) first
+    oldest = datetime.min.replace(tzinfo=UTC)
+    pick = min(writable or learned, key=lambda t: scheduler._as_utc(last[t]) if t in last else oldest)
+    level = min(edges[pick], 3)
+    stages = CODING_STAGES if level >= 2 else CODING_STAGES[:1]
+    return [{"type": "coding", "topic_id": pick, "level": level, "kinds": kinds, "stage": stage}
+            for stage, kinds in stages]
+
+
+# Session lengths. A target you never reach reads as failure, and habits survive missed days
+# (Lally et al., 2010), so a short session on a low-energy day keeps the habit going. Rough
+# minutes per step, from your timings once reviews became quick questions.
+SESSION_LENGTHS = (15, 30, 45)
+STEP_MINUTES = {"review": 2, "recall": 2, "retest": 2, "retry": 3, "pretest": 2, "lesson": 6, "try_first": 4,
+                "practice": 4, "build": 30}
+CODING_MINUTES = {"predict": 2, "modify": 8, "make": 12}
+FIT_SLACK = 1.1  # estimates are rough: a step that runs a few minutes over is better than none
+BLOCK_TYPES = {"pretest", "lesson", "try_first", "practice", "retry"}
+
+
+def _step_minutes(step: dict[str, Any]) -> float:
+    if step["type"] == "coding":
+        return CODING_MINUTES.get(step.get("stage", ""), 8)
+    return STEP_MINUTES.get(step["type"], 4)
+
+
+def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, Any]]:
+    """Trim a planned session to about `minutes`, keeping its order.
+
+    Kept first: recall questions and re-tests of recent mistakes (they're taken off their lists
+    when planned, so they're never dropped). Then reviews, until these quick questions fill a
+    third of the time (all but 3 minutes on a 15-minute "minimum day": reviews plus one question). Then one new topic, then the
+    coding block's stages in order, then anything else that still fits. A topic block (pretest,
+    lesson, practice) is kept or dropped whole. Dropped reviews stay due and dropped topics stay
+    on your frontier.
+    """
+    units: list[list[int]] = []
+    for i, st in enumerate(steps):
+        prev = steps[i - 1] if i else None
+        same_block = (prev is not None and st["type"] in BLOCK_TYPES and prev["type"] in BLOCK_TYPES
+                      and (st.get("topic_id"), st.get("level"), st.get("catchup"))
+                      == (prev.get("topic_id"), prev.get("level"), prev.get("catchup")))
+        if same_block:
+            units[-1].append(i)
+        else:
+            units.append([i])
+
+    def cost(unit: list[int]) -> float:
+        return sum(_step_minutes(steps[i]) for i in unit)
+
+    def kind(unit: list[int]) -> str:
+        first = steps[unit[0]]
+        if first["type"] in ("recall", "retest") and not first.get("catchup"):
+            return "must"
+        return {"review": "review", "coding": "coding"}.get(first["type"], "block")
+
+    limit = minutes * FIT_SLACK
+    review_limit = minutes - 3 if minutes <= SESSION_LENGTHS[0] else minutes / 3
+    kept: set[int] = {n for n, u in enumerate(units) if kind(u) == "must"}
+    used = sum(cost(units[n]) for n in kept)
+
+    def take(n: int) -> bool:
+        nonlocal used
+        if used + cost(units[n]) > limit:
+            return False
+        kept.add(n)
+        used += cost(units[n])
+        return True
+
+    review_used = used  # re-tests and recall are quick retrieval too: they share the reviews' time
+    for n, u in enumerate(units):
+        if kind(u) == "review" and review_used + cost(u) <= review_limit and take(n):
+            review_used += cost(u)
+    blocks = [n for n, u in enumerate(units) if kind(u) == "block"]
+    if blocks:
+        take(blocks[0])
+    for n, u in enumerate(units):
+        if kind(u) == "coding" and not take(n):
+            break  # predict, modify, make: a later stage builds on the earlier one
+    for n in blocks[1:]:
+        take(n)
+    if not kept and units:
+        kept.add(0)
+    return [steps[i] for n, u in enumerate(units) if n in kept for i in u]
+
+
 def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSION,
-               consume_recall: bool = True) -> list[dict[str, Any]]:
-    """The steps of a daily session. consume_recall=False previews it without changing anything."""
+               consume_recall: bool = True, minutes: int | None = None) -> list[dict[str, Any]]:
+    """The steps of a daily session. consume_recall=False previews it without changing anything.
+    minutes: trim it to about that long (fit_to_minutes); None is the full session."""
     edges = mastery.topic_edges(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
     reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
@@ -284,20 +405,24 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
     review_chunks = [reviews[i:i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
-    for i in range(max(len(review_chunks), len(picks))):
+    coding = coding_block(db, graph)
+    for i in range(max(len(review_chunks), len(picks), 1)):
         if i < len(review_chunks):
             steps += review_chunks[i]
+        if i == 0:
+            steps += coding  # early, so reviews never crowd it out
         if i < len(picks):
             steps += topic_block(db, picks[i].topic_id, picks[i].level, studied)
     build = build_step(db, graph)
-    return steps + ([build] if build else [])
+    steps += [build] if build else []
+    return fit_to_minutes(steps, minutes) if minutes else steps
 
 
-def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION) -> StudySession:
+def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None) -> StudySession:
     from swe_tutor.db.models import Catchup
 
     graph = load_graph(db)
-    s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics), "current": None,
+    s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics, minutes=minutes), "current": None,
                                           "history": [], "requeued": [], "practice_counts": {}})
     db.add(s)
     db.flush()
@@ -313,6 +438,34 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
     level = min(5, edges.get(topic_id, 0) + 1)
     s = StudySession(kind="focus", state={"queue": topic_block(db, topic_id, level), "current": None,
                                           "history": [], "requeued": [], "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    return s
+
+
+RELEARN_WINDOW = timedelta(days=30)
+
+
+def relearn_level(db: Session, topic_id: str) -> int:
+    """The lowest level of the topic with a miss in the last 30 days (1 if none)."""
+    since = datetime.now(UTC) - RELEARN_WINDOW
+    missed = db.scalars(select(Item.level).join(Attempt, Attempt.item_id == Item.id).where(
+        Item.topic_id == topic_id, Attempt.created_at >= since, Attempt.score < mastery.CORRECT_SCORE,
+        Attempt.context != "pretest")).all()
+    return min(missed, default=1)
+
+
+def start_relearn(db: Session, topic_id: str) -> StudySession:
+    """Go back over a topic you keep missing (Progress, "Needs work"): its lesson again from the
+    lowest level you've missed lately, then practice. Levels from that one up that the diagnostic
+    only inferred go back to unknown, since your answers say the guess was wrong; levels you
+    learned by answering keep their record, and the practice updates them as usual."""
+    level = relearn_level(db, topic_id)
+    mastery.forget_inferred(db, topic_id, level)
+    base = {"topic_id": topic_id, "level": level}
+    queue = [{"type": "lesson", "style": "worked", **base}] + [{"type": "practice", **base} for _ in range(3)]
+    s = StudySession(kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [],
+                                          "practice_counts": {}})
     db.add(s)
     db.flush()
     return s
@@ -360,12 +513,14 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["choices"] = item.data.get("choices", [])
     if item.kind == "parsons":
         p["lines"] = shuffled_lines(item)
-    if item.kind == "code":
+    if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
     return p
 
 
 def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
+    if step.get("kinds"):  # a step that asks for particular kinds (the coding block)
+        return step["kinds"]
     return generate.kinds_for_step(graph.topics[step["topic_id"]].track_id, step["type"], step["level"])
 
 
@@ -558,7 +713,8 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         _write_lesson_to_vault(db, graph, lesson)
         prior = [learner_notes.as_dict(db, n) for n in learner_notes.notes_for(db, step["topic_id"], step["level"])]
         return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content, "lesson_id": lesson.id,
-                "style": step.get("style"), "progress": progress, "catchup": catchup_info, "my_notes": prior}
+                "style": step.get("style"), "progress": progress, "catchup": catchup_info, "my_notes": prior,
+                "video": lesson_video(db, step["topic_id"]), "leetcode": leetcode.for_topic(db, step["topic_id"], edges)}
 
     if step["type"] == "explain":
         if not step.get("answered") and explained(db, step["topic_id"]):
@@ -796,7 +952,8 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
             _requeue_review(s, step)
 
     if attempt.score >= mastery.CORRECT_SCORE and step["type"] in ("review", "practice", "try_first", "remediation",
-                                                                    "recall", "retry", "check", "retest", "build"):
+                                                                    "recall", "retry", "check", "retest", "build",
+                                                                    "coding"):
         effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id, level=level)
 
     if step["type"] in ("practice", "try_first"):

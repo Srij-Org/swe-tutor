@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookMarked, CheckCircle2, Circle, Sparkles } from 'lucide-react'
+import { BookMarked, CheckCircle2, Circle, Lock, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type Milestone, type Project } from '../api'
+import { api, type Milestone, type PathProject, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Loading, PageHeader } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
@@ -46,6 +46,8 @@ export function ProjectsPage() {
         <ActiveProject key={p.id} p={p} onStatus={(status) => setStatus.mutate({ id: p.id, status })} />
       ))}
 
+      <PathSection hasActive={active.length > 0} />
+
       {proposed.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 font-semibold">Proposals</h2>
@@ -76,11 +78,11 @@ export function ProjectsPage() {
         </section>
       )}
 
-      {active.length === 0 && proposed.length === 0 && (
-        <Empty title="No projects yet">
-          Press <strong>Propose projects</strong>. You'll get three options sized to your current skills, each with
-          milestones and "now make it 100x bigger" challenges.
-        </Empty>
+      {proposed.length === 0 && (
+        <p className="mt-8 text-sm text-muted">
+          Want something different from the path? <strong>Propose projects</strong> designs three around your current
+          frontier, each with milestones and "now make it 100x bigger" challenges.
+        </p>
       )}
 
       {past.length > 0 && (
@@ -96,6 +98,71 @@ export function ProjectsPage() {
         </section>
       )}
     </div>
+  )
+}
+
+/** The fixed path (curriculum/projects.yaml): each project opens as its topics are learned. */
+function PathSection({ hasActive }: { hasActive: boolean }) {
+  const qc = useQueryClient()
+  const path = useQuery({ queryKey: ['projects', 'path'], queryFn: () => api.get<PathProject[]>('/projects/path') })
+  const start = useMutation({
+    mutationFn: (key: string) => api.post(`/projects/path/${key}/start`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['today'] })
+    },
+  })
+  if (!path.data?.length) return null
+  return (
+    <section className="mt-8">
+      <h2 className="font-semibold">The project path</h2>
+      <p className="mb-3 text-sm text-muted">Four builds toward an AI product, each about two weeks of evenings. Each opens when you've learned what it needs.</p>
+      {start.error && <div className="mb-3"><ErrorBox error={start.error} /></div>}
+      <ol className="grid gap-4 lg:grid-cols-2">
+        {path.data.map((p, i) => (
+          <li key={p.key}>
+            <Card className={clsx('flex h-full flex-col', p.state === 'locked' && 'opacity-70')}>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted">{i + 1}.</span>
+                <h3 className="font-semibold">{p.title}</h3>
+                {p.state === 'done' && <Badge tone="good">Done</Badge>}
+                {p.state === 'active' && <Badge tone="accent">Active</Badge>}
+                {p.state === 'locked' && <Lock className="h-3.5 w-3.5 text-muted" aria-label="Locked" />}
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                ~{p.est_hours}h · {p.milestones} milestones · {p.stack.join(', ')}
+              </p>
+              <div className="mt-2 flex-1 text-sm">
+                <Markdown className="prose-sm! [&_p]:my-0">{p.pitch}</Markdown>
+              </div>
+              {p.state === 'locked' && (
+                <p className="mt-3 text-xs text-muted">
+                  Opens after{' '}
+                  {[
+                    ...(p.after_previous ? ['the project before it'] : []),
+                    ...p.missing.map((m) => `${m.name} to L${m.level}`),
+                  ].join(', ')}
+                  .
+                </p>
+              )}
+              {p.state === 'available' && (
+                <Button
+                  className="mt-3 self-start"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => start.mutate(p.key)}
+                  loading={start.isPending && start.variables === p.key}
+                  disabled={hasActive}
+                  title={hasActive ? 'Finish or drop your active project first' : undefined}
+                >
+                  Start this project
+                </Button>
+              )}
+            </Card>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

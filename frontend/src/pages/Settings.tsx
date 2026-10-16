@@ -40,7 +40,7 @@ export function SettingsPage() {
         settings: {
           models: draft!.models,
           monthly_budget_usd: Number(draft!.monthly_budget_usd),
-          daily_target_minutes: Number(draft!.daily_target_minutes),
+          weekly_target_minutes: Number(draft!.weekly_target_minutes),
           server_side_fallbacks: draft!.server_side_fallbacks,
           vault_git_autocommit: draft!.vault_git_autocommit,
           auto_find_resources: draft!.auto_find_resources,
@@ -106,12 +106,13 @@ export function SettingsPage() {
             </span>
           </label>
           <label className="text-sm">
-            <span className="font-medium">Daily study target (minutes)</span>
+            <span className="font-medium">Weekly study target (minutes)</span>
             <input
               type="number"
-              min={10}
-              value={draft.daily_target_minutes}
-              onChange={(e) => setDraft({ ...draft, daily_target_minutes: Number(e.target.value) })}
+              min={30}
+              step={30}
+              value={draft.weekly_target_minutes}
+              onChange={(e) => setDraft({ ...draft, weekly_target_minutes: Number(e.target.value) })}
               className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2"
             />
           </label>

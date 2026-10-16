@@ -42,7 +42,11 @@ def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
             if item.kind == "mcq" and 0 <= item.data.get("answer_index", -1) < len(item.data.get("choices", [])):
                 lines.append(f"Correct option: {chr(65 + item.data['answer_index'])}")
         else:
-            lines.append("Full solution NOT allowed yet.")
+            # A tutor that knows the worked solution guides well (Kestin et al., 2025); it's for
+            # steering hints, revealed one step at a time and never beyond the allowed level.
+            lines.append("Full solution NOT allowed yet. Hidden reference answer, for steering only: never quote it, "
+                         "never confirm or rule out options or a final answer, reveal at most one step per reply and "
+                         f"nothing beyond the allowed hint level:\n{item.data.get('reference_answer', '')}")
         return "\n".join(lines)
     if thread.startswith("topic:"):
         topic = db.get(Topic, thread.split(":", 1)[1])

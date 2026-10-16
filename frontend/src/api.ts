@@ -75,10 +75,27 @@ export async function streamChat(
 
 export type Budget = { spent: number; budget: number; warn: boolean; exceeded: boolean }
 
+export type LessonVideo = { id: number; url: string; title: string; author: string; est_minutes: number | null; why: string }
+
+/** A project on the fixed path (curriculum/projects.yaml). */
+export type PathProject = {
+  key: string
+  title: string
+  pitch: string
+  stack: string[]
+  est_hours: number | null
+  milestones: number
+  state: 'done' | 'active' | 'available' | 'locked'
+  missing: { id: string; name: string; level: number }[]
+  after_previous: boolean
+  project_id: number | null
+}
+
 export type Today = {
   streak: number
   minutes_today: number
-  daily_target_minutes: number
+  minutes_this_week: number
+  weekly_target_minutes: number
   due_reviews: number
   due_tomorrow: number
   frontier: { topic_id: string; name: string; level: number; target: number; track: string; in_progress: boolean }[]
@@ -87,7 +104,17 @@ export type Today = {
   tracks: { id: string; name: string }[]
   leetcode_due: number
   leetcode_next: LeetCodeProblem[]
-  project: { id: number; title: string; next_milestone: string | null } | null
+  project: {
+    id: number
+    title: string
+    next_milestone: string | null
+    milestone_description: string
+    milestone_acceptance: string[]
+    milestones_done: number
+    milestones_total: number
+  } | null
+  /** With no active project: the next project on the path (curriculum/projects.yaml) open to start. */
+  path_next: { key: string; title: string; pitch: string; est_hours: number | null } | null
   budget: Budget
   api_key: boolean
   onboarded: boolean
@@ -99,7 +126,19 @@ export type TopicRef = { id: string; name: string; track_id: string; track: stri
 
 export type ItemPayload = {
   id: number
-  kind: 'mcq' | 'short' | 'predict_output' | 'parsons' | 'code' | 'scenario' | 'design'
+  kind:
+    | 'mcq'
+    | 'short'
+    | 'predict_output'
+    | 'parsons'
+    | 'code'
+    | 'modify'
+    | 'fix'
+    | 'shell'
+    | 'numeric'
+    | 'scenario'
+    | 'review_diff'
+    | 'design'
   prompt: string
   level: number
   difficulty: number
@@ -110,7 +149,8 @@ export type ItemPayload = {
 
 export type WorkedExample = {
   problem: string
-  steps: { step: string; why_prompt: string; why_answer: string }[]
+  /** subgoal: what the step is for, a label reused across examples (lessons before Oct 2026 have none). */
+  steps: { subgoal?: string; step: string; why_prompt: string; why_answer: string }[]
   final_answer: string
 }
 
@@ -157,6 +197,10 @@ export type Step =
       catchup?: CatchupInfo | null
       /** Your notes on this topic up to this level, lowest level first. */
       my_notes?: LearnerNote[]
+      /** One short video on the topic, to watch after the lesson. */
+      video?: LessonVideo | null
+      /** A LeetCode problem on this topic's pattern, once it's unlocked. */
+      leetcode?: LeetCodeProblem | null
     }
   | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
   | {
@@ -188,6 +232,8 @@ export type StepInfo = {
   part?: number
   /** A check that repeats the question asked before the lesson. */
   pretest?: boolean
+  /** The coding block's stage. */
+  stage?: 'predict' | 'modify' | 'make'
   /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
   reason?: 'mistake' | 'unsure'
 }
@@ -219,6 +265,8 @@ export type Feedback = {
   missing?: string[]
   misconceptions?: string[]
   rubric_hits?: string[]
+  /** Shell questions: what your commands printed, what the check said, and the folder afterwards. */
+  shell?: { stdout: string; stderr: string; check: string; files: string; error: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
   points?: { point: string; met: 'yes' | 'partly' | 'no'; note: string }[]
 }
@@ -292,6 +340,8 @@ export type ProgressData = {
   worst: TopicProgressRow[]
   tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number }[]
   milestones: { label: string; day: string }[]
+  /** Last 30 days, slowest first. */
+  time_by_kind: { kind: string; answers: number; median_minutes: number; right: number | null }[]
   correct_score: number
 }
 
@@ -315,6 +365,8 @@ export type Resource = {
   id: number
   topic_id: string
   topic_name?: string
+  /** Its topic has answers in the last two weeks (Library shows these first). */
+  current?: boolean
   url: string
   title: string
   kind: string
@@ -423,7 +475,7 @@ export type SettingsData = {
   settings: {
     models: Record<string, string>
     monthly_budget_usd: number
-    daily_target_minutes: number
+    weekly_target_minutes: number
     server_side_fallbacks: boolean
     vault_git_autocommit: boolean
     auto_find_resources: boolean

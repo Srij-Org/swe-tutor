@@ -182,6 +182,24 @@ def test_mistakes_and_unsure_answers_are_re_tested_next_session(db, graph, fake_
     assert item.data["retest_of"] in {missed["attempt_id"], unsure["attempt_id"]}
 
 
+def test_every_daily_session_has_a_coding_block(db, graph, fake_llm):
+    assert sess.coding_block(db, graph) == []  # nothing in Python learned yet
+    mastery.infer_known(db, "py-running-code", 1)
+    assert [st["stage"] for st in sess.coding_block(db, graph)] == ["predict"]  # tracing first
+    for topic in ("py-running-code", "py-values-types"):
+        mastery.infer_known(db, topic, 2)
+    block = sess.coding_block(db, graph)
+    assert [(st["stage"], st["kinds"]) for st in block] == [
+        ("predict", ["predict_output"]), ("modify", ["modify", "fix"]), ("make", ["code"])]
+    plan = [st["type"] for st in sess.plan_daily(db, graph)]
+    assert plan.count("coding") == 3
+    # It's served like any question, with the kinds the stage asks for.
+    s = sess.start_daily(db, new_topics=0)
+    s.state = {**s.state, "queue": [block[0]]}
+    step = sess.current(db, s)
+    assert step["context"] == "coding" and step["step"]["stage"] == "predict"
+
+
 def test_try_first_in_maths_worked_examples_first_in_programming(db, graph):
     def direct(topic, level):
         for _ in range(2):
@@ -388,7 +406,8 @@ def test_failed_review_is_requeued_once(db, graph, fake_llm):
     unit = scheduler.ensure_unit(db, "py-loops", 3)
     unit.due = scheduler.now_utc()
     s = sess.start_daily(db, new_topics=0)
-    assert [st["type"] for st in s.state["queue"]] == ["review"]
+    assert [st["type"] for st in s.state["queue"]] == ["review", "coding", "coding", "coding"]  # + the coding block
+    s.state = {**s.state, "queue": s.state["queue"][:1]}  # just the review here
     first = answer(db, s, correct=False)
     # The review comes back once, and the idea is re-tested with a new question at the end.
     assert [st["type"] for st in s.state["queue"]] == ["review", "retest"]

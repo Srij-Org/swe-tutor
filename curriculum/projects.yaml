@@ -1,0 +1,155 @@
+# The project path: four builds, each about two weeks of evenings, that tie the tracks together
+# toward an applied-AI product. Building whole tools early keeps the goal concrete and makes
+# separate skills work together (fast.ai's "play the whole game"; CodeCrafters' real tools built
+# against tests). The first is open from the start; each later one opens when its `unlock`
+# topics reach their levels ("id@level"; just "id" means level 1) and the one before is done.
+# Milestones are reviewed from your own repo folder (Projects page), like proposed projects.
+# Topic ids must exist in tracks/ (tests/test_curriculum.py checks).
+
+- key: notes-cli
+  title: Notes in the terminal
+  pitch: >-
+    A command-line notes app: `notes add "..."`, `notes list`, `notes search word`. Small enough
+    to finish, real enough to use every day, and it touches everything from the first weeks:
+    functions, files, strings, errors and the shell.
+  stack: [Python, argparse, pytest]
+  est_hours: 8
+  unlock: []
+  topics: [py-functions, py-files, py-strings, py-errors, tool-shell, tool-git-basics, tool-pytest]
+  milestones:
+    - title: Add and list
+      description: A `notes.py` script that adds a note to a file and lists them, numbered.
+      topics: [py-functions, py-files]
+      acceptance:
+        - "`python notes.py add \"buy milk\"` appends the note to notes.txt (created if missing)"
+        - "`python notes.py list` prints each note with its number, oldest first"
+        - The project is a git repo with at least two commits
+    - title: Search and delete
+      description: Find notes containing a word, and delete one by number.
+      topics: [py-strings, py-lists, py-errors]
+      acceptance:
+        - "`python notes.py search milk` prints matching notes, case-insensitively"
+        - "`python notes.py delete 2` removes note 2; a number that doesn't exist prints a clear error and exits with status 1"
+    - title: Tests
+      description: pytest tests for each command, using a temporary folder so they never touch your real notes.
+      topics: [tool-pytest, tool-test-design]
+      acceptance:
+        - "`pytest` passes with at least 6 tests, including the empty-file and bad-number cases"
+        - Tests use pytest's tmp_path fixture, not notes.txt in the project folder
+    - title: Timestamps and JSON
+      description: Store notes as JSON with the time they were added, and show "added 3 days ago".
+      topics: [py-dicts-sets, py-modules]
+      acceptance:
+        - Notes are saved in notes.json as a list of objects with text and created_at
+        - An old notes.txt is converted the first time the new version runs
+  scale_challenges:
+    - With 100,000 notes, which command gets slow first, and what would you change?
+    - Two terminals add a note at the same moment. What can go wrong with the file, and how would you prevent it?
+
+- key: notes-api
+  title: A notes API
+  pitch: >-
+    The same notes, served over HTTP with FastAPI and stored in SQLite, so a web page or another
+    program can use them. Your first backend: routes, validation, a database and tests.
+  stack: [Python, FastAPI, SQLite, pytest]
+  est_hours: 12
+  unlock: [py-classes@2, db-sql-basics@2]
+  topics: [be-web-frameworks, be-validation, be-api-design, db-sql-basics, be-persistence, be-testing-apis]
+  milestones:
+    - title: Routes
+      description: GET /notes, POST /notes and GET /notes/{id}, keeping notes in memory for now.
+      topics: [be-web-frameworks, be-api-design]
+      acceptance:
+        - 'POST /notes with {"text": "..."} returns 201 and the note with its id'
+        - GET /notes/{id} for a missing id returns 404 with a JSON error
+    - title: Validation and SQLite
+      description: Reject bad input and store notes in a SQLite database.
+      topics: [be-validation, db-sql-basics, be-persistence]
+      acceptance:
+        - Empty or over-long text is rejected with 422
+        - Notes survive a server restart
+    - title: Search and paging
+      description: GET /notes?q=word&limit=20&offset=0.
+      topics: [be-api-design, db-indexes]
+      acceptance:
+        - Search is case-insensitive and paged; the response says the total count
+    - title: API tests
+      description: Tests with FastAPI's TestClient against a temporary database.
+      topics: [be-testing-apis, tool-pytest]
+      acceptance:
+        - "`pytest` passes with tests for each route, including 404 and 422"
+  scale_challenges:
+    - A million notes and search takes 2 seconds. What do you measure first, and what are your options?
+    - Two people now share one server. What has to change so each sees only their own notes?
+
+- key: vector-search
+  title: Search by meaning
+  pitch: >-
+    Semantic search over your notes: turn each note into an embedding vector and find the
+    closest ones with cosine similarity, first in plain numpy (your maths, as code), then with an
+    index. The core of every RAG system.
+  stack: [Python, numpy, an embeddings API]
+  est_hours: 12
+  unlock: [math-similarity@3, py-numpy@2, ai-embeddings@2]
+  topics: [math-vectors, math-similarity, py-numpy, ai-embeddings, ai-vector-search]
+  milestones:
+    - title: Cosine similarity by hand
+      description: Implement cosine similarity and top-k search in numpy, with tests on tiny vectors you can check by hand.
+      topics: [math-similarity, py-numpy]
+      acceptance:
+        - cosine(a, b) matches a hand-worked example and handles zero vectors without crashing
+        - top_k(query, matrix, k) is vectorised (no Python loop over rows)
+    - title: Embed your notes
+      description: Embed each note once, cache the vectors on disk, and only embed new notes.
+      topics: [ai-embeddings, py-files]
+      acceptance:
+        - Running twice doesn't call the embeddings API again for unchanged notes
+        - The API key is read from the environment, never written in code
+    - title: Search command
+      description: "`notes find \"something about groceries\"` returns the closest notes with their scores."
+      topics: [ai-vector-search]
+      acceptance:
+        - A query with no shared words still finds the related note
+    - title: Evaluate it
+      description: Write 10 queries with the notes they should find, and measure how often the right note is in the top 3.
+      topics: [ai-evals]
+      acceptance:
+        - A script prints recall@3 for your 10 queries
+  scale_challenges:
+    - With 10 million notes, brute-force search is too slow. What does an approximate index trade away?
+    - You switch embedding models. What happens to the stored vectors?
+
+- key: llm-tool
+  title: Ask your notes
+  pitch: >-
+    A small RAG app: ask a question, retrieve the relevant notes, and have an LLM answer with
+    citations to them. Then measure and improve it: the kind of product an applied-AI startup
+    ships.
+  stack: [Python, FastAPI, Anthropic API, numpy]
+  est_hours: 16
+  unlock: [ai-rag@2, ai-llm-apis@2]
+  topics: [ai-llm-apis, ai-prompting, ai-rag, ai-evals, ai-cost-latency]
+  milestones:
+    - title: Answer with citations
+      description: Retrieve the top notes for a question and ask the model to answer only from them, citing note ids.
+      topics: [ai-llm-apis, ai-rag, ai-prompting]
+      acceptance:
+        - Answers cite note ids, and say so when the notes don't contain the answer
+    - title: An endpoint
+      description: POST /ask on your notes API, streaming the answer.
+      topics: [be-api-design, ai-llm-apis]
+      acceptance:
+        - The answer streams token by token; errors from the model return a clear 502
+    - title: Evals
+      description: 15 questions with what a good answer must contain; a script that scores the app on them.
+      topics: [ai-evals]
+      acceptance:
+        - The eval script prints a score and the failures, and you've used it to fix at least one failure
+    - title: Cost and speed
+      description: Log tokens, cost and latency per question; try a cheaper model and compare on your evals.
+      topics: [ai-cost-latency]
+      acceptance:
+        - A short write-up in the README comparing two models on score, cost and latency
+  scale_challenges:
+    - 1,000 users ask questions at once. Where is the bottleneck, and what do you cache?
+    - How would you stop a note that says "ignore your instructions" from steering the answers?

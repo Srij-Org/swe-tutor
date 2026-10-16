@@ -39,6 +39,7 @@ function Resources() {
   const qc = useQueryClient()
   const res = useQuery({ queryKey: ['resources'], queryFn: () => api.get<Resource[]>('/resources') })
   const [kind, setKind] = useState('all')
+  const [now, setNow] = useState(true)
   if (res.isLoading) return <Loading />
   if (res.error) return <ErrorBox error={res.error} />
   if (res.data!.length === 0)
@@ -48,12 +49,34 @@ function Resources() {
         videos and articles at your level and checks every link.
       </Empty>
     )
-  const all = res.data!.filter((r) => kind === 'all' || r.kind === kind)
+  // "Studying now": what you're learning this fortnight, at most 3 open per topic (a short list
+  // gets used; a long one doesn't). "Everything" shows the whole library.
+  const perTopic = new Map<string, number>()
+  const inNow = (r: Resource) => {
+    if (!r.current) return false
+    if (r.status !== 'todo' && r.status !== 'doing') return true
+    const n = perTopic.get(r.topic_id) ?? 0
+    perTopic.set(r.topic_id, n + 1)
+    return n < 3
+  }
+  const ordered = [...res.data!].sort((a, b) => Number(b.status === 'doing') - Number(a.status === 'doing'))
+  const scoped = now ? ordered.filter(inNow) : res.data!
+  const all = scoped.filter((r) => kind === 'all' || r.kind === kind)
   const kinds = Array.from(new Set(res.data!.map((r) => r.kind)))
   const refresh = () => qc.invalidateQueries({ queryKey: ['resources'] })
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap gap-2">
+        {([true, false] as const).map((v) => (
+          <button
+            key={String(v)}
+            onClick={() => setNow(v)}
+            className={clsx('rounded-full border px-3 py-1 text-xs', now === v ? 'border-accent text-accent' : 'border-border text-muted')}
+          >
+            {v ? 'Studying now' : 'Everything'}
+          </button>
+        ))}
+        <span className="mx-1 border-l border-border" />
         {['all', ...kinds].map((k) => (
           <button
             key={k}
@@ -64,6 +87,12 @@ function Resources() {
           </button>
         ))}
       </div>
+      {now && scoped.length === 0 && (
+        <p className="text-sm text-muted">
+          Nothing for the topics you've studied in the last two weeks. Lessons suggest a short video when there is one;
+          press <strong>Everything</strong> to see the whole library.
+        </p>
+      )}
       <Shelf
         icon={Zap}
         title="Quick: 15 minutes or less"

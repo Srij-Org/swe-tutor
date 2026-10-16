@@ -10,7 +10,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
                                    │     graph ─ mastery ─ frontier ─ diagnostic ─ scheduler ─ session ─ prepare
                                    ├── llm/         everything that talks to Claude
                                    │     client (routing, cost, budget) ─ generate ─ batch ─ grade ─ tutor ─ resources ─ projects
-                                   ├── runner/      runs your Python code against tests in a subprocess
+                                   ├── runner/      runs your Python and shell answers (subprocess, sandboxed
+                                   │                folder) and checks maths answers (sympy)
                                    ├── vault/       writes markdown notes into the Obsidian vault
                                    └── db/          SQLAlchemy models, SQLite, Alembic migrations
 ```
@@ -65,7 +66,25 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
      `generate.write_retest`).
    - **Build tasks**: once you can write functions, every 5 levels learned add a small program
      combining recent topics, checked by tests (`session.build_step`).
-   Asking the tutor before answering counts like a hint; in a diagnostic, as "I don't know".
+   - **Reviews are quick** (`generate.QUICK_KINDS`: multiple choice, a sentence or two, predict
+     the output, Parsons, a number): a review checks recall, and mixing multiple choice with
+     short answers works best (Adesope et al., 2017). Long scenario and design answers stay in
+     practice. The screen suggests about 2 minutes and offers a hint or "I don't know" after 5.
+   - **The coding block**: every daily session has one, on the Python topic practised least
+     recently: predict the output, then modify or fix working code, then write your own
+     (`session.coding_block`; PRIMM, Sentance et al., 2019; tracing before writing, Lopez et
+     al., 2008).
+   - **Session lengths** (`session.fit_to_minutes`): 15 (a minimum day: due reviews and one
+     question), 30 or 45 minutes, or the full plan. Re-tests and recall questions are always
+     kept, reviews take up to a third of the time, then one whole new-topic block, then the
+     coding block's stages in order. The target is weekly (Settings), and the session screen
+     suggests a 5-minute break after 40 minutes.
+   - **Relearn** (Progress, *Needs work*): the topic's lesson again from the lowest level missed
+     in the last 30 days, then practice; levels the diagnostic only inferred from there up go
+     back to unknown (`session.start_relearn`, `mastery.forget_inferred`).
+   Asking the tutor before answering counts like a hint; in a diagnostic, as "I don't know". The
+   tutor sees the question's reference answer as hidden context, to steer one step at a time and
+   never reveal it before you answer (a tutor with the worked solution: Kestin et al., 2025).
 6. **Preparation** (`engine/prepare.py`): a pool of worker threads (Settings: *generation
    concurrency*, default 3) takes jobs from a priority queue and writes questions and lessons
    before they're needed: the whole of an active session (nearest steps first), the next three
@@ -102,9 +121,31 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     confirmed over time (from `progress_events`, written when a level is learned, lost or first
     confirmed by a spaced review; history before the table existed is estimated by replaying your
     answers), right-first-time per week, study minutes per day over 12 weeks, best topics and the
-    ones needing work (with a Practise button), depth per track and milestones. Everything
+    ones needing work (with Practise and Relearn buttons), depth per track, milestones and the
+    typical minutes per answer for each kind of question (slow formats stand out). Everything
     compares you with your own past: the progress principle (Amabile & Kramer, 2011), goal
     gradient (Kivetz et al., 2006) and progress monitoring (Harkin et al., 2016).
+
+11. **Projects** (`curriculum/projects.yaml`, `engine/project_path.py`): a fixed path of four
+    builds toward an AI product (a notes CLI, a notes API, search by meaning, an LLM tool over
+    your notes). The first is open from the start; each later one opens when its `unlock` topics
+    reach their levels and the one before is done. Today shows the active project's next
+    milestone. Milestones are reviewed from your repo folder (`llm/projects.py`), which also
+    credits the topics the code shows; Claude can still propose projects around your frontier.
+
+12. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
+    lesson ends with one short video on its topic, if one was found, and DSA lessons with an
+    unlocked LeetCode problem on the pattern (`session.lesson_video`, `leetcode.for_topic`). The
+    Library shows the topics you've studied in the last two weeks by default, at most 3 open per
+    topic.
+
+## The shell sandbox
+
+`runner/shell_runner.py` runs shell answers in a fresh temporary folder with `HOME` pointed at
+it, a 10-second timeout and the same resource limits as Python answers. On macOS,
+`sandbox-exec` also denies all network access and any write outside that folder. Shell
+questions have a setup script (the starting files), your commands, and a check script whose exit
+status grades them; *Try it* runs your commands without submitting (`POST /api/shell/run`).
 
 ## Talking to Claude
 
@@ -112,9 +153,19 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
 (e.g. `grade_deep`), which picks the model (Settings page) and effort level. Every call's
 tokens and cost go into `llm_calls`, which powers the Stats page and the monthly budget.
 
+Question kinds by track and level are in `generate.kinds_for`: maths uses numeric answers
+(checked with sympy, `runner/numeric.py`) and numpy code at L3; the tooling track uses real shell
+tasks; Python adds **modify** (change working code to a new spec) and **fix** (one planted bug,
+with the failing test); engineering tracks add **review_diff** (find the problems in a short
+diff) and back-of-the-envelope estimates; **design** questions are a one-page design doc or a
+post-mortem. Lessons' worked steps carry subgoal labels ("Set up the accumulator"; Margulieux
+et al.).
+
 Generated questions are checked mechanically before you see them (`llm/generate.py`):
-"predict the output" answers are replaced by the program's real output, coding exercises are
-dropped unless the reference solution passes its own tests, and multiple-choice options are
+"predict the output" answers are replaced by the program's real output (Python, or bash run in
+the shell sandbox), coding exercises are dropped unless the reference solution passes its own
+tests (and, for modify and fix, the starting code fails them), shell tasks unless the reference
+commands pass the check script and the untouched folder doesn't, and multiple-choice options are
 shuffled (the writer put the right answer first 68% of the time), with questions dropped whose
 explanation names options by position or whose answer is far longer than the rest. Written
 answers are graded rubric point by rubric point (met / partly / not), and the score is worked out

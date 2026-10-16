@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Eye, NotebookPen, X } from 'lucide-react'
+import { CheckCircle2, Code2, Eye, NotebookPen, PlayCircle, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type Lesson, type LessonPart, type SessionSummary, type Step, type TopicRef, type WorkedExample } from '../../api'
+import { api, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type TopicRef, type WorkedExample } from '../../api'
 import { Markdown } from '../Markdown'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
@@ -49,9 +49,15 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
           <PartView part={part} />
           <NoteComposer key={index} topic={data.topic} level={data.step.level} part={part.skill} title="Add to my notes" />
           {last && <WrapUp lesson={lesson} />}
+          {last && data.video && <VideoSuggestion video={data.video} />}
+          {last && data.leetcode && <LeetCodeSuggestion problem={data.leetcode} />}
         </>
       ) : (
-        <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+        <>
+          <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+          {data.video && <VideoSuggestion video={data.video} />}
+          {data.leetcode && <LeetCodeSuggestion problem={data.leetcode} />}
+        </>
       )}
 
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
@@ -64,6 +70,49 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
             : "You won't see this lesson again before its questions, but you can reopen it from any of them (📖 Lesson)."}
         </span>
       </div>
+    </div>
+  )
+}
+
+/** One short video after the lesson: the same idea from another angle. */
+function VideoSuggestion({ video }: { video: LessonVideo }) {
+  return (
+    <a
+      href={video.url}
+      target="_blank"
+      rel="noreferrer"
+      className="flex items-start gap-3 rounded-xl border border-border p-4 hover:border-accent/50"
+    >
+      <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+      <span className="min-w-0 text-sm">
+        <span className="font-medium">Watch: {video.title}</span>
+        <span className="text-muted">
+          {video.author && ` · ${video.author}`}
+          {video.est_minutes && ` · ${video.est_minutes} min`}
+        </span>
+        {video.why && <span className="mt-0.5 block text-muted">{video.why}</span>}
+      </span>
+    </a>
+  )
+}
+
+/** A LeetCode problem on the pattern this lesson teaches (solved and reviewed in the Library). */
+function LeetCodeSuggestion({ problem }: { problem: LeetCodeProblem }) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-border p-4 text-sm">
+      <Code2 className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+      <span className="min-w-0">
+        <span className="font-medium">Try it on LeetCode: </span>
+        <a href={problem.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+          {problem.title}
+        </a>
+        <span className="text-muted"> · {problem.difficulty} · {problem.pattern}</span>
+        <span className="mt-0.5 block text-muted">
+          Solve it in your own time, then paste your solution in the{' '}
+          <Link to="/library?tab=leetcode" className="text-accent hover:underline">Library</Link> for a review. It comes
+          back later to re-solve from scratch.
+        </span>
+      </span>
     </div>
   )
 }
@@ -134,7 +183,10 @@ function WorkedExampleView({ example }: { example: WorkedExample }) {
       <ol className="mt-4 space-y-4">
         {example.steps.map((s, i) => (
           <li key={i} className="border-l-2 border-accent/40 pl-4">
-            <p className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">Step {i + 1}</p>
+            <p className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">
+              Step {i + 1}
+              {s.subgoal && <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 normal-case tracking-normal text-accent">{s.subgoal}</span>}
+            </p>
             <Markdown>{s.step}</Markdown>
             <div className="mt-2 rounded-lg bg-surface-2 p-3 text-sm">
               <Markdown className="prose-sm! font-medium [&_p]:my-0">{`🤔 ${s.why_prompt}`}</Markdown>

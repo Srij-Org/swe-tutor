@@ -150,7 +150,9 @@ def _first_error_line(output: str) -> str:
     return ""
 
 
-def extract_code(markdown: str) -> str:
-    """The first fenced code block in a markdown string ('' if none)."""
-    m = re.search(r"```(?:python|py)?\s*\n(.*?)```", markdown, re.DOTALL)
+def extract_code(markdown: str, language: str = "python") -> str:
+    """The first fenced code block in a markdown string ('' if none). Python blocks may be
+    unlabelled; for another language (e.g. "bash") the block must say so."""
+    pattern = r"```(?:python|py)?\s*\n(.*?)```" if language == "python" else rf"```(?:{language}|sh)\s*\n(.*?)```"
+    m = re.search(pattern, markdown, re.DOTALL)
     return m.group(1) if m else ""

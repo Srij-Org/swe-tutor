@@ -28,7 +28,9 @@ DEFAULTS: dict[str, Any] = {
         "note_check": SONNET,  # is a note in your own words accurate?
     },
     "monthly_budget_usd": 100.0,
-    "daily_target_minutes": 180,
+    # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed
+    # days, Lally et al., 2010). 420 is about an hour a day.
+    "weekly_target_minutes": 420,
     "server_side_fallbacks": True,
     "vault_git_autocommit": True,
     # Search for resources in the background when a new topic's lesson starts.

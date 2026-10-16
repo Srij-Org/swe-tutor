@@ -287,7 +287,12 @@ def test_programming_questions_read_before_write():
     assert kinds_for("python", 1)[0] == "predict_output"  # tracing from the start
     assert "code" in kinds_for("python", 2) and kinds_for("python", 2)[0] == "parsons"
     assert kinds_for_step("python", "pretest", 1) == ["mcq", "short"]
-    assert kinds_for("maths", 1) == ["mcq", "short"]
+    assert "numeric" in kinds_for("maths", 1) and kinds_for("maths", 2)[0] == "numeric"
+    assert "modify" in kinds_for("python", 2) and "fix" in kinds_for("python", 3)
+    assert kinds_for("tooling", 2)[0] == "shell"
+    # Reviews are quick: no long write-ups or programs.
+    assert set(kinds_for_step("backend", "review", 4)) <= {"mcq", "short", "predict_output", "parsons", "numeric"}
+    assert "scenario" not in kinds_for_step("networking", "review", 3)
 
 
 def test_written_answers_are_scored_point_by_point():

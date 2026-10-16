@@ -14,7 +14,7 @@ from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
-from swe_tutor.engine import leetcode, mastery, prepare, stats
+from swe_tutor.engine import leetcode, mastery, prepare, project_path, stats
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm.client import PRICES, budget_status, llm
@@ -68,10 +68,14 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         StudySession.kind == "diagnostic", StudySession.ended_at.is_not(None))) if s.track_id})
     project = db.scalars(select(Project).where(Project.status == "active")).first()
     next_milestone = next((m for m in project.milestones if m.status != "done"), None) if project else None
+    # With no active project, the next one on the path that's open to start.
+    path_next = None if project else next(
+        (p for p in project_path.path_status(db, graph, get_settings().curriculum_dir) if p["state"] == "available"), None)
     return {
         "streak": stats.streak(db),
         "minutes_today": stats.minutes_on(db, datetime.now().astimezone().date()),
-        "daily_target_minutes": get_setting(db, "daily_target_minutes"),
+        "minutes_this_week": stats.minutes_this_week(db),
+        "weekly_target_minutes": get_setting(db, "weekly_target_minutes"),
         "due_reviews": due,
         "due_tomorrow": due_tomorrow,
         "frontier": [{"topic_id": f.topic_id, "name": graph.topics[f.topic_id].name, "level": f.level,
@@ -83,7 +87,12 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "leetcode_due": len(leetcode.due_resolves(db)),
         "leetcode_next": [leetcode.as_dict(p, edges) for p in leetcode.recommended(db, edges, 3)],
         "project": {"id": project.id, "title": project.title,
-                    "next_milestone": next_milestone.title if next_milestone else None} if project else None,
+                    "next_milestone": next_milestone.title if next_milestone else None,
+                    "milestone_description": next_milestone.description if next_milestone else "",
+                    "milestone_acceptance": next_milestone.acceptance if next_milestone else [],
+                    "milestones_done": sum(m.status == "done" for m in project.milestones),
+                    "milestones_total": len(project.milestones)} if project else None,
+        "path_next": {k: path_next[k] for k in ("key", "title", "pitch", "est_hours")} if path_next else None,
         "budget": budget_status(),
         "api_key": bool(get_settings().anthropic_api_key),
         "onboarded": bool(get_setting(db, "onboarded")),

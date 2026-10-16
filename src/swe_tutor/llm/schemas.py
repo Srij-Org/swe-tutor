@@ -8,7 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "scenario", "design"]
+ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
+                   "scenario", "review_diff", "design"]
 
 
 class QuestionConcept(BaseModel):
@@ -27,16 +28,24 @@ class GeneratedItem(BaseModel):
     prompt: str = Field(description="Markdown question. Put code in fenced ```python blocks.")
     choices: list[str] = Field(description="mcq only: 3-5 options; otherwise []")
     answer_index: int = Field(description="mcq only: index of the correct choice; otherwise -1")
-    expected_output: str = Field(description="predict_output only: exact stdout of the code; otherwise ''")
+    expected_output: str = Field(description="predict_output: exact stdout of the code; numeric: the answer, a number or "
+                                             "expression such as 0.25, 3/4 or sqrt(2)/2; otherwise ''")
+    tolerance: float = Field(default=0.0, description="numeric only: relative tolerance accepted (0.01 for "
+                                                      "calculations, 0.5 for back-of-the-envelope estimates); otherwise 0")
     parsons_lines: list[str] = Field(
         description="parsons only: the solution's lines in the correct order, with indentation; otherwise []"
     )
-    starter_code: str = Field(description="code only: function signature and docstring to start from; otherwise ''")
+    starter_code: str = Field(description="code: function signature and docstring to start from; modify: the complete "
+                                          "working program to change; fix: the complete program containing the bug; "
+                                          "shell: a bash script creating the starting files ('' for an empty folder); "
+                                          "otherwise ''")
     tests: str = Field(
-        description="code only: a pytest file that does `from solution import *` and tests the function; otherwise ''"
+        description="code/modify/fix: a pytest file that does `from solution import *`; shell: a bash script that exits "
+                    "0 only when the task is done; otherwise ''"
     )
     reference_answer: str = Field(
-        description="A model answer. For code items: a complete correct solution.py. For mcq: why the answer is right."
+        description="A model answer. code/modify/fix: the complete correct solution.py; shell: the commands; mcq: why "
+                    "the answer is right."
     )
     rubric: list[str] = Field(description="Key points a full-credit answer must contain (short/scenario/design); else []")
     explanation: str = Field(description="Shown after answering: why the correct answer is correct, common traps")
@@ -77,6 +86,8 @@ class NoteCheck(BaseModel):
 
 
 class WorkedStep(BaseModel):
+    subgoal: str = Field(default="", description="A short label (2-5 words) for the purpose of this step, "
+                         "e.g. 'Set up the accumulator'; reuse the same label for the same purpose across examples")
     step: str = Field(description="What is done in this step (markdown, may include code)")
     why_prompt: str = Field(description="A self-explanation question: why is this step done this way?")
     why_answer: str = Field(description="The answer to why_prompt")

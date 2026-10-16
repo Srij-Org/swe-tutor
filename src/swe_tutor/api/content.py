@@ -1,6 +1,6 @@
 """Knowledge map, topics, resources, LeetCode, projects and curriculum research."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -22,7 +22,7 @@ from swe_tutor.db.models import (
     Resource,
     ReviewUnit,
 )
-from swe_tutor.engine import leetcode, mastery, scheduler
+from swe_tutor.engine import leetcode, mastery, project_path, scheduler
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
@@ -104,13 +104,21 @@ def _resource(r: Resource) -> dict[str, Any]:
             "rating": r.rating, "validated": r.validated, "created_at": r.created_at.isoformat()}
 
 
+CURRENT_DAYS = 14
+
+
 @router.get("/resources")
 def list_resources(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     g = load_graph(db)
+    # Topics you've answered questions on lately: the Library shows their resources first.
+    since = datetime.now(UTC) - timedelta(days=CURRENT_DAYS)
+    current = set(db.scalars(select(Item.topic_id).join(Attempt, Attempt.item_id == Item.id)
+                             .where(Attempt.created_at >= since)))
     out = []
     for r in db.scalars(select(Resource).order_by(Resource.created_at.desc())):
         d = _resource(r)
         d["topic_name"] = g.topics[r.topic_id].name if r.topic_id in g.topics else r.topic_id
+        d["current"] = r.topic_id in current
         out.append(d)
     return out
 
@@ -204,6 +212,19 @@ def _project(p: Project, g) -> dict[str, Any]:
 def list_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     g = load_graph(db)
     return [_project(p, g) for p in db.scalars(select(Project).order_by(Project.created_at.desc()))]
+
+
+@router.get("/projects/path")
+def get_project_path(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    return project_path.path_status(db, load_graph(db), get_settings().curriculum_dir)
+
+
+@router.post("/projects/path/{key}/start")
+def start_path_project(key: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    g = load_graph(db)
+    p = project_path.start(db, g, get_settings().curriculum_dir, key)
+    notes.write_project_note(db, g, p)
+    return _project(p, g)
 
 
 @router.post("/projects/propose")

@@ -16,11 +16,17 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, LessonContent
+from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
 
 log = logging.getLogger(__name__)
 
 CODE_TRACKS = {"python", "dsa"}
+SHELL_TRACKS = {"tooling"}  # done in a sandboxed shell, not described
+MATHS_TRACKS = {"maths"}  # quick numeric answers; numpy at L3
+# Engineering tracks where reading a diff and estimating numbers are part of the job.
+REVIEW_TRACKS = {"backend", "databases", "infra", "distributed", "data-eng", "mlops", "ai-eng", "security",
+                 "frontend", "codebase", "systems", "networking"}
 
 
 def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
@@ -30,21 +36,42 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         # Quick, auto-graded kinds keep the diagnostic fast and cheap.
         if code and level >= 2:
             return ["predict_output", "mcq"]
+        if track_id in MATHS_TRACKS:
+            return ["mcq", "numeric", "short"]
         return ["mcq", "short"]
+    if track_id in MATHS_TRACKS:
+        return {1: ["mcq", "numeric", "short"], 2: ["numeric", "short", "mcq"], 3: ["code", "numeric", "scenario"],
+                4: ["scenario", "numeric", "mcq"]}.get(level, ["design"])
+    if track_id in SHELL_TRACKS:
+        # Shell skills are learned by doing them: tasks run in a throwaway, sandboxed folder.
+        return {1: ["mcq", "predict_output", "short"], 2: ["shell", "predict_output", "short", "mcq"],
+                3: ["shell", "scenario", "short"], 4: ["scenario", "mcq"]}.get(level, ["design"])
     # Programming is learned reading before writing: tracing code, then putting given lines in
     # order, then writing it (Xie, Loksa & Ko, 2019). So code tracks trace from L1 and write small
     # functions from L2, rather than mostly recognising answers.
     if level == 1:
         return ["predict_output", "mcq", "short"] if code else ["mcq", "short"]
+    # Modifying working code bridges reading and writing it (PRIMM: Sentance et al., 2019), and
+    # fixing a planted bug practises debugging, which novices rarely learn on their own.
     if level == 2:
-        return ["parsons", "predict_output", "code", "short"] if code else ["short", "mcq"]
+        return ["parsons", "modify", "predict_output", "fix", "code", "short"] if code else ["short", "mcq"]
     if level == 3:
         if code:
-            return ["code", "parsons", "predict_output"]
-        return ["scenario", "short", "mcq"]
+            return ["code", "modify", "fix", "parsons", "predict_output"]
+        return ["scenario", "review_diff", "short", "mcq"] if track_id in REVIEW_TRACKS else ["scenario", "short", "mcq"]
     if level == 4:
-        return ["scenario", "mcq"]
+        return ["scenario", "numeric", "review_diff", "mcq"] if track_id in REVIEW_TRACKS else ["scenario", "mcq"]
     return ["design"]
+
+
+# Kinds answered in a couple of minutes. Reviews check recall: practice tests beat restudying
+# whatever their format, and a mix of multiple choice and short answers works best (Adesope et
+# al., 2017); long scenario or design write-ups belong in practice, not in every review.
+QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric")
+
+
+def quick_kinds(kinds: list[str]) -> list[str]:
+    return [k for k in kinds if k in QUICK_KINDS] or ["short", "mcq"]
 
 
 def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
@@ -52,12 +79,14 @@ def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
     if step_type == "diagnostic":
         return kinds_for(track_id, level, diagnostic=True)
     kinds = kinds_for(track_id, level)
+    if step_type in ("review", "recall", "retest"):
+        return quick_kinds(kinds)
     if step_type == "pretest":
         # Before the lesson: a quick question to think about, not a program to write.
         return [k for k in ("mcq", "short") if k in kinds] or ["mcq"]
     if step_type == "try_first":
         # A try-first question should be answerable by reasoning, not a full program.
-        kinds = [k for k in kinds if k != "code"] or kinds
+        kinds = [k for k in kinds if k not in ("code", "shell")] or kinds
     return kinds
 
 
@@ -106,10 +135,14 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
     elif g.kind == "predict_output":
-        code = extract_code(g.prompt)
-        if not code:
-            return None
-        result = run_python(code, timeout=5)
+        script = extract_code(g.prompt, "bash")
+        if script:  # a question about the shell: run it in the sandbox
+            result = shell_runner.run_script(script)
+        else:
+            code = extract_code(g.prompt)
+            if not code:
+                return None
+            result = run_python(code, timeout=5)
         if result.returncode != 0 or result.timed_out:
             return None
         # The real output is the ground truth, whatever Claude predicted.
@@ -128,6 +161,30 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
         if result.total == 0 or result.passed != result.total:
             log.info("dropping code item whose reference solution fails its tests: %s", result.error or result.output[:300])
             return None
+    elif g.kind in ("modify", "fix"):
+        if not (g.tests.strip() and g.reference_answer.strip() and g.starter_code.strip()):
+            return None
+        fixed = run_tests(g.reference_answer, g.tests)
+        before = run_tests(g.starter_code, g.tests)
+        # The finished program passes; the starting one must not (or there's nothing to do).
+        if fixed.total == 0 or fixed.passed != fixed.total or before.passed >= before.total:
+            log.info("dropping %s item: reference %s/%s, starting code %s/%s", g.kind, fixed.passed, fixed.total,
+                     before.passed, before.total)
+            return None
+    elif g.kind == "shell":
+        if not (g.tests.strip() and g.reference_answer.strip()):
+            return None
+        if not shell_runner.run_task(g.starter_code, g.reference_answer, g.tests).passed:
+            return None
+        if shell_runner.run_task(g.starter_code, "", g.tests).passed:
+            return None  # already done before any command
+    elif g.kind == "numeric":
+        if numeric.parse_answer(g.expected_output) is None:
+            return None
+        g.tolerance = g.tolerance if 0 < g.tolerance <= 1 else numeric.DEFAULT_TOLERANCE
+    elif g.kind == "review_diff":
+        if not g.rubric or "```diff" not in g.prompt:
+            return None
     elif g.kind in ("short", "scenario", "design"):
         if not g.rubric:
             return None
@@ -145,6 +202,7 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "reference_answer": g.reference_answer,
         "rubric": g.rubric,
         "explanation": g.explanation,
+        "tolerance": g.tolerance,
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
     }
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,
@@ -346,7 +404,7 @@ def answer_text(item: Item, response: dict) -> str:
         return response.get("output", "")
     if item.kind == "parsons":
         return "\n".join(response.get("lines", []))
-    if item.kind == "code":
+    if item.kind in ("code", "modify", "fix"):
         return response.get("code", "")
     return response.get("text", "")
 
@@ -363,7 +421,7 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
     """The prompt for a question on the same idea as one you missed (or got right unsure)."""
     item = attempt.item
     topic = graph.topics[item.topic_id]
-    kinds = [item.kind] + [k for k in kinds_for(topic.track_id, item.level) if k != item.kind]
+    kinds = quick_kinds([item.kind] + [k for k in kinds_for(topic.track_id, item.level) if k != item.kind])
     from swe_tutor.engine import mastery
 
     missed = attempt.score < mastery.CORRECT_SCORE or attempt.dont_know

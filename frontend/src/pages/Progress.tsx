@@ -4,7 +4,7 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Award, NotebookPen, Play } from 'lucide-react'
+import { Award, NotebookPen, Play, RotateCcw } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import {
   CartesianGrid,
@@ -135,7 +135,46 @@ export function ProgressPage() {
         </Card>
         <Milestones p={p} />
       </div>
+
+      <TimeByKind p={p} />
     </div>
+  )
+}
+
+const KIND_LABEL: Record<string, string> = {
+  mcq: 'Multiple choice', short: 'Short answer', predict_output: 'Predict the output', parsons: 'Put lines in order',
+  numeric: 'Number or expression', code: 'Write code', modify: 'Change code', fix: 'Fix a bug', shell: 'Shell task',
+  scenario: 'Scenario', review_diff: 'Code review', design: 'Design writing',
+}
+
+/** Typical minutes per answer for each kind of question: slow formats with low scores stand out. */
+function TimeByKind({ p }: { p: ProgressData }) {
+  const rows = p.time_by_kind
+  if (!rows.length) return null
+  const longest = Math.max(...rows.map((r) => r.median_minutes), 1)
+  return (
+    <Card className="mt-6">
+      <h2 className="font-semibold">Time per answer</h2>
+      <p className="text-sm text-muted">Typical minutes per answer for each kind of question, last 30 days.</p>
+      <ul className="mt-4 space-y-2.5">
+        {rows.map((r) => (
+          <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
+            <span className="truncate">{KIND_LABEL[r.kind] ?? r.kind}</span>
+            <span className="h-2 rounded-full bg-surface-2" aria-hidden>
+              <span className="block h-2 rounded-full bg-accent" style={{ width: `${(r.median_minutes / longest) * 100}%` }} />
+            </span>
+            <span className="text-xs text-muted max-sm:col-span-2">
+              {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <DataTable
+        caption="Time per answer by kind of question"
+        head={['Kind', 'Typical minutes', 'Right', 'Answers']}
+        rows={rows.map((r) => [KIND_LABEL[r.kind] ?? r.kind, r.median_minutes, pct(r.right), r.answers])}
+      />
+    </Card>
   )
 }
 
@@ -293,6 +332,11 @@ function TopicList({ title, subtitle, rows, action = false }: { title: string; s
     mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/focus', { topic_id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
+  // Back to the lesson from the lowest level missed lately, then practice.
+  const relearn = useMutation({
+    mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/relearn', { topic_id }),
+    onSuccess: (r) => navigate(`/session/${r.session_id}`),
+  })
   return (
     <Card>
       <h2 className="font-semibold">{title}</h2>
@@ -318,6 +362,15 @@ function TopicList({ title, subtitle, rows, action = false }: { title: string; s
                       <NotebookPen className="h-3.5 w-3.5" /> Notes
                     </Link>
                   )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    title="Read the lesson again from the level you've been missing, then practise it"
+                    onClick={() => relearn.mutate(r.topic_id)}
+                    loading={relearn.isPending && relearn.variables === r.topic_id}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Relearn
+                  </Button>
                   <Button size="sm" onClick={() => focus.mutate(r.topic_id)} loading={focus.isPending && focus.variables === r.topic_id}>
                     <Play className="h-3.5 w-3.5" /> Practise
                   </Button>

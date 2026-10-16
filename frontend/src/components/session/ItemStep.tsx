@@ -8,7 +8,7 @@ import { Badge, Button, LEVEL_NAMES } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
-import { draftText, hasAnswer, initialDraft, ItemInput, TestList, toResponse, type Draft } from './ItemInputs'
+import { draftText, hasAnswer, initialDraft, ItemInput, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
@@ -31,6 +31,7 @@ const CONTEXT_LABEL: Record<string, string> = {
   pretest: 'Before the lesson',
   retest: 'Back to an idea',
   build: 'Build',
+  coding: 'Coding',
 }
 
 const MAX_HINTS = 4
@@ -64,6 +65,14 @@ export function ItemStep({
   const [error, setError] = useState<string | null>(null)
   const started = useRef(Date.now())
   const isDiagnostic = data.context === 'diagnostic'
+  // Reviews check recall: the key idea in a couple of minutes, not an essay.
+  const quick = ['review', 'recall', 'retest'].includes(data.context)
+  const [longAnswer, setLongAnswer] = useState(false)
+  useEffect(() => {
+    if (!quick) return
+    const timer = window.setInterval(() => setLongAnswer(Date.now() - started.current > 5 * 60_000), 15_000)
+    return () => window.clearInterval(timer)
+  }, [quick])
   const [showLesson, setShowLesson] = useState(false)
   const [myNotes, setMyNotes] = useState<LearnerNote[] | null>(null)
   const openNotes = async () => {
@@ -242,6 +251,15 @@ export function ItemStep({
             : 'You missed a question on this earlier. Here is a new one on the same idea, to make sure it has clicked.'}
         </div>
       )}
+      {data.context === 'coding' && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          {data.step.stage === 'predict'
+            ? 'Coding · predict. Read it and work out what it does before anything runs: tracing code is what writing it is built on.'
+            : data.step.stage === 'modify'
+              ? 'Coding · change it. Start from working code and make it do what is asked. Run the tests as often as you like.'
+              : 'Coding · make. Write it yourself, using what you just traced and changed.'}
+        </div>
+      )}
       {data.context === 'build' && !result && (
         <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
           <strong>Put it together.</strong> A small program that uses what you've learned recently
@@ -265,6 +283,14 @@ export function ItemStep({
       <Markdown marks={marks} onMarkClick={toggleUnknown}>
         {item.prompt}
       </Markdown>
+
+      {quick && !result && (
+        <p className={clsx('text-xs', longAnswer ? 'rounded-lg bg-warn-soft p-2 text-warn' : 'text-muted')}>
+          {longAnswer
+            ? "Taking a while? For a review the key idea in a sentence or two is enough. If it won't come, take a hint or say I don't know: the feedback reminds you, and that's how reviews work."
+            : 'Aim for about 2 minutes: the key idea is enough.'}
+        </p>
+      )}
 
       <ItemInput
         item={item}
@@ -377,7 +403,7 @@ function FeedbackView({
   const [disputing, setDisputing] = useState(false)
   const [reason, setReason] = useState('')
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
-  const claudeGraded = ['short', 'scenario', 'design'].includes(kind)
+  const claudeGraded = ['short', 'scenario', 'design', 'review_diff'].includes(kind)
 
   const tone =
     verdict === 'correct'
@@ -485,9 +511,10 @@ function FeedbackView({
         </ul>
       )}
 
+      {f.shell && <ShellOutput run={f.shell} check={f.shell.error || f.shell.check} />}
       {f.expected_output !== undefined && (
         <div>
-          <p className="mb-1 text-sm font-medium text-muted">Actual output</p>
+          <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>
           <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{f.expected_output || '(nothing)'}</pre>
         </div>
       )}
