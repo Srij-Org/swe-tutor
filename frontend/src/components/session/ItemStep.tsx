@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { Badge, Button, LEVEL_NAMES } from '../ui'
+import { ARMED, Badge, Button, LEVEL_NAMES, useTwoStep } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -18,6 +18,13 @@ const CONFIDENCE = [
   { value: 3, label: 'Fairly sure' },
   { value: 4, label: 'Certain' },
 ]
+
+// What an armed (pressed once) answer button will do.
+const ARMED_LABEL: Record<string, string> = {
+  ...Object.fromEntries(CONFIDENCE.map((c) => [`c${c.value}`, `Submit as “${c.label}”`])),
+  dk: '“I don\'t know”',
+  new: '“New to me”',
+}
 
 const CONTEXT_LABEL: Record<string, string> = {
   review: 'Review',
@@ -62,6 +69,8 @@ export function ItemStep({
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  // Submitting takes two presses of the same button (or key): a stray click only highlights it.
+  const twoStep = useTwoStep()
   const [error, setError] = useState<string | null>(null)
   const started = useRef(Date.now())
   const isDiagnostic = data.context === 'diagnostic'
@@ -97,6 +106,7 @@ export function ItemStep({
       : undefined
 
   const setDraft = (d: Draft) => {
+    twoStep.reset() // changing the answer cancels a half-made submit
     setDraftState(d)
     onDraftChange(draftText(item, d), hints)
   }
@@ -164,11 +174,11 @@ export function ItemStep({
       if (isTyping(e) && !mod) return
       if (/^[1-4]$/.test(e.key)) {
         e.preventDefault()
-        submit(Number(e.key))
+        if (hasAnswer(item, draft)) twoStep.press(`c${e.key}`, () => submit(Number(e.key)))
       } else if (e.key === '0' && !mod) {
-        submit(null, true)
+        twoStep.press('dk', () => submit(null, true))
       } else if (!mod && (e.key === 'n' || e.key === 'N')) {
-        submit(null, false, true)
+        twoStep.press('new', () => submit(null, false, true))
       } else if (!mod && (e.key === 'h' || e.key === 'H')) {
         hint()
       } else if (!mod && item.kind === 'mcq') {
@@ -312,26 +322,44 @@ export function ItemStep({
 
       {!result ? (
         <div className="space-y-3 border-t border-border pt-4">
-          <p className="text-sm text-muted">How sure are you? Choosing submits your answer.</p>
+          <p className="text-sm text-muted" aria-live="polite">
+            {twoStep.armed ? (
+              <span className="font-medium text-accent">
+                {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm, or choose another.
+              </span>
+            ) : (
+              'How sure are you? Choose, then press again to submit.'
+            )}
+          </p>
           <div className="flex flex-wrap gap-2">
             {CONFIDENCE.map((c) => (
               <Button
                 key={c.value}
-                onClick={() => submit(c.value)}
+                onClick={() => twoStep.press(`c${c.value}`, () => submit(c.value))}
                 disabled={!hasAnswer(item, draft)}
                 loading={submitting}
                 variant={c.value >= 3 ? 'primary' : 'secondary'}
+                className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
+                aria-pressed={twoStep.armed === `c${c.value}`}
               >
                 <kbd className="border-current/30 bg-transparent text-current">{c.value}</kbd> {c.label}
               </Button>
             ))}
-            <Button variant="ghost" onClick={() => submit(null, true)} disabled={submitting}>
+            <Button
+              variant="ghost"
+              onClick={() => twoStep.press('dk', () => submit(null, true))}
+              disabled={submitting}
+              className={clsx(twoStep.armed === 'dk' && ARMED)}
+              aria-pressed={twoStep.armed === 'dk'}
+            >
               <kbd>0</kbd> I don't know
             </Button>
             <Button
               variant="ghost"
-              onClick={() => submit(null, false, true)}
+              onClick={() => twoStep.press('new', () => submit(null, false, true))}
               disabled={submitting}
+              className={clsx(twoStep.armed === 'new' && ARMED)}
+              aria-pressed={twoStep.armed === 'new'}
               title="Some ideas in this question are new to you: learn them first, then come back to it"
             >
               <Puzzle className="h-4 w-4" /> New to me <kbd>N</kbd>

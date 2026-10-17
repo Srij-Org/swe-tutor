@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
 
@@ -155,3 +156,27 @@ export const LEVEL_NAMES: Record<number, string> = {
   4: 'Analyse',
   5: 'Design',
 }
+
+/** Two-step actions, so a stray click can't submit: the first press of a key arms it (shown
+ * highlighted), a second press of the same key within a few seconds does it. Pressing another
+ * key arms that one instead. */
+export function useTwoStep(timeoutMs = 5000) {
+  const [armed, setArmed] = useState<string | null>(null)
+  useEffect(() => {
+    if (armed === null) return
+    const timer = window.setTimeout(() => setArmed(null), timeoutMs)
+    return () => window.clearTimeout(timer)
+  }, [armed, timeoutMs])
+  const press = (key: string, action: () => void) => {
+    if (armed === key) {
+      setArmed(null)
+      action()
+    } else {
+      setArmed(key)
+    }
+  }
+  return { armed, press, reset: () => setArmed(null) }
+}
+
+/** The ring an armed two-step button wears. */
+export const ARMED = 'ring-2 ring-accent ring-offset-2 ring-offset-bg'

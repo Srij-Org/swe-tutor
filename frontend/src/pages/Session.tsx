@@ -8,7 +8,7 @@ import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
 import { CompleteView, ExplainStep, LessonStep } from '../components/session/LessonStep'
 import { TutorPanel, useTutor } from '../components/Tutor'
-import { Button, ErrorBox, ProgressBar } from '../components/ui'
+import { ARMED, Button, ErrorBox, ProgressBar, useTwoStep } from '../components/ui'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -56,6 +56,7 @@ export function SessionPage() {
   const [answered, setAnswered] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [loadedOnce, setLoadedOnce] = useState(false)
+  const skipConfirm = useTwoStep() // skipping a question takes two clicks
 
   const step = current.data
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
@@ -125,8 +126,15 @@ export function SessionPage() {
             )}
           </div>
           {step?.type === 'item' && !step.step.answered && (
-            <Button variant="ghost" size="sm" onClick={() => go('skip')} title="Skip a broken or unclear question">
-              <SkipForward className="h-4 w-4" /> Skip
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => skipConfirm.press('skip', () => go('skip'))}
+              title="Skip a broken or unclear question (click twice)"
+              className={skipConfirm.armed ? ARMED : undefined}
+              aria-pressed={skipConfirm.armed === 'skip'}
+            >
+              <SkipForward className="h-4 w-4" /> {skipConfirm.armed ? 'Click again to skip' : 'Skip'}
             </Button>
           )}
           {step && step.type !== 'complete' && (
