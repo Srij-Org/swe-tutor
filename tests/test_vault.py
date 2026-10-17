@@ -161,8 +161,8 @@ def test_topic_note_is_a_self_test_with_folded_answers(db, graph, vault):
     assert "## Practice questions" in text and "**✅ Right** · L3 Apply" in text
     assert "Write `double(n)`." in text  # the question is visible...
     assert "> [!success]- Answer" in text and ">     return 2 * n" in text  # ...the answer is folded
-    assert "> [!note]- Your answer" in text and "> 2/2 tests passed" in text and ">     return n + n" in text
-    assert "> [!quote]- Tutor conversation (2 messages)" in text and "What does multiplying by 2 mean?" in text
+    # Right now: your old answer and the hint chat are history, not something to re-test on.
+    assert "Your answer" not in text and "Tutor conversation" not in text
     assert "> [!question]- Why use functions at all?" in text and "To name and reuse behaviour." in text
 
 
@@ -326,6 +326,7 @@ def test_no_links_to_notes_that_dont_exist(db, graph, vault):
 
     names = {p.stem for p in vault.root.rglob("*.md")} | {str(p.relative_to(vault.root).with_suffix(""))
                                                          for p in vault.root.rglob("*.md")} | {"Curriculum map.canvas"}
+    names |= {p.name for p in vault.root.glob("*.base")}
     for path in vault.root.rglob("*.md"):
         post = frontmatter.load(path)  # as Obsidian reads it (YAML unescaped)
         for link in re.findall(r"\[\[([^\]]+)\]\]", post.content + " " + str(post.metadata)):
@@ -348,7 +349,7 @@ def _wikilinks_in_tables(text):
 
 def test_tables_escape_aliased_links(db, graph, vault):
     notes.sync_all(db, commit=False)
-    for rel in ("00 Dashboard.md", "Tracks/Maths for ML.md"):
+    for rel in ("00 Dashboard.md",):
         links = _wikilinks_in_tables(vault.path(rel).read_text())
         assert links, rel
         for link in links:
@@ -387,7 +388,8 @@ def test_mistakes_log_puts_confident_errors_first_and_tracks_fixes(db, graph, va
     assert "**2 to fix** · 1 you were sure about · 1 fixed" in text
     assert text.index("Sure question") < text.index("Unsure question") < text.index("## Fixed")
     assert "- loops run once ([[Loops]])" in text
-    assert text.index("## Fixed") < text.index("“Fixed question”")
+    # Fixed ones are counted by topic; their questions stay on the topic notes.
+    assert "Fixed question" not in text and "- [[Functions]]: 1" in text.split("## Fixed")[1]
 
 
 def test_dashboard_is_an_overview(db, graph, vault):
@@ -406,7 +408,7 @@ def test_dashboard_is_an_overview(db, graph, vault):
     assert "| 🔥 Streak |" in text and "**1 day**" in text
     for section in ("## ▶️ Continue", "## ❌ Mistakes to revisit", "## 🧭 Up next", "## 🗺️ Tracks", "## 📅 Recent study"):
         assert section in text
-    assert "[[Loops]]" in text.split("## ▶️ Continue")[1].split("##")[0]
+    assert "![[Study.base#Continue]]" in text.split("## ▶️ Continue")[1].split("##")[0]
     assert "> [!info]- How this vault works" in text
 
 
@@ -492,3 +494,131 @@ def test_a_learned_level_shows_as_confirmed_after_its_first_spaced_review(db, gr
     assert "| ✅ |" in vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
     assert "**1** confirmed · 0 awaiting review" in vault.path("00 Dashboard.md").read_text()
 
+
+
+# ---------------------------------------------------------------- lean notes and Bases
+
+
+def _mcq_attempts(db, topic, prompt, scores, misconceptions=(), level=1, confidence=1):
+    from datetime import timedelta
+
+    from swe_tutor.db.models import Attempt, Item
+    from swe_tutor.engine.scheduler import now_utc
+
+    item = Item(topic_id=topic, level=level, kind="mcq", prompt=prompt, data={"choices": ["a", "b"], "answer_index": 0})
+    db.add(item)
+    db.flush()
+    t0 = now_utc() - timedelta(days=len(scores))
+    for i, score in enumerate(scores):
+        db.add(Attempt(item_id=item.id, context="practice", response={"choice": 0 if score else 1}, score=score,
+                       confidence=confidence, created_at=t0 + timedelta(days=i),
+                       feedback={"verdict": "correct" if score else "incorrect",
+                                 "misconceptions": list(misconceptions) if not score else []}))
+    db.flush()
+    return item
+
+
+def test_topic_note_puts_open_mistakes_first_and_keeps_history_short(db, graph, vault):
+    _mcq_attempts(db, "py-loops", "Fixed long ago", [0.0, 1.0, 1.0], level=2)
+    _mcq_attempts(db, "py-loops", "Still wrong", [0.0, 0.0], misconceptions=["Thinks a for loop runs once"])
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    post = frontmatter.load(vault.path(notes.topic_rel(graph.topics["py-loops"])))
+    text = post.content
+    assert text.index("Still wrong") < text.index("Fixed long ago")  # still to get right comes first
+    assert "_1 earlier try, none right_" in text and "_2 earlier tries, last right" in text
+    assert post["open_mistakes"] == 2 and post["last_studied"] and post["right_recent"] is not None
+    assert "py-loops" in post["aliases"] and post["order"] == graph.topics["py-loops"].order_index
+
+
+def test_misconceptions_show_until_put_right_and_merge_rewordings():
+    from datetime import datetime
+
+    from swe_tutor.db.models import Attempt, Item
+
+    def m(text, fixed):
+        a = Attempt(feedback={"misconceptions": [text]})
+        a.item = Item(topic_id="t", level=1)
+        return notes.Mistake(a, datetime(2026, 1, 1) if fixed else None)
+
+    still, put_right = notes.current_misconceptions([
+        m("Believes a 95% interval contains the true mean with probability 95%", False),
+        m("Believes the 95% interval contains the true mean with 95% probability", False),  # same belief
+        m("Calls a for loop a function", True),
+        m("Calls a for loop a function", False),  # wrong again since: not put right
+        m("Thinks git add commits", True),
+    ])
+    assert [t for t, _ in still] == ["Believes a 95% interval contains the true mean with probability 95%",
+                                     "Calls a for loop a function"]
+    assert [t for t, _ in put_right] == ["Thinks git add commits"]
+
+
+def test_bases_files_are_valid_and_use_properties_the_tutor_writes(db, graph, vault):
+    import re
+
+    import yaml
+
+    from swe_tutor.vault import bases
+
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    topic_props = set(frontmatter.load(vault.path(notes.topic_rel(graph.topics["py-loops"]))).metadata)
+    lesson_props = {"topic", "level", "track", "skills", "created", "tags"}
+    for name in bases.FILES:
+        spec = yaml.safe_load(vault.path(name).read_text())
+        assert spec["views"] and all(v["type"] in ("table", "cards", "list", "kanban") for v in spec["views"])
+        known = topic_props if name == "Study.base" else lesson_props
+        expressions = [*spec.get("formulas", {}).values()]
+        for v in [spec, *spec["views"]]:
+            for group in v.get("filters", {}).values():
+                expressions += group
+        for expr in expressions:
+            bare = re.sub(r'"[^"]*"', "", expr)  # drop string literals
+            # Names not after a dot (methods, this.x) and not called as functions.
+            for prop in re.findall(r"(?<![.\w])([a-z_]+)\b(?!\s*\()", bare):
+                assert prop in known | {"this", "file"}, f"{name}: unknown property {prop} in {expr}"
+        for view in spec["views"]:
+            for prop in view.get("order", []) + [s["property"] for s in view.get("sort", [])]:
+                bare = prop.removeprefix("formula.")
+                assert prop.startswith("file.") or bare in known or bare in spec.get("formulas", {}), (name, prop)
+    # Embeds point at views that exist.
+    study = {v["name"] for v in yaml.safe_load(vault.path("Study.base").read_text())["views"]}
+    assert {"Continue", "This track"} <= study
+
+
+def test_setup_points_daily_notes_at_sessions_and_keeps_your_settings(tmp_path):
+    import json
+
+    from swe_tutor.vault import obsidian
+
+    cfg = tmp_path / ".obsidian"
+    cfg.mkdir()
+    (cfg / "daily-notes.json").write_text(json.dumps({"template": "My template"}))
+    (cfg / "types.json").write_text(json.dumps({"types": {"next_review": "text", "mine": "checkbox"}}))
+    (tmp_path / "2026-10-04.md").write_text("")
+    (tmp_path / "2026-10-05.md").write_text("I wrote this")
+    obsidian.setup(tmp_path)
+    daily = json.loads((cfg / "daily-notes.json").read_text())
+    assert daily == {"template": "My template", "folder": "Sessions", "format": "YYYY-MM-DD"}
+    types = json.loads((cfg / "types.json").read_text())["types"]
+    assert types["mine"] == "checkbox" and types["next_review"] == "text" and types["last_studied"] == "date"
+    assert not (tmp_path / "2026-10-04.md").exists() and (tmp_path / "2026-10-05.md").exists()
+
+
+def test_lesson_note_links_levels_and_ends_with_its_check_questions(db, graph, vault):
+    from swe_tutor.db.models import Item, Lesson
+
+    check = Item(topic_id="py-loops", level=2, kind="mcq", prompt="Which loop counts?",
+                 data={"choices": ["for", "goto"], "answer_index": 0})
+    db.add(check)
+    db.flush()
+    l1 = Lesson(topic_id="py-loops", level=1, style="worked", content={"title": "Loops L1"})
+    l2 = Lesson(topic_id="py-loops", level=2, style="worked", content={
+        "title": "Loops L2", "parts": [{"skill": "Counting", "explanation_md": "x", "worked_example": {},
+                                        "item_ids": [check.id]}]})
+    db.add_all([l1, l2])
+    db.flush()
+    notes.write_lesson_note(db, graph, l2, vault, studied={("py-loops", 1), ("py-loops", 2)})
+    post = frontmatter.load(vault.path(f"Lessons/{notes.lesson_name(graph.topics['py-loops'], 2)}.md"))
+    assert "← [[Lessons/Loops (L1)|L1 Recall]]" in post.content or "← [[Loops (L1)|L1 Recall]]" in post.content
+    assert "## Test yourself" in post.content and "Which loop counts?" in post.content
+    assert "> [!success]- Answer\n> **A.** for" in post.content
+    assert post["skills"] == ["Counting"] and post["track"]

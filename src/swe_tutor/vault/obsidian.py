@@ -21,13 +21,20 @@ import time
 from pathlib import Path
 from typing import Any
 
-SETUP_VERSION = 1
+# 2: Bases bookmarks, daily notes open the study log, property types for Bases.
+SETUP_VERSION = 2
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 BOOKMARK_GROUP = "SWE Tutor"
 # Notes worth one click from the bookmarks pane: (path in the vault, title).
-BOOKMARKED_NOTES = [("00 Dashboard.md", "Dashboard"), ("Curriculum map.canvas", "Curriculum map"),
-                    ("Mistakes.md", "Mistakes")]
+BOOKMARKED_NOTES = [("00 Dashboard.md", "Dashboard"), ("Study.base", "Study views"), ("Lessons.base", "Lessons"),
+                    ("Curriculum map.canvas", "Curriculum map"), ("Mistakes.md", "Mistakes")]
+# Obsidian's "Open today's daily note" opens the day's study log (and its Reflections section).
+DAILY_NOTES = {"folder": "Sessions", "format": "YYYY-MM-DD"}
+# Property types, so dates show as dates and Bases can sort and compare them. Yours are kept.
+PROPERTY_TYPES = {"last_studied": "date", "next_review": "date", "created": "date", "date": "date",
+                  "open_mistakes": "number", "right_recent": "number", "edge": "number", "target_level": "number", "order": "number",
+                  "level": "number", "skills": "multitext", "aliases": "aliases"}
 
 
 def _rgb(hex_colour: str) -> int:
@@ -142,6 +149,17 @@ def _save(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 
+def _drop_empty_daily_notes(root: Path) -> None:
+    """Empty YYYY-MM-DD.md files in the vault root: made by Obsidian's daily-note button before
+    it pointed at Sessions/. Only empty ones go; anything you wrote in one stays."""
+    for path in root.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md"):
+        try:
+            if not path.read_text().strip():
+                path.unlink()
+        except OSError:
+            pass
+
+
 def setup(root: Path) -> bool:
     """Write the graph views, bookmarks and snippet if this setup version hasn't been applied.
     Returns True when something was written."""
@@ -168,6 +186,15 @@ def setup(root: Path) -> bool:
             ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
         _save(config / "bookmarks.json", {**bookmarks, "items": [{"type": "group", "ctime": now, "title": BOOKMARK_GROUP,
                                                                    "items": ours}, *items]})
+
+    daily = _load(config / "daily-notes.json")
+    if daily is not None:
+        _save(config / "daily-notes.json", {**daily, **DAILY_NOTES})
+    types = _load(config / "types.json")
+    if types is not None:
+        known = types.get("types", {}) if isinstance(types.get("types"), dict) else {}
+        _save(config / "types.json", {**types, "types": {**PROPERTY_TYPES, **known}})
+    _drop_empty_daily_notes(root)
 
     (config / "snippets").mkdir(parents=True, exist_ok=True)
     (config / "snippets" / f"{SNIPPET}.css").write_text(CSS)

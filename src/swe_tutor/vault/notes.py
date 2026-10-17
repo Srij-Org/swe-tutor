@@ -65,8 +65,17 @@ SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic
 RIGHT = mastery_mod.CORRECT_SCORE  # a score at or above this counts as right, as everywhere
 MAX_CODE_LINES = 80
 MAX_CHAT_CHARS = 2000
-QUESTIONS_PER_TOPIC = 12
-MISTAKES_SHOWN = 30
+# A topic note should be scannable in a minute: every question still to get right, and a few
+# recent right ones to re-test yourself on. The full history stays in the database.
+OPEN_QUESTIONS_SHOWN = 6
+RIGHT_QUESTIONS_SHOWN = 3
+MISTAKES_SHOWN = 15
+MISCONCEPTIONS_SHOWN = 5
+# Misconceptions worded this alike (word overlap) are the same belief noted twice.
+SAME_MISCONCEPTION = 0.3
+ANSWER_CHARS = 600
+FEEDBACK_CHARS = 600
+TOPIC_QUESTIONS_SHOWN = 5
 
 
 def get_vault() -> Vault:
@@ -285,17 +294,10 @@ def _your_answer_md(item: Item, a: Attempt) -> str:
     elif item.kind == "parsons":
         parts.append(_fence("\n".join(r.get("lines", []))))
     else:
-        parts.append(_clip(r.get("text", ""), 3000) or "_(blank)_")
+        parts.append(_clip(r.get("text", ""), ANSWER_CHARS) or "_(blank)_")
     if a.feedback.get("feedback"):
-        parts.append(f"**Feedback:** {_clip(a.feedback['feedback'], 1500)}")
-    for mc in a.feedback.get("misconceptions", []):
-        parts.append(f"**Misconception:** {mc}")
+        parts.append(f"**Feedback:** {_clip(a.feedback['feedback'], FEEDBACK_CHARS)}")
     return "\n\n".join(parts)
-
-
-def _shows_own_work(item: Item) -> bool:
-    """Answers worth keeping even when right: code and writing in your own words."""
-    return item.kind in ("code", "short", "scenario", "design")
 
 
 def _source_md(source: Resource | None) -> str:
@@ -304,7 +306,9 @@ def _source_md(source: Resource | None) -> str:
 
 def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], source: Resource | None = None,
                caught_up: str = "") -> str:
-    """One question for review: visible question, folded answers. `history` is newest first."""
+    """One question for review: the question visible, the answer folded. `history` is newest
+    first. Your answer and its feedback are kept only while it's still to get right; earlier
+    tries are one line."""
     latest = history[0]
     right = latest.score >= RIGHT
     verdict = VERDICT_LABEL.get("unfamiliar" if latest.feedback.get("unfamiliar") else latest.feedback.get("verdict", ""),
@@ -312,21 +316,23 @@ def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], sour
     meta = [f"L{item.level} {LEVEL_NAMES.get(item.level, '')}", day_label(latest.created_at)]
     if source is not None:
         meta.append(_source_md(source))
-    if len(history) > 1:
-        meta.append(f"answered {len(history)}×, right {sum(a.score >= RIGHT for a in history)}×")
     if not right and (latest.confidence or 0) >= 3:
         meta.append("⚠️ you were sure")
     icon = "✅" if right else "🧩" if latest.feedback.get("unfamiliar") else "❌"
     parts = [f"**{icon} {verdict}** · " + " · ".join(meta)]
+    if len(history) > 1:
+        earlier = history[1:]
+        last_right = next((a for a in earlier if a.score >= RIGHT), None)
+        parts.append(f"_{len(earlier)} earlier {'try' if len(earlier) == 1 else 'tries'}"
+                     + (f", last right {day_label(last_right.created_at)}" if last_right else ", none right") + "_")
     if caught_up:
         parts.append(f"_Caught up via {caught_up} first._")
     parts.append(_question_md(item))
-    if not right or _shows_own_work(item):
-        parts.append(callout("failure" if not right else "note", "Your answer", _your_answer_md(item, latest)))
+    if not right:
+        parts.append(callout("failure", "Your answer", _your_answer_md(item, latest)))
     parts.append(callout("success", "Answer", _right_answer_md(item)))
     if chat:
-        convo = "\n\n".join(f"**{'You' if m.role == 'user' else 'Tutor'}:** {_clip(m.content)}" for m in chat)
-        parts.append(callout("quote", f"Tutor conversation ({len(chat)} messages)", convo))
+        parts.append(f"_You talked it through with the tutor ({len(chat)} messages): the conversation is in the app._")
     return "\n\n".join(parts)
 
 
@@ -356,9 +362,9 @@ def _topic_qa(chat: list[ChatMessage]) -> str:
             question = m
         elif question is not None:
             title = " ".join(question.content.split())[:120]
-            pairs.append(callout("question", title, f"{_clip(m.content)}\n\n_{day_label(m.created_at)}_"))
+            pairs.append(callout("question", title, f"{_clip(m.content, 1000)}\n\n_{day_label(m.created_at)}_"))
             question = None
-    return "\n\n".join(pairs[-12:])
+    return "\n\n".join(pairs[-TOPIC_QUESTIONS_SHOWN:])
 
 
 # ---------------------------------------------------------------- mistakes
@@ -391,16 +397,37 @@ def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
     return out[::-1]
 
 
-def _mistake_entry(db: Session, graph: Graph, m: Mistake) -> str:
+def current_misconceptions(mistakes: list[Mistake]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """(still to fix, put right) misconceptions as (text, topic id), newest first, with
+    near-duplicates merged. One is put right once that topic's level is answered right since."""
+    from swe_tutor.llm.generate import _words, similarity
+
+    def merged(rows: list[tuple[str, str]], seen: list[set[str]]) -> list[tuple[str, str]]:
+        kept = []
+        for text, topic_id in rows:
+            words = _words(text)
+            if not any(similarity(words, w) >= SAME_MISCONCEPTION for w in seen):
+                kept.append((text, topic_id))
+                seen.append(words)
+        return kept
+
+    still = [(mc, m.attempt.item.topic_id) for m in mistakes if m.fixed_at is None
+             for mc in m.attempt.feedback.get("misconceptions", [])]
+    fixed = [(mc, m.attempt.item.topic_id) for m in mistakes if m.fixed_at is not None
+             for mc in m.attempt.feedback.get("misconceptions", [])]
+    seen: list[set[str]] = []
+    still = merged(still, seen)
+    return still, merged(fixed, seen)  # a belief still showing elsewhere isn't put right
+
+
+def _mistake_entry(db: Session, m: Mistake) -> str:
     a, item = m.attempt, m.attempt.item
-    topic = graph.topics[item.topic_id]
-    meta = [day_label(a.created_at), CONTEXT_LABEL.get(a.context, a.context)]
+    meta = [f"L{item.level} {LEVEL_NAMES.get(item.level, '')}", day_label(a.created_at), CONTEXT_LABEL.get(a.context, a.context)]
     if item.resource_id:
         meta.append(_source_md(db.get(Resource, item.resource_id)))
     if (a.confidence or 0) >= 3:
         meta.append("⚠️ you were sure")
     return "\n\n".join([
-        f"### {link(topic)} · L{item.level} {LEVEL_NAMES.get(item.level, '')}",
         f"_{' · '.join(meta)}_",
         _question_md(item),
         callout("failure", "Your answer", _your_answer_md(item, a)),
@@ -412,40 +439,47 @@ MISTAKES_TEMPLATE = "# Mistakes to learn from\n\n{{mistakes}}\n\n" + MY_NOTES_HE
 
 
 def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -> None:
+    """The mistakes still to fix, as self-tests grouped by topic (topics with a confident mistake
+    first). Fixed ones are counted per topic; their questions stay on the topic notes."""
     vault = vault or get_vault()
     mistakes = [m for m in find_mistakes(db) if m.attempt.item.topic_id in graph.topics]
     open_ = [m for m in mistakes if m.fixed_at is None]
     fixed = [m for m in mistakes if m.fixed_at is not None]
     sure = [m for m in open_ if (m.attempt.confidence or 0) >= 3]
-    ordered = sure + [m for m in open_ if m not in sure]
     lines = [
         callout("tip", "How to use this page", (
             "Read each question and answer it in your head or on paper **before** opening the answer. "
-            "Mistakes you were sure about come first: feedback corrects those best. A mistake moves to "
-            "*Fixed* once you answer that topic at that level correctly."), folded=False),
+            "Mistakes you were sure about come first: feedback corrects those best. A mistake leaves this page "
+            "once you answer that topic at that level correctly."), folded=False),
         "",
-        f"**{len(open_)} to fix** · {len(sure)} you were sure about · {len(fixed)} fixed",
+        f"**{len(open_)} to fix** · {len(sure)} you were sure about · {len(fixed)} fixed so far",
     ]
-    patterns: dict[str, set[str]] = {}
-    for m in open_:
-        for mc in m.attempt.feedback.get("misconceptions", []):
-            patterns.setdefault(mc, set()).add(m.attempt.item.topic_id)
-    if patterns:
-        lines += ["", "## Patterns to watch", "Wrong beliefs the tutor spotted in your answers:", ""]
-        lines += [f"- {mc} ({', '.join(link(graph.topics[t]) for t in sorted(tids))})" for mc, tids in patterns.items()]
-    lines += ["", "## To fix", ""]
-    if ordered:
-        lines.append("\n\n".join(_mistake_entry(db, graph, m) for m in ordered[:MISTAKES_SHOWN]))
-        if len(ordered) > MISTAKES_SHOWN:
-            lines += ["", f"_…and {len(ordered) - MISTAKES_SHOWN} older ones, on their topic notes._"]
+    still, _ = current_misconceptions(mistakes)
+    if still:
+        lines += ["", "## Patterns to watch", "Wrong beliefs in answers you haven't put right yet:", ""]
+        lines += [f"- {mc} ({link(graph.topics[t])})" for mc, t in still]
+    lines += ["", "## To fix"]
+    if open_:
+        by_topic: dict[str, list[Mistake]] = {}
+        for m in sorted(open_, key=lambda m: (m.attempt.confidence or 0) < 3):
+            by_topic.setdefault(m.attempt.item.topic_id, []).append(m)
+        shown = 0
+        for topic_id, ms in by_topic.items():
+            if shown >= MISTAKES_SHOWN:
+                break
+            lines += ["", f"### {link(graph.topics[topic_id])} ({len(ms)})", ""]
+            lines.append("\n\n---\n\n".join(_mistake_entry(db, m) for m in ms[:MISTAKES_SHOWN - shown]))
+            shown += min(len(ms), MISTAKES_SHOWN - shown)
+        if len(open_) > shown:
+            lines += ["", f"_…and {len(open_) - shown} more, on their topic notes._"]
     else:
-        lines.append("_Nothing to fix right now. Wrong answers land here with the right answer, so you can learn from them._")
+        lines += ["", "_Nothing to fix right now. Wrong answers land here with the right answer, so you can learn from them._"]
     if fixed:
-        rows = [f"- {link(graph.topics[m.attempt.item.topic_id])} L{m.attempt.item.level}: "
-                f"“{gist(m.attempt.item.prompt)}” · fixed {day_label(m.fixed_at)}" for m in fixed[:MISTAKES_SHOWN]]
-        lines += ["", "## Fixed", "", callout("check", f"{len(fixed)} fixed since (newest first)", "\n".join(rows))]
-    vault.write_note("Mistakes.md", {"tags": ["swe-tutor"], "updated": now_iso()}, MISTAKES_TEMPLATE,
-                     {"mistakes": "\n".join(lines)})
+        per_topic = Counter(m.attempt.item.topic_id for m in fixed)
+        rows = [f"- {link(graph.topics[t])}: {n}" for t, n in per_topic.most_common()]
+        lines += ["", "## Fixed", "", callout("check", f"{len(fixed)} fixed, by topic", "\n".join(rows))]
+    vault.write_note("Mistakes.md", {"tags": ["swe-tutor"], "updated": now_iso(), "open_mistakes": len(open_)},
+                     MISTAKES_TEMPLATE, {"mistakes": "\n".join(lines)})
 
 
 # ---------------------------------------------------------------- topic notes
@@ -483,6 +517,16 @@ def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, Rev
     if pending:
         rows += ["", f"☑️ learned, not yet confirmed: first spaced review {', '.join(pending)}."]
     return rows
+
+
+def _aliases(topic: Topic) -> list[str]:
+    """Other names Obsidian's quick switcher and link suggestions find the note by: its key terms
+    ("MLE", "p-value") and id. Long phrases are left out: an alias is something you'd type."""
+    def distinctive(term: str) -> bool:  # "p-value", "MLE", "least squares"; not "return" or "def"
+        return any(c in term for c in " -_0123456789") or term != term.lower() or len(term) >= 8
+
+    names = [k for k in topic.key_concepts if len(k) <= 40 and k.lower() != topic.name.lower() and distinctive(k)]
+    return list(dict.fromkeys([*names, topic.id]))
 
 
 def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | None = None) -> None:
@@ -527,11 +571,6 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         f"**Key terms:** {' · '.join(topic.key_concepts) or '–'}",
     ]
 
-    misconceptions = list(dict.fromkeys(mc for a in attempts for mc in a.feedback.get("misconceptions", [])))
-    if misconceptions:
-        out += ["", callout("warning", "Misconceptions you've shown", "\n".join(f"- {mc}" for mc in misconceptions[:10]),
-                            folded=False)]
-
     fix_notes = learner_notes.notes_for(db, topic_id)
     if fix_notes:
         out += ["", "## 📝 My fix notes", "_In your own words, mostly written after a mistake. Edit them in the app._"]
@@ -549,16 +588,39 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
                 if source:
                     out += ["", meta]
 
+    mistakes = find_mistakes(db, topic_id)
+    still, put_right = current_misconceptions(mistakes)
+    if still:
+        out += ["", callout("warning", "Misconceptions to fix",
+                            "\n".join(f"- {mc}" for mc, _ in still[:MISCONCEPTIONS_SHOWN]), folded=False)]
+    if put_right:
+        out += ["", callout("check", f"Put right ({len(put_right)})", "\n".join(f"- ~~{mc}~~" for mc, _ in put_right))]
+
+    # What the lessons boiled down to: the page to reread before a review.
+    takeaways = [(les.level, t) for les in lessons for t in les.content.get("key_takeaways", [])]
+    if takeaways:
+        out += ["", "## Key takeaways"]
+        for lvl in sorted({lvl for lvl, _ in takeaways}):
+            out += ["", f"**L{lvl} {LEVEL_NAMES.get(lvl, '')}** · {aliased(lesson_name(topic, lvl), 'lesson')}"]
+            out += [f"- {t}" for level, t in takeaways if level == lvl]
+
     if attempts:
         by_item: dict[int, list[Attempt]] = {}
         for a in attempts:
             by_item.setdefault(a.item_id, []).append(a)
-        shown = list(by_item.values())[:QUESTIONS_PER_TOPIC]
+        histories = list(by_item.values())  # most recently answered first
+        # Still a mistake: wrong, and that level not answered right since (as on the Mistakes page).
+        open_items = {m.attempt.item_id for m in mistakes if m.fixed_at is None}
+        to_fix = sorted((h for h in histories if h[0].item_id in open_items and h[0].score < RIGHT),
+                        key=lambda h: (h[0].confidence or 0) < 3)
+        shown = to_fix[:OPEN_QUESTIONS_SHOWN] + [h for h in histories if h not in to_fix][:RIGHT_QUESTIONS_SHOWN]
+        hidden = len(histories) - len(shown)
         chats = _chats(db, [f"item:{h[0].item_id}" for h in shown])
         sources = {r.id: r for r in resources}
         caught_up = _caught_up_links(db, graph, [a.id for h in shown for a in h])
         out += ["", "## Practice questions",
-                "_Answer each one before you open its answer. ❌ marks the ones still to get right._",
+                "_Answer each one before you open its answer. Your open mistakes come first, then a few recent ones._"
+                + (f" _{hidden} older ones are in the app._" if hidden > 0 else ""),
                 "", "\n\n---\n\n".join(
                     _self_test(h[0].item, h, chats.get(f"item:{h[0].item_id}", []), sources.get(h[0].item.resource_id),
                                next((caught_up[a.id] for a in h if a.id in caught_up), ""))
@@ -589,12 +651,21 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     if qa:
         out += ["", "## Questions you asked the tutor", qa]
 
+    scored = [a for a in attempts if a.context not in ("pretest", "diagnostic") and not a.feedback.get("unfamiliar")]
+    due = [u.due for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))]
     meta = {
         "tutor_id": topic.id,
+        "order": topic.order_index,  # learning order, for sorting in Bases
+        "aliases": _aliases(topic),
         "track": track_link(track),
         "status": STATUS_LABEL[status],
         "edge": edge,
         "target_level": topic.target_level,
+        # For Bases views (vault/bases.py): sortable, filterable facts about where you are.
+        "last_studied": f"{attempts[0].created_at.astimezone():%Y-%m-%d}" if attempts else None,
+        "next_review": f"{min(due).astimezone():%Y-%m-%d}" if due else None,
+        "open_mistakes": sum(1 for m in mistakes if m.fixed_at is None),
+        "right_recent": round(sum(a.score >= RIGHT for a in scored[:10]) / len(scored[:10]), 2) if scored else None,
         "concepts": [concept_link(c) for c in core],
         "prerequisites": [link(p) for p in prereqs],
         "tags": ["swe-tutor", f"track/{track.id}", f"status/{status}"],
@@ -609,14 +680,21 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
 LESSON_TEMPLATE = "# {title}\n\n{{lesson}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
-def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | None = None) -> None:
+def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | None = None,
+                      studied: set[tuple[str, int]] | None = None) -> None:
     vault = vault or get_vault()
     topic = graph.topics[lesson.topic_id]
     c = lesson.content
     level = lesson.level
+    studied = stats.studied_lessons(db) if studied is None else studied
+    nav = []
+    if (topic.id, level - 1) in studied:
+        nav.append(f"← {aliased(lesson_name(topic, level - 1), f'L{level - 1} {LEVEL_NAMES.get(level - 1, "")}')}")
+    if (topic.id, level + 1) in studied:
+        nav.append(f"{aliased(lesson_name(topic, level + 1), f'L{level + 1} {LEVEL_NAMES.get(level + 1, "")}')} →")
     parts = [
         f"**{link(topic)}** · L{level} {LEVEL_NAMES.get(level, '')} · {track_link(graph.tracks[topic.track_id])} · "
-        f"{day_label(lesson.created_at)}",
+        f"{day_label(lesson.created_at)}" + (f"  \n{' · '.join(nav)}" if nav else ""),
     ]
     if c.get("key_takeaways"):
         parts += ["", callout("summary", "Key takeaways", "\n".join(f"- {t}" for t in c["key_takeaways"]), folded=False)]
@@ -648,10 +726,20 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
                   callout("success", "Solution", faded.get("solution", ""))]
     if c.get("common_mistakes"):
         parts += ["", callout("warning", "Common mistakes", "\n".join(f"- {m}" for m in c["common_mistakes"]), folded=False)]
-    parts += ["", f"**Test yourself:** the practice questions in {link(topic)}, with the answers folded."]
+    # The lesson's own check questions, one per part: retrieval right after reading.
+    check_ids = [i for part in c.get("parts") or [] for i in part.get("item_ids", [])[:1]]
+    checks = [db.get(Item, i) for i in check_ids]
+    checks = [it for it in checks if it is not None]
+    if checks:
+        parts += ["", "## Test yourself", "_Answer each before opening it._"]
+        for n, it in enumerate(checks, 1):
+            parts += ["", f"**{n}.** {_question_md(it)}", "", callout("success", "Answer", _right_answer_md(it))]
+    parts += ["", f"More practice questions on {link(topic)}."]
     vault.write_note(
         f"Lessons/{lesson_name(topic, level)}.md",
-        {"topic": link(topic), "level": level, "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"],
+        {"topic": link(topic), "level": level, "track": track_link(graph.tracks[topic.track_id]),
+         "skills": [p.get("skill", "").strip() for p in c.get("parts") or [] if p.get("skill", "").strip()],
+         "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"],
          "created": f"{lesson.created_at.astimezone():%Y-%m-%d}"},
         LESSON_TEMPLATE.replace("{title}", c.get("title") or f"{topic.name} (L{level})"),
         {"lesson": "\n".join(parts)},
@@ -664,7 +752,7 @@ def write_lesson_notes(db: Session, graph: Graph, topic_id: str, vault: Vault | 
     lessons = list(db.scalars(select(Lesson).where(Lesson.topic_id == topic_id)))
     for les in _latest_per_level(lessons):
         if (topic_id, les.level) in studied:
-            write_lesson_note(db, graph, les, vault)
+            write_lesson_note(db, graph, les, vault, studied)
 
 
 # ---------------------------------------------------------------- concept notes
@@ -735,12 +823,8 @@ def write_track_note(db: Session, graph: Graph, track_id: str, edges: dict[str, 
     lines = [f"> {track.description}", "",
              f"**Depth reached:** {bar(depth)} {depth:.0%} · **At target:** {counts['done']} of {len(tids)} · "
              f"**Learning:** {counts['learning']}", "",
-             "| | Topic | Depth |", "|:-:|---|---|"]
-    for tid in tids:
-        t = graph.topics[tid]
-        st, e = statuses[tid]
-        lines.append(f"| {STATUS_ICON[st]} | {link(t)} | {_depth(e, t.target_level)} |")
-    lines += ["", "🟢 at target · 🟡 learning · 🔴 to learn · ⚪ not started"]
+             # A live view (Study.base): sort or filter by any column; in learning order to start with.
+             "![[Study.base#This track]]"]
     vault.write_note(
         track_rel(track),
         {"tutor_track": track.id, "progress": f"{counts['done']}/{len(tids)}", "tags": ["swe-tutor", "track"],
@@ -759,7 +843,9 @@ VAULT_GUIDE = """- **Topics/**: one note per topic. *Practice questions* are sel
 - **Mistakes**: every wrong answer with the right one, confident mistakes first.
 - **Lessons/**: each lesson you've studied, with worked examples and key takeaways.
 - **Concepts/**: the big ideas that connect topics across tracks.
-- **Tracks/**: progress through each area. **Sessions/**: what you did each day.
+- **Tracks/**: progress through each area. **Sessions/**: what you did each day; Obsidian's *Open today's daily note* opens today's, for your reflections.
+- **Study views** (bookmarked): live tables you can sort and filter: *Continue*, *Due for review*, *Needs work*, *By track* and a *Board*. **Lessons** lists every lesson. For a topic's lessons beside it, drag *This topic.base* into the right sidebar.
+- **Quick switcher** (⌘O) finds a topic by its key terms too ("p-value", "MLE").
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
 - **Curriculum map** (a canvas): every track as a box, each topic to the right of what it builds on. Redrawn after each session.
 - **Graph view**: opens on your knowledge map (topics around their track, 🔵 tracks, 🟢 at target, 🟡 learning, 🔴 to learn, dark = not started). The *SWE Tutor* bookmarks switch views: *What I know*, *Concept web*, *Everything*. Hover a note to light up its links.
@@ -808,12 +894,7 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     current = sorted((tid for tid in last if statuses[tid][0] != "done"), key=lambda t: last[t], reverse=True)[:8]
     out += ["", "## ▶️ Continue"]
     if current:
-        out += ["| Topic | Track | Depth | Last studied |", "|---|---|---|---|"]
-        for tid in current:
-            t = graph.topics[tid]
-            st, e = statuses[tid]
-            out.append(f"| {STATUS_ICON[st]} {link(t)} | {track_link(graph.tracks[t.track_id], in_table=True)} | "
-                       f"{_depth(e, t.target_level)} | {ago(last[tid], now)} |")
+        out.append("![[Study.base#Continue]]")  # live: sort by any column (more views in Study views)
     else:
         out.append("_Nothing in progress yet. Start a session in the app._")
 
@@ -863,7 +944,9 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     if days:
         out += ["", "## 📅 Recent study", "| Day | Time | Questions | Right |", "|---|:-:|:-:|:-:|"]
         for day, (minutes, n, n_right) in days.items():
-            label = aliased(f"Sessions/{day:%Y-%m-%d}", f"{day:%a} {day.day} {day:%b}", in_table=True)
+            label = f"{day:%a} {day.day} {day:%b}"
+            if vault.path(f"Sessions/{day:%Y-%m-%d}.md").exists():  # today's is written when a session ends
+                label = aliased(f"Sessions/{day:%Y-%m-%d}", label, in_table=True)
             out.append(f"| {label} | {duration(minutes)} | {n} | {f'{n_right / n:.0%}' if n else '–'} |")
 
     out += ["", callout("info", "How this vault works", VAULT_GUIDE)]

@@ -1,0 +1,37 @@
+import { useEffect, useId, useState } from 'react'
+
+/** A Mermaid diagram from a lesson (```mermaid block), drawn the way Obsidian draws it in the vault.
+ * Mermaid is large, so it loads only when a lesson has a diagram. If the diagram doesn't parse,
+ * its source is shown instead: the lesson still reads. */
+export function MermaidDiagram({ code }: { code: string }) {
+  const id = `mermaid-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
+  const [svg, setSvg] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+    import('mermaid')
+      .then(async ({ default: mermaid }) => {
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral' })
+        const { svg } = await mermaid.render(id, code)
+        if (!cancelled) setSvg(svg)
+      })
+      .catch(() => {
+        document.getElementById(`d${id}`)?.remove() // mermaid leaves its error drawing in the page
+        if (!cancelled) setFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [code, id])
+
+  if (failed || svg === null) {
+    return (
+      <pre className={failed ? '' : 'opacity-60'}>
+        <code>{code}</code>
+      </pre>
+    )
+  }
+  return <div className="not-prose my-4 flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+}

@@ -648,6 +648,21 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
     )
 
 
+_MERMAID_BLOCK = re.compile(r"```mermaid\n(.*?)```", re.DOTALL)
+_QUOTED_MESSAGE = re.compile(r':\s*"([^"\n]*)"\s*$')
+
+
+def tidy_diagrams(markdown: str) -> str:
+    """Sequence-diagram messages are plain text in Mermaid: quotes around them are drawn as quotes."""
+    def fix(m: re.Match) -> str:
+        code = m.group(1)
+        if code.lstrip().startswith("sequenceDiagram"):
+            code = "\n".join(_QUOTED_MESSAGE.sub(r": \1", line) if "->" in line or "-)" in line or "-x" in line else line
+                             for line in code.split("\n"))
+        return f"```mermaid\n{code}```"
+    return _MERMAID_BLOCK.sub(fix, markdown)
+
+
 def store_lesson(db: Session, topic_id: str, level: int, style: str, content: LessonContent, model: str = "") -> Lesson:
     """Save a lesson. Each part's questions are checked like any question and go in the bank,
     tagged with their part; the lesson keeps their ids (`parts[i].item_ids`)."""
@@ -670,6 +685,7 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
             ids.append(row.id)
         raw.pop("questions", None)
         raw["item_ids"] = ids
+        raw["explanation_md"] = tidy_diagrams(raw.get("explanation_md", ""))
     flag_modified(lesson, "content")
     db.flush()
     return lesson

@@ -179,6 +179,13 @@ Lesson principles (from learning science):
   subgoal label naming its purpose ("Set up the accumulator", "Loop over the items", "Isolate
   the variable"; the same wording for the same purpose in every example, so the labels become
   a reusable plan), a self-explanation question ("why this step?") and its answer.
+- A part may include one small diagram in a ```mermaid block when the idea is a structure or a
+  flow (where data moves, the steps of a process, how parts connect: git's working tree →
+  index → commits, a request's path, a gradient-descent loop): words plus a picture are learned
+  better than words alone. Keep it small (at most about 8 nodes) and use only `flowchart LR`,
+  `flowchart TD` or `sequenceDiagram`. In flowcharts put node and edge labels in double quotes;
+  in sequence diagrams write messages plainly, without quotes. Most parts need no diagram;
+  never draw a list as one.
 - Each part has exactly 2 quick questions on that part's skill, similar to its worked example
   and answerable in under two minutes, using only the allowed kinds listed in the request. The
   second is only asked if the first is missed, so make them independent: different surface

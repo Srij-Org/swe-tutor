@@ -220,3 +220,11 @@ def test_tutor_sees_the_reference_but_is_told_to_hide_it(db, graph):
     db.flush()
     context = tutor._context(db, f"item:{item.id}", "", 1)
     assert "SECRET STEPS" in context and "never quote it" in context
+
+
+def test_sequence_diagram_messages_lose_their_quotes():
+    md = 'Look:\n\n```mermaid\nsequenceDiagram\nClient->>Server: "GET /users/7"\nServer-->>Client: "200 OK"\n```\n' \
+         '```mermaid\nflowchart LR\n  A["Working tree"] -->|"git add"| B["Index"]\n```'
+    out = generate.tidy_diagrams(md)
+    assert "Client->>Server: GET /users/7\nServer-->>Client: 200 OK" in out
+    assert 'A["Working tree"] -->|"git add"| B["Index"]' in out  # flowcharts need their quotes

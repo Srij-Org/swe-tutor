@@ -4,6 +4,7 @@ import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { MermaidDiagram } from './MermaidDiagram'
 
 /** A phrase to mark in the rendered text (e.g. an idea a question relies on). */
 export type Mark = { text: string; key: string; active: boolean }
@@ -76,6 +77,13 @@ export function Markdown({
           ...(marks?.length ? [rehypeMarks(marks)] : []),
         ]}
         components={{
+          pre: ({ node, children }) => {
+            const code = node?.children[0] as HNode | undefined
+            if (code?.tagName === 'code' && String(code.properties?.className ?? '').includes('language-mermaid')) {
+              return <MermaidDiagram code={(code.children ?? []).map((c) => c.value ?? '').join('')} />
+            }
+            return <pre>{children}</pre>
+          },
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer">
               {children}

@@ -25,7 +25,7 @@ from swe_tutor.vault import obsidian
 log = logging.getLogger(__name__)
 
 # Bump when note templates gain sections; existing notes are upgraded on their next write.
-VAULT_VERSION = 6
+VAULT_VERSION = 7
 
 BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
 MY_NOTES_HEADING = "## My notes"
@@ -181,6 +181,9 @@ class Vault:
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=False)
         obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
         obsidian.setup_extended_graph(self.root)  # if that plugin is installed (once per version)
+        from swe_tutor.vault import bases
+
+        bases.write_bases(self)  # the Bases views (once per version)
 
     def write_file(self, rel: str, text: str) -> bool:
         """Write a whole tutor-owned file (e.g. a canvas) if it changed; never fails the caller."""

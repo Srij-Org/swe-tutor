@@ -211,6 +211,28 @@ links; node shapes mark tracks, concepts, lessons and logs (`obsidian.setup_exte
 map.canvas` is a generated Obsidian canvas: one box per track, topics in columns by prerequisite
 depth, coloured by status.
 
+**Kept short enough to use.** A topic note shows your open mistakes (at most 6, confident ones
+first) and 3 recent questions as self-tests, your answer and feedback trimmed and folded; earlier
+tries are one line, and hint chats stay in the app. Misconceptions are listed only until that
+level is answered right (then struck through under *Put right*), with rewordings of the same
+belief merged (`notes.current_misconceptions`). The topic's lesson takeaways are collected under
+*Key takeaways*. Mistakes.md shows the 15 most important open mistakes, grouped by topic; fixed
+ones are counted per topic. Lessons link to the level before and after and end with their check
+questions, and may hold a small Mermaid diagram (rendered by Obsidian and by the app,
+`MermaidDiagram.tsx`; Mayer's multimedia principle).
+
+**Bases** (built into Obsidian, `vault/bases.py`): topic notes carry `last_studied`,
+`next_review`, `open_mistakes`, `right_recent`, `order` and `aliases`; lesson notes `track` and
+`skills`. `Study.base` has views *Continue*, *Due for review*, *Needs work*, *By track*, a
+*Board* and *This track* (embedded in each track note, where `this` is the track); the dashboard
+embeds *Continue*. `Lessons.base` lists lessons; `This topic.base` is for the right sidebar.
+Setup also points Obsidian's daily notes at `Sessions/` (its daily-note button opens the study
+log), declares the property types and bookmarks the bases.
+
+No community plugins are needed. Flashcard plugins (Spaced Repetition and the like) are left out
+on purpose: their reviews would run on a second schedule the tutor can't see, so they'd neither
+count toward mastery nor stop the tutor scheduling the same review.
+
 Note types (`vault/notes.py`): the dashboard, topics, lessons, core concepts
 (`curriculum/concepts.yaml`, the cross-cutting ideas that connect topics in the graph), tracks,
 daily study logs, mistakes, resources and projects. Generic text (template level descriptions,
