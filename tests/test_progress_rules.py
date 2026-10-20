@@ -1,0 +1,190 @@
+"""Rules that keep you moving: recent evidence counts most, partly right is progress, one slip
+doesn't unlearn a level, sessions don't loop, the frontier moves, and testing out."""
+
+from datetime import timedelta
+
+import pytest
+
+from swe_tutor.db.models import Attempt, Item, Mastery, StudySession
+from swe_tutor.engine import mastery, scheduler
+from swe_tutor.engine import session as sess
+from swe_tutor.engine.frontier import FrontierItem
+
+W = mastery.DIRECT_WEIGHT
+
+
+def _row(db, topic="py-loops", level=1):
+    return db.get(Mastery, (topic, level))
+
+
+def _answer(db, score, topic="py-loops", level=1):
+    return mastery.record_direct(db, topic, level, mastery.Evidence(score, W))
+
+
+def test_old_misses_fade_so_recent_success_counts(db):
+    for _ in range(15):
+        _answer(db, 0.0)
+    for _ in range(20):
+        _answer(db, 1.0)
+    row = _row(db)
+    assert row.alpha + row.beta - 2 <= mastery.EVIDENCE_CAP + 1e-9
+    # Without the cap: 40 right-weight against 30 wrong would still be at 0.57.
+    assert mastery.is_mastered(row)
+
+
+def test_the_cap_keeps_the_mean():
+    row = Mastery(topic_id="t", level=1, alpha=40.0, beta=14.0, direct_attempts=30, streak=0, inferred=False, lapsed=False)
+    before = (row.alpha - 1) / (row.beta - 1)
+    mastery._add(row, mastery.Evidence(0.5, 0.0))  # no new evidence: just the cap
+    assert pytest.approx((row.alpha - 1) / (row.beta - 1)) == before
+
+
+def test_partly_right_keeps_the_streak_and_a_learned_level(db):
+    _answer(db, 1.0)
+    _answer(db, 0.7)  # missed a point
+    assert _row(db).streak == 1
+    _answer(db, 1.0)
+    _answer(db, 1.0)
+    assert mastery.is_mastered(_row(db))
+    for _ in range(5):
+        _answer(db, 0.65)
+    assert mastery.is_mastered(_row(db))  # partly right never pulls it down
+    _answer(db, 0.3)
+    assert _row(db).streak == 0
+
+
+def test_one_slip_keeps_a_level_two_in_a_row_lose_it(db):
+    for _ in range(3):
+        _answer(db, 1.0)
+    assert mastery.is_mastered(_row(db))
+    _answer(db, 0.0)
+    assert mastery.is_mastered(_row(db)) and _row(db).lapsed
+    _answer(db, 1.0)
+    assert not _row(db).lapsed  # put right: the slip is forgiven
+    _answer(db, 0.0)
+    _answer(db, 0.0)
+    assert not mastery.is_mastered(_row(db)) and not _row(db).lapsed
+
+
+def test_partly_right_adds_no_retest(db, graph, fake_llm):
+    s = StudySession(kind="focus", state={"queue": [], "current": None, "history": []})
+    db.add(s)
+    db.flush()
+    item = Item(topic_id="py-loops", level=1, kind="short", prompt="Q", data={})
+    db.add(item)
+    db.flush()
+    step = {"type": "practice", "topic_id": "py-loops", "level": 1}
+    sess._queue_retest(s, step, Attempt(item_id=item.id, score=0.7, dont_know=False, feedback={}))
+    assert s.state["queue"] == []
+    sess._queue_retest(s, step, Attempt(item_id=item.id, score=0.3, dont_know=False, feedback={}))
+    assert [st["type"] for st in s.state["queue"]] == ["retest"]
+
+
+def test_an_idea_is_asked_at_most_twice_in_a_session(db, graph, fake_llm):
+    s = StudySession(kind="focus", state={"queue": [], "current": None, "history": [
+        {"type": "review", "topic_id": "py-loops", "level": 1}, {"type": "retest", "topic_id": "py-loops", "level": 1}]})
+    db.add(s)
+    db.flush()
+    item = Item(topic_id="py-loops", level=1, kind="mcq", prompt="Q", data={})
+    db.add(item)
+    db.flush()
+    sess._queue_retest(s, {"type": "practice", "topic_id": "py-loops", "level": 1},
+                       Attempt(item_id=item.id, score=0.0, dont_know=False, feedback={}))
+    assert s.state["queue"] == []
+
+
+def test_every_session_starts_a_new_topic_early(graph):
+    def f(tid, started):
+        return FrontierItem(tid, 2 if started else 1, graph.topics[tid].track_id, 1.0, started)
+
+    frontier = [f("py-running-code", True), f("tool-shell", True), f("net-internet-basics", True),
+                f("tool-editor", False), f("math-vectors", False)]
+    picks = sess.pick_topics(graph, frontier, 3, minutes=30)
+    assert [p.topic_id for p in picks][0] == "tool-editor"  # new first, so it comes early
+    assert sum(not p.in_progress for p in picks) == 1
+    full = sess.pick_topics(graph, frontier, 3)
+    assert sum(not p.in_progress for p in full) == 2
+    only_new = sess.pick_topics(graph, [f("tool-editor", False), f("math-vectors", False)], 3)
+    assert len(only_new) == 2
+
+
+def test_a_topic_deep_enough_to_unlock_others_stops_jumping_the_queue(db, graph):
+    from swe_tutor.engine.frontier import compute_frontier
+
+    # Started and at L2, which is what its dependents need: no more priority boost for L3.
+    needed = max(e.required_level for e in graph.dependents["tool-shell"])
+    edges = {"tool-shell": needed}
+    boosted = {f.topic_id: f.priority for f in compute_frontier(graph, edges, {"tool-shell"})}
+    plain = {f.topic_id: f.priority for f in compute_frontier(graph, edges, set())}
+    assert boosted["tool-shell"] == plain["tool-shell"]
+
+
+def test_sessions_left_open_overnight_are_ended(db, graph, fake_llm):
+    old = StudySession(kind="daily", state={"queue": [], "current": None, "history": []},
+                       started_at=scheduler.now_utc() - timedelta(hours=20))
+    fresh = StudySession(kind="daily", state={"queue": [], "current": None, "history": []})
+    db.add_all([old, fresh])
+    db.flush()
+    assert sess.end_stale(db) == 1
+    assert old.ended_at is not None and fresh.ended_at is None
+
+
+def test_writing_code_from_scratch_comes_every_other_day(db, graph, fake_llm):
+    for lvl in (1, 2):
+        mastery.infer_known(db, "py-running-code", lvl)
+    stages = [st["stage"] for st in sess.coding_block(db, graph)]
+    assert stages == ["predict", "modify", "make"]
+    item = Item(topic_id="py-running-code", level=2, kind="code", prompt="Write it", data={})
+    db.add(item)
+    db.flush()
+    db.add(Attempt(item_id=item.id, context="coding", score=1.0, response={}, feedback={}))
+    db.flush()
+    assert [st["stage"] for st in sess.coding_block(db, graph)] == ["predict", "modify"]
+
+
+def _testout(db, graph, scores):
+    s = sess.start_testout(db, "py-loops")
+    results = []
+    for score in scores:
+        step = sess.current(db, s)
+        assert step["type"] == "item" and step["context"] == "testout", step
+        results.append(sess.submit(db, s, {"choice": 0 if score else 1}, 3, 20_000))
+        sess.advance(db, s)
+    return s, results
+
+
+def test_testing_out_marks_the_levels_known(db, graph, fake_llm):
+    target = graph.topics["py-loops"].target_level
+    s, results = _testout(db, graph, [1, 1])
+    assert results[0]["testout"]["passed"] is None and results[1]["testout"]["passed"] is True
+    assert mastery.topic_edges(db).get("py-loops") == target
+    assert all(db.get(scheduler.ReviewUnit, ("py-loops", lvl)) for lvl in range(1, target + 1))
+
+
+def test_a_missed_test_out_leads_into_the_normal_block(db, graph, fake_llm):
+    s, results = _testout(db, graph, [0])
+    assert results[0]["testout"]["passed"] is False
+    assert mastery.topic_edges(db).get("py-loops", 0) == 0
+    queue = s.state["queue"]
+    assert not any(st["type"] == "testout" for st in queue)
+    assert {st["type"] for st in queue} >= {"lesson", "practice"}
+
+
+def test_rescoring_history_only_ever_credits(db, graph):
+    from swe_tutor.engine import rescore
+
+    item = Item(topic_id="py-loops", level=1, kind="short", prompt="Q", data={})
+    db.add(item)
+    db.flush()
+    # Partly right, then right twice: learned under the current rules...
+    for score in (1.0, 0.7, 1.0, 1.0):
+        db.add(Attempt(item_id=item.id, context="practice", score=score, response={}, feedback={}))
+    # ...while the record (old rules) says not yet; another topic is known from the diagnostic.
+    db.add(Mastery(topic_id="py-loops", level=1, alpha=3.0, beta=3.0, direct_attempts=4, streak=0, inferred=False,
+                   lapsed=False))
+    mastery.infer_known(db, "py-conditionals", 2)
+    db.flush()
+    assert rescore.run_once(db, None) == [("py-loops", 1)]
+    assert mastery.is_mastered(db.get(Mastery, ("py-loops", 1)))
+    assert mastery.topic_edges(db)["py-conditionals"] == 2  # inferred knowledge untouched
+    assert rescore.run_once(db, None) == []  # once

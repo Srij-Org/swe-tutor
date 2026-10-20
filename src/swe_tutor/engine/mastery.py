@@ -42,6 +42,12 @@ CORRECT_SCORE = 0.8
 # remembered with difficulty ("Hard").
 FORGOTTEN_BELOW = 0.6
 STREAK_TO_MASTER = 3
+# Each level's belief holds at most this much evidence (pseudo-answers; an answer weighs
+# DIRECT_WEIGHT, so about the last 6 answers). Past it, both counts shrink in proportion: the
+# mean is kept, but recent answers move it. You learn: misses from before something clicked
+# shouldn't outvote what you can do now (knowledge tracing and Elo-style learner models assume
+# the same; Pelánek, 2016).
+EVIDENCE_CAP = 12.0
 
 
 @dataclass(frozen=True)
@@ -113,7 +119,8 @@ def status(m: Mastery | None) -> str:
 def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
     row = db.get(Mastery, (topic_id, level))
     if row is None:
-        row = Mastery(topic_id=topic_id, level=level, alpha=1.0, beta=1.0, direct_attempts=0, streak=0, inferred=False)
+        row = Mastery(topic_id=topic_id, level=level, alpha=1.0, beta=1.0, direct_attempts=0, streak=0, inferred=False,
+                      lapsed=False)
         db.add(row)
     return row
 
@@ -121,7 +128,23 @@ def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
 def _add(row: Mastery, ev: Evidence) -> None:
     row.alpha += ev.weight * ev.score
     row.beta += ev.weight * (1 - ev.score)
+    total = row.alpha + row.beta - 2.0  # evidence beyond the uniform prior
+    if total > EVIDENCE_CAP:
+        f = EVIDENCE_CAP / total
+        row.alpha = 1.0 + (row.alpha - 1.0) * f
+        row.beta = 1.0 + (row.beta - 1.0) * f
     row.updated_at = datetime.now(UTC)
+
+
+def is_partly_right(score: float) -> bool:
+    """Missed a point or two but not the idea: progress, not a miss (no streak reset, no re-test,
+    can't pull a learned level down). Still not "right" anywhere it's shown."""
+    return FORGOTTEN_BELOW <= score < CORRECT_SCORE
+
+
+def _hold_at_threshold(row: Mastery) -> None:
+    """Set the belief to just at the mastery line, keeping its successes."""
+    row.beta = min(row.beta, row.alpha * (1 - MASTERY_THRESHOLD) / MASTERY_THRESHOLD * (1 - 1e-9))
 
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Mastery:
@@ -132,16 +155,34 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Maste
     says nothing about whether you can recall the definitions.
     """
     row = get_or_create(db, topic_id, level)
+    was_mastered = is_mastered(row)
+    if was_mastered and is_partly_right(ev.score):
+        ev = Evidence(CORRECT_SCORE, ev.weight)  # partly right can't pull a learned level below the line
     _add(row, ev)
     row.direct_attempts += 1
     row.inferred = False
-    row.streak = (row.streak or 0) + 1 if ev.score >= CORRECT_SCORE else 0
+    if ev.score >= CORRECT_SCORE:
+        row.streak = (row.streak or 0) + 1
+        row.lapsed = False
+    elif not is_partly_right(ev.score):
+        row.streak = 0
     if row.streak >= STREAK_TO_MASTER and not is_mastered(row):
         forget_early_misses(row)
-    if ev.score >= 0.5:
+    if was_mastered and not is_mastered(row):
+        # One slip on a learned level is forgetting, not unlearning: it stays learned (its review
+        # comes back soon) unless the next answer misses too.
+        if not row.lapsed:
+            _hold_at_threshold(row)
+            row.lapsed = True
+        else:
+            row.lapsed = False
+    if ev.score >= FORGOTTEN_BELOW:
+        # Getting a harder level at least partly right shows the easier ones are known: credit
+        # them as a success (at reduced weight), not at this level's score, or a run of partly
+        # right L3 answers would wear L1 down once old evidence fades.
         for lower in range(1, level):
             lr = get_or_create(db, topic_id, lower)
-            _add(lr, Evidence(ev.score, ev.weight * LOWER_LEVEL_SHARE))
+            _add(lr, Evidence(1.0, ev.weight * LOWER_LEVEL_SHARE))
     db.flush()
     return row
 
@@ -193,6 +234,8 @@ def mark_unfamiliar(db: Session, topic_id: str) -> None:
                     for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id)))
     forget_inferred(db, topic_id)
     if practised:
+        row = get_or_create(db, topic_id, 1)
+        row.lapsed = True  # you said so yourself: not a slip to forgive
         record_direct(db, topic_id, 1, Evidence(0.0, DIRECT_WEIGHT / 2))
     db.flush()
 
@@ -204,7 +247,7 @@ def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
 
     for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id, Mastery.level >= from_level)):
         if row.inferred:
-            row.alpha, row.beta, row.inferred, row.streak = 1.0, 1.0, False, 0
+            row.alpha, row.beta, row.inferred, row.streak, row.lapsed = 1.0, 1.0, False, 0, False
             row.updated_at = datetime.now(UTC)
             unit = db.get(ReviewUnit, (topic_id, row.level))
             if unit is not None:

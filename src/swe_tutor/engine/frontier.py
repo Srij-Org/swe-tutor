@@ -40,7 +40,10 @@ def compute_frontier(
     """Rank frontier topics.
 
     Priority favours (a) your goal-weighted tracks, (b) topics that unblock many others,
-    (c) earlier topics within a track, and (d) finishing what you've started.
+    (c) earlier topics within a track, and (d) finishing what you've started, while going
+    deeper still unlocks something. Once a topic is deep enough for everything that needs it,
+    its next level waits behind new topics: widening what you can learn next moves you on
+    faster, and the depth still comes through reviews and the topics that use it.
     """
     in_progress = in_progress or set()
     items = []
@@ -54,7 +57,8 @@ def compute_frontier(
         unlocks = len(graph.dependents.get(topic.id, []))
         priority = track.weight * (1 + 0.15 * unlocks) / (1 + 0.03 * topic.order_index)
         started = topic.id in in_progress
-        if started:
+        needed = max((e.required_level for e in graph.dependents.get(topic.id, [])), default=0)
+        if started and edge < needed:
             priority *= 1.5
         items.append(FrontierItem(topic.id, edge + 1, topic.track_id, round(priority, 4), started))
     items.sort(key=lambda i: (-i.priority, graph.topics[i.topic_id].order_index))

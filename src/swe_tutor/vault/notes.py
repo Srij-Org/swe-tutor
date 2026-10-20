@@ -60,7 +60,8 @@ STATUS_ICON = {"done": "🟢", "learning": "🟡", "to-learn": "🔴", "not-star
 VERDICT_LABEL = {"correct": "Right", "partially_correct": "Partly right", "incorrect": "Wrong",
                  "dont_know": "Didn't know yet", "unfamiliar": "New to me"}
 CONTEXT_LABEL = {"practice": "practice", "try_first": "try-first", "review": "review", "diagnostic": "diagnostic",
-                 "remediation": "catch-up", "recall": "recall"}
+                 "remediation": "catch-up", "recall": "recall", "coding": "coding", "testout": "test out",
+                 "retest": "re-test", "check": "lesson check"}
 SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic": "Diagnostic"}
 RIGHT = mastery_mod.CORRECT_SCORE  # a score at or above this counts as right, as everywhere
 MAX_CODE_LINES = 80

@@ -193,6 +193,10 @@ def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> li
 RETEST_CONTEXTS = ("practice", "check", "review", "recall", "remediation", "retest", "coding")
 MAX_RETESTS = 4  # in one session
 MAX_FOLLOW_UPS = 5  # carried to the next session
+# One idea at most twice in a session as a review or re-test: more is massed practice, which
+# spacing beats, and it's what makes a session feel like it's going round in circles.
+MAX_ASKS = 2
+ASKED_TYPES = ("review", "retest")
 
 
 def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> None:
@@ -201,9 +205,15 @@ def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> No
         return
     if attempt.score >= mastery.CORRECT_SCORE and not attempt.dont_know:
         return
+    if mastery.is_partly_right(attempt.score) and not attempt.dont_know:
+        return  # missed a point, not the idea
+    if step["type"] == "review":
+        return  # a missed review gets its second chance as a requeued review instead (_requeue_review)
     state = _state(s)
     queue = list(state.get("queue", []))
     key = (step["topic_id"], step["level"])
+    if _asks(state, key) >= MAX_ASKS:
+        return
     queued = next((st for st in queue if st["type"] == "retest" and (st["topic_id"], st["level"]) == key), None)
     if queued is not None:
         queued.pop("item_id", None)
@@ -214,9 +224,16 @@ def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> No
     _save(s, state)
 
 
+def _asks(state: dict[str, Any], key: tuple[str, int]) -> int:
+    """How many times this session has asked (topic, level) as a review or re-test."""
+    return sum(1 for st in state.get("history", [])
+               if st.get("type") in ASKED_TYPES and (st.get("topic_id"), st.get("level")) == key)
+
+
 def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
     """At the end of a session: what to re-test next session (the latest miss per topic and
-    level, else an unsure right answer), newest first."""
+    level, else an unsure right answer), newest first. A miss put right later in the session
+    (e.g. its review's second chance) needs no re-test; a partly right answer isn't a miss."""
     from swe_tutor.db.settings_store import get_setting, set_setting
 
     chosen: dict[tuple[str, int], dict[str, Any]] = {}
@@ -224,7 +241,9 @@ def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
         if a.context not in RETEST_CONTEXTS or a.feedback.get("unfamiliar"):
             continue
         key = (a.item.topic_id, a.item.level)
-        missed = a.score < mastery.CORRECT_SCORE or a.dont_know
+        missed = a.dont_know or (a.score < mastery.CORRECT_SCORE and not mastery.is_partly_right(a.score))
+        if not missed and a.score >= mastery.CORRECT_SCORE and chosen.get(key, {}).get("reason") == "mistake":
+            del chosen[key]  # put right since
         if missed or ((a.confidence or 4) <= 2 and chosen.get(key, {}).get("reason") != "mistake"):
             chosen[key] = {"attempt_id": a.id, "topic_id": key[0], "level": key[1],
                            "reason": "mistake" if missed else "unsure"}
@@ -286,9 +305,12 @@ def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
 # The daily coding block. Tracing code predicts being able to write it (Lopez et al., 2008), and
 # predicting, then modifying working code, then making your own raised attainment (PRIMM:
 # Sentance et al., 2019). Writing code is the core skill for the goal, so every daily session has
-# a short block on a Python topic you've learned, the one practised least recently (spacing).
+# a short block on a Python topic you've learned, the one coded least recently (spacing). Writing
+# a whole function takes long (half an hour or more at first), so the "make" stage comes every
+# other day; predict and modify are daily.
 CODING_TRACK = "python"
 CODING_STAGES = (("predict", ["predict_output"]), ("modify", ["modify", "fix"]), ("make", ["code"]))
+MAKE_EVERY = timedelta(hours=36)
 
 
 def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
@@ -296,14 +318,20 @@ def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
     learned = [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1] if CODING_TRACK in graph.tracks else []
     if not learned:
         return []
-    last: dict[str, datetime] = {}
-    for a in db.scalars(select(Attempt).join(Item).where(Item.topic_id.in_(learned))):
-        last[a.item.topic_id] = max(last.get(a.item.topic_id, a.created_at), a.created_at)
+    last: dict[str, datetime] = {}  # when each topic was last in a coding block
+    made = datetime.min.replace(tzinfo=UTC)  # when you last wrote code from scratch in one
+    for a in db.scalars(select(Attempt).join(Item).where(Item.topic_id.in_(learned), Attempt.context == "coding")):
+        when = scheduler._as_utc(a.created_at)
+        last[a.item.topic_id] = max(last.get(a.item.topic_id, when), when)
+        if a.item.kind == "code":
+            made = max(made, when)
     writable = [t for t in learned if edges[t] >= 2]  # changing and writing code needs L2 (explain) first
     oldest = datetime.min.replace(tzinfo=UTC)
-    pick = min(writable or learned, key=lambda t: scheduler._as_utc(last[t]) if t in last else oldest)
+    pick = min(writable or learned, key=lambda t: last.get(t, oldest))
     level = min(edges[pick], 3)
     stages = CODING_STAGES if level >= 2 else CODING_STAGES[:1]
+    if datetime.now(UTC) - made < MAKE_EVERY:
+        stages = stages[:2]
     return [{"type": "coding", "topic_id": pick, "level": level, "kinds": kinds, "stage": stage}
             for stage, kinds in stages]
 
@@ -385,6 +413,20 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
     return [steps[i] for n, u in enumerate(units) if n in kept for i in u]
 
 
+def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None) -> list:
+    """The topics a session teaches: at least one you haven't started (two in a 45-minute or
+    full session), first so they come early, then started ones to take further. Without a
+    reserved place, topics you've started fill every slot and the frontier stops moving."""
+    fresh = [f for f in frontier if not f.in_progress]
+    started = [f for f in frontier if f.in_progress]
+    want_new = min(n, 2 if minutes is None or minutes >= 45 else 1)
+    picks = pick_spaced(graph, fresh, want_new)
+    picks += pick_spaced(graph, started, n - len(picks))
+    if len(picks) < n:  # not enough started ones: more new ones instead
+        picks += [f for f in pick_spaced(graph, fresh, n) if f not in picks][:n - len(picks)]
+    return picks
+
+
 def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSION,
                consume_recall: bool = True, minutes: int | None = None) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
@@ -394,7 +436,7 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
                for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
     frontier = compute_frontier(graph, edges, _in_progress_topics(db))
-    picks = pick_spaced(graph, frontier, new_topics)
+    picks = pick_topics(graph, frontier, new_topics, minutes)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.
     # A catch-up left over from a diagnostic or an unfinished session comes first: it unblocks a question.
@@ -418,9 +460,25 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     return fit_to_minutes(steps, minutes) if minutes else steps
 
 
+STALE_AFTER = timedelta(hours=12)
+
+
+def end_stale(db: Session) -> int:
+    """End sessions left open more than 12 hours: a new day starts a new session, and the old
+    one's ending still has work to do (carry its re-tests over, write the day's study log,
+    write the next questions overnight)."""
+    cutoff = datetime.now(UTC) - STALE_AFTER
+    stale = [s for s in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None)))
+             if scheduler._as_utc(s.started_at) < cutoff]
+    for s in stale:
+        end(db, s)
+    return len(stale)
+
+
 def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None) -> StudySession:
     from swe_tutor.db.models import Catchup
 
+    end_stale(db)  # first, so their re-tests come into this session
     graph = load_graph(db)
     s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics, minutes=minutes), "current": None,
                                           "history": [], "requeued": [], "practice_counts": {}})
@@ -441,6 +499,55 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
     db.add(s)
     db.flush()
     return s
+
+
+# Test out: two harder questions at a topic's target depth. Both right shows the levels below are
+# known (like the diagnostic's inference), so their lessons and practice are skipped; a miss
+# means learning it the usual way, which follows straight on. Long kinds (whole programs, design
+# write-ups) are left out: a test out should take minutes.
+TESTOUT_QUESTIONS = 2
+TESTOUT_SKIP_KINDS = ("code", "design", "shell", "review_diff")
+
+
+def start_testout(db: Session, topic_id: str) -> StudySession:
+    graph = load_graph(db)
+    topic = graph.topics[topic_id]
+    level = topic.target_level
+    if mastery.topic_edges(db).get(topic_id, 0) >= level:
+        raise ValueError("You already know this topic to its target depth")
+    kinds = [k for k in generate.kinds_for(topic.track_id, level) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
+    queue = [{"type": "testout", "topic_id": topic_id, "level": level, "kinds": kinds, "n": i + 1}
+             for i in range(TESTOUT_QUESTIONS)]
+    s = StudySession(kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [],
+                                          "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    return s
+
+
+def _after_testout(db: Session, s: StudySession, graph: Graph, step: dict, attempt: Attempt) -> dict[str, Any]:
+    """Passed (all right): mark the levels up to this one known. A miss: learn it normally next."""
+    topic_id, level = step["topic_id"], step["level"]
+    state = _state(s)
+    queue = [st for st in state.get("queue", []) if not (st["type"] == "testout" and st["topic_id"] == topic_id)]
+    if attempt.score < mastery.CORRECT_SCORE:
+        edge = mastery.topic_edges(db).get(topic_id, 0)
+        state["queue"] = queue + topic_block(db, topic_id, min(5, edge + 1))
+        _save(s, state)
+        return {"passed": False, "level": level}
+    answered = db.scalars(select(Attempt).join(Item).where(
+        Attempt.session_id == s.id, Attempt.context == "testout", Item.topic_id == topic_id)).all()
+    if len(answered) < TESTOUT_QUESTIONS:
+        return {"passed": None, "level": level, "remaining": TESTOUT_QUESTIONS - len(answered)}
+    for lvl in range(1, level + 1):
+        before = mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl)))
+        mastery.infer_known(db, topic_id, lvl)
+        scheduler.ensure_unit(db, topic_id, lvl)
+        if not before:
+            mastery.record_event(db, topic_id, lvl, "learned")
+    state["queue"] = queue
+    _save(s, state)
+    return {"passed": True, "level": level}
 
 
 RELEARN_WINDOW = timedelta(days=30)
@@ -544,6 +651,8 @@ def target_difficulty(db: Session, step: dict[str, Any]) -> int:
     all, questions right (about 85%: Wilson et al., 2019), so practice starts easy after a lesson,
     gets harder with each right answer in a row and eases off after a miss. The last question
     before a level counts as learned is a hard one. Reviews and probes are medium."""
+    if step["type"] == "testout":
+        return 3  # it's a test of whether you already know it well
     if step["type"] not in ("practice", "remediation"):
         return 2
     row = db.get(mastery.Mastery, (step["topic_id"], step["level"]))
@@ -684,7 +793,8 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
                 return {"type": "complete", "summary": s.summary}
             step = diagnostic_step(graph, d, topic_id)
         else:
-            queue = [st for st in state.get("queue", []) if not _settled(db, st)]
+            queue = [st for st in state.get("queue", []) if not _settled(db, st)
+                     and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)]
             if not queue:
                 end(db, s)
                 return {"type": "complete", "summary": s.summary}
@@ -953,7 +1063,7 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
 
     if attempt.score >= mastery.CORRECT_SCORE and step["type"] in ("review", "practice", "try_first", "remediation",
                                                                     "recall", "retry", "check", "retest", "build",
-                                                                    "coding"):
+                                                                    "coding", "testout"):
         effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id, level=level)
 
     if step["type"] in ("practice", "try_first"):
@@ -962,6 +1072,8 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
         _after_check(db, s, graph, step, attempt, after)
     if step["type"] == "build":
         _after_build(db, graph, step, attempt)
+    if step["type"] == "testout":
+        effects["testout"] = _after_testout(db, s, graph, step, attempt)
 
     if after:
         for lvl in range(1, level + 1):

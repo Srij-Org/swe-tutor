@@ -314,6 +314,7 @@ MAX_AVOID = 40
 # A question sharing this much of its wording with one you've answered is the same situation
 # reworded (e.g. `echo "a" > log.txt` twice vs `echo "first" > log.txt` twice): it counts as seen.
 NEAR_DUPLICATE = 0.5
+MAX_QUICK_RUBRIC = 3
 _STOPWORDS = set(
     "a an the and or of to in on at is are be it its this that with for from as by you your what which how why when "
     "does do did can will would should into than then there their they them we our".split()
@@ -343,7 +344,15 @@ def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclu
         words = _words(item.prompt)
         return max((similarity(words, a) for a in answered), default=0.0)
 
-    scored = [(closest(i), i) for i in items if i.kind in kinds and i.id not in exclude and i.id not in attempted]
+    # Quick steps (reviews, re-tests, checks) skip written questions in the older long style,
+    # with more key points than a two-minute answer covers; practice can still use them.
+    quick = set(kinds) <= set(QUICK_KINDS)
+
+    def fits(i: Item) -> bool:
+        return not (quick and i.kind == "short" and len(i.data.get("rubric", [])) > MAX_QUICK_RUBRIC)
+
+    scored = [(closest(i), i) for i in items
+              if i.kind in kinds and i.id not in exclude and i.id not in attempted and fits(i)]
     scored.sort(key=lambda pair: pair[0])
     return [i for sim, i in scored if sim < NEAR_DUPLICATE]
 

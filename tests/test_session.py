@@ -408,13 +408,32 @@ def test_failed_review_is_requeued_once(db, graph, fake_llm):
     s = sess.start_daily(db, new_topics=0)
     assert [st["type"] for st in s.state["queue"]] == ["review", "coding", "coding", "coding"]  # + the coding block
     s.state = {**s.state, "queue": s.state["queue"][:1]}  # just the review here
-    first = answer(db, s, correct=False)
-    # The review comes back once, and the idea is re-tested with a new question at the end.
-    assert [st["type"] for st in s.state["queue"]] == ["review", "retest"]
-    assert s.state["queue"][1]["of"] == first["attempt_id"]
+    answer(db, s, correct=False)
+    # The review comes back once with a new question: that's its re-test (no extra one at the end).
+    assert [st["type"] for st in s.state["queue"]] == ["review"]
     sess.advance(db, s)
     second = answer(db, s, correct=False)
-    assert [(st["type"], st["of"]) for st in s.state["queue"]] == [("retest", second["attempt_id"])]  # the latest miss
+    assert s.state["queue"] == []  # asked twice: enough for one session
+    sess.end(db, s)
+    from swe_tutor.db.settings_store import get_setting
+
+    follow = get_setting(db, "follow_ups")
+    assert [(e["topic_id"], e["level"], e["attempt_id"]) for e in follow] == [("py-loops", 3, second["attempt_id"])]
+
+
+def test_a_review_put_right_on_its_second_chance_needs_no_follow_up(db, graph, fake_llm):
+    mastery.infer_known(db, "py-loops", 3)
+    unit = scheduler.ensure_unit(db, "py-loops", 3)
+    unit.due = scheduler.now_utc()
+    s = sess.start_daily(db, new_topics=0)
+    s.state = {**s.state, "queue": s.state["queue"][:1]}
+    answer(db, s, correct=False)
+    sess.advance(db, s)
+    answer(db, s, correct=True)
+    sess.end(db, s)
+    from swe_tutor.db.settings_store import get_setting
+
+    assert not get_setting(db, "follow_ups")
 
 
 def test_diagnostic_session_end_to_end(db, graph, fake_llm):

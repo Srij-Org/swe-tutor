@@ -47,7 +47,7 @@ PRIORITY_BACKGROUND = 200
 RATE_LIMIT_PAUSE = 30.0  # seconds all workers wait after a rate limit
 BLOCK_SECONDS = 120.0  # after "no credits" / "no key", stop preparing for a while
 
-ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic", "pretest", "coding"}
+ITEM_STEPS = {"review", "practice", "try_first", "remediation", "recall", "diagnostic", "pretest", "coding", "testout"}
 MIN_BATCH, MAX_BATCH = 2, 5  # questions per generation call
 RESOURCE_QUESTIONS = 4  # per finished resource: two next session, one a week later, one spare
 

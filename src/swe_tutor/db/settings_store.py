@@ -49,6 +49,8 @@ DEFAULTS: dict[str, Any] = {
     # The review scheduler fitted to your own reviews (engine/scheduler.py fit_parameters); None: defaults.
     "fsrs_parameters": None,
     "fsrs_fitted_reviews": 0,
+    # Past answers re-scored under the current mastery rules (engine/rescore.py), crediting only.
+    "rescore_version": 0,
 }
 
 

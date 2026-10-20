@@ -53,7 +53,8 @@ name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
 | Interleaving | Reviews alternate across tracks |
 | Small learner-paced segments, worked examples | Lessons in 2-4 parts, one skill each, with a check question after each part |
 | Pretesting, productive failure (with prior knowledge) | A question before each new topic; "try first" in maths, worked examples first in programming |
-| Mastery criteria, desirable difficulty | 3 right in a row to move on; difficulty rises with each right answer |
+| Mastery criteria, desirable difficulty | 3 right in a row to move on (partly right keeps the run going); difficulty rises with each right answer; recent answers count most, and one slip doesn't unlearn a level |
+| Keep moving forward | A new topic early in every session; *Test out* skips what you already know |
 | Re-testing errors | Missed ideas come back with a new question at the end of the session and next session |
 | Reading before writing code (PRIMM) | A coding block every session: predict the output → modify or fix working code → write your own; build tasks combine topics |
 | Quick retrieval | Reviews are quick questions (about 2 minutes); long written answers stay in practice |

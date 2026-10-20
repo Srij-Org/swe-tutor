@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, XCircle } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
@@ -8,6 +8,7 @@ import { ARMED, Badge, Button, LEVEL_NAMES, useTwoStep } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
+import { useActiveTime } from './useActiveTime'
 import { draftText, hasAnswer, initialDraft, ItemInput, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -39,6 +40,7 @@ const CONTEXT_LABEL: Record<string, string> = {
   retest: 'Back to an idea',
   build: 'Build',
   coding: 'Coding',
+  testout: 'Test out',
 }
 
 const MAX_HINTS = 4
@@ -72,14 +74,14 @@ export function ItemStep({
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
   const twoStep = useTwoStep()
   const [error, setError] = useState<string | null>(null)
-  const started = useRef(Date.now())
+  const activeMs = useActiveTime()
   const isDiagnostic = data.context === 'diagnostic'
   // Reviews check recall: the key idea in a couple of minutes, not an essay.
   const quick = ['review', 'recall', 'retest'].includes(data.context)
   const [longAnswer, setLongAnswer] = useState(false)
   useEffect(() => {
     if (!quick) return
-    const timer = window.setInterval(() => setLongAnswer(Date.now() - started.current > 5 * 60_000), 15_000)
+    const timer = window.setInterval(() => setLongAnswer(activeMs.current > 5 * 60_000), 15_000)
     return () => window.clearInterval(timer)
   }, [quick])
   const [showLesson, setShowLesson] = useState(false)
@@ -120,7 +122,7 @@ export function ItemStep({
       const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
         response: dontKnow || unfamiliar ? {} : toResponse(item, draft),
         confidence: dontKnow || unfamiliar ? null : confidence,
-        duration_ms: Date.now() - started.current,
+        duration_ms: Math.max(activeMs.current, 1000),
         dont_know: dontKnow,
         unfamiliar,
         hints_used: hints,
@@ -268,6 +270,12 @@ export function ItemStep({
             : data.step.stage === 'modify'
               ? 'Coding · change it. Start from working code and make it do what is asked. Run the tests as often as you like.'
               : 'Coding · make. Write it yourself, using what you just traced and changed.'}
+        </div>
+      )}
+      {data.context === 'testout' && !result && (
+        <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
+          <strong>Test out · question {data.step.n ?? 1} of 2.</strong> A harder question at L{data.step.level}. Get both
+          right and you skip this topic's lessons; a miss just means learning it the usual way, straight after.
         </div>
       )}
       {data.context === 'build' && !result && (
@@ -502,6 +510,19 @@ function FeedbackView({
           </span>
         )}
       </div>
+
+      {result.testout && result.testout.passed !== null && (
+        <div
+          className={clsx(
+            'rounded-lg border p-3 text-sm',
+            result.testout.passed ? 'border-good/40 bg-good-soft text-good' : 'border-border bg-surface-2',
+          )}
+        >
+          {result.testout.passed
+            ? `Tested out: levels 1–${result.testout.level} count as known, and they'll come up in reviews like anything you've learned.`
+            : "Not this time, and that's useful to know. Its lesson and practice come next, so you learn it the usual way."}
+        </div>
+      )}
 
       {result.high_confidence_error && (
         <div className="flex gap-2 rounded-lg border border-warn/40 p-3 text-sm">

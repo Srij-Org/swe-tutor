@@ -70,6 +70,14 @@ def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get
     return {"session_id": s.id}
 
 
+@router.post("/sessions/testout")
+def start_testout(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    s = sess.start_testout(db, body.topic_id)
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id}
+
+
 @router.post("/sessions/relearn")
 def start_relearn(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     s = sess.start_relearn(db, body.topic_id)

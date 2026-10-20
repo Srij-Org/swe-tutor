@@ -195,3 +195,13 @@ def test_a_note_is_checked_for_accuracy(db, graph, monkeypatch):
     assert db.get(LearnerNote, right.id).check["ok"] is True
     checked = db.get(LearnerNote, wrong.id).check
     assert checked["ok"] is False and checked["comment"]
+
+
+def test_a_test_out_gets_harder_questions_at_the_target_depth(db, graph):
+    from swe_tutor.engine import session as sess
+
+    s = sess.start_testout(db, "math-vectors")
+    step = sess.current(db, s)
+    assert step["type"] == "item" and step["context"] == "testout"
+    assert step["item"]["level"] == graph.topics["math-vectors"].target_level
+    assert step["item"]["kind"] not in sess.TESTOUT_SKIP_KINDS

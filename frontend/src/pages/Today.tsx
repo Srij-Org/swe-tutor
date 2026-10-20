@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ArrowRight, Code2, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target, TrendingUp } from 'lucide-react'
+import { ArrowRight, Code2, FastForward, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target, TrendingUp } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
@@ -59,6 +59,11 @@ export function TodayPage() {
   })
   const focus = useMutation({
     mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/focus', { topic_id }),
+    onSuccess: (r) => navigate(`/session/${r.session_id}`),
+  })
+  // Already know it? Two harder questions at its target depth; both right skips its lessons.
+  const testOut = useMutation({
+    mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/testout', { topic_id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const startPath = useMutation({
@@ -304,6 +309,15 @@ export function TodayPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <LevelDots edge={f.level - 1} target={f.target} />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => testOut.mutate(f.topic_id)}
+                    loading={testOut.isPending && testOut.variables === f.topic_id}
+                    title={`Already know it? Two harder L${f.target} questions: get both right to skip ahead`}
+                  >
+                    <FastForward className="h-4 w-4" /> Test out
+                  </Button>
                   <Button size="sm" variant="ghost" onClick={() => focus.mutate(f.topic_id)} title="Study just this topic">
                     <ArrowRight className="h-4 w-4" />
                   </Button>

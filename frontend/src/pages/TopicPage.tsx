@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookMarked, Bot, ExternalLink, Play, Search } from 'lucide-react'
+import { BookMarked, Bot, ExternalLink, FastForward, Play, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
@@ -27,6 +27,10 @@ export function TopicPage() {
   const tutor = useTutor(id ? `topic:${id}` : null)
   const study = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/focus', { topic_id: id }),
+    onSuccess: (r) => navigate(`/session/${r.session_id}`),
+  })
+  const testOut = useMutation({
+    mutationFn: () => api.post<{ session_id: number }>('/sessions/testout', { topic_id: id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const find = useMutation({
@@ -57,6 +61,15 @@ export function TopicPage() {
               <Button variant="primary" onClick={() => study.mutate()} loading={study.isPending} disabled={blocked.length > 0 || complete}>
                 <Play className="h-4 w-4" /> {complete ? 'At target depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
               </Button>
+              {!complete && blocked.length === 0 && (
+                <Button
+                  onClick={() => testOut.mutate()}
+                  loading={testOut.isPending}
+                  title="Already know it? Two harder questions at its target depth: get both right to skip its lessons"
+                >
+                  <FastForward className="h-4 w-4" /> Test out
+                </Button>
+              )}
               <Button onClick={() => setAskOpen(!askOpen)}>
                 <Bot className="h-4 w-4" /> Ask
               </Button>

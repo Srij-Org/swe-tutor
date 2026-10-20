@@ -101,6 +101,8 @@ class Mastery(Base):
     streak: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # True when the belief came only from inference (diagnostic implication), not direct answers.
     inferred: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A learned level whose last answer was a miss: still learned; a second miss in a row loses it.
+    lapsed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 

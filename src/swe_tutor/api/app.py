@@ -26,6 +26,22 @@ def startup() -> None:
         leetcode.load_problems(db, settings.curriculum_dir)
         added = scheduler.ensure_units_for_learned(db)
         scheduler.load_parameters(db)
+    try:
+        with session_scope() as db:
+            from swe_tutor.engine import session as sess
+
+            if ended := sess.end_stale(db):
+                log.info("ended %d sessions left open since yesterday or earlier", ended)
+    except Exception:
+        log.exception("ending stale sessions failed")
+    try:
+        from swe_tutor.engine import rescore
+
+        with session_scope() as db:
+            if credited := rescore.run_once(db, settings.db_path):
+                log.info("re-scored past answers: %d levels now count as learned: %s", len(credited), credited)
+    except Exception:
+        log.exception("re-scoring past answers failed; nothing was changed")
     log.info("curriculum loaded: %s", counts)
     threading.Thread(target=_fit_scheduler, name="fit-fsrs", daemon=True).start()
     if added:

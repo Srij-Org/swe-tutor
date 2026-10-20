@@ -32,6 +32,11 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    stats, the vault, the streak and review ratings: `mastery.CORRECT_SCORE`). A learned level
    only shows as confirmed (✅) once it has passed its first spaced review (`scheduler.confirmed`):
    right answers just after a lesson overstate lasting learning (Soderstrom & Bjork, 2015).
+   Each level's belief holds at most 12 pseudo-answers (`mastery.EVIDENCE_CAP`, about the last
+   6 answers), so recent answers count most and old misses fade. A *partly right* answer (0.6
+   up to 0.8) is progress: it doesn't reset the streak, adds no re-test and can't pull a learned
+   level down. A learned level survives one miss (it's marked `lapsed` and its review comes back
+   soon); a second miss in a row loses it.
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
    level but which aren't at target depth yet. Ranked by track priority, how many topics they
    unlock, and whether you've started them.
@@ -63,15 +68,26 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
      alternate with reviews and other topics being practised (`session._mix_in`).
    - **Re-tests**: a miss brings a new question on the same idea at the end of the session and
      next session; a right answer you weren't sure of, next session (`retest` steps, written by
-     `generate.write_retest`).
+     `generate.write_retest`). A missed review's re-test is its requeued second chance, and a
+     miss put right later in the session isn't carried over. No topic and level is asked more
+     than twice in a session as a review or re-test (`session.MAX_ASKS`).
+   - **New topics every session** (`session.pick_topics`): at least one topic you haven't
+     started (two in 45-minute and full sessions), placed early. Started topics deep enough for
+     everything that needs them lose their priority boost (`frontier.compute_frontier`).
+   - **Test out** (`session.start_testout`): two hard questions at a topic's target depth; both
+     right marks its levels known (like the diagnostic's inference), a miss leads into its
+     normal block.
+   - **Stale sessions** left open over 12 hours are ended on start-up and when a new daily
+     session starts (`session.end_stale`), so their re-tests, study log and vault notes happen.
    - **Build tasks**: once you can write functions, every 5 levels learned add a small program
      combining recent topics, checked by tests (`session.build_step`).
    - **Reviews are quick** (`generate.QUICK_KINDS`: multiple choice, a sentence or two, predict
      the output, Parsons, a number): a review checks recall, and mixing multiple choice with
      short answers works best (Adesope et al., 2017). Long scenario and design answers stay in
      practice. The screen suggests about 2 minutes and offers a hint or "I don't know" after 5.
-   - **The coding block**: every daily session has one, on the Python topic practised least
-     recently: predict the output, then modify or fix working code, then write your own
+   - **The coding block**: every daily session has one, on the Python topic coded least
+     recently: predict the output, then modify or fix working code, then (every other day)
+     write your own
      (`session.coding_block`; PRIMM, Sentance et al., 2019; tracing before writing, Lopez et
      al., 2008).
    - **Session lengths** (`session.fit_to_minutes`): 15 (a minimum day: due reviews and one

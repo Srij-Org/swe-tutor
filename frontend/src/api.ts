@@ -235,7 +235,8 @@ export type StepInfo = {
   /** The coding block's stage. */
   stage?: 'predict' | 'modify' | 'make'
   /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
-  reason?: 'mistake' | 'unsure'
+  reason?: 'mistake' | 'unsure'  /** A test-out question's number (1 or 2). */
+  n?: number
 }
 
 export type SessionSummary = {
@@ -287,6 +288,8 @@ export type AnswerResult = {
   your_note?: LearnerNote | null
   /** After a miss: what to put in your own words (the points you missed). */
   note_prompts?: string[]
+  /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go). */
+  testout?: { passed: boolean | null; level: number; remaining?: number }
 }
 
 /** A note in your own words, checked by Claude for accuracy (check is null until it's done). */
