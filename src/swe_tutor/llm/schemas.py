@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
-                   "scenario", "review_diff", "design"]
+                   "scenario", "review_diff", "design", "two_tier"]
 
 
 class QuestionConcept(BaseModel):
@@ -27,7 +27,10 @@ class GeneratedItem(BaseModel):
     difficulty: int = Field(description="1 easy, 2 medium, 3 hard (within the level)")
     prompt: str = Field(description="Markdown question. Put code in fenced ```python blocks.")
     choices: list[str] = Field(description="mcq only: 3-5 options; otherwise []")
-    answer_index: int = Field(description="mcq only: index of the correct choice; otherwise -1")
+    answer_index: int = Field(description="mcq/two_tier: index of the correct choice; otherwise -1")
+    reasons: list[str] = Field(default_factory=list, description="two_tier only: 3-4 reasons why, one right and the "
+                               "others each a specific misconception learners hold, written as a belief; otherwise []")
+    reason_index: int = Field(default=-1, description="two_tier only: index of the right reason; otherwise -1")
     expected_output: str = Field(description="predict_output: exact stdout of the code; numeric: the answer, a number or "
                                              "expression such as 0.25, 3/4 or sqrt(2)/2; otherwise ''")
     tolerance: float = Field(default=0.0, description="numeric only: relative tolerance accepted (0.01 for "

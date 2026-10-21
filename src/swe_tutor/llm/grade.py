@@ -11,7 +11,7 @@ from swe_tutor.llm.schemas import RubricGrade
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
-AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric"}
+AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier"}
 
 
 @dataclass
@@ -48,6 +48,30 @@ def grade_mcq(item: Item, response: dict) -> Outcome:
     return Outcome(1.0 if correct else 0.0, "auto", {
         "verdict": "correct" if correct else "incorrect",
         "correct_choice": item.data["answer_index"],
+        **_reveal(item),
+    })
+
+
+# Which-and-why: the right answer for a wrong reason is partly right (progress, not mastery).
+TWO_TIER_RIGHT_ANSWER_ONLY = 0.6
+
+
+def grade_two_tier(item: Item, response: dict) -> Outcome:
+    """Right answer and right reason: right. Right answer, wrong reason: partly right, and the
+    reason chosen is the misconception (it's written as one). Wrong answer: wrong."""
+    d = item.data
+    answer_ok = response.get("choice") == d["answer_index"]
+    reason = response.get("reason")
+    reason_ok = reason == d["reason_index"]
+    score = 1.0 if answer_ok and reason_ok else TWO_TIER_RIGHT_ANSWER_ONLY if answer_ok else 0.0
+    reasons = d.get("reasons", [])
+    misconceptions = [reasons[reason]] if (not reason_ok and isinstance(reason, int)
+                                           and 0 <= reason < len(reasons)) else []
+    return Outcome(score, "auto", {
+        "verdict": _verdict(score),
+        "correct_choice": d["answer_index"],
+        "correct_reason": d["reason_index"],
+        "misconceptions": misconceptions,
         **_reveal(item),
     })
 
@@ -146,14 +170,20 @@ POINT_CREDIT = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 MISCONCEPTION_CAP = 0.7
 
 
+def is_optional(point: str) -> bool:
+    """Rubric points the writer marked optional ("Optionally mentions...") are extras, not requirements."""
+    return point.strip().lower().startswith(("optional", "(optional", "bonus"))
+
+
 def rubric_score(result: RubricGrade) -> float:
     """The score from the rubric points judged one by one: checklist-style judgements agree with
     human graders better than one overall number (AI graders agree with people only moderately,
     least on holistic and higher-order judgements). Without points, Claude's own score."""
-    if not result.points:
+    required = [p for p in result.points if not is_optional(p.point)]
+    if not required:
         score = result.score
     else:
-        score = sum(POINT_CREDIT[p.met] for p in result.points) / len(result.points)
+        score = sum(POINT_CREDIT[p.met] for p in required) / len(required)
     if result.misconceptions:
         score = min(score, MISCONCEPTION_CAP)
     return max(0.0, min(1.0, score))
@@ -164,10 +194,13 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return Outcome(0.0, "auto", {"verdict": "dont_know", **_reveal(item),
                                      **({"expected_output": item.data["expected_output"]}
                                         if item.kind in ("predict_output", "numeric") else {}),
-                                     **({"correct_choice": item.data["answer_index"]} if item.kind == "mcq" else {}),
+                                     **({"correct_choice": item.data["answer_index"]} if item.kind in ("mcq", "two_tier") else {}),
+                                     **({"correct_reason": item.data["reason_index"]} if item.kind == "two_tier" else {}),
                                      **({"correct_lines": item.data["lines"]} if item.kind == "parsons" else {})})
     if item.kind == "mcq":
         return grade_mcq(item, response)
+    if item.kind == "two_tier":
+        return grade_two_tier(item, response)
     if item.kind == "predict_output":
         return grade_predict_output(item, response)
     if item.kind == "parsons":

@@ -169,8 +169,18 @@ status grades them; *Try it* runs your commands without submitting (`POST /api/s
 (e.g. `grade_deep`), which picks the model (Settings page) and effort level. Every call's
 tokens and cost go into `llm_calls`, which powers the Stats page and the monthly budget.
 
-Question kinds by track and level are in `generate.kinds_for`: maths uses numeric answers
-(checked with sympy, `runner/numeric.py`) and numpy code at L3; the tooling track uses real shell
+Question kinds by track and level are in `generate.kinds_for`. Maths is quizzed by doing, never
+by prose: numbers and expressions to produce (checked with sympy, `runner/numeric.py`; the
+chain rule is tested by differentiating compositions and backpropagating through small graphs),
+*find the wrong step* multiple choice, **two_tier** "which and why" questions (pick the answer,
+then the reason; wrong reasons are written as misconceptions, so a right answer for a wrong
+reason is partly right and names the misconception: two-tier diagnostic tests, Treagust 1988),
+and numpy code at L3. Conceptual knowledge needn't be verbalisable (Rittle-Johnson & Schneider,
+2015), and the old prose answers measured writing: right 14% of the time at 7 minutes each,
+against 91% in 40 seconds for multiple choice. Past ones are `discounted` (kept, but not
+evidence anywhere) and their questions retired (`engine/rescore.py`). Rubric points marked
+optional never count, and the grader credits a point the working shows even if unstated. The
+tooling track uses real shell
 tasks; Python adds **modify** (change working code to a new spec) and **fix** (one planted bug,
 with the failing test); engineering tracks add **review_diff** (find the problems in a short
 diff) and back-of-the-envelope estimates; **design** questions are a one-page design doc or a

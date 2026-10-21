@@ -64,6 +64,7 @@ def calibration(db: Session) -> list[dict]:
     """Accuracy at each confidence level: well calibrated means confidence tracks accuracy."""
     buckets: dict[int, list[float]] = defaultdict(list)
     for a in db.scalars(select(Attempt).where(Attempt.confidence.is_not(None), Attempt.dont_know.is_(False),
+                                              Attempt.discounted.is_(False),
                                               Attempt.context != "pretest")):  # before learning it
         buckets[a.confidence].append(a.score)
     labels = {1: "Guessing", 2: "Unsure", 3: "Fairly sure", 4: "Certain"}
@@ -76,7 +77,7 @@ def calibration(db: Session) -> list[dict]:
 def activity(db: Session, days: int = 30) -> list[dict]:
     since = datetime.now(UTC) - timedelta(days=days)
     by_day: dict[date, dict] = defaultdict(lambda: {"questions": 0, "correct": 0, "reviews": 0})
-    for a in db.scalars(select(Attempt).where(Attempt.created_at >= since)):
+    for a in db.scalars(select(Attempt).where(Attempt.created_at >= since, Attempt.discounted.is_(False))):
         d = by_day[_local_day(a.created_at)]
         d["questions"] += 1
         d["correct"] += a.score >= mastery.CORRECT_SCORE
@@ -88,7 +89,8 @@ def activity(db: Session, days: int = 30) -> list[dict]:
 
 def retention(db: Session) -> dict:
     since = datetime.now(UTC) - timedelta(days=30)
-    reviews = list(db.scalars(select(Attempt).where(Attempt.context == "review", Attempt.created_at >= since)))
+    reviews = list(db.scalars(select(Attempt).where(Attempt.context == "review", Attempt.created_at >= since,
+                                                    Attempt.discounted.is_(False))))
     units = list(db.scalars(select(ReviewUnit)))
     return {
         "reviews_30d": len(reviews),
@@ -116,7 +118,7 @@ def weak_spots(db: Session, graph: Graph, limit: int = 8) -> list[dict]:
     since = datetime.now(UTC) - timedelta(days=30)
     score: dict[str, float] = defaultdict(float)
     for a in db.scalars(select(Attempt).join(Item).where(Attempt.created_at >= since, Attempt.score < mastery.CORRECT_SCORE,
-                                                         Attempt.context != "pretest")):
+                                                         Attempt.context != "pretest", Attempt.discounted.is_(False))):
         score[a.item.topic_id] += 2.0 if (a.confidence or 0) >= 3 else 1.0
     ranked = sorted(score.items(), key=lambda kv: -kv[1])[:limit]
     return [{"topic_id": t, "name": graph.topics[t].name, "weight": w} for t, w in ranked]
@@ -171,7 +173,8 @@ def _monday(d: date) -> date:
 
 
 def _scored(attempts: list[Attempt]) -> list[Attempt]:
-    return [a for a in attempts if a.context not in _SCORED_OUT and not (a.feedback or {}).get("unfamiliar")]
+    return [a for a in attempts if a.context not in _SCORED_OUT and not a.discounted
+            and not (a.feedback or {}).get("unfamiliar")]
 
 
 def _pct_right(attempts: list[Attempt]) -> float | None:

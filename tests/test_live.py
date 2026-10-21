@@ -205,3 +205,14 @@ def test_a_test_out_gets_harder_questions_at_the_target_depth(db, graph):
     assert step["type"] == "item" and step["context"] == "testout"
     assert step["item"]["level"] == graph.topics["math-vectors"].target_level
     assert step["item"]["kind"] not in sess.TESTOUT_SKIP_KINDS
+
+
+@pytest.mark.parametrize("kind", ["two_tier", "numeric"])
+def test_maths_by_doing_kinds_are_written_and_valid(db, graph, kind):
+    """Derivatives at L2: a which-and-why question, and a derive-don't-describe expression."""
+    from swe_tutor.llm import generate
+
+    items = generate.generate_items(db, graph, {}, "math-derivatives", 2, [kind], n=2)
+    assert items and all(it.kind == kind for it in items)
+    if kind == "two_tier":
+        assert all(len(it.data["reasons"]) >= 2 and 0 <= it.data["reason_index"] < len(it.data["reasons"]) for it in items)

@@ -34,6 +34,9 @@ Kind-specific rules:
   options by what they say, never by letter, number or position.
 - short: one idea, answerable in 1-3 sentences (about two minutes); say so in the prompt ("In a
   sentence or two, ..."). Rubric of 2-3 key points, none of them about length or style.
+- Rubric points are what a full-credit answer must contain: no optional points (put extras in
+  the explanation), and none that require a particular term when the idea can be shown
+  otherwise.
 - predict_output: a short deterministic program (no randomness, time, input or files);
   expected_output is its exact stdout. Ask "What does this print?".
 - parsons: a 4-10 line solution whose lines the learner will reorder; lines include their
@@ -60,8 +63,20 @@ Kind-specific rules:
 - review_diff: a short code change in a ```diff block (10-40 lines) with 1-3 real problems
   (a bug, a missed edge case, a security or performance issue, unclear naming). Ask what you'd
   say in code review. Rubric of 2-4 points: the problems and why they matter.
-- Maths topics at L3 may be code questions using numpy (import numpy as np): implementing the
-  maths is how it's used in ML.
+- two_tier ("which and why"): choices are 3-4 answers (as for mcq) and reasons are 3-4 reasons
+  the answer holds: one right, each other a specific misconception learners hold, written as a
+  plausible belief ("because the 95% is the chance this interval contains the true value").
+  As for mcq, every option and every reason must be similar in length, detail and confidence:
+  the right reason is often written longest, which gives it away.
+  Options and reasons are both shuffled, so never refer to them by position. The explanation
+  says why the right reason is right and what each wrong reason gets wrong.
+- Maths (the maths track): test by doing, never ask for a prose explanation. Ways to get at
+  understanding: compute or derive (numeric; an expression like 2*x*cos(x^2) is fine, say the
+  variable names to use); predict the effect of a change ("n doubles: the interval's width is
+  multiplied by?"); find the wrong step in a short worked derivation (mcq over the numbered
+  steps); interpret a result (two_tier). The chain rule is tested by differentiating
+  compositions, not by explaining it. Maths topics at L3 may be code questions using numpy
+  (import numpy as np): implementing the maths is how it's used in ML.
 - scenario: a realistic situation needing analysis or a decision (tradeoffs, estimates,
   debugging reasoning); rubric of 3-5 key points.
 - design: a short piece of engineering writing, as done at a startup. Either a one-page design
@@ -137,6 +152,9 @@ Grade against the rubric and reference answer:
 - Judge each rubric point on its own (points): "yes" if the answer clearly states or uses it,
   "partly" if it's there but incomplete or imprecise, "no" if it's missing or wrong, with a
   one-line note. The app works out the score from these, so be consistent.
+- Credit a point when the answer's working, result or example shows it, even if it isn't stated
+  in words; never require a particular term unless the point is about that term. A rubric point
+  marked optional doesn't count either way.
 - Be strict about concepts and lenient about wording, spelling and formatting. Maths may be
   written as LaTeX between $ signs (e.g. $\\sum_{{i=1}}^{{n}} x_i$): read it as the maths it denotes.
 - score: 1.0 fully correct; 0.8-0.9 correct with only a minor omission or loose wording (it

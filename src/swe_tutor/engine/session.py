@@ -45,7 +45,7 @@ REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
 
-EXPECTED_SECONDS = {"mcq": 60, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
+EXPECTED_SECONDS = {"mcq": 60, "two_tier": 90, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
                     "code": 900, "modify": 600, "fix": 600, "shell": 420, "scenario": 600, "review_diff": 600,
                     "design": 1200}
 
@@ -616,8 +616,10 @@ def item_payload(item: Item) -> dict[str, Any]:
     """What the learner sees: never includes answers, tests or rubrics."""
     p: dict[str, Any] = {"id": item.id, "kind": item.kind, "prompt": item.prompt, "level": item.level,
                          "difficulty": item.difficulty}
-    if item.kind == "mcq":
+    if item.kind in ("mcq", "two_tier"):
         p["choices"] = item.data.get("choices", [])
+    if item.kind == "two_tier":
+        p["reasons"] = item.data.get("reasons", [])
     if item.kind == "parsons":
         p["lines"] = shuffled_lines(item)
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
@@ -1108,8 +1110,9 @@ def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, l
 
     if mastered_now:
         # Mastered: skip remaining practice, then (from L2 up) ask for an explanation, once per topic.
+        # Not in maths, which is quizzed by doing (generate.kinds_for): prose isn't the skill there.
         queue = [st for st in queue if st not in same]
-        if level >= 2 and not explained(db, topic_id):
+        if level >= 2 and not explained(db, topic_id) and graph.topics[topic_id].track_id not in generate.MATHS_TRACKS:
             queue.insert(0, {"type": "explain", "topic_id": topic_id, "level": level, **tag})
     elif not same:
         if counts[key] < MAX_PRACTICE_PER_LEVEL:

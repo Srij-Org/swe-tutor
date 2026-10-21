@@ -216,6 +216,9 @@ class Attempt(Base):
     assisted: Mapped[bool] = mapped_column(Boolean, default=False)
     graded_by: Mapped[str] = mapped_column(String, default="auto")
     disputed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Not counted as evidence anywhere (mastery, stats, Mistakes): an answer to a kind of question
+    # since retired as a poor measure, e.g. prose explanations in maths (engine/rescore.py).
+    discounted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
     item: Mapped[Item] = relationship()

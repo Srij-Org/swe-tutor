@@ -183,9 +183,9 @@ export function ItemStep({
         twoStep.press('new', () => submit(null, false, true))
       } else if (!mod && (e.key === 'h' || e.key === 'H')) {
         hint()
-      } else if (!mod && item.kind === 'mcq') {
+      } else if (!mod && (item.kind === 'mcq' || item.kind === 'two_tier')) {
         const idx = 'abcde'.indexOf(e.key.toLowerCase())
-        if (idx >= 0 && idx < (item.choices?.length ?? 0)) setDraft({ choice: idx })
+        if (idx >= 0 && idx < (item.choices?.length ?? 0)) setDraft({ ...draft, choice: idx })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -316,6 +316,7 @@ export function ItemStep({
         setDraft={setDraft}
         disabled={!!result || submitting}
         correctChoice={result?.feedback.correct_choice}
+        correctReason={result?.feedback.correct_reason}
         topic={data.topic}
       />
 

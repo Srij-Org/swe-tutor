@@ -242,8 +242,10 @@ def _depth(edge: int, target: int) -> str:
 def _question_md(item: Item) -> str:
     """The question as asked, including what's needed to answer it (choices, lines, starter)."""
     parts = [_clip(item.prompt, 2500)]
-    if item.kind == "mcq":
+    if item.kind in ("mcq", "two_tier"):
         parts.append("\n".join(f"{chr(65 + i)}. {c}" for i, c in enumerate(item.data.get("choices", []))))
+    if item.kind == "two_tier":
+        parts.append("_Why?_\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(item.data.get("reasons", []))))
     elif item.kind == "parsons":
         lines = list(item.data.get("lines", []))
         random.Random(item.id).shuffle(lines)
@@ -257,10 +259,13 @@ def _right_answer_md(item: Item) -> str:
     """The right answer and why: the folded half of a self-test question."""
     d = item.data
     parts = []
-    if item.kind == "mcq":
+    if item.kind in ("mcq", "two_tier"):
         choices, i = d.get("choices", []), d.get("answer_index", -1)
         if 0 <= i < len(choices):
             parts.append(f"**{chr(65 + i)}.** {choices[i]}")
+        reasons, r = d.get("reasons", []), d.get("reason_index", -1)
+        if item.kind == "two_tier" and 0 <= r < len(reasons):
+            parts.append(f"**Because ({r + 1}):** {reasons[r]}")
     elif item.kind in ("predict_output", "numeric"):
         parts.append(_fence(d.get("expected_output", ""), "text"))
     elif item.kind == "parsons":
@@ -282,10 +287,13 @@ def _your_answer_md(item: Item, a: Attempt) -> str:
     if a.dont_know:
         return "_You said you didn't know yet._"
     r, parts = a.response, []
-    if item.kind == "mcq":
+    if item.kind in ("mcq", "two_tier"):
         choices, choice = item.data.get("choices", []), r.get("choice")
         if isinstance(choice, int) and 0 <= choice < len(choices):
             parts.append(f"**{chr(65 + choice)}.** {choices[choice]}")
+        reasons, reason = item.data.get("reasons", []), r.get("reason")
+        if item.kind == "two_tier" and isinstance(reason, int) and 0 <= reason < len(reasons):
+            parts.append(f"**Because ({reason + 1}):** {reasons[reason]}")
     elif item.kind == "predict_output":
         parts.append(_fence(r.get("output", ""), "text"))
     elif item.kind in ("code", "modify", "fix"):
@@ -380,7 +388,7 @@ class Mistake:
 def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
     """Wrong and partly right answers, newest first. "Don't know" in a diagnostic isn't a mistake:
     it only says the topic is still ahead."""
-    stmt = select(Attempt).join(Item).order_by(Attempt.created_at)
+    stmt = select(Attempt).join(Item).where(Attempt.discounted.is_(False)).order_by(Attempt.created_at)
     if topic_id is not None:
         stmt = stmt.where(Item.topic_id == topic_id)
     attempts = list(db.scalars(stmt))
@@ -541,7 +549,8 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     prereqs = [graph.topics[e.prereq_id] for e in graph.prereqs.get(topic_id, [])]
     unlocks = [graph.topics[e.topic_id] for e in graph.dependents.get(topic_id, [])]
     attempts = list(db.scalars(
-        select(Attempt).join(Item).where(Item.topic_id == topic_id).order_by(Attempt.created_at.desc()).limit(200)
+        select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False))
+        .order_by(Attempt.created_at.desc()).limit(200)
     ))
     studied = stats.studied_lessons(db)
     lessons = [les for les in _latest_per_level(list(db.scalars(select(Lesson).where(Lesson.topic_id == topic_id))))
@@ -867,7 +876,7 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     now = datetime.now(UTC)
     statuses = topic_statuses(db, graph)
     week_ago = now - timedelta(days=7)
-    week = list(db.scalars(select(Attempt).where(Attempt.created_at >= week_ago)))
+    week = list(db.scalars(select(Attempt).where(Attempt.created_at >= week_ago, Attempt.discounted.is_(False))))
     week_minutes = sum(stats.session_minutes(db, s)
                        for s in db.scalars(select(StudySession).where(StudySession.started_at >= week_ago)))
     right = sum(a.score >= RIGHT for a in week)

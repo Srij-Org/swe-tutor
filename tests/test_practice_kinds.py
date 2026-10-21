@@ -228,3 +228,54 @@ def test_sequence_diagram_messages_lose_their_quotes():
     out = generate.tidy_diagrams(md)
     assert "Client->>Server: GET /users/7\nServer-->>Client: 200 OK" in out
     assert 'A["Working tree"] -->|"git add"| B["Index"]' in out  # flowcharts need their quotes
+
+
+# ---------------------------------------------------------------- maths by doing
+
+
+def _two_tier(**kw):
+    spec = {"kind": "two_tier", "prompt": "A 95% interval is [11.2, 13.0]. Which is right?",
+            "choices": ["95% of such intervals cover the true value", "The true value is inside with p = 0.95",
+                        "95% of the sample data lies inside it"], "answer_index": 0,
+            "reasons": ["The interval varies by sample; the value is fixed", "The true value varies from sample to sample",
+                        "Most of the data falls near the sample mean"], "reason_index": 0}
+    return _item(**{**spec, **kw})
+
+
+def test_which_and_why_validates_and_grades_both_tiers():
+    g = generate.validate_item(_two_tier())
+    assert g is not None and len(g.reasons) == 3
+    item = _row(g)
+    right, reason = g.answer_index, g.reason_index
+    wrong_reason = (reason + 1) % 3
+    both = grade.grade(item, {"choice": right, "reason": reason})
+    assert both.score == 1.0 and both.feedback["correct_reason"] == reason
+    half = grade.grade(item, {"choice": right, "reason": wrong_reason})
+    assert half.score == grade.TWO_TIER_RIGHT_ANSWER_ONLY and mastery_partly(half.score)
+    assert half.feedback["misconceptions"] == [g.reasons[wrong_reason]]  # the reason chosen is the belief
+    assert grade.grade(item, {"choice": (right + 1) % 3, "reason": reason}).score == 0.0
+    payload = sess.item_payload(item)
+    assert payload["reasons"] == g.reasons and "reason_index" not in payload and "answer_index" not in payload
+    assert generate.validate_item(_two_tier(reason_index=7)) is None
+
+
+def mastery_partly(score):
+    from swe_tutor.engine import mastery
+
+    return mastery.is_partly_right(score)
+
+
+def test_maths_is_never_asked_as_prose():
+    for level in range(1, 5):
+        assert "short" not in generate.kinds_for("maths", level)
+    assert "short" not in generate.kinds_for("maths", 1, diagnostic=True)
+    assert "two_tier" in generate.kinds_for_step("maths", "review", 2)  # quick enough for reviews
+
+
+def test_optional_rubric_points_dont_count():
+    from swe_tutor.llm.schemas import RubricGrade, RubricPoint
+
+    result = RubricGrade(score=0.0, verdict="partially_correct", feedback="", rubric_hits=[], missing=[], points=[
+        RubricPoint(point="Explains why the order reverses", met="yes", note=""),
+        RubricPoint(point="Optionally gives the computed AB and BA", met="no", note="")], misconceptions=[])
+    assert grade.rubric_score(result) == 1.0

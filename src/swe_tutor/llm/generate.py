@@ -37,11 +37,16 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         if code and level >= 2:
             return ["predict_output", "mcq"]
         if track_id in MATHS_TRACKS:
-            return ["mcq", "numeric", "short"]
+            return ["mcq", "numeric", "two_tier"]
         return ["mcq", "short"]
     if track_id in MATHS_TRACKS:
-        return {1: ["mcq", "numeric", "short"], 2: ["numeric", "short", "mcq"], 3: ["code", "numeric", "scenario"],
-                4: ["scenario", "numeric", "mcq"]}.get(level, ["design"])
+        # Maths is quizzed by doing: numbers and expressions to produce, and which-and-why choices
+        # for interpretation, never prose explanations. Conceptual knowledge needn't be put into
+        # words (Rittle-Johnson & Schneider, 2015), and an essay graded on its wording measures
+        # writing; your written maths answers were right 14% of the time at 7 minutes each,
+        # against 91% in 40 seconds for multiple choice on the same topics.
+        return {1: ["mcq", "numeric"], 2: ["numeric", "two_tier", "mcq"], 3: ["numeric", "code", "two_tier"],
+                4: ["scenario", "numeric", "two_tier"]}.get(level, ["design"])
     if track_id in SHELL_TRACKS:
         # Shell skills are learned by doing them: tasks run in a throwaway, sandboxed folder.
         return {1: ["mcq", "predict_output", "short"], 2: ["shell", "predict_output", "short", "mcq"],
@@ -67,7 +72,7 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
 # Kinds answered in a couple of minutes. Reviews check recall: practice tests beat restudying
 # whatever their format, and a mix of multiple choice and short answers works best (Adesope et
 # al., 2017); long scenario or design write-ups belong in practice, not in every review.
-QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric")
+QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier")
 
 
 def quick_kinds(kinds: list[str]) -> list[str]:
@@ -134,6 +139,18 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             log.info("dropping multiple-choice question that gives its answer away (%s)", cue)
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
+    elif g.kind == "two_tier":
+        if len(g.choices) < 2 or not 0 <= g.answer_index < len(g.choices):
+            return None
+        if not 2 <= len(g.reasons) <= 5 or not 0 <= g.reason_index < len(g.reasons):
+            return None
+        text = f"{g.explanation}\n{g.reference_answer}"
+        cue = mcq_cue(g.choices, g.answer_index, text) or mcq_cue(g.reasons, g.reason_index, text)
+        if cue:
+            log.info("dropping which-and-why question that gives its answer away (%s)", cue)
+            return None
+        g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
+        g.reasons, g.reason_index = shuffle_choices(g.reasons, g.reason_index)
     elif g.kind == "predict_output":
         script = extract_code(g.prompt, "bash")
         if script:  # a question about the shell: run it in the sandbox
@@ -195,6 +212,8 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
     data = {
         "choices": g.choices,
         "answer_index": g.answer_index,
+        "reasons": g.reasons,
+        "reason_index": g.reason_index,
         "expected_output": g.expected_output,
         "lines": g.parsons_lines,
         "starter_code": g.starter_code,
@@ -406,9 +425,13 @@ def select_item(
 
 def answer_text(item: Item, response: dict) -> str:
     """The learner's answer as text, whatever the kind of question."""
-    if item.kind == "mcq":
+    if item.kind in ("mcq", "two_tier"):
         choices, i = item.data.get("choices", []), response.get("choice")
-        return choices[i] if isinstance(i, int) and 0 <= i < len(choices) else "(no option chosen)"
+        text = choices[i] if isinstance(i, int) and 0 <= i < len(choices) else "(no option chosen)"
+        reasons, r = item.data.get("reasons", []), response.get("reason")
+        if item.kind == "two_tier" and isinstance(r, int) and 0 <= r < len(reasons):
+            text += f", because: {reasons[r]}"
+        return text
     if item.kind == "predict_output":
         return response.get("output", "")
     if item.kind == "parsons":
@@ -438,7 +461,7 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
     situation = (
         f"The learner answered this question {'wrongly' if missed else 'right, but said they were unsure'}.\n"
         f"Question:\n{item.prompt}\n"
-        + (f"Options: {' | '.join(item.data.get('choices', []))}\n" if item.kind == "mcq" else "")
+        + (f"Options: {' | '.join(item.data.get('choices', []))}\n" if item.kind in ("mcq", "two_tier") else "")
         + f"Their answer:\n{'(they said they did not know)' if attempt.dont_know else answer_text(item, attempt.response)[:2000]}\n"
         + (f"Misconceptions spotted: {'; '.join(f['misconceptions'])}\n" if f.get("misconceptions") else "")
         + (f"Feedback they were given: {f['feedback']}\n" if f.get("feedback") else "")
@@ -536,7 +559,7 @@ def breakdown(db: Session, graph: Graph, item: Item) -> list[dict]:
         return item.data["concepts"]
     topic = graph.topics[item.topic_id]
     prompt = (f"Topic: {topic.name} - {topic.summary}\nLevel: L{item.level}\n\nQuestion:\n{item.prompt}"
-              + (f"\n\nOptions: {' | '.join(item.data.get('choices', []))}" if item.kind == "mcq" else ""))
+              + (f"\n\nOptions: {' | '.join(item.data.get('choices', []))}" if item.kind in ("mcq", "two_tier") else ""))
     result = llm.structured("breakdown", prompts.BREAKDOWN, prompt, Breakdown, max_tokens=2000)
     concepts = [{**c.model_dump(), "phrase": usable_phrase(c.phrase, item.prompt)} for c in result.concepts[:6]]
     item.data = {**item.data, "concepts": concepts}
@@ -620,7 +643,7 @@ def _mark_used(item: Item) -> Item:
 
 
 # Quick kinds for the questions inside a lesson: each is answered right after its worked example.
-CHECK_KINDS = ("mcq", "short", "predict_output", "parsons")
+CHECK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier")
 
 
 def check_kinds(track_id: str, level: int) -> list[str]:

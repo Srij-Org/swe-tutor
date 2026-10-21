@@ -139,10 +139,13 @@ export type ItemPayload = {
     | 'scenario'
     | 'review_diff'
     | 'design'
+    | 'two_tier'
   prompt: string
   level: number
   difficulty: number
   choices?: string[]
+  /** Which-and-why questions: the reasons to choose from, after the answer. */
+  reasons?: string[]
   lines?: string[]
   starter_code?: string
 }
@@ -256,6 +259,7 @@ export type Feedback = {
   explanation?: string
   reference_answer?: string
   correct_choice?: number
+  correct_reason?: number
   expected_output?: string
   correct_lines?: string[]
   tests?: { name: string; passed: boolean; message: string }[]

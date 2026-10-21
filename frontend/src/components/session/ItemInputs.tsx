@@ -8,6 +8,7 @@ import { MathTextarea } from '../math/MathTextarea'
 
 export type Draft = {
   choice?: number
+  reason?: number
   output?: string
   lines?: string[]
   code?: string
@@ -27,6 +28,8 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
   switch (item.kind) {
     case 'mcq':
       return d.choice !== undefined
+    case 'two_tier':
+      return d.choice !== undefined && d.reason !== undefined
     case 'predict_output':
       return !!d.output?.trim()
     case 'parsons':
@@ -45,6 +48,8 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
   switch (item.kind) {
     case 'mcq':
       return { choice: d.choice }
+    case 'two_tier':
+      return { choice: d.choice, reason: d.reason }
     case 'predict_output':
       return { output: d.output ?? '' }
     case 'parsons':
@@ -61,8 +66,57 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
 /** Plain-text version of the draft, sent to the tutor as context. */
 export function draftText(item: ItemPayload, d: Draft): string {
   if (item.kind === 'mcq') return d.choice !== undefined ? `Leaning towards: ${item.choices?.[d.choice]}` : ''
+  if (item.kind === 'two_tier') {
+    const answer = d.choice !== undefined ? `Leaning towards: ${item.choices?.[d.choice]}` : ''
+    return d.reason !== undefined ? `${answer}\nBecause: ${item.reasons?.[d.reason]}` : answer
+  }
   if (item.kind === 'parsons') return (d.lines ?? []).join('\n')
   return d.output ?? d.code ?? d.text ?? ''
+}
+
+/** A list of options to pick one of; after answering, the right one is green and a wrong pick red. */
+function Options({
+  options,
+  chosen,
+  correct,
+  labels,
+  disabled,
+  onChoose,
+}: {
+  options: string[]
+  chosen?: number
+  correct?: number
+  labels: string
+  disabled: boolean
+  onChoose: (i: number) => void
+}) {
+  return (
+    <div className="space-y-2">
+      {options.map((c, i) => {
+        const picked = chosen === i
+        const isCorrect = correct === i
+        const isWrongChoice = correct !== undefined && picked && !isCorrect
+        return (
+          <button
+            key={i}
+            disabled={disabled}
+            onClick={() => onChoose(i)}
+            className={clsx(
+              'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors',
+              isCorrect && 'border-good bg-good-soft',
+              isWrongChoice && 'border-bad bg-bad-soft',
+              !isCorrect && !isWrongChoice && picked && 'border-accent bg-accent-soft',
+              !isCorrect && !isWrongChoice && !picked && 'border-border hover:bg-surface-2',
+              disabled && 'cursor-default',
+            )}
+          >
+            <kbd className="mt-0.5">{labels[i]}</kbd>
+            <Markdown className="prose-sm! [&_p]:my-0">{c}</Markdown>
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 // Monaco is large: load it only when a coding question appears.
@@ -76,6 +130,7 @@ export function ItemInput({
   setDraft,
   disabled,
   correctChoice,
+  correctReason,
   topic,
 }: {
   item: ItemPayload
@@ -83,36 +138,44 @@ export function ItemInput({
   setDraft: (d: Draft) => void
   disabled: boolean
   correctChoice?: number
+  correctReason?: number
   /** For the maths symbols most used in this topic. */
   topic?: { id: string; track_id: string }
 }) {
   switch (item.kind) {
     case 'mcq':
       return (
-        <div className="space-y-2">
-          {item.choices?.map((c, i) => {
-            const chosen = draft.choice === i
-            const isCorrect = correctChoice === i
-            const isWrongChoice = correctChoice !== undefined && chosen && !isCorrect
-            return (
-              <button
-                key={i}
-                disabled={disabled}
-                onClick={() => setDraft({ choice: i })}
-                className={clsx(
-                  'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors',
-                  isCorrect && 'border-good bg-good-soft',
-                  isWrongChoice && 'border-bad bg-bad-soft',
-                  !isCorrect && !isWrongChoice && chosen && 'border-accent bg-accent-soft',
-                  !isCorrect && !isWrongChoice && !chosen && 'border-border hover:bg-surface-2',
-                  disabled && 'cursor-default',
-                )}
-              >
-                <kbd className="mt-0.5">{LETTERS[i]}</kbd>
-                <Markdown className="prose-sm! [&_p]:my-0">{c}</Markdown>
-              </button>
-            )
-          })}
+        <Options
+          options={item.choices ?? []}
+          chosen={draft.choice}
+          correct={correctChoice}
+          labels={LETTERS}
+          disabled={disabled}
+          onChoose={(i) => setDraft({ choice: i })}
+        />
+      )
+    case 'two_tier':
+      return (
+        <div className="space-y-4">
+          <Options
+            options={item.choices ?? []}
+            chosen={draft.choice}
+            correct={correctChoice}
+            labels={LETTERS}
+            disabled={disabled}
+            onChoose={(i) => setDraft({ ...draft, choice: i })}
+          />
+          <div>
+            <p className="mb-2 text-sm font-medium">Why?</p>
+            <Options
+              options={item.reasons ?? []}
+              chosen={draft.reason}
+              correct={correctReason}
+              labels={'12345'}
+              disabled={disabled}
+              onChoose={(i) => setDraft({ ...draft, reason: i })}
+            />
+          </div>
         </div>
       )
     case 'predict_output':

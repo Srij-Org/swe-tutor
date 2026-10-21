@@ -4,6 +4,7 @@ doesn't unlearn a level, sessions don't loop, the frontier moves, and testing ou
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
 from swe_tutor.db.models import Attempt, Item, Mastery, StudySession
 from swe_tutor.engine import mastery, scheduler
@@ -188,3 +189,45 @@ def test_rescoring_history_only_ever_credits(db, graph):
     assert mastery.is_mastered(db.get(Mastery, ("py-loops", 1)))
     assert mastery.topic_edges(db)["py-conditionals"] == 2  # inferred knowledge untouched
     assert rescore.run_once(db, None) == []  # once
+
+
+def test_maths_essays_are_discounted_retired_and_never_count(db, graph):
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import rescore, stats
+    from swe_tutor.vault import notes
+
+    essay = Item(topic_id="math-derivatives", level=2, kind="short", prompt="Explain the chain rule.", data={})
+    mcq = Item(topic_id="math-derivatives", level=2, kind="mcq", prompt="d/dx sin(x^2)?", data={})
+    stock = Item(topic_id="math-vectors", level=2, kind="short", prompt="Explain norms.", data={})
+    elsewhere = Item(topic_id="py-loops", level=1, kind="short", prompt="Explain loops.", data={})
+    db.add_all([essay, mcq, stock, elsewhere])
+    db.flush()
+    misses = [Attempt(item_id=essay.id, context="review", score=0.4, response={},
+                      feedback={"misconceptions": ["wording"]}) for _ in range(4)]
+    rights = [Attempt(item_id=mcq.id, context="practice", score=1.0, response={}, feedback={}) for _ in range(3)]
+    loop_miss = Attempt(item_id=elsewhere.id, context="practice", score=0.3, response={}, feedback={})
+    db.add_all([*misses, *rights, loop_miss])
+    db.flush()
+    set_setting(db, "follow_ups", [{"attempt_id": misses[0].id, "topic_id": "math-derivatives", "level": 2,
+                                    "reason": "mistake", "due": "2026-01-01T00:00:00+00:00"}])
+    # The record before: dragged down by the essays.
+    db.add(Mastery(topic_id="math-derivatives", level=2, alpha=4.0, beta=5.0, direct_attempts=7, streak=0,
+                   inferred=False, lapsed=False))
+    db.flush()
+    rescore.run_once(db, None)
+    assert all(a.discounted for a in misses) and not loop_miss.discounted and not any(a.discounted for a in rights)
+    assert essay.retired and stock.retired and not elsewhere.retired
+    assert mastery.is_mastered(db.get(Mastery, ("math-derivatives", 2)))  # the three right answers stand
+    assert get_setting(db, "follow_ups") == []
+    assert {m.attempt.item_id for m in notes.find_mistakes(db)} == {elsewhere.id}
+    assert all(not a.discounted for a in stats._scored(list(db.scalars(select(Attempt)))))
+
+
+def test_no_explain_step_in_maths(db, graph, fake_llm):
+    s = StudySession(kind="focus", state={"queue": [], "current": None, "history": [], "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    sess._after_practice(db, s, graph, "math-derivatives", 2, True)
+    assert not any(st["type"] == "explain" for st in s.state["queue"])
+    sess._after_practice(db, s, graph, "py-loops", 2, True)
+    assert any(st["type"] == "explain" for st in s.state["queue"])

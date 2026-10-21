@@ -66,7 +66,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
     edges = mastery.topic_edges(db)
     levels = {m.level: m for m in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id))}
     units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
-    attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id)
+    attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False))
                                .order_by(Attempt.created_at.desc()).limit(30)))
     explanation = db.scalars(select(Explanation).where(Explanation.topic_id == topic_id)
                              .order_by(Explanation.created_at.desc())).first()
