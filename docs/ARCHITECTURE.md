@@ -298,6 +298,18 @@ embeds *Continue*. `Lessons.base` lists lessons; `This topic.base` is for the ri
 Setup also points Obsidian's daily notes at `Sessions/` (its daily-note button opens the study
 log), declares the property types and bookmarks the bases.
 
+**Looks** (`SETUP_VERSION` 3). A second snippet, `swe-tutor-notes.css`, styles notes by the
+`cssclasses` the tutor writes (`swe-topic`, `swe-status-*`, `swe-lesson`, `swe-dashboard`, ...;
+your own classes are kept beside them): a status stripe beside each topic's title in the graph's
+colours, aligned numbers and bars, full-width dashboard tables, centred diagrams. Notes named for
+what they hold have no H1 (Obsidian already shows the file name); lessons, the dashboard and logs
+keep theirs and hide the file name. Topics with open mistakes are tagged `#needs-work`, the graph's
+*Needs work* view. The vault opens on the dashboard (`app.json` `openBehavior`, unless you chose
+another file). Two optional community add-ons are set up when installed, once per version and
+after your own settings: **Iconic** (`setup_iconic`): icon rules by folder and, for topics, by the
+`status` property, in the graph's colours; **Minimal Theme Settings** (`setup_minimal`): the
+active file in the accent colour (the Minimal theme itself is chosen in Obsidian).
+
 No community plugins are needed. Flashcard plugins (Spaced Repetition and the like) are left out
 on purpose: their reviews would run on a second schedule the tutor can't see, so they'd neither
 count toward mastery nor stop the tutor scheduling the same review.

@@ -16,7 +16,7 @@ import yaml
 
 from swe_tutor.vault.writer import Vault
 
-BASES_VERSION = 1
+BASES_VERSION = 2
 MARKER = ".swe-tutor-bases-version"
 
 TOPICS = 'file.inFolder("Topics")'
@@ -80,7 +80,8 @@ LESSONS_BASE: dict[str, Any] = {
                    "level": {"displayName": "Level"}, "track": {"displayName": "Track"},
                    "skills": {"displayName": "Skills"}, "created": {"displayName": "Written"}},
     "views": [
-        {"type": "cards", "name": "Newest", "order": ["file.name", "skills", "created"], "sort": _sort("created", "DESC")},
+        # A list, not cards: lessons have no images, so cards were empty boxes.
+        {"type": "list", "name": "Newest", "order": ["file.name", "skills", "created"], "sort": _sort("created", "DESC")},
         {"type": "table", "name": "By track", "groupBy": {"property": "track", "direction": "ASC"},
          "order": ["file.name", "topic", "level", "skills", "created"], "sort": _sort("file.name")},
     ],

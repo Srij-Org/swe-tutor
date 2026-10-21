@@ -494,7 +494,7 @@ def _mistake_entry(db: Session, m: Mistake) -> str:
     ])
 
 
-MISTAKES_TEMPLATE = "# Mistakes to learn from\n\n{{mistakes}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+MISTAKES_TEMPLATE = "{{mistakes}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
 def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -> None:
@@ -537,14 +537,18 @@ def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -
         per_topic = Counter(m.attempt.item.topic_id for m in fixed)
         rows = [f"- {link(graph.topics[t])}: {n}" for t, n in per_topic.most_common()]
         lines += ["", "## Fixed", "", callout("check", f"{len(fixed)} fixed, by topic", "\n".join(rows))]
-    vault.write_note("Mistakes.md", {"tags": ["swe-tutor"], "updated": now_iso(), "open_mistakes": len(open_)},
+    vault.write_note("Mistakes.md", {"tags": ["swe-tutor"], "cssclasses": ["swe-mistakes"], "updated": now_iso(),
+                                   "open_mistakes": len(open_)},
                      MISTAKES_TEMPLATE, {"mistakes": "\n".join(lines)})
 
 
 # ---------------------------------------------------------------- topic notes
 
 
-TOPIC_TEMPLATE = "# {title}\n\n{{topic}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+# Obsidian shows a note's file name as its title, so the notes named for what they hold have no H1
+# (it showed the title twice). Lessons, the dashboard and study logs keep theirs, and the notes
+# snippet hides the file name there instead (obsidian.NOTES_CSS).
+TOPIC_TEMPLATE = "{{topic}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
 def _latest_per_level(lessons: list[Lesson]) -> list[Lesson]:
@@ -728,7 +732,9 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         "right_recent": round(sum(a.score >= RIGHT for a in scored[:10]) / len(scored[:10]), 2) if scored else None,
         "concepts": [concept_link(c) for c in core],
         "prerequisites": [link(p) for p in prereqs],
-        "tags": ["swe-tutor", f"track/{track.id}", f"status/{status}"],
+        "tags": ["swe-tutor", f"track/{track.id}", f"status/{status}"]
+        + (["needs-work"] if any(m.fixed_at is None for m in mistakes) else []),
+        "cssclasses": ["swe-topic", f"swe-status-{status}"],
         "updated": now_iso(),
     }
     vault.write_note(topic_rel(topic), meta, TOPIC_TEMPLATE.replace("{title}", topic.name), {"topic": "\n".join(out)})
@@ -799,7 +805,7 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
         f"Lessons/{lesson_name(topic, level)}.md",
         {"topic": link(topic), "level": level, "track": track_link(graph.tracks[topic.track_id]),
          "skills": [p.get("skill", "").strip() for p in c.get("parts") or [] if p.get("skill", "").strip()],
-         "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"],
+         "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"], "cssclasses": ["swe-lesson"],
          "created": f"{lesson.created_at.astimezone():%Y-%m-%d}"},
         LESSON_TEMPLATE.replace("{title}", c.get("title") or f"{topic.name} (L{level})"),
         {"lesson": latex_matrices("\n".join(parts)) if topic.track_id == "maths" else "\n".join(parts)},
@@ -818,7 +824,7 @@ def write_lesson_notes(db: Session, graph: Graph, topic_id: str, vault: Vault | 
 # ---------------------------------------------------------------- concept notes
 
 
-CONCEPT_TEMPLATE = "# {title}\n\n{{concept}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+CONCEPT_TEMPLATE = "{{concept}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
 def write_concept_note(graph: Graph, concept: Concept, statuses: dict[str, tuple[str, int]],
@@ -840,7 +846,7 @@ def write_concept_note(graph: Graph, concept: Concept, statuses: dict[str, tuple
     vault.write_note(
         concept_rel(concept),
         {"concept_id": concept.id, "status": STATUS_LABEL[status],
-         "tags": ["swe-tutor", "concept", f"status/{status}"], "updated": now_iso()},
+         "tags": ["swe-tutor", "concept", f"status/{status}"], "cssclasses": ["swe-concept"], "updated": now_iso()},
         CONCEPT_TEMPLATE.replace("{title}", concept.name),
         {"concept": "\n".join(lines)},
     )
@@ -862,7 +868,7 @@ def write_concept_notes(db: Session, graph: Graph, topic_ids: set[str] | None = 
 # ---------------------------------------------------------------- tracks
 
 
-TRACK_TEMPLATE = "# {title}\n\n{{track}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+TRACK_TEMPLATE = "{{track}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
 def _track_depth(graph: Graph, track_id: str, statuses: dict[str, tuple[str, int]]) -> float:
@@ -888,7 +894,7 @@ def write_track_note(db: Session, graph: Graph, track_id: str, edges: dict[str, 
     vault.write_note(
         track_rel(track),
         {"tutor_track": track.id, "progress": f"{counts['done']}/{len(tids)}", "tags": ["swe-tutor", "track"],
-         "updated": now_iso()},
+         "cssclasses": ["swe-track"], "updated": now_iso()},
         TRACK_TEMPLATE.replace("{title}", track.name),
         {"track": "\n".join(lines)},
     )
@@ -1010,7 +1016,8 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
             out.append(f"| {label} | {duration(minutes)} | {n} | {f'{n_right / n:.0%}' if n else '–'} |")
 
     out += ["", callout("info", "How this vault works", VAULT_GUIDE)]
-    vault.write_note("00 Dashboard.md", {"tags": ["swe-tutor"], "updated": now_iso()}, DASHBOARD_TEMPLATE,
+    vault.write_note("00 Dashboard.md", {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
+                     DASHBOARD_TEMPLATE,
                      {"dashboard": "\n".join(out)})
 
 
@@ -1190,7 +1197,7 @@ def write_session_log(db: Session, graph: Graph, session: StudySession, vault: V
     summary = (f"**{duration(minutes)}** studied · **{questions}** questions"
                + (f" · **{right / questions:.0%}** right" if questions else ""))
     body = summary + "\n\n" + "\n\n".join(p[0] for p in sections)
-    vault.write_note(f"Sessions/{day:%Y-%m-%d}.md", {"tags": ["swe-tutor", "session"], "date": f"{day:%Y-%m-%d}"},
+    vault.write_note(f"Sessions/{day:%Y-%m-%d}.md", {"tags": ["swe-tutor", "session"], "cssclasses": ["swe-session"], "date": f"{day:%Y-%m-%d}"},
                      SESSION_TEMPLATE.replace("{title}", f"{day:%A} {day.day} {day:%B %Y}"), {"day": body})
 
 
@@ -1207,7 +1214,7 @@ def write_all_session_logs(db: Session, graph: Graph, vault: Vault | None = None
 # ---------------------------------------------------------------- projects & resources
 
 
-PROJECT_TEMPLATE = "# {title}\n\n{{project}}\n\n## Build log\n_Decisions, problems and what you learned._\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+PROJECT_TEMPLATE = "{{project}}\n\n## Build log\n_Decisions, problems and what you learned._\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
 def write_project_note(db: Session, graph: Graph, project: Project, vault: Vault | None = None) -> None:
@@ -1259,7 +1266,7 @@ def write_resources_index(db: Session, graph: Graph, vault: Vault | None = None)
                 mins = f" · ~{r.est_minutes} min" if r.est_minutes else ""
                 lines.append(f"- [{'x' if r.status == 'done' else ' '}] [{r.title}]({r.url}) · {r.kind}{mins}")
     vault.write_note("Resources.md", {"tags": ["swe-tutor"], "updated": now_iso()},
-                     "# Resources\n\n{{resources}}\n",
+                     "{{resources}}\n",
                      {"resources": "\n".join(lines) or "_None yet. The tutor finds videos and articles as topics reach your "
                       "frontier._"})
 

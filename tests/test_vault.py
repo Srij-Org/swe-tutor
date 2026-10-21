@@ -251,6 +251,7 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
         {"query": "path:Mine", "color": {"a": 1, "rgb": 1}}, {"query": "tag:#status/done", "color": {"a": 1, "rgb": 2}}]}))
     (cfg / "bookmarks.json").write_text(json.dumps({"items": [{"type": "file", "ctime": 1, "path": "My note.md"}]}))
     (cfg / "appearance.json").write_text(json.dumps({"enabledCssSnippets": ["mine"], "theme": "obsidian"}))
+    (cfg / "app.json").write_text(json.dumps({"readableLineLength": True}))
     assert obsidian.setup(root)
 
     graph = json.loads((cfg / "graph.json").read_text())
@@ -266,8 +267,12 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
     assert {b["path"] for b in group["items"] if b["type"] == "file"} == {p for p, _ in obsidian.BOOKMARKED_NOTES}
 
     appearance = json.loads((cfg / "appearance.json").read_text())
-    assert appearance["enabledCssSnippets"] == ["mine", "swe-tutor-graph"] and appearance["theme"] == "obsidian"
+    assert appearance["enabledCssSnippets"] == ["mine", "swe-tutor-graph", "swe-tutor-notes"]
+    assert appearance["theme"] == "obsidian"
     assert ".graph-view.color-line" in (cfg / "snippets" / "swe-tutor-graph.css").read_text()
+    assert ".swe-topic .inline-title" in (cfg / "snippets" / "swe-tutor-notes.css").read_text()
+    # The vault opens on the dashboard, unless you'd chosen a file to open.
+    assert json.loads((cfg / "app.json").read_text()) == {"readableLineLength": True, "openBehavior": "file:00 Dashboard.md"}
 
     # Applied once: your later tweaks stay.
     (cfg / "graph.json").write_text(json.dumps({"search": "my filter"}))
@@ -630,3 +635,41 @@ def test_matrices_written_as_lists_show_as_maths():
     assert latex_matrices("Let A = [[1, 2], [3, -4]].") == "Let A = $\\begin{pmatrix} 1 & 2 \\\\ 3 & -4 \\end{pmatrix}$."
     code = "Use `np.array([[1, 2]])`, $[[1, 2]]$, [['a', 'b']] and\n```python\nM = [[1, 2], [3, 4]]\n```"
     assert latex_matrices(code) == code  # code, existing maths and lists of strings stay as they are
+
+
+def test_iconic_and_minimal_are_set_up_once_if_installed(tmp_path):
+    import json
+
+    from swe_tutor.vault import obsidian
+
+    plugins = tmp_path / ".obsidian" / "plugins"
+    assert not obsidian.setup_iconic(tmp_path) and not obsidian.setup_minimal(tmp_path)  # not installed
+    (plugins / "iconic").mkdir(parents=True)
+    (plugins / "iconic" / "data.json").write_text(json.dumps({"fileRules": [{"id": "abc", "name": "Mine"}],
+                                                               "fileIcons": {"x.md": {"icon": "lucide-star"}}}))
+    (plugins / "obsidian-minimal-settings").mkdir()  # installed, never opened: no data.json yet
+    assert obsidian.setup_iconic(tmp_path) and obsidian.setup_minimal(tmp_path)
+    data = json.loads((plugins / "iconic" / "data.json").read_text())
+    assert data["fileRules"][0]["id"] == "abc"  # your rules first, so they win
+    assert {r["id"] for r in data["fileRules"][1:]} == {r["id"] for r in obsidian.FILE_RULES}
+    assert data["fileIcons"] == {"x.md": {"icon": "lucide-star"}} and len(data["folderRules"]) == len(obsidian.FOLDER_RULES)
+    topic = next(r for r in data["fileRules"] if r["id"] == "swe-topic-learning")
+    assert {"source": "property:status", "operator": "is", "value": "learning"} in topic["conditions"]
+    assert json.loads((plugins / "obsidian-minimal-settings" / "data.json").read_text()) == obsidian.MINIMAL
+    assert not obsidian.setup_iconic(tmp_path) and not obsidian.setup_minimal(tmp_path)  # once per version
+
+
+def test_notes_keep_your_cssclasses_and_show_their_title_once(vault, tmp_path):
+    import frontmatter
+
+    rel = "Topics/Example.md"
+    vault.write_note(rel, {"cssclasses": ["swe-topic", "swe-status-learning"]}, "{{topic}}", {"topic": "Body"})
+    path = vault.path(rel)
+    post = frontmatter.load(path)
+    post["cssclasses"] = [*post["cssclasses"], "my-class"]  # one of yours
+    path.write_text(frontmatter.dumps(post))
+    vault.write_note(rel, {"cssclasses": ["swe-topic", "swe-status-done"]}, "{{topic}}", {"topic": "Body"})
+    assert frontmatter.load(path)["cssclasses"] == ["swe-topic", "swe-status-done", "my-class"]
+    from swe_tutor.vault import notes
+
+    assert not notes.TOPIC_TEMPLATE.startswith("# ") and notes.LESSON_TEMPLATE.startswith("# ")

@@ -20,7 +20,9 @@ ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 In Obsidian, choose **Open folder as vault** and pick `~/Documents/Obsidian/SWE Brain` (the
-tutor creates it on first start).
+tutor creates it on first start). Optional, and set up for you once installed: the community
+plugins **Extended Graph** (typed graph links and views) and **Iconic** (icons by note kind and
+status), and the **Minimal** theme (Appearance → Themes) with its **Minimal Theme Settings** plugin.
 
 ## Daily use
 

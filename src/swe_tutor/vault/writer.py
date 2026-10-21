@@ -25,7 +25,7 @@ from swe_tutor.vault import obsidian
 log = logging.getLogger(__name__)
 
 # Bump when note templates gain sections; existing notes are upgraded on their next write.
-VAULT_VERSION = 10
+VAULT_VERSION = 11
 
 BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
 MY_NOTES_HEADING = "## My notes"
@@ -45,7 +45,9 @@ RETIRED_HEADINGS = {"## Lessons", "## My explanation", "## Misconceptions I've h
 RETIRED_KEYS = ("mastery",)
 GITIGNORE = ".obsidian/workspace*\n.obsidian/cache\n.trash/\n.DS_Store\n"
 FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects")
-TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project")
+TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project", "needs-work")
+# The tutor's cssclasses (for the notes snippet) start with this; yours are kept alongside.
+TUTOR_CLASS_PREFIX = "swe-"
 
 
 def safe_filename(name: str) -> str:
@@ -181,6 +183,8 @@ class Vault:
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=False)
         obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
         obsidian.setup_extended_graph(self.root)  # if that plugin is installed (once per version)
+        obsidian.setup_iconic(self.root)  # icons by note kind and status, if Iconic is installed
+        obsidian.setup_minimal(self.root)  # the Minimal theme's settings, if it's installed
         from swe_tutor.vault import bases
 
         bases.write_bases(self)  # the Bases views (once per version)
@@ -246,6 +250,10 @@ class Vault:
             for k, v in meta.items():
                 if k == "tags":
                     mine = [t for t in (post.get("tags") or []) if not _is_tutor_tag(str(t)) and t not in v]
+                    v = list(v) + mine
+                elif k == "cssclasses":
+                    mine = [c for c in (post.get("cssclasses") or [])
+                            if not str(c).startswith(TUTOR_CLASS_PREFIX) and c not in v]
                     v = list(v) + mine
                 post[k] = v
         else:

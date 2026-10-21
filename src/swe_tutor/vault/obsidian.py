@@ -22,9 +22,13 @@ from pathlib import Path
 from typing import Any
 
 # 2: Bases bookmarks, daily notes open the study log, property types for Bases.
-SETUP_VERSION = 2
+# 3: a notes snippet (NOTES_CSS), the "Needs work" view, the vault opens on the dashboard.
+SETUP_VERSION = 3
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
+NOTES_SNIPPET = "swe-tutor-notes"
+# Obsidian's Files & links → Default file to open, unless you've chosen one.
+START_FILE = "file:00 Dashboard.md"
 BOOKMARK_GROUP = "SWE Tutor"
 # Notes worth one click from the bookmarks pane: (path in the vault, title).
 BOOKMARKED_NOTES = [("00 Dashboard.md", "Dashboard"), ("Study.base", "Study views"), ("Lessons.base", "Lessons"),
@@ -59,11 +63,14 @@ EXTRAS = [
     _group("path:Lessons", "#8b5cf6"),
     _group("path:Sessions", "#64748b"),
     _group("path:Projects", "#ec4899"),
-    _group('file:"00 Dashboard" OR file:Mistakes OR file:Resources', "#e2e8f0"),
+    # Slate, not near-white: visible on a light background too.
+    _group('file:"00 Dashboard" OR file:Mistakes OR file:Resources', "#94a3b8"),
 ]
+# Topics with mistakes still open (the tutor tags them #needs-work).
+NEEDS_WORK = _group("tag:#needs-work", "#d946ef")
 # Colour-group queries the tutor has ever written, so a new setup replaces them without
 # touching groups you added yourself.
-TUTOR_QUERIES = {g["query"] for g in [TRACKS, CONCEPTS, *STATUS, *EXTRAS]} | {
+TUTOR_QUERIES = {g["query"] for g in [TRACKS, CONCEPTS, NEEDS_WORK, *STATUS, *EXTRAS]} | {
     "tag:#status/done", "tag:#status/learning", "tag:#status/to-learn", "tag:#status/not-started",
     "path:Lessons", "path:Tracks", "path:Sessions", "path:Projects",
 }
@@ -103,6 +110,14 @@ VIEWS: dict[str, dict[str, Any]] = {
         "centerStrength": 0.6,
         "linkDistance": 90,
     },
+    # What to go back to: topics with mistakes still open, around their tracks.
+    "🩹 Needs work": {
+        **BASE,
+        "search": "path:Tracks OR tag:#needs-work",
+        "colorGroups": [TRACKS, NEEDS_WORK, *STATUS],
+        "nodeSizeMultiplier": 1.5,
+        "linkDistance": 90,
+    },
     "🧩 Concept web": {
         **BASE,
         "search": "path:Concepts OR (path:Topics -tag:#status/not-started)",
@@ -130,6 +145,37 @@ CSS = """/* SWE Tutor: a calmer graph view. Faint link lines let the coloured no
 .graph-view.color-fill { color: rgb(100, 116, 139); }
 .graph-view.color-fill-unresolved { color: rgba(100, 116, 139, 0.35); }
 .theme-dark .graph-view.color-text { color: rgb(226, 232, 240); }
+"""
+
+# Notes that read like the app. Scoped by the cssclasses the tutor writes (swe-topic, swe-lesson,
+# ...), and only built-in callout types are restyled, so switching it off leaves plain notes.
+NOTES_CSS = """/* SWE Tutor: tidier notes. Turn it off in Settings → Appearance → CSS snippets. */
+
+/* Lessons, the dashboard and study logs open with their own title: hide the file name above it. */
+.swe-lesson .inline-title, .swe-dashboard .inline-title, .swe-session .inline-title { display: none; }
+
+/* A topic's status as a stripe beside its title, in the graph's colours. */
+.swe-status-done { --swe-status: #22c55e; }
+.swe-status-learning { --swe-status: #f59e0b; }
+.swe-status-to-learn { --swe-status: #f43f5e; }
+.swe-status-not-started { --swe-status: #64748b; }
+.swe-topic .inline-title { border-left: 4px solid var(--swe-status, transparent); padding-left: 0.5em; }
+
+/* Numbers and the ▰▱ progress bars line up. */
+.swe-dashboard, .swe-topic, .swe-track, .swe-concept, .swe-mistakes { font-variant-numeric: tabular-nums; }
+
+/* The dashboard's tables as full-width panels with quiet headers. */
+.swe-dashboard table { width: 100%; }
+.swe-dashboard th { font-size: var(--font-ui-small); text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-muted); }
+
+/* Lessons' "why this step?" questions in the lessons' purple; folded self-tests sit tight. */
+.callout[data-callout="question"] { --callout-color: 139, 92, 246; }
+.callout.is-collapsed { padding-top: 0.4em; padding-bottom: 0.4em; }
+
+/* Diagrams centred and never wider than the page. */
+.mermaid { display: flex; justify-content: center; }
+.mermaid svg { max-width: 100%; height: auto; }
 """
 
 
@@ -198,11 +244,16 @@ def setup(root: Path) -> bool:
 
     (config / "snippets").mkdir(parents=True, exist_ok=True)
     (config / "snippets" / f"{SNIPPET}.css").write_text(CSS)
+    (config / "snippets" / f"{NOTES_SNIPPET}.css").write_text(NOTES_CSS)
     appearance = _load(config / "appearance.json")
     if appearance is not None:
         enabled = list(appearance.get("enabledCssSnippets", []))
-        if SNIPPET not in enabled:
-            _save(config / "appearance.json", {**appearance, "enabledCssSnippets": [*enabled, SNIPPET]})
+        added = [s for s in (SNIPPET, NOTES_SNIPPET) if s not in enabled]
+        if added:
+            _save(config / "appearance.json", {**appearance, "enabledCssSnippets": [*enabled, *added]})
+    app = _load(config / "app.json")
+    if app is not None and not app.get("openBehavior"):
+        _save(config / "app.json", {**app, "openBehavior": START_FILE})
 
     marker.write_text(str(SETUP_VERSION))
     return True
@@ -214,7 +265,8 @@ def setup(root: Path) -> bool:
 EXTENDED_GRAPH = "extended-graph"
 MAX_NODES = 1000
 # 2: the state menu and link legend start open (easy to miss). 3: the node limit fits the vault.
-EXTENDED_VERSION = 3
+# 4: the "Needs work" view.
+EXTENDED_VERSION = 4
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
@@ -227,6 +279,7 @@ LINK_TYPES = [*LINK_COLOURS, "none"]
 VIEW_LINKS = {
     "🗺️ Knowledge map": {"prerequisites", "track"},
     "🧠 What I know": {"prerequisites", "track"},
+    "🩹 Needs work": {"prerequisites", "track"},
     "🧩 Concept web": {"concepts"},
     "🕸️ Everything": set(LINK_TYPES),
 }
@@ -317,4 +370,110 @@ def setup_extended_graph(root: Path) -> bool:
     data["backupGraphOptions"] = _engine(VIEWS[DEFAULT_VIEW])
     _save(plugin / "data.json", data)
     marker.write_text(str(EXTENDED_VERSION))
+    return True
+
+
+# ---------------------------------------------------------------- Iconic (community plugin)
+
+
+ICONIC = "iconic"
+ICONIC_VERSION = 1
+ICONIC_MARKER = ".swe-tutor-iconic-version"
+
+
+def _in(folder: str) -> dict[str, str]:
+    return {"source": "path", "operator": "startsWith", "value": f"{folder}/"}
+
+
+def _named(name: str) -> dict[str, str]:
+    return {"source": "name", "operator": "is", "value": name}
+
+
+def _status(label: str) -> dict[str, str]:
+    return {"source": "property:status", "operator": "is", "value": label}
+
+
+def _rule(key: str, name: str, icon: str, colour: str, *conditions: dict[str, str]) -> dict[str, Any]:
+    return {"id": f"swe-{key}", "name": f"SWE Tutor: {name}", "icon": f"lucide-{icon}", "color": colour,
+            "match": "all", "conditions": list(conditions), "enabled": True}
+
+
+# An icon for each kind of note, and for topics their status, in the graph's colours (Iconic has
+# nine named colours): what a note is and where you stand, readable in the file list.
+FILE_RULES = [
+    _rule("topic-done", "topic at target", "circle-check", "green", _in("Topics"), _status("at target")),
+    _rule("topic-learning", "topic in progress", "sprout", "yellow", _in("Topics"), _status("learning")),
+    _rule("topic-to-learn", "topic ready to learn", "target", "red", _in("Topics"), _status("to learn")),
+    _rule("topic-not-started", "topic not started", "circle-dashed", "gray", _in("Topics"), _status("not started")),
+    _rule("concept", "concept", "lightbulb", "cyan", _in("Concepts")),
+    _rule("lesson", "lesson", "book-open", "purple", _in("Lessons")),
+    _rule("session", "study log", "calendar-days", "gray", _in("Sessions")),
+    _rule("project", "project", "hammer", "pink", _in("Projects")),
+    _rule("track", "track", "map", "blue", _in("Tracks")),
+    _rule("dashboard", "dashboard", "layout-dashboard", "blue", _named("00 Dashboard")),
+    _rule("mistakes", "mistakes", "triangle-alert", "orange", _named("Mistakes")),
+    _rule("resources", "resources", "library", "gray", _named("Resources")),
+]
+FOLDER_RULES = [
+    _rule("topics", "Topics folder", "graduation-cap", "gray", _named("Topics")),
+    _rule("concepts", "Concepts folder", "lightbulb", "cyan", _named("Concepts")),
+    _rule("lessons", "Lessons folder", "book-open", "purple", _named("Lessons")),
+    _rule("sessions", "Sessions folder", "calendar-days", "gray", _named("Sessions")),
+    _rule("projects", "Projects folder", "hammer", "pink", _named("Projects")),
+    _rule("tracks", "Tracks folder", "map", "blue", _named("Tracks")),
+]
+
+
+def setup_iconic(root: Path) -> bool:
+    """If Iconic is installed: the tutor's icon rules, after any rules of your own (so yours win),
+    once per ICONIC_VERSION. Rules match by folder and the status property, so new notes get
+    their icon without anything being written per note."""
+    plugin = root / ".obsidian" / "plugins" / ICONIC
+    marker = root / ICONIC_MARKER
+    try:
+        if int(marker.read_text().strip()) >= ICONIC_VERSION:
+            return False
+    except (OSError, ValueError):
+        pass
+    if not plugin.is_dir():
+        return False
+    data = _load(plugin / "data.json")
+    if data is None:
+        return False
+    for key, ours in (("fileRules", FILE_RULES), ("folderRules", FOLDER_RULES)):
+        yours = [r for r in data.get(key, []) if isinstance(r, dict) and not str(r.get("id", "")).startswith("swe-")]
+        data[key] = yours + ours
+    _save(plugin / "data.json", data)
+    marker.write_text(str(ICONIC_VERSION))
+    return True
+
+
+# ---------------------------------------------------------------- Minimal theme settings (plugin)
+
+
+MINIMAL_SETTINGS = "obsidian-minimal-settings"
+MINIMAL_VERSION = 1
+MINIMAL_MARKER = ".swe-tutor-minimal-version"
+# The active file and tab in the accent colour, so you can see where you are; the rest stays
+# Minimal's defaults. The theme itself is chosen in Obsidian ("Install and use" sets it).
+MINIMAL = {"colorfulActiveStates": True}
+
+
+def setup_minimal(root: Path) -> bool:
+    """If Minimal Theme Settings is installed: a few settings, once per MINIMAL_VERSION, merged
+    with yours."""
+    plugin = root / ".obsidian" / "plugins" / MINIMAL_SETTINGS
+    marker = root / MINIMAL_MARKER
+    try:
+        if int(marker.read_text().strip()) >= MINIMAL_VERSION:
+            return False
+    except (OSError, ValueError):
+        pass
+    if not plugin.is_dir():
+        return False
+    data = _load(plugin / "data.json")
+    if data is None:
+        return False
+    _save(plugin / "data.json", {**data, **MINIMAL})
+    marker.write_text(str(MINIMAL_VERSION))
     return True
