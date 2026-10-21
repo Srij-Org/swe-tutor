@@ -1,9 +1,11 @@
 import clsx from 'clsx'
+import { useContext } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { matricesToLatex, MathsNotation } from './math/notation'
 import { MermaidDiagram } from './MermaidDiagram'
 
 /** A phrase to mark in the rendered text (e.g. an idea a question relies on). */
@@ -61,6 +63,7 @@ export function Markdown({
   marks?: Mark[]
   onMarkClick?: (key: string) => void
 }) {
+  const maths = useContext(MathsNotation)
   return (
     <div
       className={clsx('prose prose-sm prose-tutor sm:prose-base', className)}
@@ -91,7 +94,7 @@ export function Markdown({
           ),
         }}
       >
-        {children}
+        {maths ? matricesToLatex(children) : children}
       </ReactMarkdown>
     </div>
   )

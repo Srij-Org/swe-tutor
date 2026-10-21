@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { Flame, Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode } from 'react'
-import { trackTone, type Tone } from './tones'
+import type { Tone } from './tones'
 import { useEffect, useState } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
@@ -503,13 +503,12 @@ export const ARMED = 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
 /** Fired when ⌘↵ leaves an answer box: Monaco handles its own keys, so the page never sees them. */
 export const LEAVE_ANSWER = 'tutor:leave-answer'
 
-/** A track's progress bar in that track's own colour. */
+/** A track's progress bar: indigo while under way, green at its target (colour means status). */
 export function TrackBar({ name, value, right, title }: { name: string; value: number; right: string; title?: string }) {
   return (
-    <div className={`tone-${trackTone(name)}`} title={title}>
+    <div className={value >= 1 ? 'tone-emerald' : 'tone-indigo'} title={title}>
       <div className="mb-1 flex items-center justify-between gap-2 text-sm">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-tone" aria-hidden />
           <span className="truncate">{name}</span>
         </span>
         <span className="shrink-0 text-muted tabular-nums">{right}</span>

@@ -622,3 +622,11 @@ def test_lesson_note_links_levels_and_ends_with_its_check_questions(db, graph, v
     assert "## Test yourself" in post.content and "Which loop counts?" in post.content
     assert "> [!success]- Answer\n> **A.** for" in post.content
     assert post["skills"] == ["Counting"] and post["track"]
+
+
+def test_matrices_written_as_lists_show_as_maths():
+    from swe_tutor.vault.notes import latex_matrices
+
+    assert latex_matrices("Let A = [[1, 2], [3, -4]].") == "Let A = $\\begin{pmatrix} 1 & 2 \\\\ 3 & -4 \\end{pmatrix}$."
+    code = "Use `np.array([[1, 2]])`, $[[1, 2]]$, [['a', 'b']] and\n```python\nM = [[1, 2], [3, 4]]\n```"
+    assert latex_matrices(code) == code  # code, existing maths and lists of strings stay as they are

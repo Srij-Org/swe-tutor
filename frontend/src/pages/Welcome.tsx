@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type StatusData } from '../api'
 import { Button, Card, ErrorBox, IconTile, PageHeader, SectionHeader, Segmented, type Tone } from '../components/ui'
-import { trackTone } from '../components/tones'
 
 const METHOD_LOOK: { icon: typeof Radar; tone: Tone }[] = [
   { icon: Radar, tone: 'violet' },
@@ -112,7 +111,7 @@ export function WelcomePage() {
       <Card className="mt-6">
         <SectionHeader
           icon={Compass}
-          tone="teal"
+          tone="indigo"
           title="2. Where to start"
           subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
         />
@@ -120,7 +119,7 @@ export function WelcomePage() {
           {STARTS.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <div className="flex min-w-0 items-start gap-2.5">
-                <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-tone tone-${trackTone(s.name)}`} aria-hidden />
+                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-muted/50" aria-hidden />
                 <div className="min-w-0">
                   <p className="font-medium">{s.name}</p>
                   <p className="text-xs text-muted">{s.note}</p>

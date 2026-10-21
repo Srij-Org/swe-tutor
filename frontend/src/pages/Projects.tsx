@@ -32,7 +32,7 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-5xl px-6 py-8">
       <PageHeader
         icon={FolderKanban}
-        tone="rose"
+        tone="fuchsia"
         title="Projects"
         subtitle="Build real things with what you're learning. Proposals are matched to your frontier and grow with you."
         actions={
@@ -52,7 +52,7 @@ export function ProjectsPage() {
 
       {proposed.length > 0 && (
         <section className="mt-10">
-          <SectionHeader className="mb-4" icon={Lightbulb} tone="amber" title="Proposals" subtitle="Designed around your current frontier." />
+          <SectionHeader className="mb-4" icon={Lightbulb} tone="fuchsia" title="Proposals" subtitle="Designed around your current frontier." />
           <div className="stagger grid gap-4 lg:grid-cols-3">
             {proposed.map((p, i) => (
               <Card key={p.id} interactive className="relative flex flex-col overflow-hidden" style={{ '--i': i } as React.CSSProperties}>
@@ -90,7 +90,7 @@ export function ProjectsPage() {
 
       {past.length > 0 && (
         <section className="mt-10">
-          <SectionHeader className="mb-3" icon={Archive} tone="slate" title="Past projects" />
+          <SectionHeader className="mb-3" icon={Archive} tone="fuchsia" title="Past projects" />
           <ul className="flex flex-wrap gap-2 text-sm">
             {past.map((p) => (
               <li key={p.id} className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pr-3 pl-1 shadow-card">
@@ -121,7 +121,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
       <SectionHeader
         className="mb-4"
         icon={Route}
-        tone="rose"
+        tone="fuchsia"
         title="The project path"
         subtitle="Builds toward an AI product, plus a lab for your own AI-native workflow. Each opens when you've learned what it needs."
       />
@@ -248,7 +248,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
           <SectionHeader
             as="h3"
             icon={TrendingUp}
-            tone="violet"
+            tone="fuchsia"
             title="Scale challenges"
             subtitle="Once it works: what breaks at 100x, and what would you change?"
           />

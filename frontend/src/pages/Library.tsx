@@ -15,7 +15,7 @@ export function LibraryPage() {
     <div className="mx-auto max-w-5xl px-6 py-8">
       <PageHeader
         icon={Library}
-        tone="amber"
+        tone="violet"
         title="Library"
         subtitle="Resources found for your frontier topics, and LeetCode practice mapped to the patterns you've learned."
         actions={
@@ -93,7 +93,7 @@ function Resources() {
       )}
       <Shelf
         icon={Zap}
-        tone="amber"
+        tone="violet"
         title="Quick: 15 minutes or less"
         subtitle="Short videos and articles you can finish in one sitting."
         items={all.filter(isShortResource)}
@@ -189,13 +189,13 @@ function LeetCode() {
         <div className="grid gap-4 md:grid-cols-2">
           {d.due.length > 0 && (
             <Card>
-              <SectionHeader as="h3" icon={CalendarClock} tone="rose" title="Re-solve from scratch" />
+              <SectionHeader as="h3" icon={CalendarClock} tone="violet" title="Re-solve from scratch" />
               <ProblemList problems={d.due.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
           {d.recommended.length > 0 && (
             <Card>
-              <SectionHeader as="h3" icon={Sparkles} tone="indigo" title="Recommended next" />
+              <SectionHeader as="h3" icon={Sparkles} tone="violet" title="Recommended next" />
               <ProblemList problems={d.recommended.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
@@ -208,7 +208,7 @@ function LeetCode() {
         return (
           <section key={pattern}>
             <div className="mb-2 flex items-center gap-3">
-              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? 'teal' : 'slate'} />
+              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? 'violet' : 'slate'} />
               <h2 className="font-semibold">{pattern}</h2>
               <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
                 <div className="h-full rounded-full bg-good transition-[width] duration-700" style={{ width: `${(done / ps.length) * 100}%` }} />

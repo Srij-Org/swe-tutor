@@ -45,7 +45,8 @@ code editor, `⌘↵` leaves it so those keys work. Submitting, skipping and end
 presses: the first highlights the button, the second (same key or click) confirms, so a stray click
 does nothing. In answer boxes, the symbols above the box insert maths (LaTeX between `$` signs,
 previewed as you type); `⌥M` searches every symbol by name ("sum of", "sigma") and `Tab` jumps to
-the next box in a formula.
+the next box in a formula. `?` in a session shows every key; `⌘K` jumps to any page or topic.
+Too much movement? Settings → *Fewer animations* (or macOS's Reduce motion) turns it off.
 
 ## How it teaches
 

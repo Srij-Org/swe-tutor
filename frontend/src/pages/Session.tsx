@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import clsx from 'clsx'
-import { Bot, Coffee, Flag, Flame, Keyboard, SkipForward, X } from 'lucide-react'
+import { Bot, CheckCircle2, Coffee, Flag, Keyboard, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, CORRECT_SCORE, type AnswerResult, type SessionSummary, type Step } from '../api'
@@ -9,6 +8,7 @@ import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
+import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { ARMED, Button, ErrorBox, ProgressBar, useTwoStep } from '../components/ui'
 
@@ -47,23 +47,32 @@ function BreakNudge() {
   )
 }
 
-/** Right answers in a row this sitting: shown from two up, bumping each time it grows. */
-function Momentum({ count }: { count: number }) {
-  if (count < 2) return null
-  const hot = count >= 5
+/** What this sitting has added up to: right answers and levels learned. It only ever counts up:
+ * a run that resets on a miss rewards avoiding misses, and with them hints and an honest "I don't
+ * know", when about one answer in six being wrong is where learning is fastest (Wilson et al., 2019). */
+function Tally({ right, learned }: { right: number; learned: number }) {
+  if (right < 1 && learned < 1) return null
   return (
     <span
-      className={clsx(
-        'inline-flex animate-pop items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold',
-        hot ? 'border-warn/40 bg-warn-soft text-warn' : 'border-accent/30 bg-accent-soft text-accent',
-      )}
-      title="Right answers in a row"
+      className="inline-flex animate-pop items-center gap-2 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent"
+      title="Since you opened this session"
     >
-      <Flame className={clsx('h-3.5 w-3.5', hot && 'animate-flicker fill-warn/30')} />
-      <span key={count} className="inline-block animate-bump tabular-nums">
-        {count}
-      </span>{' '}
-      in a row
+      <span className="inline-flex items-center gap-1">
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        <span key={right} className="inline-block animate-bump tabular-nums">
+          {right}
+        </span>{' '}
+        right
+      </span>
+      {learned > 0 && (
+        <span className="inline-flex items-center gap-1 text-good">
+          <Sparkles className="h-3.5 w-3.5" />
+          <span key={learned} className="inline-block animate-bump tabular-nums">
+            {learned}
+          </span>{' '}
+          {learned === 1 ? 'level' : 'levels'} learned
+        </span>
+      )}
     </span>
   )
 }
@@ -89,7 +98,7 @@ export function SessionPage() {
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
   const endConfirm = useTwoStep() // and so does ending the session
   // Kept in the page only, so a reload mid-session starts them again.
-  const [inRow, setInRow] = useState(0)
+  const [right, setRight] = useState(0)
   const [mastered, setMastered] = useState<MasteredLevel[]>([])
   const [showKeys, setShowKeys] = useState(false)
   const closeKeys = useCallback(() => setShowKeys(false), [])
@@ -164,9 +173,7 @@ export function SessionPage() {
     setAnswered(true)
     qc.invalidateQueries({ queryKey: ['status'] })
     const verdict = r.feedback.verdict
-    // An honest "I don't know" (or a question before its lesson) neither builds nor breaks a run.
-    if (r.score !== null && verdict !== 'dont_know' && verdict !== 'pretest' && verdict !== 'unfamiliar')
-      setInRow((n) => (r.score! >= CORRECT_SCORE ? n + 1 : 0))
+    if (r.score !== null && r.score >= CORRECT_SCORE && verdict !== 'pretest') setRight((n) => n + 1)
     if (r.newly_mastered && r.mastery && step?.type === 'item') {
       const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
       setMastered((m) => (m.some((x) => x.topicId === level.topicId && x.level === level.level) ? m : [...m, level]))
@@ -186,6 +193,7 @@ export function SessionPage() {
           : 'complete'
 
   return (
+    <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
     <div className="flex h-full">
       <div className="page-backdrop flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-4 border-b border-border bg-surface/85 px-6 py-3 shadow-card backdrop-blur">
@@ -203,7 +211,7 @@ export function SessionPage() {
               </>
             )}
           </div>
-          {step?.type !== 'complete' && <Momentum count={inRow} />}
+          {step?.type !== 'complete' && <Tally right={right} learned={mastered.length} />}
           {step?.type === 'item' && !step.step.answered && (
             <Button
               variant="ghost"
@@ -321,5 +329,6 @@ export function SessionPage() {
         </aside>
       )}
     </div>
+    </MathsNotation.Provider>
   )
 }

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, Brain, Coins, Flame, Gauge, ListChecks, Mountain, Receipt, Repeat, TrendingDown, Wallet } from 'lucide-react'
+import { BarChart3, Brain, Coins, Gauge, ListChecks, Receipt, Repeat, TrendingDown, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
-import { Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile, TrackBar } from '../components/ui'
+import { Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
   generate_items: 'Writing questions',
@@ -27,15 +27,6 @@ const axisTick = { fill: 'var(--muted)', fontSize: 11 }
 function shortDay(iso: string) {
   const d = new Date(iso + 'T00:00:00')
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
-function Fade({ id, color, from = 1, to = 0.45 }: { id: string; color: string; from?: number; to?: number }) {
-  return (
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stopColor={color} stopOpacity={from} />
-      <stop offset="100%" stopColor={color} stopOpacity={to} />
-    </linearGradient>
-  )
 }
 
 function ChartTooltip({ active, payload, label, money }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string; money?: boolean }) {
@@ -68,7 +59,7 @@ export function StatsPage() {
     <div className="mx-auto max-w-6xl px-6 py-8">
       <PageHeader
         icon={BarChart3}
-        tone="sky"
+        tone="slate"
         title="Stats"
         subtitle={
           <>
@@ -78,30 +69,25 @@ export function StatsPage() {
         }
       />
 
-      <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-5">
-        <StatTile icon={Flame} tone="amber" label="Streak" value={`${s.streak} day${s.streak === 1 ? "" : "s"}`} />
-        <StatTile icon={ListChecks} tone="indigo" label="Questions, last 30 days" value={q30.toLocaleString()} />
-        <StatTile icon={Repeat} tone="emerald" label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
-        <StatTile icon={Brain} tone="violet" label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
-        <StatTile icon={Wallet} tone="sky" label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
+      <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
+        <StatTile icon={ListChecks} tone="slate" label="Questions, last 30 days" value={q30.toLocaleString()} />
+        <StatTile icon={Repeat} tone="slate" label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
+        <StatTile icon={Brain} tone="slate" label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
+        <StatTile icon={Wallet} tone="slate" label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
       </div>
 
       <Card className="mt-6">
-        <SectionHeader icon={ListChecks} tone="indigo" title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
+        <SectionHeader icon={ListChecks} tone="slate" title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
         <div className="mt-4 h-64">
           <ResponsiveContainer>
             <BarChart data={activity} barCategoryGap={2}>
-              <defs>
-                <Fade id="fade-new" color="var(--series-1)" from={0.95} to={0.6} />
-                <Fade id="fade-reviews" color="var(--series-2)" from={1} to={0.7} />
-              </defs>
               <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
               <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
               <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-2)' }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />
-              <Bar dataKey="New learning" stackId="a" fill="url(#fade-new)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
-              <Bar dataKey="Reviews" stackId="a" fill="url(#fade-reviews)" maxBarSize={18} radius={[4, 4, 0, 0]} stroke="var(--surface)" strokeWidth={1} />
+              <Bar dataKey="New learning" stackId="a" fill="var(--series-1)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
+              <Bar dataKey="Reviews" stackId="a" fill="var(--series-2)" maxBarSize={18} radius={[4, 4, 0, 0]} stroke="var(--surface)" strokeWidth={1} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -111,7 +97,7 @@ export function StatsPage() {
         <Card>
           <SectionHeader
             icon={Gauge}
-            tone="fuchsia"
+            tone="slate"
             title="Confidence calibration"
             subtitle="Your accuracy at each confidence level. The dashed mark is where a well-calibrated learner would be. Bars short of the mark mean overconfidence."
           />
@@ -143,7 +129,7 @@ export function StatsPage() {
         </Card>
 
         <Card>
-          <SectionHeader icon={TrendingDown} tone="rose" title="Weak spots" subtitle="Topics with the most recent mistakes (confident mistakes count double)." />
+          <SectionHeader icon={TrendingDown} tone="slate" title="Weak spots" subtitle="Topics with the most recent mistakes (confident mistakes count double)." />
           <ul className="mt-4 space-y-2.5 text-sm">
             {s.weak_spots.map((w) => (
               <li key={w.topic_id}>
@@ -151,7 +137,9 @@ export function StatsPage() {
                   <Link to={`/topic/${w.topic_id}`} className="truncate hover:text-accent">
                     {w.name}
                   </Link>
-                  <span className="text-muted tabular-nums">{w.weight}</span>
+                  <span className="text-muted tabular-nums" title="Recent misses, confident ones counted twice">
+                    {w.weight} weighted {w.weight === 1 ? 'miss' : 'misses'}
+                  </span>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
                   <div className="h-full rounded-full bg-linear-to-r from-hue-amber to-hue-rose" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
@@ -163,35 +151,24 @@ export function StatsPage() {
         </Card>
       </div>
 
-      <Card className="mt-6">
-        <SectionHeader icon={Mountain} tone="violet" title="Progress by track" subtitle="Share of each track's target depth reached (topics done / total on the right)." />
-        <div className="mt-5 grid gap-x-8 gap-y-3.5 md:grid-cols-2">
-          {s.tracks.map((t) => (
-            <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={`${t.done}/${t.total}`} />
-          ))}
-        </div>
-      </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <SectionHeader icon={Coins} tone="sky" title="API spend per day" subtitle="Last 30 days, in US dollars." />
+          <SectionHeader icon={Coins} tone="slate" title="API spend per day" subtitle="Last 30 days, in US dollars." />
           <div className="mt-4 h-48">
             <ResponsiveContainer>
               <BarChart data={s.spend.by_day} barCategoryGap={2}>
-                <defs>
-                  <Fade id="fade-spend" color="var(--hue-sky)" />
-                </defs>
                 <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
                 <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
                 <Tooltip content={<ChartTooltip money />} cursor={{ fill: 'var(--surface-2)' }} />
-                <Bar dataKey="usd" name="Spend" fill="url(#fade-spend)" maxBarSize={18} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="usd" name="Spend" fill="var(--series-1)" maxBarSize={18} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
         <Card>
-          <SectionHeader icon={Receipt} tone="teal" title="This month by feature" />
+          <SectionHeader icon={Receipt} tone="slate" title="This month by feature" />
           <table className="mt-3 w-full text-sm">
             <tbody>
               {Object.entries(s.spend.by_purpose)

@@ -146,7 +146,10 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     ones needing work (with Practise and Relearn buttons), depth per track, milestones and the
     typical minutes per answer for each kind of question (slow formats stand out). Everything
     compares you with your own past: the progress principle (Amabile & Kramer, 2011), goal
-    gradient (Kivetz et al., 2006) and progress monitoring (Harkin et al., 2016).
+    gradient (Kivetz et al., 2006) and progress monitoring (Harkin et al., 2016). A session's
+    recap leads with the levels it learned and confirmed (`session._levels_moved`, kept in its
+    summary), not with % right: above 90% usually means too easy (the 85% rule, Wilson et al.,
+    2019), and a question before its lesson isn't counted as a miss.
 
 11. **Projects** (`curriculum/projects.yaml`, `engine/project_path.py`): a fixed path of four
     builds toward an AI product (a notes CLI, a notes API, search by meaning, an LLM tool over
@@ -180,6 +183,20 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     Agentic topics' review and fix questions show agent-written code with its typical failures.
     The *Your AI-native workflow* path project builds a CLAUDE.md, a skill, a hook, a review
     subagent, an MCP connection and a measured classifier in your own repo.
+
+14. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
+    Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`
+    is shown as a matrix: `components/math/notation.ts` in the app (on inside maths topics via the
+    `MathsNotation` context) and `notes.latex_matrices` in the vault. Code and existing `$…$` are
+    never touched.
+
+15. **Design rules** (`frontend/src/index.css`, `components/nav.ts`): green, amber and red mean
+    status only (right or at target, in progress, wrong); each page has one other hue for its
+    header, sections and sidebar entry; tracks have no colour (18 tracks can't be told apart by
+    hue). Motion plays once (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't
+    shake (errors are framed as information, Keith & Frese, 2008), the session counts right
+    answers without a resetting streak, and Settings → *Fewer animations* turns motion off as
+    macOS's Reduce motion does.
 
 ## The shell sandbox
 

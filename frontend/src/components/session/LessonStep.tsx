@@ -19,7 +19,7 @@ import {
 import { Markdown } from '../Markdown'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
-import { Badge, Button, LEVEL_NAMES, Ring, StreakFlame, useCountUp } from '../ui'
+import { Badge, Button, LEVEL_NAMES, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
 export type MasteredLevel = { topic: string; topicId: string; level: number }
@@ -459,12 +459,15 @@ function RecapTile({ icon: Icon, label, value, suffix = '', delay }: { icon: Com
   )
 }
 
-function recapHeadline(accuracy: number, questions: number) {
-  if (!questions) return 'Nice work'
-  if (accuracy >= 90) return 'Outstanding session'
-  if (accuracy >= 70) return 'Strong session'
-  if (accuracy >= 50) return 'Solid work'
-  return 'Good effort: the misses are where the learning is'
+/** What the session achieved, in words: levels learned and confirmed, not % right (above 90%
+ * usually means it was too easy; questions you get wrong are part of learning). */
+function recapHeadline(learned: number, confirmed: number) {
+  const parts = [
+    learned && `${learned} ${learned === 1 ? 'level' : 'levels'} learned`,
+    confirmed && `${confirmed} confirmed by review`,
+  ].filter(Boolean)
+  if (parts.length) return parts.join(', ')
+  return 'Session done'
 }
 
 export function CompleteView({ summary, kind, mastered = [] }: { summary: SessionSummary; kind?: string; mastered?: MasteredLevel[] }) {
@@ -472,25 +475,21 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
   const names = new Map(graph.data?.topics.map((t) => [t.id, t.name]))
-  const shownAccuracy = useCountUp(accuracy, 1000, 200)
   const diagnostic = kind === 'diagnostic' || summary.known !== undefined
+  // Kept with the session (so they survive leaving and coming back); older sessions fall back
+  // to what this page saw.
+  const learned: MasteredLevel[] = summary.learned
+    ? summary.learned.map((l) => ({ topic: names.get(l.topic_id) ?? l.topic_id, topicId: l.topic_id, level: l.level }))
+    : mastered
+  const confirmed = summary.confirmed ?? []
   return (
     <div className="space-y-8 text-center">
       <div className="flex flex-col items-center">
-        <div className="animate-pop-big">
-          <Ring value={accuracy / 100} size={128} stroke={10} tone={accuracy >= 70 ? 'good' : accuracy >= 40 ? 'accent' : 'warn'} label={`${accuracy}% right`}>
-            {summary.questions ? (
-              <span>
-                <span className="block text-3xl font-semibold tracking-tight tabular-nums">{Math.round(shownAccuracy)}%</span>
-                <span className="block text-xs text-muted">right</span>
-              </span>
-            ) : (
-              <Sparkles className="h-8 w-8 text-accent" />
-            )}
-          </Ring>
+        <div className="animate-pop-big grid h-20 w-20 place-items-center rounded-full bg-good-soft text-good">
+          {learned.length ? <Sparkles className="h-9 w-9" /> : <CheckCircle2 className="h-9 w-9" />}
         </div>
         <h2 className="mt-4 animate-rise text-2xl font-semibold tracking-tight [animation-delay:150ms]">
-          {diagnostic ? 'Diagnostic complete' : recapHeadline(accuracy, summary.questions)}
+          {diagnostic ? 'Diagnostic complete' : recapHeadline(learned.length, confirmed.length)}
         </h2>
         {today.data && today.data.streak > 0 && (
           <p className="mt-2 inline-flex animate-rise items-center gap-1.5 text-sm font-medium text-warn [animation-delay:250ms]">
@@ -501,17 +500,17 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
 
       <div className="mx-auto grid max-w-md grid-cols-3 gap-3">
         <RecapTile icon={Target} label="questions" value={summary.questions} delay={200} />
-        <RecapTile icon={CheckCircle2} label="right" value={summary.correct} delay={300} />
+        <RecapTile icon={CheckCircle2} label="right (80–85% is the sweet spot)" value={accuracy} suffix="%" delay={300} />
         <RecapTile icon={Clock} label="minutes" value={summary.minutes} delay={400} />
       </div>
 
-      {mastered.length > 0 && (
+      {learned.length > 0 && (
         <section>
           <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold">
-            <Trophy className="h-4 w-4 text-good" /> Levels mastered
+            <Trophy className="h-4 w-4 text-good" /> Levels learned
           </h3>
           <div className="flex flex-wrap justify-center gap-2">
-            {mastered.map((m, i) => (
+            {learned.map((m, i) => (
               <span key={`${m.topicId}:${m.level}`} className="animate-pop-big" style={{ animationDelay: `${500 + i * 120}ms` }}>
                 <Link
                   to={`/topic/${m.topicId}`}
@@ -520,6 +519,25 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
                   <Sparkles className="h-3.5 w-3.5" /> {m.topic} · L{m.level} {LEVEL_NAMES[m.level]}
                 </Link>
               </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {confirmed.length > 0 && (
+        <section>
+          <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold">
+            <CheckCircle2 className="h-4 w-4 text-good" /> Confirmed by a spaced review
+          </h3>
+          <div className="flex flex-wrap justify-center gap-2">
+            {confirmed.map((c) => (
+              <Link
+                key={`${c.topic_id}:${c.level}`}
+                to={`/topic/${c.topic_id}`}
+                className="rounded-full border border-good/30 bg-surface px-3 py-1 text-sm text-good shadow-card"
+              >
+                {names.get(c.topic_id) ?? c.topic_id} · L{c.level}
+              </Link>
             ))}
           </div>
         </section>

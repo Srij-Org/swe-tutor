@@ -18,12 +18,9 @@ import {
   Loading,
   PageHeader,
   ProgressBar,
-  Ring,
   SectionHeader,
-  StreakFlame,
   useTwoStep,
 } from '../components/ui'
-import { trackTone } from '../components/tones'
 
 function greeting() {
   const h = new Date().getHours()
@@ -161,22 +158,7 @@ export function TodayPage() {
   const reachable = new Set(graph.data?.topics.filter((x) => x.state !== 'locked').map((x) => x.track_id))
   const diagnosable = t.tracks.filter((tr) => !t.diagnosed_tracks.includes(tr.id) && reachable.has(tr.id))
 
-  const targetFrac = t.weekly_target_minutes ? t.minutes_this_week / t.weekly_target_minutes : 0
   const lengthHint = LENGTHS.find((l) => l.minutes === minutes)?.hint
-  const weekRing = (
-    <Ring
-      value={targetFrac}
-      size={64}
-      stroke={6}
-      tone={targetFrac >= 1 ? 'good' : 'accent'}
-      label={`${Math.round(targetFrac * 100)}% of this week's target`}
-    >
-      <span className="text-xs leading-tight">
-        <span className="block font-semibold tabular-nums">{Math.min(999, Math.round(targetFrac * 100))}%</span>
-        <span className="block text-[9px] text-muted">of week</span>
-      </span>
-    </Ring>
-  )
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -186,23 +168,13 @@ export function TodayPage() {
         eyebrow={todayLabel()}
         title={greeting()}
         subtitle={
-          <span className="inline-flex flex-wrap items-center gap-3">
-            <span className={clsx('inline-flex items-center gap-1', t.minutes_today > 0 && 'font-medium text-warn')}>
-              <StreakFlame lit={t.minutes_today > 0} /> {t.streak}-day streak
-            </span>
-            {/* This week's levels, not "2 of 213 topics": a number that moves when you study. */}
-            {week && (
-              <>
-                <span>·</span>
-                <Link to="/progress" className="inline-flex items-center gap-1 hover:text-accent">
-                  <TrendingUp className="h-4 w-4" /> {week.learned} {week.learned === 1 ? 'level' : 'levels'} learned this
-                  week
-                </Link>
-                <span>·</span>
-                <span>{week.days} of 7 days studied</span>
-              </>
-            )}
-          </span>
+          // One headline number: this week's levels, a number that moves when you study. The streak and
+          // the week's minutes are in the sidebar, and the days in the strip below.
+          week && (
+            <Link to="/progress" className="inline-flex items-center gap-1 hover:text-accent">
+              <TrendingUp className="h-4 w-4" /> {week.learned} {week.learned === 1 ? 'level' : 'levels'} learned this week
+            </Link>
+          )
         }
       />
 
@@ -243,7 +215,6 @@ export function TodayPage() {
                     value={t.open_session.total ? t.open_session.done / t.open_session.total : 0}
                   />
                 </div>
-                {weekRing}
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <Button variant="primary" size="lg" onClick={() => navigate(`/session/${t.open_session!.id}`)}>
@@ -299,7 +270,6 @@ export function TodayPage() {
                     </li>
                   </ul>
                 </div>
-                {weekRing}
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <LengthPicker minutes={minutes} onChoose={chooseLength} />
@@ -329,7 +299,7 @@ export function TodayPage() {
             <SectionHeader
               as="h3"
               icon={Code2}
-              tone="fuchsia"
+              tone="indigo"
               title="LeetCode"
               action={<Link to="/library?tab=leetcode" className="text-xs text-accent hover:underline">All →</Link>}
             />
@@ -362,7 +332,7 @@ export function TodayPage() {
             <SectionHeader
               as="h3"
               icon={FolderKanban}
-              tone="rose"
+              tone="indigo"
               title="Project"
               action={<Link to="/projects" className="text-xs text-accent hover:underline">Open →</Link>}
             />
@@ -420,7 +390,7 @@ export function TodayPage() {
           <SectionHeader
             className="mb-4"
             icon={Compass}
-            tone="teal"
+            tone="indigo"
             title="Your frontier"
             subtitle="Topics you're ready to learn now: all their prerequisites are in place."
           />
@@ -440,7 +410,7 @@ export function TodayPage() {
                     {f.name}
                   </Link>
                   <p className="flex items-center gap-1.5 text-xs text-muted">
-                    <span className={clsx('h-1.5 w-1.5 rounded-full bg-tone', `tone-${trackTone(f.track)}`)} aria-hidden />
+                    <span className="h-1.5 w-1.5 rounded-full bg-muted/50" aria-hidden />
                     {f.track} · next: L{f.level} {f.in_progress && '· in progress'}
                   </p>
                 </div>
@@ -475,14 +445,14 @@ export function TodayPage() {
           <SectionHeader
             className="mb-4"
             icon={Radar}
-            tone="violet"
+            tone="indigo"
             title="Map what you already know"
             subtitle="A short adaptive diagnostic per track finds your edge, so you don't re-learn what you know. Tracks further along appear here once you can reach them."
           />
           <div className="flex flex-wrap gap-2">
             {diagnosable.map((tr) => (
               <Button key={tr.id} size="sm" onClick={() => diagnose.mutate(tr.id)} loading={diagnose.isPending && diagnose.variables === tr.id}>
-                <span className={clsx('h-2 w-2 rounded-full bg-tone', `tone-${trackTone(tr.name)}`)} aria-hidden />
+                <span className="h-2 w-2 rounded-full bg-muted/50" aria-hidden />
                 {tr.name}
               </Button>
             ))}

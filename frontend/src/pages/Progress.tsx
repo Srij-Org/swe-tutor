@@ -21,7 +21,6 @@ import {
 } from 'recharts'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
 import { Button, Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile, TrackBar } from '../components/ui'
-import { trackTone } from '../components/tones'
 
 const axisTick = { fill: 'var(--muted)', fontSize: 11 }
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
@@ -91,15 +90,15 @@ export function ProgressPage() {
   const h = p.hero
   return (
     <div className="mx-auto max-w-6xl px-6 py-8 max-sm:px-4">
-      <PageHeader icon={TrendingUp} tone="emerald" title="Progress" subtitle="How far you've come, compared only with your own past." />
+      <PageHeader icon={TrendingUp} tone="sky" title="Progress" subtitle="How far you've come, compared only with your own past." />
 
       <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatTile icon={GraduationCap} tone="indigo" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
+        <StatTile icon={GraduationCap} tone="sky" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
         <StatTile icon={Clock} tone="sky" label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
-        <StatTile icon={CalendarCheck} tone="emerald" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
+        <StatTile icon={CalendarCheck} tone="sky" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
         <StatTile
           icon={Target}
-          tone="amber"
+          tone="sky"
           label="Right, last 7 days"
           value={pct(h.right_7d)}
           note={
@@ -122,7 +121,7 @@ export function ProgressPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <SectionHeader icon={Mountain} tone="violet" title="Toward founding engineer" subtitle="Depth reached in each track, out of its target." />
+          <SectionHeader icon={Mountain} tone="sky" title="Toward founding engineer" subtitle="Depth reached in each track, out of its target." />
           <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
             {p.tracks.map((t) => (
               <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
@@ -180,7 +179,7 @@ function GrowthChart({ p }: { p: ProgressData }) {
     <Card className="mt-6">
       <SectionHeader
         icon={GraduationCap}
-        tone="indigo"
+        tone="sky"
         title="Levels learned"
         subtitle={
           <>
@@ -245,16 +244,13 @@ function AccuracyChart({ p }: { p: ProgressData }) {
     <Card>
       <SectionHeader
         icon={Target}
-        tone="amber"
+        tone="sky"
         title="Right first time, by week"
         subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}–85% is the sweet spot: hard enough to be learning.`}
       />
       <div className="mt-4 h-56">
         <ResponsiveContainer>
           <BarChart data={data} barCategoryGap={2}>
-            <defs>
-              <Fade id="fade-accuracy" color="var(--series-1)" from={1} to={0.45} />
-            </defs>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
             <XAxis dataKey="week" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={16} />
             <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} tick={axisTick}
@@ -266,7 +262,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
             />
             <ReferenceLine y={target} stroke="var(--muted)" strokeDasharray="4 4"
               label={{ value: 'right', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
-            <Bar dataKey="value" name="Right first time" fill="url(#fade-accuracy)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+            <Bar dataKey="value" name="Right first time" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -293,7 +289,7 @@ function Consistency({ p }: { p: ProgressData }) {
   const bw = p.best_week
   return (
     <Card>
-      <SectionHeader icon={CalendarCheck} tone="emerald" title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
+      <SectionHeader icon={CalendarCheck} tone="sky" title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
       <div className="mt-4 flex gap-3 overflow-x-auto">
         <div className="grid grid-rows-7 gap-[2px] pt-0 text-[10px] leading-3 text-muted" aria-hidden>
           {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => (
@@ -355,7 +351,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
         <ul className="mt-4 divide-y divide-border">
           {rows.map((r) => (
             <li key={r.topic_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-              <span className={clsx('h-8 w-1 shrink-0 rounded-full', `tone-${trackTone(r.track)}`, 'bg-tone')} aria-hidden />
+              <span className={clsx('h-8 w-1 shrink-0 rounded-full', 'bg-border')} aria-hidden />
               <div className="min-w-0 flex-1">
                 <Link to={`/topic/${r.topic_id}`} className="font-medium hover:text-accent">{r.name}</Link>
                 <p className="text-xs text-muted">
@@ -396,7 +392,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
 function Milestones({ p }: { p: ProgressData }) {
   return (
     <Card>
-      <SectionHeader icon={Flag} tone="fuchsia" title="Milestones" subtitle="Real steps forward, as they happened." />
+      <SectionHeader icon={Flag} tone="sky" title="Milestones" subtitle="Real steps forward, as they happened." />
       {p.milestones.length === 0 ? (
         <p className="mt-4 text-sm text-muted">Your first one comes with your first learned level.</p>
       ) : (

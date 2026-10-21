@@ -258,6 +258,9 @@ export type SessionSummary = {
   correct: number
   topics: string[]
   minutes: number
+  /** Levels learned (net of any lost) and confirmed by a spaced review during the session. */
+  learned?: { topic_id: string; level: number }[]
+  confirmed?: { topic_id: string; level: number }[]
   known?: string[]
   unknown?: string[]
   uncertain?: string[]

@@ -8,8 +8,8 @@ import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
+import { MathsNotation } from '../components/math/notation'
 import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar, Ring, SectionHeader } from '../components/ui'
-import { trackTone } from '../components/tones'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -46,13 +46,14 @@ export function TopicPage() {
   const complete = t.edge >= t.target
 
   return (
+    <MathsNotation.Provider value={t.track_id === 'maths'}>
     <div className="flex h-full">
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-6 py-8">
           <Link to="/map" className="group inline-flex items-center gap-1 text-sm text-muted hover:text-text">
             <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> Map
           </Link>
-          <div className={clsx('relative isolate mt-3 flex flex-wrap items-start justify-between gap-4', `tone-${trackTone(t.track)}`)}>
+          <div className={clsx('relative isolate mt-3 flex flex-wrap items-start justify-between gap-4', 'tone-teal')}>
             <div className="pointer-events-none absolute -top-16 -left-10 -z-10 h-40 w-72 rounded-full bg-tone/12 blur-3xl" aria-hidden />
             <div className="flex min-w-0 items-start gap-4">
               <Ring value={t.target ? t.edge / t.target : 0} size={60} stroke={5} tone={complete ? 'good' : 'accent'} label={`Level ${t.edge} of ${t.target}`}>
@@ -104,7 +105,7 @@ export function TopicPage() {
           {study.error && <div className="mt-3"><ErrorBox error={study.error} /></div>}
 
           <Card className="mt-6">
-            <SectionHeader icon={Layers} tone="indigo" title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
+            <SectionHeader icon={Layers} tone="teal" title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
             <div className="relative mt-5 space-y-3 before:absolute before:top-3 before:bottom-3 before:left-[13px] before:w-px before:bg-border">
               {t.levels.map((l) => (
                 <div key={l.level} className="grid grid-cols-[28px_96px_1fr_120px] items-center gap-3 max-sm:grid-cols-[28px_1fr]">
@@ -161,7 +162,7 @@ export function TopicPage() {
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">
             <Card>
-              <SectionHeader as="h3" icon={GitFork} tone="amber" title="Prerequisites" />
+              <SectionHeader as="h3" icon={GitFork} tone="teal" title="Prerequisites" />
               <ul className="mt-3 space-y-1 text-sm">
                 {t.prereqs.map((p) => (
                   <li key={p.id}>
@@ -199,7 +200,7 @@ export function TopicPage() {
 
           {t.explanation && (
             <Card className="mt-6">
-              <SectionHeader as="h3" icon={MessageSquareQuote} tone="violet" title="Your explanation" />
+              <SectionHeader as="h3" icon={MessageSquareQuote} tone="teal" title="Your explanation" />
               <div className="mt-2">
                 <Markdown>{t.explanation.text}</Markdown>
               </div>
@@ -211,7 +212,7 @@ export function TopicPage() {
             <SectionHeader
               as="h3"
               icon={BookOpen}
-              tone="amber"
+              tone="teal"
               title="Resources"
               action={
                 <Button size="sm" onClick={() => find.mutate()} loading={find.isPending}>
@@ -233,7 +234,7 @@ export function TopicPage() {
 
           {t.leetcode.length > 0 && (
             <Card className="mt-6">
-              <SectionHeader as="h3" icon={Code2} tone="fuchsia" title="LeetCode practice" />
+              <SectionHeader as="h3" icon={Code2} tone="teal" title="LeetCode practice" />
               <ul className="mt-2 space-y-1 text-sm">
                 {t.leetcode.map((p) => (
                   <li key={p.slug} className="flex items-center justify-between">
@@ -256,7 +257,7 @@ export function TopicPage() {
 
           {t.attempts.length > 0 && (
             <Card className="mt-6">
-              <SectionHeader as="h3" icon={History} tone="sky" title="History" />
+              <SectionHeader as="h3" icon={History} tone="teal" title="History" />
               <ul className="mt-2 divide-y divide-border text-sm">
                 {t.attempts.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-4 py-2">
@@ -278,6 +279,7 @@ export function TopicPage() {
         </aside>
       )}
     </div>
+    </MathsNotation.Provider>
   )
 }
 
@@ -288,7 +290,7 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
   const list = notes.data ?? []
   return (
     <Card className="mt-6">
-      <SectionHeader as="h3" icon={NotebookPen} tone="emerald" title="My notes" subtitle="In your own words, checked for accuracy. Lower levels first." />
+      <SectionHeader as="h3" icon={NotebookPen} tone="teal" title="My notes" subtitle="In your own words, checked for accuracy. Lower levels first." />
       <div className="mt-3 space-y-4">
         {list.length > 0 ? (
           <NotesByLevel notes={list} topic={topic} />

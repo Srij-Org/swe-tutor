@@ -108,7 +108,7 @@ function Options({
               'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left',
               'transition-[transform,background-color,border-color,box-shadow] duration-150',
               isCorrect && 'animate-celebrate border-good bg-good-soft shadow-card',
-              isWrongChoice && 'animate-shake border-bad bg-bad-soft',
+              isWrongChoice && 'border-bad bg-bad-soft',
               !isCorrect && !isWrongChoice && picked && 'animate-press border-accent bg-accent-soft shadow-card',
               !isCorrect && !isWrongChoice && !picked && 'border-border',
               !isCorrect && !isWrongChoice && !picked && !disabled && 'hover:-translate-y-px hover:border-accent/40 hover:bg-surface-2 hover:shadow-card',

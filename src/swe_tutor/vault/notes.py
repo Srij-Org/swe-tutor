@@ -18,13 +18,14 @@ core concepts, so Obsidian's graph view is a map of what you know; status tags c
 import json
 import logging
 import random
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.concepts import Concept, concepts_by_topic, read_concepts
@@ -239,13 +240,46 @@ def _depth(edge: int, target: int) -> str:
 # ---------------------------------------------------------------- questions as self-tests
 
 
+# Maths once written as Python lists ("A = [[1, 2], [3, 4]]"), shown as maths. New questions are
+# written in LaTeX; this converts older ones (the app does the same: components/math/notation.ts).
+_KEEP = re.compile(r"(```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)")
+_MATRIX = re.compile(r"\[\s*\[[^\[\]]*\](?:\s*,\s*\[[^\[\]]*\])*\s*\]")
+_ENTRY = re.compile(r"[-+−]?[\w.^/]+")
+
+
+def _matrix_latex(m: re.Match) -> str:
+    rows = [[e.strip() for e in r.split(",")] for r in re.findall(r"\[([^\[\]]*)\]", m.group(0))]
+    width = len(rows[0])
+    if not width or any(len(r) != width or not all(_ENTRY.fullmatch(e) for e in r) for r in rows):
+        return m.group(0)
+    return "$\\begin{pmatrix} " + " \\\\ ".join(" & ".join(r) for r in rows) + " \\end{pmatrix}$"
+
+
+def latex_matrices(text: str) -> str:
+    """`[[1, 2], [3, 4]]` as a LaTeX matrix, outside code and existing maths. Lists of anything
+    but plain numbers and names (strings, calls) are left alone."""
+    return "".join(part if i % 2 else _MATRIX.sub(_matrix_latex, part) for i, part in enumerate(_KEEP.split(text)))
+
+
+def _maths(item: Item) -> bool:
+    db = object_session(item)
+    topic = db.get(Topic, item.topic_id) if db is not None else None
+    return topic is not None and topic.track_id == "maths"
+
+
 def _question_md(item: Item) -> str:
     """The question as asked, including what's needed to answer it (choices, lines, starter)."""
+    md = _question_parts(item)
+    return latex_matrices(md) if _maths(item) else md
+
+
+def _question_parts(item: Item) -> str:
     parts = [_clip(item.prompt, 2500)]
     if item.kind in ("mcq", "two_tier"):
         parts.append("\n".join(f"{chr(65 + i)}. {c}" for i, c in enumerate(item.data.get("choices", []))))
     if item.kind == "two_tier":
-        parts.append("_Why?_\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(item.data.get("reasons", []))))
+        # Lettered, as in the app.
+        parts.append("_Why?_\n" + "\n".join(f"{chr(65 + i)}. {r}" for i, r in enumerate(item.data.get("reasons", []))))
     elif item.kind == "parsons":
         lines = list(item.data.get("lines", []))
         random.Random(item.id).shuffle(lines)
@@ -264,6 +298,11 @@ def _question_md(item: Item) -> str:
 
 def _right_answer_md(item: Item) -> str:
     """The right answer and why: the folded half of a self-test question."""
+    md = _right_answer_parts(item)
+    return latex_matrices(md) if _maths(item) else md
+
+
+def _right_answer_parts(item: Item) -> str:
     d = item.data
     parts = []
     if item.kind in ("mcq", "two_tier"):
@@ -272,7 +311,7 @@ def _right_answer_md(item: Item) -> str:
             parts.append(f"**{chr(65 + i)}.** {choices[i]}")
         reasons, r = d.get("reasons", []), d.get("reason_index", -1)
         if item.kind == "two_tier" and 0 <= r < len(reasons):
-            parts.append(f"**Because ({r + 1}):** {reasons[r]}")
+            parts.append(f"**Because ({chr(65 + r)}):** {reasons[r]}")
     elif item.kind in ("predict_output", "numeric"):
         parts.append(_fence(d.get("expected_output", ""), "text"))
     elif item.kind == "parsons":
@@ -763,7 +802,7 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
          "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"],
          "created": f"{lesson.created_at.astimezone():%Y-%m-%d}"},
         LESSON_TEMPLATE.replace("{title}", c.get("title") or f"{topic.name} (L{level})"),
-        {"lesson": "\n".join(parts)},
+        {"lesson": latex_matrices("\n".join(parts)) if topic.track_id == "maths" else "\n".join(parts)},
     )
 
 

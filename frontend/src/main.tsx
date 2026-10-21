@@ -5,6 +5,7 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { calmSaved, setCalm } from './calm'
 import './index.css'
 import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
@@ -16,6 +17,8 @@ import { ProgressPage } from './pages/Progress'
 import { TodayPage } from './pages/Today'
 import { TopicPage } from './pages/TopicPage'
 import { WelcomePage } from './pages/Welcome'
+
+if (calmSaved()) setCalm(true)
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },

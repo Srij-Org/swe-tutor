@@ -550,7 +550,7 @@ function FeedbackView({
           'flex flex-wrap items-center gap-3 rounded-lg border p-3',
           tone === 'good' && 'animate-pop border-good/30 bg-good-soft text-good',
           tone === 'warn' && 'animate-pop border-warn/30 bg-warn-soft text-warn',
-          tone === 'bad' && 'animate-shake border-bad/30 bg-bad-soft text-bad',
+          tone === 'bad' && 'animate-step-in border-bad/30 bg-bad-soft text-bad',
           tone === 'neutral' && 'animate-pop border-transparent bg-surface-2 text-text',
         )}
       >

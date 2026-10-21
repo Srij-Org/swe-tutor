@@ -93,7 +93,8 @@ def test_daily_session_flow(client):
                          json={"response": {"choice": 0}, "confidence": 3, "duration_ms": 9000}).json()
     assert result["score"] == 1.0
     summary = client.post(f"/api/sessions/{sid}/end").json()["summary"]
-    assert summary["questions"] == 2
+    assert summary["questions"] == 1 and summary["correct"] == 1  # the pretest isn't counted as a miss
+    assert summary["learned"] == [] and summary["confirmed"] == []
     stats = client.get("/api/stats").json()
     assert stats["streak"] == 1
     assert any(c["count"] for c in stats["calibration"])

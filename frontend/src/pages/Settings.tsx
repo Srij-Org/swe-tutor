@@ -4,6 +4,7 @@ import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshC
 import { useEffect, useState } from 'react'
 import { api, type SettingsData, type StatusData } from '../api'
 import { Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
+import { calmSaved, setCalm } from '../calm'
 
 const PURPOSES: [string, string][] = [
   ['generate_items', 'Writing practice questions'],
@@ -74,7 +75,7 @@ export function SettingsPage() {
       <Card>
         <SectionHeader
           icon={KeyRound}
-          tone="indigo"
+          tone="slate"
           title="Claude API"
           action={
             s && (s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>)
@@ -165,7 +166,7 @@ export function SettingsPage() {
           </div>
         </details>
 
-        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} tone="violet" as="h3" title="Behaviour" />
+        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} tone="slate" as="h3" title="Behaviour" />
         <div className="grid gap-1 sm:grid-cols-2">
           <Toggle
             checked={draft.server_side_fallbacks}
@@ -191,6 +192,7 @@ export function SettingsPage() {
             label="Commit the vault to Git"
             description="After each session, for a free history and backup of your notes."
           />
+          <CalmToggle />
         </div>
 
         <label className="mt-4 block p-2 text-sm">
@@ -225,7 +227,7 @@ export function SettingsPage() {
       <Card className="mt-6">
         <SectionHeader
           icon={NotebookPen}
-          tone="fuchsia"
+          tone="slate"
           title="Obsidian vault"
           subtitle={<code className="text-xs">{s?.vault_dir}</code>}
           action={s && (s.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>)}
@@ -264,7 +266,7 @@ function QuitCard() {
     <Card className="mt-6">
       <SectionHeader
         icon={Power}
-        tone="rose"
+        tone="slate"
         title="Quit"
         subtitle={
           <>
@@ -305,7 +307,7 @@ function CurriculumResearch() {
     <Card className="mt-6">
       <SectionHeader
         icon={FlaskConical}
-        tone="teal"
+        tone="slate"
         title="Curriculum research"
         subtitle="Claude searches job postings, engineering blogs and roadmaps for skills founding engineers need that your curriculum is missing. Nothing is added until you approve it."
       />
@@ -363,5 +365,21 @@ function CurriculumResearch() {
       )}
       {approve.isSuccess && <p className="mt-3 text-sm text-good">Added to your curriculum.</p>}
     </Card>
+  )
+}
+
+/** Applies at once, in this browser (not part of Save settings). */
+function CalmToggle() {
+  const [calm, setCalmState] = useState(calmSaved)
+  return (
+    <Toggle
+      checked={calm}
+      onChange={(v) => {
+        setCalm(v)
+        setCalmState(v)
+      }}
+      label="Fewer animations"
+      description="No pops, slides or celebrations: everything appears at once. Takes effect straight away, in this browser."
+    />
   )
 }

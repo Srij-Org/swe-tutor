@@ -167,6 +167,16 @@ def test_starting_a_session_ends_the_open_one(db, graph, fake_llm):
     assert old.ended_at is not None and new.ended_at is None
 
 
+def test_the_recap_lists_the_levels_learned_in_the_session(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    mastery.record_event(db, "py-running-code", 1, "learned")
+    mastery.record_event(db, "py-variables", 1, "learned")
+    mastery.record_event(db, "py-variables", 1, "lost")  # learned, then lost again: not counted
+    db.flush()
+    summary = sess.end(db, s).summary
+    assert summary["learned"] == [{"topic_id": "py-running-code", "level": 1}] and summary["confirmed"] == []
+
+
 def test_practice_gets_harder_with_each_right_answer(db, graph, fake_llm):
     from swe_tutor.llm import generate
 

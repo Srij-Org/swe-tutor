@@ -7,7 +7,6 @@ import { Link, useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic } from '../api'
 import { ChevronRight, Map as MapIcon, Search } from 'lucide-react'
 import { ErrorBox, LevelDots, LIFT, Loading, PageHeader, ProgressBar, Segmented } from '../components/ui'
-import { trackTone } from '../components/tones'
 
 const STATE_STYLE: Record<GraphTopic['state'], string> = {
   done: 'border-good/50 bg-good-soft',
@@ -19,7 +18,7 @@ const STATE_STYLE: Record<GraphTopic['state'], string> = {
 
 const STATE_STRIPE: Record<GraphTopic['state'], string> = {
   done: 'border-l-good',
-  frontier: 'border-l-accent animate-glow',
+  frontier: 'border-l-accent',
   learning: 'border-l-warn',
   ready: 'border-l-muted/40',
   locked: 'border-l-border',
@@ -130,7 +129,7 @@ function TracksView({ g }: { g: GraphData }) {
                 <ChevronRight
                   className={clsx('mr-1.5 h-4 w-4 shrink-0 text-muted transition-transform duration-200 ease-bounce', open && 'rotate-90')}
                 />
-                <span className={clsx('mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-tone ring-4 ring-tone/15', `tone-${trackTone(track.name)}`)} aria-hidden />
+                <span className="mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-muted/50" aria-hidden />
                 <span className="truncate group-hover:text-accent">{track.name}</span>
                 {!reachable && <span className="ml-2 shrink-0 text-xs font-normal text-muted">needs prerequisites</span>}
               </h2>

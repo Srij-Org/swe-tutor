@@ -98,6 +98,13 @@ Kind-specific rules:
   steps); interpret a result (two_tier). The chain rule is tested by differentiating
   compositions, not by explaining it. Maths topics at L3 may be code questions using numpy
   (import numpy as np): implementing the maths is how it's used in ML.
+- Maths notation (any topic, in prompts, choices, reasons, explanations and lessons): write it
+  as LaTeX between $ signs ($...$ inline, $$...$$ on its own line), as a textbook would:
+  matrices as $A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$, vectors as a column
+  $\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}$ or $(1, 2)$, powers $x^2$, fractions $\\frac{a}{b}$, Greek
+  letters $\\theta$, transposes $A^\\top$. Never write a maths object in Python list syntax
+  ([[1, 2], [3, 4]]) outside code: in code questions, ```python blocks and backticks it's code.
+  expected_output for numeric questions stays plain text (3/4, sqrt(2)/2): it's parsed.
 - scenario: a realistic situation needing analysis or a decision (tradeoffs, estimates,
   debugging reasoning); rubric of 3-5 key points.
 - design: a short piece of engineering writing, as done at a startup. Either a one-page design

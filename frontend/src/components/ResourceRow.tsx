@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { BookOpen, CheckCircle2, Code2, ExternalLink, FileText, FlaskConical, GraduationCap, PlayCircle, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, type Resource } from '../api'
-import { Badge, Button, IconTile, LIFT, type Tone } from './ui'
+import { Badge, Button, IconTile, LIFT } from './ui'
 
 const KIND_ICON: Record<string, typeof FileText> = {
   video: PlayCircle,
@@ -14,15 +14,6 @@ const KIND_ICON: Record<string, typeof FileText> = {
   leetcode: Code2,
 }
 
-const KIND_TONE: Record<string, Tone> = {
-  video: 'rose',
-  article: 'sky',
-  docs: 'teal',
-  book: 'amber',
-  course: 'violet',
-  lab: 'emerald',
-  leetcode: 'fuchsia',
-}
 
 const STATUSES: Resource['status'][] = ['todo', 'doing', 'done', 'skipped']
 
@@ -58,7 +49,7 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
           <CheckCircle2 className="h-5 w-5" />
         </span>
       ) : (
-        <IconTile icon={Icon} tone={KIND_TONE[r.kind] ?? 'slate'} />
+        <IconTile icon={Icon} tone="slate" />
       )}
       <div className="min-w-0 flex-1">
         <a

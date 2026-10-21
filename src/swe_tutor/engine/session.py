@@ -1326,6 +1326,28 @@ def skip(db: Session, s: StudySession) -> dict[str, Any]:
     return current(db, s)
 
 
+def _levels_moved(db: Session, s: StudySession) -> dict[str, list[dict[str, Any]]]:
+    """The levels learned (net of any lost again) and confirmed by a spaced review during the
+    session, for its recap: what the session achieved, kept with it rather than in the page."""
+    from swe_tutor.db.models import ProgressEvent
+
+    events = db.scalars(select(ProgressEvent).where(
+        ProgressEvent.at >= s.started_at, ProgressEvent.at <= (s.ended_at or datetime.now(UTC)),
+        ProgressEvent.estimated.is_(False)).order_by(ProgressEvent.at))
+    learned: dict[tuple[str, int], None] = {}
+    confirmed: dict[tuple[str, int], None] = {}
+    for e in events:
+        key = (e.topic_id, e.level)
+        if e.kind == "learned":
+            learned[key] = None
+        elif e.kind == "lost":
+            learned.pop(key, None)
+        elif e.kind == "confirmed":
+            confirmed[key] = None
+    return {"learned": [{"topic_id": t, "level": lvl} for t, lvl in learned],
+            "confirmed": [{"topic_id": t, "level": lvl} for t, lvl in confirmed]}
+
+
 def end(db: Session, s: StudySession) -> StudySession:
     first = s.ended_at is None  # ending twice (a double click) mustn't redo the bookkeeping
     if first:
@@ -1335,16 +1357,20 @@ def end(db: Session, s: StudySession) -> StudySession:
         catchup.park_unfinished(db, s)
     graph = load_graph(db)
     attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
+    # A question before its lesson is asked expecting not to know: it's not counted as a miss.
+    counted = [a for a in attempts if a.context != "pretest"]
     summary: dict[str, Any] = {
-        "questions": len(attempts),
-        "correct": sum(a.score >= mastery.CORRECT_SCORE for a in attempts),
+        "questions": len(counted),
+        "correct": sum(a.score >= mastery.CORRECT_SCORE for a in counted),
         "topics": sorted({a.item.topic_id for a in attempts}),
         "minutes": max(1, stats.session_minutes(db, s, attempts)),
     }
     if s.kind == "diagnostic":
         summary.update(diagnostic.summary(graph, s.state["diagnostic"]))
-    elif first:
-        _keep_follow_ups(db, attempts)
+    else:
+        summary.update(_levels_moved(db, s))
+        if first:
+            _keep_follow_ups(db, attempts)
     s.summary = summary
     db.flush()
     try:
