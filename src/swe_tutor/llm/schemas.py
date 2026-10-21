@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
-                   "scenario", "review_diff", "design", "two_tier"]
+                   "scenario", "review_diff", "design", "two_tier", "prompt", "delegate"]
 
 
 class QuestionConcept(BaseModel):
@@ -20,6 +20,13 @@ class QuestionConcept(BaseModel):
 
 class Breakdown(BaseModel):
     concepts: list[QuestionConcept]
+
+
+class PromptCase(BaseModel):
+    input: str = Field(description="What the model receives (the user message), e.g. one support ticket")
+    expected: str = Field(description="label: the label; json: a JSON object of the fields that must match; "
+                                      "contains: required pieces of text separated by ' | '; regex: a full-match regex")
+    visible: bool = Field(description="true for the 2-3 shown to the learner as examples; false for the hidden tests")
 
 
 class GeneratedItem(BaseModel):
@@ -51,6 +58,10 @@ class GeneratedItem(BaseModel):
                     "the answer is right."
     )
     rubric: list[str] = Field(description="Key points a full-credit answer must contain (short/scenario/design); else []")
+    cases: list[PromptCase] = Field(default_factory=list, description="prompt only: 8-12 test cases, 2-3 visible; "
+                                    "otherwise []")
+    check: str = Field(default="", description="prompt only: how outputs are checked: label, json, contains or regex; "
+                       "otherwise ''")
     explanation: str = Field(description="Shown after answering: why the correct answer is correct, common traps")
     concepts: list[QuestionConcept] = Field(
         description="The 2-5 ideas a learner must already understand to answer, most basic first"

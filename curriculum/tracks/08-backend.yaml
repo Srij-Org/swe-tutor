@@ -3,7 +3,7 @@ name: Backend and API engineering
 description: >
   Building web services that are correct, observable and pleasant to use: frameworks, API
   design, auth, background work and resilience.
-order: 8
+order: 9
 weight: 1.0
 diagnostic_level: 2
 default_target_level: 3

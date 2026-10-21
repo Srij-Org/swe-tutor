@@ -3,7 +3,7 @@ name: Distributed systems and system design
 description: >
   Designing systems that span many machines: estimation, caching, queues, consistency and
   failure handling - the core of "how would you scale this?".
-order: 10
+order: 11
 weight: 1.1
 diagnostic_level: 2
 default_target_level: 4

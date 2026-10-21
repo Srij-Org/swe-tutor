@@ -3,7 +3,7 @@ name: Networking and the web
 description: >
   How machines talk: IP, TCP, DNS, HTTP and TLS, and the building blocks every web service
   sits on.
-order: 6
+order: 7
 weight: 0.9
 diagnostic_level: 2
 default_target_level: 3

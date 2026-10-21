@@ -31,8 +31,14 @@ def path_status(db: Session, graph: Graph, curriculum_dir: Path) -> list[dict[st
     """Each path project with its state: done, active, available (startable) or locked."""
     edges = mastery.topic_edges(db)
     rows = {p.title: p for p in db.scalars(select(Project))}
-    out, previous_done = [], True
-    for spec in load(curriculum_dir):
+    specs = load(curriculum_dir)
+    titles = {s["key"]: s["title"] for s in specs}
+    out: list[dict[str, Any]] = []
+    states: dict[str, str] = {}
+    for i, spec in enumerate(specs):
+        # It opens after the project named by `after`, or else the one before it on the path.
+        before = spec.get("after", specs[i - 1]["key"] if i else None)
+        previous_done = before is None or states.get(before) == "done"
         row = rows.get(spec["title"])
         missing = [{"id": t, "name": graph.topics[t].name, "level": lvl}
                    for t, lvl in map(_requirement, spec.get("unlock", []))
@@ -46,8 +52,9 @@ def path_status(db: Session, graph: Graph, curriculum_dir: Path) -> list[dict[st
         out.append({"key": spec["key"], "title": spec["title"], "pitch": spec["pitch"], "stack": spec.get("stack", []),
                     "est_hours": spec.get("est_hours"), "milestones": len(spec.get("milestones", [])),
                     "state": state, "missing": missing, "after_previous": not previous_done,
+                    "after": titles.get(before, "") if not previous_done else "",
                     "project_id": row.id if row is not None else None})
-        previous_done = state == "done"
+        states[spec["key"]] = state
     return out
 
 

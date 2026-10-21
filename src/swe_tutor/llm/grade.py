@@ -6,12 +6,13 @@ from typing import Any
 from swe_tutor.db.models import Item
 from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import prompts
-from swe_tutor.llm.client import llm
+from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import RubricGrade
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
-AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier"}
+AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "prompt",
+              "delegate"}
 
 
 @dataclass
@@ -72,6 +73,43 @@ def grade_two_tier(item: Item, response: dict) -> Outcome:
         "correct_choice": d["answer_index"],
         "correct_reason": d["reason_index"],
         "misconceptions": misconceptions,
+        **_reveal(item),
+    })
+
+
+def grade_prompt(item: Item, response: dict) -> Outcome:
+    """Your prompt, run on the hidden cases: the score is the share it gets right."""
+    from swe_tutor.llm import prompt_runner
+
+    hidden = [c for c in item.data.get("cases", []) if not c.get("visible")]
+    results = prompt_runner.run_cases(response.get("text", ""), hidden, item.data.get("check", "label"))
+    score = sum(r.passed for r in results) / len(results) if results else 0.0
+    return Outcome(round(score, 3), "auto", {
+        "verdict": _verdict(score),
+        "prompt_results": [{"input": r.input, "expected": r.expected, "output": r.output[:1500], "passed": r.passed,
+                            "error": r.error} for r in results],
+        "passed": sum(r.passed for r in results), "total": len(results),
+        **_reveal(item),
+    })
+
+
+def grade_delegate(item: Item, response: dict) -> Outcome:
+    """An agent implements your spec without seeing the tests; the tests decide."""
+    from swe_tutor.llm import prompt_runner
+
+    try:
+        code = prompt_runner.implement(response.get("text", ""))
+    except LLMError as e:
+        return Outcome(0.0, "auto", {"verdict": "incorrect", "error": str(e), **_reveal(item)})
+    result = run_tests(code, item.data["tests"])
+    score = result.score
+    return Outcome(round(score, 3), "auto", {
+        "verdict": _verdict(score),
+        "agent_code": code[-8000:],
+        "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
+        "passed": result.passed, "total": result.total,
+        "error": result.error or ("Timed out" if result.timed_out else ""),
+        "output": result.output[-3000:],
         **_reveal(item),
     })
 
@@ -201,6 +239,10 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_mcq(item, response)
     if item.kind == "two_tier":
         return grade_two_tier(item, response)
+    if item.kind == "prompt":
+        return grade_prompt(item, response)
+    if item.kind == "delegate":
+        return grade_delegate(item, response)
     if item.kind == "predict_output":
         return grade_predict_output(item, response)
     if item.kind == "parsons":

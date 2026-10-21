@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { Play, RotateCcw } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
-import { api, type ItemPayload } from '../../api'
+import { api, type ItemPayload, type PromptCaseResult } from '../../api'
 import { Markdown } from '../Markdown'
 import { Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
@@ -200,6 +200,30 @@ export function ItemInput({
       return <CodeInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'shell':
       return <ShellInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'prompt':
+      return <PromptInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'delegate':
+      return (
+        <div className="space-y-3">
+          {item.starter_code && (
+            <div>
+              <p className="mb-1 text-sm font-medium text-muted">The interface to specify</p>
+              <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{item.starter_code}</pre>
+            </div>
+          )}
+          <label className="block text-sm font-medium text-muted">
+            Your spec for the agent: it sees only this, never the tests
+          </label>
+          <textarea
+            value={draft.text ?? ''}
+            disabled={disabled}
+            onChange={(e) => setDraft({ text: e.target.value })}
+            rows={10}
+            placeholder="Goal, inputs and outputs, the cases that matter, what to do when…"
+            className="w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm leading-relaxed outline-none focus:border-accent"
+          />
+        </div>
+      )
     case 'numeric':
       return (
         <div>
@@ -390,6 +414,88 @@ export function TestList({
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+const CHECK_HELP: Record<string, string> = {
+  label: 'Checked against the label exactly (case aside): the reply should be just the label.',
+  json: 'The reply must be JSON (a ```json block is fine) with the expected fields.',
+  contains: 'The reply must contain the expected pieces of text.',
+  regex: 'The reply must match the expected pattern exactly.',
+}
+
+/** A prompt problem: your prompt becomes the system prompt; each input is sent as the message. */
+function PromptInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const [running, setRunning] = useState(false)
+  const [results, setResults] = useState<PromptCaseResult[] | null>(null)
+  const run = async () => {
+    setRunning(true)
+    try {
+      setResults((await api.post<{ results: PromptCaseResult[] }>('/prompt/run', { item_id: item.id, prompt: draft.text ?? '' })).results)
+    } finally {
+      setRunning(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      {!!item.examples?.length && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">Examples</p>
+          <PromptCases cases={item.examples.map((c) => ({ ...c, output: '', passed: false }))} showOutput={false} />
+        </div>
+      )}
+      <label className="block text-sm font-medium text-muted">
+        Your prompt (the system prompt; each input is sent as the message)
+      </label>
+      <textarea
+        value={draft.text ?? ''}
+        disabled={disabled}
+        onChange={(e) => setDraft({ text: e.target.value })}
+        rows={9}
+        spellCheck={false}
+        placeholder="You are… Your task… Reply with…"
+        className="w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm leading-relaxed outline-none focus:border-accent"
+      />
+      {!disabled && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={run} loading={running} disabled={!draft.text?.trim()}>
+            <Play className="h-3.5 w-3.5" /> Try it on the examples
+          </Button>
+          <span className="text-xs text-muted">{CHECK_HELP[item.check ?? 'label']} Trying doesn't submit; hidden cases decide the score.</span>
+        </div>
+      )}
+      {results && !disabled && <PromptCases cases={results} />}
+    </div>
+  )
+}
+
+/** Inputs with what was expected and (once run) what the model replied. */
+export function PromptCases({ cases, showOutput = true }: { cases: PromptCaseResult[]; showOutput?: boolean }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-surface-2 text-xs text-muted">
+          <tr>
+            {showOutput && <th className="w-6 px-3 py-2" />}
+            <th className="px-3 py-2 font-medium">Input</th>
+            <th className="px-3 py-2 font-medium">Expected</th>
+            {showOutput && <th className="px-3 py-2 font-medium">The model replied</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {cases.map((c, i) => (
+            <tr key={i} className="border-t border-border align-top">
+              {showOutput && <td className="px-3 py-2">{c.passed ? '✅' : '❌'}</td>}
+              <td className="px-3 py-2 whitespace-pre-wrap">{c.input}</td>
+              <td className="px-3 py-2 font-mono text-xs whitespace-pre-wrap">{c.expected}</td>
+              {showOutput && (
+                <td className="px-3 py-2 font-mono text-xs whitespace-pre-wrap">{c.error || c.output || '(nothing)'}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

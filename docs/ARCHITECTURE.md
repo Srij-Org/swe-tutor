@@ -155,6 +155,26 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     Library shows the topics you've studied in the last two weeks by default, at most 3 open per
     topic.
 
+13. **AI-native engineering** (`curriculum/tracks/03b-agentic.yaml`): how LLMs behave,
+    prompting for real work, coding with agents, verifying AI output, context engineering,
+    Claude Code extensions and LLMs as classifiers, open alongside the fundamentals. The rule is
+    *hand-first*: delegating code to an agent is an L3 kind on a programming topic (so only after
+    L2 by hand), and is always followed by a change you make yourself
+    (`session._change_it_yourself`). Delegating while learning cut later quiz scores sharply in
+    Anthropic's 2026 trial, while asking the AI conceptual questions didn't; novices who modified
+    AI code by hand kept their learning (Kazemitabaar et al., 2023). Two kinds are judged by
+    running real models (`llm/prompt_runner.py`, purposes `run_learner_prompt` on Haiku and
+    `delegate_impl` on Sonnet):
+    - **prompt** (Prompt Problems, Denny et al., 2024): your prompt is the system prompt and each
+      hidden case input the message; outputs are checked mechanically (label, JSON fields,
+      contains, regex). A question is kept only if its reference prompt passes 90% of its cases.
+      *Try it* runs your prompt on the visible examples (`POST /api/prompt/run`).
+    - **delegate**: an agent implements your spec without seeing the tests, and the tests decide.
+      A question is kept only if the reference spec passes and the question alone doesn't.
+    Agentic topics' review and fix questions show agent-written code with its typical failures.
+    The *Your AI-native workflow* path project builds a CLAUDE.md, a skill, a hook, a review
+    subagent, an MCP connection and a measured classifier in your own repo.
+
 ## The shell sandbox
 
 `runner/shell_runner.py` runs shell answers in a fresh temporary folder with `HOME` pointed at

@@ -13,8 +13,8 @@ from sqlalchemy.orm.attributes import flag_modified
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
-from swe_tutor.llm import prompts
-from swe_tutor.llm.client import llm
+from swe_tutor.llm import prompt_runner, prompts
+from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, LessonContent
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
@@ -25,6 +25,7 @@ CODE_TRACKS = {"python", "dsa"}
 SHELL_TRACKS = {"tooling"}  # done in a sandboxed shell, not described
 MATHS_TRACKS = {"maths"}  # quick numeric answers; numpy at L3
 # Engineering tracks where reading a diff and estimating numbers are part of the job.
+AGENT_TRACKS = {"agentic"}  # prompt problems and delegating to an agent, by doing
 REVIEW_TRACKS = {"backend", "databases", "infra", "distributed", "data-eng", "mlops", "ai-eng", "security",
                  "frontend", "codebase", "systems", "networking"}
 
@@ -47,6 +48,13 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         # against 91% in 40 seconds for multiple choice on the same topics.
         return {1: ["mcq", "numeric"], 2: ["numeric", "two_tier", "mcq"], 3: ["numeric", "code", "two_tier"],
                 4: ["scenario", "numeric", "two_tier"]}.get(level, ["design"])
+    if track_id in AGENT_TRACKS:
+        # Working with models is learned by doing it: prompts judged by what they make a model do
+        # (Prompt Problems: Denny et al., 2024), specs judged by whether an agent's code passes
+        # the tests, and agent-written code to review and fix.
+        return {1: ["mcq", "two_tier"], 2: ["two_tier", "prompt", "mcq"],
+                3: ["prompt", "delegate", "review_diff", "fix", "scenario"],
+                4: ["scenario", "prompt", "delegate", "two_tier"]}.get(level, ["design"])
     if track_id in SHELL_TRACKS:
         # Shell skills are learned by doing them: tasks run in a throwaway, sandboxed folder.
         return {1: ["mcq", "predict_output", "short"], 2: ["shell", "predict_output", "short", "mcq"],
@@ -62,7 +70,11 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         return ["parsons", "modify", "predict_output", "fix", "code", "short"] if code else ["short", "mcq"]
     if level == 3:
         if code:
-            return ["code", "modify", "fix", "parsons", "predict_output"]
+            # Delegating to an agent comes only here, once the level below was learned by hand,
+            # and is followed by a change you make yourself (session._change_it_yourself).
+            return ["code", "modify", "fix", "parsons", "predict_output", "delegate"]
+        if track_id == "ai-eng":  # building on models: prompts judged by what they do
+            return ["scenario", "prompt", "review_diff", "short", "mcq"]
         return ["scenario", "review_diff", "short", "mcq"] if track_id in REVIEW_TRACKS else ["scenario", "short", "mcq"]
     if level == 4:
         return ["scenario", "numeric", "review_diff", "mcq"] if track_id in REVIEW_TRACKS else ["scenario", "mcq"]
@@ -127,6 +139,25 @@ def shuffle_choices(choices: list[str], answer_index: int, rng: random.Random | 
     return [choices[i] for i in order], order.index(answer_index)
 
 
+# A prompt problem is kept only if its reference prompt actually works when run.
+PROMPT_REFERENCE_PASS = 0.9
+
+
+def _valid_prompt_problem(g: GeneratedItem) -> bool:
+    visible = [c for c in g.cases if c.visible]
+    hidden = [c for c in g.cases if not c.visible]
+    if g.check not in prompt_runner.CHECKS or not g.reference_answer.strip() or not 1 <= len(visible) <= 3 or len(hidden) < 5:
+        return False
+    if g.check == "label" and len({prompt_runner._clean_label(c.expected) for c in hidden}) < 2:
+        return False  # one label for every case: any prompt that says it would pass
+    results = prompt_runner.run_cases(g.reference_answer, [c.model_dump() for c in g.cases], g.check)
+    passed = sum(r.passed for r in results) / len(results)
+    if passed < PROMPT_REFERENCE_PASS:
+        log.info("dropping prompt problem: its reference prompt passed %.0f%% of cases", passed * 100)
+        return False
+    return True
+
+
 def validate_item(g: GeneratedItem) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't."""
     if not g.prompt.strip():
@@ -139,6 +170,27 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             log.info("dropping multiple-choice question that gives its answer away (%s)", cue)
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
+    elif g.kind == "prompt":
+        if not _valid_prompt_problem(g):
+            return None
+    elif g.kind == "delegate":
+        if not (g.tests.strip() and g.reference_answer.strip()):
+            return None
+        try:
+            code = prompt_runner.implement(g.reference_answer)
+            # The task only teaches specifying if the question alone isn't enough: an agent given
+            # just the question (no spec) must miss something the tests check.
+            naive = prompt_runner.implement(g.prompt)
+        except LLMError:
+            return None
+        result = run_tests(code, g.tests)
+        if result.total == 0 or result.passed != result.total:
+            log.info("dropping delegate item: an agent given the reference spec passed %s/%s", result.passed, result.total)
+            return None
+        unspecified = run_tests(naive, g.tests)
+        if unspecified.total and unspecified.passed == unspecified.total:
+            log.info("dropping delegate item: an agent given only the question already passes every test")
+            return None
     elif g.kind == "two_tier":
         if len(g.choices) < 2 or not 0 <= g.answer_index < len(g.choices):
             return None
@@ -222,6 +274,8 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "rubric": g.rubric,
         "explanation": g.explanation,
         "tolerance": g.tolerance,
+        "cases": [c.model_dump() for c in g.cases],
+        "check": g.check,
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
     }
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,

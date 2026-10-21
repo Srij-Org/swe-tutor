@@ -3,7 +3,7 @@ name: AI and LLM engineering
 description: >
   Building products on foundation models: LLM APIs, embeddings, retrieval, agents, evals and
   the cost/latency tradeoffs of inference. The highest-priority track for your goals.
-order: 13
+order: 14
 weight: 1.5
 diagnostic_level: 2
 default_target_level: 3
@@ -22,7 +22,7 @@ topics:
   - id: ai-prompting
     name: Prompt engineering
     summary: Writing clear instructions, examples, and decomposing tasks for reliable outputs.
-    prereqs: [ai-llm-apis@2]
+    prereqs: [ai-llm-apis@2, agt-prompting@2]
     concepts: [clear instructions, few-shot examples, task decomposition, output formats]
   - id: ai-embeddings
     name: Embeddings
@@ -46,13 +46,13 @@ topics:
   - id: ai-tools-agents
     name: Tool use and agents
     summary: Letting models call tools, agent loops and when an agent is the wrong answer.
-    prereqs: [ai-llm-apis, ai-prompting@2]
+    prereqs: [ai-llm-apis, ai-prompting@2, agt-coding-with-agents@2]
     target_level: 4
     concepts: [tool calling, agent loop, planning, workflows vs agents, MCP]
   - id: ai-evals
     name: Evaluating LLM systems
     summary: Building eval sets, LLM-as-judge, regression testing and measuring quality.
-    prereqs: [ai-prompting@2, ml-evaluation@2]
+    prereqs: [ai-prompting@2, agt-llm-classifiers@2]
     target_level: 4
     concepts: [eval set, golden answers, LLM-as-judge, regression tests, human review]
   - id: ai-cost-latency

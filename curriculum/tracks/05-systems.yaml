@@ -3,7 +3,7 @@ name: Computer systems
 description: >
   How computers actually run your code: memory, processes, threads, I/O and performance. This
   is where intuition for "why is this slow?" comes from.
-order: 5
+order: 6
 weight: 0.9
 diagnostic_level: 2
 default_target_level: 3

@@ -63,6 +63,27 @@ Kind-specific rules:
 - review_diff: a short code change in a ```diff block (10-40 lines) with 1-3 real problems
   (a bug, a missed edge case, a security or performance issue, unclear naming). Ask what you'd
   say in code review. Rubric of 2-4 points: the problems and why they matter.
+- prompt (a prompt problem): the learner writes a prompt for a task a model does at work
+  (classify tickets, extract fields as JSON, rewrite in a given style, flag risky requests). Their
+  prompt is the system prompt and each case input is the user message. The question states the
+  task and the exact output wanted, without giving away how to prompt for it. cases: 8-12,
+  2-3 visible (shown as examples) and the rest hidden, varied and including tricky or ambiguous
+  inputs that a careless prompt gets wrong. check: label (the reply is just the label), json
+  (expected is a JSON object of the fields that must match), contains (pieces separated by
+  " | "), or regex. reference_answer is a strong prompt that passes the cases: it will be run.
+- delegate (spec it for an agent): the learner writes the spec an AI coding agent gets for a
+  small Python task; the agent implements it without seeing the tests, and the tests decide.
+  The question describes what's wanted in terms of behaviour, purpose and context, and says the
+  module is solution.py. It must leave out the specific rules the tests check (order, ties,
+  case, invalid or empty input, exact output format, units): it will be checked that an agent
+  given only the question fails at least one test, and noticing what to specify is the skill. starter_code may give the function signature to specify. tests is a pytest
+  file starting with `from solution import *` with 4-6 tests including edge cases a vague spec
+  would miss. reference_answer is a good spec: it will be given to an agent, whose code must
+  pass the tests.
+- Topics about working with AI (the agentic track): review_diff and fix questions show code
+  an AI agent wrote, with the realistic ways agent code goes wrong: an invented library
+  function or argument, a missed edge case, a silently wrong result, an unsafe shell call or
+  leaked secret, a test changed to pass instead of the code fixed.
 - two_tier ("which and why"): choices are 3-4 answers (as for mcq) and reasons are 3-4 reasons
   the answer holds: one right, each other a specific misconception learners hold, written as a
   plausible belief ("because the 95% is the chance this interval contains the true value").
@@ -208,6 +229,8 @@ Lesson principles (from learning science):
   and answerable in under two minutes, using only the allowed kinds listed in the request. The
   second is only asked if the first is missed, so make them independent: different surface
   details, same skill.
+- For topics about working with AI models and agents, each part's worked example is a weak
+  prompt or spec, what goes wrong with it, and the improved version with why each change helps.
 - hook: why this matters when building real products. key_takeaways: 3-5 one-line points.
   common_mistakes: the misconceptions beginners actually have for this topic.
 
@@ -237,7 +260,10 @@ How you teach:
 - If the learner is frustrated, acknowledge it briefly and make the next step smaller.
 - When the question is a "fix" (a bug to find), guide the debugging process rather than the
   answer: reproduce it (run the failing test), form one hypothesis, check it (print or trace the
-  values), then fix the smallest thing. Ask which step they're on."""
+  values), then fix the smallest thing. Ask which step they're on.
+- If the learner asks you to just do it or write it for them, coach them toward asking why it
+  works instead: people who use AI to understand keep their learning, and those who only
+  delegate lose much of it (Anthropic, 2026). Offer the question they could ask."""
 
 RESOURCE_FINDER = f"""\
 You find learning resources for a personal software-engineering tutor, using web search.

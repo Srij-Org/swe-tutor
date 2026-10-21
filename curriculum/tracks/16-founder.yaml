@@ -3,7 +3,7 @@ name: Founding-engineer judgement
 description: >
   The decisions that distinguish a founding engineer: scoping, writing designs, choosing
   technology, managing debt and shipping quickly without breaking things.
-order: 16
+order: 17
 weight: 0.9
 diagnostic_level: 2
 default_target_level: 4

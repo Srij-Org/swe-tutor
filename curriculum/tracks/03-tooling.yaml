@@ -64,8 +64,3 @@ topics:
     summary: Making requests with curl and inspecting JSON with jq.
     prereqs: [tool-shell, net-http@2]
     concepts: [curl, headers, status codes, jq]
-  - id: tool-ai-assistants
-    name: Working with AI coding assistants
-    summary: Using AI assistants effectively without outsourcing your understanding.
-    prereqs: [tool-git-basics@2, py-debugging@2]
-    concepts: [specifying tasks, reviewing generated code, tests as guardrails]

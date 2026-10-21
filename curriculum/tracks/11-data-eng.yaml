@@ -3,7 +3,7 @@ name: Data engineering
 description: >
   Moving and shaping data reliably: file formats, batch and stream processing, warehouses and
   orchestration - the plumbing under every ML system.
-order: 11
+order: 12
 weight: 0.9
 diagnostic_level: 2
 default_target_level: 3

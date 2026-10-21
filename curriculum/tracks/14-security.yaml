@@ -3,7 +3,7 @@ name: Security fundamentals
 description: >
   Enough security to avoid the common disasters: threat modelling, the OWASP basics,
   cryptography concepts, secrets and LLM-specific risks.
-order: 14
+order: 15
 weight: 0.7
 diagnostic_level: 2
 default_target_level: 3

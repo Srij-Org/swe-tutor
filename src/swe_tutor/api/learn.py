@@ -405,6 +405,26 @@ def run_shell(body: ShellBody, db: Session = Depends(get_db)) -> dict[str, Any]:
             "files": files}
 
 
+class PromptBody(BaseModel):
+    item_id: int
+    prompt: str
+
+
+@router.post("/prompt/run")
+def run_prompt(body: PromptBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Try your prompt on a prompt problem's visible examples (doesn't submit)."""
+    from swe_tutor.llm import prompt_runner
+
+    item = db.get(Item, body.item_id)
+    if item is None or item.kind != "prompt":
+        raise HTTPException(404, "Not a prompt problem")
+    visible = [c for c in item.data.get("cases", []) if c.get("visible")]
+    db.commit()  # never hold a write lock during Claude calls
+    results = prompt_runner.run_cases(body.prompt, visible, item.data.get("check", "label"))
+    return {"results": [{"input": r.input, "expected": r.expected, "output": r.output, "passed": r.passed,
+                         "error": r.error} for r in results]}
+
+
 @router.post("/code/run")
 def run_code(body: RunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Run code from the editor. With an item_id, also run that exercise's tests (without grading)."""

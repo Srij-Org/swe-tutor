@@ -250,8 +250,15 @@ def _question_md(item: Item) -> str:
         lines = list(item.data.get("lines", []))
         random.Random(item.id).shuffle(lines)
         parts.append("_Put these lines in order:_\n" + _fence("\n".join(lines)))
-    elif item.kind in ("code", "modify", "fix") and item.data.get("starter_code"):
+    elif item.kind in ("code", "modify", "fix", "delegate") and item.data.get("starter_code"):
         parts.append(_fence(item.data["starter_code"]))
+    elif item.kind == "prompt":
+        examples = [c for c in item.data.get("cases", []) if c.get("visible")]
+        if examples:
+            def cell(text: str, limit: int) -> str:
+                return " ".join(text.split())[:limit].replace("|", "\\|")
+            parts.append("| Input | Expected |\n|---|---|\n" + "\n".join(
+                f"| {cell(c['input'], 200)} | {cell(c['expected'], 120)} |" for c in examples))
     return "\n\n".join(parts)
 
 
@@ -302,6 +309,10 @@ def _your_answer_md(item: Item, a: Attempt) -> str:
             parts.append(f"**Error:** {_clip(a.feedback['error'], 600)}")
     elif item.kind == "parsons":
         parts.append(_fence("\n".join(r.get("lines", []))))
+    elif item.kind in ("prompt", "delegate"):
+        what = "test cases" if item.kind == "prompt" else "tests (the agent's code)"
+        parts.append(f"{a.feedback.get('passed', 0)}/{a.feedback.get('total', 0)} {what} passed\n\n"
+                     + _fence(r.get("text", ""), "text"))
     else:
         parts.append(_clip(r.get("text", ""), ANSWER_CHARS) or "_(blank)_")
     if a.feedback.get("feedback"):

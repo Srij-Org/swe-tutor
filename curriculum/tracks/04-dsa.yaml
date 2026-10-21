@@ -3,7 +3,7 @@ name: Data structures and algorithms
 description: >
   Complexity analysis and the core patterns behind most coding problems. Topics mirror the
   NeetCode 150 categories so LeetCode practice maps directly onto them.
-order: 4
+order: 5
 weight: 1.0
 diagnostic_level: 3
 default_target_level: 3

@@ -141,11 +141,17 @@ concepts:
   - id: prompts-context
     name: Prompts and context windows
     definition: "What a language model sees on each call, and how to give it the instructions and information it needs."
-    topics: [ai-llm-basics, ai-prompting, ai-rag, ai-tools-agents, ai-cost-latency, ai-llm-apis]
+    topics: [ai-llm-basics, ai-prompting, ai-rag, ai-tools-agents, ai-cost-latency, ai-llm-apis, agt-how-llms-behave,
+             agt-prompting, agt-context-engineering, agt-llm-classifiers]
   - id: agents
     name: Agents and tool use
     definition: "Letting a model take actions through tools in a loop - powerful, and risky without guardrails."
-    topics: [ai-tools-agents, ai-safety-guardrails, sec-llm-security, tool-ai-assistants, ai-llm-apis]
+    topics: [ai-tools-agents, ai-safety-guardrails, sec-llm-security, agt-coding-with-agents, ai-llm-apis,
+             agt-claude-code-extensions, agt-context-engineering]
+  - id: ai-verification
+    name: Verification of AI output
+    definition: "Checking what a model or agent produced before trusting it - by tests, by reading it, and by measuring it on cases with known answers."
+    topics: [agt-how-llms-behave, agt-verification, agt-coding-with-agents, agt-llm-classifiers, ai-evals, tool-test-design]
   - id: inference-serving
     name: Inference and serving
     definition: "Running trained models for real users - batching, latency, hardware and cost."
@@ -353,4 +359,4 @@ concepts:
   - id: collaboration
     name: Version control and collaboration
     definition: "Working on shared code with other people and AI assistants without stepping on each other."
-    topics: [tool-git-basics, tool-git-branching, tool-github, fdr-team, fdr-design-docs, tool-ai-assistants]
+    topics: [tool-git-basics, tool-git-branching, tool-github, fdr-team, fdr-design-docs, agt-coding-with-agents]

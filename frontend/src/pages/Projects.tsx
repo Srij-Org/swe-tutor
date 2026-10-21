@@ -116,7 +116,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
   return (
     <section className="mt-8">
       <h2 className="font-semibold">The project path</h2>
-      <p className="mb-3 text-sm text-muted">Four builds toward an AI product, each about two weeks of evenings. Each opens when you've learned what it needs.</p>
+      <p className="mb-3 text-sm text-muted">Builds toward an AI product, plus a lab for your own AI-native workflow. Each opens when you've learned what it needs.</p>
       {start.error && <div className="mb-3"><ErrorBox error={start.error} /></div>}
       <ol className="grid gap-4 lg:grid-cols-2">
         {path.data.map((p, i) => (
@@ -139,7 +139,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
                 <p className="mt-3 text-xs text-muted">
                   Opens after{' '}
                   {[
-                    ...(p.after_previous ? ['the project before it'] : []),
+                    ...(p.after_previous ? [p.after || 'the project before it'] : []),
                     ...p.missing.map((m) => `${m.name} to L${m.level}`),
                   ].join(', ')}
                   .

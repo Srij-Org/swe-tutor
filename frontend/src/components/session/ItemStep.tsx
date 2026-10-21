@@ -9,7 +9,7 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { useActiveTime } from './useActiveTime'
-import { draftText, hasAnswer, initialDraft, ItemInput, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
+import { draftText, hasAnswer, initialDraft, ItemInput, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
@@ -265,7 +265,9 @@ export function ItemStep({
       )}
       {data.context === 'coding' && !result && (
         <div className="rounded-lg border border-accent/30 bg-accent-soft p-3 text-sm">
-          {data.step.stage === 'predict'
+          {data.step.after_delegate
+            ? "Now change it yourself. You just had an agent write code; making a change by hand on the same idea is what keeps the skill yours (people who only delegate while learning keep much less of it)."
+            : data.step.stage === 'predict'
             ? 'Coding · predict. Read it and work out what it does before anything runs: tracing code is what writing it is built on.'
             : data.step.stage === 'modify'
               ? 'Coding · change it. Start from working code and make it do what is asked. Run the tests as often as you like.'
@@ -573,6 +575,20 @@ function FeedbackView({
           <p className="mb-1 text-sm font-medium text-muted">Correct order</p>
           <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{f.correct_lines.join('\n')}</pre>
         </div>
+      )}
+      {f.prompt_results && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">
+            Your prompt on the hidden cases: {f.passed ?? 0} of {f.total ?? 0} right
+          </p>
+          <PromptCases cases={f.prompt_results} />
+        </div>
+      )}
+      {f.agent_code && (
+        <details className="text-sm" open={(f.passed ?? 0) < (f.total ?? 0)}>
+          <summary className="cursor-pointer font-medium text-muted">The code the agent wrote from your spec</summary>
+          <pre className="mt-2 max-h-96 overflow-auto rounded-lg bg-[#1e2228] p-3 font-mono text-xs text-gray-100">{f.agent_code}</pre>
+        </details>
       )}
       {f.tests && <TestList passed={f.passed ?? 0} total={f.total ?? 0} error={f.error} tests={f.tests} />}
 

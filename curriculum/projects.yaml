@@ -46,7 +46,64 @@
     - With 100,000 notes, which command gets slow first, and what would you change?
     - Two terminals add a note at the same moment. What can go wrong with the file, and how would you prevent it?
 
+- key: ai-workflow
+  title: Your AI-native workflow
+  after: notes-cli
+  pitch: >-
+    Set up Claude Code on your notes CLI the way a strong engineer would, one piece at a time:
+    a CLAUDE.md, a skill, a hook, a review subagent and an MCP server. Then build a small
+    classifier and measure it. Each milestone is a few files you can read and the reviewer can
+    check, and each one teaches when that piece is the right tool (a hook enforces, a rule only
+    asks).
+  stack: [Claude Code, Python, pytest]
+  est_hours: 8
+  unlock: [agt-coding-with-agents@2]
+  topics: [agt-coding-with-agents, agt-context-engineering, agt-claude-code-extensions, agt-verification, agt-llm-classifiers]
+  milestones:
+    - title: A CLAUDE.md that earns its place
+      description: Project instructions for the notes CLI repo, loaded every session.
+      topics: [agt-context-engineering]
+      acceptance:
+        - CLAUDE.md at the repo root, under 100 lines
+        - It gives the exact commands to run the app and the tests, the code conventions, and the rules the agent must never break
+        - Nothing that rarely changes or is long (API docs, history) is pasted in; it links to files instead
+    - title: A skill
+      description: A reusable playbook Claude loads only when it's needed.
+      topics: [agt-claude-code-extensions]
+      acceptance:
+        - .claude/skills/<name>/SKILL.md with a name and a description that says when to use it
+        - The skill adds a new notes command end to end, including its tests, and you have used it once (the result is committed)
+    - title: A hook that enforces
+      description: Run the tests automatically after Claude edits a file, so "always run the tests" is a guarantee, not a request.
+      topics: [agt-claude-code-extensions, agt-verification]
+      acceptance:
+        - .claude/settings.json has a PostToolUse hook on edits that runs pytest
+        - A short note in the README says why this is a hook rather than a line in CLAUDE.md
+    - title: A review subagent
+      description: A subagent that reviews a diff with fresh context and reports problems, without editing.
+      topics: [agt-claude-code-extensions, agt-verification]
+      acceptance:
+        - .claude/agents/<name>.md with a description, a focused system prompt, and read-only tools
+        - Its review of one of your changes is saved in the repo (for example reviews/first.md)
+    - title: Connect an MCP server
+      description: Give Claude a tool from outside the repo (for example a filesystem, git or docs server) and use it for a task.
+      topics: [agt-claude-code-extensions]
+      acceptance:
+        - .mcp.json (or the README) shows the server's configuration
+        - The README says what you used it for and one thing you'd not let it do (its permissions)
+    - title: Tag your notes with a classifier
+      description: Label each note with a topic by prompting a model, then measure it.
+      topics: [agt-llm-classifiers]
+      acceptance:
+        - A labelled set of at least 20 notes you tagged by hand, kept in the repo
+        - A script that classifies them with a prompt and prints precision and recall per label and a confusion matrix
+        - A short comparison in the README with embeddings plus logistic regression on the same set, and which you'd ship at 1 million notes a day
+  scale_challenges:
+    - Your classifier runs on 1 million notes a day. What does each option cost per day, and where does latency go?
+    - A teammate's prompt change lifts accuracy on your 20 examples but breaks something in production. What should you have had in place?
+
 - key: notes-api
+  after: notes-cli
   title: A notes API
   pitch: >-
     The same notes, served over HTTP with FastAPI and stored in SQLite, so a web page or another

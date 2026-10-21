@@ -8,6 +8,7 @@ from swe_tutor.db.models import Setting
 
 OPUS = "claude-opus-5-5"
 SONNET = "claude-sonnet-5-5"
+HAIKU = "claude-haiku-5-5"
 
 DEFAULTS: dict[str, Any] = {
     # Which model handles each kind of LLM work. Editable on the Settings page.
@@ -26,6 +27,11 @@ DEFAULTS: dict[str, Any] = {
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
         "note_check": SONNET,  # is a note in your own words accurate?
+        # Prompt problems run your prompt as written, on a fast cheap model: what you'd use for
+        # classification and extraction at volume (llm/prompt_runner.py).
+        "run_learner_prompt": HAIKU,
+        # Delegate questions: an agent implements your spec (llm/prompt_runner.py).
+        "delegate_impl": SONNET,
     },
     "monthly_budget_usd": 100.0,
     # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed

@@ -3,7 +3,7 @@ name: Infrastructure and DevOps
 description: >
   Getting code running reliably somewhere other than your laptop: Linux, containers, CI/CD,
   cloud basics and keeping costs sane.
-order: 9
+order: 10
 weight: 0.9
 diagnostic_level: 2
 default_target_level: 3

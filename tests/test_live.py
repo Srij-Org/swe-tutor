@@ -216,3 +216,22 @@ def test_maths_by_doing_kinds_are_written_and_valid(db, graph, kind):
     assert items and all(it.kind == kind for it in items)
     if kind == "two_tier":
         assert all(len(it.data["reasons"]) >= 2 and 0 <= it.data["reason_index"] < len(it.data["reasons"]) for it in items)
+
+
+def test_a_prompt_problem_is_written_and_a_weak_prompt_scores_lower(db, graph):
+    from swe_tutor.llm import generate, grade
+
+    items = generate.generate_items(db, graph, {}, "agt-prompting", 3, ["prompt"], n=2)
+    assert items, "no prompt problem survived validation (its reference prompt must pass its own cases)"
+    item = items[0]
+    strong = grade.grade(item, {"text": item.data["reference_answer"]})
+    weak = grade.grade(item, {"text": "Do the task."})
+    assert strong.score >= 0.8 and weak.score < strong.score
+
+
+def test_a_delegate_task_is_written_and_a_good_spec_passes(db, graph):
+    from swe_tutor.llm import generate, grade
+
+    items = generate.generate_items(db, graph, {}, "py-lists", 3, ["delegate"], n=2)
+    assert items, "no delegate task survived validation (an agent given its reference spec must pass)"
+    assert grade.grade(items[0], {"text": items[0].data["reference_answer"]}).score == 1.0

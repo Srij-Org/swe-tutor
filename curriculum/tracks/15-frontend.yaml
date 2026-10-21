@@ -3,7 +3,7 @@ name: Frontend basics
 description: >
   Just enough frontend to ship a product end to end: HTML/CSS, JavaScript, TypeScript and
   React.
-order: 15
+order: 16
 weight: 0.5
 diagnostic_level: 2
 default_target_level: 3

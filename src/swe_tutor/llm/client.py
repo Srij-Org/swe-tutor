@@ -31,7 +31,8 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # USD per million tokens: (input, output, cache read, cache write 5m)
 PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0),
-    "claude-sonnet-5-5": (2.0, 10.0, 0.20, 2.5),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-opus-5": (5.0, 25.0, 0.50, 6.25),
     "claude-opus-4-8": (5.0, 25.0, 0.50, 6.25),
     "claude-sonnet-5": (2.0, 10.0, 0.20, 2.5),
@@ -54,6 +55,8 @@ EFFORT: dict[str, str] = {
     "breakdown": "low",
     "catchup_plan": "medium",
     "note_check": "low",
+    "run_learner_prompt": "low",
+    "delegate_impl": "low",
 }
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,

@@ -45,7 +45,7 @@ REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
 
-EXPECTED_SECONDS = {"mcq": 60, "two_tier": 90, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
+EXPECTED_SECONDS = {"mcq": 60, "two_tier": 90, "prompt": 420, "delegate": 600, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
                     "code": 900, "modify": 600, "fix": 600, "shell": 420, "scenario": 600, "review_diff": 600,
                     "design": 1200}
 
@@ -506,7 +506,7 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
 # means learning it the usual way, which follows straight on. Long kinds (whole programs, design
 # write-ups) are left out: a test out should take minutes.
 TESTOUT_QUESTIONS = 2
-TESTOUT_SKIP_KINDS = ("code", "design", "shell", "review_diff")
+TESTOUT_SKIP_KINDS = ("code", "design", "shell", "review_diff", "prompt", "delegate")
 
 
 def start_testout(db: Session, topic_id: str) -> StudySession:
@@ -620,6 +620,12 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["choices"] = item.data.get("choices", [])
     if item.kind == "two_tier":
         p["reasons"] = item.data.get("reasons", [])
+    if item.kind == "prompt":  # the visible examples only; the hidden cases decide the score
+        p["examples"] = [{"input": c["input"], "expected": c["expected"]}
+                         for c in item.data.get("cases", []) if c.get("visible")]
+        p["check"] = item.data.get("check", "label")
+    if item.kind == "delegate" and item.data.get("starter_code"):  # the interface to specify
+        p["starter_code"] = item.data["starter_code"]
     if item.kind == "parsons":
         p["lines"] = shuffled_lines(item)
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
@@ -1076,12 +1082,25 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
         _after_build(db, graph, step, attempt)
     if step["type"] == "testout":
         effects["testout"] = _after_testout(db, s, graph, step, attempt)
+    if item.kind == "delegate":
+        _change_it_yourself(s, topic_id, level)
 
     if after:
         for lvl in range(1, level + 1):
             if mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl))):
                 scheduler.ensure_unit(db, topic_id, lvl)
     return effects
+
+
+def _change_it_yourself(s: StudySession, topic_id: str, level: int) -> None:
+    """After delegating to an agent, change working code on the same idea yourself, straight away.
+    Novices who generated code with AI and then had to modify it by hand kept their learning
+    (Kazemitabaar et al., 2023); delegating code while still learning a skill, without that,
+    cut later quiz scores sharply (Anthropic, 2026)."""
+    state = _state(s)
+    state["queue"] = [{"type": "coding", "topic_id": topic_id, "level": level, "kinds": ["modify"],
+                       "stage": "modify", "after_delegate": True}, *state.get("queue", [])]
+    _save(s, state)
 
 
 def _requeue_review(s: StudySession, step: dict) -> None:

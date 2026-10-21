@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import Prerequisite, Topic, Track
@@ -214,6 +214,20 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
     return tracks
 
 
+def _drop_unused_removed_topics(db: Session, current: set[str]) -> None:
+    """Topics no longer in the curriculum (moved or renamed) leave the database if nothing of
+    yours refers to them; ones you've studied stay, so your history is never lost."""
+    from swe_tutor.db import models
+
+    users = [getattr(models, name) for name in ("Mastery", "ReviewUnit", "Item", "Lesson", "Explanation",
+                                                 "Resource", "LeetCodeProblem", "LearnerNote", "ProgressEvent",
+                                                 "ReviewLog", "Catchup")]
+    for topic in db.scalars(select(Topic).where(Topic.id.not_in(current))):
+        if not any(db.scalars(select(m.topic_id).where(m.topic_id == topic.id).limit(1)).first() for m in users):
+            db.delete(topic)
+    db.flush()
+
+
 def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
     """Upsert tracks/topics and replace prerequisite edges. Returns counts."""
     for track in tracks:
@@ -237,7 +251,8 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
             db.add(t)
     db.flush()
 
-    db.execute(delete(Prerequisite))
+    db.execute(delete(Prerequisite))  # rebuilt below; first, so a removed topic has no links left
+    _drop_unused_removed_topics(db, {t.id for track in tracks for t in track.topics})
     edges = 0
     for track in tracks:
         for topic in track.topics:

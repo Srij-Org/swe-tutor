@@ -54,6 +54,7 @@ name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
 | Small learner-paced segments, worked examples | Lessons in 2-4 parts, one skill each, with a check question after each part |
 | Pretesting, productive failure (with prior knowledge) | A question before each new topic; "try first" in maths, worked examples first in programming |
 | Mastery criteria, desirable difficulty | 3 right in a row to move on (partly right keeps the run going); difficulty rises with each right answer; recent answers count most, and one slip doesn't unlearn a level |
+| Learning to work with AI, hand-first | An AI-native track: prompts judged by running them on test cases, specs judged by whether an agent's code passes the tests, then a change you make yourself; Claude Code labs on your own repo |
 | Keep moving forward | A new topic early in every session; *Test out* skips what you already know |
 | Re-testing errors | Missed ideas come back with a new question at the end of the session and next session |
 | Reading before writing code (PRIMM) | A coding block every session: predict the output → modify or fix working code → write your own; build tasks combine topics |

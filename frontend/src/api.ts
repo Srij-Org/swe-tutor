@@ -88,6 +88,8 @@ export type PathProject = {
   state: 'done' | 'active' | 'available' | 'locked'
   missing: { id: string; name: string; level: number }[]
   after_previous: boolean
+  /** The project to finish first, when that's what's keeping this one locked. */
+  after: string
   project_id: number | null
 }
 
@@ -140,12 +142,18 @@ export type ItemPayload = {
     | 'review_diff'
     | 'design'
     | 'two_tier'
+    | 'prompt'
+    | 'delegate'
   prompt: string
   level: number
   difficulty: number
   choices?: string[]
   /** Which-and-why questions: the reasons to choose from, after the answer. */
   reasons?: string[]
+  /** Prompt problems: the visible example cases, and how outputs are checked. */
+  examples?: { input: string; expected: string }[]
+  check?: 'label' | 'json' | 'contains' | 'regex'
+
   lines?: string[]
   starter_code?: string
 }
@@ -240,6 +248,8 @@ export type StepInfo = {
   /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
   reason?: 'mistake' | 'unsure'  /** A test-out question's number (1 or 2). */
   n?: number
+  /** A change to make yourself, right after delegating to an agent. */
+  after_delegate?: boolean
 }
 
 export type SessionSummary = {
@@ -253,6 +263,8 @@ export type SessionSummary = {
   known_fraction?: number
 }
 
+export type PromptCaseResult = { input: string; expected: string; output: string; passed: boolean; error?: string }
+
 export type Feedback = {
   verdict?: string
   feedback?: string
@@ -260,6 +272,10 @@ export type Feedback = {
   reference_answer?: string
   correct_choice?: number
   correct_reason?: number
+  /** Prompt problems: your prompt run on each hidden case. */
+  prompt_results?: PromptCaseResult[]
+  /** Delegate: the code the agent wrote from your spec. */
+  agent_code?: string
   expected_output?: string
   correct_lines?: string[]
   tests?: { name: string; passed: boolean; message: string }[]

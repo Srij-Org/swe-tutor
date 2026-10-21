@@ -3,7 +3,7 @@ name: ML engineering and MLOps
 description: >
   Taking models from notebook to production: training pipelines, experiment tracking,
   serving, monitoring and the infrastructure around them. A priority track for your goals.
-order: 12
+order: 13
 weight: 1.4
 diagnostic_level: 2
 default_target_level: 3

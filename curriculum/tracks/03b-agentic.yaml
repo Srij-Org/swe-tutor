@@ -1,0 +1,68 @@
+id: agentic
+name: AI-native engineering
+description: >
+  Working with AI models and coding agents the way a strong engineer does: knowing how they
+  behave, prompting them for real work, delegating to agents with good specs, verifying what
+  they produce, shaping their context, extending Claude Code, and using LLMs as classifiers.
+  Learned alongside the fundamentals, never instead of them: a programming topic is learned by
+  hand first, and only then do agent tasks on it appear (Anthropic, 2026: delegating code while
+  learning cut later quiz scores sharply; asking the AI conceptual questions didn't).
+order: 4
+weight: 1.3
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: agt-how-llms-behave
+    name: How LLMs behave
+    summary: What language models are good and bad at, context windows, non-determinism, hallucination and why you verify.
+    concepts: [context window, knowledge cutoff, non-determinism, hallucination, verification]
+    levels:
+      1: Recall what a context window, knowledge cutoff, temperature and hallucination are.
+      2: Explain why a model can be fluent and wrong, and what makes its output more or less reliable.
+      3: Given a task, predict where a model is likely to fail and how you'd check its answer.
+  - id: agt-prompting
+    name: Prompting for real work
+    summary: Clear, direct instructions with context and the why, examples, structure and output formats, iterated against test cases.
+    prereqs: [agt-how-llms-behave]
+    concepts: [clear instructions, context and motivation, few-shot examples, XML structure, output format, prompt iteration]
+    levels:
+      3: Write a prompt that gets a model to do a task reliably across varied inputs, judged by its outputs on test cases.
+      4: Diagnose why a prompt fails on some inputs and fix it without breaking the others; trade off length, examples and structure.
+  - id: agt-coding-with-agents
+    name: Coding with agents
+    summary: Explore, plan, code, verify with a coding agent; small diffs, git checkpoints, tests as guardrails, and when to do it yourself.
+    prereqs: [agt-prompting@2, tool-git-basics, py-functions]
+    target_level: 4
+    concepts: [explore-plan-code-verify, task specs, small diffs, git checkpoints, tests as guardrails, delegate or do it yourself]
+    levels:
+      3: Write a spec an agent can implement correctly first time, and review its diff before accepting it.
+      4: Decide when an agent speeds you up and when it slows you down or stops you learning, and structure work so it's checkable.
+  - id: agt-verification
+    name: Verifying AI output
+    summary: Reading diffs, catching invented APIs and plausible-but-wrong code, tests first, and the security of generated code.
+    prereqs: [agt-coding-with-agents, tool-pytest]
+    concepts: [reading diffs, hallucinated APIs, plausible-but-wrong code, tests first, generated-code security]
+  - id: agt-context-engineering
+    name: Context engineering
+    summary: Giving an agent what it needs to see - CLAUDE.md and memory, the right files and docs, plan files, compaction and progressive disclosure.
+    prereqs: [agt-coding-with-agents@2]
+    concepts: [CLAUDE.md, project memory, attention budget, plan files, compaction, progressive disclosure]
+  - id: agt-claude-code-extensions
+    name: Claude Code extensions
+    summary: Skills, subagents, hooks, slash commands, MCP servers and plugins, and when to use which.
+    prereqs: [agt-context-engineering@2, tool-shell@2]
+    target_level: 4
+    concepts: [skills, subagents, hooks, slash commands, MCP, plugins, permissions]
+    levels:
+      3: Build a skill, a hook and a subagent for a real repo, and connect an MCP server.
+      4: Choose between CLAUDE.md, a skill, a hook, a subagent and MCP for a need, and explain why a hook enforces what a rule only asks.
+  - id: agt-llm-classifiers
+    name: LLMs as classifiers
+    summary: Label design, few-shot prompts, structured outputs and confidence; precision, recall and the confusion matrix; when embeddings plus logistic regression or a fine-tuned small model is the better choice.
+    prereqs: [agt-prompting@2, math-probability]
+    target_level: 4
+    concepts: [label design, structured outputs, precision and recall, confusion matrix, embeddings plus logistic regression, cost per prediction]
+    levels:
+      3: Build a prompted classifier and measure it on a labelled set with precision, recall and a confusion matrix.
+      4: Choose between a prompted LLM, embeddings plus logistic regression and a fine-tuned small model for a given volume, label budget, latency and cost.

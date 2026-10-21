@@ -3,7 +3,7 @@ name: Databases and data modelling
 description: >
   Storing and querying data correctly and fast: SQL, modelling, indexes, transactions, and
   how everything changes as data grows from millions to trillions of rows.
-order: 7
+order: 8
 weight: 1.2
 diagnostic_level: 2
 default_target_level: 3
