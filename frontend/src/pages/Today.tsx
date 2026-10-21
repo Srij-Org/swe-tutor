@@ -1,15 +1,42 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { useState } from 'react'
-import { ArrowRight, Code2, FastForward, Flame, FolderKanban, Play, Puzzle, RotateCcw, Target, TrendingUp } from 'lucide-react'
+import { ArrowRight, Check, Code2, Compass, FastForward, FolderKanban, Moon, Play, Puzzle, Radar, RotateCcw, Sun, Sunrise, Target, TrendingUp } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
 import { SessionReadiness } from '../components/Preparation'
-import { ARMED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar, useTwoStep } from '../components/ui'
+import { LENGTH_KEY, savedLength } from '../sessionLength'
+import {
+  ARMED,
+  Badge,
+  Button,
+  Card,
+  ErrorBox,
+  LevelDots,
+  LIFT,
+  Loading,
+  PageHeader,
+  ProgressBar,
+  Ring,
+  SectionHeader,
+  StreakFlame,
+  useTwoStep,
+} from '../components/ui'
+import { trackTone } from '../components/tones'
 
 function greeting() {
   const h = new Date().getHours()
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+}
+
+function todayLabel() {
+  return new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+function greetingIcon() {
+  const h = new Date().getHours()
+  return h < 12 ? Sunrise : h < 18 ? Sun : Moon
 }
 
 // Session lengths (engine/session.py SESSION_LENGTHS); null is the full session.
@@ -19,31 +46,62 @@ const LENGTHS: { minutes: number | null; label: string; hint: string }[] = [
   { minutes: 45, label: '45 min', hint: 'Reviews, a new topic and more of the coding block.' },
   { minutes: null, label: 'Full', hint: 'Everything due: all reviews, new topics, the coding block and any build task.' },
 ]
-const LENGTH_KEY = 'tutor.sessionMinutes'
-
-function savedLength(): number | null {
-  try {
-    const v = localStorage.getItem(LENGTH_KEY)
-    return v === null || v === 'full' ? null : Number(v) || null
-  } catch {
-    return null
-  }
-}
-
 function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose: (m: number | null) => void }) {
   return (
-    <div role="radiogroup" aria-label="Session length" className="inline-flex rounded-lg border border-border p-0.5">
+    <div role="radiogroup" aria-label="Session length" className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-card">
       {LENGTHS.map((l) => (
         <button
           key={l.label}
           role="radio"
           aria-checked={minutes === l.minutes}
           onClick={() => onChoose(l.minutes)}
-          className={`rounded-md px-3 py-1.5 text-sm ${minutes === l.minutes ? 'bg-accent text-accent-fg' : 'text-muted hover:text-text'}`}
+          className={clsx(
+            'rounded-md px-3 py-1.5 text-sm transition-all duration-200 active:scale-95',
+            minutes === l.minutes ? 'bg-accent text-accent-fg shadow-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
+          )}
         >
           {l.label}
         </button>
       ))}
+    </div>
+  )
+}
+
+function isoDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Monday to Sunday of this week: a filled dot for each day studied, today ringed. */
+function WeekStrip({ days, minutesToday }: { days: { day: string; minutes: number }[]; minutesToday: number }) {
+  const byDay = new Map(days.map((d) => [d.day, d.minutes]))
+  const [now] = useState(() => new Date())
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+  return (
+    <div className="flex gap-2" role="img" aria-label="Days studied this week">
+      {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, i) => {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+        const iso = isoDay(d)
+        const isToday = iso === isoDay(now)
+        const future = d > now && !isToday
+        const minutes = isToday ? Math.max(minutesToday, byDay.get(iso) ?? 0) : (byDay.get(iso) ?? 0)
+        return (
+          <div key={i} className="flex flex-col items-center gap-1" title={future ? undefined : `${minutes ? `${minutes} min` : 'No study'}`}>
+            <span
+              className={clsx(
+                'grid h-7 w-7 place-items-center rounded-full',
+                minutes > 0 && 'animate-pop-big bg-accent text-accent-fg shadow-accent',
+                minutes === 0 && !future && 'bg-surface-2',
+                future && 'border border-dashed border-border',
+                isToday && 'ring-2 ring-accent/50 ring-offset-2 ring-offset-surface',
+              )}
+              style={minutes > 0 ? { animationDelay: `${i * 70}ms` } : undefined}
+            >
+              {minutes > 0 && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+            </span>
+            <span className={clsx('text-[10px]', isToday ? 'font-semibold text-accent' : 'text-muted')}>{letter}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -105,15 +163,32 @@ export function TodayPage() {
 
   const targetFrac = t.weekly_target_minutes ? t.minutes_this_week / t.weekly_target_minutes : 0
   const lengthHint = LENGTHS.find((l) => l.minutes === minutes)?.hint
+  const weekRing = (
+    <Ring
+      value={targetFrac}
+      size={64}
+      stroke={6}
+      tone={targetFrac >= 1 ? 'good' : 'accent'}
+      label={`${Math.round(targetFrac * 100)}% of this week's target`}
+    >
+      <span className="text-xs leading-tight">
+        <span className="block font-semibold tabular-nums">{Math.min(999, Math.round(targetFrac * 100))}%</span>
+        <span className="block text-[9px] text-muted">of week</span>
+      </span>
+    </Ring>
+  )
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <PageHeader
+        icon={greetingIcon()}
+        tone="indigo"
+        eyebrow={todayLabel()}
         title={greeting()}
         subtitle={
-          <span className="inline-flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <Flame className="h-4 w-4 text-warn" /> {t.streak}-day streak
+          <span className="inline-flex flex-wrap items-center gap-3">
+            <span className={clsx('inline-flex items-center gap-1', t.minutes_today > 0 && 'font-medium text-warn')}>
+              <StreakFlame lit={t.minutes_today > 0} /> {t.streak}-day streak
             </span>
             {/* This week's levels, not "2 of 213 topics": a number that moves when you study. */}
             {week && (
@@ -152,18 +227,24 @@ export function TodayPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="relative isolate overflow-hidden bg-linear-to-br from-(--hero-from) to-(--hero-to) lg:col-span-2">
+          <div className="pointer-events-none absolute -top-20 -right-20 -z-10 h-56 w-56 rounded-full bg-accent/15 blur-3xl" aria-hidden />
           {t.open_session ? (
             <>
-              <h2 className="text-lg font-semibold">Pick up where you left off</h2>
-              <p className="mt-1 text-sm text-muted">
-                Your {t.open_session.kind} session: step {t.open_session.done + 1} of ~{t.open_session.total}
-                {t.open_session.minutes_left > 0 && `, about ${t.open_session.minutes_left} min left`}.
-              </p>
-              <ProgressBar
-                className="mt-3"
-                value={t.open_session.total ? t.open_session.done / t.open_session.total : 0}
-              />
+              <div className="flex items-start gap-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xl font-semibold tracking-tight">Pick up where you left off</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Your {t.open_session.kind} session: step {t.open_session.done + 1} of ~{t.open_session.total}
+                    {t.open_session.minutes_left > 0 && `, about ${t.open_session.minutes_left} min left`}.
+                  </p>
+                  <ProgressBar
+                    className="mt-3"
+                    value={t.open_session.total ? t.open_session.done / t.open_session.total : 0}
+                  />
+                </div>
+                {weekRing}
+              </div>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <Button variant="primary" size="lg" onClick={() => navigate(`/session/${t.open_session!.id}`)}>
                   <Play className="h-4 w-4" /> Resume
@@ -196,25 +277,30 @@ export function TodayPage() {
             </>
           ) : (
             <>
-              <h2 className="text-lg font-semibold">Today's session</h2>
-              <ul className="mt-3 space-y-2 text-sm">
-                <li className="flex items-center gap-2">
-                  <RotateCcw className="h-4 w-4 text-muted" />
-                  {t.due_reviews > 0 ? (
-                    <span>
-                      <strong>{t.due_reviews}</strong> reviews due, mixed across topics
-                    </span>
-                  ) : (
-                    <span className="text-muted">No reviews due{t.due_tomorrow ? ` (${t.due_tomorrow} tomorrow)` : ''}</span>
-                  )}
-                </li>
-                <li className="flex items-start gap-2">
-                  <Target className="mt-0.5 h-4 w-4 text-muted" />
-                  <span>
-                    New: {t.frontier.slice(0, 3).map((f) => f.name).join(', ') || 'nothing on your frontier'}
-                  </span>
-                </li>
-              </ul>
+              <div className="flex items-start gap-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xl font-semibold tracking-tight">Today's session</h2>
+                  <ul className="mt-3 space-y-2 text-sm">
+                    <li className="flex items-center gap-2">
+                      <RotateCcw className="h-4 w-4 text-muted" />
+                      {t.due_reviews > 0 ? (
+                        <span>
+                          <strong>{t.due_reviews}</strong> reviews due, mixed across topics
+                        </span>
+                      ) : (
+                        <span className="text-muted">No reviews due{t.due_tomorrow ? ` (${t.due_tomorrow} tomorrow)` : ''}</span>
+                      )}
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Target className="mt-0.5 h-4 w-4 text-muted" />
+                      <span>
+                        New: {t.frontier.slice(0, 3).map((f) => f.name).join(', ') || 'nothing on your frontier'}
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+                {weekRing}
+              </div>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <LengthPicker minutes={minutes} onChoose={chooseLength} />
                 <Button variant="primary" size="lg" onClick={() => start.mutate()} loading={start.isPending}>
@@ -226,38 +312,45 @@ export function TodayPage() {
               {start.error && <div className="mt-3"><ErrorBox error={start.error} /></div>}
             </>
           )}
-          <div className="mt-6">
-            <div className="mb-1 flex justify-between text-xs text-muted">
-              <span>
-                {t.minutes_this_week} min this week{t.minutes_today > 0 && ` (${t.minutes_today} today)`}
-              </span>
-              <span>weekly target {t.weekly_target_minutes} min</span>
+          <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-t border-border/70 pt-4">
+            <WeekStrip days={progress.data?.daily_minutes ?? []} minutesToday={t.minutes_today} />
+            <div className="text-right text-xs text-muted">
+              <p>
+                <span className="font-semibold text-text tabular-nums">{t.minutes_this_week}</span> of {t.weekly_target_minutes} min
+                this week
+              </p>
+              {t.minutes_today > 0 && <p>{t.minutes_today} min today</p>}
             </div>
-            <ProgressBar value={targetFrac} tone={targetFrac >= 1 ? 'good' : 'accent'} />
           </div>
         </Card>
 
         <div className="space-y-6">
           <Card>
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 font-semibold">
-                <Code2 className="h-4 w-4" /> LeetCode
-              </h3>
-              <Link to="/library?tab=leetcode" className="text-xs text-accent">All →</Link>
-            </div>
+            <SectionHeader
+              as="h3"
+              icon={Code2}
+              tone="fuchsia"
+              title="LeetCode"
+              action={<Link to="/library?tab=leetcode" className="text-xs text-accent hover:underline">All →</Link>}
+            />
             {t.leetcode_due > 0 && (
               <p className="mt-2 text-sm">
                 <Badge tone="warn">{t.leetcode_due} to re-solve</Badge>
               </p>
             )}
             {t.leetcode_next.length ? (
-              <ul className="mt-3 space-y-2 text-sm">
+              <ul className="mt-3 space-y-1 text-sm">
                 {t.leetcode_next.map((p) => (
                   <li key={p.slug}>
-                    <a href={p.url} target="_blank" rel="noreferrer" className="hover:text-accent">
-                      {p.title}
-                    </a>{' '}
-                    <span className="text-xs text-muted">{p.difficulty}</span>
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors hover:bg-surface-2 hover:text-accent"
+                    >
+                      <span className="truncate">{p.title}</span>
+                      <Badge tone={p.difficulty === 'Easy' ? 'good' : p.difficulty === 'Medium' ? 'warn' : 'bad'}>{p.difficulty}</Badge>
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -266,12 +359,13 @@ export function TodayPage() {
             )}
           </Card>
           <Card>
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 font-semibold">
-                <FolderKanban className="h-4 w-4" /> Project
-              </h3>
-              <Link to="/projects" className="text-xs text-accent">Open →</Link>
-            </div>
+            <SectionHeader
+              as="h3"
+              icon={FolderKanban}
+              tone="rose"
+              title="Project"
+              action={<Link to="/projects" className="text-xs text-accent hover:underline">Open →</Link>}
+            />
             {t.project ? (
               <div className="mt-2 text-sm">
                 <p>
@@ -280,6 +374,11 @@ export function TodayPage() {
                     {t.project.milestones_done} of {t.project.milestones_total} milestones
                   </span>
                 </p>
+                <ProgressBar
+                  className="mt-2"
+                  value={t.project.milestones_total ? t.project.milestones_done / t.project.milestones_total : 0}
+                  tone={t.project.milestones_done >= t.project.milestones_total ? 'good' : 'accent'}
+                />
                 {t.project.next_milestone ? (
                   <>
                     <p className="mt-2 text-xs font-medium tracking-wide text-muted uppercase">This week's milestone</p>
@@ -318,16 +417,30 @@ export function TodayPage() {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section>
-          <h2 className="mb-3 font-semibold">Your frontier</h2>
-          <p className="mb-3 text-sm text-muted">Topics you're ready to learn now: all their prerequisites are in place.</p>
-          <div className="space-y-2">
-            {t.frontier.map((f) => (
-              <div key={f.topic_id} className="flex items-center justify-between rounded-lg border border-border bg-surface px-4 py-3">
+          <SectionHeader
+            className="mb-4"
+            icon={Compass}
+            tone="teal"
+            title="Your frontier"
+            subtitle="Topics you're ready to learn now: all their prerequisites are in place."
+          />
+          <div className="stagger space-y-2">
+            {t.frontier.map((f, i) => (
+              <div
+                key={f.topic_id}
+                style={{ '--i': i } as React.CSSProperties}
+                className={clsx(
+                  'flex items-center justify-between rounded-lg border border-border border-l-[3px] bg-surface px-4 py-3 shadow-card',
+                  f.in_progress ? 'border-l-warn' : 'border-l-accent',
+                  LIFT,
+                )}
+              >
                 <div className="min-w-0">
                   <Link to={`/topic/${f.topic_id}`} className="font-medium hover:text-accent">
                     {f.name}
                   </Link>
-                  <p className="text-xs text-muted">
+                  <p className="flex items-center gap-1.5 text-xs text-muted">
+                    <span className={clsx('h-1.5 w-1.5 rounded-full bg-tone', `tone-${trackTone(f.track)}`)} aria-hidden />
                     {f.track} · next: L{f.level} {f.in_progress && '· in progress'}
                   </p>
                 </div>
@@ -359,14 +472,17 @@ export function TodayPage() {
           </div>
         </section>
         <section>
-          <h2 className="mb-3 font-semibold">Map what you already know</h2>
-          <p className="mb-3 text-sm text-muted">
-            A short adaptive diagnostic per track finds your edge, so you don't re-learn what you know. Tracks further
-            along appear here once you can reach them.
-          </p>
+          <SectionHeader
+            className="mb-4"
+            icon={Radar}
+            tone="violet"
+            title="Map what you already know"
+            subtitle="A short adaptive diagnostic per track finds your edge, so you don't re-learn what you know. Tracks further along appear here once you can reach them."
+          />
           <div className="flex flex-wrap gap-2">
             {diagnosable.map((tr) => (
               <Button key={tr.id} size="sm" onClick={() => diagnose.mutate(tr.id)} loading={diagnose.isPending && diagnose.variables === tr.id}>
+                <span className={clsx('h-2 w-2 rounded-full bg-tone', `tone-${trackTone(tr.name)}`)} aria-hidden />
                 {tr.name}
               </Button>
             ))}

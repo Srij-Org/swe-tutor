@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, LEAVE_ANSWER, LEVEL_NAMES, useTwoStep } from '../ui'
+import { ARMED, Badge, Button, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -66,7 +66,7 @@ export function ItemStep({
   data: ItemStepData
   sessionId: number
   tutor: TutorThread
-  onAnswered: () => void
+  onAnswered: (result: AnswerResult) => void
   onContinue: () => void
   onDraftChange: (text: string, hintLevel: number) => void
 }) {
@@ -146,7 +146,7 @@ export function ItemStep({
       })
       setResult(r)
       if (unfamiliar) setNewToMe(true)
-      onAnswered()
+      onAnswered(r)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -465,6 +465,12 @@ export function ItemStep({
   )
 }
 
+/** The score as a percentage, counting up from zero. */
+function Score({ value }: { value: number }) {
+  const shown = useCountUp(Math.round(value * 100), 700, 150)
+  return <span className="text-sm font-semibold tabular-nums opacity-80">{Math.round(shown)}%</span>
+}
+
 function FeedbackView({
   result,
   kind,
@@ -538,24 +544,24 @@ function FeedbackView({
   }
 
   return (
-    <div className="space-y-4 border-t border-border pt-4">
+    <div className="animate-step-in space-y-4 border-t border-border pt-4">
       <div
         className={clsx(
-          'flex items-center gap-3 rounded-lg p-3',
-          tone === 'good' && 'bg-good-soft text-good',
-          tone === 'warn' && 'bg-warn-soft text-warn',
-          tone === 'bad' && 'bg-bad-soft text-bad',
-          tone === 'neutral' && 'bg-surface-2 text-text',
+          'flex flex-wrap items-center gap-3 rounded-lg border p-3',
+          tone === 'good' && 'animate-pop border-good/30 bg-good-soft text-good',
+          tone === 'warn' && 'animate-pop border-warn/30 bg-warn-soft text-warn',
+          tone === 'bad' && 'animate-shake border-bad/30 bg-bad-soft text-bad',
+          tone === 'neutral' && 'animate-pop border-transparent bg-surface-2 text-text',
         )}
       >
-        <Icon className="h-5 w-5 shrink-0" />
+        <Icon className={clsx('h-5 w-5 shrink-0', tone === 'good' && 'animate-pop-big [animation-delay:120ms]')} />
         <span className="font-medium">{title}</span>
-        {verdict !== 'dont_know' && verdict !== 'pretest' && (
-          <span className="text-sm opacity-80">{Math.round(score * 100)}%</span>
-        )}
+        {verdict !== 'dont_know' && verdict !== 'pretest' && <Score value={score} />}
         {result.newly_mastered && result.mastery && (
-          <span className="ml-auto flex items-center gap-1 text-sm font-medium text-good">
-            <Sparkles className="h-4 w-4" /> Level {result.mastery.level} mastered
+          <span className="ml-auto animate-pop-big [animation-delay:250ms]">
+            <span className="shimmer-good flex items-center gap-1.5 rounded-full border border-good/40 px-3 py-1 text-sm font-semibold text-good">
+              <Sparkles className="h-4 w-4 animate-flicker" /> Level {result.mastery.level} mastered
+            </span>
           </span>
         )}
       </div>
@@ -586,9 +592,9 @@ function FeedbackView({
       {f.feedback && <Markdown>{f.feedback}</Markdown>}
 
       {!!f.points?.length && (
-        <ul className="space-y-1.5 text-sm">
-          {f.points.map((p) => (
-            <li key={p.point} className="flex gap-2">
+        <ul className="stagger space-y-1.5 text-sm">
+          {f.points.map((p, i) => (
+            <li key={p.point} className="flex gap-2" style={{ '--i': i + 2 } as React.CSSProperties}>
               <span
                 className={clsx(
                   'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
@@ -641,9 +647,11 @@ function FeedbackView({
       {!!f.misconceptions?.length && (
         <div className="text-sm">
           <p className="font-medium">Misconceptions spotted</p>
-          <ul className="mt-1 list-disc pl-5 text-muted">
-            {f.misconceptions.map((m) => (
-              <li key={m}>{m}</li>
+          <ul className="stagger mt-1 list-disc pl-5 text-muted">
+            {f.misconceptions.map((m, i) => (
+              <li key={m} style={{ '--i': i + 2 } as React.CSSProperties}>
+                {m}
+              </li>
             ))}
           </ul>
         </div>

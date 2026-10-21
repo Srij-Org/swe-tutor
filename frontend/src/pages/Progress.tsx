@@ -4,15 +4,15 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Award, NotebookPen, Play, RotateCcw } from 'lucide-react'
+import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, Mountain, NotebookPen, Play, RotateCcw, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
   Bar,
   BarChart,
   Legend,
-  Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -20,7 +20,8 @@ import {
   YAxis,
 } from 'recharts'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
-import { Button, Card, ErrorBox, Loading, PageHeader, ProgressBar } from '../components/ui'
+import { Button, Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile, TrackBar } from '../components/ui'
+import { trackTone } from '../components/tones'
 
 const axisTick = { fill: 'var(--muted)', fontSize: 11 }
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
@@ -45,13 +46,13 @@ function Change({ now, before, format }: { now: number | null; before: number | 
   )
 }
 
-function Tile({ label, value, note }: { label: string; value: string; note?: React.ReactNode }) {
+/** A vertical fade of one colour, for filling under a line or down a bar. */
+function Fade({ id, color, from = 0.35, to = 0.02 }: { id: string; color: string; from?: number; to?: number }) {
   return (
-    <Card className="p-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
-      {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
-    </Card>
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stopColor={color} stopOpacity={from} />
+      <stop offset="100%" stopColor={color} stopOpacity={to} />
+    </linearGradient>
   )
 }
 
@@ -70,7 +71,7 @@ function ChartTooltip({
 }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-sm">
+    <div className="rounded-lg border border-border bg-surface/95 px-3 py-2 text-xs shadow-lift backdrop-blur">
       <p className="mb-1 font-medium">{label ? labelFormat(label) : ''}</p>
       {payload.map((p) => (
         <p key={p.name} className="flex items-center gap-2 text-muted">
@@ -90,13 +91,15 @@ export function ProgressPage() {
   const h = p.hero
   return (
     <div className="mx-auto max-w-6xl px-6 py-8 max-sm:px-4">
-      <PageHeader title="Progress" subtitle="How far you've come, compared only with your own past." />
+      <PageHeader icon={TrendingUp} tone="emerald" title="Progress" subtitle="How far you've come, compared only with your own past." />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Tile label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
-        <Tile label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
-        <Tile label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
-        <Tile
+      <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
+        <StatTile icon={GraduationCap} tone="indigo" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
+        <StatTile icon={Clock} tone="sky" label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
+        <StatTile icon={CalendarCheck} tone="emerald" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
+        <StatTile
+          icon={Target}
+          tone="amber"
           label="Right, last 7 days"
           value={pct(h.right_7d)}
           note={
@@ -113,23 +116,17 @@ export function ProgressPage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <TopicList title="Going best" subtitle="Deepest confirmed levels, then accuracy." rows={p.best} />
-        <TopicList title="Needs work" subtitle="Most misses in the last 30 days (confident misses count double)." rows={p.worst} action />
+        <TopicList icon={Trophy} title="Going best" subtitle="Deepest confirmed levels, then accuracy." rows={p.best} />
+        <TopicList icon={LifeBuoy} title="Needs work" subtitle="Most misses in the last 30 days (confident misses count double)." rows={p.worst} action />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="font-semibold">Toward founding engineer</h2>
-          <p className="text-sm text-muted">Depth reached in each track, out of its target.</p>
-          <div className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <SectionHeader icon={Mountain} tone="violet" title="Toward founding engineer" subtitle="Depth reached in each track, out of its target." />
+          <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
             {p.tracks.map((t) => (
-              <div key={t.track_id}>
-                <div className="mb-1 flex justify-between gap-2 text-sm" title={`${t.done} of ${t.total} topics at target`}>
-                  <span className="truncate">{t.name}</span>
-                  <span className="shrink-0 text-muted">{pct(t.depth_fraction)}</span>
-                </div>
-                <ProgressBar value={t.depth_fraction} />
-              </div>
+              <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
+                title={`${t.done} of ${t.total} topics at target`} />
             ))}
           </div>
         </Card>
@@ -154,14 +151,13 @@ function TimeByKind({ p }: { p: ProgressData }) {
   const longest = Math.max(...rows.map((r) => r.median_minutes), 1)
   return (
     <Card className="mt-6">
-      <h2 className="font-semibold">Time per answer</h2>
-      <p className="text-sm text-muted">Typical minutes per answer for each kind of question, last 30 days.</p>
+      <SectionHeader icon={Timer} tone="sky" title="Time per answer" subtitle="Typical minutes per answer for each kind of question, last 30 days." />
       <ul className="mt-4 space-y-2.5">
         {rows.map((r) => (
           <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
             <span className="truncate">{KIND_LABEL[r.kind] ?? r.kind}</span>
             <span className="h-2 rounded-full bg-surface-2" aria-hidden>
-              <span className="block h-2 rounded-full bg-accent" style={{ width: `${(r.median_minutes / longest) * 100}%` }} />
+              <span className="block h-2 rounded-full bg-linear-to-r from-hue-sky to-hue-indigo" style={{ width: `${(r.median_minutes / longest) * 100}%` }} />
             </span>
             <span className="text-xs text-muted max-sm:col-span-2">
               {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}
@@ -182,15 +178,25 @@ function GrowthChart({ p }: { p: ProgressData }) {
   const last = p.growth[p.growth.length - 1]
   return (
     <Card className="mt-6">
-      <h2 className="font-semibold">Levels learned</h2>
-      <p className="text-sm text-muted">
-        Every topic level you've learned, and how many have held up at a spaced review. The gap is what reviews still
-        have to confirm.
-        {p.estimated_until && ` Before ${shortDay(p.estimated_until)}, worked out from your past answers.`}
-      </p>
+      <SectionHeader
+        icon={GraduationCap}
+        tone="indigo"
+        title="Levels learned"
+        subtitle={
+          <>
+            Every topic level you've learned, and how many have held up at a spaced review. The gap is what reviews still
+            have to confirm.
+            {p.estimated_until && ` Before ${shortDay(p.estimated_until)}, worked out from your past answers.`}
+          </>
+        }
+      />
       <div className="mt-4 h-64">
         <ResponsiveContainer>
-          <LineChart data={p.growth} margin={{ right: 72, top: 8 }}>
+          <AreaChart data={p.growth} margin={{ right: 72, top: 8 }}>
+            <defs>
+              <Fade id="fade-learned" color="var(--series-1)" />
+              <Fade id="fade-confirmed" color="var(--series-2)" from={0.3} />
+            </defs>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
             <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={24} />
             <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32}
@@ -198,13 +204,13 @@ function GrowthChart({ p }: { p: ProgressData }) {
             <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }} />
             <Legend iconType="plainline" iconSize={14} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }}
               itemSorter={(item) => (item.value === 'Learned' ? 0 : 1)} />
-            <Line type="stepAfter" dataKey="learned" name="Learned" stroke="var(--series-1)" strokeWidth={2} dot={false}
+            <Area type="stepAfter" dataKey="learned" name="Learned" stroke="var(--series-1)" strokeWidth={2} fill="url(#fade-learned)" dot={false}
               activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false}
               label={<EndLabel count={p.growth.length} text="Learned" />} />
-            <Line type="stepAfter" dataKey="confirmed" name="Confirmed by review" stroke="var(--series-2)" strokeWidth={2}
-              dot={false} activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false}
+            <Area type="stepAfter" dataKey="confirmed" name="Confirmed by review" stroke="var(--series-2)" strokeWidth={2}
+              fill="url(#fade-confirmed)" dot={false} activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false}
               label={<EndLabel count={p.growth.length} text="Confirmed" below />} />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
       {last && (
@@ -237,14 +243,18 @@ function AccuracyChart({ p }: { p: ProgressData }) {
   const target = Math.round(p.correct_score * 100)
   return (
     <Card>
-      <h2 className="font-semibold">Right first time, by week</h2>
-      <p className="text-sm text-muted">
-        Your first try at each question (not pretests or diagnostics). Around {target}–85% is the sweet spot: hard enough
-        to be learning.
-      </p>
+      <SectionHeader
+        icon={Target}
+        tone="amber"
+        title="Right first time, by week"
+        subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}–85% is the sweet spot: hard enough to be learning.`}
+      />
       <div className="mt-4 h-56">
         <ResponsiveContainer>
           <BarChart data={data} barCategoryGap={2}>
+            <defs>
+              <Fade id="fade-accuracy" color="var(--series-1)" from={1} to={0.45} />
+            </defs>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
             <XAxis dataKey="week" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={16} />
             <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} tick={axisTick}
@@ -256,7 +266,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
             />
             <ReferenceLine y={target} stroke="var(--muted)" strokeDasharray="4 4"
               label={{ value: 'right', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
-            <Bar dataKey="value" name="Right first time" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+            <Bar dataKey="value" name="Right first time" fill="url(#fade-accuracy)" radius={[4, 4, 0, 0]} maxBarSize={28} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -283,8 +293,7 @@ function Consistency({ p }: { p: ProgressData }) {
   const bw = p.best_week
   return (
     <Card>
-      <h2 className="font-semibold">Consistency</h2>
-      <p className="text-sm text-muted">Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count.</p>
+      <SectionHeader icon={CalendarCheck} tone="emerald" title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
       <div className="mt-4 flex gap-3 overflow-x-auto">
         <div className="grid grid-rows-7 gap-[2px] pt-0 text-[10px] leading-3 text-muted" aria-hidden>
           {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => (
@@ -298,7 +307,7 @@ function Consistency({ p }: { p: ProgressData }) {
                 <div
                   key={d.day}
                   title={`${shortDay(d.day)}: ${d.minutes ? hours(d.minutes) : 'no study'}`}
-                  className="h-3.5 w-3.5 rounded-[3px]"
+                  className="h-3.5 w-3.5 rounded-[3px] transition-transform duration-150 hover:scale-125"
                   style={{ background: `var(--lvl-${bucket(d.minutes)})` }}
                 />
               ))}
@@ -317,8 +326,8 @@ function Consistency({ p }: { p: ProgressData }) {
         <span>0 · up to 15 min · 30 · 60 · 2 h · more</span>
       </div>
       {bw.minutes > 0 && (
-        <p className="mt-3 text-sm">
-          Best week: <span className="font-medium">{shortDay(bw.week)}</span>, {hours(bw.minutes)} over {bw.days} day
+        <p className="mt-4 flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-sm">
+          <Trophy className="h-4 w-4 shrink-0 text-warn" /> Best week: <span className="font-medium">{shortDay(bw.week)}</span>, {hours(bw.minutes)} over {bw.days} day
           {bw.days === 1 ? '' : 's'}, {bw.questions} questions.
         </p>
       )}
@@ -326,7 +335,7 @@ function Consistency({ p }: { p: ProgressData }) {
   )
 }
 
-function TopicList({ title, subtitle, rows, action = false }: { title: string; subtitle: string; rows: TopicProgressRow[]; action?: boolean }) {
+function TopicList({ icon, title, subtitle, rows, action = false }: { icon: typeof Trophy; title: string; subtitle: string; rows: TopicProgressRow[]; action?: boolean }) {
   const navigate = useNavigate()
   const focus = useMutation({
     mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/focus', { topic_id }),
@@ -339,14 +348,14 @@ function TopicList({ title, subtitle, rows, action = false }: { title: string; s
   })
   return (
     <Card>
-      <h2 className="font-semibold">{title}</h2>
-      <p className="text-sm text-muted">{subtitle}</p>
+      <SectionHeader icon={icon} tone={action ? 'rose' : 'emerald'} title={title} subtitle={subtitle} />
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-muted">{action ? 'Nothing stands out: no topic has several recent misses.' : 'Learn a level to see it here.'}</p>
       ) : (
         <ul className="mt-4 divide-y divide-border">
           {rows.map((r) => (
             <li key={r.topic_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+              <span className={clsx('h-8 w-1 shrink-0 rounded-full', `tone-${trackTone(r.track)}`, 'bg-tone')} aria-hidden />
               <div className="min-w-0 flex-1">
                 <Link to={`/topic/${r.topic_id}`} className="font-medium hover:text-accent">{r.name}</Link>
                 <p className="text-xs text-muted">
@@ -387,15 +396,14 @@ function TopicList({ title, subtitle, rows, action = false }: { title: string; s
 function Milestones({ p }: { p: ProgressData }) {
   return (
     <Card>
-      <h2 className="font-semibold">Milestones</h2>
-      <p className="text-sm text-muted">Real steps forward, as they happened.</p>
+      <SectionHeader icon={Flag} tone="fuchsia" title="Milestones" subtitle="Real steps forward, as they happened." />
       {p.milestones.length === 0 ? (
         <p className="mt-4 text-sm text-muted">Your first one comes with your first learned level.</p>
       ) : (
-        <ol className="mt-4 space-y-3">
+        <ol className="relative mt-4 space-y-3 before:absolute before:top-3 before:bottom-3 before:left-3.5 before:w-px before:bg-border">
           {p.milestones.map((m) => (
-            <li key={m.label} className="flex items-center gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+            <li key={m.label} className="relative flex items-center gap-3">
+              <span className="tone-fuchsia flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tone-soft text-tone ring-4 ring-surface">
                 <Award className="h-4 w-4" />
               </span>
               <span className="flex-1 text-sm">{m.label}</span>

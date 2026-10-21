@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, FlaskConical, Power, RefreshCw } from 'lucide-react'
+import clsx from 'clsx'
+import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type SettingsData, type StatusData } from '../api'
-import { Badge, Button, Card, ErrorBox, Loading, PageHeader } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
 
 const PURPOSES: [string, string][] = [
   ['generate_items', 'Writing practice questions'],
@@ -68,12 +69,19 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
-      <PageHeader title="Settings" />
+      <PageHeader icon={Settings} tone="slate" title="Settings" subtitle="Models, budget, study target, your vault and the curriculum." />
 
       <Card>
-        <h2 className="font-semibold">Claude API</h2>
+        <SectionHeader
+          icon={KeyRound}
+          tone="indigo"
+          title="Claude API"
+          action={
+            s && (s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>)
+          }
+        />
         {s?.api_key ? (
-          <p className="mt-2 flex items-center gap-2 text-sm text-good">
+          <p className="mt-3 flex items-center gap-2 text-sm text-good">
             <CheckCircle2 className="h-4 w-4" /> API key loaded from <code>.env</code>
           </p>
         ) : (
@@ -93,21 +101,28 @@ export function SettingsPage() {
         </Button>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm">
+          <label className="rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
             <span className="font-medium">Monthly budget (USD)</span>
             <input
               type="number"
               min={0}
               value={draft.monthly_budget_usd}
               onChange={(e) => setDraft({ ...draft, monthly_budget_usd: Number(e.target.value) })}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2"
+              className="field mt-1 w-full px-3 py-2"
             />
-            <span className="mt-1 block text-xs text-muted">
+            {s && draft.monthly_budget_usd > 0 && (
+              <ProgressBar
+                className="mt-3"
+                value={Math.min(1, s.budget.spent / draft.monthly_budget_usd)}
+                tone={s.budget.exceeded ? 'bad' : s.budget.warn ? 'warn' : 'accent'}
+              />
+            )}
+            <span className="mt-2 block text-xs text-muted">
               Spent ${s?.budget.spent.toFixed(2)} this month. At the cap, extras (resources, projects, reviews) pause;
               studying keeps working.
             </span>
           </label>
-          <label className="text-sm">
+          <label className="rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
             <span className="font-medium">Weekly study target (minutes)</span>
             <input
               type="number"
@@ -115,14 +130,20 @@ export function SettingsPage() {
               step={30}
               value={draft.weekly_target_minutes}
               onChange={(e) => setDraft({ ...draft, weekly_target_minutes: Number(e.target.value) })}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2"
+              className="field mt-1 w-full px-3 py-2"
             />
+            <span className="mt-2 block text-xs text-muted">
+              About {Math.round(draft.weekly_target_minutes / 7)} minutes a day. Today's ring fills toward it.
+            </span>
           </label>
         </div>
 
         {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
-        <details className="mt-6">
-          <summary className="cursor-pointer text-sm font-medium">Model per task (advanced)</summary>
+        <details className="group mt-6 rounded-xl border border-border p-4 open:bg-surface-2/30">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+            <Cpu className="h-4 w-4 text-muted" /> Model per task (advanced)
+            <span className="ml-auto text-xs text-muted transition-transform group-open:rotate-90">›</span>
+          </summary>
           <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
           <div className="mt-3 grid gap-2">
             {PURPOSES.map(([key, label]) => (
@@ -131,7 +152,7 @@ export function SettingsPage() {
                 <select
                   value={draft.models[key]}
                   onChange={(e) => setDraft({ ...draft, models: { ...draft.models, [key]: e.target.value } })}
-                  className="rounded-lg border border-border bg-surface px-2 py-1.5"
+                  className="field px-2 py-1.5"
                 >
                   {settings.data!.models_available.map((m) => (
                     <option key={m} value={m}>
@@ -144,55 +165,35 @@ export function SettingsPage() {
           </div>
         </details>
 
-        <label className="mt-6 flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
+        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} tone="violet" as="h3" title="Behaviour" />
+        <div className="grid gap-1 sm:grid-cols-2">
+          <Toggle
             checked={draft.server_side_fallbacks}
-            onChange={(e) => setDraft({ ...draft, server_side_fallbacks: e.target.checked })}
+            onChange={(v) => setDraft({ ...draft, server_side_fallbacks: v })}
+            label="Refusal fallbacks"
+            description="If Claude's safety checks decline a request (e.g. a security topic flagged by mistake), retry it automatically on another model."
           />
-          <span>
-            <span className="font-medium">Refusal fallbacks</span>
-            <span className="block text-xs text-muted">
-              If Claude's safety checks decline a request (e.g. a security topic flagged by mistake), retry it
-              automatically on another model.
-            </span>
-          </span>
-        </label>
-
-        <label className="mt-4 flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
+          <Toggle
             checked={draft.auto_find_resources}
-            onChange={(e) => setDraft({ ...draft, auto_find_resources: e.target.checked })}
+            onChange={(v) => setDraft({ ...draft, auto_find_resources: v })}
+            label="Find resources automatically"
+            description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic)."
           />
-          <span>
-            <span className="font-medium">Find resources automatically</span>
-            <span className="block text-xs text-muted">
-              When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10
-              per topic).
-            </span>
-          </span>
-        </label>
-
-        <label className="mt-4 flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
+          <Toggle
             checked={draft.overnight_batches}
-            onChange={(e) => setDraft({ ...draft, overnight_batches: e.target.checked })}
+            onChange={(v) => setDraft({ ...draft, overnight_batches: v })}
+            label="Overnight stock-up"
+            description="When a session ends, write the next session's questions and lessons with the Batch API at half price. They're usually ready within the hour and collected automatically."
           />
-          <span>
-            <span className="font-medium">Overnight stock-up</span>
-            <span className="block text-xs text-muted">
-              When a session ends, write the next session's questions and lessons with the Batch API at half price.
-              They're usually ready within the hour and collected automatically.
-            </span>
-          </span>
-        </label>
+          <Toggle
+            checked={draft.vault_git_autocommit}
+            onChange={(v) => setDraft({ ...draft, vault_git_autocommit: v })}
+            label="Commit the vault to Git"
+            description="After each session, for a free history and backup of your notes."
+          />
+        </div>
 
-        <label className="mt-4 block text-sm">
+        <label className="mt-4 block p-2 text-sm">
           <span className="font-medium">Questions written in parallel</span>
           <input
             type="number"
@@ -200,7 +201,7 @@ export function SettingsPage() {
             max={8}
             value={draft.generation_concurrency}
             onChange={(e) => setDraft({ ...draft, generation_concurrency: Number(e.target.value) })}
-            className="ml-3 w-20 rounded-lg border border-border bg-surface px-2 py-1"
+            className="field ml-3 w-20 px-2 py-1"
           />
           <span className="mt-1 block text-xs text-muted">
             How many questions and lessons are prepared at once, ahead of when you need them. Higher is faster but may hit
@@ -208,21 +209,27 @@ export function SettingsPage() {
           </span>
         </label>
 
-        <div className="mt-6 flex items-center gap-3">
+        <div className="mt-6 flex items-center gap-3 border-t border-border pt-5">
           <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending}>
             Save settings
           </Button>
-          {save.isSuccess && <span className="text-sm text-good">Saved</span>}
+          {save.isSuccess && (
+            <span className="flex animate-pop items-center gap-1 text-sm text-good">
+              <CheckCircle2 className="h-4 w-4" /> Saved
+            </span>
+          )}
           {save.error && <ErrorBox error={save.error} />}
         </div>
       </Card>
 
       <Card className="mt-6">
-        <h2 className="font-semibold">Obsidian vault</h2>
-        <p className="mt-1 text-sm text-muted">
-          <code>{s?.vault_dir}</code>{' '}
-          {s?.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>}
-        </p>
+        <SectionHeader
+          icon={NotebookPen}
+          tone="fuchsia"
+          title="Obsidian vault"
+          subtitle={<code className="text-xs">{s?.vault_dir}</code>}
+          action={s && (s.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>)}
+        />
         {s?.vault_error && (
           <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_error}</p>
         )}
@@ -230,14 +237,6 @@ export function SettingsPage() {
           First time: in Obsidian choose <em>Open folder as vault</em> and pick this folder. After that, "Open in
           Obsidian" links work everywhere.
         </p>
-        <label className="mt-3 flex items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={draft.vault_git_autocommit}
-            onChange={(e) => setDraft({ ...draft, vault_git_autocommit: e.target.checked })}
-          />
-          Commit the vault to Git after each session (a free history and backup)
-        </label>
         <div className="mt-4 flex gap-2">
           <Button size="sm" onClick={() => sync.mutate()} loading={sync.isPending}>
             Rewrite all notes now
@@ -263,11 +262,17 @@ function QuitCard() {
   const quit = useMutation({ mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
   return (
     <Card className="mt-6">
-      <h2 className="font-semibold">Quit</h2>
-      <p className="mt-1 text-sm text-muted">
-        Stops the tutor running on this Mac. Your progress is saved. To start it again, click <em>SWE Tutor</em> in the
-        Dock or Applications.
-      </p>
+      <SectionHeader
+        icon={Power}
+        tone="rose"
+        title="Quit"
+        subtitle={
+          <>
+            Stops the tutor running on this Mac. Your progress is saved. To start it again, click <em>SWE Tutor</em> in
+            the Dock or Applications.
+          </>
+        }
+      />
       {quit.isSuccess ? (
         <p className="mt-3 text-sm text-good">Stopped. You can close this tab.</p>
       ) : (
@@ -298,19 +303,18 @@ function CurriculumResearch() {
   })
   return (
     <Card className="mt-6">
-      <h2 className="flex items-center gap-2 font-semibold">
-        <FlaskConical className="h-4 w-4" /> Curriculum research
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Claude searches job postings, engineering blogs and roadmaps for skills founding engineers need that your
-        curriculum is missing. Nothing is added until you approve it.
-      </p>
-      <div className="mt-3 flex gap-2">
+      <SectionHeader
+        icon={FlaskConical}
+        tone="teal"
+        title="Curriculum research"
+        subtitle="Claude searches job postings, engineering blogs and roadmaps for skills founding engineers need that your curriculum is missing. Nothing is added until you approve it."
+      />
+      <div className="mt-4 flex gap-2">
         <input
           value={focus}
           onChange={(e) => setFocus(e.target.value)}
           placeholder="Optional focus, e.g. 'LLM inference infrastructure' or 'data engineering for ML'"
-          className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+          className="field flex-1 px-3 py-2 text-sm"
         />
         <Button onClick={() => research.mutate()} loading={research.isPending}>
           Research
@@ -322,10 +326,16 @@ function CurriculumResearch() {
         <div className="mt-4 space-y-3">
           <p className="text-sm">{research.data.summary}</p>
           {research.data.new_topics.map((t) => (
-            <label key={t.id} className="flex gap-3 rounded-lg border border-border p-3 text-sm">
+            <label
+              key={t.id}
+              className={clsx(
+                'flex cursor-pointer gap-3 rounded-lg border p-3 text-sm transition-colors',
+                selected.has(t.id) ? 'border-accent/50 bg-accent-soft/50' : 'border-border',
+              )}
+            >
               <input
                 type="checkbox"
-                className="mt-1"
+                className="mt-1 accent-(--accent)"
                 checked={selected.has(t.id)}
                 onChange={(e) => {
                   const next = new Set(selected)

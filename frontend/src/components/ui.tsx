@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { Loader2 } from 'lucide-react'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { Flame, Loader2 } from 'lucide-react'
+import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode } from 'react'
+import { trackTone, type Tone } from './tones'
 import { useEffect, useState } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
@@ -18,17 +19,19 @@ export function Button({
       {...props}
       disabled={props.disabled || loading}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors',
+        'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
+        'transition-[color,background-color,border-color,box-shadow,transform,filter,opacity] duration-150',
+        'enabled:active:scale-[0.97]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' && 'h-8 px-3 text-sm',
         size === 'md' && 'h-10 px-4 text-sm',
         size === 'lg' && 'h-12 px-6 text-base',
-        variant === 'primary' && 'bg-accent text-accent-fg hover:opacity-90',
-        variant === 'secondary' && 'border border-border bg-surface text-text hover:bg-surface-2',
+        variant === 'primary' && 'bg-accent text-accent-fg shadow-card enabled:hover:shadow-accent enabled:hover:brightness-110',
+        variant === 'secondary' && 'border border-border bg-surface text-text shadow-card hover:bg-surface-2',
         variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
         variant === 'danger' && 'bg-bad text-white hover:opacity-90',
-        variant === 'good' && 'bg-good text-white hover:opacity-90',
+        variant === 'good' && 'bg-good text-white enabled:hover:brightness-110',
         className,
       )}
     >
@@ -38,8 +41,25 @@ export function Button({
   )
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={clsx('rounded-xl border border-border bg-surface p-5', className)}>{children}</div>
+/** Hover lift for anything clickable that looks like a card. */
+export const LIFT = 'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-lift'
+
+export function Card({
+  className,
+  children,
+  interactive,
+  style,
+}: {
+  className?: string
+  children: ReactNode
+  interactive?: boolean
+  style?: CSSProperties
+}) {
+  return (
+    <div className={clsx('rounded-xl border border-border bg-surface p-5 shadow-card', interactive && LIFT, className)} style={style}>
+      {children}
+    </div>
+  )
 }
 
 export function Badge({
@@ -77,10 +97,132 @@ export function Spinner({ label }: { label?: string }) {
   )
 }
 
+/** The streak flame: flickering once today's study is in, a grey ember until then. */
+export function StreakFlame({ lit, className }: { lit: boolean; className?: string }) {
+  return (
+    <Flame
+      className={clsx('shrink-0', lit ? 'animate-flicker fill-warn/30 text-warn' : 'text-muted', className ?? 'h-4 w-4')}
+      aria-hidden
+    />
+  )
+}
+
+/** Three dots bouncing in turn: someone is writing. */
+export function TypingDots({ className }: { className?: string }) {
+  return (
+    <span className={clsx('inline-flex items-center gap-1', className)} aria-label="Writing…">
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="h-1.5 w-1.5 animate-bounce rounded-full bg-accent/70"
+          style={{ animationDelay: `${i * 140}ms`, animationDuration: '900ms' }}
+        />
+      ))}
+    </span>
+  )
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={clsx('shimmer rounded-md', className)} aria-hidden />
+}
+
+/** A page-shaped placeholder while a page's data loads. */
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex h-64 items-center justify-center">
-      <Spinner label={label} />
+    <div className="mx-auto max-w-5xl px-6 py-8" role="status">
+      <span className="sr-only">{label}</span>
+      <Skeleton className="h-7 w-56" />
+      <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+      <div className="mt-8 grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-48 rounded-xl lg:col-span-2" />
+        <div className="space-y-6">
+          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
+        </div>
+      </div>
+      <div className="mt-8 space-y-2">
+        <Skeleton className="h-12 rounded-lg" />
+        <Skeleton className="h-12 rounded-lg" />
+        <Skeleton className="h-12 rounded-lg" />
+      </div>
+    </div>
+  )
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** False on the first paint, true just after: lets a bar or ring grow from zero on mount. */
+export function useEntered() {
+  const [entered, setEntered] = useState(prefersReducedMotion)
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setEntered(true))
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  return entered
+}
+
+/** A number that counts up to `target` (ease-out), for scores and recap tiles. */
+export function useCountUp(target: number, ms = 800, delayMs = 0) {
+  const [reduced] = useState(prefersReducedMotion)
+  const [value, setValue] = useState(0)
+  useEffect(() => {
+    if (reduced) return
+    let raf = 0
+    let start: number | null = null
+    const tick = (now: number) => {
+      if (start === null) start = now + delayMs
+      const t = Math.min(1, Math.max(0, (now - start) / ms))
+      setValue(target * (1 - (1 - t) ** 3))
+      if (t < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, ms, delayMs, reduced])
+  return reduced ? target : value
+}
+
+/** A circular progress ring, drawn in from empty, with anything in its middle. */
+export function Ring({
+  value,
+  size = 72,
+  stroke = 7,
+  tone = 'accent',
+  children,
+  className,
+  label,
+}: {
+  value: number
+  size?: number
+  stroke?: number
+  tone?: 'accent' | 'good' | 'warn'
+  children?: ReactNode
+  className?: string
+  label?: string
+}) {
+  const entered = useEntered()
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const v = Math.max(0, Math.min(1, value))
+  return (
+    <div className={clsx('relative inline-grid shrink-0 place-items-center', className)} style={{ width: size, height: size }} role="img" aria-label={label}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={`var(--${tone})`}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={entered ? c * (1 - v) : c}
+          style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s' }}
+        />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">{children}</div>
     </div>
   )
 }
@@ -99,34 +241,211 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   )
 }
 
-export function ProgressBar({ value, className, tone = 'accent' }: { value: number; className?: string; tone?: 'accent' | 'good' }) {
+const BAR_TONE = { accent: 'bg-accent', good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad' }
+
+export function ProgressBar({ value, className, tone = 'accent' }: { value: number; className?: string; tone?: keyof typeof BAR_TONE }) {
+  const entered = useEntered()
+  const v = Math.max(0, Math.min(1, value))
   return (
     <div className={clsx('h-1.5 w-full overflow-hidden rounded-full bg-surface-2', className)}>
       <div
-        className={clsx('h-full rounded-full transition-all', tone === 'accent' ? 'bg-accent' : 'bg-good')}
-        style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
+        className={clsx(
+          'relative h-full rounded-full transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          BAR_TONE[tone],
+          v > 0 && 'after:absolute after:inset-y-0 after:right-0 after:w-4 after:rounded-full after:bg-white/35 after:blur-[3px]',
+        )}
+        style={{ width: `${(entered ? v : 0) * 100}%` }}
       />
     </div>
   )
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export type { Tone }
+type IconType = ComponentType<{ className?: string }>
+
+/** An icon on a tinted square, in the surrounding tone (or the one given). */
+export function IconTile({ icon: Icon, tone, size = 'md', solid, className }: { icon: IconType; tone?: Tone; size?: 'sm' | 'md' | 'lg'; solid?: boolean; className?: string }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+    <span
+      className={clsx(
+        'grid shrink-0 place-items-center',
+        tone && `tone-${tone}`,
+        size === 'sm' && 'h-7 w-7 rounded-md',
+        size === 'md' && 'h-9 w-9 rounded-lg',
+        size === 'lg' && 'h-12 w-12 rounded-xl',
+        solid
+          ? 'bg-linear-to-br from-[color-mix(in_oklab,var(--tone)_70%,white)] to-tone text-surface shadow-[0_6px_18px_-6px_var(--tone)]'
+          : 'bg-tone-soft text-tone ring-1 ring-tone/15',
+        className,
+      )}
+    >
+      <Icon className={size === 'sm' ? 'h-3.5 w-3.5' : size === 'md' ? 'h-4 w-4' : 'h-6 w-6'} />
+    </span>
+  )
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  icon,
+  tone = 'indigo',
+  eyebrow,
+}: {
+  title: string
+  subtitle?: ReactNode
+  actions?: ReactNode
+  icon?: IconType
+  tone?: Tone
+  eyebrow?: ReactNode
+}) {
+  return (
+    <div className={clsx('relative isolate mb-8 flex flex-wrap items-end justify-between gap-4', `tone-${tone}`)}>
+      <div className="pointer-events-none absolute -top-16 -left-10 -z-10 h-40 w-72 rounded-full bg-tone/10 blur-3xl" aria-hidden />
+      <div className="flex min-w-0 items-center gap-4">
+        {icon && <IconTile icon={icon} size="lg" solid />}
+        <div className="min-w-0">
+          {eyebrow && <p className="mb-0.5 text-xs font-semibold tracking-wider text-tone uppercase">{eyebrow}</p>}
+          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+          {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted">{subtitle}</p>}
+        </div>
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
     </div>
   )
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** A card or section heading: icon tile, title, a line of explanation, and an action on the right. */
+export function SectionHeader({
+  icon,
+  tone,
+  title,
+  subtitle,
+  action,
+  as: H = 'h2',
+  className,
+}: {
+  icon?: IconType
+  tone?: Tone
+  title: ReactNode
+  subtitle?: ReactNode
+  action?: ReactNode
+  as?: 'h2' | 'h3'
+  className?: string
+}) {
   return (
-    <div className="rounded-xl border border-dashed border-border p-8 text-center">
+    <div className={clsx('flex items-start gap-3', tone && `tone-${tone}`, className)}>
+      {icon && <IconTile icon={icon} />}
+      <div className="min-w-0 flex-1">
+        <H className="font-semibold tracking-tight">{title}</H>
+        {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  )
+}
+
+/** A headline number with its label, an icon and a wash of colour in the corner. */
+export function StatTile({ icon, tone = 'indigo', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
+  return (
+    <div className={clsx('relative isolate overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-card', LIFT, `tone-${tone}`)}>
+      <div className="pointer-events-none absolute -top-10 -right-10 -z-10 h-28 w-28 rounded-full bg-tone/12 blur-2xl" aria-hidden />
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-muted">{label}</p>
+        <IconTile icon={icon} size="sm" />
+      </div>
+      <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
+      {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
+    </div>
+  )
+}
+
+/** A row of mutually exclusive choices, the chosen one raised. */
+export function Segmented<T extends string | number | boolean | null>({
+  options,
+  value,
+  onChange,
+  label,
+  size = 'md',
+}: {
+  options: { value: T; label: ReactNode }[]
+  value: T
+  onChange: (v: T) => void
+  label: string
+  size?: 'sm' | 'md'
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-border bg-surface-2/70 p-1 shadow-card">
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={clsx(
+            'rounded-lg font-medium transition-all duration-200 active:scale-95',
+            size === 'md' ? 'px-3.5 py-1.5 text-sm' : 'px-2.5 py-1 text-xs',
+            value === o.value ? 'bg-surface text-text shadow-lift ring-1 ring-border' : 'text-muted hover:text-text',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** A filter pill. */
+export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={clsx(
+        'rounded-full border px-3 py-1 text-xs font-medium capitalize transition-all duration-150 active:scale-95',
+        active ? 'border-accent bg-accent text-accent-fg shadow-accent' : 'border-border bg-surface text-muted hover:border-accent/50 hover:text-text',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** An on/off switch with its label and explanation. */
+export function Toggle({ checked, onChange, label, description }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; description?: ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm transition-colors hover:bg-surface-2/60">
+      <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span
+        aria-hidden
+        className={clsx(
+          'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors duration-200 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent',
+          checked ? 'bg-accent' : 'bg-border',
+        )}
+      >
+        <span
+          className={clsx(
+            'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ease-bounce',
+            checked && 'translate-x-4',
+          )}
+        />
+      </span>
+      <span>
+        <span className="font-medium">{label}</span>
+        {description && <span className="block text-xs text-muted">{description}</span>}
+      </span>
+    </label>
+  )
+}
+
+export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: IconType }) {
+  return (
+    <div className="flex flex-col items-center rounded-xl border border-dashed border-border bg-surface/50 p-10 text-center">
+      {icon && <IconTile icon={icon} size="lg" className="mb-3" />}
       <p className="font-medium">{title}</p>
-      {children && <div className="mt-2 text-sm text-muted">{children}</div>}
+      {children && <div className="mt-2 max-w-md text-sm text-muted">{children}</div>}
     </div>
   )
 }
@@ -183,3 +502,24 @@ export const ARMED = 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
 
 /** Fired when ⌘↵ leaves an answer box: Monaco handles its own keys, so the page never sees them. */
 export const LEAVE_ANSWER = 'tutor:leave-answer'
+
+/** A track's progress bar in that track's own colour. */
+export function TrackBar({ name, value, right, title }: { name: string; value: number; right: string; title?: string }) {
+  return (
+    <div className={`tone-${trackTone(name)}`} title={title}>
+      <div className="mb-1 flex items-center justify-between gap-2 text-sm">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-tone" aria-hidden />
+          <span className="truncate">{name}</span>
+        </span>
+        <span className="shrink-0 text-muted tabular-nums">{right}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+        <div
+          className="h-full rounded-full bg-linear-to-r from-[color-mix(in_oklab,var(--tone)_55%,transparent)] to-tone transition-[width] duration-700"
+          style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
+        />
+      </div>
+    </div>
+  )
+}

@@ -1,9 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, KeyRound } from 'lucide-react'
+import { CheckCircle2, Compass, Hammer, KeyRound, Radar, Repeat, Sparkles, Waypoints } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type StatusData } from '../api'
-import { Button, Card, ErrorBox } from '../components/ui'
+import { Button, Card, ErrorBox, IconTile, PageHeader, SectionHeader, Segmented, type Tone } from '../components/ui'
+import { trackTone } from '../components/tones'
+
+const METHOD_LOOK: { icon: typeof Radar; tone: Tone }[] = [
+  { icon: Radar, tone: 'violet' },
+  { icon: Compass, tone: 'teal' },
+  { icon: Repeat, tone: 'emerald' },
+  { icon: Waypoints, tone: 'amber' },
+  { icon: Hammer, tone: 'rose' },
+]
 
 const METHOD = [
   ['Find your edge', 'Short adaptive diagnostics map what you already know, topic by topic and depth by depth.'],
@@ -55,34 +64,35 @@ export function WelcomePage() {
   const hasKey = status.data?.api_key
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
-      <h1 className="text-3xl font-semibold tracking-tight">Welcome to your SWE tutor</h1>
-      <p className="mt-2 text-muted">
-        A personal tutor that finds the edge of your understanding and moves it forward, toward being a founding
-        engineer at an AI startup. Here's how it works:
-      </p>
-      <ol className="mt-6 space-y-3">
+      <PageHeader
+        icon={Sparkles}
+        tone="indigo"
+        title="Welcome to your SWE tutor"
+        subtitle="A personal tutor that finds the edge of your understanding and moves it forward, toward being a founding engineer at an AI startup. Here's how it works:"
+      />
+      <ol className="stagger grid gap-3 sm:grid-cols-2">
         {METHOD.map(([title, body], i) => (
-          <li key={title} className="flex gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
-              {i + 1}
-            </span>
+          <li
+            key={title}
+            style={{ '--i': i } as React.CSSProperties}
+            className="flex gap-3 rounded-xl border border-border bg-surface p-4 shadow-card last:sm:col-span-2"
+          >
+            <IconTile icon={METHOD_LOOK[i].icon} tone={METHOD_LOOK[i].tone} />
             <p className="text-sm">
-              <strong>{title}.</strong> <span className="text-muted">{body}</span>
+              <strong className="block">{title}</strong> <span className="text-muted">{body}</span>
             </p>
           </li>
         ))}
       </ol>
 
       <Card className="mt-8">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <KeyRound className="h-4 w-4" /> 1. Connect Claude
-        </h2>
+        <SectionHeader icon={KeyRound} tone="indigo" title="1. Connect Claude" />
         {hasKey ? (
-          <p className="mt-2 flex items-center gap-2 text-sm text-good">
+          <p className="mt-3 flex items-center gap-2 text-sm text-good">
             <CheckCircle2 className="h-4 w-4" /> API key found.
           </p>
         ) : (
-          <div className="mt-2 space-y-3 text-sm">
+          <div className="mt-3 space-y-3 text-sm">
             <p>
               Create an API key at{' '}
               <a className="text-accent underline" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
@@ -100,28 +110,32 @@ export function WelcomePage() {
       </Card>
 
       <Card className="mt-6">
-        <h2 className="font-semibold">2. Where to start</h2>
-        <p className="mt-1 text-sm text-muted">
-          Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them.
-        </p>
+        <SectionHeader
+          icon={Compass}
+          tone="teal"
+          title="2. Where to start"
+          subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
+        />
         <div className="mt-4 space-y-4">
           {STARTS.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <div className="min-w-0">
-                <p className="font-medium">{s.name}</p>
-                <p className="text-xs text-muted">{s.note}</p>
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-tone tone-${trackTone(s.name)}`} aria-hidden />
+                <div className="min-w-0">
+                  <p className="font-medium">{s.name}</p>
+                  <p className="text-xs text-muted">{s.note}</p>
+                </div>
               </div>
-              <div className="flex rounded-lg border border-border p-0.5 text-sm">
-                {(['diagnose', 'scratch'] as const).map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setChoices({ ...choices, [s.id]: c })}
-                    className={`rounded-md px-3 py-1.5 ${choices[s.id] === c ? 'bg-accent text-accent-fg' : 'text-muted'}`}
-                  >
-                    {c === 'diagnose' ? 'Take diagnostic' : 'Start from scratch'}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                size="sm"
+                label={`How to start ${s.name}`}
+                value={choices[s.id]}
+                onChange={(c) => setChoices({ ...choices, [s.id]: c })}
+                options={[
+                  { value: 'diagnose', label: 'Take diagnostic' },
+                  { value: 'scratch', label: 'Start from scratch' },
+                ]}
+              />
             </div>
           ))}
         </div>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, streamChat } from '../api'
 import { Markdown } from './Markdown'
 import { MathTextarea } from './math/MathTextarea'
-import { Button, Spinner } from './ui'
+import { Button, TypingDots } from './ui'
 
 export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 
@@ -112,12 +112,12 @@ export function TutorPanel({
         )}
         {tutor.messages.map((m, i) =>
           m.role === 'user' ? (
-            <div key={i} className="ml-8 rounded-lg bg-accent-soft px-3 py-2 text-sm">
+            <div key={i} className="ml-8 animate-rise rounded-lg rounded-br-sm bg-accent-soft px-3 py-2 text-sm">
               {m.content}
             </div>
           ) : (
-            <div key={i} className="mr-4 text-sm">
-              {m.content ? <Markdown className="prose-sm!">{m.content}</Markdown> : <Spinner />}
+            <div key={i} className="mr-4 animate-rise text-sm">
+              {m.content ? <Markdown className="prose-sm!">{m.content}</Markdown> : <TypingDots className="py-2" />}
             </div>
           ),
         )}

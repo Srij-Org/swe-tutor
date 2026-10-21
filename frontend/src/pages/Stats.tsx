@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { BarChart3, Brain, Coins, Flame, Gauge, ListChecks, Mountain, Receipt, Repeat, TrendingDown, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
-import { Card, ErrorBox, Loading, PageHeader } from '../components/ui'
+import { Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
   generate_items: 'Writing questions',
@@ -28,20 +29,19 @@ function shortDay(iso: string) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+function Fade({ id, color, from = 1, to = 0.45 }: { id: string; color: string; from?: number; to?: number }) {
   return (
-    <Card className="p-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
-      {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
-    </Card>
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stopColor={color} stopOpacity={from} />
+      <stop offset="100%" stopColor={color} stopOpacity={to} />
+    </linearGradient>
   )
 }
 
 function ChartTooltip({ active, payload, label, money }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string; money?: boolean }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-sm">
+    <div className="rounded-lg border border-border bg-surface/95 px-3 py-2 text-xs shadow-lift backdrop-blur">
       <p className="mb-1 font-medium">{label ? shortDay(label) : ''}</p>
       {payload.map((p) => (
         <p key={p.name} className="flex items-center gap-2 text-muted">
@@ -61,10 +61,14 @@ export function StatsPage() {
   const q30 = s.activity.reduce((n, d) => n + d.questions, 0)
   const activity = s.activity.map((d) => ({ day: d.day, 'New learning': d.questions - d.reviews, Reviews: d.reviews }))
   const pct = (x: number | null) => (x === null ? '-' : `${Math.round(x * 100)}%`)
+  const maxWeak = Math.max(1, ...s.weak_spots.map((w) => w.weight))
+  const maxSpend = Math.max(1e-9, ...Object.values(s.spend.by_purpose))
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-8">
       <PageHeader
+        icon={BarChart3}
+        tone="sky"
         title="Stats"
         subtitle={
           <>
@@ -74,27 +78,30 @@ export function StatsPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-        <Tile label="Streak" value={`${s.streak} day${s.streak === 1 ? "" : "s"}`} />
-        <Tile label="Questions, last 30 days" value={q30.toLocaleString()} />
-        <Tile label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
-        <Tile label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
-        <Tile label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
+      <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-5">
+        <StatTile icon={Flame} tone="amber" label="Streak" value={`${s.streak} day${s.streak === 1 ? "" : "s"}`} />
+        <StatTile icon={ListChecks} tone="indigo" label="Questions, last 30 days" value={q30.toLocaleString()} />
+        <StatTile icon={Repeat} tone="emerald" label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
+        <StatTile icon={Brain} tone="violet" label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
+        <StatTile icon={Wallet} tone="sky" label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
       </div>
 
       <Card className="mt-6">
-        <h2 className="font-semibold">Questions per day</h2>
-        <p className="text-sm text-muted">New learning vs reviews over the last 30 days.</p>
+        <SectionHeader icon={ListChecks} tone="indigo" title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
         <div className="mt-4 h-64">
           <ResponsiveContainer>
             <BarChart data={activity} barCategoryGap={2}>
+              <defs>
+                <Fade id="fade-new" color="var(--series-1)" from={0.95} to={0.6} />
+                <Fade id="fade-reviews" color="var(--series-2)" from={1} to={0.7} />
+              </defs>
               <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
               <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
               <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-2)' }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />
-              <Bar dataKey="New learning" stackId="a" fill="var(--series-1)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
-              <Bar dataKey="Reviews" stackId="a" fill="var(--series-2)" maxBarSize={18} radius={[4, 4, 0, 0]} stroke="var(--surface)" strokeWidth={1} />
+              <Bar dataKey="New learning" stackId="a" fill="url(#fade-new)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
+              <Bar dataKey="Reviews" stackId="a" fill="url(#fade-reviews)" maxBarSize={18} radius={[4, 4, 0, 0]} stroke="var(--surface)" strokeWidth={1} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -102,11 +109,12 @@ export function StatsPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="font-semibold">Confidence calibration</h2>
-          <p className="text-sm text-muted">
-            Your accuracy at each confidence level. The dashed mark is where a well-calibrated learner would be.
-            Bars short of the mark mean overconfidence.
-          </p>
+          <SectionHeader
+            icon={Gauge}
+            tone="fuchsia"
+            title="Confidence calibration"
+            subtitle="Your accuracy at each confidence level. The dashed mark is where a well-calibrated learner would be. Bars short of the mark mean overconfidence."
+          />
           <div className="mt-5 space-y-4">
             {s.calibration.map((c) => (
               <div key={c.confidence} title={`${c.count} answers`}>
@@ -118,7 +126,10 @@ export function StatsPage() {
                 </div>
                 <div className="relative h-3 rounded-full bg-surface-2">
                   {c.accuracy !== null && (
-                    <div className="h-full rounded-full" style={{ width: `${c.accuracy * 100}%`, background: 'var(--series-1)' }} />
+                    <div
+                      className="h-full rounded-full bg-linear-to-r from-hue-fuchsia/50 to-hue-fuchsia transition-[width] duration-700"
+                      style={{ width: `${c.accuracy * 100}%` }}
+                    />
                   )}
                   <div
                     className="absolute -top-1 h-5 border-l-2 border-dashed border-text/60"
@@ -132,15 +143,19 @@ export function StatsPage() {
         </Card>
 
         <Card>
-          <h2 className="font-semibold">Weak spots</h2>
-          <p className="text-sm text-muted">Topics with the most recent mistakes (confident mistakes count double).</p>
-          <ul className="mt-4 space-y-2 text-sm">
+          <SectionHeader icon={TrendingDown} tone="rose" title="Weak spots" subtitle="Topics with the most recent mistakes (confident mistakes count double)." />
+          <ul className="mt-4 space-y-2.5 text-sm">
             {s.weak_spots.map((w) => (
-              <li key={w.topic_id} className="flex justify-between">
-                <Link to={`/topic/${w.topic_id}`} className="hover:text-accent">
-                  {w.name}
-                </Link>
-                <span className="text-muted">{w.weight}</span>
+              <li key={w.topic_id}>
+                <div className="flex justify-between gap-2">
+                  <Link to={`/topic/${w.topic_id}`} className="truncate hover:text-accent">
+                    {w.name}
+                  </Link>
+                  <span className="text-muted tabular-nums">{w.weight}</span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                  <div className="h-full rounded-full bg-linear-to-r from-hue-amber to-hue-rose" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
+                </div>
               </li>
             ))}
             {s.weak_spots.length === 0 && <li className="text-muted">No recent mistakes.</li>}
@@ -149,51 +164,49 @@ export function StatsPage() {
       </div>
 
       <Card className="mt-6">
-        <h2 className="font-semibold">Progress by track</h2>
-        <p className="text-sm text-muted">Share of each track's target depth reached (topics done / total on the right).</p>
-        <div className="mt-4 grid gap-x-8 gap-y-3 md:grid-cols-2">
+        <SectionHeader icon={Mountain} tone="violet" title="Progress by track" subtitle="Share of each track's target depth reached (topics done / total on the right)." />
+        <div className="mt-5 grid gap-x-8 gap-y-3.5 md:grid-cols-2">
           {s.tracks.map((t) => (
-            <div key={t.track_id}>
-              <div className="mb-1 flex justify-between text-sm">
-                <span>{t.name}</span>
-                <span className="text-muted">
-                  {t.done}/{t.total}
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-surface-2">
-                <div className="h-full rounded-full" style={{ width: `${t.depth_fraction * 100}%`, background: 'var(--series-1)' }} />
-              </div>
-            </div>
+            <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={`${t.done}/${t.total}`} />
           ))}
         </div>
       </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="font-semibold">API spend per day</h2>
-          <p className="text-sm text-muted">Last 30 days, in US dollars.</p>
+          <SectionHeader icon={Coins} tone="sky" title="API spend per day" subtitle="Last 30 days, in US dollars." />
           <div className="mt-4 h-48">
             <ResponsiveContainer>
               <BarChart data={s.spend.by_day} barCategoryGap={2}>
+                <defs>
+                  <Fade id="fade-spend" color="var(--hue-sky)" />
+                </defs>
                 <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
                 <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
                 <Tooltip content={<ChartTooltip money />} cursor={{ fill: 'var(--surface-2)' }} />
-                <Bar dataKey="usd" name="Spend" fill="var(--series-1)" maxBarSize={18} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="usd" name="Spend" fill="url(#fade-spend)" maxBarSize={18} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
         <Card>
-          <h2 className="font-semibold">This month by feature</h2>
+          <SectionHeader icon={Receipt} tone="teal" title="This month by feature" />
           <table className="mt-3 w-full text-sm">
             <tbody>
-              {Object.entries(s.spend.by_purpose).map(([k, v]) => (
-                <tr key={k} className="border-b border-border last:border-0">
-                  <td className="py-1.5">{PURPOSE_LABEL[k] ?? k}</td>
-                  <td className="py-1.5 text-right text-muted tabular-nums">${v.toFixed(2)}</td>
-                </tr>
-              ))}
+              {Object.entries(s.spend.by_purpose)
+                .sort((a, b) => b[1] - a[1])
+                .map(([k, v]) => (
+                  <tr key={k} className="border-b border-border last:border-0">
+                    <td className="py-1.5">
+                      {PURPOSE_LABEL[k] ?? k}
+                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
+                        <div className="h-full rounded-full bg-hue-teal" style={{ width: `${(v / maxSpend) * 100}%` }} />
+                      </div>
+                    </td>
+                    <td className="py-1.5 pl-3 text-right align-top text-muted tabular-nums">${v.toFixed(2)}</td>
+                  </tr>
+                ))}
               {Object.keys(s.spend.by_purpose).length === 0 && (
                 <tr>
                   <td className="text-muted">No API calls yet.</td>

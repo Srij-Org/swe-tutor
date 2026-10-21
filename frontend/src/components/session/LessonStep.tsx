@@ -1,12 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, Code2, Eye, NotebookPen, PlayCircle, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import clsx from 'clsx'
+import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { Link } from 'react-router'
-import { api, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type TopicRef, type WorkedExample } from '../../api'
+import {
+  api,
+  type GraphData,
+  type Lesson,
+  type LeetCodeProblem,
+  type LessonPart,
+  type LessonVideo,
+  type SessionSummary,
+  type Step,
+  type Today,
+  type TopicRef,
+  type WorkedExample,
+} from '../../api'
 import { Markdown } from '../Markdown'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
-import { Badge, Button, LEVEL_NAMES } from '../ui'
+import { Badge, Button, LEVEL_NAMES, Ring, StreakFlame, useCountUp } from '../ui'
+
+/** A topic level first mastered during this session (tallied by the session page). */
+export type MasteredLevel = { topic: string; topicId: string; level: number }
 
 type LessonData = Extract<Step, { type: 'lesson' }>
 type ExplainData = Extract<Step, { type: 'explain' }>
@@ -227,28 +243,42 @@ function PartView({ part }: { part: LessonPart }) {
 function WorkedExampleView({ example }: { example: WorkedExample }) {
   const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
   return (
-    <section className="rounded-xl border border-border p-5">
-      <h3 className="font-semibold">Worked example</h3>
+    <section className="rounded-xl border border-border bg-surface p-5 shadow-card">
+      <h3 className="flex items-center gap-2 font-semibold">
+        <Lightbulb className="h-4 w-4 text-accent" /> Worked example
+      </h3>
       <div className="mt-2">
         <Markdown>{example.problem}</Markdown>
       </div>
-      <ol className="mt-4 space-y-4">
+      <ol className="relative mt-5 space-y-6 before:absolute before:top-3 before:bottom-3 before:left-[13px] before:w-0.5 before:rounded-full before:bg-linear-to-b before:from-accent/50 before:to-accent/10">
         {example.steps.map((s, i) => (
-          <li key={i} className="border-l-2 border-accent/40 pl-4">
-            <p className="mb-1 text-xs font-medium tracking-wide text-muted uppercase">
+          <li key={i} className="relative pl-10">
+            <span className="absolute top-0 left-0 grid h-7 w-7 place-items-center rounded-full border-2 border-accent/50 bg-surface text-xs font-semibold text-accent shadow-card">
+              {i + 1}
+            </span>
+            <p className="mb-1 flex flex-wrap items-center gap-2 pt-1 text-xs font-medium tracking-wide text-muted uppercase">
               Step {i + 1}
-              {s.subgoal && <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 normal-case tracking-normal text-accent">{s.subgoal}</span>}
+              {s.subgoal && <span className="rounded bg-accent/10 px-1.5 py-0.5 normal-case tracking-normal text-accent">{s.subgoal}</span>}
             </p>
             <Markdown>{s.step}</Markdown>
-            <div className="mt-2 rounded-lg bg-surface-2 p-3 text-sm">
+            <div className="mt-2 rounded-lg border border-border bg-surface-2 p-3 text-sm">
               <Markdown className="prose-sm! font-medium [&_p]:my-0">{`🤔 ${s.why_prompt}`}</Markdown>
-              {revealedWhy.has(i) ? (
-                <div className="mt-2 text-muted">
-                  <Markdown>{s.why_answer}</Markdown>
+              <div
+                className={clsx(
+                  'grid transition-[grid-template-rows,opacity] duration-300 ease-out',
+                  revealedWhy.has(i) ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+                )}
+                aria-hidden={!revealedWhy.has(i)}
+              >
+                <div className="overflow-hidden">
+                  <div className="mt-2 text-muted">
+                    <Markdown>{s.why_answer}</Markdown>
+                  </div>
                 </div>
-              ) : (
+              </div>
+              {!revealedWhy.has(i) && (
                 <button
-                  className="mt-2 flex items-center gap-1 text-xs text-accent"
+                  className="mt-2 flex items-center gap-1 text-xs text-accent hover:underline"
                   onClick={() => setRevealedWhy(new Set(revealedWhy).add(i))}
                 >
                   <Eye className="h-3 w-3" /> Answer it in your head first, then reveal
@@ -415,17 +445,104 @@ export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData
   )
 }
 
-export function CompleteView({ summary, kind }: { summary: SessionSummary; kind?: string }) {
-  const accuracy = summary.questions ? Math.round((summary.correct / summary.questions) * 100) : 0
+function RecapTile({ icon: Icon, label, value, suffix = '', delay }: { icon: ComponentType<{ className?: string }>; label: string; value: number; suffix?: string; delay: number }) {
+  const shown = useCountUp(value, 800, delay)
   return (
-    <div className="space-y-6 text-center">
-      <div>
-        <p className="text-4xl">🎉</p>
-        <h2 className="mt-2 text-2xl font-semibold">{kind === 'diagnostic' ? 'Diagnostic complete' : 'Session complete'}</h2>
-        <p className="mt-1 text-muted">
-          {summary.questions} questions · {accuracy}% correct · {summary.minutes} min
-        </p>
+    <div className="animate-pop rounded-xl border border-border bg-surface p-4 shadow-card" style={{ animationDelay: `${delay}ms` }}>
+      <Icon className="mx-auto h-4 w-4 text-muted" />
+      <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+        {Math.round(shown)}
+        {suffix}
+      </p>
+      <p className="text-xs text-muted">{label}</p>
+    </div>
+  )
+}
+
+function recapHeadline(accuracy: number, questions: number) {
+  if (!questions) return 'Nice work'
+  if (accuracy >= 90) return 'Outstanding session'
+  if (accuracy >= 70) return 'Strong session'
+  if (accuracy >= 50) return 'Solid work'
+  return 'Good effort: the misses are where the learning is'
+}
+
+export function CompleteView({ summary, kind, mastered = [] }: { summary: SessionSummary; kind?: string; mastered?: MasteredLevel[] }) {
+  const accuracy = summary.questions ? Math.round((summary.correct / summary.questions) * 100) : 0
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
+  const names = new Map(graph.data?.topics.map((t) => [t.id, t.name]))
+  const shownAccuracy = useCountUp(accuracy, 1000, 200)
+  const diagnostic = kind === 'diagnostic' || summary.known !== undefined
+  return (
+    <div className="space-y-8 text-center">
+      <div className="flex flex-col items-center">
+        <div className="animate-pop-big">
+          <Ring value={accuracy / 100} size={128} stroke={10} tone={accuracy >= 70 ? 'good' : accuracy >= 40 ? 'accent' : 'warn'} label={`${accuracy}% right`}>
+            {summary.questions ? (
+              <span>
+                <span className="block text-3xl font-semibold tracking-tight tabular-nums">{Math.round(shownAccuracy)}%</span>
+                <span className="block text-xs text-muted">right</span>
+              </span>
+            ) : (
+              <Sparkles className="h-8 w-8 text-accent" />
+            )}
+          </Ring>
+        </div>
+        <h2 className="mt-4 animate-rise text-2xl font-semibold tracking-tight [animation-delay:150ms]">
+          {diagnostic ? 'Diagnostic complete' : recapHeadline(accuracy, summary.questions)}
+        </h2>
+        {today.data && today.data.streak > 0 && (
+          <p className="mt-2 inline-flex animate-rise items-center gap-1.5 text-sm font-medium text-warn [animation-delay:250ms]">
+            <StreakFlame lit /> {today.data.streak}-day streak
+          </p>
+        )}
       </div>
+
+      <div className="mx-auto grid max-w-md grid-cols-3 gap-3">
+        <RecapTile icon={Target} label="questions" value={summary.questions} delay={200} />
+        <RecapTile icon={CheckCircle2} label="right" value={summary.correct} delay={300} />
+        <RecapTile icon={Clock} label="minutes" value={summary.minutes} delay={400} />
+      </div>
+
+      {mastered.length > 0 && (
+        <section>
+          <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold">
+            <Trophy className="h-4 w-4 text-good" /> Levels mastered
+          </h3>
+          <div className="flex flex-wrap justify-center gap-2">
+            {mastered.map((m, i) => (
+              <span key={`${m.topicId}:${m.level}`} className="animate-pop-big" style={{ animationDelay: `${500 + i * 120}ms` }}>
+                <Link
+                  to={`/topic/${m.topicId}`}
+                  className="shimmer-good inline-flex items-center gap-1.5 rounded-full border border-good/40 px-3 py-1 text-sm font-medium text-good"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> {m.topic} · L{m.level} {LEVEL_NAMES[m.level]}
+                </Link>
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {summary.topics.length > 0 && !diagnostic && (
+        <section>
+          <h3 className="mb-3 text-sm font-semibold text-muted">Topics you worked on</h3>
+          <div className="stagger flex flex-wrap justify-center gap-2">
+            {summary.topics.map((id, i) => (
+              <Link
+                key={id}
+                to={`/topic/${id}`}
+                style={{ '--i': i + 6 } as React.CSSProperties}
+                className="rounded-full border border-border bg-surface px-3 py-1 text-sm shadow-card transition-colors hover:border-accent hover:text-accent"
+              >
+                {names.get(id) ?? id}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       {summary.known !== undefined && (
         <div className="mx-auto max-w-lg text-left text-sm">
           <p>

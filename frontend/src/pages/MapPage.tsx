@@ -5,7 +5,9 @@ import clsx from 'clsx'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic } from '../api'
-import { ErrorBox, LevelDots, Loading, PageHeader } from '../components/ui'
+import { ChevronRight, Map as MapIcon, Search } from 'lucide-react'
+import { ErrorBox, LevelDots, LIFT, Loading, PageHeader, ProgressBar, Segmented } from '../components/ui'
+import { trackTone } from '../components/tones'
 
 const STATE_STYLE: Record<GraphTopic['state'], string> = {
   done: 'border-good/50 bg-good-soft',
@@ -13,6 +15,14 @@ const STATE_STYLE: Record<GraphTopic['state'], string> = {
   learning: 'border-warn/50 bg-warn-soft',
   ready: 'border-border bg-surface',
   locked: 'border-dashed border-border bg-transparent opacity-60',
+}
+
+const STATE_STRIPE: Record<GraphTopic['state'], string> = {
+  done: 'border-l-good',
+  frontier: 'border-l-accent animate-glow',
+  learning: 'border-l-warn',
+  ready: 'border-l-muted/40',
+  locked: 'border-l-border',
 }
 
 const STATE_LABEL: Record<GraphTopic['state'], string> = {
@@ -28,7 +38,7 @@ function Legend() {
     <div className="flex flex-wrap gap-3 text-xs text-muted">
       {(Object.keys(STATE_LABEL) as GraphTopic['state'][]).map((s) => (
         <span key={s} className="inline-flex items-center gap-1.5">
-          <span className={clsx('h-3 w-3 rounded border', STATE_STYLE[s])} /> {STATE_LABEL[s]}
+          <span className={clsx('h-3 w-3 rounded border border-l-[3px]', STATE_STYLE[s], STATE_STRIPE[s])} /> {STATE_LABEL[s]}
         </span>
       ))}
       <span className="inline-flex items-center gap-1.5">
@@ -47,20 +57,20 @@ export function MapPage() {
   return (
     <div className={clsx('px-6 py-8', view === 'tracks' && 'mx-auto max-w-6xl')}>
       <PageHeader
+        icon={MapIcon}
+        tone="teal"
         title="Knowledge map"
         subtitle="Every topic in your curriculum, coloured by where you are. Click a topic for details."
         actions={
-          <div className="flex rounded-lg border border-border p-0.5 text-sm">
-            {(['tracks', 'graph'] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={clsx('rounded-md px-3 py-1.5 capitalize', view === v ? 'bg-accent text-accent-fg' : 'text-muted')}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Map view"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'tracks', label: 'Tracks' },
+              { value: 'graph', label: 'Graph' },
+            ]}
+          />
         }
       />
       <div className="mb-6">
@@ -92,14 +102,17 @@ function TracksView({ g }: { g: GraphData }) {
     .filter((x) => x.topics.length > 0)
   return (
     <div className="space-y-8">
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Find a topic…"
-        aria-label="Find a topic"
-        className="w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
-      />
+      <label className="field flex w-full max-w-sm items-center gap-2 px-3 py-2 text-sm">
+        <Search className="h-4 w-4 shrink-0 text-muted" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find a topic…"
+          aria-label="Find a topic"
+          className="w-full bg-transparent outline-none"
+        />
+      </label>
       {sections.length === 0 && <p className="text-sm text-muted">No topic matches “{query}”.</p>}
       {sections.map(({ track, all, topics }) => {
         const done = all.filter((t) => t.state === 'done').length
@@ -111,24 +124,36 @@ function TracksView({ g }: { g: GraphData }) {
               type="button"
               onClick={() => toggle(track.id)}
               aria-expanded={open}
-              className="mb-3 flex w-full items-baseline justify-between gap-4 text-left"
+              className="group mb-3 flex w-full items-center justify-between gap-4 text-left"
             >
-              <h2 className="font-semibold">
-                <span className="mr-1.5 inline-block w-3 text-muted">{open ? '▾' : '▸'}</span>
-                {track.name}
-                {!reachable && <span className="ml-2 text-xs font-normal text-muted">needs prerequisites</span>}
+              <h2 className="flex min-w-0 items-center font-semibold">
+                <ChevronRight
+                  className={clsx('mr-1.5 h-4 w-4 shrink-0 text-muted transition-transform duration-200 ease-bounce', open && 'rotate-90')}
+                />
+                <span className={clsx('mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-tone ring-4 ring-tone/15', `tone-${trackTone(track.name)}`)} aria-hidden />
+                <span className="truncate group-hover:text-accent">{track.name}</span>
+                {!reachable && <span className="ml-2 shrink-0 text-xs font-normal text-muted">needs prerequisites</span>}
               </h2>
-              <span className="text-sm text-muted">
-                {done}/{all.length}
+              <span className="flex shrink-0 items-center gap-3 text-sm text-muted">
+                <ProgressBar value={all.length ? done / all.length : 0} tone={done === all.length ? 'good' : 'accent'} className="w-28 max-sm:hidden" />
+                <span className="w-12 text-right tabular-nums">
+                  {done}/{all.length}
+                </span>
               </span>
             </button>
             {open && (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid animate-rise gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {topics.map((t) => (
                   <Link
                     key={t.id}
                     to={`/topic/${t.id}`}
-                    className={clsx('rounded-lg border px-3 py-2 transition-colors hover:border-accent', STATE_STYLE[t.state])}
+                    className={clsx(
+                      'rounded-lg border border-l-[3px] px-3 py-2 hover:border-accent',
+                      t.state !== 'locked' && 'shadow-card',
+                      LIFT,
+                      STATE_STYLE[t.state],
+                      STATE_STRIPE[t.state],
+                    )}
                   >
                     <p className="truncate text-sm font-medium" title={t.name}>
                       {t.name}
@@ -237,7 +262,7 @@ function GraphView({ g }: { g: GraphData }) {
             setTrack(e.target.value)
             setSelected(null)
           }}
-          className="rounded-lg border border-border bg-surface px-3 py-1.5"
+          className="field px-3 py-1.5"
         >
           <option value="all">All tracks</option>
           {g.tracks.map((t) => (

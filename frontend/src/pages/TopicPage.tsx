@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookMarked, Bot, ExternalLink, FastForward, Play, Search } from 'lucide-react'
+import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, Search, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
@@ -8,7 +8,8 @@ import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
-import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar, Ring, SectionHeader } from '../components/ui'
+import { trackTone } from '../components/tones'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -48,14 +49,20 @@ export function TopicPage() {
     <div className="flex h-full">
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-6 py-8">
-          <Link to="/map" className="text-sm text-muted hover:text-text">
-            ← Map
+          <Link to="/map" className="group inline-flex items-center gap-1 text-sm text-muted hover:text-text">
+            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> Map
           </Link>
-          <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-sm text-muted">{t.track}</p>
-              <h1 className="text-2xl font-semibold tracking-tight">{t.name}</h1>
-              <p className="mt-1 max-w-2xl text-muted">{t.summary}</p>
+          <div className={clsx('relative isolate mt-3 flex flex-wrap items-start justify-between gap-4', `tone-${trackTone(t.track)}`)}>
+            <div className="pointer-events-none absolute -top-16 -left-10 -z-10 h-40 w-72 rounded-full bg-tone/12 blur-3xl" aria-hidden />
+            <div className="flex min-w-0 items-start gap-4">
+              <Ring value={t.target ? t.edge / t.target : 0} size={60} stroke={5} tone={complete ? 'good' : 'accent'} label={`Level ${t.edge} of ${t.target}`}>
+                <span className="text-sm font-semibold tabular-nums">L{t.edge}</span>
+              </Ring>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold tracking-wider text-tone uppercase">{t.track}</p>
+                <h1 className="text-3xl font-semibold tracking-tight">{t.name}</h1>
+                <p className="mt-1 max-w-2xl text-muted">{t.summary}</p>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => study.mutate()} loading={study.isPending} disabled={blocked.length > 0 || complete}>
@@ -81,8 +88,8 @@ export function TopicPage() {
             </div>
           </div>
           {blocked.length > 0 && (
-            <p className="mt-4 rounded-lg bg-surface-2 p-3 text-sm">
-              Unlocks after:{' '}
+            <p className="mt-5 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-2/60 p-3 text-sm">
+              <Lock className="mr-1 h-4 w-4 text-muted" /> Unlocks after:{' '}
               {blocked.map((p, i) => (
                 <span key={p.id}>
                   {i > 0 && ', '}
@@ -97,18 +104,31 @@ export function TopicPage() {
           {study.error && <div className="mt-3"><ErrorBox error={study.error} /></div>}
 
           <Card className="mt-6">
-            <h2 className="font-semibold">Depth ladder</h2>
-            <div className="mt-4 space-y-3">
+            <SectionHeader icon={Layers} tone="indigo" title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
+            <div className="relative mt-5 space-y-3 before:absolute before:top-3 before:bottom-3 before:left-[13px] before:w-px before:bg-border">
               {t.levels.map((l) => (
-                <div key={l.level} className="grid grid-cols-[88px_1fr_120px] items-center gap-4">
+                <div key={l.level} className="grid grid-cols-[28px_96px_1fr_120px] items-center gap-3 max-sm:grid-cols-[28px_1fr]">
+                  <span
+                    className={clsx(
+                      'relative z-10 grid h-7 w-7 place-items-center rounded-full text-xs font-semibold ring-4 ring-surface',
+                      l.status === 'mastered'
+                        ? 'bg-good text-white'
+                        : l.p !== null
+                          ? 'bg-accent-soft text-accent ring-offset-0'
+                          : 'bg-surface-2 text-muted',
+                      l.level === t.target && l.status !== 'mastered' && 'outline-2 outline-offset-1 outline-dashed outline-accent/60',
+                    )}
+                  >
+                    {l.status === 'mastered' ? <Check className="h-3.5 w-3.5" /> : l.level}
+                  </span>
                   <div>
                     <p className={clsx('text-sm font-medium', l.level === t.target && 'text-accent')}>
                       L{l.level} {LEVEL_NAMES[l.level]}
                     </p>
                     {l.level === t.target && <p className="text-xs text-accent">target</p>}
                   </div>
-                  <p className="text-sm text-muted">{l.description}</p>
-                  <div className="text-right">
+                  <p className="text-sm text-muted max-sm:col-start-2">{l.description}</p>
+                  <div className="text-right max-sm:col-start-2 max-sm:text-left">
                     {l.p !== null ? (
                       <>
                         <ProgressBar value={l.p} tone={l.status === 'mastered' ? 'good' : 'accent'} />
@@ -141,28 +161,32 @@ export function TopicPage() {
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">
             <Card>
-              <h3 className="font-semibold">Prerequisites</h3>
-              <ul className="mt-2 space-y-1 text-sm">
+              <SectionHeader as="h3" icon={GitFork} tone="amber" title="Prerequisites" />
+              <ul className="mt-3 space-y-1 text-sm">
                 {t.prereqs.map((p) => (
-                  <li key={p.id} className="flex justify-between">
-                    <Link to={`/topic/${p.id}`} className="hover:text-accent">
-                      {p.name}
+                  <li key={p.id}>
+                    <Link to={`/topic/${p.id}`} className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors hover:bg-surface-2 hover:text-accent">
+                      <span className="flex min-w-0 items-center gap-2">
+                        {p.edge >= p.required ? <Check className="h-3.5 w-3.5 shrink-0 text-good" /> : <Lock className="h-3.5 w-3.5 shrink-0 text-muted" />}
+                        <span className="truncate">{p.name}</span>
+                      </span>
+                      <Badge tone={p.edge >= p.required ? 'good' : 'neutral'}>
+                        L{p.edge}/{p.required}
+                      </Badge>
                     </Link>
-                    <span className={p.edge >= p.required ? 'text-good' : 'text-muted'}>
-                      L{p.edge}/{p.required}
-                    </span>
                   </li>
                 ))}
                 {t.prereqs.length === 0 && <li className="text-muted">None: a starting point.</li>}
               </ul>
             </Card>
             <Card>
-              <h3 className="font-semibold">Unlocks</h3>
-              <ul className="mt-2 space-y-1 text-sm">
+              <SectionHeader as="h3" icon={Unlock} tone="teal" title="Unlocks" />
+              <ul className="mt-3 space-y-1 text-sm">
                 {t.unlocks.map((u) => (
                   <li key={u.id}>
-                    <Link to={`/topic/${u.id}`} className="hover:text-accent">
-                      {u.name}
+                    <Link to={`/topic/${u.id}`} className="group -mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors hover:bg-surface-2 hover:text-accent">
+                      <span className="truncate">{u.name}</span>
+                      <span className="text-muted opacity-0 transition-opacity group-hover:opacity-100">→</span>
                     </Link>
                   </li>
                 ))}
@@ -175,7 +199,7 @@ export function TopicPage() {
 
           {t.explanation && (
             <Card className="mt-6">
-              <h3 className="font-semibold">Your explanation</h3>
+              <SectionHeader as="h3" icon={MessageSquareQuote} tone="violet" title="Your explanation" />
               <div className="mt-2">
                 <Markdown>{t.explanation.text}</Markdown>
               </div>
@@ -184,12 +208,17 @@ export function TopicPage() {
           )}
 
           <Card className="mt-6">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Resources</h3>
-              <Button size="sm" onClick={() => find.mutate()} loading={find.isPending}>
-                <Search className="h-4 w-4" /> {t.resources.length ? 'Find more' : 'Find resources'}
-              </Button>
-            </div>
+            <SectionHeader
+              as="h3"
+              icon={BookOpen}
+              tone="amber"
+              title="Resources"
+              action={
+                <Button size="sm" onClick={() => find.mutate()} loading={find.isPending}>
+                  <Search className="h-4 w-4" /> {t.resources.length ? 'Find more' : 'Find resources'}
+                </Button>
+              }
+            />
             {find.isPending && <p className="mt-2 text-sm text-muted">Searching the web and checking links (about 30 seconds)…</p>}
             {find.error && <div className="mt-2"><ErrorBox error={find.error} /></div>}
             <div className="mt-3 space-y-2">
@@ -204,7 +233,7 @@ export function TopicPage() {
 
           {t.leetcode.length > 0 && (
             <Card className="mt-6">
-              <h3 className="font-semibold">LeetCode practice</h3>
+              <SectionHeader as="h3" icon={Code2} tone="fuchsia" title="LeetCode practice" />
               <ul className="mt-2 space-y-1 text-sm">
                 {t.leetcode.map((p) => (
                   <li key={p.slug} className="flex items-center justify-between">
@@ -227,16 +256,14 @@ export function TopicPage() {
 
           {t.attempts.length > 0 && (
             <Card className="mt-6">
-              <h3 className="font-semibold">History</h3>
+              <SectionHeader as="h3" icon={History} tone="sky" title="History" />
               <ul className="mt-2 divide-y divide-border text-sm">
                 {t.attempts.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-4 py-2">
                     <span className="truncate text-muted">{a.prompt.replace(/[`#*]/g, '')}</span>
-                    <span className="shrink-0 text-xs">
-                      L{a.level} {a.kind} ·{' '}
-                      <span className={a.score >= CORRECT_SCORE ? 'text-good' : a.score >= 0.4 ? 'text-warn' : 'text-bad'}>
-                        {Math.round(a.score * 100)}%
-                      </span>
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
+                      L{a.level} {a.kind}
+                      <Badge tone={a.score >= CORRECT_SCORE ? 'good' : a.score >= 0.4 ? 'warn' : 'bad'}>{Math.round(a.score * 100)}%</Badge>
                     </span>
                   </li>
                 ))}
@@ -246,7 +273,7 @@ export function TopicPage() {
         </div>
       </div>
       {askOpen && (
-        <aside className="w-96 shrink-0 border-l border-border bg-surface">
+        <aside className="w-96 shrink-0 animate-rise border-l border-border bg-surface">
           <TutorPanel tutor={tutor} placeholder={`Ask about ${t.name}…`} onClose={() => setAskOpen(false)} />
         </aside>
       )}
@@ -261,10 +288,7 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
   const list = notes.data ?? []
   return (
     <Card className="mt-6">
-      <div className="flex items-center gap-2">
-        <h3 className="font-semibold">My notes</h3>
-        <span className="text-xs text-muted">In your own words, checked for accuracy. Lower levels first.</span>
-      </div>
+      <SectionHeader as="h3" icon={NotebookPen} tone="emerald" title="My notes" subtitle="In your own words, checked for accuracy. Lower levels first." />
       <div className="mt-3 space-y-4">
         {list.length > 0 ? (
           <NotesByLevel notes={list} topic={topic} />
@@ -278,7 +302,7 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
           <select
             value={noteLevel}
             onChange={(e) => setNoteLevel(Number(e.target.value))}
-            className="rounded-md border border-border bg-surface px-2 py-1 text-xs"
+            className="field px-2 py-1 text-xs"
             aria-label="Level for a new note"
           >
             {[1, 2, 3, 4, 5].map((l) => (

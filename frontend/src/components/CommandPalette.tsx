@@ -1,0 +1,208 @@
+// Cmd K: jump to any page or topic by typing a few letters of its name.
+
+import { useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
+import { CornerDownLeft, Play, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { useNavigate } from 'react-router'
+import { api, type GraphData, type GraphTopic, type Today } from '../api'
+import { savedLength } from '../sessionLength'
+import { NAV } from './nav'
+import { LevelDots } from './ui'
+
+const STATE_DOT: Record<GraphTopic['state'], string> = {
+  done: 'bg-good',
+  frontier: 'bg-accent',
+  learning: 'bg-warn',
+  ready: 'bg-muted/50',
+  locked: 'border border-dashed border-muted bg-transparent',
+}
+
+type Entry = {
+  id: string
+  group: 'Actions' | 'Pages' | 'Topics'
+  label: string
+  hint?: string
+  icon?: ComponentType<{ className?: string }>
+  topic?: GraphTopic
+  run: () => void
+}
+
+/** How well `query` matches `text`: higher is better, null for no match. A substring (earlier is
+ * better) beats the words' initials ("dp" for "Dynamic programming"), which beats the letters in
+ * order with a few skipped ("pytrch"). */
+function score(text: string, query: string): number | null {
+  if (!query) return 0
+  const t = text.toLowerCase()
+  const at = t.indexOf(query)
+  if (at >= 0) return 1000 - at * 2 - (t.length - query.length) * 0.1 + (at === 0 || t[at - 1] === ' ' ? 50 : 0)
+  const initials = t.split(/[^a-z0-9]+/).filter(Boolean).map((w) => w[0]).join('')
+  if (query.length >= 2 && initials.startsWith(query)) return 700
+  for (let start = t.indexOf(query[0]); start >= 0; start = t.indexOf(query[0], start + 1)) {
+    let i = 0
+    let end = start
+    while (end < t.length && i < query.length) if (t[end++] === query[i]) i++
+    if (i === query.length && end - start <= query.length + 3) return 500 - (end - start)
+  }
+  return null
+}
+
+export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen(!open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, setOpen])
+  return open ? <Palette setOpen={setOpen} /> : null
+}
+
+function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const [starting, setStarting] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
+
+  const entries = useMemo(() => {
+    const go = (to: string) => () => {
+      setOpen(false)
+      navigate(to)
+    }
+    const openSession = today.data?.open_session
+    const all: Entry[] = [
+      openSession
+        ? { id: 'resume', group: 'Actions', label: 'Resume your session', hint: `step ${openSession.done + 1} of ~${openSession.total}`, icon: Play, run: go(`/session/${openSession.id}`) }
+        : {
+            id: 'start',
+            group: 'Actions',
+            label: "Start today's session",
+            icon: Play,
+            run: async () => {
+              setStarting(true)
+              try {
+                const r = await api.post<{ session_id: number }>('/sessions/daily', { minutes: savedLength() })
+                setOpen(false)
+                navigate(`/session/${r.session_id}`)
+              } finally {
+                setStarting(false)
+              }
+            },
+          },
+      ...NAV.map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
+    ]
+    const tracks = new Map(graph.data?.tracks.map((t) => [t.id, t.name]))
+    for (const t of graph.data?.topics ?? [])
+      all.push({ id: `topic:${t.id}`, group: 'Topics', label: t.name, hint: tracks.get(t.track_id), topic: t, run: go(`/topic/${t.id}`) })
+
+    const q = query.trim().toLowerCase()
+    if (!q) return all.filter((e) => e.group !== 'Topics' || e.topic?.state === 'frontier').slice(0, 20)
+    const order = { Actions: 0, Pages: 1, Topics: 2 }
+    return all
+      .map((e) => ({ e, s: score(e.label, q) ?? (e.hint ? (score(e.hint, q) ?? -Infinity) - 600 : -Infinity) }))
+      .filter((x) => x.s > -Infinity)
+      .sort((a, b) => order[a.e.group] - order[b.e.group] || b.s - a.s)
+      .slice(0, 40)
+      .map((x) => x.e)
+  }, [graph.data, today.data, query, navigate, setOpen])
+
+  useEffect(() => {
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setActive((a) => Math.min(entries.length - 1, a + 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActive((a) => Math.max(0, a - 1))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      entries[active]?.run()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-[2px] animate-[page-in_0.15s_ease-out_both]" onMouseDown={() => setOpen(false)}>
+      <div
+        role="dialog"
+        aria-label="Jump to"
+        className="w-full max-w-xl animate-pop overflow-hidden rounded-2xl border border-border bg-surface shadow-lift"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-border px-4">
+          <Search className="h-4 w-4 shrink-0 text-muted" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActive(0)
+            }}
+            onKeyDown={onKeyDown}
+            placeholder="Jump to a page or topic…"
+            aria-label="Search pages and topics"
+            className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted"
+          />
+          <kbd>Esc</kbd>
+        </div>
+        <div ref={list} className="max-h-[50vh] overflow-y-auto p-2">
+          {entries.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">Nothing matches “{query}”.</p>}
+          {entries.map((e, i) => {
+            const Icon = e.icon
+            const header = i === 0 || entries[i - 1].group !== e.group
+            return (
+              <div key={e.id}>
+                {header && (
+                  <p className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
+                    {e.group === 'Topics' && !query.trim() ? 'Ready to learn now' : e.group}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  data-index={i}
+                  onMouseMove={() => setActive(i)}
+                  onClick={e.run}
+                  className={clsx(
+                    'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                    i === active ? 'bg-accent-soft text-accent' : 'text-text',
+                  )}
+                >
+                  {Icon ? (
+                    <Icon className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <span className={clsx('mx-1 h-2 w-2 shrink-0 rounded-full', e.topic && STATE_DOT[e.topic.state])} />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">
+                    {e.label}
+                    {e.hint && <span className="ml-2 text-xs text-muted">{e.hint}</span>}
+                  </span>
+                  {e.topic && <LevelDots edge={e.topic.edge} target={e.topic.target} />}
+                  {i === active && (e.id === 'start' && starting ? <span className="text-xs">Starting…</span> : <CornerDownLeft className="h-3.5 w-3.5 shrink-0" />)}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <div className="flex gap-4 border-t border-border px-4 py-2 text-[11px] text-muted">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> to move
+          </span>
+          <span>
+            <kbd>↵</kbd> to open
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookMarked, CheckCircle2, Circle, Lock, Sparkles } from 'lucide-react'
+import { Archive, BookMarked, Check, FolderKanban, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
@@ -31,6 +31,8 @@ export function ProjectsPage() {
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <PageHeader
+        icon={FolderKanban}
+        tone="rose"
         title="Projects"
         subtitle="Build real things with what you're learning. Proposals are matched to your frontier and grow with you."
         actions={
@@ -49,11 +51,12 @@ export function ProjectsPage() {
       <PathSection hasActive={active.length > 0} />
 
       {proposed.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-3 font-semibold">Proposals</h2>
-          <div className="grid gap-4 lg:grid-cols-3">
-            {proposed.map((p) => (
-              <Card key={p.id} className="flex flex-col">
+        <section className="mt-10">
+          <SectionHeader className="mb-4" icon={Lightbulb} tone="amber" title="Proposals" subtitle="Designed around your current frontier." />
+          <div className="stagger grid gap-4 lg:grid-cols-3">
+            {proposed.map((p, i) => (
+              <Card key={p.id} interactive className="relative flex flex-col overflow-hidden" style={{ '--i': i } as React.CSSProperties}>
+                <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-hue-amber to-hue-rose" aria-hidden />
                 <h3 className="font-semibold">{p.title}</h3>
                 <p className="mt-1 text-xs text-muted">
                   ~{p.est_hours}h · {p.stack.join(', ')}
@@ -86,11 +89,11 @@ export function ProjectsPage() {
       )}
 
       {past.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-3 font-semibold">Past projects</h2>
-          <ul className="space-y-2 text-sm">
+        <section className="mt-10">
+          <SectionHeader className="mb-3" icon={Archive} tone="slate" title="Past projects" />
+          <ul className="flex flex-wrap gap-2 text-sm">
             {past.map((p) => (
-              <li key={p.id} className="flex items-center gap-2">
+              <li key={p.id} className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pr-3 pl-1 shadow-card">
                 <Badge tone={p.status === 'done' ? 'good' : 'neutral'}>{p.status}</Badge> {p.title}
               </li>
             ))}
@@ -114,17 +117,35 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
   })
   if (!path.data?.length) return null
   return (
-    <section className="mt-8">
-      <h2 className="font-semibold">The project path</h2>
-      <p className="mb-3 text-sm text-muted">Builds toward an AI product, plus a lab for your own AI-native workflow. Each opens when you've learned what it needs.</p>
+    <section className="mt-10">
+      <SectionHeader
+        className="mb-4"
+        icon={Route}
+        tone="rose"
+        title="The project path"
+        subtitle="Builds toward an AI product, plus a lab for your own AI-native workflow. Each opens when you've learned what it needs."
+      />
       {start.error && <div className="mb-3"><ErrorBox error={start.error} /></div>}
       <ol className="grid gap-4 lg:grid-cols-2">
         {path.data.map((p, i) => (
           <li key={p.key}>
-            <Card className={clsx('flex h-full flex-col', p.state === 'locked' && 'opacity-70')}>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted">{i + 1}.</span>
-                <h3 className="font-semibold">{p.title}</h3>
+            <Card
+              interactive={p.state !== 'locked'}
+              className={clsx('flex h-full flex-col', p.state === 'locked' && 'border-dashed bg-surface/60 shadow-none', p.state === 'active' && 'border-accent/50')}
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={clsx(
+                    'grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',
+                    p.state === 'done' && 'bg-good text-white',
+                    p.state === 'active' && 'bg-accent text-accent-fg shadow-accent',
+                    p.state === 'available' && 'tone-rose bg-tone-soft text-tone ring-1 ring-tone/30',
+                    p.state === 'locked' && 'bg-surface-2 text-muted',
+                  )}
+                >
+                  {p.state === 'done' ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <h3 className={clsx('font-semibold', p.state === 'locked' && 'text-muted')}>{p.title}</h3>
                 {p.state === 'done' && <Badge tone="good">Done</Badge>}
                 {p.state === 'active' && <Badge tone="accent">Active</Badge>}
                 {p.state === 'locked' && <Lock className="h-3.5 w-3.5 text-muted" aria-label="Locked" />}
@@ -170,15 +191,24 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
   const done = p.milestones.filter((m) => m.status === 'done').length
   const drop = useTwoStep()
   return (
-    <Card className="mb-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Badge tone="accent">Active</Badge>
-          <h2 className="mt-2 text-xl font-semibold">{p.title}</h2>
-          <p className="text-sm text-muted">
-            {done}/{p.milestones.length} milestones · ~{p.est_hours}h · {p.stack.join(', ')}
-          </p>
-        </div>
+    <Card className="tone-rose relative isolate mb-6 overflow-hidden p-0!">
+      <div className="relative isolate border-b border-border bg-linear-to-br from-tone-soft to-surface px-6 py-5">
+        <div className="pointer-events-none absolute -top-16 -right-12 -z-10 h-48 w-48 rounded-full bg-tone/15 blur-3xl" aria-hidden />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <Ring value={p.milestones.length ? done / p.milestones.length : 0} size={64} stroke={6} tone="good" label={`${done} of ${p.milestones.length} milestones done`}>
+              <span className="text-sm font-semibold tabular-nums">
+                {done}/{p.milestones.length}
+              </span>
+            </Ring>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold tracking-wider text-tone uppercase">Active project</p>
+              <h2 className="text-xl font-semibold tracking-tight">{p.title}</h2>
+              <p className="text-sm text-muted">
+                {done}/{p.milestones.length} milestones · ~{p.est_hours}h · {p.stack.join(', ')}
+              </p>
+            </div>
+          </div>
         <div className="flex gap-2">
           <a href={p.obsidian_uri}>
             <Button size="sm">
@@ -195,8 +225,10 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
             {drop.armed ? 'Click again to drop it' : 'Drop'}
           </Button>
         </div>
+        </div>
       </div>
-      <div className="mt-3 text-sm">
+      <div className="p-6">
+      <div className="text-sm">
         <Markdown className="prose-sm!">{p.pitch}</Markdown>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -206,22 +238,30 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
           </Link>
         ))}
       </div>
-      <div className="mt-6 space-y-3">
+      <ol className="relative mt-6 space-y-3 before:absolute before:top-4 before:bottom-4 before:left-[1.69rem] before:w-px before:bg-border">
         {p.milestones.map((m, i) => (
           <MilestoneCard key={m.id} m={m} index={i} defaultRepo={p.repo_path} />
         ))}
-      </div>
+      </ol>
       {p.scale_challenges.length > 0 && (
-        <div className="mt-6">
-          <h3 className="font-semibold">Scale challenges</h3>
-          <p className="text-sm text-muted">Once it works: what breaks at 100x, and what would you change?</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+        <div className="mt-6 rounded-xl border border-border bg-surface-2/50 p-4">
+          <SectionHeader
+            as="h3"
+            icon={TrendingUp}
+            tone="violet"
+            title="Scale challenges"
+            subtitle="Once it works: what breaks at 100x, and what would you change?"
+          />
+          <ul className="mt-3 space-y-1.5 pl-12 text-sm">
             {p.scale_challenges.map((c) => (
-              <li key={c}>{c}</li>
+              <li key={c} className="relative before:absolute before:top-2 before:-left-3 before:h-1.5 before:w-1.5 before:rounded-full before:bg-hue-violet">
+                {c}
+              </li>
             ))}
           </ul>
         </div>
       )}
+      </div>
     </Card>
   )
 }
@@ -241,18 +281,23 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
   })
   const r = m.review
   return (
-    <div className={clsx('rounded-lg border p-4', m.status === 'done' ? 'border-good/40' : 'border-border')}>
+    <li className={clsx('relative rounded-xl border bg-surface p-4 transition-shadow', open && 'shadow-card', m.status === 'done' ? 'border-good/40' : 'border-border')}>
       <button className="flex w-full items-start gap-3 text-left" onClick={() => setOpen(!open)}>
-        {m.status === 'done' ? <CheckCircle2 className="mt-0.5 h-5 w-5 text-good" /> : <Circle className="mt-0.5 h-5 w-5 text-muted" />}
+        <span
+          className={clsx(
+            'relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums ring-4 ring-surface',
+            m.status === 'done' ? 'bg-good text-white' : 'bg-surface-2 text-muted',
+          )}
+        >
+          {m.status === 'done' ? <Check className="h-3.5 w-3.5" /> : index + 1}
+        </span>
         <div className="flex-1">
-          <p className="font-medium">
-            {index + 1}. {m.title}
-          </p>
+          <p className="font-medium">{m.title}</p>
           <p className="text-sm text-muted">{m.description}</p>
         </div>
       </button>
       {open && (
-        <div className="mt-4 space-y-4 pl-8">
+        <div className="mt-4 animate-rise space-y-4 pl-9">
           <div>
             <p className="text-sm font-medium">Acceptance criteria</p>
             <ul className="mt-1 space-y-1 text-sm">
@@ -264,7 +309,7 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
             </ul>
           </div>
           {r.summary && (
-            <div className="rounded-lg bg-surface-2 p-3 text-sm">
+            <div className={clsx('rounded-lg border-l-[3px] bg-surface-2 p-3 text-sm', r.passed ? 'border-good' : 'border-warn')}>
               <p className="font-medium">Review {r.passed ? '(passed)' : '(not yet)'}</p>
               <p className="mt-1">{r.summary}</p>
               {!!r.issues?.length && (
@@ -299,14 +344,14 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
                 value={repo}
                 onChange={(e) => setRepo(e.target.value)}
                 placeholder="Path to your project folder, e.g. ~/code/my-project"
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm"
+                className="field w-full px-3 py-2 font-mono text-sm"
               />
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 placeholder="What did you build? Any decisions or problems worth mentioning?"
-                className="w-full rounded-lg border border-border bg-surface p-3 text-sm"
+                className="field w-full p-3 text-sm"
               />
               {review.error && <ErrorBox error={review.error} />}
               <div className="flex gap-2">
@@ -322,6 +367,6 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
           )}
         </div>
       )}
-    </div>
+    </li>
   )
 }

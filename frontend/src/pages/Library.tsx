@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, ExternalLink, Lock, Zap } from 'lucide-react'
+import { BookOpen, CalendarClock, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader } from '../components/ui'
+import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PageHeader, Ring, SectionHeader, Segmented, type Tone } from '../components/ui'
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
@@ -14,20 +14,20 @@ export function LibraryPage() {
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <PageHeader
+        icon={Library}
+        tone="amber"
         title="Library"
         subtitle="Resources found for your frontier topics, and LeetCode practice mapped to the patterns you've learned."
         actions={
-          <div className="flex rounded-lg border border-border p-0.5 text-sm">
-            {(['resources', 'leetcode'] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setParams(t === 'resources' ? {} : { tab: t })}
-                className={clsx('rounded-md px-3 py-1.5', tab === t ? 'bg-accent text-accent-fg' : 'text-muted')}
-              >
-                {t === 'resources' ? 'Resources' : 'LeetCode'}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Library section"
+            value={tab}
+            onChange={(t) => setParams(t === 'resources' ? {} : { tab: t })}
+            options={[
+              { value: 'resources', label: 'Resources' },
+              { value: 'leetcode', label: 'LeetCode' },
+            ]}
+          />
         }
       />
       {tab === 'resources' ? <Resources /> : <LeetCode />}
@@ -44,7 +44,7 @@ function Resources() {
   if (res.error) return <ErrorBox error={res.error} />
   if (res.data!.length === 0)
     return (
-      <Empty title="No resources yet">
+      <Empty icon={BookOpen} title="No resources yet">
         Open a topic on your frontier and press <strong>Find resources</strong>: the tutor searches the web for short
         videos and articles at your level and checks every link.
       </Empty>
@@ -66,26 +66,24 @@ function Resources() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['resources'] })
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap gap-2">
-        {([true, false] as const).map((v) => (
-          <button
-            key={String(v)}
-            onClick={() => setNow(v)}
-            className={clsx('rounded-full border px-3 py-1 text-xs', now === v ? 'border-accent text-accent' : 'border-border text-muted')}
-          >
-            {v ? 'Studying now' : 'Everything'}
-          </button>
-        ))}
-        <span className="mx-1 border-l border-border" />
-        {['all', ...kinds].map((k) => (
-          <button
-            key={k}
-            onClick={() => setKind(k)}
-            className={clsx('rounded-full border px-3 py-1 text-xs capitalize', kind === k ? 'border-accent text-accent' : 'border-border text-muted')}
-          >
-            {k}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          size="sm"
+          label="Scope"
+          value={now}
+          onChange={setNow}
+          options={[
+            { value: true, label: 'Studying now' },
+            { value: false, label: 'Everything' },
+          ]}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {['all', ...kinds].map((k) => (
+            <Chip key={k} active={kind === k} onClick={() => setKind(k)}>
+              {k}
+            </Chip>
+          ))}
+        </div>
       </div>
       {now && scoped.length === 0 && (
         <p className="text-sm text-muted">
@@ -95,6 +93,7 @@ function Resources() {
       )}
       <Shelf
         icon={Zap}
+        tone="amber"
         title="Quick: 15 minutes or less"
         subtitle="Short videos and articles you can finish in one sitting."
         items={all.filter(isShortResource)}
@@ -103,6 +102,7 @@ function Resources() {
       />
       <Shelf
         icon={BookOpen}
+        tone="violet"
         title="Deep dives"
         subtitle="Longer reads, long videos and courses, for when you want to go further."
         items={all.filter((r) => !isShortResource(r))}
@@ -114,7 +114,8 @@ function Resources() {
 }
 
 function Shelf({
-  icon: Icon,
+  icon,
+  tone,
   title,
   subtitle,
   items,
@@ -122,6 +123,7 @@ function Shelf({
   onChange,
 }: {
   icon: typeof Zap
+  tone: Tone
   title: string
   subtitle: string
   items: Resource[]
@@ -133,17 +135,18 @@ function Shelf({
   const skipped = items.filter((r) => r.status === 'skipped')
   return (
     <section>
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Icon className="h-5 w-5 text-accent" /> {title}
-          </h2>
-          <p className="text-sm text-muted">{subtitle}</p>
-        </div>
-        <span className="shrink-0 text-xs text-muted">
-          {open.length} to do · {done.length} done
-        </span>
-      </div>
+      <SectionHeader
+        className="mb-3"
+        icon={icon}
+        tone={tone}
+        title={<span className="text-lg">{title}</span>}
+        subtitle={subtitle}
+        action={
+          <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted tabular-nums">
+            {open.length} to do · {done.length} done
+          </span>
+        }
+      />
       {items.length === 0 && <p className="text-sm text-muted">{empty}</p>}
       {items.length > 0 && open.length === 0 && <p className="text-sm text-good">All done here. Nice work.</p>}
       <div className="space-y-2">
@@ -170,22 +173,29 @@ function LeetCode() {
 
   return (
     <div className="space-y-8">
-      <p className="text-sm text-muted">
-        NeetCode 150: {solved}/150 solved. A pattern unlocks when you can explain it (L2 on its topic). Solve on
-        LeetCode, then paste your solution here for review; solved problems come back for re-solving from scratch on a
-        spaced schedule.
-      </p>
+      <Card className="flex items-center gap-5">
+        <Ring value={solved / 150} size={68} stroke={7} label={`${solved} of 150 solved`}>
+          <span className="text-sm font-semibold tabular-nums">{solved}</span>
+        </Ring>
+        <div>
+          <p className="font-semibold">NeetCode 150: {solved}/150 solved</p>
+          <p className="text-sm text-muted">
+            A pattern unlocks when you can explain it (L2 on its topic). Solve on LeetCode, then paste your solution here
+            for review; solved problems come back for re-solving from scratch on a spaced schedule.
+          </p>
+        </div>
+      </Card>
       {(d.due.length > 0 || d.recommended.length > 0) && (
         <div className="grid gap-4 md:grid-cols-2">
           {d.due.length > 0 && (
             <Card>
-              <h3 className="font-semibold">Re-solve from scratch</h3>
+              <SectionHeader as="h3" icon={CalendarClock} tone="rose" title="Re-solve from scratch" />
               <ProblemList problems={d.due.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
           {d.recommended.length > 0 && (
             <Card>
-              <h3 className="font-semibold">Recommended next</h3>
+              <SectionHeader as="h3" icon={Sparkles} tone="indigo" title="Recommended next" />
               <ProblemList problems={d.recommended.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
@@ -194,14 +204,19 @@ function LeetCode() {
       {patterns.map((pattern) => {
         const ps = d.problems.filter((p) => p.pattern === pattern)
         const unlocked = ps[0]?.unlocked
+        const done = ps.filter((p) => p.status === 'solved').length
         return (
           <section key={pattern}>
-            <h2 className="mb-2 flex items-center gap-2 font-semibold">
-              {!unlocked && <Lock className="h-4 w-4 text-muted" />} {pattern}
-              <span className="text-sm font-normal text-muted">
-                {ps.filter((p) => p.status === 'solved').length}/{ps.length}
+            <div className="mb-2 flex items-center gap-3">
+              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? 'teal' : 'slate'} />
+              <h2 className="font-semibold">{pattern}</h2>
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-good transition-[width] duration-700" style={{ width: `${(done / ps.length) * 100}%` }} />
+              </div>
+              <span className="text-xs text-muted tabular-nums">
+                {done}/{ps.length}
               </span>
-            </h2>
+            </div>
             <ProblemList problems={ps} onOpen={setOpen} />
           </section>
         )
@@ -213,9 +228,9 @@ function LeetCode() {
 
 function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen: (p: LeetCodeProblem) => void }) {
   return (
-    <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-surface">
+    <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card">
       {problems.map((p) => (
-        <li key={p.slug} className={clsx('flex items-center justify-between gap-3 px-3 py-2 text-sm', !p.unlocked && 'opacity-50')}>
+        <li key={p.slug} className={clsx('flex items-center justify-between gap-3 px-3 py-2 text-sm transition-colors hover:bg-surface-2/50', !p.unlocked && 'opacity-50')}>
           <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 hover:text-accent">
             <span className="truncate">{p.title}</span> <ExternalLink className="h-3 w-3 shrink-0" />
           </a>
@@ -247,8 +262,8 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
     onSuccess: () => qc.invalidateQueries({ queryKey: ['leetcode'] }),
   })
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-surface p-6" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="max-h-[90vh] w-full max-w-2xl animate-pop overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-semibold">{problem.title}</h2>
         <p className="text-sm text-muted">
           {problem.pattern} · {problem.difficulty}
@@ -261,7 +276,7 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
               rows={14}
               spellCheck={false}
               placeholder="Paste your accepted solution…"
-              className="w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
+              className="field w-full p-3 font-mono text-sm"
             />
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <label className="flex items-center gap-2">
@@ -269,7 +284,7 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
                 <input
                   value={minutes}
                   onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
-                  className="w-16 rounded-md border border-border bg-surface px-2 py-1"
+                  className="field w-16 px-2 py-1"
                 />
               </label>
               <label className="flex items-center gap-2">

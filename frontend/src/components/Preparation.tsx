@@ -1,10 +1,10 @@
 // Shows how much of a session is written ahead of time, so waiting is visible and explained.
 
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Loader2, Moon } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, Moon, PenLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type PrepStatus } from '../api'
-import { ProgressBar, Spinner } from './ui'
+import { ProgressBar, Skeleton, TypingDots } from './ui'
 
 const POLL_MS = 2500
 
@@ -108,20 +108,41 @@ export function WaitingForStep({ sessionId, first }: { sessionId: number; first:
   }
 
   return (
-    <div className="flex h-64 flex-col items-center justify-center gap-3 text-center">
-      <Spinner label={title} />
-      {note && <p className="max-w-md text-xs text-muted">{note}</p>}
-      {slow && !p?.last_error && (
-        <p className="max-w-md text-xs text-muted">
-          Still checking: coding questions are only shown once their reference solution passes its tests.
+    <div className="animate-page-in space-y-5" role="status">
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-5 w-20 rounded-md" />
+        <Skeleton className="h-5 w-24 rounded-md" />
+        <Skeleton className="h-4 w-32" />
+      </div>
+      <div className="space-y-2.5">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-11/12" />
+        <Skeleton className="h-4 w-3/5" />
+      </div>
+      <div className="space-y-2">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-12 rounded-lg" />
+        ))}
+      </div>
+      <div className="flex flex-col items-center gap-2 pt-2 text-center">
+        <p className="flex items-center gap-2.5 text-sm font-medium text-muted">
+          <PenLine className="h-4 w-4 animate-[flicker_1.2s_ease-in-out_infinite] text-accent" />
+          {title}
+          <TypingDots />
         </p>
-      )}
-      {p?.last_error && (
-        <p className="flex max-w-md items-start gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-left text-sm text-warn">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          {p.last_error}
-        </p>
-      )}
+        {note && <p className="max-w-md text-xs text-muted">{note}</p>}
+        {slow && !p?.last_error && (
+          <p className="max-w-md text-xs text-muted">
+            Still checking: coding questions are only shown once their reference solution passes its tests.
+          </p>
+        )}
+        {p?.last_error && (
+          <p className="flex max-w-md items-start gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-left text-sm text-warn">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            {p.last_error}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Coffee, Flag, SkipForward, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import clsx from 'clsx'
+import { Bot, Coffee, Flag, Flame, Keyboard, SkipForward, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, ApiError, type SessionSummary, type Step } from '../api'
+import { api, ApiError, CORRECT_SCORE, type AnswerResult, type SessionSummary, type Step } from '../api'
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
-import { CompleteView, ExplainStep, LessonStep } from '../components/session/LessonStep'
+import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
+import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { ARMED, Button, ErrorBox, ProgressBar, useTwoStep } from '../components/ui'
 
@@ -45,6 +47,33 @@ function BreakNudge() {
   )
 }
 
+/** Right answers in a row this sitting: shown from two up, bumping each time it grows. */
+function Momentum({ count }: { count: number }) {
+  if (count < 2) return null
+  const hot = count >= 5
+  return (
+    <span
+      className={clsx(
+        'inline-flex animate-pop items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold',
+        hot ? 'border-warn/40 bg-warn-soft text-warn' : 'border-accent/30 bg-accent-soft text-accent',
+      )}
+      title="Right answers in a row"
+    >
+      <Flame className={clsx('h-3.5 w-3.5', hot && 'animate-flicker fill-warn/30')} />
+      <span key={count} className="inline-block animate-bump tabular-nums">
+        {count}
+      </span>{' '}
+      in a row
+    </span>
+  )
+}
+
+function isTyping(e: KeyboardEvent) {
+  const el = e.target
+  if (!(el instanceof HTMLElement)) return false
+  return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
+}
+
 export function SessionPage() {
   const { id } = useParams()
   const sessionId = Number(id)
@@ -59,6 +88,21 @@ export function SessionPage() {
   const [loadedOnce, setLoadedOnce] = useState(false)
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
   const endConfirm = useTwoStep() // and so does ending the session
+  // Kept in the page only, so a reload mid-session starts them again.
+  const [inRow, setInRow] = useState(0)
+  const [mastered, setMastered] = useState<MasteredLevel[]>([])
+  const [showKeys, setShowKeys] = useState(false)
+  const closeKeys = useCallback(() => setShowKeys(false), [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === '?' && !isTyping(e)) {
+        e.preventDefault()
+        setShowKeys(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const step = current.data
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
@@ -116,14 +160,35 @@ export function SessionPage() {
     }
   }
 
+  const onAnswered = (r: AnswerResult) => {
+    setAnswered(true)
+    qc.invalidateQueries({ queryKey: ['status'] })
+    const verdict = r.feedback.verdict
+    // An honest "I don't know" (or a question before its lesson) neither builds nor breaks a run.
+    if (r.score !== null && verdict !== 'dont_know' && verdict !== 'pretest' && verdict !== 'unfamiliar')
+      setInRow((n) => (r.score! >= CORRECT_SCORE ? n + 1 : 0))
+    if (r.newly_mastered && r.mastery && step?.type === 'item') {
+      const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
+      setMastered((m) => (m.some((x) => x.topicId === level.topicId && x.level === level.level) ? m : [...m, level]))
+    }
+  }
+
   const error = current.error ?? advanceError
   const loading = current.isLoading || advancing
   const progress = step && step.type !== 'complete' ? step.progress : null
+  const stepKey =
+    step?.type === 'item'
+      ? `item:${step.item.id}`
+      : step?.type === 'lesson'
+        ? `lesson:${step.topic.id}:${step.step.level}:${step.step.part ?? 0}`
+        : step?.type === 'explain'
+          ? `explain:${step.topic.id}`
+          : 'complete'
 
   return (
     <div className="flex h-full">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3">
+      <div className="page-backdrop flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-4 border-b border-border bg-surface/85 px-6 py-3 shadow-card backdrop-blur">
           <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
             <X className="h-5 w-5" />
           </button>
@@ -138,6 +203,7 @@ export function SessionPage() {
               </>
             )}
           </div>
+          {step?.type !== 'complete' && <Momentum count={inRow} />}
           {step?.type === 'item' && !step.step.answered && (
             <Button
               variant="ghost"
@@ -167,7 +233,13 @@ export function SessionPage() {
               <Bot className="h-4 w-4" /> Tutor
             </Button>
           )}
+          {step && step.type !== 'complete' && (
+            <Button variant="ghost" size="sm" onClick={() => setShowKeys(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+              <Keyboard className="h-4 w-4" />
+            </Button>
+          )}
         </header>
+        {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl px-6 py-8">
             {step?.type !== 'complete' && <BreakNudge />}
@@ -191,36 +263,37 @@ export function SessionPage() {
                 )}
               </div>
             )}
-            {!loading && !error && (step?.type === 'item' || step?.type === 'lesson') && step.catchup && (
-              <div className="mb-5">
-                <CatchupBanner info={step.catchup} retry={step.type === 'item' && step.context === 'retry'} />
+            {!loading && !error && step && (
+              <div key={stepKey} className="animate-step-in">
+                {(step.type === 'item' || step.type === 'lesson') && step.catchup && (
+                  <div className="mb-5">
+                    <CatchupBanner info={step.catchup} retry={step.type === 'item' && step.context === 'retry'} />
+                  </div>
+                )}
+                {step.type === 'item' && (
+                  <ItemStep
+                    key={step.item.id}
+                    data={step}
+                    sessionId={sessionId}
+                    tutor={tutor}
+                    onAnswered={onAnswered}
+                    onContinue={() => go('next')}
+                    onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
+                  />
+                )}
+                {step.type === 'lesson' && (
+                  <LessonStep
+                    key={`${step.topic.id}:${step.step.level}:${step.step.part ?? 0}`}
+                    data={step}
+                    onContinue={() => go('next')}
+                  />
+                )}
+                {step.type === 'explain' && (
+                  <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
+                )}
+                {step.type === 'complete' && <CompleteView summary={step.summary} mastered={mastered} />}
               </div>
             )}
-            {!loading && !error && step?.type === 'item' && (
-              <ItemStep
-                key={step.item.id}
-                data={step}
-                sessionId={sessionId}
-                tutor={tutor}
-                onAnswered={() => {
-                  setAnswered(true)
-                  qc.invalidateQueries({ queryKey: ['status'] })
-                }}
-                onContinue={() => go('next')}
-                onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
-              />
-            )}
-            {!loading && !error && step?.type === 'lesson' && (
-              <LessonStep
-                key={`${step.topic.id}:${step.step.level}:${step.step.part ?? 0}`}
-                data={step}
-                onContinue={() => go('next')}
-              />
-            )}
-            {!loading && !error && step?.type === 'explain' && (
-              <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
-            )}
-            {!loading && !error && step?.type === 'complete' && <CompleteView summary={step.summary} />}
           </div>
         </div>
       </div>

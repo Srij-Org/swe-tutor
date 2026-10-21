@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { BookOpen, CheckCircle2, Code2, ExternalLink, FileText, FlaskConical, GraduationCap, PlayCircle, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, type Resource } from '../api'
-import { Badge, Button } from './ui'
+import { Badge, Button, IconTile, LIFT, type Tone } from './ui'
 
 const KIND_ICON: Record<string, typeof FileText> = {
   video: PlayCircle,
@@ -12,6 +12,16 @@ const KIND_ICON: Record<string, typeof FileText> = {
   course: GraduationCap,
   lab: FlaskConical,
   leetcode: Code2,
+}
+
+const KIND_TONE: Record<string, Tone> = {
+  video: 'rose',
+  article: 'sky',
+  docs: 'teal',
+  book: 'amber',
+  course: 'violet',
+  lab: 'emerald',
+  leetcode: 'fuchsia',
 }
 
 const STATUSES: Resource['status'][] = ['todo', 'doing', 'done', 'skipped']
@@ -37,15 +47,18 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
   return (
     <div
       className={clsx(
-        'flex gap-3 rounded-lg border p-3',
-        done ? 'border-good/30 bg-good-soft' : 'border-border',
+        'flex gap-3 rounded-xl border p-3 shadow-card',
+        LIFT,
+        done ? 'border-good/30 bg-good-soft' : 'border-border bg-surface',
         skipped && 'opacity-60',
       )}
     >
       {done ? (
-        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-good" aria-label="Done" />
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-good/15 text-good" aria-label="Done">
+          <CheckCircle2 className="h-5 w-5" />
+        </span>
       ) : (
-        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted" />
+        <IconTile icon={Icon} tone={KIND_TONE[r.kind] ?? 'slate'} />
       )}
       <div className="min-w-0 flex-1">
         <a
@@ -91,7 +104,7 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
             value={r.status}
             disabled={busy}
             onChange={(e) => setStatus(e.target.value as Resource['status'])}
-            className="rounded-md border border-border bg-surface px-2 py-1 text-xs"
+            className="field px-2 py-1 text-xs"
             aria-label="Status"
           >
             {STATUSES.map((s) => (
