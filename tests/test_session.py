@@ -67,16 +67,18 @@ def test_mastering_level_two_asks_for_an_explanation(db, graph, fake_llm):
     assert db.query(Explanation).count() == 1
 
 
-def _two_part_lesson(monkeypatch):
-    """Claude's lesson: two parts, each with two multiple-choice checks."""
+def _two_part_lesson(monkeypatch, concepts=()):
+    """Claude's lesson: two parts, each with two multiple-choice checks (on `concepts`, one per part)."""
     from swe_tutor.llm import generate
-    from swe_tutor.llm.schemas import GeneratedItem, LessonContent, LessonPart, WorkedExample
+    from swe_tutor.llm.schemas import GeneratedItem, LessonContent, LessonPart, QuestionConcept, WorkedExample
 
     def check(n):
+        idea = concepts[int(n[0]) - 1] if concepts else ""
         return GeneratedItem(kind="mcq", difficulty=1, prompt=f"Check {n}: which is it?",
                              choices=["right one", "wrong one", "wrong two", "wrong three"], answer_index=0,
                              expected_output="", parsons_lines=[], starter_code="", tests="", reference_answer="",
-                             rubric=[], explanation="Because.", concepts=[])
+                             rubric=[], explanation="Because.",
+                             concepts=[QuestionConcept(name=idea, what="", phrase="")] if idea else [])
 
     lesson = LessonContent(title="t", hook="h", key_takeaways=[], common_mistakes=[], parts=[
         LessonPart(skill=f"skill {i}", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
@@ -123,6 +125,46 @@ def test_a_lesson_is_taught_one_skill_at_a_time(db, graph, fake_llm, monkeypatch
     # The unused check went into the bank, tagged with its part, for later practice.
     lesson_items = db.query(Item).filter(Item.prompt.like("Check 2b%")).all()
     assert lesson_items and lesson_items[0].data["part"] == 1
+
+
+def test_the_question_from_before_the_lesson_is_dropped_once_its_idea_was_just_got_right(db, graph, fake_llm,
+                                                                                        monkeypatch):
+    from sqlalchemy.orm.attributes import flag_modified
+
+    _two_part_lesson(monkeypatch, concepts=("Open folder", "Workspace-wide search"))
+    s = sess.start_focus(db, "py-running-code")
+    pretest = db.get(Item, past_pretest(db, s)["item"]["id"])
+    pretest.data = {**pretest.data, "concepts": [{"name": "Workspace search", "what": "", "phrase": ""}]}
+    flag_modified(pretest, "data")
+    sess.advance(db, s)
+    assert not _answered_right(db, s).get("pretest_skipped")  # part 1 is another idea
+    sess.advance(db, s)
+    sess.advance(db, s)
+    assert _answered_right(db, s)["pretest_skipped"]  # part 2's check tested the same idea
+    assert not any(st.get("pretest") for st in s.state["queue"])
+
+
+def _answered_right(db, s):
+    step = sess.current(db, s)
+    assert step["context"] == "check", step
+    return sess.submit(db, s, {"choice": db.get(Item, step["item"]["id"]).data["answer_index"]}, 3, 20_000)
+
+
+def test_progress_shows_minutes_left(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    before = sess.current(db, s)["progress"]["minutes_left"]
+    past_pretest(db, s)
+    assert sess.current(db, s)["type"] == "lesson"
+    sess.advance(db, s)
+    after = sess.current(db, s)["progress"]["minutes_left"]
+    assert before > after > 0
+
+
+def test_starting_a_session_ends_the_open_one(db, graph, fake_llm):
+    old = sess.start_daily(db)
+    answer(db, old)
+    new = sess.start_daily(db)
+    assert old.ended_at is not None and new.ended_at is None
 
 
 def test_practice_gets_harder_with_each_right_answer(db, graph, fake_llm):

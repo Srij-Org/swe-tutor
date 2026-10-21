@@ -180,3 +180,6 @@ export function useTwoStep(timeoutMs = 5000) {
 
 /** The ring an armed two-step button wears. */
 export const ARMED = 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
+
+/** Fired when ⌘↵ leaves an answer box: Monaco handles its own keys, so the page never sees them. */
+export const LEAVE_ANSWER = 'tutor:leave-answer'

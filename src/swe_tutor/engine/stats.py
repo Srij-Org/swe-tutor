@@ -311,6 +311,13 @@ def progress(db: Session, graph: Graph) -> dict:
     milestones.sort(key=lambda m: m["day"])
 
     this_week, last_week = week_numbers(week_start), week_numbers(week_start - timedelta(weeks=1))
+
+    def learned_by(day: date) -> int:
+        return next((g["learned"] for g in reversed(growth) if g["day"] < day.isoformat()), 0)
+
+    now_learned = growth[-1]["learned"] if growth else 0
+    this_week["learned"] = max(0, now_learned - learned_by(week_start))
+    last_week["learned"] = max(0, learned_by(week_start) - learned_by(week_start - timedelta(weeks=1)))
     last7 = [a for a in scored if (today - _local_day(a.created_at)).days < 7]
     prev7 = [a for a in scored if 7 <= (today - _local_day(a.created_at)).days < 14]
     return {

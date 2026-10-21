@@ -34,7 +34,7 @@ def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
             # Lettered as the learner sees them in the app.
             lines.append("Options: " + " | ".join(f"{chr(65 + i)}. {c}" for i, c in enumerate(item.data.get("choices", []))))
         if item.kind == "two_tier":
-            lines.append("Reasons offered: " + " | ".join(f"{i + 1}. {r}" for i, r in enumerate(item.data.get("reasons", []))))
+            lines.append("Reasons offered: " + " | ".join(f"{chr(65 + i)}. {r}" for i, r in enumerate(item.data.get("reasons", []))))
         if draft.strip():
             lines.append(f"Learner's current draft:\n{draft[:4000]}")
         lines.append(f"Allowed hint level: {hint_level} of {MAX_HINT_LEVEL}.")

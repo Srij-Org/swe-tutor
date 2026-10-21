@@ -15,6 +15,7 @@ from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
 from swe_tutor.engine import leetcode, mastery, prepare, project_path, stats
+from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm.client import PRICES, budget_status, llm
@@ -81,7 +82,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "frontier": [{"topic_id": f.topic_id, "name": graph.topics[f.topic_id].name, "level": f.level,
                       "target": graph.topics[f.topic_id].target_level,
                       "track": graph.tracks[f.track_id].name, "in_progress": f.in_progress} for f in frontier],
-        "open_session": {"id": open_session.id, "kind": open_session.kind} if open_session else None,
+        "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
+        if open_session else None,
         "diagnosed_tracks": diagnosed,
         "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)],
         "leetcode_due": len(leetcode.due_resolves(db)),

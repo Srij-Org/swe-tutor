@@ -58,7 +58,9 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
      The checks are written with the lesson and saved as tagged bank questions; they count at
      half weight, as performance straight after an example.
    - **A pretest** opens a new topic's Level 1 block: one question with its answer held back,
-     asked again after the lesson (pretesting). It's no evidence either way.
+     asked again after the lesson (pretesting). It's no evidence either way. If a lesson part's
+     check on the same idea (concept names that nearly match, `notes.same_idea`) is answered right
+     first, the re-ask is dropped: seconds after a right answer it adds nothing.
    - **Try first** (a question before the lesson) is used from L2 in maths, the learner's strong
      subject, and elsewhere only from L3 once the level below was mastered directly (expertise
      reversal: worked examples first for novices).
@@ -94,7 +96,9 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
      question), 30 or 45 minutes, or the full plan. Re-tests and recall questions are always
      kept, reviews take up to a third of the time, then one whole new-topic block, then the
      coding block's stages in order. The target is weekly (Settings), and the session screen
-     suggests a 5-minute break after 40 minutes.
+     suggests a 5-minute break after 40 minutes. While you study it shows about how many minutes
+     are left (`session.minutes_left`), and starting a new daily session ends an open one (its
+     answers are kept), so there's only ever one.
    - **Relearn** (Progress, *Needs work*): the topic's lesson again from the lowest level missed
      in the last 30 days, then practice; levels the diagnostic only inferred from there up go
      back to unknown (`session.start_relearn`, `mastery.forget_inferred`).
@@ -129,7 +133,9 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    explanation's key idea). Claude checks each note for accuracy in the background (purpose
    `note_check`), since a wrong point in your own words sticks too. Notes show on the topic page
    by level, at the top of that topic's lessons (lower levels too), and right after you answer a
-   question on that topic and level. During practice they can be opened before answering, which
+   question on that topic and level (`notes.for_question`: the note written on that question, else
+   on the lesson part it checks, else on the same idea; failing those your newest at the level,
+   labelled as such). During practice they can be opened before answering, which
    counts like a hint (retrieval stays honest). The lesson and re-test writers build on them, and
    the vault topic note lists them (*My fix notes*).
 

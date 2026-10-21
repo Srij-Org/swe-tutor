@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, LEVEL_NAMES, useTwoStep } from '../ui'
+import { ARMED, Badge, Button, LEAVE_ANSWER, LEVEL_NAMES, useTwoStep } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -25,6 +25,7 @@ const ARMED_LABEL: Record<string, string> = {
   ...Object.fromEntries(CONFIDENCE.map((c) => [`c${c.value}`, `Submit as “${c.label}”`])),
   dk: '“I don\'t know”',
   new: '“New to me”',
+  reveal: 'Show the model answer (this answer then counts as assisted and comes back sooner)',
 }
 
 const CONTEXT_LABEL: Record<string, string> = {
@@ -44,6 +45,10 @@ const CONTEXT_LABEL: Record<string, string> = {
 }
 
 const MAX_HINTS = 4
+
+// Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
+const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell',
+  'prompt', 'delegate', 'review_diff'])
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target as HTMLElement
@@ -107,8 +112,20 @@ export function ItemStep({
       ? concepts.filter((c) => c.phrase).map((c) => ({ text: c.phrase, key: c.name, active: unknown.has(c.name) }))
       : undefined
 
+  // Two-tier: letter keys pick the answer, then (once one is picked) the reason; Esc goes back.
+  const [pickingReason, setPickingReason] = useState(false)
+  // ⌘↵ in an answer box leaves it, so the confidence keys work: their row is highlighted.
+  const [leftBox, setLeftBox] = useState(false)
+  useEffect(() => {
+    const onLeave = () => setLeftBox(true)
+    window.addEventListener(LEAVE_ANSWER, onLeave)
+    return () => window.removeEventListener(LEAVE_ANSWER, onLeave)
+  }, [])
+
   const setDraft = (d: Draft) => {
     twoStep.reset() // changing the answer cancels a half-made submit
+    setLeftBox(false)
+    if (item.kind === 'two_tier' && d.choice !== undefined && d.choice !== draft.choice) setPickingReason(true)
     setDraftState(d)
     onDraftChange(draftText(item, d), hints)
   }
@@ -156,12 +173,11 @@ export function ItemStep({
     setNewToMe(false)
   }
 
-  const reveal = async () => {
-    if (!confirm("Show the model answer? This question will count as assisted and come back sooner.")) return
-    setRevealed(await api.post(`/sessions/${sessionId}/reveal`))
-  }
+  const reveal = async () => setRevealed(await api.post(`/sessions/${sessionId}/reveal`))
 
-  // Keyboard: A-E choose, 1-4 submit with confidence, 0 = I don't know, N = new to me, H = hint, Enter = continue.
+  // Keyboard: A-E choose, 1-4 submit with confidence, 0 = I don't know, N = new to me, H = hint,
+  // Enter = continue. In an answer box those are just typing: ⌘↵ leaves the box (⌘1-4 would
+  // switch browser tabs, which the page can't stop).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
@@ -173,8 +189,17 @@ export function ItemStep({
         }
         return
       }
-      if (isTyping(e) && !mod) return
-      if (/^[1-4]$/.test(e.key)) {
+      if (isTyping(e)) {
+        if (mod && e.key === 'Enter') {
+          e.preventDefault()
+          ;(e.target as HTMLElement).blur()
+          setLeftBox(true)
+        }
+        return
+      }
+      if (e.key === 'Escape' && pickingReason) {
+        setPickingReason(false)
+      } else if (/^[1-4]$/.test(e.key) && !mod) {
         e.preventDefault()
         if (hasAnswer(item, draft)) twoStep.press(`c${e.key}`, () => submit(Number(e.key)))
       } else if (e.key === '0' && !mod) {
@@ -185,7 +210,9 @@ export function ItemStep({
         hint()
       } else if (!mod && (item.kind === 'mcq' || item.kind === 'two_tier')) {
         const idx = 'abcde'.indexOf(e.key.toLowerCase())
-        if (idx >= 0 && idx < (item.choices?.length ?? 0)) setDraft({ ...draft, choice: idx })
+        if (item.kind === 'two_tier' && pickingReason) {
+          if (idx >= 0 && idx < (item.reasons?.length ?? 0)) setDraft({ ...draft, reason: idx })
+        } else if (idx >= 0 && idx < (item.choices?.length ?? 0)) setDraft({ ...draft, choice: idx })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -320,6 +347,8 @@ export function ItemStep({
         correctChoice={result?.feedback.correct_choice}
         correctReason={result?.feedback.correct_reason}
         topic={data.topic}
+        pickingReason={pickingReason}
+        onPickAnswer={() => setPickingReason(false)}
       />
 
       {revealed && !result && (
@@ -338,11 +367,22 @@ export function ItemStep({
               <span className="font-medium text-accent">
                 {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm, or choose another.
               </span>
+            ) : leftBox ? (
+              <span className="font-medium text-accent">How sure are you? Press 1–4, then the same key again to submit.</span>
             ) : (
-              'How sure are you? Choose, then press again to submit.'
+              <>
+                How sure are you? Choose, then press again to submit.
+                {TYPED_KINDS.has(item.kind) && (
+                  <span className="text-xs">
+                    {' '}
+                    In the answer box, <kbd>⌘</kbd>
+                    <kbd>↵</kbd> takes you here.
+                  </span>
+                )}
+              </>
             )}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className={clsx('flex flex-wrap gap-2 rounded-lg', leftBox && !twoStep.armed && ARMED)}>
             {CONFIDENCE.map((c) => (
               <Button
                 key={c.value}
@@ -382,8 +422,14 @@ export function ItemStep({
                 <Lightbulb className="h-4 w-4" /> Hint {hints > 0 && `(${hints}/${MAX_HINTS})`} <kbd>H</kbd>
               </Button>
               {hints >= MAX_HINTS && !revealed && (
-                <Button variant="ghost" size="sm" onClick={reveal}>
-                  Show solution
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => twoStep.press('reveal', reveal)}
+                  className={clsx(twoStep.armed === 'reveal' && ARMED)}
+                  aria-pressed={twoStep.armed === 'reveal'}
+                >
+                  {twoStep.armed === 'reveal' ? 'Click again to show it' : 'Show solution'}
                 </Button>
               )}
               {hints > 0 && <span className="text-xs text-muted">Hints reduce the credit for this answer a little.</span>}
@@ -620,10 +666,17 @@ function FeedbackView({
         </details>
       )}
 
+      {result.pretest_skipped && (
+        <p className="text-sm text-muted">
+          That was the idea of the question from before the lesson too, so it won't be asked again now.
+        </p>
+      )}
+
       {result.your_note && (
         <section className="space-y-2">
           <p className="inline-flex items-center gap-1.5 text-sm font-medium">
-            <NotebookPen className="h-4 w-4 text-accent" /> Your note on this
+            <NotebookPen className="h-4 w-4 text-accent" />{' '}
+            {result.your_note.match === 'latest' ? `Your latest L${result.your_note.level} note on this topic` : 'Your note on this'}
           </p>
           <NoteCard note={result.your_note} topic={topic} />
         </section>

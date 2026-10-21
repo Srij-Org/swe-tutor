@@ -37,12 +37,15 @@ the launcher's fixes.
 The first time, allow it to use your Documents folder when macOS asks, so it can update your
 Obsidian vault.
 
-Keyboard, while answering: `A`–`E` pick an option · `1`–`4` submit with your confidence (hold
-⌘ while typing in a text box) · `0` I don't know · `N` new to me. Submitting takes two presses: the first
-highlights the button, the second (same key or click) confirms, so a stray click can't submit (learn the missing ideas first,
-then come back to the question) · `H` hint · `Enter` continue. In answer boxes, the symbols above
-the box insert maths (LaTeX between `$` signs, previewed as you type); `⌥M` searches every symbol by
-name ("sum of", "sigma") and `Tab` jumps to the next box in a formula.
+Keyboard, while answering: `A`–`E` pick an option (on a "Why?" question, the answer and then the
+reason; `Esc` goes back to the answer) · `1`–`4` submit with your confidence · `0` I don't know ·
+`N` new to me (learn the missing ideas first, then come back to the question) · `H` hint (it opens the
+tutor) · `Enter` continue, after a question or a lesson part. While typing in an answer box or the
+code editor, `⌘↵` leaves it so those keys work. Submitting, skipping and ending a session take two
+presses: the first highlights the button, the second (same key or click) confirms, so a stray click
+does nothing. In answer boxes, the symbols above the box insert maths (LaTeX between `$` signs,
+previewed as you type); `⌥M` searches every symbol by name ("sum of", "sigma") and `Tab` jumps to
+the next box in a formula.
 
 ## How it teaches
 

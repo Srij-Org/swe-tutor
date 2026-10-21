@@ -101,7 +101,7 @@ export type Today = {
   due_reviews: number
   due_tomorrow: number
   frontier: { topic_id: string; name: string; level: number; target: number; track: string; in_progress: boolean }[]
-  open_session: { id: number; kind: string } | null
+  open_session: ({ id: number; kind: string } & Progress) | null
   diagnosed_tracks: string[]
   tracks: { id: string; name: string }[]
   leetcode_due: number
@@ -180,7 +180,8 @@ export type Lesson = {
   common_mistakes: string[]
 }
 
-export type Progress = { done: number; total: number }
+/** Steps done of about how many, and roughly how many minutes are left. */
+export type Progress = { done: number; total: number; minutes_left: number }
 
 /** An idea a question relies on ("New to me"). phrase: where it appears in the question. */
 export type Concept = { name: string; what: string; phrase: string }
@@ -305,7 +306,10 @@ export type AnswerResult = {
   next_review?: string
   diagnostic?: { questions: number; known: string[]; unknown: string[]; uncertain: string[] }
   /** Your latest note on this topic and level (or below), shown back after you answer. */
-  your_note?: LearnerNote | null
+  /** Your note shown after answering, and how it relates to the question. */
+  your_note?: (LearnerNote & { match: 'question' | 'part' | 'idea' | 'latest' }) | null
+  /** The question from before the lesson was dropped: you just got its idea right. */
+  pretest_skipped?: boolean
   /** After a miss: what to put in your own words (the points you missed). */
   note_prompts?: string[]
   /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go). */
@@ -341,7 +345,7 @@ export type TopicProgressRow = {
   misses?: number
 }
 
-export type WeekNumbers = { minutes: number; days: number; right: number | null; questions: number }
+export type WeekNumbers = { minutes: number; days: number; right: number | null; questions: number; learned: number }
 
 export type ProgressData = {
   hero: {

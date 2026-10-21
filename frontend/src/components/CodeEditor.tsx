@@ -3,6 +3,7 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/languages/definitions/python/register'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { useEffect, useState } from 'react'
+import { LEAVE_ANSWER } from './ui'
 
 // Bundle Monaco locally (core + Python only) instead of loading it from a CDN.
 self.MonacoEnvironment = { getWorker: () => new editorWorker() }
@@ -42,6 +43,13 @@ export default function CodeEditor({
         theme={dark ? 'vs-dark' : 'vs'}
         value={value}
         onChange={(v) => onChange?.(v ?? '')}
+        onMount={(editor) => {
+          // ⌘↵ / Ctrl+↵ leaves the editor, so a session's keys (1-4 to submit) work again.
+          editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+            ;(document.activeElement as HTMLElement | null)?.blur()
+            window.dispatchEvent(new Event(LEAVE_ANSWER))
+          })
+        }}
         options={{
           readOnly,
           minimap: { enabled: false },

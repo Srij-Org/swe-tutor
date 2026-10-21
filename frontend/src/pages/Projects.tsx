@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
-import { Badge, Button, Card, ErrorBox, Loading, PageHeader } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
@@ -168,6 +168,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
 
 function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => void }) {
   const done = p.milestones.filter((m) => m.status === 'done').length
+  const drop = useTwoStep()
   return (
     <Card className="mb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -184,8 +185,14 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
               <BookMarked className="h-4 w-4" /> Build log
             </Button>
           </a>
-          <Button size="sm" variant="ghost" onClick={() => confirm('Drop this project?') && onStatus('dropped')}>
-            Drop
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => drop.press('drop', () => onStatus('dropped'))}
+            className={drop.armed ? ARMED : undefined}
+            aria-pressed={drop.armed === 'drop'}
+          >
+            {drop.armed ? 'Click again to drop it' : 'Drop'}
           </Button>
         </div>
       </div>

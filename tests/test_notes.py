@@ -127,3 +127,29 @@ def test_progress_numbers(db, graph, fake_llm):
     assert p["best"][0]["topic_id"] == "py-loops"
     assert {m["label"] for m in p["milestones"]} >= {"First level learned", "First note in your own words"}
     assert len(p["daily_minutes"]) >= 7 * (stats.PROGRESS_WEEKS - 1)
+
+
+def test_the_note_shown_after_answering_is_about_that_question(db):
+    def item(prompt, concept):
+        row = Item(topic_id="tool-editor", level=1, kind="mcq", prompt=prompt, model="fake",
+                   data={"concepts": [{"name": concept, "what": "", "phrase": ""}]})
+        db.add(row)
+        db.flush()
+        return row
+
+    def note_on(row, text, part=""):
+        a = Attempt(item_id=row.id, context="check", response={}, score=0.0, feedback={})
+        db.add(a)
+        db.flush()
+        return learner_notes.create(db, "tool-editor", 1, text, a.id, part=part)
+
+    search, debug, again = item("Search every file?", "Workspace search"), item("Step over?", "Stepping"), \
+        item("Find load_config everywhere?", "Workspace-wide search")
+    on_search = note_on(search, "Cmd+Shift+F searches the project")
+    on_debug = note_on(debug, "Step over runs the line without entering calls")  # the newest
+    assert learner_notes.for_question(db, debug) == (on_debug, "question")
+    assert learner_notes.for_question(db, again) == (on_search, "idea")
+    from_lesson = learner_notes.create(db, "tool-editor", 1, "Search finds text", part="Searching")
+    assert learner_notes.for_question(db, again, part="Searching") == (from_lesson, "part")
+    other = item("What is an extension?", "Extensions")
+    assert learner_notes.for_question(db, other) == (from_lesson, "latest")  # nothing closer: the newest, said so

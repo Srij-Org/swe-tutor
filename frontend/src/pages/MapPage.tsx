@@ -71,36 +71,75 @@ export function MapPage() {
   )
 }
 
+/** Tracks of topic cards. With 200+ topics: a name filter, and tracks you can't reach yet folded
+ * away (click a track's name to open or fold it). */
 function TracksView({ g }: { g: GraphData }) {
+  const [query, setQuery] = useState('')
+  const [toggled, setToggled] = useState<Set<string>>(new Set())
+  const q = query.trim().toLowerCase()
+  const toggle = (id: string) => {
+    const next = new Set(toggled)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setToggled(next)
+  }
+  const sections = g.tracks
+    .map((track) => {
+      const all = g.topics.filter((t) => t.track_id === track.id).sort((a, b) => a.order - b.order)
+      const topics = q ? all.filter((t) => t.name.toLowerCase().includes(q)) : all
+      return { track, all, topics }
+    })
+    .filter((x) => x.topics.length > 0)
   return (
     <div className="space-y-8">
-      {g.tracks.map((track) => {
-        const topics = g.topics.filter((t) => t.track_id === track.id).sort((a, b) => a.order - b.order)
-        const done = topics.filter((t) => t.state === 'done').length
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Find a topic…"
+        aria-label="Find a topic"
+        className="w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+      />
+      {sections.length === 0 && <p className="text-sm text-muted">No topic matches “{query}”.</p>}
+      {sections.map(({ track, all, topics }) => {
+        const done = all.filter((t) => t.state === 'done').length
+        const reachable = all.some((t) => t.state !== 'locked')
+        const open = q ? true : toggled.has(track.id) ? !reachable : reachable
         return (
           <section key={track.id}>
-            <div className="mb-3 flex items-baseline justify-between gap-4">
-              <h2 className="font-semibold">{track.name}</h2>
+            <button
+              type="button"
+              onClick={() => toggle(track.id)}
+              aria-expanded={open}
+              className="mb-3 flex w-full items-baseline justify-between gap-4 text-left"
+            >
+              <h2 className="font-semibold">
+                <span className="mr-1.5 inline-block w-3 text-muted">{open ? '▾' : '▸'}</span>
+                {track.name}
+                {!reachable && <span className="ml-2 text-xs font-normal text-muted">needs prerequisites</span>}
+              </h2>
               <span className="text-sm text-muted">
-                {done}/{topics.length}
+                {done}/{all.length}
               </span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {topics.map((t) => (
-                <Link
-                  key={t.id}
-                  to={`/topic/${t.id}`}
-                  className={clsx('rounded-lg border px-3 py-2 transition-colors hover:border-accent', STATE_STYLE[t.state])}
-                >
-                  <p className="truncate text-sm font-medium" title={t.name}>
-                    {t.name}
-                  </p>
-                  <div className="mt-1">
-                    <LevelDots edge={t.edge} target={t.target} />
-                  </div>
-                </Link>
-              ))}
-            </div>
+            </button>
+            {open && (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {topics.map((t) => (
+                  <Link
+                    key={t.id}
+                    to={`/topic/${t.id}`}
+                    className={clsx('rounded-lg border px-3 py-2 transition-colors hover:border-accent', STATE_STYLE[t.state])}
+                  >
+                    <p className="truncate text-sm font-medium" title={t.name}>
+                      {t.name}
+                    </p>
+                    <div className="mt-1">
+                      <LevelDots edge={t.edge} target={t.target} />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </section>
         )
       })}

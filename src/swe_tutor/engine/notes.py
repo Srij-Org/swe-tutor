@@ -30,9 +30,50 @@ def notes_for(db: Session, topic_id: str, up_to_level: int | None = None, archiv
 
 
 def latest_for(db: Session, topic_id: str, level: int) -> LearnerNote | None:
-    """The note to show after answering at (topic, level): the newest at that level, else below it."""
+    """Your newest note at (topic, level), else below it."""
     notes = notes_for(db, topic_id, level)
     return max(notes, key=lambda n: (n.level, n.created_at), default=None)
+
+
+_STOP = {"a", "an", "the", "of", "and", "or", "in", "on", "to", "for", "vs", "versus", "with"}
+
+
+def _idea_words(item: Item) -> list[set[str]]:
+    words = []
+    for c in item.data.get("concepts", []):
+        ws = {w.rstrip("s") for w in re.findall(r"[a-z0-9]+", c.get("name", "").lower())} - _STOP
+        if ws:
+            words.append(ws)
+    return words
+
+
+def same_idea(a: Item, b: Item) -> bool:
+    """Whether two questions test the same idea: a concept of one is named (nearly) like a concept
+    of the other ("Workspace search" and "Workspace-wide search")."""
+    return any(len(x & y) / len(x | y) >= 0.5 for x in _idea_words(a) for y in _idea_words(b))
+
+
+def for_question(db: Session, item: Item, part: str = "") -> tuple[LearnerNote | None, str]:
+    """The note to show after answering `item`, and why it was picked: one written on this
+    question ("question"), on the lesson part it checks ("part") or on the same idea ("idea"),
+    else your newest at the level ("latest"). An unrelated note shown as "your note on this"
+    teaches you to skip the card."""
+    notes = notes_for(db, item.topic_id, item.level)
+    if not notes:
+        return None, ""
+    newest_first = sorted(notes, key=lambda n: (n.level, n.created_at), reverse=True)
+    for n in newest_first:
+        if n.item_id == item.id:
+            return n, "question"
+    if part:
+        for n in newest_first:
+            if n.part == part:
+                return n, "part"
+    for n in newest_first:
+        source = db.get(Item, n.item_id) if n.item_id else None
+        if source is not None and same_idea(source, item):
+            return n, "idea"
+    return newest_first[0], "latest"
 
 
 def _first_sentence(text: str) -> str:

@@ -82,6 +82,7 @@ function Options({
   labels,
   disabled,
   onChoose,
+  keysActive = true,
 }: {
   options: string[]
   chosen?: number
@@ -89,6 +90,8 @@ function Options({
   labels: string
   disabled: boolean
   onChoose: (i: number) => void
+  /** Whether the letter keys pick from this list now (dimmed when they don't). */
+  keysActive?: boolean
 }) {
   return (
     <div className="space-y-2">
@@ -110,7 +113,7 @@ function Options({
               disabled && 'cursor-default',
             )}
           >
-            <kbd className="mt-0.5">{labels[i]}</kbd>
+            <kbd className={clsx('mt-0.5', !keysActive && !disabled && 'opacity-40')}>{labels[i]}</kbd>
             <Markdown className="prose-sm! [&_p]:my-0">{c}</Markdown>
           </button>
         )
@@ -132,6 +135,8 @@ export function ItemInput({
   correctChoice,
   correctReason,
   topic,
+  pickingReason = false,
+  onPickAnswer,
 }: {
   item: ItemPayload
   draft: Draft
@@ -141,6 +146,10 @@ export function ItemInput({
   correctReason?: number
   /** For the maths symbols most used in this topic. */
   topic?: { id: string; track_id: string }
+  /** Two-tier: the letter keys pick the reason (an answer is picked), not the answer. */
+  pickingReason?: boolean
+  /** Two-tier: an answer was clicked again, to change it. */
+  onPickAnswer?: () => void
 }) {
   switch (item.kind) {
     case 'mcq':
@@ -163,16 +172,34 @@ export function ItemInput({
             correct={correctChoice}
             labels={LETTERS}
             disabled={disabled}
-            onChoose={(i) => setDraft({ ...draft, choice: i })}
+            keysActive={!pickingReason}
+            onChoose={(i) => {
+              if (i === draft.choice) onPickAnswer?.()
+              setDraft({ ...draft, choice: i })
+            }}
           />
           <div>
-            <p className="mb-2 text-sm font-medium">Why?</p>
+            <p className="mb-2 text-sm font-medium">
+              Why?{' '}
+              {!disabled && (
+                <span className="font-normal text-muted">
+                  {pickingReason ? (
+                    <>
+                      Keys A–E now pick the reason · <kbd>Esc</kbd> to change the answer
+                    </>
+                  ) : (
+                    'Pick an answer first, then the reason'
+                  )}
+                </span>
+              )}
+            </p>
             <Options
               options={item.reasons ?? []}
               chosen={draft.reason}
               correct={correctReason}
-              labels={'12345'}
+              labels={LETTERS}
               disabled={disabled}
+              keysActive={pickingReason}
               onChoose={(i) => setDraft({ ...draft, reason: i })}
             />
           </div>

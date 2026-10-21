@@ -9,12 +9,14 @@ export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 
 export type TutorThread = ReturnType<typeof useTutor>
 
-/** State for one tutor conversation thread (e.g. "item:42"), shared by the panel and hint button. */
-export function useTutor(thread: string | null) {
+/** State for one tutor conversation thread (e.g. "item:42"), shared by the panel and hint button.
+ * `open` is whether its panel shows: sending anything (a hint included) opens it, so a reply is
+ * never hidden. */
+export function useTutor(thread: string | null, openAtStart = false) {
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(openAtStart)
 
   useEffect(() => {
     setMessages([])

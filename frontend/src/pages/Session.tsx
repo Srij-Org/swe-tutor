@@ -13,6 +13,8 @@ import { ARMED, Button, ErrorBox, ProgressBar, useTwoStep } from '../components/
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
 const BREAK_AFTER_MS = 40 * 60 * 1000
+// Wide enough for the tutor beside the question (Tailwind's lg).
+const WIDE = '(min-width: 1024px)'
 
 function BreakNudge() {
   const [since, setSince] = useState(() => Date.now())
@@ -54,15 +56,26 @@ export function SessionPage() {
   const [advanceError, setAdvanceError] = useState<unknown>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
-  const [panelOpen, setPanelOpen] = useState(true)
   const [loadedOnce, setLoadedOnce] = useState(false)
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
+  const endConfirm = useTwoStep() // and so does ending the session
 
   const step = current.data
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
   const thread =
     step?.type === 'item' ? `item:${step.item.id}` : step && step.type !== 'complete' ? `topic:${step.topic.id}` : null
-  const tutor = useTutor(thread)
+  // The tutor sits beside the question on a wide window and slides over it on a narrow one (say,
+  // beside Obsidian), so it starts open only where it fits.
+  const tutor = useTutor(thread, window.matchMedia(WIDE).matches)
+  const { setOpen: setTutorOpen } = tutor
+  useEffect(() => {
+    // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
+    // leaving it over the question.
+    const mq = window.matchMedia(WIDE)
+    const onChange = (e: MediaQueryListEvent) => !e.matches && setTutorOpen(false)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [setTutorOpen])
 
   const go = async (path: 'next' | 'skip') => {
     setAdvancing(true)
@@ -90,7 +103,6 @@ export function SessionPage() {
   // Ending stops here: answers so far count, the rest of the queue is dropped, and the day's
   // study log, dashboard and mistakes in Obsidian are updated.
   const endSession = async () => {
-    if (!window.confirm('End this session now? Your answers so far are saved; the remaining steps are dropped.')) return
     setAdvancing(true)
     setAdvanceError(null)
     try {
@@ -121,6 +133,7 @@ export function SessionPage() {
                 <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
                 <p className="mt-1 text-xs text-muted">
                   {progress.done} of ~{progress.total} steps
+                  {progress.minutes_left > 0 && ` · about ${progress.minutes_left} min left`}
                 </p>
               </>
             )}
@@ -138,12 +151,19 @@ export function SessionPage() {
             </Button>
           )}
           {step && step.type !== 'complete' && (
-            <Button variant="ghost" size="sm" onClick={endSession} title="Finish now and save what you've done">
-              <Flag className="h-4 w-4" /> End session
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => endConfirm.press('end', endSession)}
+              title="Finish now: your answers so far are saved, the remaining steps are dropped (click twice)"
+              className={endConfirm.armed ? ARMED : undefined}
+              aria-pressed={endConfirm.armed === 'end'}
+            >
+              <Flag className="h-4 w-4" /> {endConfirm.armed ? 'Click again to end' : 'End session'}
             </Button>
           )}
-          {!panelOpen && step?.type !== 'complete' && (
-            <Button variant="ghost" size="sm" onClick={() => setPanelOpen(true)}>
+          {!tutor.open && step && step.type !== 'complete' && (
+            <Button variant="ghost" size="sm" onClick={() => tutor.setOpen(true)}>
               <Bot className="h-4 w-4" /> Tutor
             </Button>
           )}
@@ -190,7 +210,13 @@ export function SessionPage() {
                 onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
               />
             )}
-            {!loading && !error && step?.type === 'lesson' && <LessonStep data={step} onContinue={() => go('next')} />}
+            {!loading && !error && step?.type === 'lesson' && (
+              <LessonStep
+                key={`${step.topic.id}:${step.step.level}:${step.step.part ?? 0}`}
+                data={step}
+                onContinue={() => go('next')}
+              />
+            )}
             {!loading && !error && step?.type === 'explain' && (
               <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
             )}
@@ -198,13 +224,18 @@ export function SessionPage() {
           </div>
         </div>
       </div>
-      {panelOpen && step && step.type !== 'complete' && (
-        <aside className="w-96 shrink-0 border-l border-border bg-surface max-lg:hidden">
+      {tutor.open && step && step.type !== 'complete' && (
+        <aside
+          className={
+            'w-96 shrink-0 border-l border-border bg-surface ' +
+            'max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl'
+          }
+        >
           <TutorPanel
             tutor={tutor}
             draft={draft.text}
             hintLevel={draft.hintLevel}
-            onClose={() => setPanelOpen(false)}
+            onClose={() => tutor.setOpen(false)}
             topic={step.topic}
             note={
               step.type !== 'item' || answered || step.step.answered

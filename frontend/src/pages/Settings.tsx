@@ -120,26 +120,29 @@ export function SettingsPage() {
           </label>
         </div>
 
-        <h3 className="mt-6 text-sm font-medium">Model per task</h3>
-        <p className="text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
-        <div className="mt-3 grid gap-2">
-          {PURPOSES.map(([key, label]) => (
-            <div key={key} className="flex items-center justify-between gap-4 text-sm">
-              <span>{label}</span>
-              <select
-                value={draft.models[key]}
-                onChange={(e) => setDraft({ ...draft, models: { ...draft.models, [key]: e.target.value } })}
-                className="rounded-lg border border-border bg-surface px-2 py-1.5"
-              >
-                {settings.data!.models_available.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
+        {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
+        <details className="mt-6">
+          <summary className="cursor-pointer text-sm font-medium">Model per task (advanced)</summary>
+          <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
+          <div className="mt-3 grid gap-2">
+            {PURPOSES.map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between gap-4 text-sm">
+                <span>{label}</span>
+                <select
+                  value={draft.models[key]}
+                  onChange={(e) => setDraft({ ...draft, models: { ...draft.models, [key]: e.target.value } })}
+                  className="rounded-lg border border-border bg-surface px-2 py-1.5"
+                >
+                  {settings.data!.models_available.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        </details>
 
         <label className="mt-6 flex items-start gap-3 text-sm">
           <input

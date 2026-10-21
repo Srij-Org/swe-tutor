@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
 import { SessionReadiness } from '../components/Preparation'
-import { Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -30,6 +30,24 @@ function savedLength(): number | null {
   }
 }
 
+function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose: (m: number | null) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Session length" className="inline-flex rounded-lg border border-border p-0.5">
+      {LENGTHS.map((l) => (
+        <button
+          key={l.label}
+          role="radio"
+          aria-checked={minutes === l.minutes}
+          onClick={() => onChoose(l.minutes)}
+          className={`rounded-md px-3 py-1.5 text-sm ${minutes === l.minutes ? 'bg-accent text-accent-fg' : 'text-muted hover:text-text'}`}
+        >
+          {l.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function TodayPage() {
   const navigate = useNavigate()
   const [minutes, setMinutes] = useState<number | null>(savedLength)
@@ -49,6 +67,7 @@ export function TodayPage() {
   })
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
   const week = progress.data?.hero.this_week
+  const startOver = useTwoStep() // a new session ends the open one, so it takes two clicks
   const start = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
@@ -96,16 +115,16 @@ export function TodayPage() {
             <span className="inline-flex items-center gap-1">
               <Flame className="h-4 w-4 text-warn" /> {t.streak}-day streak
             </span>
-            <span>·</span>
-            <span>
-              {t.topics_done}/{t.topics_total} topics at target depth
-            </span>
+            {/* This week's levels, not "2 of 213 topics": a number that moves when you study. */}
             {week && (
               <>
                 <span>·</span>
                 <Link to="/progress" className="inline-flex items-center gap-1 hover:text-accent">
-                  <TrendingUp className="h-4 w-4" /> {week.days} of 7 days studied this week · {progress.data!.hero.learned} levels learned
+                  <TrendingUp className="h-4 w-4" /> {week.learned} {week.learned === 1 ? 'level' : 'levels'} learned this
+                  week
                 </Link>
+                <span>·</span>
+                <span>{week.days} of 7 days studied</span>
               </>
             )}
           </span>
@@ -137,13 +156,28 @@ export function TodayPage() {
           {t.open_session ? (
             <>
               <h2 className="text-lg font-semibold">Pick up where you left off</h2>
-              <p className="mt-1 text-sm text-muted">You have an unfinished {t.open_session.kind} session.</p>
-              <div className="mt-5 flex gap-3">
+              <p className="mt-1 text-sm text-muted">
+                Your {t.open_session.kind} session: step {t.open_session.done + 1} of ~{t.open_session.total}
+                {t.open_session.minutes_left > 0 && `, about ${t.open_session.minutes_left} min left`}.
+              </p>
+              <ProgressBar
+                className="mt-3"
+                value={t.open_session.total ? t.open_session.done / t.open_session.total : 0}
+              />
+              <div className="mt-5 flex flex-wrap items-center gap-3">
                 <Button variant="primary" size="lg" onClick={() => navigate(`/session/${t.open_session!.id}`)}>
                   <Play className="h-4 w-4" /> Resume
                 </Button>
-                <Button size="lg" onClick={() => start.mutate()} loading={start.isPending}>
-                  Start a new session
+                <LengthPicker minutes={minutes} onChoose={chooseLength} />
+                <Button
+                  size="lg"
+                  onClick={() => startOver.press('new', () => start.mutate())}
+                  loading={start.isPending}
+                  className={startOver.armed ? ARMED : undefined}
+                  aria-pressed={startOver.armed === 'new'}
+                  title="Ends the open session (its answers are kept) and plans a new one"
+                >
+                  {startOver.armed ? 'Click again: ends this one' : 'Start a new session'}
                 </Button>
                 <Button
                   size="lg"
@@ -155,7 +189,9 @@ export function TodayPage() {
                   End it
                 </Button>
               </div>
+              {lengthHint && <p className="mt-2 text-xs text-muted">{lengthHint}</p>}
               {endOpen.error && <div className="mt-3"><ErrorBox error={endOpen.error} /></div>}
+              {start.error && <div className="mt-3"><ErrorBox error={start.error} /></div>}
               <SessionReadiness sessionId={t.open_session.id} />
             </>
           ) : (
@@ -180,19 +216,7 @@ export function TodayPage() {
                 </li>
               </ul>
               <div className="mt-5 flex flex-wrap items-center gap-3">
-                <div role="radiogroup" aria-label="Session length" className="inline-flex rounded-lg border border-border p-0.5">
-                  {LENGTHS.map((l) => (
-                    <button
-                      key={l.label}
-                      role="radio"
-                      aria-checked={minutes === l.minutes}
-                      onClick={() => chooseLength(l.minutes)}
-                      className={`rounded-md px-3 py-1.5 text-sm ${minutes === l.minutes ? 'bg-accent text-accent-fg' : 'text-muted hover:text-text'}`}
-                    >
-                      {l.label}
-                    </button>
-                  ))}
-                </div>
+                <LengthPicker minutes={minutes} onChoose={chooseLength} />
                 <Button variant="primary" size="lg" onClick={() => start.mutate()} loading={start.isPending}>
                   <Play className="h-4 w-4" /> Start today's session
                 </Button>
@@ -307,19 +331,27 @@ export function TodayPage() {
                     {f.track} · next: L{f.level} {f.in_progress && '· in progress'}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex shrink-0 items-center gap-1">
                   <LevelDots edge={f.level - 1} target={f.target} />
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => testOut.mutate(f.topic_id)}
                     loading={testOut.isPending && testOut.variables === f.topic_id}
+                    className="whitespace-nowrap"
                     title={`Already know it? Two harder L${f.target} questions: get both right to skip ahead`}
                   >
                     <FastForward className="h-4 w-4" /> Test out
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => focus.mutate(f.topic_id)} title="Study just this topic">
-                    <ArrowRight className="h-4 w-4" />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="whitespace-nowrap"
+                    onClick={() => focus.mutate(f.topic_id)}
+                    loading={focus.isPending && focus.variables === f.topic_id}
+                    title="A session on just this topic"
+                  >
+                    Study <ArrowRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>

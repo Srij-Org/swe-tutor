@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Code2, Eye, NotebookPen, PlayCircle, X } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, CheckCircle2, Code2, Eye, NotebookPen, PlayCircle, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type TopicRef, type WorkedExample } from '../../api'
 import { Markdown } from '../Markdown'
@@ -17,6 +17,48 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
   const index = data.step.part ?? 0
   const part = parts[index]
   const last = index >= parts.length - 1
+  // An earlier part, reopened to look back at (the session stays on this one). Each part is its
+  // own mount (keyed by the session page), so this starts empty.
+  const [lookingBack, setLookingBack] = useState<number | null>(null)
+
+  // Enter continues, as it does after a question (not while writing a note).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'BUTTON' || el.isContentEditable) return
+      e.preventDefault()
+      if (lookingBack !== null) setLookingBack(null)
+      else onContinue()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lookingBack, onContinue])
+
+  if (lookingBack !== null && parts[lookingBack])
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="accent">Lesson</Badge>
+          <span className="text-sm text-muted">
+            Looking back: part {lookingBack + 1} of {parts.length} · {parts[lookingBack].skill}
+          </span>
+        </div>
+        <h2 className="text-xl font-semibold">{parts[lookingBack].skill}</h2>
+        <PartView part={parts[lookingBack]} />
+        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+          <Button variant="primary" onClick={() => setLookingBack(null)}>
+            Back to part {index + 1} <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
+          </Button>
+          {lookingBack > 0 && (
+            <Button variant="ghost" onClick={() => setLookingBack(lookingBack - 1)}>
+              <ArrowLeft className="h-4 w-4" /> Part {lookingBack}
+            </Button>
+          )}
+        </div>
+      </div>
+    )
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -28,6 +70,15 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
           <span className="text-sm text-muted">
             Part {index + 1} of {parts.length} · {part.skill}
           </span>
+        )}
+        {index > 0 && (
+          <button
+            type="button"
+            onClick={() => setLookingBack(index - 1)}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Part {index}
+          </button>
         )}
         {!part && <span className="text-sm text-muted">{data.topic.track}</span>}
       </div>
@@ -62,7 +113,8 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
 
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <Button variant="primary" onClick={onContinue}>
-          {part?.item_ids?.length ? 'Try a question on this' : part && !last ? 'Next part' : 'Start practising'}
+          {part?.item_ids?.length ? 'Try a question on this' : part && !last ? 'Next part' : 'Start practising'}{' '}
+          <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
         <span className="text-sm text-muted">
           {part && !last
