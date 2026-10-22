@@ -177,10 +177,17 @@ wrong point would stick.
   correct idea in 1-2 sentences. Don't rewrite the note.
 - Maths may be written as LaTeX between $ signs: read it as the maths it denotes."""
 
+KEY_CHECKER = """\
+You check practice questions for a personal study app before the learner sees them. Solve the
+question carefully, as an expert tutor would: trace any code or shell commands step by step
+(what each line does to files, variables and the environment). Give the letter of the correct
+option in `answer`, or 'none' if no option is correct; for a which-and-why question, also the
+letter of the correct reason in `reason`."""
+
 SOLVER = """\
-Solve this maths problem from scratch, carefully, checking each step. Put the calculation in
-`working` and only the final value in `answer` (a number or expression: 120, 3/4, sqrt(2)/2),
-in the form the problem asks for."""
+You check maths practice questions for a personal study app. Solve the problem carefully,
+checking each step, and give only the final value in `answer` (a number or expression: 120,
+3/4, sqrt(2)/2), in the form the problem asks for."""
 
 GRADER = f"""\
 You grade a learner's answer for a personal software-engineering tutor.

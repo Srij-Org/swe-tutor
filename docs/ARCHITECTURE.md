@@ -192,7 +192,12 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     solution states is dropped when written (`numeric.worked_answer_disagrees`); if one slips
     through and your answer is the worked solution's, it's solved again from scratch (Opus): if
     that agrees with you, you're right and the question is corrected, otherwise it's retired. A
-    question retired after being queued is replaced with a fresh one when its turn comes. Answer
+    question retired after being queued is replaced with a fresh one when its turn comes. Every new
+    multiple-choice and which-and-why question is answered blind by a second model before it's
+    kept (`generate.check_key`, purpose `check_key`) and dropped if that disagrees with its key
+    (it caught `cd ../..` keyed as the wrong folder); code, shell and output questions are checked
+    by running them. Checker schemas ask for the answer only: asking the model to write its
+    reasoning into structured output gets the request refused. Answer
     boxes turn off autocorrect and inline predictions (`ui.AS_TYPED`), which rewrote `>> ` in
     Chrome on macOS.
 

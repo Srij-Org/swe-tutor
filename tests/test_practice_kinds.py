@@ -76,7 +76,7 @@ def test_a_right_answer_to_a_self_contradicting_question_is_settled_by_solving_i
     from swe_tutor.llm.schemas import NumericSolution
 
     def solved(answer):
-        monkeypatch.setattr(grade.llm, "structured", lambda *a, **k: NumericSolution(working="3*8*5", answer=answer))
+        monkeypatch.setattr(grade.llm, "structured", lambda *a, **k: NumericSolution(answer=answer))
 
     item = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt=PIPELINE,
                 data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""})
@@ -97,6 +97,26 @@ def test_printed_output_then_an_explanation_is_right():
     assert grade.grade(item, {"output": explained}).score == 1.0
     assert grade.grade(item, {"output": "gamma\ndelta\nalpha"}).score < 1.0  # more output isn't an explanation
     assert grade.grade(item, {"output": "gamma\n\nwrong because reasons were given here"}).score < 1.0
+
+
+def test_a_multiple_choice_question_is_kept_only_if_answered_blind_to_its_key(monkeypatch):
+    from swe_tutor.llm.schemas import KeyCheck
+
+    monkeypatch.setattr(generate, "CHECK_KEYS", True)
+    seen = []
+
+    def checker(purpose, system, prompt, output, **k):
+        """Answers truthfully: from /home/lee/data/raw, cd ../.. goes to /home/lee."""
+        seen.append(prompt)
+        options = [line[3:] for line in prompt.splitlines() if line[:3] in ("A. ", "B. ", "C. ", "D. ")]
+        return KeyCheck(answer="ABCD"[options.index("/home/lee")])
+
+    monkeypatch.setattr(generate.llm, "structured", checker)
+    q = _item(kind="mcq", prompt="From /home/lee/data/raw, where does cd ../.. go?",
+              choices=["/home/lee", "/home/lee/data", "/home", "/"], answer_index=0)
+    assert generate.validate_item(q.model_copy()) is not None
+    assert generate.validate_item(q.model_copy(update={"answer_index": 1})) is None  # keyed /home/lee/data
+    assert "Options:" in seen[0] and "keyed" not in seen[0].lower()  # never told which one is keyed
 
 
 # ---------------------------------------------------------------- modify and fix

@@ -19,6 +19,9 @@ def offline(request, monkeypatch):
 
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+        from swe_tutor.llm import generate
+
+        monkeypatch.setattr(generate, "CHECK_KEYS", False)  # test questions have no real answers to check
     get_settings.cache_clear()
     llm.reset()
     preparer.reset()

@@ -27,6 +27,7 @@ DEFAULTS: dict[str, Any] = {
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
         "note_check": SONNET,  # is a note in your own words accurate?
+        "check_key": SONNET,  # answering each new multiple-choice question blind, to check its key
         # Prompt problems run your prompt as written, on a fast cheap model: what you'd use for
         # classification and extraction at volume (llm/prompt_runner.py).
         "run_learner_prompt": HAIKU,

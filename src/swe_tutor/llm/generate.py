@@ -15,7 +15,7 @@ from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompt_runner, prompts
 from swe_tutor.llm.client import LLMError, llm
-from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, LessonContent
+from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
 
@@ -158,6 +158,34 @@ def _valid_prompt_problem(g: GeneratedItem) -> bool:
     return True
 
 
+# Every new multiple-choice question is answered blind by a second model before it's kept
+# (tests switch this off; their questions have no real answers).
+CHECK_KEYS = True
+
+
+def check_key(g: GeneratedItem) -> bool:
+    """Whether a model answering the question from scratch, without its key, picks the keyed
+    option (and reason). Writers working fast can work a problem out right in the explanation
+    and still key the wrong option (`cd ../..` from /home/lee/data/raw keyed as /home/lee/data),
+    or write a question none of whose options is right. If the check can't run, the question is
+    kept: mechanical checks still apply, and it's logged."""
+    letters = "ABCDEFGH"
+    text = [g.prompt, "", "Options:", *(f"{letters[i]}. {c}" for i, c in enumerate(g.choices))]
+    if g.kind == "two_tier":
+        text += ["", "Reasons:", *(f"{letters[i]}. {r}" for i, r in enumerate(g.reasons))]
+    try:
+        got = llm.structured("check_key", prompts.KEY_CHECKER, "\n".join(text), KeyCheck, max_tokens=4000)
+    except LLMError as e:
+        log.warning("couldn't check a question's answer key (%s); keeping it", e)
+        return True
+    right = got.answer.strip().upper()[:1] == letters[g.answer_index]
+    if g.kind == "two_tier":
+        right = right and got.reason.strip().upper()[:1] == letters[g.reason_index]
+    if not right:
+        log.info("dropping %s: answered blind as %s/%s, keyed %s", g.kind, got.answer, got.reason, letters[g.answer_index])
+    return right
+
+
 def validate_item(g: GeneratedItem) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't."""
     if not g.prompt.strip():
@@ -170,6 +198,8 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             log.info("dropping multiple-choice question that gives its answer away (%s)", cue)
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
+        if CHECK_KEYS and not check_key(g):
+            return None
     elif g.kind == "prompt":
         if not _valid_prompt_problem(g):
             return None
@@ -203,6 +233,8 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
         g.reasons, g.reason_index = shuffle_choices(g.reasons, g.reason_index)
+        if CHECK_KEYS and not check_key(g):
+            return None
     elif g.kind == "predict_output":
         script = extract_code(g.prompt, "bash")
         if script:  # a question about the shell: run it in the sandbox

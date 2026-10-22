@@ -20,6 +20,7 @@ const PURPOSES: [string, string][] = [
   ['breakdown', "Breaking a question into its ideas ('New to me')"],
   ['catchup_plan', 'Planning catch-ups and new topics'],
   ['note_check', 'Checking your notes for accuracy'],
+  ['check_key', 'Checking answer keys (answering new questions blind)'],
   ['run_learner_prompt', 'Running your prompts (prompt problems)'],
   ['delegate_impl', 'The agent that implements your specs'],
 ]

@@ -72,8 +72,15 @@ class ItemBatch(BaseModel):
     items: list[GeneratedItem]
 
 
+# No field for written-out reasoning in these two: the model thinks before answering anyway, and
+# asking it to write its reasoning into the output gets the request refused (Anthropic blocks
+# what looks like extracting reasoning traces).
+class KeyCheck(BaseModel):
+    answer: str = Field(description="The letter of the correct option, or 'none' if no option is correct")
+    reason: str = Field(default="", description="For a which-and-why question: the letter of the correct reason, else ''")
+
+
 class NumericSolution(BaseModel):
-    working: str = Field(description="The calculation, step by step")
     answer: str = Field(description="The final answer only: a number or expression such as 120, 3/4 or sqrt(2)/2")
 
 

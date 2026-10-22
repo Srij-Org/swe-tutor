@@ -55,6 +55,8 @@ EFFORT: dict[str, str] = {
     "breakdown": "low",
     "catchup_plan": "medium",
     "note_check": "low",
+    # Answer keys are checked carefully: a wrong key teaches the wrong thing.
+    "check_key": "medium",
     "run_learner_prompt": "low",
     "delegate_impl": "low",
 }
