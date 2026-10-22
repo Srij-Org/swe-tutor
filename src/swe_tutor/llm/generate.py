@@ -250,6 +250,9 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
     elif g.kind == "numeric":
         if numeric.parse_answer(g.expected_output) is None:
             return None
+        if numeric.worked_answer_disagrees(g.expected_output, g.reference_answer) is not None:
+            log.info("dropping numeric item: answer %s disagrees with its worked solution", g.expected_output)
+            return None
         g.tolerance = g.tolerance if 0 < g.tolerance <= 1 else numeric.DEFAULT_TOLERANCE
     elif g.kind == "review_diff":
         if not g.rubric or "```diff" not in g.prompt:

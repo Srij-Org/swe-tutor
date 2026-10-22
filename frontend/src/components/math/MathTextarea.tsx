@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { Search, Sigma } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import { Markdown } from '../Markdown'
+import { AS_TYPED } from '../ui'
 import { searchSymbols, symbolsFor, type MathSymbol } from './symbols'
 
 type Topic = { id: string; track_id: string }
@@ -82,6 +83,7 @@ export function MathTextarea({
 
   const textarea = (
     <textarea
+      {...AS_TYPED}
       ref={ref}
       value={value}
       disabled={disabled}

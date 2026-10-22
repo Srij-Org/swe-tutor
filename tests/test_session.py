@@ -567,3 +567,17 @@ def test_page_text_skips_page_chrome():
     text = "".join(parser.parts)
     assert parser.description == "How loops work"
     assert "A loop repeats code." in text and "Home" not in text and "var x" not in text and "2026" not in text
+
+
+def test_a_retired_question_chosen_in_advance_is_replaced(db, graph, fake_llm):
+    from swe_tutor.db.models import StudySession
+
+    old = Item(topic_id="py-loops", level=1, kind="short", prompt="Old question", data={}, retired=True)
+    db.add(old)
+    db.flush()
+    s = StudySession(kind="focus", state={"queue": [{"type": "practice", "topic_id": "py-loops", "level": 1,
+                                                     "item_id": old.id}], "current": None, "history": []})
+    db.add(s)
+    db.flush()
+    step = sess.current(db, s)
+    assert step["type"] == "item" and step["item"]["id"] != old.id

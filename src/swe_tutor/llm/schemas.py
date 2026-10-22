@@ -72,6 +72,11 @@ class ItemBatch(BaseModel):
     items: list[GeneratedItem]
 
 
+class NumericSolution(BaseModel):
+    working: str = Field(description="The calculation, step by step")
+    answer: str = Field(description="The final answer only: a number or expression such as 120, 3/4 or sqrt(2)/2")
+
+
 class GradeResult(BaseModel):
     score: float = Field(description="0.0 to 1.0")
     verdict: Literal["correct", "partially_correct", "incorrect"]

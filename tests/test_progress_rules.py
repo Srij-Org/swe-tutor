@@ -231,3 +231,46 @@ def test_no_explain_step_in_maths(db, graph, fake_llm):
     assert not any(st["type"] == "explain" for st in s.state["queue"])
     sess._after_practice(db, s, graph, "py-loops", 2, True)
     assert any(st["type"] == "explain" for st in s.state["queue"])
+
+
+def test_answers_marked_wrong_by_a_faulty_key_are_put_right(db, graph):
+    from datetime import UTC, datetime, timedelta
+
+    from swe_tutor.db.models import ReviewLog
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import rescore, scheduler
+
+    working = "At t=1, u=4. du/dt=3, dv/du=2u=8, ds/dv=5. Product: 3*8*5 = 120."
+    item = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt="ds/dt at t = 1?",
+                data={"expected_output": "240", "reference_answer": working, "explanation": "3 * 8 * 5 = 120."})
+    unsure = Item(topic_id="math-vectors", level=1, kind="numeric", prompt="?",
+                  data={"expected_output": "-11", "reference_answer": "Sum = -14.", "explanation": "No number."})
+    printed = Item(topic_id="tool-shell", level=2, kind="predict_output", prompt="What does it print?",
+                   data={"expected_output": "gamma\ndelta"})
+    db.add_all([item, unsure, printed])
+    db.flush()
+    then = datetime.now(UTC) - timedelta(days=3)
+    unit = scheduler.ensure_unit(db, "math-derivatives", 2, when=then)
+    s = StudySession(kind="daily", state={"queue": [], "current": None, "history": [], "requeued": []})
+    db.add(s)
+    db.flush()
+    miss = Attempt(item_id=item.id, context="review", score=0.0, confidence=4, response={"text": "120"},
+                   feedback={"verdict": "incorrect"}, session_id=s.id, duration_ms=30_000)
+    explained = Attempt(item_id=printed.id, context="practice", score=0.5, confidence=3, response={
+        "output": "gamma\ndelta\n\nthis is because > overwrites and >> appends"}, feedback={})
+    db.add_all([miss, explained])
+    db.flush()
+    scheduler.review(db, unit, scheduler.Rating.Again, when=miss.created_at)
+    s.state = {**s.state, "requeued": ["math-derivatives:2"],
+               "queue": [{"type": "review", "topic_id": "math-derivatives", "level": 2},
+                         {"type": "retest", "topic_id": "math-derivatives", "level": 2, "of": miss.id}]}
+    set_setting(db, "follow_ups", [{"attempt_id": miss.id, "topic_id": "math-derivatives", "level": 2,
+                                    "reason": "mistake", "due": "2026-01-01T00:00:00+00:00"}])
+    db.flush()
+    rescore.run_once(db, None)
+    assert item.data["expected_output"] == "120" and miss.score == 1.0 and explained.score == 1.0
+    assert unsure.retired  # its explanation doesn't back the working: not trusted either way
+    ratings = [r.rating for r in db.scalars(select(ReviewLog).where(ReviewLog.topic_id == "math-derivatives"))]
+    assert scheduler.Rating.Again not in ratings and unit.lapses == 0  # the review counts as passed
+    assert s.state["queue"] == [] and s.state["requeued"] == []  # no re-ask, no re-test
+    assert get_setting(db, "follow_ups") == []

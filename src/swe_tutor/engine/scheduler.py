@@ -110,6 +110,23 @@ def ensure_units_for_learned(db: Session) -> list[tuple[str, int]]:
     return added
 
 
+def replay(db: Session, unit: ReviewUnit) -> ReviewUnit:
+    """Rebuild a memory unit's schedule from its review log, e.g. after a review's rating was
+    corrected (a right answer marked wrong). Its counts are left to the caller: units made before
+    every review was logged have a shorter log than history. The due date can differ by a day or
+    so: FSRS fuzzes intervals."""
+    logs = list(db.scalars(select(ReviewLog).where(ReviewLog.topic_id == unit.topic_id, ReviewLog.level == unit.level)
+                           .order_by(ReviewLog.reviewed_at)))
+    if not logs:
+        return unit
+    card = Card()
+    for log in logs:
+        card, _ = _scheduler.review_card(card, Rating(log.rating), _as_utc(log.reviewed_at))
+    unit.card, unit.due, unit.last_review = card.to_dict(), card.due, _as_utc(logs[-1].reviewed_at)
+    db.flush()
+    return unit
+
+
 def review(db: Session, unit: ReviewUnit, rating: Rating, when: datetime | None = None, implicit: bool = False) -> ReviewUnit:
     when = when or now_utc()
     was_confirmed = confirmed(unit)

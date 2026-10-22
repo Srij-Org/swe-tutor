@@ -12,6 +12,15 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
   discounted answers: maths levels take the replayed belief wherever it's higher, and any level
   the replay learned is marked learned. Nothing is ever taken away: the replay can't see what
   the diagnostic inferred, so it's only trusted where it gives more.
+3 (Oct 2026). A numeric question can contradict itself: its worked solution reaches one value
+  and its stored answer says another (3 * 8 * 5 = 120, stored as 240), so a right answer was
+  marked wrong. Where the explanation states the worked value too, the stored answer is
+  corrected and past answers re-marked, and what the wrong mark set off is undone: the failed
+  review is re-rated and its memory unit replayed, and the re-asks it queued are dropped.
+  Otherwise the question is retired. "What does it print?" answers that gave the exact output
+  and then an explanation are marked right (only the output is marked; grade.output_then_prose).
+  Written maths answers given since version 2 (a re-test queued before it, then served) are
+  discounted like the rest. Then the replay runs again.
 """
 
 import logging
@@ -23,14 +32,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from swe_tutor.db.models import Attempt, Item, Mastery
+from swe_tutor.db.models import Attempt, Item, Mastery, ReviewLog, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import mastery, scheduler
 from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 2
+RESCORE_VERSION = 3
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
 RETIRED_KINDS = {"maths": ("short",)}
@@ -84,6 +93,94 @@ def ignore_optional_points(db: Session) -> int:
             changed += 1
     db.flush()
     return changed
+
+
+def fix_contradicting_answers(db: Session) -> list[Attempt]:
+    """Numeric questions whose stored answer disagrees with their own worked solution. Two
+    sources (the worked solution and the explanation) against one field: the field is corrected
+    and past answers re-marked; without the explanation's agreement the question is retired.
+    Returns the answers now marked right."""
+    from swe_tutor.runner import numeric
+
+    fixed = []
+    for item in db.scalars(select(Item).where(Item.kind == "numeric")):
+        d = item.data
+        worked = numeric.worked_answer_disagrees(d.get("expected_output", ""), d.get("reference_answer", ""))
+        if worked is None:
+            continue
+        if not numeric.mentions(d.get("explanation", ""), worked):
+            item.retired = True
+            continue
+        item.data = {**d, "expected_output": worked, "corrected_from": d.get("expected_output", "")}
+        tolerance = d.get("tolerance") or numeric.DEFAULT_TOLERANCE
+        for a in db.scalars(select(Attempt).where(Attempt.item_id == item.id)):
+            if a.dont_know or a.score >= 1.0 or not numeric.equivalent((a.response or {}).get("text", ""), worked, tolerance):
+                continue
+            a.score = 1.0
+            a.feedback = {**(a.feedback or {}), "verdict": "correct", "expected_output": worked}
+            flag_modified(a, "feedback")
+            fixed.append(a)
+    db.flush()
+    return fixed
+
+
+def credit_explained_outputs(db: Session) -> list[Attempt]:
+    """"What does it print?" answers with the exact output, then an explanation: right."""
+    from swe_tutor.llm.grade import output_then_prose
+
+    fixed = []
+    for a in db.scalars(select(Attempt).join(Item).where(Item.kind == "predict_output", Attempt.score < 1.0)):
+        if output_then_prose((a.response or {}).get("output", ""), a.item.data.get("expected_output", "")):
+            a.score = 1.0
+            a.feedback = {**(a.feedback or {}), "verdict": "correct"}
+            flag_modified(a, "feedback")
+            fixed.append(a)
+    db.flush()
+    return fixed
+
+
+def undo_miss_effects(db: Session, attempts: list[Attempt]) -> None:
+    """What marking these answers wrong set off: the review they failed (re-rated, and its memory
+    unit replayed from its log), the re-ask later in the same session and the re-tests planned."""
+    from swe_tutor.engine.session import _slow
+
+    ids = {a.id for a in attempts}
+    for a in attempts:
+        topic_id, level = a.item.topic_id, a.item.level
+        if a.context in ("review", "recall", "remediation"):
+            at = scheduler._as_utc(a.created_at)
+
+            def apart(r: ReviewLog, at: datetime = at) -> float:
+                return abs((scheduler._as_utc(r.reviewed_at) - at).total_seconds())
+
+            logs = db.scalars(select(ReviewLog).where(ReviewLog.topic_id == topic_id, ReviewLog.level == level,
+                                                      ReviewLog.implicit.is_(False)))
+            entry = min(logs, key=apart, default=None)
+            unit = db.get(ReviewUnit, (topic_id, level))
+            if entry is not None and unit is not None and apart(entry) < 10:
+                if entry.rating == int(scheduler.Rating.Again):
+                    unit.lapses = max(0, unit.lapses - 1)  # that miss wasn't one
+                entry.rating = int(scheduler.rating_for(a.score, confidence=a.confidence, hints_used=a.hints_used,
+                                                        assisted=a.assisted, slow=_slow(a.item, a.duration_ms)))
+                scheduler.replay(db, unit)
+        s = db.get(StudySession, a.session_id) if a.session_id else None
+        if s is not None and s.ended_at is None:
+            state = dict(s.state)
+            queue = [st for st in state.get("queue", []) if st.get("of") != a.id]
+            key = f"{topic_id}:{level}"
+            if key in state.get("requeued", []):
+                again = next((i for i, st in enumerate(queue) if st.get("type") == "review"
+                              and (st.get("topic_id"), st.get("level")) == (topic_id, level)), None)
+                if again is not None:
+                    queue.pop(again)
+                state["requeued"] = [k for k in state["requeued"] if k != key]
+            state["queue"] = queue
+            s.state = state
+            flag_modified(s, "state")
+    follow_ups = get_setting(db, "follow_ups") or []
+    if any(e.get("attempt_id") in ids for e in follow_ups):
+        set_setting(db, "follow_ups", [e for e in follow_ups if e.get("attempt_id") not in ids])
+    db.flush()
 
 
 def credit_from_history(db: Session, raise_tracks: frozenset[str] = frozenset()) -> list[tuple[str, int]]:
@@ -143,6 +240,13 @@ def run_once(db: Session, db_path: Path | None) -> list[tuple[str, int]]:
         rescored = ignore_optional_points(db)
         log.info("discounted %d answers, retired %d questions, re-scored %d answers without optional points",
                  discounted, retired, rescored)
+        raise_tracks = frozenset(RETIRED_KINDS)
+    if done < 3:
+        discount_retired_kinds(db, load_graph(db))  # written maths answers given since version 2
+        drop_discounted_follow_ups(db)
+        fixed = fix_contradicting_answers(db) + credit_explained_outputs(db)
+        undo_miss_effects(db, fixed)
+        log.info("re-marked %d answers marked wrong by a faulty answer key or an added explanation", len(fixed))
         raise_tracks = frozenset(RETIRED_KINDS)
     credited = credit_from_history(db, raise_tracks)
     set_setting(db, "rescore_version", RESCORE_VERSION)

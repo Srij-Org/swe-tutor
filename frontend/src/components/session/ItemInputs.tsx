@@ -3,7 +3,7 @@ import { Play, RotateCcw } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { api, type ItemPayload, type PromptCaseResult } from '../../api'
 import { Markdown } from '../Markdown'
-import { Button } from '../ui'
+import { AS_TYPED, Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
 
 export type Draft = {
@@ -72,6 +72,30 @@ export function draftText(item: ItemPayload, d: Draft): string {
   }
   if (item.kind === 'parsons') return (d.lines ?? []).join('\n')
   return d.output ?? d.code ?? d.text ?? ''
+}
+
+/** What earns the marks, for each kind of question: shown with every question, so it's never a
+ * guess whether an explanation is wanted (a "what does it print?" marks only the output). */
+const MARKED: Record<string, string> = {
+  mcq: 'Pick one option.',
+  two_tier: 'Pick an answer, then the reason it holds. Both are marked.',
+  predict_output: 'Only the output is marked: type exactly what it prints, line for line. No explanation needed.',
+  numeric: 'Only the value is marked: a number or expression. No working needed.',
+  parsons: 'Put every line in order; any order that behaves the same counts.',
+  code: 'Marked by the tests: run them as often as you like.',
+  modify: 'Marked by the tests: run them as often as you like.',
+  fix: 'Marked by the tests: run them as often as you like.',
+  shell: 'Marked by checking the folder after your commands run.',
+  short: 'Marked on the key ideas the question asks for, in your own words. A sentence or two is enough.',
+  scenario: 'Marked on the key points of your reasoning: the decision and why.',
+  design: 'Marked on the substance (requirements, design, tradeoffs, risks) and on being clear enough to act on.',
+  review_diff: 'Marked on the problems you find and why each matters.',
+  prompt: 'Your prompt is run on hidden examples: marked on how many it gets right.',
+  delegate: 'An agent implements your spec without seeing the tests: marked on the tests its code passes.',
+}
+
+export function markedFor(kind: string): string | undefined {
+  return MARKED[kind]
 }
 
 /** A list of options to pick one of; after answering, the right one is green and a wrong pick red. */
@@ -218,8 +242,9 @@ export function ItemInput({
     case 'predict_output':
       return (
         <div>
-          <label className="mb-1 block text-sm font-medium text-muted">What does it print? (exactly)</label>
+          <label className="mb-1 block text-sm font-medium text-muted">The output</label>
           <textarea
+            {...AS_TYPED}
             value={draft.output ?? ''}
             disabled={disabled}
             onChange={(e) => setDraft({ output: e.target.value })}
@@ -252,6 +277,7 @@ export function ItemInput({
             Your spec for the agent: it sees only this, never the tests
           </label>
           <textarea
+            {...AS_TYPED}
             value={draft.text ?? ''}
             disabled={disabled}
             onChange={(e) => setDraft({ text: e.target.value })}
@@ -486,6 +512,7 @@ function PromptInput({ item, draft, setDraft, disabled }: { item: ItemPayload; d
         Your prompt (the system prompt; each input is sent as the message)
       </label>
       <textarea
+        {...AS_TYPED}
         value={draft.text ?? ''}
         disabled={disabled}
         onChange={(e) => setDraft({ text: e.target.value })}
@@ -555,6 +582,7 @@ function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dr
     <div className="space-y-3">
       <label className="block text-sm font-medium text-muted">Your commands, one per line</label>
       <textarea
+        {...AS_TYPED}
         value={draft.text ?? ''}
         disabled={disabled}
         onChange={(e) => setDraft({ text: e.target.value })}

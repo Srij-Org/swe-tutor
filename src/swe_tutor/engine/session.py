@@ -849,6 +849,14 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         return {"type": "explain", "step": step, "topic": topic, "progress": progress,
                 "prompt": explain_prompt(graph, step["topic_id"], step["level"])}
 
+    if step.get("item_id") and not step.get("served_at") and (chosen := db.get(Item, step["item_id"])) is not None \
+            and chosen.retired:
+        # Chosen in advance, then retired (e.g. a kind of question no longer asked): a fresh one instead.
+        step = {k: v for k, v in step.items() if k != "item_id"}
+        state = _state(s)
+        state["current"] = step
+        _save(s, state)
+        db.flush()
     if step.get("item_id") and not step.get("served_at"):
         # A question chosen in advance (a lesson's check, a catch-up's retry), shown from now.
         step = {**step, "served_at": datetime.now(UTC).isoformat()}

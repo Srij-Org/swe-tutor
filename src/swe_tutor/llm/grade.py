@@ -1,18 +1,23 @@
 """Grading: automatic where the answer is checkable, Claude against a rubric otherwise."""
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any
+
+from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Item
 from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
-from swe_tutor.llm.schemas import RubricGrade
+from swe_tutor.llm.schemas import NumericSolution, RubricGrade
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
 AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "prompt",
               "delegate"}
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -114,10 +119,21 @@ def grade_delegate(item: Item, response: dict) -> Outcome:
     })
 
 
+# Words after the output that make it an explanation rather than more output.
+EXPLANATION_WORDS = 5
+
+
+def output_then_prose(answer: str, expected: str) -> bool:
+    """The exact output, then (after a blank line) an explanation: only the output is marked, so
+    explaining as well never costs marks (the question says it isn't needed)."""
+    head, sep, tail = _normalise_output(answer).partition("\n\n")
+    return bool(sep) and head == _normalise_output(expected) and len(tail.split()) >= EXPLANATION_WORDS
+
+
 def grade_predict_output(item: Item, response: dict) -> Outcome:
     expected = _normalise_output(item.data["expected_output"])
     given = _normalise_output(response.get("output", ""))
-    if given == expected:
+    if given == expected or output_then_prose(given, expected):
         score = 1.0
     elif given.split() == expected.split():
         score = 0.9  # right values, whitespace differs
@@ -173,11 +189,40 @@ def grade_shell(item: Item, response: dict) -> Outcome:
 
 
 def grade_numeric(item: Item, response: dict) -> Outcome:
-    right = numeric.equivalent(response.get("text", ""), item.data["expected_output"],
-                               item.data.get("tolerance") or numeric.DEFAULT_TOLERANCE)
+    given, expected = response.get("text", ""), item.data["expected_output"]
+    tolerance = item.data.get("tolerance") or numeric.DEFAULT_TOLERANCE
+    right = numeric.equivalent(given, expected, tolerance)
+    note = ""
+    if not right:
+        worked = numeric.worked_answer_disagrees(expected, item.data.get("reference_answer", ""))
+        if worked is not None and numeric.equivalent(given, worked, tolerance):
+            right, note = _settle_contradiction(item, given, expected)
     score = 1.0 if right else 0.0
-    return Outcome(score, "auto", {"verdict": _verdict(score), "expected_output": item.data["expected_output"],
-                                   **_reveal(item)})
+    feedback = {"verdict": _verdict(score), "expected_output": item.data["expected_output"], **_reveal(item)}
+    if note:
+        feedback["feedback"] = note
+    return Outcome(score, "auto", feedback)
+
+
+def _settle_contradiction(item: Item, given: str, stored: str) -> tuple[bool, str]:
+    """Your answer is the one the question's own worked solution reaches, but not its stored
+    answer: the question contradicts itself, so it's solved again from scratch to decide. If that
+    agrees with you, you're marked right and the question is corrected; if not, the question is
+    retired, since an answer key that disagrees with its own working can't be trusted."""
+    try:
+        solved = llm.structured("grade_deep", prompts.SOLVER, item.prompt, NumericSolution, max_tokens=4000).answer
+    except LLMError:
+        solved = ""
+    tolerance = item.data.get("tolerance") or numeric.DEFAULT_TOLERANCE
+    if solved and numeric.equivalent(given, solved, tolerance):
+        item.data = {**item.data, "expected_output": given.strip(), "corrected_from": stored}
+        flag_modified(item, "data")
+        log.warning("item %s: stored answer %s was wrong, corrected to %s", item.id, stored, given)
+        return True, (f"Right. The answer stored with this question said {stored}, which disagreed with its own "
+                      "worked solution; solved again from scratch it's yours, so the question has been corrected.")
+    item.retired = True
+    log.warning("item %s: stored answer %s disagrees with its working; retired", item.id, stored)
+    return False, ""
 
 
 def grade_with_claude(item: Item, response: dict, deep: bool) -> Outcome:

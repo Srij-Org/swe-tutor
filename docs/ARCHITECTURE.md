@@ -184,13 +184,25 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     The *Your AI-native workflow* path project builds a CLAUDE.md, a skill, a hook, a review
     subagent, an MCP connection and a measured classifier in your own repo.
 
-14. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
+14. **Marking you can trust**: every question shows what earns its marks (`ItemInputs.MARKED`:
+    "only the output is marked", "only the value", "in your own words, a sentence or two"), and
+    the writer must say the same in the prompt (`prompts.ITEM_RULES`): a "what does it print?"
+    never asks why, and the exact output followed by an explanation is still right
+    (`grade.output_then_prose`). A numeric question whose stored answer isn't any value its worked
+    solution states is dropped when written (`numeric.worked_answer_disagrees`); if one slips
+    through and your answer is the worked solution's, it's solved again from scratch (Opus): if
+    that agrees with you, you're right and the question is corrected, otherwise it's retired. A
+    question retired after being queued is replaced with a fresh one when its turn comes. Answer
+    boxes turn off autocorrect and inline predictions (`ui.AS_TYPED`), which rewrote `>> ` in
+    Chrome on macOS.
+
+15. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
     Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`
     is shown as a matrix: `components/math/notation.ts` in the app (on inside maths topics via the
     `MathsNotation` context) and `notes.latex_matrices` in the vault. Code and existing `$…$` are
     never touched.
 
-15. **Design rules** (`frontend/src/index.css`, `components/nav.ts`): green, amber and red mean
+16. **Design rules** (`frontend/src/index.css`, `components/nav.ts`): green, amber and red mean
     status only (right or at target, in progress, wrong); each page has one other hue for its
     header, sections and sidebar entry; tracks have no colour (18 tracks can't be told apart by
     hue). Motion plays once (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't

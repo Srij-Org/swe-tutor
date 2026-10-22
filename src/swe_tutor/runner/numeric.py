@@ -75,3 +75,27 @@ def equivalent(given: str, expected: str, tolerance: float = DEFAULT_TOLERANCE) 
         return True
     except (TypeError, ValueError, ZeroDivisionError):
         return False
+
+
+# Values a worked solution states as results: what follows "=" or "≈" ("3 * 8 * 5 = 120").
+_STATED = re.compile(r"[=≈]\s*\$?\s*([-−+]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?%?)")
+_NUMBER = re.compile(r"[-−]?\d+(?:\.\d+)?(?:/\d+)?")
+
+
+def stated_results(text: str) -> list[str]:
+    return [v.replace("−", "-") for v in _STATED.findall(text or "")]
+
+
+def worked_answer_disagrees(expected: str, reference: str) -> str | None:
+    """The answer a question's worked solution arrives at (the last value it states), when the
+    stored answer is none of the values it states: the question contradicts itself. A writer can
+    work a problem through correctly and still slip in the answer field (240 for 3 * 8 * 5)."""
+    stated = stated_results(reference)
+    if not stated or any(equivalent(v, expected) for v in stated):
+        return None
+    return stated[-1]
+
+
+def mentions(text: str, value: str) -> bool:
+    """Whether a number equal to `value` appears anywhere in the text."""
+    return any(equivalent(n.replace("−", "-"), value) for n in _NUMBER.findall(text or ""))

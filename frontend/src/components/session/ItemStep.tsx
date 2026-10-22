@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
@@ -9,7 +9,7 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { useActiveTime } from './useActiveTime'
-import { draftText, hasAnswer, initialDraft, ItemInput, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
+import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
@@ -336,6 +336,12 @@ export function ItemStep({
           {longAnswer
             ? "Taking a while? For a review the key idea in a sentence or two is enough. If it won't come, take a hint or say I don't know: the feedback reminds you, and that's how reviews work."
             : 'Aim for about 2 minutes: the key idea is enough.'}
+        </p>
+      )}
+
+      {!result && markedFor(item.kind) && (
+        <p className="flex items-start gap-1.5 text-xs text-muted">
+          <Target className="mt-px h-3.5 w-3.5 shrink-0" /> {markedFor(item.kind)}
         </p>
       )}
 

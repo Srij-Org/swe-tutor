@@ -58,6 +58,47 @@ def test_numeric_item_validates_and_grades():
     assert grade.grade(item, {}, dont_know=True).feedback["expected_output"] == "3/4"
 
 
+PIPELINE = "u = 3t + 1, v = u^2, s = 5v. What is ds/dt at t = 1? Give a single number."
+WORKING = "At t=1, u=4. du/dt=3, dv/du=2u=8, ds/dv=5. Product: 3*8*5 = 120."
+
+
+def test_a_numeric_answer_that_contradicts_its_own_working_is_caught():
+    assert numeric.worked_answer_disagrees("240", WORKING) == "120"
+    assert numeric.worked_answer_disagrees("120", WORKING) is None
+    assert numeric.worked_answer_disagrees("7", "No values stated here.") is None  # nothing to check against
+    assert numeric.mentions("A v = (0,-14). The sum", "-14") and not numeric.mentions("A v = (0,-14)", "-11")
+    # Never written into the bank...
+    assert generate.validate_item(_item(kind="numeric", prompt=PIPELINE, expected_output="240",
+                                        reference_answer=WORKING)) is None
+
+
+def test_a_right_answer_to_a_self_contradicting_question_is_settled_by_solving_it_again(monkeypatch):
+    from swe_tutor.llm.schemas import NumericSolution
+
+    def solved(answer):
+        monkeypatch.setattr(grade.llm, "structured", lambda *a, **k: NumericSolution(working="3*8*5", answer=answer))
+
+    item = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt=PIPELINE,
+                data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""})
+    solved("120")
+    out = grade.grade(item, {"text": "120"})
+    assert out.score == 1.0 and item.data["expected_output"] == "120" and "corrected" in out.feedback["feedback"]
+    other = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt=PIPELINE,
+                 data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""})
+    solved("240")  # the stored answer was right after all, and the working wrong: retired either way
+    assert grade.grade(other, {"text": "120"}).score == 0.0 and other.retired
+    assert grade.grade(other, {"text": "7"}).score == 0.0  # an answer matching neither isn't a contradiction
+
+
+def test_printed_output_then_an_explanation_is_right():
+    item = Item(topic_id="tool-shell", level=2, kind="predict_output", prompt="What does it print?",
+                data={"expected_output": "gamma\ndelta"})
+    explained = "gamma\ndelta\n\nthis is because > overwrites the file and >> appends."
+    assert grade.grade(item, {"output": explained}).score == 1.0
+    assert grade.grade(item, {"output": "gamma\ndelta\nalpha"}).score < 1.0  # more output isn't an explanation
+    assert grade.grade(item, {"output": "gamma\n\nwrong because reasons were given here"}).score < 1.0
+
+
 # ---------------------------------------------------------------- modify and fix
 
 TESTS = "from solution import *\n\ndef test_total():\n    assert total([1, 2, 3]) == 6\n\ndef test_empty():\n    assert total([]) == 0\n"

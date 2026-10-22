@@ -25,6 +25,9 @@ Rules for every question:
   the skill (e.g. don't say "use a hash map"): learners must learn to choose the method.
 - Vary surface details across questions so answers can't be memorised.
 - Keep prompts short and concrete. Use realistic engineering contexts where natural.
+- Say what earns the marks, in the prompt: what the answer must contain and nothing more ("Give
+  only the output", "Give a single number", "In a sentence or two, say why"). Never ask for
+  something the marking ignores, or mark something the prompt didn't ask for.
 - Write for Python 3.13 with only the standard library, unless the topic is about a library.
 
 Kind-specific rules:
@@ -38,7 +41,10 @@ Kind-specific rules:
   the explanation), and none that require a particular term when the idea can be shown
   otherwise.
 - predict_output: a short deterministic program (no randomness, time, input or files);
-  expected_output is its exact stdout. Ask "What does this print?".
+  expected_output is its exact stdout. Ask "What does this print? Give only the output." Only
+  the output is marked: never ask why. When the reason matters, write a short question instead
+  that asks for both ("What does it print, and why? One sentence for the why.") with a rubric
+  point for each.
 - parsons: a 4-10 line solution whose lines the learner will reorder; lines include their
   indentation; every line must be needed; state what the program should do.
 - code: ask for one function. starter_code has the signature and a docstring with examples.
@@ -170,6 +176,11 @@ wrong point would stick.
 - If something is wrong or misleading: ok false, and in comment say which point and give the
   correct idea in 1-2 sentences. Don't rewrite the note.
 - Maths may be written as LaTeX between $ signs: read it as the maths it denotes."""
+
+SOLVER = """\
+Solve this maths problem from scratch, carefully, checking each step. Put the calculation in
+`working` and only the final value in `answer` (a number or expression: 120, 3/4, sqrt(2)/2),
+in the form the problem asks for."""
 
 GRADER = f"""\
 You grade a learner's answer for a personal software-engineering tutor.

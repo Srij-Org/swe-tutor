@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { Flame, Loader2 } from 'lucide-react'
-import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
 import type { Tone } from './tones'
 import { useEffect, useState } from 'react'
 
@@ -522,3 +522,13 @@ export function TrackBar({ name, value, right, title }: { name: string; value: n
     </div>
   )
 }
+
+/** For answer boxes: macOS autocorrect and inline predictions (on by default, and active in
+ * Chrome) rewrite what you type when you press space, e.g. `>> ` lost its first `>`. Answers are
+ * code, shell and maths as often as prose, so the box keeps exactly what you type. */
+export const AS_TYPED = {
+  autoCorrect: 'off',
+  autoCapitalize: 'off',
+  autoComplete: 'off',
+  writingsuggestions: 'false', // macOS/Chrome inline predictive text
+} as unknown as TextareaHTMLAttributes<HTMLTextAreaElement>
