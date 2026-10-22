@@ -34,13 +34,17 @@ def startup() -> None:
                 log.info("ended %d sessions left open since yesterday or earlier", ended)
     except Exception:
         log.exception("ending stale sessions failed")
+    rescored = False
     try:
+        from swe_tutor.db.settings_store import get_setting
         from swe_tutor.engine import rescore
 
         with session_scope() as db:
+            rescored = (get_setting(db, "rescore_version") or 0) < rescore.RESCORE_VERSION
             if credited := rescore.run_once(db, settings.db_path):
                 log.info("re-scored past answers: %d levels now count as learned: %s", len(credited), credited)
     except Exception:
+        rescored = False
         log.exception("re-scoring past answers failed; nothing was changed")
     log.info("curriculum loaded: %s", counts)
     threading.Thread(target=_fit_scheduler, name="fit-fsrs", daemon=True).start()
@@ -51,9 +55,10 @@ def startup() -> None:
 
         vault = get_vault()
         vault.ensure()
-        if settings.vault_sync_on_start and vault.needs_upgrade():
-            # First start, or new note types since the last version: (re)write every note in the
-            # background so the whole curriculum and concept graph appear in Obsidian.
+        if settings.vault_sync_on_start and (vault.needs_upgrade() or rescored):
+            # First start, new note types since the last version, or past answers re-marked
+            # (mistakes, topic notes and the dashboard would still show the old marks): (re)write
+            # every note in the background so the whole curriculum and concept graph appear in Obsidian.
             threading.Thread(target=_sync_vault, name="vault-sync", daemon=True).start()
     except OSError as e:
         from swe_tutor.vault.writer import record_error
