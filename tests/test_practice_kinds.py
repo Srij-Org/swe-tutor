@@ -340,3 +340,24 @@ def test_optional_rubric_points_dont_count():
         RubricPoint(point="Explains why the order reverses", met="yes", note=""),
         RubricPoint(point="Optionally gives the computed AB and BA", met="no", note="")], misconceptions=[])
     assert grade.rubric_score(result) == 1.0
+
+
+def test_the_building_ladder_says_where_you_are(db, graph):
+    from swe_tutor.engine import progression
+
+    root = PROJECT_ROOT / "curriculum"
+    mastery.infer_known(db, "py-running-code", 3)
+    ladder = progression.ladder(db, graph, root)
+    assert ladder["coding"]["topics"] >= 1 and ladder["coding"]["make_due"]
+    build = ladder["build"]
+    assert not build["open"] and build["gate"]["id"] == "py-functions" and build["gate"]["level"] == 3
+    assert ladder["path"][0]["key"] == "notes-cli" and ladder["path"][0]["state"] == "available"
+    uses = progression.projects_using(root, "tool-shell")
+    assert any(p["key"] == "notes-cli" and p["role"] == "uses" for p in uses)
+    assert any(p["role"] == "needs" for p in progression.projects_using(root, "agt-coding-with-agents"))
+
+
+def test_a_topic_at_its_target_can_go_deeper(db, graph):
+    mastery.infer_known(db, "py-running-code", 3)
+    s = sess.start_focus(db, "py-running-code")
+    assert s.state["queue"][0]["level"] == 4  # past the target: L4 Analyse, optional

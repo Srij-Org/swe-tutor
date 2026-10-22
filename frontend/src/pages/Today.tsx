@@ -368,6 +368,7 @@ export function TodayPage() {
               </div>
             ) : t.path_next ? (
               <div className="mt-2 text-sm">
+                <p className="text-xs font-medium tracking-wide text-good uppercase">Ready when you are</p>
                 <p>
                   <strong>{t.path_next.title}</strong>
                   {t.path_next.est_hours && <span className="text-xs text-muted"> · ~{t.path_next.est_hours}h</span>}
@@ -376,6 +377,12 @@ export function TodayPage() {
                 <Button size="sm" className="mt-3" onClick={() => startPath.mutate(t.path_next!.key)} loading={startPath.isPending}>
                   Start it
                 </Button>
+                <p className="mt-2 text-xs text-muted">
+                  Built in your own editor, between sessions; each milestone is reviewed from your folder.{' '}
+                  <Link to="/projects" className="text-accent hover:underline">
+                    How it works
+                  </Link>
+                </p>
                 {startPath.error && <div className="mt-2"><ErrorBox error={startPath.error} /></div>}
               </div>
             ) : (

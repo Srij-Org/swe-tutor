@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, Search, Unlock } from 'lucide-react'
+import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
@@ -66,9 +66,19 @@ export function TopicPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="primary" onClick={() => study.mutate()} loading={study.isPending} disabled={blocked.length > 0 || complete}>
-                <Play className="h-4 w-4" /> {complete ? 'At target depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
-              </Button>
+              {complete && t.can_go_deeper ? (
+                <Button
+                  onClick={() => study.mutate()}
+                  loading={study.isPending}
+                  title="Optional: past the depth your goal needs. Reviews keep what you've learned either way."
+                >
+                  <Play className="h-4 w-4" /> Go deeper: L{t.edge + 1} {LEVEL_NAMES[t.edge + 1]}
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={() => study.mutate()} loading={study.isPending} disabled={blocked.length > 0 || complete}>
+                  <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
+                </Button>
+              )}
               {!complete && blocked.length === 0 && (
                 <Button
                   onClick={() => testOut.mutate()}
@@ -103,6 +113,7 @@ export function TopicPage() {
             </p>
           )}
           {study.error && <div className="mt-3"><ErrorBox error={study.error} /></div>}
+          {complete && <WhatsNext t={t} />}
 
           <Card className="mt-6">
             <SectionHeader icon={Layers} tone="teal" title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
@@ -318,3 +329,84 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
   )
 }
 
+/** At target depth: where this topic goes from here, so "done" never reads as a dead end. */
+function WhatsNext({ t }: { t: TopicDetail }) {
+  const next = t.unlocks.slice(0, 4)
+  const python = t.track_id === 'python'
+  return (
+    <Card className="mt-6 border-good/30">
+      <SectionHeader
+        as="h3"
+        icon={Route}
+        tone="teal"
+        title="At target depth: where it goes from here"
+        subtitle="Your goal needs this topic to this depth. From here it keeps growing without you having to plan it:"
+      />
+      <ul className="mt-4 space-y-2.5 text-sm">
+        <li className="flex gap-2">
+          <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+          <span>
+            <strong>Reviews</strong> bring it back at growing intervals, so it stays learned.
+          </span>
+        </li>
+        {next.length > 0 && (
+          <li className="flex gap-2">
+            <Unlock className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+            <span>
+              <strong>Topics built on it</strong> use it at a harder level:{' '}
+              {next.map((u, i) => (
+                <span key={u.id}>
+                  {i > 0 && ', '}
+                  <Link to={`/topic/${u.id}`} className="text-accent hover:underline">
+                    {u.name}
+                  </Link>
+                </span>
+              ))}
+              {t.unlocks.length > next.length && ` and ${t.unlocks.length - next.length} more`}.
+            </span>
+          </li>
+        )}
+        {python && (
+          <li className="flex gap-2">
+            <Code2 className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+            <span>
+              <strong>Your code with it gets harder</strong> in every session's coding block (trace, change, then write)
+              and in build tasks that combine topics.{' '}
+              <Link to="/projects" className="text-accent hover:underline">
+                How code gets harder →
+              </Link>
+            </span>
+          </li>
+        )}
+        {t.projects.length > 0 && (
+          <li className="flex gap-2">
+            <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+            <span>
+              <strong>Projects</strong> put it to work in a real tool you build:{' '}
+              {t.projects.map((p, i) => (
+                <span key={p.key}>
+                  {i > 0 && ', '}
+                  <Link to="/projects" className="text-accent hover:underline">
+                    {p.title}
+                  </Link>
+                  {p.role === 'needs' && ' (opens once this is learned)'}
+                </span>
+              ))}
+              .
+            </span>
+          </li>
+        )}
+        {t.can_go_deeper && (
+          <li className="flex gap-2">
+            <Layers className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+            <span>
+              <strong>Going deeper is optional:</strong> L{t.edge + 1} {LEVEL_NAMES[t.edge + 1]} (above) asks for{' '}
+              {t.edge + 1 === 4 ? 'tradeoffs and behaviour at scale' : 'designing with it under real constraints'}. Worth it
+              when a project or job leans on this topic.
+            </span>
+          </li>
+        )}
+      </ul>
+    </Card>
+  )
+}

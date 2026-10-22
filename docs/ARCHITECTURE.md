@@ -151,20 +151,27 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     summary), not with % right: above 90% usually means too easy (the 85% rule, Wilson et al.,
     2019), and a question before its lesson isn't counted as a miss.
 
-11. **Projects** (`curriculum/projects.yaml`, `engine/project_path.py`): a fixed path of four
+11. **How code gets harder** (`engine/progression.py`, `GET /api/progression`, the top of the Projects
+    page): the daily coding block (trace, change, write; in every session), build tasks (in
+    sessions, from Functions L3, every 5 levels learned) and the project path (your own editor,
+    started from Today when one is ready), each with where you are. A topic at its target says
+    where it goes from there (reviews, topics built on it, the coding block, projects that use
+    it) and offers L4/L5 as optional depth (`progression.projects_using`, `can_go_deeper`).
+
+12. **Projects** (`curriculum/projects.yaml`, `engine/project_path.py`): a fixed path of four
     builds toward an AI product (a notes CLI, a notes API, search by meaning, an LLM tool over
     your notes). The first is open from the start; each later one opens when its `unlock` topics
     reach their levels and the one before is done. Today shows the active project's next
     milestone. Milestones are reviewed from your repo folder (`llm/projects.py`), which also
     credits the topics the code shows; Claude can still propose projects around your frontier.
 
-12. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
+13. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
     lesson ends with one short video on its topic, if one was found, and DSA lessons with an
     unlocked LeetCode problem on the pattern (`session.lesson_video`, `leetcode.for_topic`). The
     Library shows the topics you've studied in the last two weeks by default, at most 3 open per
     topic.
 
-13. **AI-native engineering** (`curriculum/tracks/03b-agentic.yaml`): how LLMs behave,
+14. **AI-native engineering** (`curriculum/tracks/03b-agentic.yaml`): how LLMs behave,
     prompting for real work, coding with agents, verifying AI output, context engineering,
     Claude Code extensions and LLMs as classifiers, open alongside the fundamentals. The rule is
     *hand-first*: delegating code to an agent is an L3 kind on a programming topic (so only after
@@ -184,7 +191,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     The *Your AI-native workflow* path project builds a CLAUDE.md, a skill, a hook, a review
     subagent, an MCP connection and a measured classifier in your own repo.
 
-14. **Marking you can trust**: every question shows what earns its marks (`ItemInputs.MARKED`:
+15. **Marking you can trust**: every question shows what earns its marks (`ItemInputs.MARKED`:
     "only the output is marked", "only the value", "in your own words, a sentence or two"), and
     the writer must say the same in the prompt (`prompts.ITEM_RULES`): a "what does it print?"
     never asks why, and the exact output followed by an explanation is still right
@@ -201,13 +208,24 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     boxes turn off autocorrect and inline predictions (`ui.AS_TYPED`), which rewrote `>> ` in
     Chrome on macOS.
 
-15. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
+16. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
     Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`
     is shown as a matrix: `components/math/notation.ts` in the app (on inside maths topics via the
     `MathsNotation` context) and `notes.latex_matrices` in the vault. Code and existing `$…$` are
     never touched.
 
-16. **Design rules** (`frontend/src/index.css`, `components/nav.ts`): green, amber and red mean
+17. **The knowledge map's graph** (`components/map/KnowledgeGraph.tsx`): laid out by ELK layered
+    (`elkjs`, loaded only when the graph opens; network-simplex layering, layer-sweep crossing
+    reduction, orthogonal routes with fan-outs merged into trunks), cached per scope; topic states
+    only restyle it. It opens on "Your progress": topics you've started or can start, plus what
+    they unlock next, centred on your frontier (the whole map is about 5,000px square, legible
+    only zoomed in). Clicking a topic lights up everything it needs (unmet requirements dashed,
+    with the level) and everything it unlocks, and a side panel shows what's missing, the path to
+    unlock it in dependency order, what it unlocks, and Study. Nodes show state by an icon as well
+    as colour; zoomed out they collapse to bars. Search (`/`), `F` frontier, `0` whole map,
+    state filters that dim rather than hide, a minimap.
+
+18. **Design rules** (`frontend/src/index.css`, `components/nav.ts`): green, amber and red mean
     status only (right or at target, in progress, wrong); each page has one other hue for its
     header, sections and sidebar entry; tracks have no colour (18 tracks can't be told apart by
     hue). Motion plays once (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't

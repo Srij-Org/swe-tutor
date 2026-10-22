@@ -22,7 +22,7 @@ from swe_tutor.db.models import (
     Resource,
     ReviewUnit,
 )
-from swe_tutor.engine import leetcode, mastery, project_path, scheduler
+from swe_tutor.engine import leetcode, mastery, progression, project_path, scheduler
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
@@ -92,6 +92,10 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
         "leetcode": [leetcode.as_dict(p, edges) for p in db.scalars(
             select(LeetCodeProblem).where(LeetCodeProblem.topic_id == topic_id).order_by(LeetCodeProblem.order_index))],
         "obsidian_uri": obsidian_uri(notes.topic_rel(t)),
+        # Where this topic goes from here: the path projects that use it, and whether it can be
+        # taken deeper than its target (L4 Analyse, L5 Design: optional).
+        "projects": progression.projects_using(get_settings().curriculum_dir, topic_id),
+        "can_go_deeper": t.target_level <= edges.get(topic_id, 0) < 5,
     }
 
 
@@ -212,6 +216,12 @@ def _project(p: Project, g) -> dict[str, Any]:
 def list_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     g = load_graph(db)
     return [_project(p, g) for p in db.scalars(select(Project).order_by(Project.created_at.desc()))]
+
+
+@router.get("/progression")
+def get_progression(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """How your code gets harder: the coding block, build tasks and the project path, with where you are."""
+    return progression.ladder(db, load_graph(db), get_settings().curriculum_dir)
 
 
 @router.get("/projects/path")

@@ -457,6 +457,10 @@ export type TopicDetail = {
   explanation: { text: string; score: number; feedback: string } | null
   leetcode: LeetCodeProblem[]
   obsidian_uri: string
+  /** Path projects that use this topic in a milestone ("uses") or need it to open ("needs"). */
+  projects: { key: string; title: string; role: 'uses' | 'needs' }[]
+  /** At its target and below L5: it can be taken deeper (L4 Analyse, L5 Design), optionally. */
+  can_go_deeper: boolean
 }
 
 export type Milestone = {
@@ -540,4 +544,25 @@ export type StatusData = {
   vault_error: string | null
   onboarded: boolean
   budget: Budget
+}
+
+/** How your code gets harder (GET /api/progression, engine/progression.py). */
+export type Progression = {
+  coding: { topics: number; writable: number; answers: number; make_due: boolean; last_make: string | null }
+  build: {
+    gate: { id: string; name: string; level: number; have: number }
+    open: boolean
+    every: number
+    since_last: number
+    done: number
+  }
+  path: {
+    key: string
+    title: string
+    state: 'done' | 'active' | 'available' | 'locked'
+    missing: { id: string; name: string; level: number }[]
+    after: string
+    est_hours: number | null
+    milestones: number
+  }[]
 }

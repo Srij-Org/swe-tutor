@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import clsx from 'clsx'
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { Link } from 'react-router'
 import { api, type GraphData, type GraphTopic } from '../api'
+import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
 import { ChevronRight, Map as MapIcon, Search } from 'lucide-react'
 import { ErrorBox, LevelDots, LIFT, Loading, PageHeader, ProgressBar, Segmented } from '../components/ui'
 
@@ -72,10 +72,12 @@ export function MapPage() {
           />
         }
       />
-      <div className="mb-6">
-        <Legend />
-      </div>
-      {view === 'tracks' ? <TracksView g={g} /> : <GraphView g={g} />}
+      {view === 'tracks' && (
+        <div className="mb-6">
+          <Legend />
+        </div>
+      )}
+      {view === 'tracks' ? <TracksView g={g} /> : <KnowledgeGraph g={g} />}
     </div>
   )
 }
@@ -167,130 +169,6 @@ function TracksView({ g }: { g: GraphData }) {
           </section>
         )
       })}
-    </div>
-  )
-}
-
-const NODE_COLOURS: Record<GraphTopic['state'], { bg: string; border: string }> = {
-  done: { bg: 'var(--good-soft)', border: 'var(--good)' },
-  frontier: { bg: 'var(--accent-soft)', border: 'var(--accent)' },
-  learning: { bg: 'var(--warn-soft)', border: 'var(--warn)' },
-  ready: { bg: 'var(--surface)', border: 'var(--border)' },
-  locked: { bg: 'var(--surface-2)', border: 'var(--border)' },
-}
-
-function GraphView({ g }: { g: GraphData }) {
-  const navigate = useNavigate()
-  const [track, setTrack] = useState<string>('all')
-  const [selected, setSelected] = useState<string | null>(null)
-
-  const { nodes, edges } = useMemo(() => {
-    const byId = new Map(g.topics.map((t) => [t.id, t]))
-    const prereqs = new Map<string, string[]>()
-    for (const e of g.edges) prereqs.set(e.to, [...(prereqs.get(e.to) ?? []), e.from])
-    // Visible set: the chosen track plus the direct prerequisites it pulls in from other tracks.
-    let visible = new Set(g.topics.map((t) => t.id))
-    if (track !== 'all') {
-      const own = g.topics.filter((t) => t.track_id === track).map((t) => t.id)
-      visible = new Set(own)
-      for (const id of own) for (const p of prereqs.get(id) ?? []) visible.add(p)
-    }
-    // Longest-path depth gives a left-to-right layering of the DAG.
-    const depth = new Map<string, number>()
-    const depthOf = (id: string): number => {
-      if (depth.has(id)) return depth.get(id)!
-      const ps = (prereqs.get(id) ?? []).filter((p) => visible.has(p))
-      const d = ps.length ? 1 + Math.max(...ps.map(depthOf)) : 0
-      depth.set(id, d)
-      return d
-    }
-    const trackOrder = new Map(g.tracks.map((t) => [t.id, t.order]))
-    const columns = new Map<number, GraphTopic[]>()
-    for (const id of visible) {
-      const d = depthOf(id)
-      columns.set(d, [...(columns.get(d) ?? []), byId.get(id)!])
-    }
-    const nodes: Node[] = []
-    for (const [d, col] of columns) {
-      col.sort((a, b) => (trackOrder.get(a.track_id)! - trackOrder.get(b.track_id)!) || a.order - b.order)
-      col.forEach((t, i) => {
-        const c = NODE_COLOURS[t.state]
-        const faded = selected && selected !== t.id && !(prereqs.get(selected) ?? []).includes(t.id) &&
-          !(prereqs.get(t.id) ?? []).includes(selected)
-        nodes.push({
-          id: t.id,
-          position: { x: d * 250, y: i * 58 },
-          data: { label: `${t.name}${t.edge ? `  ·  L${t.edge}` : ''}` },
-          style: {
-            background: c.bg,
-            border: `1.5px ${t.state === 'locked' ? 'dashed' : 'solid'} ${c.border}`,
-            color: 'var(--text)',
-            fontSize: 12,
-            width: 210,
-            borderRadius: 8,
-            padding: 6,
-            opacity: faded ? 0.25 : 1,
-          },
-        })
-      })
-    }
-    const edges: Edge[] = g.edges
-      .filter((e) => visible.has(e.from) && visible.has(e.to))
-      .map((e) => {
-        const hot = selected === e.from || selected === e.to
-        return {
-          id: `${e.from}->${e.to}`,
-          source: e.from,
-          target: e.to,
-          type: 'smoothstep',
-          markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
-          style: { stroke: hot ? 'var(--accent)' : 'var(--border)', strokeWidth: hot ? 2 : 1 },
-          zIndex: hot ? 1 : 0,
-        }
-      })
-    return { nodes, edges }
-  }, [g, track, selected])
-
-  return (
-    <div>
-      <div className="mb-3 flex items-center gap-3 text-sm">
-        <label className="text-muted">Track</label>
-        <select
-          value={track}
-          onChange={(e) => {
-            setTrack(e.target.value)
-            setSelected(null)
-          }}
-          className="field px-3 py-1.5"
-        >
-          <option value="all">All tracks</option>
-          {g.tracks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <span className="text-muted">Click a topic to highlight its links; double-click to open it.</span>
-      </div>
-      <div className="h-[calc(100vh-240px)] rounded-xl border border-border bg-surface">
-        <ReactFlow
-          key={track}
-          nodes={nodes}
-          edges={edges}
-          colorMode="system"
-          fitView
-          fitViewOptions={{ padding: 0.1, minZoom: 0.35 }}
-          minZoom={0.1}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          onNodeClick={(_, n) => setSelected(n.id === selected ? null : n.id)}
-          onNodeDoubleClick={(_, n) => navigate(`/topic/${n.id}`)}
-          onPaneClick={() => setSelected(null)}
-        >
-          <Background color="var(--border)" gap={24} />
-          <Controls showInteractive={false} />
-        </ReactFlow>
-      </div>
     </div>
   )
 }

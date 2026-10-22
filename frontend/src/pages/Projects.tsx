@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, BookMarked, Check, FolderKanban, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
+import { Archive, BookMarked, Check, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type Milestone, type PathProject, type Project } from '../api'
+import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, Ring, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
@@ -41,6 +41,8 @@ export function ProjectsPage() {
           </Button>
         }
       />
+      <CodeLadder />
+
       {propose.isPending && <p className="mb-4 text-sm text-muted">Designing projects around your frontier (about a minute)…</p>}
       {propose.error && <div className="mb-4"><ErrorBox error={propose.error} /></div>}
 
@@ -368,5 +370,99 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
         </div>
       )}
     </li>
+  )
+}
+
+/** How your code gets harder, in three stages, with where you are in each: harder code doesn't
+ * wait for you to go looking for it (engine/progression.py). */
+function CodeLadder() {
+  const q = useQuery({ queryKey: ['progression'], queryFn: () => api.get<Progression>('/progression') })
+  if (!q.data) return null
+  const { coding, build, path } = q.data
+  const active = path.find((p) => p.state === 'active')
+  const ready = path.find((p) => p.state === 'available')
+  const next = path.find((p) => p.state === 'locked')
+  const steps = [
+    {
+      icon: Code2,
+      title: 'Coding block',
+      where: 'In every session',
+      what: 'Trace code, change working code, and every other day write a function from scratch, on the Python topics you know. It deepens as they do.',
+      status: coding.topics
+        ? `${coding.topics} Python ${coding.topics === 1 ? 'topic' : 'topics'} in rotation · ${coding.make_due ? 'writing from scratch is due next session' : 'next from-scratch function in a day or so'}`
+        : 'Starts with your first Python topic',
+      progress: null as number | null,
+    },
+    {
+      icon: Hammer,
+      title: 'Build tasks',
+      where: 'In sessions, automatically',
+      what: `A small program combining your recent topics, checked by tests. One every ${build.every} levels learned, once ${build.gate.name} reaches L${build.gate.level}.`,
+      status: build.open
+        ? `${build.since_last} of ${build.every} levels towards the next one${build.done ? ` · ${build.done} done` : ''}`
+        : `Opens when ${build.gate.name} reaches L${build.gate.level} (you're at L${build.gate.have})`,
+      progress: build.open ? build.since_last / build.every : build.gate.have / build.gate.level,
+    },
+    {
+      icon: FolderKanban,
+      title: 'Projects',
+      where: 'In your own editor and folder',
+      what: 'Real tools, about two weeks of evenings each. Each opens when you have what it needs; you choose when to start.',
+      status: active
+        ? `Building ${active.title}`
+        : ready
+          ? `${ready.title} is ready to start: below, or from Today`
+          : next
+            ? `Next: ${next.title}${next.missing.length ? ` (needs ${next.missing.map((m) => `${m.name} L${m.level}`).join(', ')})` : next.after ? ` (after ${next.after})` : ''}`
+            : 'Path complete',
+      progress: null,
+    },
+  ]
+  return (
+    <Card className="mb-8">
+      <SectionHeader
+        icon={TrendingUp}
+        tone="fuchsia"
+        title="How your code gets harder"
+        subtitle="Three stages, from questions in a session to real tools you build. The first two come to you; projects you start when you're ready."
+      />
+      <ol className="mt-5 grid gap-4 md:grid-cols-3">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex flex-col rounded-lg border border-border bg-surface-2/40 p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-tone-soft text-xs text-tone tone-fuchsia">{i + 1}</span>
+              <s.icon className="h-4 w-4 text-muted" /> {s.title}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-muted">{s.where}</p>
+            <p className="mt-2 flex-1 text-sm text-muted">{s.what}</p>
+            <p className="mt-3 text-xs font-medium">{s.status}</p>
+            {s.progress !== null && <ProgressBar className="mt-1.5" value={s.progress} />}
+          </li>
+        ))}
+      </ol>
+      <details className="mt-5 text-sm">
+        <summary className="cursor-pointer font-medium">How projects work</summary>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted">
+          <li>
+            Projects aren't set inside sessions. The path below opens one at a time: the first is open from the start,
+            because building early is how separate skills join up; each later one opens when you've learned what it
+            needs and finished the one before.
+          </li>
+          <li>
+            When one is ready, Today shows it with a <strong>Start</strong> button. Starting it is your call, and it
+            doesn't stop your sessions: work on it between them.
+          </li>
+          <li>
+            You build it in your own editor, in a folder of your own, with git. The app never writes your code; its
+            topics may be ones you're still learning, and the milestones are where you meet them.
+          </li>
+          <li>
+            Each milestone says what done means. When you've met it, <strong>Review</strong> reads your folder, gives
+            feedback like a code review and credits the topics your code shows.
+          </li>
+          <li>One project at a time. Want something off the path? Propose projects designs three around your frontier.</li>
+        </ul>
+      </details>
+    </Card>
   )
 }
