@@ -1,0 +1,60 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { ItemPayload } from '../../api'
+import { item, TOPIC } from '../../test/fixtures'
+import { hasAnswer, initialDraft, ItemInput, markedFor, toResponse } from './ItemInputs'
+
+const KINDS: ItemPayload['kind'][] = ['mcq', 'short', 'predict_output', 'parsons', 'code', 'modify', 'fix', 'shell',
+  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate']
+const CODE = ['code', 'modify', 'fix'] // Monaco: not rendered in a simulated DOM
+
+describe('every kind of question', () => {
+  it.each(KINDS)('%s says what earns the marks', (kind) => {
+    expect(markedFor(kind)).toBeTruthy()
+  })
+  it.each(KINDS)('%s: an untouched answer is not an answer', (kind) => {
+    const it_ = item(kind)
+    expect(hasAnswer(it_, initialDraft(it_))).toBe(false)
+  })
+  it.each(KINDS.filter((k) => !CODE.includes(k)))('%s renders', (kind) => {
+    const { container } = render(
+      <ItemInput item={item(kind)} draft={initialDraft(item(kind))} setDraft={vi.fn()} disabled={false} topic={TOPIC} />,
+    )
+    expect(container.firstChild).not.toBeNull()
+  })
+})
+
+describe('answers sent', () => {
+  it('sends the right field for each kind', () => {
+    expect(toResponse(item('mcq'), { choice: 2 })).toEqual({ choice: 2 })
+    expect(toResponse(item('two_tier'), { choice: 1, reason: 0 })).toEqual({ choice: 1, reason: 0 })
+    expect(toResponse(item('predict_output'), { output: 'a\nb' })).toEqual({ output: 'a\nb' })
+    expect(toResponse(item('numeric'), { text: '120' })).toEqual({ text: '120' })
+    expect(toResponse(item('parsons'), { lines: ['x'] })).toEqual({ lines: ['x'] })
+    expect(toResponse(item('code'), { code: 'def f(): ...' })).toEqual({ code: 'def f(): ...' })
+  })
+  it('a two-tier answer needs both the answer and the reason', () => {
+    expect(hasAnswer(item('two_tier'), { choice: 1 })).toBe(false)
+    expect(hasAnswer(item('two_tier'), { choice: 1, reason: 2 })).toBe(true)
+  })
+  it('code unchanged from the starter is not an answer', () => {
+    expect(hasAnswer(item('fix'), { code: 'def f(x): ...' })).toBe(false)
+    expect(hasAnswer(item('fix'), { code: 'def f(x): return x' })).toBe(true)
+  })
+})
+
+describe('answer boxes', () => {
+  it('keep exactly what you type: no autocorrect or predictions', () => {
+    render(<ItemInput item={item('predict_output')} draft={{}} setDraft={vi.fn()} disabled={false} topic={TOPIC} />)
+    const box = screen.getByRole('textbox')
+    expect(box.getAttribute('autocorrect')).toBe('off')
+    expect(box.getAttribute('writingsuggestions')).toBe('false')
+  })
+  it('show a two-tier question\'s reasons with letters, dimmed until an answer is picked', () => {
+    render(<ItemInput item={item('two_tier')} draft={{}} setDraft={vi.fn()} disabled={false} topic={TOPIC} />)
+    expect(screen.getByText('Pick an answer first, then the reason')).toBeTruthy()
+    const reasonKeys = screen.getByText('Because > truncates').closest('button')!.querySelector('kbd')!
+    expect(reasonKeys.textContent).toBe('A')
+    expect(reasonKeys.className).toContain('opacity-40')
+  })
+})

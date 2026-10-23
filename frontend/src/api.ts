@@ -308,7 +308,6 @@ export type AnswerResult = {
   knocked_out: [string, number][]
   next_review?: string
   diagnostic?: { questions: number; known: string[]; unknown: string[]; uncertain: string[] }
-  /** Your latest note on this topic and level (or below), shown back after you answer. */
   /** Your note shown after answering, and how it relates to the question. */
   your_note?: (LearnerNote & { match: 'question' | 'part' | 'idea' | 'latest' }) | null
   /** The question from before the lesson was dropped: you just got its idea right. */

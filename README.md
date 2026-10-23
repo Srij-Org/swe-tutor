@@ -80,7 +80,7 @@ Too much movement? Settings → *Fewer animations* (or macOS's Reduce motion) tu
 
 ```bash
 make dev            # API on :8765 with reload + Vite on :5173
-make test           # pytest (fast, no API calls)
+make test           # pytest and the frontend tests (fast, no API calls)
 make test-live      # a few real Claude calls (costs cents)
 make check          # lint + type-check + tests
 ```

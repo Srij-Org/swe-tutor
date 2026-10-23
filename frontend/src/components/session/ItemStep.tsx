@@ -51,7 +51,8 @@ const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_
   'prompt', 'delegate', 'review_diff'])
 
 function isTyping(e: KeyboardEvent) {
-  const el = e.target as HTMLElement
+  const el = e.target
+  if (!(el instanceof HTMLElement)) return false
   return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
 }
 

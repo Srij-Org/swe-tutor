@@ -17,7 +17,10 @@ at an applied-AI/MLOps startup). See docs/ARCHITECTURE.md for the design.
   `item_id`), `session.current`/`apply_learning`, and the frontend's `CONTEXT_LABEL`.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
 
-Commands: `make test` (must stay fast and offline), `make check`, `make build`.
+Commands: `make test` (pytest, then the frontend's vitest; must stay fast and offline), `make check`, `make build`.
+Frontend tests live beside the code (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic,
+and components driven like a user would (keys, clicks) against a faked `fetch`. A new page, step type or question
+kind gets one.
 Schema change: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`, and give
 new NOT NULL columns a `server_default`.
 Curriculum: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core concept);

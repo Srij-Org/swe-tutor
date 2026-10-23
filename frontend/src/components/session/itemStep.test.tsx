@@ -1,0 +1,123 @@
+// The question screen as you use it: keys to pick and submit (two presses), the feedback, and
+// continuing, against a faked server.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AnswerResult, ItemPayload } from '../../api'
+import { item, itemStep, result } from '../../test/fixtures'
+import type { TutorThread } from '../Tutor'
+import { ItemStep } from './ItemStep'
+
+let answer: AnswerResult
+let sent: Record<string, unknown>[]
+
+beforeEach(() => {
+  answer = result(1.0)
+  sent = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/answer')) {
+      sent.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }))
+})
+
+const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: true, setOpen: vi.fn() } as unknown as TutorThread
+
+function show(it: ItemPayload, context = 'practice') {
+  const onAnswered = vi.fn()
+  const onContinue = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ItemStep data={itemStep(it, context)} sessionId={1} tutor={tutor} onAnswered={onAnswered} onContinue={onContinue}
+          onDraftChange={vi.fn()} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { onAnswered, onContinue }
+}
+
+const key = (k: string, target: Element = document.body, extra: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(target, { key: k, ...extra })
+
+describe('answering a multiple-choice question by keyboard', () => {
+  it('needs two presses to submit, sends the choice and confidence, then Enter continues', async () => {
+    const { onAnswered, onContinue } = show(item('mcq'))
+    key('b')
+    key('3')
+    expect(sent).toHaveLength(0) // the first press only highlights
+    expect(screen.getByText(/press it again to confirm/)).toBeTruthy()
+    key('3')
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled())
+    expect(sent[0]).toMatchObject({ response: { choice: 1 }, confidence: 3, dont_know: false })
+    await screen.findByText('Correct')
+    key('Enter')
+    expect(onContinue).toHaveBeenCalled()
+  })
+
+  it("can't submit before an answer is picked", () => {
+    show(item('mcq'))
+    key('3')
+    key('3')
+    expect(sent).toHaveLength(0)
+  })
+
+  it("I don't know, twice, sends no answer", async () => {
+    answer = result(0, { feedback: { verdict: 'dont_know' } })
+    show(item('mcq'))
+    key('0')
+    key('0')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ dont_know: true, confidence: null, response: {} })
+  })
+
+  it('a wrong answer says so, without blaming', async () => {
+    answer = result(0)
+    show(item('mcq'))
+    key('a')
+    key('2')
+    key('2')
+    await screen.findByText('Not quite')
+    expect(document.querySelector('.animate-shake')).toBeNull()
+  })
+})
+
+describe('a two-tier question', () => {
+  it('letters pick the answer, then the reason; Esc goes back to the answer', async () => {
+    show(item('two_tier'))
+    key('b') // answer B
+    key('a') // reason A
+    key('Escape')
+    key('c') // answer C, not a reason
+    key('d') // reason D
+    key('4')
+    key('4')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ response: { choice: 2, reason: 3 }, confidence: 4 })
+  })
+})
+
+describe('typing an answer', () => {
+  it("number keys type in the box, and ⌘↵ leaves it so they submit", async () => {
+    show(item('numeric'))
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: '120' } })
+    key('3', box)
+    key('3', box)
+    expect(sent).toHaveLength(0) // typing, not submitting
+    key('Enter', box, { metaKey: true })
+    expect(screen.getByText(/Press 1–4, then the same key again/)).toBeTruthy()
+    key('2')
+    key('2')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ response: { text: '120' }, confidence: 2 })
+  })
+
+  it('says what earns the marks before you answer', () => {
+    show(item('predict_output'))
+    expect(screen.getByText(/Only the output is marked/)).toBeTruthy()
+  })
+})

@@ -40,7 +40,15 @@ export function TopicPage() {
   })
 
   if (topic.isLoading) return <Loading />
-  if (topic.error) return <div className="p-8"><ErrorBox error={topic.error} /></div>
+  if (topic.error)
+    return (
+      <div className="space-y-3 p-8">
+        <ErrorBox error={topic.error} />
+        <Link to="/map" className="text-sm text-accent underline">
+          Back to the map
+        </Link>
+      </div>
+    )
   const t = topic.data!
   const blocked = t.prereqs.filter((p) => p.edge < p.required)
   const complete = t.edge >= t.target

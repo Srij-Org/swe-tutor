@@ -10,7 +10,7 @@ import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../co
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
-import { ARMED, Button, ErrorBox, ProgressBar, useTwoStep } from '../components/ui'
+import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -91,6 +91,7 @@ export function SessionPage() {
   const key = ['session', sessionId]
   const current = useQuery({ queryKey: key, queryFn: () => api.get<Step>(`/sessions/${sessionId}/current`), retry: false })
   const [advancing, setAdvancing] = useState(false)
+  const [ending, setEnding] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
@@ -156,6 +157,7 @@ export function SessionPage() {
   // Ending stops here: answers so far count, the rest of the queue is dropped, and the day's
   // study log, dashboard and mistakes in Obsidian are updated.
   const endSession = async () => {
+    setEnding(true)
     setAdvancing(true)
     setAdvanceError(null)
     try {
@@ -164,6 +166,7 @@ export function SessionPage() {
     } catch (e) {
       setAdvanceError(e)
     } finally {
+      setEnding(false)
       setAdvancing(false)
       qc.invalidateQueries({ queryKey: ['today'] })
     }
@@ -205,14 +208,15 @@ export function SessionPage() {
               <>
                 <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
                 <p className="mt-1 text-xs text-muted">
-                  {progress.done} of ~{progress.total} steps
+                  Step {Math.min(progress.done + 1, progress.total)} of ~{progress.total}
                   {progress.minutes_left > 0 && ` · about ${progress.minutes_left} min left`}
                 </p>
               </>
             )}
           </div>
           {step?.type !== 'complete' && <Tally right={right} learned={mastered.length} />}
-          {step?.type === 'item' && !step.step.answered && (
+          {/* Not once it's answered, nor while the next step loads (it would skip one you haven't seen). */}
+          {step?.type === 'item' && !step.step.answered && !answered && !loading && (
             <Button
               variant="ghost"
               size="sm"
@@ -224,7 +228,7 @@ export function SessionPage() {
               <SkipForward className="h-4 w-4" /> {skipConfirm.armed ? 'Click again to skip' : 'Skip'}
             </Button>
           )}
-          {step && step.type !== 'complete' && (
+          {step && step.type !== 'complete' && !ending && (
             <Button
               variant="ghost"
               size="sm"
@@ -251,10 +255,23 @@ export function SessionPage() {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl px-6 py-8">
             {step?.type !== 'complete' && <BreakNudge />}
-            {loading && <WaitingForStep sessionId={sessionId} first={!loadedOnce} />}
+            {loading && ending && (
+              <div className="flex h-48 items-center justify-center">
+                <Spinner label="Ending the session and saving your progress…" />
+              </div>
+            )}
+            {loading && !ending && <WaitingForStep sessionId={sessionId} first={!loadedOnce} />}
             {!loading && error != null && (
               <div className="space-y-3">
-                <ErrorBox error={error} onRetry={() => (advanceError ? go('next') : current.refetch())} />
+                <ErrorBox
+                  error={error}
+                  onRetry={error instanceof ApiError && error.status === 404 ? undefined : () => (advanceError ? go('next') : current.refetch())}
+                />
+                <p className="text-sm">
+                  <Link to="/" className="text-accent underline">
+                    Back to Today
+                  </Link>
+                </p>
                 {error instanceof ApiError && error.code === 'billing' && (
                   <p className="text-sm">
                     <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer" className="text-accent underline">

@@ -7,7 +7,7 @@ import { Search, Sigma } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import { Markdown } from '../Markdown'
 import { AS_TYPED } from '../ui'
-import { searchSymbols, symbolsFor, type MathSymbol } from './symbols'
+import { searchSymbols, symbolsFor, usesMaths, type MathSymbol } from './symbols'
 
 type Topic = { id: string; track_id: string }
 
@@ -39,6 +39,9 @@ export function MathTextarea({
   const ref = useRef<HTMLTextAreaElement>(null)
   const [open, setOpen] = useState(false)
   const quick = symbolsFor(topic)
+  // The full symbol bar only where answers use maths; elsewhere (Git, SQL, networking...) the
+  // small ∑ button, so the box isn't cluttered with symbols nobody needs there.
+  const small = compact || (topic !== undefined && !usesMaths(topic))
 
   const insert = (s: MathSymbol) => {
     const el = ref.current
@@ -89,7 +92,7 @@ export function MathTextarea({
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={keyDown}
-      className={className}
+      className={clsx(className, small && !compact && 'pr-10')}
       {...rest}
     />
   )
@@ -108,9 +111,9 @@ export function MathTextarea({
     />
   )
 
-  if (compact)
+  if (small)
     return (
-      <div className="relative min-w-0 flex-1">
+      <div className={clsx('relative min-w-0', compact ? 'flex-1' : 'space-y-2')}>
         {textarea}
         {!disabled && (
           <button
@@ -124,6 +127,11 @@ export function MathTextarea({
           </button>
         )}
         {panel}
+        {!compact && preview && value.includes('$') && (
+          <div className="rounded-lg border border-dashed border-border p-3">
+            <Markdown>{value}</Markdown>
+          </div>
+        )}
       </div>
     )
 

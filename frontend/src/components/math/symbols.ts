@@ -170,6 +170,11 @@ const BY_TRACK: Record<string, MathSymbol[]> = {
   distributed: pick('O', 'approx', 'times', 'frac', 'pow', 'leq', 'geq', 'll', 'gg', 'sum', 'Delta', 'to'),
 }
 
+/** Whether answers on this topic use maths notation (it has its own symbols, or its track does). */
+export function usesMaths(topic?: { id: string; track_id: string }): boolean {
+  return !!topic && (topic.id in BY_TOPIC || topic.track_id in BY_TRACK)
+}
+
 /** The quick symbols for a topic: its own set, else its track's, else the common ones. */
 export function symbolsFor(topic?: { id: string; track_id: string }): MathSymbol[] {
   if (!topic) return COMMON

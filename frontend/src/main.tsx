@@ -9,6 +9,7 @@ import { calmSaved, setCalm } from './calm'
 import './index.css'
 import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
+import { NotFoundPage } from './pages/NotFound'
 import { ProjectsPage } from './pages/Projects'
 import { SessionPage } from './pages/Session'
 import { SettingsPage } from './pages/Settings'
@@ -40,6 +41,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/progress" element={<ProgressPage />} />
             <Route path="/stats" element={<StatsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

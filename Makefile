@@ -17,8 +17,10 @@ run:
 dev:
 	@trap 'kill 0' EXIT; uv run tutor --no-browser --reload & pnpm -C frontend dev
 
+# Backend (pytest) and frontend (vitest) tests: fast and offline.
 test:
 	uv run pytest
+	pnpm -C frontend test
 
 test-live:
 	uv run pytest -m live -v --tb=short

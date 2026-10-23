@@ -335,3 +335,52 @@ def test_progress_over_http(client):
     p = client.get("/api/progress").json()
     assert {"hero", "growth", "accuracy_weekly", "daily_minutes", "best", "worst", "tracks", "milestones"} <= set(p)
 
+
+
+READ_ENDPOINTS = ["/api/status", "/api/today", "/api/graph", "/api/resources", "/api/leetcode", "/api/projects",
+                  "/api/projects/path", "/api/progression", "/api/settings", "/api/stats", "/api/progress",
+                  "/api/prepare/status", "/api/catchups", "/api/catchups?status=pending",
+                  "/api/tutor/history?thread=general"]
+
+
+def test_every_page_loads_before_and_after_studying(client):
+    """Every read endpoint behind a page answers, on a new install and after a session: a broken
+    one leaves a page blank, and the UI can't be clicked through in tests."""
+    def all_ok():
+        for path in READ_ENDPOINTS:
+            r = client.get(path)
+            assert r.status_code == 200, (path, r.status_code, r.text[:300])
+            r.json()
+    all_ok()
+    sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 1, "duration_ms": 9000})
+    client.post(f"/api/sessions/{sid}/next")
+    all_ok()
+    assert client.get(f"/api/sessions/{sid}/current").status_code == 200
+    summary = client.post(f"/api/sessions/{sid}/end").json()["summary"]
+    assert {"questions", "correct", "minutes", "learned", "confirmed"} <= summary.keys()
+    all_ok()
+
+
+def test_every_topic_page_loads(client):
+    topics = client.get("/api/graph").json()["topics"]
+    assert len(topics) > 150
+    for t in topics:
+        r = client.get(f"/api/topics/{t['id']}")
+        assert r.status_code == 200, (t["id"], r.text[:300])
+        body = r.json()
+        assert {"projects", "can_go_deeper", "levels", "unlocks"} <= body.keys()
+        assert len(body["levels"]) == 5
+    assert client.get("/api/topics/no-such-topic").status_code == 404
+
+
+def test_missing_things_say_so(client):
+    assert client.get("/api/sessions/999999/current").status_code == 404
+    assert client.get("/api/topics/no-such-topic").json()["detail"]
+
+
+def test_progression_shape(client):
+    p = client.get("/api/progression").json()
+    assert {"coding", "build", "path"} <= p.keys()
+    assert p["build"]["gate"]["level"] == 3 and p["build"]["every"] > 0
+    assert p["path"][0]["state"] == "available"  # the first project is open from the start
