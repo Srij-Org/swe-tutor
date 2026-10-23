@@ -10,7 +10,7 @@ from swe_tutor.db.models import Item
 from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
-from swe_tutor.llm.schemas import NumericSolution, RubricGrade
+from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
@@ -229,13 +229,24 @@ def grade_with_claude(item: Item, response: dict, deep: bool) -> Outcome:
     answer = response.get("text", "").strip()
     if not answer:
         return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": "No answer given.", **_reveal(item)})
+    rubric = item.data.get("rubric", [])
     prompt = (
         f"Question (depth L{item.level}, kind {item.kind}):\n{item.prompt}\n\n"
-        f"Rubric (key points):\n" + "\n".join(f"- {r}" for r in item.data.get("rubric", [])) +
+        f"Rubric (key points):\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rubric)) +
         f"\n\nReference answer:\n{item.data.get('reference_answer', '')}\n\n"
         f"Learner's answer:\n{answer}"
     )
-    result = llm.structured("grade_deep" if deep else "grade", prompts.GRADER, prompt, RubricGrade, max_tokens=4000)
+    purpose = "grade_deep" if deep else "grade"
+    lean = llm.structured(purpose, prompts.GRADER, prompt, AnswerGrade, max_tokens=4000)
+    if rubric and len(lean.points) != len(rubric):
+        # Judgements can't be matched to points: grade again the long way, points named.
+        log.warning("item %s: %d judgements for %d rubric points; regrading", item.id, len(lean.points), len(rubric))
+        result = llm.structured(purpose, prompts.GRADER, prompt, RubricGrade, max_tokens=4000)
+    else:
+        points = [RubricPoint(point=r, met=p.met, note=p.note) for r, p in zip(rubric, lean.points, strict=False)]
+        result = RubricGrade(score=lean.score, verdict="incorrect", feedback=lean.feedback, points=points,
+                             rubric_hits=[p.point for p in points if p.met == "yes"],
+                             missing=[p.point for p in points if p.met != "yes"], misconceptions=lean.misconceptions)
     score = rubric_score(result)
     return Outcome(round(score, 3), "claude", {
         "verdict": _verdict(score),

@@ -122,10 +122,24 @@ def answer(session_id: int, body: Answer, bg: BackgroundTasks, db: Session = Dep
     if body.confidence is not None and not 1 <= body.confidence <= 4:
         raise ValueError("confidence must be 1-4")
     result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know, body.hints_used,
-                         unfamiliar=body.unfamiliar)
+                         unfamiliar=body.unfamiliar, refresh_notes=False)
     db.commit()
+    # Obsidian notes (topic, mistakes, dashboard) after the reply: up to a second you'd otherwise wait.
+    if result.get("item_id"):
+        bg.add_task(_refresh_notes, result["item_id"])
     bg.add_task(prepare.prepare_session, session_id)
     return result
+
+
+def _refresh_notes(item_id: int) -> None:
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Item
+    from swe_tutor.engine.graph import load_graph
+
+    with session_scope() as db:
+        item = db.get(Item, item_id)
+        if item is not None:
+            sess._update_notes(db, load_graph(db), item.topic_id)
 
 
 @router.post("/sessions/{session_id}/next")

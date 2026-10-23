@@ -105,6 +105,23 @@ class RubricGrade(GradeResult):
     points: list[RubricPoint] = Field(description="One entry per rubric point, in the rubric's order")
 
 
+class PointJudgement(BaseModel):
+    met: Literal["yes", "partly", "no"]
+    note: str = Field(description="One short line: what in the answer meets it, or what's missing or wrong")
+
+
+class AnswerGrade(BaseModel):
+    """A grade with only what the app uses: each numbered rubric point judged in order (not copied
+    out again), misconceptions and feedback. The app works out the score and the rest from these.
+    Writing the rubric out twice more (hits, misses) and a score it ignored took about a third of
+    the time spent waiting for a grade (measured on real answers: 7.3s to 4.9s, same agreement)."""
+
+    points: list[PointJudgement] = Field(description="One judgement per numbered rubric point, in the same order")
+    misconceptions: list[str] = Field(description="Specific wrong beliefs revealed by the answer; [] if none")
+    feedback: str = Field(description="Markdown feedback addressed to the learner (second person)")
+    score: float = Field(default=0.0, description="Only when there is no rubric: 0.0 to 1.0")
+
+
 class NoteCheck(BaseModel):
     ok: bool = Field(description="True when every point in the note is accurate (incomplete is fine)")
     comment: str = Field(description="If not ok: which point is wrong and the correct idea, 1-2 sentences, "

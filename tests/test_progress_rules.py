@@ -1,7 +1,7 @@
 """Rules that keep you moving: recent evidence counts most, partly right is progress, one slip
 doesn't unlearn a level, sessions don't loop, the frontier moves, and testing out."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -171,7 +171,7 @@ def test_a_missed_test_out_leads_into_the_normal_block(db, graph, fake_llm):
     assert {st["type"] for st in queue} >= {"lesson", "practice"}
 
 
-def test_rescoring_history_only_ever_credits(db, graph):
+def test_rescoring_history_credits_what_it_earns(db, graph):
     from swe_tutor.engine import rescore
 
     item = Item(topic_id="py-loops", level=1, kind="short", prompt="Q", data={})
@@ -189,6 +189,42 @@ def test_rescoring_history_only_ever_credits(db, graph):
     assert mastery.is_mastered(db.get(Mastery, ("py-loops", 1)))
     assert mastery.topic_edges(db)["py-conditionals"] == 2  # inferred knowledge untouched
     assert rescore.run_once(db, None) == []  # once
+
+
+def test_the_whole_record_is_replayed_both_ways(db, graph):
+    """What a diagnostic inferred is replayed, so a slip after it is forgiven again once the
+    answer that pushed it under no longer counts; a level the record doesn't earn is no longer
+    learned (and says so on the Progress tab)."""
+    from swe_tutor.db.models import ProgressEvent
+    from swe_tutor.engine import rescore
+
+    diag = StudySession(kind="diagnostic", state={"diagnostic": {"known": ["math-derivatives"], "probe_level": 2}})
+    db.add(diag)
+    q = Item(topic_id="math-derivatives", level=2, kind="mcq", prompt="d/dx?", data={})
+    essay = Item(topic_id="math-derivatives", level=2, kind="short", prompt="Explain.", data={})
+    printed = Item(topic_id="py-loops", level=1, kind="predict_output", prompt="Prints?", data={})
+    db.add_all([q, essay, printed])
+    db.flush()
+    t0 = datetime.now(UTC) - timedelta(days=5)
+    db.add(Attempt(item_id=q.id, context="diagnostic", session_id=diag.id, score=1.0, response={}, feedback={},
+                   created_at=t0))
+    db.add(Attempt(item_id=q.id, context="review", score=0.0, response={}, feedback={}, created_at=t0 + timedelta(days=1)))
+    db.add(Attempt(item_id=essay.id, context="review", score=0.3, response={}, feedback={}, discounted=True,
+                   created_at=t0 + timedelta(days=2)))
+    for i, score in enumerate((1.0, 0.0, 0.0, 1.0)):
+        db.add(Attempt(item_id=printed.id, context="practice", score=score, response={}, feedback={},
+                       created_at=t0 + timedelta(days=3, minutes=i)))
+    # The record: derivatives L2 lost to the essay; loops L1 learned (credited under older rules).
+    db.add_all([Mastery(topic_id="math-derivatives", level=2, alpha=3.0, beta=2.0, direct_attempts=3, streak=0,
+                        inferred=False, lapsed=False),
+                Mastery(topic_id="py-loops", level=1, alpha=9.0, beta=2.0, direct_attempts=4, streak=1,
+                        inferred=False, lapsed=False)])
+    db.flush()
+    rescore.run_once(db, None)
+    assert mastery.is_mastered(_row(db, "math-derivatives", 2))
+    assert not mastery.is_mastered(_row(db, "py-loops", 1))
+    kinds = {(e.topic_id, e.level): e.kind for e in db.scalars(select(ProgressEvent))}
+    assert kinds[("math-derivatives", 2)] == "learned" and kinds[("py-loops", 1)] == "lost"
 
 
 def test_maths_essays_are_discounted_retired_and_never_count(db, graph):
@@ -234,8 +270,6 @@ def test_no_explain_step_in_maths(db, graph, fake_llm):
 
 
 def test_answers_marked_wrong_by_a_faulty_key_are_put_right(db, graph):
-    from datetime import UTC, datetime, timedelta
-
     from swe_tutor.db.models import ReviewLog
     from swe_tutor.db.settings_store import get_setting, set_setting
     from swe_tutor.engine import rescore, scheduler

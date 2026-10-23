@@ -387,3 +387,27 @@ def test_multiple_choice_is_shuffled_and_gives_nothing_away():
     # Event notation such as P(A) isn't a reference to an option.
     assert generate.validate_item(_mcq(["a", "b", "c", "d"], explanation="P(A) = P(A|B)P(B) here.")) is not None
 
+
+
+def test_a_ready_question_is_served_without_waiting_for_background_writing(db, graph, fake_llm, monkeypatch):
+    """Spares for the same topic being written in the background mustn't hold up the next step."""
+    from swe_tutor.engine import prepare
+    from swe_tutor.engine import session as sess
+    s = sess.start_focus(db, "py-running-code")
+    s.state = {**s.state, "queue": [{"type": "review", "topic_id": "py-running-code", "level": 1}]}
+    db.flush()
+    sess.current(db, s)  # writes the bank for this topic (fake), serving one
+    waited = []
+    monkeypatch.setattr(prepare, "wait_for", lambda key, timeout=120.0: waited.append(key))
+    s.state = {**s.state, "current": None, "queue": [{"type": "review", "topic_id": "py-running-code", "level": 1}]}
+    db.flush()
+    step = sess.current(db, s)
+    assert step["type"] == "item" and waited == []  # ready: no waiting
+    # Nothing ready for a topic not yet written: then it waits for a worker that may be writing it.
+    fresh = {"type": "practice", "topic_id": "py-values-types", "level": 1}
+    assert prepare.readiness(db, graph, [fresh], set()) == [False]
+    s.state = {**s.state, "current": None, "queue": [fresh]}
+    db.flush()
+    served = sess.current(db, s)
+    assert served["type"] == "item" and served["topic"]["id"] == "py-values-types"
+    assert waited and waited[0][1] == "py-values-types"

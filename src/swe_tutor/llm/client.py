@@ -8,6 +8,7 @@ Responsibilities:
 """
 
 import logging
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -191,7 +192,8 @@ class LLM:
                 "Raise it on the Settings page to use this feature."
             )
 
-    def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0) -> None:
+    def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0,
+             started: float | None = None) -> None:
         usage = getattr(message, "usage", None)
         served_model = getattr(message, "model", model) or model
         with session_scope() as db:
@@ -207,6 +209,7 @@ class LLM:
                     cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
                     ok=not error,
                     error=error[:2000],
+                    duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
                 )
             )
 
@@ -232,6 +235,7 @@ class LLM:
             raise Refused(f"Claude declined this request: {why}. Try rephrasing.")
 
     def _call(self, fn, purpose: str, model: str, kwargs: dict[str, Any]):
+        started = time.perf_counter()
         try:
             message = fn(**kwargs)
         except anthropic.BadRequestError as e:
@@ -240,12 +244,12 @@ class LLM:
                 log.warning("fallbacks rejected, retrying without: %s", e)
                 kwargs = {k: v for k, v in kwargs.items() if k not in ("fallbacks", "betas")}
                 return self._call(fn, purpose, model, kwargs)
-            self._log(purpose, model, error=str(e))
+            self._log(purpose, model, error=str(e), started=started)
             raise friendly_error(e) from e
         except anthropic.APIError as e:
-            self._log(purpose, model, error=str(e))
+            self._log(purpose, model, error=str(e), started=started)
             raise friendly_error(e) from e
-        self._log(purpose, model, message)
+        self._log(purpose, model, message, started=started)
         self._check_stop(message)
         return message
 
@@ -306,14 +310,15 @@ class LLM:
         """Stream text chunks (for the tutor chat and lessons)."""
         model, kwargs = self._common(purpose, system, max_tokens)
         kwargs["messages"] = messages
+        started = time.perf_counter()
         try:
             with self.client.beta.messages.stream(**kwargs) as stream:
                 yield from stream.text_stream
                 final = stream.get_final_message()
         except anthropic.APIError as e:
-            self._log(purpose, model, error=str(e))
+            self._log(purpose, model, error=str(e), started=started)
             raise friendly_error(e) from e
-        self._log(purpose, model, final)
+        self._log(purpose, model, final, started=started)
         if final.stop_reason == "refusal":
             yield "\n\n_(Claude declined to continue this reply. Try rephrasing your question.)_"
 

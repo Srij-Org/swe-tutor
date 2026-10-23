@@ -866,9 +866,13 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         db.flush()
     if not step.get("item_id"):
         db.commit()
-        # If a worker is writing this question right now, wait for it rather than write it twice.
-        prepare.wait_for(prepare.step_key(graph, step))
-        item = _resolve_item(db, graph, step, session_item_ids(s))
+        exclude = session_item_ids(s)
+        # Nothing ready and a worker writing it right now: wait for that rather than write it
+        # twice. With a question ready, never wait: the worker is only topping up spares for
+        # this topic, which can take half a minute (writing, then checking each question).
+        if not prepare.readiness(db, graph, [step], exclude)[0]:
+            prepare.wait_for(prepare.step_key(graph, step))
+        item = _resolve_item(db, graph, step, exclude)
         if item is None:
             # Nothing could be produced (e.g. generation failed validation): skip the step.
             state = _state(s)
@@ -977,9 +981,11 @@ def submit(
     dont_know: bool = False,
     hints_used: int = 0,
     unfamiliar: bool = False,
+    refresh_notes: bool = True,
 ) -> dict[str, Any]:
     """Grade an answer. unfamiliar ("New to me") counts as "I don't know"; the reply then leaves
-    out the answer, which comes back after the catch-up."""
+    out the answer, which comes back after the catch-up. refresh_notes=False leaves updating the
+    vault to the caller (the API does it after replying, so you aren't kept waiting for it)."""
     dont_know = dont_know or unfamiliar
     state = _state(s)
     step = state.get("current")
@@ -1020,7 +1026,8 @@ def submit(
         from swe_tutor.engine import catchup
 
         catchup.finish(db, step["catchup"])
-    _update_notes(db, graph, item.topic_id)
+    if refresh_notes:
+        _update_notes(db, graph, item.topic_id)
     if step["type"] not in ("diagnostic", "pretest"):
         _queue_retest(s, step, attempt)
     feedback = outcome.feedback

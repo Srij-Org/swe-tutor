@@ -361,3 +361,67 @@ def test_a_topic_at_its_target_can_go_deeper(db, graph):
     mastery.infer_known(db, "py-running-code", 3)
     s = sess.start_focus(db, "py-running-code")
     assert s.state["queue"][0]["level"] == 4  # past the target: L4 Analyse, optional
+
+
+RUBRIC = ["Names git diff --staged", "Says it compares the index with the last commit", "Says plain git diff shows unstaged changes"]
+
+
+def _written(rubric=RUBRIC) -> Item:
+    return Item(id=5, topic_id="tool-git-basics", level=2, kind="short", prompt="Which command, and why?",
+                data={"rubric": rubric, "reference_answer": "git diff --staged ...", "explanation": "e"})
+
+
+def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
+    from swe_tutor.llm.schemas import AnswerGrade, PointJudgement
+
+    asked = []
+
+    def judge(purpose, system, prompt, output, **k):
+        asked.append((purpose, prompt, output))
+        return AnswerGrade(points=[PointJudgement(met="yes", note="named"), PointJudgement(met="partly", note="vague"),
+                                   PointJudgement(met="no", note="missing")], misconceptions=[], feedback="Close.")
+
+    monkeypatch.setattr(grade.llm, "structured", judge)
+    out = grade.grade(_written(), {"text": "git diff --staged, it shows staged stuff"})
+    assert out.score == 0.5 and out.feedback["verdict"] == "partially_correct"
+    # Stored exactly as before: each point with its text, and the hits and misses.
+    assert [p["point"] for p in out.feedback["points"]] == RUBRIC
+    assert out.feedback["rubric_hits"] == RUBRIC[:1] and out.feedback["missing"] == RUBRIC[1:]
+    purpose, prompt, output = asked[0]
+    assert purpose == "grade" and output is AnswerGrade and "1. Names git diff --staged" in prompt and "3. Says" in prompt
+
+
+def test_judgements_that_dont_match_the_rubric_are_graded_again_in_full(monkeypatch):
+    from swe_tutor.llm.schemas import AnswerGrade, PointJudgement, RubricGrade, RubricPoint
+
+    calls = []
+
+    def judge(purpose, system, prompt, output, **k):
+        calls.append(output)
+        if output is AnswerGrade:  # two judgements for three points
+            return AnswerGrade(points=[PointJudgement(met="yes", note="")] * 2, misconceptions=[], feedback="")
+        return RubricGrade(score=0, verdict="correct", feedback="ok", rubric_hits=[], missing=[], misconceptions=[],
+                           points=[RubricPoint(point=r, met="yes", note="") for r in RUBRIC])
+
+    monkeypatch.setattr(grade.llm, "structured", judge)
+    out = grade.grade(_written(), {"text": "an answer"})
+    assert calls == [AnswerGrade, RubricGrade] and out.score == 1.0
+
+
+def test_a_rubric_less_answer_uses_the_graders_score(monkeypatch):
+    from swe_tutor.llm.schemas import AnswerGrade
+
+    monkeypatch.setattr(grade.llm, "structured",
+                        lambda *a, **k: AnswerGrade(points=[], misconceptions=[], feedback="", score=0.9))
+    assert grade.grade(_written(rubric=[]), {"text": "an answer"}).score == 0.9
+
+
+def test_claude_calls_record_how_long_they_took(db):
+    import time
+
+    from swe_tutor.db.models import LLMCall
+    from swe_tutor.llm.client import llm
+
+    llm._log("grade", "claude-opus-5-5", started=time.perf_counter() - 0.05)
+    row = db.query(LLMCall).order_by(LLMCall.id.desc()).first()
+    assert row.duration_ms >= 50
