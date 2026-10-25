@@ -7,20 +7,33 @@ implicit multiplication (2x) and simple LaTeX from the maths keyboard ($\\frac{1
 \\sqrt{2}, \\cdot, \\pi). Answers with variables are compared at random points.
 """
 
+from __future__ import annotations
+
 import math
 import random
 import re
+from functools import cache
+from typing import TYPE_CHECKING
 
-import sympy
-from sympy.parsing.sympy_parser import (
-    convert_xor,
-    implicit_multiplication_application,
-    parse_expr,
-    standard_transformations,
-)
+if TYPE_CHECKING:
+    import sympy
 
 DEFAULT_TOLERANCE = 0.01  # relative
-_TRANSFORMS = (*standard_transformations, implicit_multiplication_application, convert_xor)
+
+
+@cache
+def _parser():
+    """sympy, loaded on first use: it takes most of a second to import, and the phone's
+    deployment (no maths answers to check) starts faster without it."""
+    import sympy
+    from sympy.parsing.sympy_parser import (
+        convert_xor,
+        implicit_multiplication_application,
+        parse_expr,
+        standard_transformations,
+    )
+
+    return sympy, parse_expr, (*standard_transformations, implicit_multiplication_application, convert_xor)
 
 
 def _from_latex(text: str) -> str:
@@ -38,13 +51,14 @@ def _from_latex(text: str) -> str:
 
 def parse_answer(text: str) -> sympy.Expr | None:
     """The answer as an expression, or None if it can't be read."""
+    sympy, parse_expr, transforms = _parser()
     raw = _from_latex(text or "")
     if not raw:
         return None
     percent = raw.endswith("%")
     raw = raw.rstrip("%").replace(",", "") if re.fullmatch(r"[\d,.\s%-]+", raw) else raw.rstrip("%")
     try:
-        expr = parse_expr(raw, transformations=_TRANSFORMS, local_dict={"e": sympy.E, "E": sympy.E})
+        expr = parse_expr(raw, transformations=transforms, local_dict={"e": sympy.E, "E": sympy.E})
     except Exception:  # sympy raises many kinds of errors on bad input
         return None
     if not isinstance(expr, sympy.Expr):

@@ -64,6 +64,8 @@ def upgrade() -> None:
 
 
 def _backfill_events(conn) -> None:
+    if conn.dialect.name != "sqlite":
+        return  # only data that existed in SQLite needs this; Postgres starts empty and is copied into
     rows = conn.execute(sa.text(
         "SELECT topic_id, level FROM mastery WHERE direct_attempts > 0 "
         "AND alpha / (alpha + beta) >= 0.8 AND alpha + beta - 2 >= 2")).all()

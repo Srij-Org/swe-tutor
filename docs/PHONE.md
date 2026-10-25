@@ -1,0 +1,110 @@
+# SWE Tutor on your phone
+
+The phone does **reviews**: multiple choice and one- or two-sentence answers about ideas, never
+code or calculations. Everything else (lessons, new topics, code, projects, the Obsidian vault)
+stays on the Mac.
+
+## How it fits together
+
+```
+iPhone (Home Screen app) ──► Vercel (London): the same app, TUTOR_MODE=cloud ──┐
+                                                                                ├─► Supabase Postgres (London)
+Mac: `uv run tutor` (the full app, as before) ─────────────────────────────────┘
+  └─► writes the Obsidian vault in iCloud ──► Obsidian on the iPhone
+```
+
+- **One database.** The Mac and the phone share a Supabase Postgres, so a review done on either
+  counts the same (same scheduling, same mastery). The Mac needs internet now.
+- **The phone's deployment** (`index.py`, `vercel.json`, `src/swe_tutor/api/cloud.py`):
+  - Its API is an allowlist (`capabilities.CLOUD_ROUTES`); everything else answers 403.
+  - Every call needs the sign-in cookie (`api/auth.py`): one password, a year per device.
+  - It never runs code, writes the vault or migrates the database. The Mac migrates; the phone
+    waits for that (503 "start your Mac") when its code is newer than the database.
+- **Phone sessions** are their own session kind (`pocket`):
+  - They take due reviews the phone can do: Python, DSA, tooling, codebase and maths up to L2;
+    other tracks up to L4. Deeper levels stay due for the Mac.
+  - They're filled to 5, 10 or 15 minutes, then with early reviews of what comes due within two
+    days.
+  - A level reviewed on one device drops out of an open session on the other.
+- **Phone questions** (`generate.phone_fit`, `PHONE_RULES`): existing questions are used when
+  they have no code or maths to read, short options and at most two marking points; new ones
+  are written for the phone and tagged `format: phone`. They're written:
+  - overnight by the Mac's batch, for reviews due in the next three days (half price);
+  - after each answer on the phone (background, up to a minute);
+  - every 10 minutes by Supabase pg_cron calling `/api/cron/tick`.
+
+  Leases (`db/leases.py`) stop the Mac and the phone writing the same thing. The phone spends at
+  most `cloud_daily_generation_usd` ($2) a day on writing questions.
+- **Obsidian.** Only the Mac writes the vault. It now lives in Obsidian's iCloud folder, so the
+  iPhone's Obsidian opens it. Its git history stays outside iCloud (`TUTOR_VAULT_GIT_DIR`). When
+  it starts, and every 10 minutes, the Mac rewrites the notes for whatever changed on the phone
+  (`vault/catchup_sync.py`). If iCloud keeps two copies of a note (you edited it on the phone
+  while the Mac rewrote it), Settings lists the copy; nothing is ever deleted for you.
+- **Backups.** Supabase's free tier has none to download, so the Mac snapshots the database
+  daily into `data/backups/tutor-YYYYMMDD.db` (two weeks, plus six month-starts). Any snapshot
+  is a database the Mac can run on.
+
+## Setting it up
+
+1. **Supabase** (supabase.com, free):
+   1. New project, region **West EU (London)**, with a strong database password (save it in your
+      password manager).
+   2. Database → Extensions: enable **pg_cron** and **pg_net**.
+   3. Project Settings → Data API: turn it **off** (the app connects directly; every table also
+      has row-level security on with no policies, so the public API sees nothing either way).
+   4. Connect (top bar): copy the **Session pooler** URI (port 5432) and the **Transaction
+      pooler** URI (port 6543), with your password filled in.
+   5. In `.env` on the Mac, add `SUPABASE_SESSION_URL=<session pooler URI>`. Keep the
+      transaction one for step 3.
+2. **Move the data** (quit SWE Tutor first):
+   ```
+   uv run python scripts/copy_to_postgres.py --switch
+   ```
+   It backs up `data/tutor.db`, copies everything, checks the counts, and points the app at
+   Supabase (`TUTOR_DATABASE_URL` in `.env`). Start SWE Tutor: it should look exactly as before.
+3. **Vercel** (`vercel link` in the repo, a new project called `swe-tutor`). In Project
+   Settings → Environment Variables (Production), add:
+
+   | Name | Value |
+   |---|---|
+   | `ANTHROPIC_API_KEY` | your key |
+   | `TUTOR_DATABASE_URL` | the **Transaction pooler** URI |
+   | `TUTOR_AUTH_PASSWORD_HASH` | from `uv run python scripts/hash_password.py` |
+   | `TUTOR_MODE` | `cloud` |
+   | `TUTOR_SESSION_SECRET`, `CRON_SECRET` | long random strings (`openssl rand -hex 32`) |
+
+   Then deploy (`vercel deploy --prod`). The function runs in London (`vercel.json`).
+4. **Scheduled preparation**: in Supabase's SQL editor, store the cron secret and schedule the
+   tick:
+   ```sql
+   select vault.create_secret('<CRON_SECRET>', 'tutor_cron_secret');
+   select cron.schedule('tutor-tick', '*/10 * * * *', $$
+     select net.http_post(
+       url := 'https://<your-app>.vercel.app/api/cron/tick',
+       headers := jsonb_build_object('Authorization', 'Bearer ' ||
+         (select decrypted_secret from vault.decrypted_secrets where name = 'tutor_cron_secret')),
+       timeout_milliseconds := 5000) $$);
+   ```
+   Vercel's own daily cron (`/api/cron/daily`) keeps the free database from pausing.
+5. **The vault into iCloud** (quit SWE Tutor and Obsidian first):
+   ```
+   V="$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/SWE Brain"
+   rsync -a --exclude .git "$HOME/Documents/Obsidian/SWE Brain/" "$V/"
+   mv "$HOME/Documents/Obsidian/SWE Brain/.git" data/vault.git
+   mv "$HOME/Documents/Obsidian/SWE Brain" "$HOME/Documents/Obsidian/SWE Brain (moved)"
+   ```
+   Add to `.env`: `TUTOR_VAULT_DIR=$V` (the expanded path) and
+   `TUTOR_VAULT_GIT_DIR=<repo>/data/vault.git`. Open the vault in Obsidian on the Mac (Open folder
+   as vault), and on the iPhone (Obsidian → it appears under iCloud). In Finder, right-click the
+   vault folder → Keep Downloaded. Delete "SWE Brain (moved)" after a week.
+6. **The iPhone**: open the Vercel URL in Safari → Share → **Add to Home Screen**. Open it from
+   the Home Screen, sign in (username `me`), and let Keychain save the password: Face ID fills it
+   from then on.
+
+## Going back
+
+- **Phone off:** delete the Vercel deployment, and run `select cron.unschedule('tutor-tick');`.
+- **Data back on the Mac:** quit SWE Tutor, copy the newest `data/backups/tutor-*.db` to
+  `data/tutor.db`, and remove `TUTOR_DATABASE_URL` from `.env`.
+- **Vault back:** move the folder back to `~/Documents/Obsidian/`, then
+  `mv data/vault.git "<vault>/.git"`, and remove the two `TUTOR_VAULT_*` lines.

@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Attempt, Item, LearnerNote, StudySession
 from swe_tutor.db.settings_store import set_setting
@@ -23,9 +24,13 @@ router = APIRouter()
 
 
 def _session(db: Session, session_id: int) -> StudySession:
-    s = db.get(StudySession, session_id)
+    # Locked for the rest of the request (Postgres): two taps at once would otherwise each read
+    # the session's state and the second write would lose the first's.
+    s = db.get(StudySession, session_id, with_for_update=True)
     if s is None:
         raise HTTPException(404, "Session not found")
+    if cloud() and s.kind != "pocket":
+        raise MacOnly("This session")  # lessons, code and the rest: the phone only does its reviews
     return s
 
 

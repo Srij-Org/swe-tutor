@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, CheckCircle2, Coffee, Flag, Keyboard, SkipForward, Sparkles, X } from 'lucide-react'
+import { Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, CORRECT_SCORE, type AnswerResult, type SessionSummary, type Step } from '../api'
@@ -11,6 +11,7 @@ import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
+import { CLOUD } from '../mode'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -83,6 +84,78 @@ function isTyping(e: KeyboardEvent) {
   return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
 }
 
+/** The phone's session header, clear of the Dynamic Island: leave, how far you are, and a menu for
+ * skipping a question or ending the session (each a second tap to confirm). */
+function PhoneHeader({
+  progress,
+  onExit,
+  onSkip,
+  onEnd,
+}: {
+  progress: { done: number; total: number; minutes_left: number } | null
+  onExit: () => void
+  onSkip?: () => void
+  onEnd?: () => void
+}) {
+  const [menu, setMenu] = useState(false)
+  const confirm = useTwoStep()
+  return (
+    <header className="pt-safe sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
+      <div className="mx-auto flex max-w-xl items-center gap-2 px-2 pb-2">
+        <button onClick={onExit} className="grid h-11 w-11 place-items-center text-muted" aria-label="Leave (it's saved)">
+          <X className="h-6 w-6" />
+        </button>
+        <div className="min-w-0 flex-1">
+          {progress && (
+            <>
+              <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
+              <p className="mt-1 text-xs text-muted tabular-nums">
+                {Math.min(progress.done + 1, progress.total)} of {progress.total}
+                {progress.minutes_left > 0 && ` · ~${progress.minutes_left} min`}
+              </p>
+            </>
+          )}
+        </div>
+        {(onSkip || onEnd) && (
+          <div className="relative">
+            <button
+              onClick={() => {
+                setMenu((m) => !m)
+                confirm.reset()
+              }}
+              className="grid h-11 w-11 place-items-center text-muted"
+              aria-label="More"
+              aria-expanded={menu}
+            >
+              <MoreHorizontal className="h-6 w-6" />
+            </button>
+            {menu && (
+              <div className="absolute top-12 right-0 w-60 overflow-hidden rounded-xl border border-border bg-surface shadow-lg">
+                {onSkip && (
+                  <button
+                    className={'flex h-12 w-full items-center gap-2 px-4 text-left ' + (confirm.armed === 'skip' ? 'bg-accent-soft text-accent' : '')}
+                    onClick={() => confirm.press('skip', () => (setMenu(false), onSkip()))}
+                  >
+                    <SkipForward className="h-4 w-4" /> {confirm.armed === 'skip' ? 'Tap again to skip' : 'Skip this question'}
+                  </button>
+                )}
+                {onEnd && (
+                  <button
+                    className={'flex h-12 w-full items-center gap-2 border-t border-border px-4 text-left ' + (confirm.armed === 'end' ? 'bg-accent-soft text-accent' : '')}
+                    onClick={() => confirm.press('end', () => (setMenu(false), onEnd()))}
+                  >
+                    <Flag className="h-4 w-4" /> {confirm.armed === 'end' ? 'Tap again to end' : 'End the session'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}
+
 export function SessionPage() {
   const { id } = useParams()
   const sessionId = Number(id)
@@ -120,7 +193,7 @@ export function SessionPage() {
     step?.type === 'item' ? `item:${step.item.id}` : step && step.type !== 'complete' ? `topic:${step.topic.id}` : null
   // The tutor sits beside the question on a wide window and slides over it on a narrow one (say,
   // beside Obsidian), so it starts open only where it fits.
-  const tutor = useTutor(thread, window.matchMedia(WIDE).matches)
+  const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
   const { setOpen: setTutorOpen } = tutor
   useEffect(() => {
     // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
@@ -195,10 +268,21 @@ export function SessionPage() {
           ? `explain:${step.topic.id}`
           : 'complete'
 
+  const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading
+  const canEnd = !!step && step.type !== 'complete' && !ending
+
   return (
     <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
-    <div className="flex h-full">
-      <div className="page-backdrop flex min-w-0 flex-1 flex-col">
+    <div className={CLOUD ? 'page-backdrop min-h-dvh' : 'flex h-full'}>
+      <div className={CLOUD ? '' : 'page-backdrop flex min-w-0 flex-1 flex-col'}>
+        {CLOUD ? (
+          <PhoneHeader
+            progress={progress}
+            onExit={exit}
+            onSkip={canSkip ? () => go('skip') : undefined}
+            onEnd={canEnd ? endSession : undefined}
+          />
+        ) : (
         <header className="flex items-center gap-4 border-b border-border bg-surface/85 px-6 py-3 shadow-card backdrop-blur">
           <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
             <X className="h-5 w-5" />
@@ -251,9 +335,10 @@ export function SessionPage() {
             </Button>
           )}
         </header>
+        )}
         {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-3xl px-6 py-8">
+        <div className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
+          <div className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : 'mx-auto max-w-3xl px-6 py-8'}>
             {step?.type !== 'complete' && <BreakNudge />}
             {loading && ending && (
               <div className="flex h-48 items-center justify-center">
@@ -279,7 +364,7 @@ export function SessionPage() {
                     </a>
                   </p>
                 )}
-                {error instanceof ApiError && error.code === 'no_api_key' && (
+                {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
                   <p className="text-sm">
                     <Link to="/settings" className="text-accent underline">
                       Add your API key in Settings
@@ -322,7 +407,7 @@ export function SessionPage() {
           </div>
         </div>
       </div>
-      {tutor.open && step && step.type !== 'complete' && (
+      {!CLOUD && tutor.open && step && step.type !== 'complete' && (
         <aside
           className={
             'w-96 shrink-0 border-l border-border bg-surface ' +

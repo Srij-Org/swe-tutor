@@ -1,0 +1,85 @@
+"""Pages make a fixed number of queries, however much history there is.
+
+On the shared Postgres every query is a trip across the internet (10-20 ms from the Mac), so a
+page that loads each answer's question one at a time takes seconds once there are a few hundred
+answers. Each page is measured with a small history and one three times bigger: the count must
+not grow, and must stay within its budget.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from swe_tutor.config import get_settings
+
+BUDGETS = {
+    "/api/today": 45,
+    "/api/progress": 20,
+    "/api/stats": 25,
+    "/api/topics/py-loops": 20,
+    "/api/progression": 20,
+    "/api/prepare/status": 25,
+}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("TUTOR_VAULT_DIR", str(tmp_path / "SWE Brain"))
+    monkeypatch.setenv("TUTOR_FRONTEND_DIST", str(tmp_path / "no-dist"))
+    monkeypatch.setenv("TUTOR_VAULT_SYNC_ON_START", "false")
+    monkeypatch.setenv("TUTOR_BACKGROUND_WORKERS", "false")
+    get_settings.cache_clear()
+    from swe_tutor.api.app import create_app
+
+    with TestClient(create_app()) as c:
+        yield c
+    get_settings.cache_clear()
+
+
+def _seed(sessions: int) -> None:
+    """`sessions` past sessions, each with six answers across a few topics and levels."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Attempt, Item, StudySession
+    from swe_tutor.engine import mastery, scheduler
+
+    topics = ["py-loops", "py-conditionals", "py-expressions", "tool-shell", "net-internet-basics"]
+    with session_scope() as db:
+        start = datetime.now(UTC) - timedelta(days=sessions)
+        for n in range(sessions):
+            at = start + timedelta(days=n)
+            s = StudySession(kind="daily", started_at=at, ended_at=at + timedelta(minutes=20),
+                             state={"queue": [], "current": None, "history": []})
+            db.add(s)
+            db.flush()
+            for k in range(6):
+                topic, level = topics[(n + k) % len(topics)], 1 + k % 2
+                item = Item(topic_id=topic, level=level, kind="mcq", prompt=f"Q {n} {k} about {topic}", model="t",
+                            data={"choices": ["a", "b"], "answer_index": 0})
+                db.add(item)
+                db.flush()
+                db.add(Attempt(item_id=item.id, session_id=s.id, context="review", score=float(k % 3 != 0),
+                               response={"choice": 0}, feedback={"verdict": "correct"},
+                               created_at=at + timedelta(minutes=2 * k)))
+                mastery.record_direct(db, topic, level, mastery.Evidence(1.0, mastery.DIRECT_WEIGHT))
+                scheduler.ensure_unit(db, topic, level, when=at)
+
+
+def _queries(client: TestClient) -> dict[str, int]:
+    out = {}
+    for path in BUDGETS:
+        r = client.get(path)
+        assert r.status_code == 200, (path, r.text)
+        out[path] = int(r.headers["X-DB-Queries"])
+    return out
+
+
+def test_pages_make_a_fixed_number_of_queries(client):
+    _seed(4)
+    small = _queries(client)
+    _seed(8)  # three times the history
+    big = _queries(client)
+    for path, budget in BUDGETS.items():
+        assert big[path] <= budget, f"{path}: {big[path]} queries (budget {budget})"
+        assert big[path] <= small[path] + 2, f"{path} grows with history: {small[path]} -> {big[path]} queries"

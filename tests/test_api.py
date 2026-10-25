@@ -30,7 +30,7 @@ def fake_llm(monkeypatch):
     from swe_tutor.llm import generate
     from swe_tutor.llm.schemas import LessonContent, LessonPart, NoteCheck, WorkedExample
 
-    def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
+    def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items", **_kw):
         rows = [Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i}", model="fake",
                      data={"choices": ["a", "b"], "answer_index": 0, "explanation": "e", "reference_answer": "a"})
                 for i in range(n)]

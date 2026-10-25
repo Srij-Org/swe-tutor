@@ -67,7 +67,7 @@ def fake_llm(monkeypatch, tmp_path):
     calls = []
     written = itertools.count()
 
-    def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items"):
+    def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items", **_kw):
         calls.append(("items", topic_id, level, n))
         rows = []
         for i in range(n):

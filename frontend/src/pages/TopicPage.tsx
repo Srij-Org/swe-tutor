@@ -8,6 +8,7 @@ import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
+import { CLOUD } from '../mode'
 import { MathsNotation } from '../components/math/notation'
 import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar, Ring, SectionHeader } from '../components/ui'
 
@@ -25,7 +26,7 @@ export function TopicPage() {
   const qc = useQueryClient()
   const topic = useQuery({ queryKey: ['topic', id], queryFn: () => api.get<TopicDetail>(`/topics/${id}`) })
   const [askOpen, setAskOpen] = useState(false)
-  const tutor = useTutor(id ? `topic:${id}` : null)
+  const tutor = useTutor(id && !CLOUD ? `topic:${id}` : null) // no tutor on the phone
   const study = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/focus', { topic_id: id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
@@ -55,11 +56,11 @@ export function TopicPage() {
 
   return (
     <MathsNotation.Provider value={t.track_id === 'maths'}>
-    <div className="flex h-full">
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-6 py-8">
-          <Link to="/map" className="group inline-flex items-center gap-1 text-sm text-muted hover:text-text">
-            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> Map
+    <div className={CLOUD ? '' : 'flex h-full'}>
+      <div className={CLOUD ? '' : 'min-w-0 flex-1 overflow-y-auto'}>
+        <div className={CLOUD ? 'py-4' : 'mx-auto max-w-4xl px-6 py-8'}>
+          <Link to={CLOUD ? '/topics' : '/map'} className="group inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-text">
+            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> {CLOUD ? 'Topics' : 'Map'}
           </Link>
           <div className={clsx('relative isolate mt-3 flex flex-wrap items-start justify-between gap-4', 'tone-teal')}>
             <div className="pointer-events-none absolute -top-16 -left-10 -z-10 h-40 w-72 rounded-full bg-tone/12 blur-3xl" aria-hidden />
@@ -74,7 +75,7 @@ export function TopicPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {complete && t.can_go_deeper ? (
+              {CLOUD ? null : complete && t.can_go_deeper ? (
                 <Button
                   onClick={() => study.mutate()}
                   loading={study.isPending}
@@ -87,7 +88,7 @@ export function TopicPage() {
                   <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
                 </Button>
               )}
-              {!complete && blocked.length === 0 && (
+              {!CLOUD && !complete && blocked.length === 0 && (
                 <Button
                   onClick={() => testOut.mutate()}
                   loading={testOut.isPending}
@@ -96,9 +97,11 @@ export function TopicPage() {
                   <FastForward className="h-4 w-4" /> Test out
                 </Button>
               )}
-              <Button onClick={() => setAskOpen(!askOpen)}>
-                <Bot className="h-4 w-4" /> Ask
-              </Button>
+              {!CLOUD && (
+                <Button onClick={() => setAskOpen(!askOpen)}>
+                  <Bot className="h-4 w-4" /> Ask
+                </Button>
+              )}
               <a href={t.obsidian_uri}>
                 <Button>
                   <BookMarked className="h-4 w-4" /> Obsidian
@@ -121,7 +124,7 @@ export function TopicPage() {
             </p>
           )}
           {study.error && <div className="mt-3"><ErrorBox error={study.error} /></div>}
-          {complete && <WhatsNext t={t} />}
+          {complete && !CLOUD && <WhatsNext t={t} />}
 
           <Card className="mt-6">
             <SectionHeader icon={Layers} tone="teal" title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
@@ -227,6 +230,7 @@ export function TopicPage() {
             </Card>
           )}
 
+          {!CLOUD && (
           <Card className="mt-6">
             <SectionHeader
               as="h3"
@@ -250,8 +254,9 @@ export function TopicPage() {
               )}
             </div>
           </Card>
+          )}
 
-          {t.leetcode.length > 0 && (
+          {t.leetcode.length > 0 && !CLOUD && (
             <Card className="mt-6">
               <SectionHeader as="h3" icon={Code2} tone="teal" title="LeetCode practice" />
               <ul className="mt-2 space-y-1 text-sm">
@@ -292,7 +297,7 @@ export function TopicPage() {
           )}
         </div>
       </div>
-      {askOpen && (
+      {askOpen && !CLOUD && (
         <aside className="w-96 shrink-0 animate-rise border-l border-border bg-surface">
           <TutorPanel tutor={tutor} placeholder={`Ask about ${t.name}…`} onClose={() => setAskOpen(false)} />
         </aside>
@@ -312,14 +317,14 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
       <SectionHeader as="h3" icon={NotebookPen} tone="teal" title="My notes" subtitle="In your own words, checked for accuracy. Lower levels first." />
       <div className="mt-3 space-y-4">
         {list.length > 0 ? (
-          <NotesByLevel notes={list} topic={topic} />
+          <NotesByLevel notes={list} topic={topic} editable={!CLOUD} />
         ) : (
           <p className="text-sm text-muted">
             None yet. After you miss a question, the tutor offers to note what you missed in your own words; they show
             up here and in this topic's lessons.
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        {!CLOUD && <div className="flex flex-wrap items-center gap-2">
           <select
             value={noteLevel}
             onChange={(e) => setNoteLevel(Number(e.target.value))}
@@ -331,7 +336,7 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
             ))}
           </select>
           <NoteComposer key={noteLevel} topic={topic} level={noteLevel} title="Add a note" showSaved={false} />
-        </div>
+        </div>}
       </div>
     </Card>
   )

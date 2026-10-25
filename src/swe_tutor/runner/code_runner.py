@@ -15,6 +15,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from swe_tutor.capabilities import need
+
 MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 MAX_OUTPUT_CHARS = 20_000
 
@@ -73,6 +75,7 @@ def _clip(text: str) -> str:
 
 
 def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
+    need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-run-") as tmp:
         path = Path(tmp) / "main.py"
         path.write_text(code)
@@ -95,6 +98,7 @@ def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
 
 def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
     """Run a pytest file against solution.py and report per-test results."""
+    need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-test-") as tmp:
         root = Path(tmp)
         (root / "solution.py").write_text(solution)

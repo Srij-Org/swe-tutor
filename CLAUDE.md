@@ -30,3 +30,12 @@ pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curricu
 (never in tests).
 Vault: changing a note layout needs a `VAULT_VERSION` bump; older notes are rebuilt once, keeping the
 learner's text (`writer.rebuild`). Aliased links inside tables must escape the pipe (`notes.aliased(..., in_table=True)`).
+
+Phone (docs/PHONE.md): the same app runs on Vercel with TUTOR_MODE=cloud against a shared Supabase Postgres
+(TUTOR_DATABASE_URL; SQLite stays the default and tests stay on it). Its API is an allowlist
+(`capabilities.CLOUD_ROUTES`); it never runs code, writes the vault or migrates. So:
+- Migrations only add things (the phone may run a commit behind or ahead), and a new one goes in
+  `db/schema_head.py` (a test checks).
+- No SQLite-only SQL: JSON fields through `Item.data["key"].as_...()`, booleans bound, ordering explicit.
+- Pages keep a fixed query count (`tests/test_query_budget.py`): on Postgres each query is a round trip.
+- Phone reviews are `review` steps with `phone: True` in `pocket` sessions; their questions pass `generate.phone_fit`.

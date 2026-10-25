@@ -3,9 +3,10 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
@@ -25,28 +26,65 @@ def _enable_sqlite_pragmas(dbapi_connection, _record) -> None:
     cursor.close()
 
 
-def init_engine(db_path: Path | str) -> Engine:
-    """Create the engine and tables. Pass ':memory:' in tests."""
-    global _engine, _SessionLocal
-    url = "sqlite://" if str(db_path) == ":memory:" else f"sqlite:///{db_path}"
-    # A generous busy timeout: concurrent requests (e.g. background question preparation) wait for each other.
-    kwargs: dict = {"connect_args": {"check_same_thread": False, "timeout": 30}}
-    if str(db_path) == ":memory:":
-        from sqlalchemy.pool import StaticPool
+def database_url(target: Path | str) -> str:
+    """A SQLAlchemy URL for ':memory:', a SQLite file path, or a database URL."""
+    target = str(target)
+    if target == ":memory:":
+        return "sqlite://"
+    if "://" not in target:
+        return f"sqlite:///{target}"
+    if target.startswith(("postgres://", "postgresql://")):
+        return "postgresql+psycopg://" + target.split("://", 1)[1]  # psycopg 3, not psycopg2
+    return target
 
-        kwargs["poolclass"] = StaticPool
-    _engine = create_engine(url, **kwargs)
-    event.listen(_engine, "connect", _enable_sqlite_pragmas)
+
+def engine_options(url: str, serverless: bool = False) -> dict[str, Any]:
+    """create_engine arguments for a URL. SQLite: a busy timeout and threads sharing connections.
+    Postgres: from the Mac, a small pool through Supabase's session pooler; from a serverless
+    function, no pool of our own (the transaction pooler is the pool) and no prepared
+    statements, which a transaction pooler can't keep across calls."""
+    if make_url(url).get_backend_name() == "sqlite":
+        # A generous busy timeout: concurrent requests (e.g. background question preparation) wait for each other.
+        kwargs: dict[str, Any] = {"connect_args": {"check_same_thread": False, "timeout": 30}}
+        if url == "sqlite://":
+            from sqlalchemy.pool import StaticPool
+
+            kwargs["poolclass"] = StaticPool
+        return kwargs
+    connect_args: dict[str, Any] = {"connect_timeout": 10,
+                                    "application_name": "swe-tutor-cloud" if serverless else "swe-tutor-mac"}
+    if serverless:
+        from sqlalchemy.pool import NullPool
+
+        return {"poolclass": NullPool, "connect_args": {**connect_args, "prepare_threshold": None}}
+    return {"pool_size": 5, "max_overflow": 5, "pool_pre_ping": True, "pool_recycle": 300,
+            "connect_args": connect_args}
+
+
+def init_engine(target: Path | str, migrate: bool = True, serverless: bool = False) -> Engine:
+    """Create the engine and bring the schema up to date. Pass ':memory:' in tests; a path for a
+    SQLite file; or a URL (Postgres). migrate=False: the schema is someone else's job (the
+    phone's deployment never migrates; the Mac does)."""
+    global _engine, _SessionLocal
+    url = database_url(target)
+    if _engine is not None:
+        _engine.dispose()
+    _engine = create_engine(url, **engine_options(url, serverless))
+    if _engine.dialect.name == "sqlite":
+        event.listen(_engine, "connect", _enable_sqlite_pragmas)
+    from swe_tutor.db import metrics
+
+    metrics.watch(_engine)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 
     from swe_tutor.db import models  # noqa: F401  (registers tables)
 
-    if str(db_path) == ":memory:":
+    if url == "sqlite://":
         Base.metadata.create_all(_engine)  # tests: no migration history needed
-    else:
-        from swe_tutor.db.migrate import migrate
+    elif migrate:
+        from swe_tutor.db.migrate import migrate as run_migrations
 
-        migrate(Path(db_path))
+        run_migrations(_engine)
     return _engine
 
 

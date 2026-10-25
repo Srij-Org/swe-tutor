@@ -1,0 +1,14 @@
+# Never upload your data, secrets or local tooling to Vercel.
+/data/
+.env
+.env.*
+*.db
+*.db-*
+.venv/
+frontend/node_modules/
+frontend/dist/
+/public/
+/tests/
+.pytest_cache/
+.ruff_cache/
+.claude/

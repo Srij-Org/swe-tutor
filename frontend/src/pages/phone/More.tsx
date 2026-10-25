@@ -1,0 +1,136 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, BarChart3, BookMarked, ChevronRight, LogOut, Target } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { api, type SettingsData, type StatusData } from '../../api'
+import { ARMED, Button, ErrorBox, useTwoStep } from '../../components/ui'
+
+function ago(iso: string) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
+  if (mins < 2) return 'just now'
+  if (mins < 60) return `${mins} minutes ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  const days = Math.round(hours / 24)
+  return `${days} day${days === 1 ? '' : 's'} ago`
+}
+
+/** The phone's More tab: your account, how the Obsidian notes are doing, a few settings. The rest
+ * (models, budget, API key, vault) is set on the Mac. */
+export function MorePage() {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
+  const [target, setTarget] = useState<number | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const everywhere = useTwoStep()
+
+  const signOut = async (all: boolean) => {
+    await api.post(all ? '/logout-all' : '/logout')
+    qc.clear()
+    navigate('/login', { replace: true })
+  }
+  const saveTarget = async () => {
+    if (target == null) return
+    setError(null)
+    try {
+      await api.put('/settings', { settings: { weekly_target_minutes: target } })
+      setSaved(true)
+      qc.invalidateQueries({ queryKey: ['settings'] })
+      qc.invalidateQueries({ queryKey: ['pocket-today'] })
+    } catch (e) {
+      setError(e)
+    }
+  }
+
+  const sync = status.data?.vault_sync
+  const budget = status.data?.budget
+  const weekly = target ?? settings.data?.settings.weekly_target_minutes ?? 420
+  return (
+    <div className="space-y-5 py-4">
+      <h1 className="text-2xl font-semibold tracking-tight">More</h1>
+
+      <Link to="/stats" className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-surface px-4">
+        <BarChart3 className="h-5 w-5 text-muted" />
+        <span className="flex-1 font-medium">Stats</span>
+        <ChevronRight className="h-4 w-4 text-muted" />
+      </Link>
+
+      <section className="space-y-2 rounded-xl border border-border bg-surface p-4">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <BookMarked className="h-4 w-4 text-accent" /> Obsidian notes
+        </h2>
+        <p className="text-sm text-muted">
+          Your Mac writes the notes; changes made here reach them the next time SWE Tutor runs on it.
+        </p>
+        {sync && (
+          <p className="text-sm">
+            {sync.last_synced_at ? `Last written by your Mac ${ago(sync.last_synced_at)}.` : 'Your Mac hasn’t written them yet.'}
+            {sync.answers_waiting > 0 && ` ${sync.answers_waiting} answer${sync.answers_waiting === 1 ? '' : 's'} waiting.`}
+          </p>
+        )}
+        {!!sync?.conflicts.length && (
+          <div className="rounded-lg bg-warn-soft p-3 text-sm text-warn">
+            <p className="flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="h-4 w-4" /> iCloud kept two copies of {sync.conflicts.length === 1 ? 'a note' : 'some notes'}
+            </p>
+            <p className="mt-1">Copy anything you wrote into the real note, then delete the copy:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {sync.conflicts.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3 rounded-xl border border-border bg-surface p-4">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Target className="h-4 w-4 text-accent" /> Weekly target
+        </h2>
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={60}
+            max={1260}
+            step={30}
+            value={weekly}
+            onChange={(e) => {
+              setTarget(Number(e.target.value))
+              setSaved(false)
+            }}
+            className="flex-1 accent-[var(--accent)]"
+            aria-label="Minutes a week"
+          />
+          <span className="w-20 text-right text-sm tabular-nums">{weekly} min</span>
+        </div>
+        <Button size="md" onClick={saveTarget} disabled={target == null || saved}>
+          {saved ? 'Saved' : 'Save'}
+        </Button>
+        {error != null && <ErrorBox error={error} />}
+      </section>
+
+      {budget && (
+        <p className="rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+          ${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)} spent on Claude this month. The budget is set on your Mac.
+        </p>
+      )}
+
+      <section className="space-y-2">
+        <Button size="lg" className="w-full" onClick={() => signOut(false)}>
+          <LogOut className="h-4 w-4" /> Sign out of this phone
+        </Button>
+        <Button
+          variant="ghost"
+          size="lg"
+          className={'w-full ' + (everywhere.armed ? ARMED : '')}
+          onClick={() => everywhere.press('all', () => signOut(true))}
+        >
+          {everywhere.armed ? 'Tap again to sign out everywhere' : 'Sign out everywhere'}
+        </Button>
+      </section>
+    </div>
+  )
+}

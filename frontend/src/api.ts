@@ -10,12 +10,22 @@ export class ApiError extends Error {
   }
 }
 
+/** Called when the phone's deployment says to sign in (401 "auth"): go to the sign-in page. */
+export function signInAgain() {
+  const here = window.location.pathname + window.location.search
+  if (window.location.pathname !== '/login') window.location.assign(`/login?next=${encodeURIComponent(here)}`)
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (res.status === 401 && path !== '/login') {
+    const data = await res.clone().json().catch(() => ({}))
+    if (data.code === 'auth') signInAgain()
+  }
   if (!res.ok) {
     let detail = res.statusText
     let code: string | undefined
@@ -543,6 +553,27 @@ export type StatusData = {
   vault_error: string | null
   onboarded: boolean
   budget: Budget
+  /** local: the Mac's app. cloud: the phone's deployment (reviews only). */
+  mode?: 'local' | 'cloud'
+  capabilities?: Record<string, boolean>
+  /** When the Mac last wrote the vault for changes made elsewhere (vault/catchup_sync.py). */
+  vault_sync?: VaultSync
+}
+
+export type VaultSync = { last_synced_at: string | null; answers_waiting: number; conflicts: string[] }
+
+/** The phone's Today (GET /api/pocket/today). */
+export type PocketToday = {
+  due: number
+  due_on_mac: number
+  early_available: number
+  next_due_at: string | null
+  open_session: { id: number; done: number; total: number; minutes_left: number } | null
+  lengths: number[]
+  streak: number
+  minutes_today: number
+  minutes_this_week: number
+  weekly_target_minutes: number
 }
 
 /** How your code gets harder (GET /api/progression, engine/progression.py). */

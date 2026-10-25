@@ -221,7 +221,7 @@ class Attempt(Base):
     discounted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
-    item: Mapped[Item] = relationship()
+    item: Mapped[Item] = relationship(lazy="selectin")  # loaded in one query for a list of answers
 
 
 class StudySession(Base):
@@ -414,6 +414,9 @@ class LLMBatch(Base):
     result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     collected_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # mac: questions and lessons for the Mac's next session. phone: phone-format review questions
+    # (the phone's deployment collects only these; the Mac's need code runners to check).
+    scope: Mapped[str] = mapped_column(String, default="mac", server_default="mac")
 
 
 class Setting(Base):
@@ -421,3 +424,28 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[Any] = mapped_column(JSON)
+
+
+class PrepLease(Base):
+    """Who is writing a preparation job right now (engine/prepare, db/leases): the Mac's workers
+    and the phone's deployment share one database, and mustn't both write the same questions.
+    A job that keeps failing backs off (failed_until) instead of being retried on every tick."""
+
+    __tablename__ = "prep_leases"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    holder: Mapped[str] = mapped_column(String, default="")
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    failed_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class LoginAttempt(Base):
+    """Sign-ins to the phone's deployment, for rate limiting (api/auth)."""
+
+    __tablename__ = "login_attempts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    ip_hash: Mapped[str] = mapped_column(String, default="")
+    ok: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")

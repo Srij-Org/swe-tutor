@@ -13,6 +13,7 @@ Ownership rules (so the tutor and the learner can both edit notes safely):
 """
 
 import logging
+import os
 import re
 import subprocess
 from datetime import UTC, datetime
@@ -43,7 +44,7 @@ RETIRED_HEADINGS = {"## Lessons", "## My explanation", "## Misconceptions I've h
                     "## Questions answered", "## Tutor Q&A"}
 # Frontmatter keys older layouts wrote and the current one doesn't.
 RETIRED_KEYS = ("mastery",)
-GITIGNORE = ".obsidian/workspace*\n.obsidian/cache\n.trash/\n.DS_Store\n"
+GITIGNORE = ".obsidian/workspace*\n.obsidian/cache\n.trash/\n.DS_Store\n.*.swe-tmp\n"
 FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects")
 TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project", "needs-work")
 # The tutor's cssclasses (for the notes snippet) start with this; yours are kept alongside.
@@ -162,9 +163,37 @@ def record_error(e: OSError) -> None:
     log.warning("vault write failed: %s", e)
 
 
+# Lines that change on every write without the note changing: a note whose only difference is
+# these isn't rewritten (in iCloud, each needless write is a sync, and a chance of a conflict copy
+# when you're editing the same note on the phone).
+_STAMP = re.compile(r"^(updated: .*|_Updated .*_)$", re.MULTILINE)
+
+
+def _unstamped(text: str) -> str:
+    return _STAMP.sub("", text)
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    """Write beside the file, then move it into place: a sync (iCloud) or a reader never sees a
+    half-written note."""
+    tmp = path.with_name(f".{path.name}.swe-tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
 class Vault:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, git_dir: Path | None = None) -> None:
         self.root = root
+        # The vault's history, kept outside it (git and iCloud don't mix); None: root/.git.
+        self.git_dir = git_dir
+
+    def _git(self, *args: str) -> list[str]:
+        if self.git_dir is None:
+            return ["git", *args]
+        return ["git", f"--git-dir={self.git_dir}", f"--work-tree={self.root}", *args]
+
+    def has_git(self) -> bool:
+        return (self.git_dir or self.root / ".git").exists()
 
     @property
     def name(self) -> str:
@@ -179,7 +208,11 @@ class Vault:
         gi = self.root / ".gitignore"
         if not gi.exists():
             gi.write_text(GITIGNORE)
-        if not (self.root / ".git").exists():
+        if self.git_dir is not None and not self.git_dir.exists():
+            self.git_dir.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "init", "-q", "--bare", str(self.git_dir)], check=False)
+            subprocess.run(["git", f"--git-dir={self.git_dir}", "config", "core.bare", "false"], check=False)
+        elif self.git_dir is None and not (self.root / ".git").exists():
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=False)
         obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
         obsidian.setup_extended_graph(self.root)  # if that plugin is installed (once per version)
@@ -197,7 +230,7 @@ class Vault:
             if path.exists() and path.read_text() == text:
                 return False
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+            _atomic_write(path, text)
         except OSError as e:
             record_error(e)
             return False
@@ -259,8 +292,9 @@ class Vault:
         else:
             post = frontmatter.Post(fresh, **meta)
         new = frontmatter.dumps(post, sort_keys=False) + "\n"
-        if not path.exists() or path.read_text() != new:
-            path.write_text(new)
+        if path.exists() and _unstamped(path.read_text()) == _unstamped(new):
+            return path  # nothing changed but the time stamps
+        _atomic_write(path, new)
         return path
 
     def read_section(self, rel: str, heading: str) -> str:
@@ -272,19 +306,44 @@ class Vault:
 
     def commit(self, message: str) -> bool:
         """Commit all changes in the vault. Returns True if a commit was made."""
-        if not (self.root / ".git").exists():
+        if not self.has_git():
             return False
-        subprocess.run(["git", "add", "-A"], cwd=self.root, check=False, capture_output=True)
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=self.root, capture_output=True, text=True)
+        subprocess.run(self._git("add", "-A"), cwd=self.root, check=False, capture_output=True)
+        status = subprocess.run(self._git("status", "--porcelain"), cwd=self.root, capture_output=True, text=True)
         if not status.stdout.strip():
             return False
         proc = subprocess.run(
-            ["git", "-c", "user.name=SWE Tutor", "-c", "user.email=tutor@localhost", "commit", "-q", "-m", message],
+            self._git("-c", "user.name=SWE Tutor", "-c", "user.email=tutor@localhost", "commit", "-q", "-m", message),
             cwd=self.root, capture_output=True, text=True,
         )
         if proc.returncode != 0:
             log.warning("vault commit failed: %s", proc.stderr)
         return proc.returncode == 0
+
+
+class NullVault(Vault):
+    """The phone's deployment has no vault (the Mac writes it): every write is a no-op."""
+
+    def ensure(self) -> None:
+        pass
+
+    def write_file(self, rel: str, text: str) -> bool:
+        return False
+
+    def needs_upgrade(self) -> bool:
+        return False
+
+    def mark_upgraded(self) -> None:
+        pass
+
+    def write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path | None:
+        return None
+
+    def read_section(self, rel: str, heading: str) -> str:
+        return ""
+
+    def commit(self, message: str) -> bool:
+        return False
 
 
 def now_iso() -> str:

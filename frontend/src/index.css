@@ -460,3 +460,48 @@ mark.concept-mark.is-active {
   background: var(--accent-soft);
   text-decoration-style: solid;
 }
+
+/* ---------------------------------------------------------------- the phone (iPhone 15 Pro: 393×852,
+   Dynamic Island 59pt above, home indicator 34pt below; installed on the Home Screen) */
+
+/* Safe areas: content clears the Dynamic Island and the home indicator. */
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+
+@media (pointer: coarse) {
+  /* Keyboard shortcuts mean nothing on a touch screen. */
+  kbd,
+  .keys-only {
+    display: none !important;
+  }
+  /* No double-tap zoom on buttons (two-tap submit would zoom instead). */
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+  /* iOS zooms into any field under 16px when you tap it. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Wide formulas scroll sideways instead of widening the page. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* The phone's tab bar: the page leaves room for it. */
+.with-tab-bar {
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+}

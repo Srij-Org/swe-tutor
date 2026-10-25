@@ -58,6 +58,12 @@ DEFAULTS: dict[str, Any] = {
     "fsrs_fitted_reviews": 0,
     # Past answers re-scored under the current mastery rules (engine/rescore.py), crediting only.
     "rescore_version": 0,
+    # The most the phone's deployment spends writing questions in a day (engine/prepare.py).
+    "cloud_daily_generation_usd": 2.0,
+    # Bumped by "Sign out everywhere": every phone sign-in from before stops working (api/auth.py).
+    "auth_epoch": 0,
+    # How far the Mac has written the vault for changes made elsewhere (vault/catchup_sync.py).
+    "vault_sync": {},
 }
 
 

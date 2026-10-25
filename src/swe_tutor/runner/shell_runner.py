@@ -14,6 +14,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from swe_tutor.capabilities import need
 from swe_tutor.runner.code_runner import _clip, _limits
 
 TIMEOUT = 10.0
@@ -83,6 +84,7 @@ def _workspace(tmp: str) -> tuple[Path, Path]:
 
 def run_commands(setup: str, commands: str) -> tuple[ShellRun, str]:
     """Your commands in the starting folder: what they printed, and the folder afterwards."""
+    need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
         (scripts / "setup.sh").write_text(setup)
@@ -94,6 +96,7 @@ def run_commands(setup: str, commands: str) -> tuple[ShellRun, str]:
 
 def run_task(setup: str, commands: str, check: str) -> ShellResult:
     """Set up the folder, run your commands, then the check script (exit 0: done)."""
+    need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
         for name, text in (("setup.sh", setup), ("answer.sh", commands), ("check.sh", check)):
@@ -109,6 +112,7 @@ def run_task(setup: str, commands: str, check: str) -> ShellResult:
 
 def run_script(script: str) -> ShellRun:
     """A self-contained script in an empty folder (predict-the-output questions about the shell)."""
+    need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
         (scripts / "main.sh").write_text(script)

@@ -1,0 +1,153 @@
+// The phone's app (VITE_TUTOR_MODE=cloud): its tabs, signing in, its Today and its review
+// session, which has no keyboard shortcuts, tutor or Mac-only controls.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PocketToday, Step } from '../../api'
+import { PhoneLayout } from '../../components/phone/PhoneLayout'
+import { item, itemStep, result } from '../../test/fixtures'
+import { SessionPage } from '../Session'
+import { LoginPage } from './Login'
+import { PocketTodayPage } from './PocketToday'
+
+vi.mock('../../mode', () => ({ CLOUD: true }))
+
+type Handler = (url: string, init?: RequestInit) => unknown
+let routes: [RegExp, Handler][]
+let calls: { url: string; init?: RequestInit }[]
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+beforeEach(() => {
+  routes = []
+  calls = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    const hit = routes.find(([re]) => re.test(url))
+    if (!hit) return json({})
+    const out = await hit[1](url, init)
+    return out instanceof Response ? out : json(out)
+  }))
+})
+
+function open(path: string) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/session/:id" element={<SessionPage />} />
+          <Route element={<PhoneLayout />}>
+            <Route index element={<PocketTodayPage />} />
+            <Route path="/progress" element={<p>Progress page</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+const TODAY: PocketToday = {
+  due: 4, due_on_mac: 2, early_available: 3, next_due_at: null, open_session: null, lengths: [5, 10, 15],
+  streak: 6, minutes_today: 0, minutes_this_week: 90, weekly_target_minutes: 420,
+}
+
+describe('the phone app shell', () => {
+  it('has four tabs and none of the Mac-only pages', async () => {
+    routes.push([/\/pocket\/today$/, () => TODAY])
+    open('/')
+    const nav = await screen.findByRole('navigation', { name: 'Sections' })
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Today', 'Progress', 'Topics', 'More'])
+    expect(screen.queryByText('Map')).toBeNull()
+    expect(screen.queryByText('Library')).toBeNull()
+  })
+})
+
+describe('signing in', () => {
+  it('is a form Keychain can fill, and says why it failed', async () => {
+    routes.push([/\/login$/, () => json({ detail: 'no', code: 'auth' }, 401)])
+    open('/login')
+    const password = screen.getByLabelText('Password') as HTMLInputElement
+    expect(password.autocomplete).toBe('current-password')
+    expect((screen.getByLabelText('Username') as HTMLInputElement).autocomplete).toBe('username')
+    fireEvent.change(password, { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByText('Sign in'))
+    expect(await screen.findByText("That isn't the right password.")).toBeTruthy()
+  })
+
+  it('says to wait after too many tries', async () => {
+    routes.push([/\/login$/, () => json({ detail: 'slow down' }, 429)])
+    open('/login')
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByText('Sign in'))
+    expect(await screen.findByText(/Too many wrong passwords/)).toBeTruthy()
+  })
+
+  it('goes where you were going', async () => {
+    routes.push([/\/login$/, () => ({ signed_in: true })])
+    open('/login?next=%2Fprogress')
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right' } })
+    fireEvent.click(screen.getByText('Sign in'))
+    expect(await screen.findByText('Progress page')).toBeTruthy()
+  })
+})
+
+describe("the phone's Today", () => {
+  it('starts a review of the chosen length', async () => {
+    routes.push([/\/pocket\/today$/, () => TODAY], [/\/sessions\/pocket$/, () => ({ session_id: 7 })],
+      [/\/sessions\/7\/current$/, () => itemStep(item('mcq'), 'review')])
+    open('/')
+    expect(await screen.findByText('reviews due')).toBeTruthy()
+    expect(screen.getByText(/2 more reviews are due on your Mac/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: '15 min' }))
+    fireEvent.click(screen.getByText('Start review'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/sessions/pocket'))).toBe(true))
+    const start = calls.find((c) => c.url.endsWith('/sessions/pocket'))!
+    expect(JSON.parse(String(start.init?.body))).toEqual({ minutes: 15 })
+  })
+
+  it('says when you are caught up', async () => {
+    routes.push([/\/pocket\/today$/, () => ({ ...TODAY, due: 0, early_available: 0, due_on_mac: 0 })])
+    open('/')
+    expect(await screen.findByText('All caught up')).toBeTruthy()
+    expect(screen.queryByText('Start review')).toBeNull()
+  })
+
+  it('offers early reviews when nothing is due', async () => {
+    routes.push([/\/pocket\/today$/, () => ({ ...TODAY, due: 0 })])
+    open('/')
+    expect(await screen.findByText('to review early')).toBeTruthy()
+  })
+})
+
+describe('a review on the phone', () => {
+  const step: Step = itemStep(item('mcq'), 'review')
+
+  it('has no tutor, hints, "new to me" or keyboard help, and asks for two taps', async () => {
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)])
+    open('/session/1')
+    await screen.findByText('Certain')
+    for (const gone of ['Tutor', 'Hint', 'New to me', 'Lesson', 'My notes']) expect(screen.queryByText(gone)).toBeNull()
+    expect(screen.queryByLabelText('Keyboard shortcuts')).toBeNull()
+    expect(screen.getByText('Answer, then say how sure you are.')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.includes(step.type === 'item' ? step.item.choices![0] : ''))!)
+    expect(screen.getByText('How sure are you? Tap one, then tap it again.')).toBeTruthy()
+    fireEvent.click(screen.getByText('Fairly sure'))
+    expect(await screen.findByText(/tap again to confirm/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Fairly sure'))
+    expect(await screen.findByText('Correct')).toBeTruthy()
+    expect(screen.getByText('Continue')).toBeTruthy()
+    expect(screen.queryByText('Some of this was new to me')).toBeNull()
+  })
+
+  it('skips and ends from a menu, each with a second tap', async () => {
+    routes.push([/\/current$/, () => step])
+    open('/session/1')
+    fireEvent.click(await screen.findByLabelText('More'))
+    fireEvent.click(screen.getByText('Skip this question'))
+    expect(screen.getByText('Tap again to skip')).toBeTruthy()
+    expect(screen.getByText(/^4 of 10/)).toBeTruthy()
+  })
+})

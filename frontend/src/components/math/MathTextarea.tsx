@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttri
 import { Markdown } from '../Markdown'
 import { AS_TYPED } from '../ui'
 import { searchSymbols, symbolsFor, usesMaths, type MathSymbol } from './symbols'
+import { CLOUD } from '../../mode'
 
 type Topic = { id: string; track_id: string }
 
@@ -115,7 +116,7 @@ export function MathTextarea({
     return (
       <div className={clsx('relative min-w-0', compact ? 'flex-1' : 'space-y-2')}>
         {textarea}
-        {!disabled && (
+        {!disabled && !CLOUD && (
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}

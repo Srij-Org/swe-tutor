@@ -334,7 +334,17 @@ def adopt_replay(db: Session, graph: Graph) -> tuple[list[tuple[str, int]], list
 
 
 def _backup(db_path: Path) -> Path:
-    target = db_path.with_name(f"{db_path.name}.before-rescore-{RESCORE_VERSION}-{datetime.now():%Y%m%d-%H%M%S}")
+    """A copy of the database before re-scoring: the SQLite file itself, or, when the data is
+    in the shared Postgres, a SQLite snapshot of it in data/backups."""
+    from swe_tutor.db.base import get_engine
+
+    stamp = f"before-rescore-{RESCORE_VERSION}-{datetime.now():%Y%m%d-%H%M%S}"
+    engine = get_engine()
+    if engine.dialect.name != "sqlite":
+        from swe_tutor.db.snapshot import backups_dir, export_sqlite
+
+        return export_sqlite(engine, backups_dir() / f"{stamp}.db")
+    target = db_path.with_name(f"{db_path.name}.{stamp}")
     with sqlite3.connect(db_path) as src, sqlite3.connect(target) as dst:
         src.backup(dst)
     return target
@@ -345,7 +355,7 @@ def run_once(db: Session, db_path: Path | None) -> list[tuple[str, int]]:
     done = get_setting(db, "rescore_version") or 0
     if done >= RESCORE_VERSION:
         return []
-    if db_path is not None and db_path.exists():
+    if db_path is not None and (db_path.exists() or db.get_bind().dialect.name != "sqlite"):
         log.info("backed up the database to %s before re-scoring", _backup(db_path))
     raise_tracks: frozenset[str] = frozenset()
     if done < 2:

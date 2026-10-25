@@ -12,6 +12,7 @@ output (a JSON schema). Anything that fails is simply written live when it's nee
 
 import json
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -38,10 +39,18 @@ BATCH_PRICE = 0.5
 PENDING_FOR = timedelta(hours=24)  # batches expire after a day
 
 
-def pending(db: Session) -> bool:
-    """Is a stock-up batch still being written?"""
+# Phone review questions are written ahead for reviews due within this long.
+PHONE_HORIZON = timedelta(days=3)
+SCOPES = ("mac", "phone")
+
+
+def pending(db: Session, scope: str | None = None) -> bool:
+    """Is a stock-up batch (of this scope) still being written?"""
     since = datetime.now(UTC) - PENDING_FOR
-    return db.scalar(select(LLMBatch.id).where(LLMBatch.status == "in_progress", LLMBatch.created_at >= since)) is not None
+    q = select(LLMBatch.id).where(LLMBatch.status == "in_progress", LLMBatch.created_at >= since)
+    if scope is not None:
+        q = q.where(LLMBatch.scope == scope)
+    return db.scalar(q) is not None
 
 
 def recently_collected(db: Session) -> dict[str, Any] | None:
@@ -58,9 +67,22 @@ def recently_collected(db: Session) -> dict[str, Any] | None:
 # ---------------------------------------------------------------- submitting
 
 
-def stockup_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
-    """The next session's likely steps, plus reviews that fall due within a day."""
-    from swe_tutor.engine.session import plan_daily
+def stockup_steps(db: Session, graph: Graph, scope: str = "mac") -> list[dict[str, Any]]:
+    """mac: the next session's likely steps, plus reviews that fall due within a day. phone:
+    phone-format reviews for what falls due within PHONE_HORIZON."""
+    from swe_tutor.engine.session import phone_step, plan_daily
+
+    if scope == "phone":
+        from swe_tutor.db.models import ReviewUnit
+        from swe_tutor.llm.generate import phone_eligible
+
+        soon = datetime.now(UTC) + PHONE_HORIZON
+        top: dict[str, ReviewUnit] = {}
+        for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= soon).order_by(ReviewUnit.due)):
+            if u.topic_id in graph.topics and phone_eligible(graph.topics[u.topic_id].track_id, u.level):
+                if u.topic_id not in top or u.level > top[u.topic_id].level:
+                    top[u.topic_id] = u
+        return [phone_step(graph, u.topic_id, u.level) for u in list(top.values())[:MAX_REQUESTS]]
 
     steps = plan_daily(db, graph, STOCKUP_NEW_TOPICS, consume_recall=False)
     seen = {(s["topic_id"], s["level"]) for s in steps if s["type"] == "review"}
@@ -71,7 +93,7 @@ def stockup_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
     return steps
 
 
-def build_requests(db: Session, graph: Graph) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+def build_requests(db: Session, graph: Graph, scope: str = "mac") -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """Batch requests for everything the next session is missing, and what each one is for."""
     from swe_tutor.engine import prepare
     from swe_tutor.vault.notes import read_my_notes
@@ -80,7 +102,8 @@ def build_requests(db: Session, graph: Graph) -> tuple[list[dict[str, Any]], dic
     requests, meta = [], {}
     # Questions on a finished resource need its page read first, and re-tests the answer they
     # re-test, so they're written live instead.
-    batchable = [n for n in prepare.needs(db, graph, stockup_steps(db, graph), set()) if n.kind in ("lesson", "items")]
+    batchable = [n for n in prepare.needs(db, graph, stockup_steps(db, graph, scope), set())
+                 if n.kind in ("lesson", "items")]
     for need in batchable[:MAX_REQUESTS]:
         custom_id = f"r{len(requests) + 1:04d}"
         if need.kind == "lesson":
@@ -89,24 +112,32 @@ def build_requests(db: Session, graph: Graph) -> tuple[list[dict[str, Any]], dic
             params = llm.batch_params("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
         else:
             n = max(prepare.MIN_BATCH, min(prepare.MAX_BATCH, need.want))
-            prompt = generate.item_request(db, graph, edges, need.topic_id, need.level, need.kinds, n)
+            prompt = generate.item_request(db, graph, edges, need.topic_id, need.level, need.kinds, n, phone=need.phone)
             params = llm.batch_params(need.purpose, prompts.ITEM_WRITER, prompt, ItemBatch)
         requests.append({"custom_id": custom_id, "params": params})
         meta[custom_id] = {"kind": need.kind, "topic_id": need.topic_id, "level": need.level, "kinds": need.kinds,
-                           "purpose": need.purpose, "style": need.style}
+                           "purpose": need.purpose, "style": need.style, "phone": need.phone,
+                           "track_id": graph.topics[need.topic_id].track_id}
     return requests, meta
 
 
-def submit_stockup() -> str | None:
-    """Send tonight's stock-up batch. Returns the batch id, or None when there's nothing to do."""
+def submit_stockup() -> list[str]:
+    """Send tonight's stock-up batches: on the Mac, the Mac's and the phone's; on the phone's
+    deployment, the phone's. Returns the batch ids sent."""
+    from swe_tutor.capabilities import cloud
+
+    return [b for scope in (("phone",) if cloud() else SCOPES) if (b := _submit(scope))]
+
+
+def _submit(scope: str) -> str | None:
     if not get_settings().anthropic_api_key:
         return None
     with session_scope() as db:
-        if not get_setting(db, "overnight_batches") or pending(db):
+        if not get_setting(db, "overnight_batches") or pending(db, scope):
             return None
         if budget_status()["exceeded"]:
             return None
-        requests, meta = build_requests(db, load_graph(db))
+        requests, meta = build_requests(db, load_graph(db), scope)
     if not requests:
         return None
     try:
@@ -114,22 +145,33 @@ def submit_stockup() -> str | None:
     except anthropic.APIError as e:
         raise friendly_error(e) from e
     with session_scope() as db:
-        db.add(LLMBatch(batch_id=created.id, requests=meta))
-    log.info("submitted stock-up batch %s with %d requests", created.id, len(requests))
+        db.add(LLMBatch(batch_id=created.id, requests=meta, scope=scope))
+    log.info("submitted %s stock-up batch %s with %d requests", scope, created.id, len(requests))
     return created.id
 
 
 # ---------------------------------------------------------------- collecting
 
 
-def collect_batches() -> int:
-    """Store the results of finished stock-up batches. Returns how many batches were collected."""
+def collect_batches(scope: str | None = None, budget_s: float | None = None) -> int:
+    """Store the results of finished stock-up batches. Returns how many batches were collected.
+    On the phone's deployment only phone batches (the Mac's need its code runners to check), and
+    within `budget_s` seconds: a batch not finished in time carries on at the next call."""
+    from swe_tutor.capabilities import cloud
+
     if not get_settings().anthropic_api_key:
         return 0
+    scope = "phone" if cloud() else scope
+    deadline = None if budget_s is None else time.monotonic() + budget_s
     with session_scope() as db:
-        open_batches = [(b.id, b.batch_id) for b in db.scalars(select(LLMBatch).where(LLMBatch.status == "in_progress"))]
+        q = select(LLMBatch).where(LLMBatch.status == "in_progress")
+        if scope is not None:
+            q = q.where(LLMBatch.scope == scope)
+        open_batches = [(b.id, b.batch_id) for b in db.scalars(q)]
     collected = 0
     for row_id, batch_id in open_batches:
+        if deadline is not None and time.monotonic() > deadline:
+            break
         try:
             remote = llm.client.messages.batches.retrieve(batch_id)
         except anthropic.NotFoundError:
@@ -139,17 +181,28 @@ def collect_batches() -> int:
             raise friendly_error(e) from e
         if remote.processing_status != "ended":
             continue
-        _collect(row_id, batch_id)
-        collected += 1
+        collected += _collect(row_id, batch_id, deadline)
     return collected
 
 
-def _collect(row_id: int, batch_id: str) -> None:
-    counts = {"items": 0, "lessons": 0, "errored": 0, "cost_usd": 0.0}
+def _collect(row_id: int, batch_id: str, deadline: float | None = None) -> bool:
+    """Store a finished batch's results; True when all are stored. Out of time part-way, what's
+    done so far is saved (result["done"]) and the rest is stored next time."""
     with session_scope() as db:
-        meta = dict(db.get(LLMBatch, row_id).requests)
+        row = db.get(LLMBatch, row_id)
+        meta = dict(row.requests)
+        progress = dict(row.result or {})
+    done = set(progress.get("done", []))
+    counts = {k: progress.get(k, 0) for k in ("items", "lessons", "errored")}
+    counts["cost_usd"] = progress.get("cost_usd", 0.0)
     with session_scope() as db:
         for result in llm.client.messages.batches.results(batch_id):
+            if result.custom_id in done:
+                continue
+            if deadline is not None and time.monotonic() > deadline:
+                _save_progress(row_id, {**counts, "done": sorted(done)})
+                return False
+            done.add(result.custom_id)
             info = meta.get(result.custom_id)
             if info is None or result.result.type != "succeeded":
                 counts["errored"] += 1
@@ -169,6 +222,12 @@ def _collect(row_id: int, batch_id: str) -> None:
     counts["cost_usd"] = round(counts["cost_usd"], 4)
     _finish(row_id, "collected", counts)
     log.info("collected stock-up batch %s: %s", batch_id, counts)
+    return True
+
+
+def _save_progress(row_id: int, progress: dict[str, Any]) -> None:
+    with session_scope() as db:
+        db.get(LLMBatch, row_id).result = progress
 
 
 def _store(db: Session, info: dict[str, Any], message: Any) -> int:
@@ -183,7 +242,8 @@ def _store(db: Session, info: dict[str, Any], message: Any) -> int:
                               message.model)
         return 1
     batch = ItemBatch.model_validate(data)
-    return len(generate.store_items(db, info["topic_id"], info["level"], info["kinds"], batch, message.model))
+    return len(generate.store_items(db, info["topic_id"], info["level"], info["kinds"], batch, message.model,
+                                    phone=bool(info.get("phone")), track_id=info.get("track_id", "")))
 
 
 def _finish(row_id: int, status: str, result: dict[str, Any]) -> None:

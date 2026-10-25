@@ -169,6 +169,9 @@ class LLM:
         if self._client is None:
             key = get_settings().anthropic_api_key
             if not key:
+                if get_settings().mode == "cloud":
+                    raise NoAPIKey("The phone's deployment has no Anthropic API key: add ANTHROPIC_API_KEY to its "
+                                   "environment variables in Vercel, then redeploy.")
                 raise NoAPIKey(
                     "No Anthropic API key found. Add ANTHROPIC_API_KEY=... to ~/code/swe-tutor/.env, then press Reload key in Settings."
                 )

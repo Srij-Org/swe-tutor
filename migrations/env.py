@@ -1,4 +1,4 @@
-"""Alembic environment: migrates the tutor's SQLite database.
+"""Alembic environment: migrates the tutor's database (SQLite by default; Postgres when TUTOR_DATABASE_URL is set).
 
 Create a migration after changing src/swe_tutor/db/models.py:
 
@@ -10,7 +10,7 @@ Migrations are applied automatically when the app starts (see swe_tutor.db.migra
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
 
 from swe_tutor.config import get_settings
 from swe_tutor.db import models  # noqa: F401  (registers tables on Base.metadata)
@@ -20,8 +20,13 @@ config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
-if not config.get_main_option("sqlalchemy.url"):
-    config.set_main_option("sqlalchemy.url", f"sqlite:///{get_settings().db_path}")
+
+def _url() -> str:
+    from swe_tutor.db.base import database_url
+
+    # Not set_main_option: ConfigParser would read a % in a Postgres password as interpolation.
+    return config.get_main_option("sqlalchemy.url") or database_url(get_settings().db_url)
+
 
 target_metadata = Base.metadata
 
@@ -35,7 +40,7 @@ def render_item(type_, obj, autogen_context):
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=config.get_main_option("sqlalchemy.url"),
+        url=_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         render_as_batch=True,
@@ -48,8 +53,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     connectable = config.attributes.get("connection")
     if connectable is None:
-        connectable = engine_from_config(config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.",
-                                         poolclass=pool.NullPool)
+        connectable = create_engine(_url(), poolclass=pool.NullPool)
         with connectable.connect() as connection:
             _run(connection)
     else:

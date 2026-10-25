@@ -31,6 +31,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from swe_tutor.capabilities import caps
+from swe_tutor.db import leases
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.engine import diagnostic, leetcode, mastery, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
@@ -481,7 +483,8 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
     end_stale(db)  # first, so their re-tests come into this session
     # One session at a time: starting a new one ends an open one (its answers are kept), rather
     # than leaving it to linger and plan the same reviews twice.
-    for open_one in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None))):
+    for open_one in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
+                                                          StudySession.kind != "pocket")):
         end(db, open_one)
     graph = load_graph(db)
     s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics, minutes=minutes), "current": None,
@@ -492,6 +495,90 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
         c = db.get(Catchup, cid)
         c.status, c.session_id = "active", s.id
     return s
+
+
+# ---------------------------------------------------------------- phone reviews ("pocket" sessions)
+
+# A phone review takes about this long (multiple choice, or a sentence or two).
+PHONE_REVIEW_MINUTES = 1.5
+POCKET_LENGTHS = (5, 10, 15)
+# Nothing due: review early the learned levels due within this long (FSRS takes early reviews in
+# its stride), least well remembered first.
+EARLY_WITHIN = timedelta(days=2)
+
+
+def phone_step(graph: Graph, topic_id: str, level: int, **extra: Any) -> dict[str, Any]:
+    track = graph.topics[topic_id].track_id
+    return {"type": "review", "topic_id": topic_id, "level": level, "kinds": generate.phone_kinds(track, level),
+            "phone": True, **extra}
+
+
+def pocket_units(db: Session, graph: Graph, when: datetime | None = None) -> tuple[list, list]:
+    """Due reviews the phone can do (one per topic: its highest phone-eligible due level), and
+    those that need the Mac (a topic whose due levels are all too deep for a phone question)."""
+    when = when or datetime.now(UTC)
+    top: dict[str, Any] = {}
+    mac: dict[str, Any] = {}
+    for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= when).order_by(ReviewUnit.due)):
+        if u.topic_id not in graph.topics:
+            continue
+        if generate.phone_eligible(graph.topics[u.topic_id].track_id, u.level):
+            if u.topic_id not in top or u.level > top[u.topic_id].level:
+                top[u.topic_id] = u
+        else:
+            mac[u.topic_id] = u
+    phone = sorted(top.values(), key=lambda u: scheduler._as_utc(u.due))
+    return phone, [u for t, u in mac.items() if t not in top]
+
+
+def early_units(db: Session, graph: Graph, exclude: set[str]) -> list:
+    """Learned levels the phone can review that come due soon, least well remembered first."""
+    now = datetime.now(UTC)
+    soon = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due > now, ReviewUnit.due <= now + EARLY_WITHIN))
+            if u.topic_id in graph.topics and u.topic_id not in exclude
+            and generate.phone_eligible(graph.topics[u.topic_id].track_id, u.level)]
+    best: dict[str, Any] = {}
+    for u in soon:
+        if u.topic_id not in best or u.level > best[u.topic_id].level:
+            best[u.topic_id] = u
+    return sorted(best.values(), key=lambda u: scheduler.retrievability(u, now))
+
+
+def plan_pocket(db: Session, graph: Graph, minutes: int = 10) -> list[dict[str, Any]]:
+    """A phone review session of about `minutes`: due reviews the phone can do, interleaved
+    across tracks; if they don't fill it, early reviews of what's due soon."""
+    n = max(1, round(minutes / PHONE_REVIEW_MINUTES))
+    due, _ = pocket_units(db, graph)
+    steps = [phone_step(graph, u.topic_id, u.level) for u in scheduler.interleave(due, graph)[:n]]
+    if len(steps) < n:
+        taken = {st["topic_id"] for st in steps}
+        steps += [phone_step(graph, u.topic_id, u.level, early=True)
+                  for u in early_units(db, graph, taken)[:n - len(steps)]]
+    return steps
+
+
+def start_pocket(db: Session, minutes: int = 10) -> StudySession:
+    """A phone review session. It never ends an open Mac session (that waits for you; reviews done
+    here drop out of it), only an older phone one."""
+    end_stale(db)
+    for open_one in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
+                                                          StudySession.kind == "pocket")):
+        end(db, open_one)
+    graph = load_graph(db)
+    s = StudySession(kind="pocket", state={"queue": plan_pocket(db, graph, minutes), "current": None, "history": [],
+                                           "requeued": [], "practice_counts": {}})
+    db.add(s)
+    db.flush()
+    return s
+
+
+def reviewed_elsewhere(db: Session, s: StudySession) -> set[tuple[str, int]]:
+    """Levels reviewed in another session (on the other device) since this one started: their
+    reviews here are dropped, so the phone and the Mac never review the same level twice."""
+    rows = db.execute(select(Item.topic_id, Item.level).join(Attempt, Attempt.item_id == Item.id).where(
+        Attempt.context.in_(("review", "recall", "remediation")), Attempt.created_at >= s.started_at,
+        Attempt.session_id != s.id))
+    return {(t, lvl) for t, lvl in rows}
 
 
 def start_focus(db: Session, topic_id: str) -> StudySession:
@@ -655,7 +742,7 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
     purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
     return generate.select_item(db, graph, mastery.topic_edges(db), step["topic_id"], step["level"],
                                 _step_kinds(graph, step), exclude, purpose=purpose,
-                                difficulty=target_difficulty(db, step))
+                                difficulty=target_difficulty(db, step), phone=bool(step.get("phone")))
 
 
 def target_difficulty(db: Session, step: dict[str, Any]) -> int:
@@ -805,8 +892,11 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
                 return {"type": "complete", "summary": s.summary}
             step = diagnostic_step(graph, d, topic_id)
         else:
+            elsewhere = reviewed_elsewhere(db, s)
             queue = [st for st in state.get("queue", []) if not _settled(db, st)
-                     and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)]
+                     and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)
+                     and not (st["type"] == "review" and (st["topic_id"], st["level"]) in elsewhere)
+                     and (s.kind != "pocket" or (st["type"] == "review" and st.get("phone")))]
             if not queue:
                 end(db, s)
                 return {"type": "complete", "summary": s.summary}
@@ -871,7 +961,9 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         # twice. With a question ready, never wait: the worker is only topping up spares for
         # this topic, which can take half a minute (writing, then checking each question).
         if not prepare.readiness(db, graph, [step], exclude)[0]:
-            prepare.wait_for(prepare.step_key(graph, step))
+            key = prepare.step_key(graph, step)
+            prepare.wait_for(key)
+            leases.wait_while_held(leases.key_str(key))  # ...or the other machine (Mac or phone) writing it
         item = _resolve_item(db, graph, step, exclude)
         if item is None:
             # Nothing could be produced (e.g. generation failed validation): skip the step.
@@ -1161,7 +1253,10 @@ def _requeue_review(s: StudySession, step: dict) -> None:
         return
     state["requeued"] = state.get("requeued", []) + [key]
     queue = list(state.get("queue", []))
-    queue.insert(min(len(queue), 4), {"type": "review", "topic_id": step["topic_id"], "level": step["level"]})
+    again = {"type": "review", "topic_id": step["topic_id"], "level": step["level"]}
+    if step.get("phone"):  # a phone review's second chance is a phone question too
+        again.update(phone=True, kinds=step.get("kinds"))
+    queue.insert(min(len(queue), 4), again)
     state["queue"] = queue
     _save(s, state)
 
@@ -1388,6 +1483,8 @@ def end(db: Session, s: StudySession) -> StudySession:
             _keep_follow_ups(db, attempts)
     s.summary = summary
     db.flush()
+    if not caps()["vault"]:
+        return s  # the phone's deployment: the Mac writes these notes when it next runs (catch-up sync)
     try:
         from swe_tutor.vault import notes
 
@@ -1415,6 +1512,8 @@ def end(db: Session, s: StudySession) -> StudySession:
 
 def _write_lesson_to_vault(db: Session, graph: Graph, lesson) -> None:
     """Save the lesson as its own note and link it from the topic note."""
+    if not caps()["vault"]:
+        return
     try:
         from swe_tutor.vault import notes
 
@@ -1426,6 +1525,8 @@ def _write_lesson_to_vault(db: Session, graph: Graph, lesson) -> None:
 
 
 def _update_notes(db: Session, graph: Graph, topic_id: str) -> None:
+    if not caps()["vault"]:
+        return
     try:
         from swe_tutor.vault import notes
 

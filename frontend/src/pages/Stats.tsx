@@ -1,3 +1,4 @@
+import { CLOUD } from '../mode'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, Brain, Coins, Gauge, ListChecks, Receipt, Repeat, TrendingDown, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
@@ -56,7 +57,7 @@ export function StatsPage() {
   const maxSpend = Math.max(1e-9, ...Object.values(s.spend.by_purpose))
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
+    <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8'}>
       <PageHeader
         icon={BarChart3}
         tone="slate"

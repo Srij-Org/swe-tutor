@@ -6,7 +6,7 @@ import random
 import re
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -89,6 +89,70 @@ QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier
 
 def quick_kinds(kinds: list[str]) -> list[str]:
     return [k for k in kinds if k in QUICK_KINDS] or ["short", "mcq"]
+
+
+# ---------------------------------------------------------------- phone reviews
+
+# On the phone, away from a computer: multiple choice and one- or two-sentence answers about
+# ideas, never code to read or write, nothing to calculate.
+PHONE_KINDS = ("mcq", "two_tier", "short")
+# A concept question is good evidence of recall and understanding, weak evidence of applying a
+# skill. So hands-on tracks (code, the shell, maths) are reviewed on the phone up to L2 only, and
+# the rest up to L4; deeper reviews wait for the Mac.
+PHONE_SHALLOW_TRACKS = CODE_TRACKS | SHELL_TRACKS | MATHS_TRACKS | {"codebase"}
+PHONE_MAX_RUBRIC = 2
+PHONE_RULES = """These questions are answered on a phone, away from a computer:
+- Ask about ideas: what something is, why it's used, when to choose it, how two things differ, what goes wrong.
+  No code blocks, and no code to read, trace, predict, write or put in order. A command, function or keyword
+  may be named in backticks (at most two short ones).
+- Nothing to calculate or work out on paper. For maths, ask what a concept means, when it applies, or how to
+  read a result: never arithmetic, algebra or a matrix.
+- short: answerable in one or two sentences, with a rubric of one or two points.
+- mcq and two_tier: the question under 400 characters; each option a short phrase or sentence (under 120
+  characters), so it fits a phone screen."""
+_CODE_BLOCK = re.compile(r"```|<pre|\$\$|\\begin|pmatrix")
+_INLINE_CODE = re.compile(r"`([^`]*)`")
+
+
+def phone_eligible(track_id: str, level: int) -> bool:
+    return level <= (2 if track_id in PHONE_SHALLOW_TRACKS else 4)
+
+
+def phone_kinds(track_id: str, level: int) -> list[str]:
+    """The kinds a phone review of (track, level) is asked in: the review's own phone-friendly
+    kinds first. Maths is never prose (kinds_for), so it stays multiple choice."""
+    kinds = [k for k in kinds_for_step(track_id, "review", level) if k in PHONE_KINDS]
+    extra = ["mcq", "two_tier"] if track_id in MATHS_TRACKS else ["mcq", "short"]
+    kinds += [k for k in extra if k not in kinds]
+    return [k for k in kinds if k != "short"] if track_id in MATHS_TRACKS else kinds
+
+
+def phone_fit(item: Item, track_id: str) -> bool:
+    """Can this question be answered well on a phone? Questions written for the phone always can;
+    others only when they have no code or maths to read, short options and a small rubric.
+    Maths only ever as questions written for the phone (the rest are mostly calculations)."""
+    if item.kind not in PHONE_KINDS:
+        return False
+    d = item.data or {}
+    if d.get("format") == "phone":
+        return True
+    if track_id in MATHS_TRACKS:
+        return False
+    texts = [item.prompt, *(d.get("choices") or []), *(d.get("reasons") or [])]
+    if any(_CODE_BLOCK.search(t or "") for t in texts):
+        return False
+    spans = [m for t in texts for m in _INLINE_CODE.findall(t or "")]
+    if len(_INLINE_CODE.findall(item.prompt or "")) > 2 or any(len(m) > 25 for m in spans):
+        return False
+    if len(item.prompt or "") > 500 or any(len(c) > 140 for c in d.get("choices") or []) \
+            or any(len(r) > 160 for r in d.get("reasons") or []):
+        return False
+    if item.kind == "short":
+        from swe_tutor.llm.grade import is_optional
+
+        required = [r for r in d.get("rubric") or [] if not is_optional(r)]
+        return 0 < len(required) <= PHONE_MAX_RUBRIC and len(d.get("reference_answer") or "") <= 300
+    return True
 
 
 def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
@@ -367,7 +431,7 @@ def _topic_context(graph: Graph, topic: Topic, level: int, edges: dict[str, int]
 
 
 def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int,
-                 kinds: list[str], n: int) -> str:
+                 kinds: list[str], n: int, phone: bool = False) -> str:
     """The prompt asking for `n` new questions (the system prompt is prompts.ITEM_WRITER)."""
     topic = graph.topics[topic_id]
     existing = db.scalars(
@@ -384,11 +448,14 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         f"question needs a different situation (a different command, example, numbers or context), not "
         f"a rewording of one below, and should test a part of the topic these cover least. The new "
         f"questions must differ from each other in the same way.\n{avoid}"
+        + (f"\n\n{PHONE_RULES}" if phone else "")
     )
 
 
-def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch: ItemBatch, model: str) -> list[Item]:
-    """Validate Claude's questions and add the good ones to the bank."""
+def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch: ItemBatch, model: str,
+                phone: bool = False, track_id: str = "") -> list[Item]:
+    """Validate Claude's questions and add the good ones to the bank. Phone questions are tagged
+    (data.format) and kept only if they really fit a phone."""
     rows = []
     for g in batch.items:
         if g.kind not in kinds:
@@ -396,6 +463,12 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
         valid = validate_item(g)
         if valid is not None:
             row = _to_row(topic_id, level, valid, model)
+            if phone:
+                row.data = {**row.data, "format": "phone"}
+                untagged = Item(kind=row.kind, prompt=row.prompt, data={**row.data, "format": None})
+                if not phone_fit(untagged, "" if track_id in MATHS_TRACKS else track_id):
+                    log.info("dropped a phone question that doesn't fit a phone: %s", row.prompt[:80])
+                    continue
             db.add(row)
             rows.append(row)
     db.flush()
@@ -411,10 +484,12 @@ def generate_items(
     kinds: list[str],
     n: int = 3,
     purpose: str = "generate_items",
+    phone: bool = False,
 ) -> list[Item]:
-    prompt = item_request(db, graph, edges, topic_id, level, kinds, n)
+    prompt = item_request(db, graph, edges, topic_id, level, kinds, n, phone=phone)
     batch = llm.structured(purpose, prompts.ITEM_WRITER, prompt, ItemBatch)
-    return store_items(db, topic_id, level, kinds, batch, llm._config(purpose)[0])
+    return store_items(db, topic_id, level, kinds, batch, llm._config(purpose)[0], phone=phone,
+                       track_id=graph.topics[topic_id].track_id)
 
 
 # Existing questions shown to the writer, so it doesn't reuse their situations.
@@ -438,14 +513,35 @@ def similarity(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
-def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclude: set[int] | None = None) -> list[Item]:
+Bank = dict[tuple[str, int], tuple[list[Item], set[int]]]
+
+
+def load_bank(db: Session, pairs: set[tuple[str, int]]) -> Bank:
+    """The live questions for many (topic, level)s and which of them you've answered, in two
+    queries (not two per level: on the shared database each query is a round trip)."""
+    bank: Bank = {pair: ([], set()) for pair in pairs}
+    if not pairs:
+        return bank
+    items = list(db.scalars(select(Item).where(tuple_(Item.topic_id, Item.level).in_(list(pairs)),
+                                               Item.retired.is_(False))))
+    for i in items:
+        bank[(i.topic_id, i.level)][0].append(i)
+    by_id = {i.id: i for i in items}
+    for item_id in db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_(list(by_id)))):
+        i = by_id[item_id]
+        bank[(i.topic_id, i.level)][1].add(item_id)
+    return bank
+
+
+def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclude: set[int] | None = None,
+                 bank: Bank | None = None, phone: bool = False, track_id: str = "") -> list[Item]:
     """Bank items for (topic, level) of an allowed kind that you haven't answered, nor a near
-    copy of. Least like what you've answered first."""
+    copy of. Least like what you've answered first. `bank`: preloaded (load_bank). phone: only
+    questions that fit a phone (phone_fit; `track_id` is the topic's)."""
     exclude = exclude or set()
-    items = list(db.scalars(
-        select(Item).where(Item.topic_id == topic_id, Item.level == level, Item.retired.is_(False))
-    ))
-    attempted = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([i.id for i in items]))))
+    if bank is None or (topic_id, level) not in bank:
+        bank = load_bank(db, {(topic_id, level)})
+    items, attempted = bank[(topic_id, level)]
     answered = [_words(i.prompt) for i in items if i.id in attempted]
 
     def closest(item: Item) -> float:
@@ -457,6 +553,8 @@ def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclu
     quick = set(kinds) <= set(QUICK_KINDS)
 
     def fits(i: Item) -> bool:
+        if phone:
+            return phone_fit(i, track_id)
         return not (quick and i.kind == "short" and len(i.data.get("rubric", [])) > MAX_QUICK_RUBRIC)
 
     scored = [(closest(i), i) for i in items
@@ -476,15 +574,20 @@ def select_item(
     purpose: str = "generate_items",
     generate: bool = True,
     difficulty: int | None = None,
+    phone: bool = False,
 ) -> Item | None:
     """Reuse an unseen (or least recently used) bank item; generate more when needed. Among
-    unseen items: the closest to `difficulty` (1-3, if given), then the most typical kind."""
+    unseen items: the closest to `difficulty` (1-3, if given), then the most typical kind. phone:
+    only questions that fit a phone. Otherwise questions written for the phone come last, so the
+    Mac doesn't use up the phone's stock."""
     exclude = exclude or set()
-    unseen = unseen_items(db, topic_id, level, kinds, exclude)
+    track_id = graph.topics[topic_id].track_id
+    unseen = unseen_items(db, topic_id, level, kinds, exclude, phone=phone, track_id=track_id)
 
     def rank(c: Item) -> float:
         kind = kinds.index(c.kind) if c.kind in kinds else len(kinds)
-        return kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind
+        saved_for_phone = 0 if phone or (c.data or {}).get("format") != "phone" else 10
+        return saved_for_phone + (kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind)
 
     unseen.sort(key=rank)
     if unseen:
@@ -492,7 +595,7 @@ def select_item(
     if generate:
         # A diagnostic shows one question per topic: write 2 (one spare), not 3.
         n = 2 if purpose == "generate_diagnostic" else 3
-        new = generate_items(db, graph, edges, topic_id, level, kinds, n=n, purpose=purpose)
+        new = generate_items(db, graph, edges, topic_id, level, kinds, n=n, purpose=purpose, phone=phone)
         if new:
             new.sort(key=rank)
             return _mark_used(new[0])
@@ -500,7 +603,7 @@ def select_item(
         i for i in db.scalars(
             select(Item).where(Item.topic_id == topic_id, Item.level == level, Item.retired.is_(False))
         )
-        if i.kind in kinds and i.id not in exclude
+        if i.kind in kinds and i.id not in exclude and (not phone or phone_fit(i, track_id))
     ]
     if candidates:
         def last_used(c: Item) -> datetime:
@@ -532,7 +635,7 @@ def answer_text(item: Item, response: dict) -> str:
 
 def retest_items(db: Session, attempt_id: int, exclude: set[int] | None = None) -> list[Item]:
     """Questions written to re-test an answer that you haven't answered yet."""
-    rows = list(db.scalars(select(Item).where(func.json_extract(Item.data, "$.retest_of") == attempt_id,
+    rows = list(db.scalars(select(Item).where(Item.data["retest_of"].as_integer() == attempt_id,
                                               Item.retired.is_(False))))
     answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([r.id for r in rows]))))
     return [r for r in rows if r.id not in answered and r.id not in (exclude or set())]
@@ -590,7 +693,7 @@ def write_retest(db: Session, graph: Graph, attempt: Attempt) -> list[Item]:
 def build_items(db: Session, topics: list[str], exclude: set[int] | None = None) -> list[Item]:
     """Build tasks written for this set of topics that you haven't answered yet."""
     rows = [i for i in db.scalars(select(Item).where(Item.kind == "code", Item.retired.is_(False),
-                                                    func.json_extract(Item.data, "$.build_topics").is_not(None)))
+                                                    Item.data["build_topics"].as_string().is_not(None)))
             if i.data.get("build_topics") == topics]
     answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([r.id for r in rows]))))
     return [r for r in rows if r.id not in answered and r.id not in (exclude or set())]

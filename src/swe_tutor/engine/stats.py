@@ -4,6 +4,7 @@ import itertools
 import statistics
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -45,19 +46,33 @@ def session_minutes(db: Session, s: StudySession, attempts: list[Attempt] | None
     return round(active.total_seconds() / 60)
 
 
+def minutes_by_session(db: Session, sessions: list[StudySession]) -> dict[int, int]:
+    """session_minutes for many sessions, with one query for all their answer times (not one
+    per session: on the shared database each query is a round trip)."""
+    times: dict[int, list] = defaultdict(list)
+    if sessions:
+        for session_id, at in db.execute(select(Attempt.session_id, Attempt.created_at)
+                                         .where(Attempt.session_id.in_([s.id for s in sessions]))):
+            times[session_id].append(at)
+    return {s.id: session_minutes(db, s, [SimpleNamespace(created_at=t) for t in times[s.id]]) for s in sessions}
+
+
+def _sessions_since(db: Session, since: datetime) -> list[StudySession]:
+    return list(db.scalars(select(StudySession).where(StudySession.started_at >= since)))
+
+
 def minutes_on(db: Session, day: date) -> int:
     """Active study time on a local day, across the sessions started that day."""
-    since = datetime.now(UTC) - timedelta(days=2)
-    return sum(session_minutes(db, s) for s in db.scalars(select(StudySession).where(StudySession.started_at >= since))
-               if _local_day(s.started_at) == day)
+    sessions = [s for s in _sessions_since(db, datetime.now(UTC) - timedelta(days=2)) if _local_day(s.started_at) == day]
+    return sum(minutes_by_session(db, sessions).values())
 
 
 def minutes_this_week(db: Session) -> int:
     """Active study time since Monday (local time)."""
     monday = _monday(datetime.now().astimezone().date())
-    since = datetime.now(UTC) - timedelta(days=8)
-    return sum(session_minutes(db, s) for s in db.scalars(select(StudySession).where(StudySession.started_at >= since))
-               if _local_day(s.started_at) >= monday)
+    sessions = [s for s in _sessions_since(db, datetime.now(UTC) - timedelta(days=8))
+                if _local_day(s.started_at) >= monday]
+    return sum(minutes_by_session(db, sessions).values())
 
 
 def calibration(db: Session) -> list[dict]:
@@ -235,9 +250,10 @@ def progress(db: Session, graph: Graph) -> dict:
 
     # Study minutes per day, for the consistency calendar.
     minutes: dict[date, int] = defaultdict(int)
-    since = datetime.now(UTC) - timedelta(weeks=PROGRESS_WEEKS + 1)
-    for s in db.scalars(select(StudySession).where(StudySession.started_at >= since)):
-        minutes[_local_day(s.started_at)] += session_minutes(db, s)
+    sessions = _sessions_since(db, datetime.now(UTC) - timedelta(weeks=PROGRESS_WEEKS + 1))
+    by_session = minutes_by_session(db, sessions)
+    for s in sessions:
+        minutes[_local_day(s.started_at)] += by_session[s.id]
     calendar_start = weeks[0]
     daily = [{"day": (calendar_start + timedelta(days=i)).isoformat(),
               "minutes": minutes.get(calendar_start + timedelta(days=i), 0)}

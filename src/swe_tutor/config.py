@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -31,9 +32,29 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8765
 
+    # A shared Postgres (Supabase) instead of the local SQLite file, so the phone sees the same data.
+    database_url: str | None = None
+    # local: the full app on the Mac. cloud: the phone's deployment (reviews only; no code, vault or workers).
+    mode: Literal["local", "cloud"] = "local"
+    timezone: str = "Europe/London"
+    # The vault's git history, kept outside the vault (git and iCloud don't mix).
+    vault_git_dir: Path | None = None
+    # The vault's name in Obsidian, for obsidian:// links when vault_dir isn't on this machine.
+    vault_name_override: str | None = None
+    # Cloud sign-in: one password (scrypt hash, scripts/hash_password.py) and the cookie's signing key.
+    auth_username: str = "me"
+    auth_password_hash: str | None = None
+    session_secret: str | None = None
+    # Scheduled calls (Supabase pg_cron, Vercel cron) send this as a bearer token.
+    cron_secret: str | None = None
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "tutor.db"
+
+    @property
+    def db_url(self) -> str:
+        return self.database_url or f"sqlite:///{self.db_path}"
 
     @property
     def added_topics_path(self) -> Path:
@@ -42,7 +63,7 @@ class Settings(BaseSettings):
 
     @property
     def vault_name(self) -> str:
-        return self.vault_dir.name
+        return self.vault_name_override or self.vault_dir.name
 
 
 @lru_cache
@@ -59,5 +80,9 @@ def get_settings() -> Settings:
             from dotenv import dotenv_values
 
             settings.anthropic_api_key = dotenv_values(PROJECT_ROOT / ".env").get("ANTHROPIC_API_KEY") or None
+    if settings.cron_secret is None:
+        settings.cron_secret = os.environ.get("CRON_SECRET") or None  # Vercel's name for it
+    if settings.mode == "cloud" and "TUTOR_DATA_DIR" not in os.environ:
+        settings.data_dir = Path("/tmp/tutor")  # the only place a serverless function can write
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return settings

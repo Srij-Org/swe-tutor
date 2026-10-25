@@ -28,6 +28,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swe_tutor.capabilities import cloud
+from swe_tutor.db import leases
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, Resource, StudySession
 from swe_tutor.db.settings_store import get_setting
@@ -86,8 +88,13 @@ class Preparer:
 
     # ------------------------------------------------------------ queue
 
-    def submit(self, key: tuple, fn: Callable[[], Any], priority: float, retries: int = 0) -> bool:
-        """Queue `fn` under `key`. A key that's already queued only moves if this is more urgent."""
+    def submit(self, key: tuple, fn: Callable[[], Any], priority: float, retries: int = 0,
+               cloud_ok: bool = False) -> bool:
+        """Queue `fn` under `key`. A key that's already queued only moves if this is more urgent.
+        On the phone's deployment only jobs marked cloud_ok are taken (writing its questions), and
+        they run inline (drain) after the request that asked for them."""
+        if cloud() and not cloud_ok:
+            return False
         with self._cv:
             if time.monotonic() < self._blocked_until or key in self._running:
                 return False
@@ -178,16 +185,19 @@ class Preparer:
         while (job := self._next_job()) is not None:
             self._run(job)
 
-    def drain(self) -> int:
-        """Run every queued job in this thread (tests, or when no workers are running)."""
+    def drain(self, budget_s: float | None = None) -> int:
+        """Run queued jobs in this thread (tests, the phone's deployment): all of them, or as many
+        as start within `budget_s` seconds."""
         n = 0
-        while True:
+        deadline = None if budget_s is None else time.monotonic() + budget_s
+        while deadline is None or time.monotonic() < deadline:
             with self._cv:
                 job = self._pop()
             if job is None:
                 return n
             self._run(job)
             n += 1
+        return n
 
     # ------------------------------------------------------------ lifecycle
 
@@ -256,8 +266,9 @@ def start(workers: int | None = None) -> None:
 # ---------------------------------------------------------------- what a set of steps needs
 
 
-def items_key(topic_id: str, level: int, kinds: list[str]) -> tuple:
-    return ("items", topic_id, level, tuple(kinds))
+def items_key(topic_id: str, level: int, kinds: list[str], phone: bool = False) -> tuple:
+    """Phone stock is its own: questions that fit a phone are a subset of the topic's."""
+    return ("items", topic_id, level, tuple(kinds), "phone") if phone else ("items", topic_id, level, tuple(kinds))
 
 
 def lesson_key(topic_id: str, level: int) -> tuple:
@@ -286,7 +297,7 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
         return build_key(step["topics"])
     if step["type"] == "lesson":
         return lesson_key(step["topic_id"], step["level"])
-    return items_key(step["topic_id"], step["level"], _step_kinds(graph, step))
+    return items_key(step["topic_id"], step["level"], _step_kinds(graph, step), bool(step.get("phone")))
 
 
 @dataclass
@@ -304,6 +315,7 @@ class Need:
     resource_id: int | None = None
     attempt_id: int | None = None  # retest: the answer to re-test
     topics: tuple[str, ...] = ()  # build: the topics it combines
+    phone: bool = False  # items: questions that fit a phone (generate.phone_fit)
 
     @property
     def key(self) -> tuple:
@@ -315,7 +327,7 @@ class Need:
             return build_key(list(self.topics))
         if self.kind == "lesson":
             return lesson_key(self.topic_id, self.level)
-        return items_key(self.topic_id, self.level, self.kinds)
+        return items_key(self.topic_id, self.level, self.kinds, self.phone)
 
 
 def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
@@ -350,10 +362,13 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
         elif step["type"] in ITEM_STEPS and not step.get("item_id"):
             kinds = _step_kinds(graph, step)
             purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
-            need = wanted.setdefault(items_key(step["topic_id"], step["level"], kinds),
-                                     Need("items", step["topic_id"], step["level"], pos, kinds, 1, purpose))
+            phone = bool(step.get("phone"))
+            need = wanted.setdefault(items_key(step["topic_id"], step["level"], kinds, phone),
+                                     Need("items", step["topic_id"], step["level"], pos, kinds, 1, purpose,
+                                          phone=phone))
             need.want += 1
     missing = []
+    bank = generate.load_bank(db, {(n.topic_id, n.level) for n in wanted.values() if n.kind == "items"})
     for need in wanted.values():
         if need.kind == "resource":
             if len(generate.unseen_resource_items(db, need.resource_id, exclude)) < need.want:
@@ -367,7 +382,8 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
         elif need.kind == "build":
             if not generate.build_items(db, list(need.topics), exclude):
                 missing.append(need)
-        elif len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude)) < need.want:
+        elif len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude, bank, phone=need.phone,
+                                       track_id=graph.topics[need.topic_id].track_id)) < need.want:
             missing.append(need)
     return sorted(missing, key=lambda n: n.position)
 
@@ -376,6 +392,8 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
     """Whether each step could be served right now without asking Claude for anything."""
     stock: dict[tuple, int] = {}
     out = []
+    bank = generate.load_bank(db, {(st["topic_id"], st["level"]) for st in steps if st["type"] in ITEM_STEPS
+                                   and not st.get("item_id") and not st.get("resource_id")})
     for step in steps:
         if step.get("resource_id") and not step.get("item_id"):
             key = resource_key(step["resource_id"])
@@ -391,9 +409,12 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             out.append(bool(generate.build_items(db, step["topics"], exclude)))
         elif step["type"] in ITEM_STEPS and not step.get("item_id"):
             kinds = _step_kinds(graph, step)
-            key = items_key(step["topic_id"], step["level"], kinds)
+            phone = bool(step.get("phone"))
+            key = items_key(step["topic_id"], step["level"], kinds, phone)
             if key not in stock:
-                stock[key] = len(generate.unseen_items(db, step["topic_id"], step["level"], kinds, exclude))
+                stock[key] = len(generate.unseen_items(db, step["topic_id"], step["level"], kinds, exclude, bank,
+                                                       phone=phone,
+                                                       track_id=graph.topics[step["topic_id"]].track_id))
             out.append(stock[key] > 0)
             stock[key] -= 1
         else:
@@ -408,13 +429,17 @@ def _write_items(need: Need, exclude: frozenset[int]) -> None:
     with session_scope() as db:
         graph = load_graph(db)
         edges = mastery.topic_edges(db)
+        track_id = graph.topics[need.topic_id].track_id
         for _ in range(2):  # a second call only when validation dropped too many questions
-            have = len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, set(exclude)))
+            have = len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, set(exclude), phone=need.phone,
+                                             track_id=track_id))
             missing = need.want - have
             if missing <= 0:
                 return
             n = max(MIN_BATCH, min(MAX_BATCH, missing))
-            generate.generate_items(db, graph, edges, need.topic_id, need.level, need.kinds, n=n, purpose=need.purpose)
+            db.commit()  # don't hold a database connection open through the Claude call
+            generate.generate_items(db, graph, edges, need.topic_id, need.level, need.kinds, n=n, purpose=need.purpose,
+                                    phone=need.phone)
             db.commit()  # visible to requests straight away
 
 
@@ -476,8 +501,46 @@ def enqueue(missing: list[Need], exclude: set[int], priority: Callable[[Need], f
             fn = partial(_write_build, need.topics, need.topic_id, frozenset(exclude))
         else:
             fn = partial(_write_items, need, frozenset(exclude))
-        queued += preparer.submit(need.key, fn, priority(need))
+        queued += preparer.submit(need.key, leases.leased(need.key, fn), priority(need), cloud_ok=need.kind == "items")
     return queued
+
+
+# On the phone's deployment: how long preparation may run after a request, and how much it may
+# spend on writing questions per day (grading and question writing aren't held by the monthly
+# budget, so a loop there could otherwise run up a bill).
+CLOUD_PREP_SECONDS = 60.0
+
+
+def _run_in_cloud(queued: int) -> int:
+    """On the phone's deployment: write what was just queued, now (there are no worker threads),
+    then forget the rest: the next request works out again what's missing."""
+    if not cloud() or not queued:
+        return queued
+    if not _cloud_spend_ok():
+        preparer.clear()
+        return 0
+    try:
+        return preparer.drain(budget_s=CLOUD_PREP_SECONDS)
+    finally:
+        preparer.clear()
+
+
+def _cloud_spend_ok() -> bool:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import func
+
+    from swe_tutor.db.models import LLMCall
+
+    start = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    with session_scope() as db:
+        cap = float(get_setting(db, "cloud_daily_generation_usd") or 0)
+        spent = db.scalar(select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(
+            LLMCall.created_at >= start, LLMCall.purpose.in_(("generate_items", "check_key", "batch"))))
+    if spent >= cap:
+        log.warning("not writing questions on the phone: $%.2f spent on questions today (cap $%.2f)", spent, cap)
+        return False
+    return True
 
 
 # ---------------------------------------------------------------- what to prepare
@@ -520,14 +583,18 @@ def prepare_session(session_id: int) -> int:
             steps, near = _diagnostic_steps(graph, s)
             return enqueue(needs(db, graph, steps, exclude), exclude, lambda n: n.position if n.position < near
                            else PRIORITY_DIAGNOSTIC_REST + n.position)
-        return enqueue(needs(db, graph, session_steps(graph, s), exclude), exclude,
-                       lambda n: PRIORITY_SESSION + n.position)
+        queued = enqueue(needs(db, graph, session_steps(graph, s), exclude), exclude,
+                         lambda n: PRIORITY_SESSION + n.position)
+    return _run_in_cloud(queued)
 
 
 def planned_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
-    """The steps the Today page's Start button would create (without changing anything)."""
-    from swe_tutor.engine.session import plan_daily
+    """The steps the Today page's Start button would create (without changing anything). On the
+    phone's deployment: its review session."""
+    from swe_tutor.engine.session import plan_daily, plan_pocket
 
+    if cloud():
+        return plan_pocket(db, graph, minutes=10)
     return plan_daily(db, graph, consume_recall=False)
 
 
@@ -536,11 +603,12 @@ def prepare_planned() -> int:
     from swe_tutor.llm import batch
 
     with session_scope() as db:
-        if batch.pending(db):
+        if batch.pending(db, "phone" if cloud() else "mac"):
             return 0  # an overnight batch is already writing these at half price
         graph = load_graph(db)
-        return enqueue(needs(db, graph, planned_steps(db, graph), set()), set(),
-                       lambda n: PRIORITY_PLANNED + n.position)
+        queued = enqueue(needs(db, graph, planned_steps(db, graph), set()), set(),
+                         lambda n: PRIORITY_PLANNED + n.position)
+    return _run_in_cloud(queued)
 
 
 def status(session_id: int | None = None) -> dict[str, Any]:
@@ -598,4 +666,7 @@ def stock_up_later() -> None:
     """After a session: send the next session's questions to the Batch API (half price)."""
     from swe_tutor.llm import batch
 
+    if cloud():
+        batch.submit_stockup()  # no queue on the phone's deployment: this already runs after the response
+        return
     preparer.submit(("stock-up",), batch.submit_stockup, PRIORITY_BACKGROUND)

@@ -36,6 +36,8 @@ POSITIONAL = re.compile(
 
 def upgrade() -> None:
     conn = op.get_bind()
+    if conn.dialect.name != "sqlite":
+        return  # only data that existed in SQLite needs this; Postgres starts empty and is copied into
     rows = conn.execute(sa.text(
         "SELECT id, data FROM items WHERE kind = 'mcq' AND retired = 0 "
         "AND id NOT IN (SELECT item_id FROM attempts)"

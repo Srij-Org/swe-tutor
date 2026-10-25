@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swe_tutor.capabilities import caps
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession
@@ -19,6 +20,7 @@ from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm.client import PRICES, budget_status, llm
+from swe_tutor.vault import catchup_sync
 
 router = APIRouter()
 
@@ -45,6 +47,9 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         "vault_error": vault_error(),
         "onboarded": bool(get_setting(db, "onboarded")),
         "budget": budget_status(),
+        "mode": s.mode,
+        "capabilities": caps(),
+        "vault_sync": catchup_sync.waiting(db),
     }
 
 
@@ -57,7 +62,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
     frontier = compute_frontier(graph, edges)[:6]
     open_session = db.scalars(
-        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12))
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
+                                   StudySession.kind != "pocket")  # phone sessions resume on the phone
         .order_by(StudySession.started_at.desc())
     ).first()
     # Get the session you're about to resume or start ready while you look at this page.
@@ -114,9 +120,13 @@ class SettingsUpdate(BaseModel):
 
 @router.put("/settings")
 def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.capabilities import CLOUD_SETTINGS, MacOnly, cloud
+
     for key, value in body.settings.items():
         if key not in DEFAULTS:
             raise ValueError(f"Unknown setting '{key}'")
+        if cloud() and key not in CLOUD_SETTINGS:
+            raise MacOnly(f"Changing '{key}'")
         if key == "models":
             unknown = [m for m in value.values() if m not in PRICES]
             if unknown:

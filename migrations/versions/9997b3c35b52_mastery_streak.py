@@ -50,6 +50,8 @@ def _effective(score, dont_know, assisted, hints):
 
 
 def _backfill_streaks(conn) -> None:
+    if conn.dialect.name != "sqlite":
+        return  # only data that existed in SQLite needs this; Postgres starts empty and is copied into
     answers: dict[tuple[str, int], list[bool]] = {}
     for topic_id, level, score, dont_know, assisted, hints in conn.execute(sa.text(
         "SELECT i.topic_id, i.level, a.score, a.dont_know, a.assisted, a.hints_used "

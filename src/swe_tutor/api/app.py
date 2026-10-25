@@ -8,7 +8,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from swe_tutor.api import content, learn, meta
+from swe_tutor.api import content, learn, meta, pocket
+from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
 from swe_tutor.db.base import init_engine, session_scope
@@ -20,7 +21,7 @@ log = logging.getLogger(__name__)
 
 def startup() -> None:
     settings = get_settings()
-    init_engine(settings.db_path)
+    init_engine(settings.db_url)
     with session_scope() as db:
         counts = load_curriculum(db, settings.curriculum_dir, settings.added_topics_path)
         leetcode.load_problems(db, settings.curriculum_dir)
@@ -71,6 +72,14 @@ def startup() -> None:
         prepare.start()
         # Pick up overnight stock-up results now, then every 10 minutes.
         prepare.preparer.every(600, ("collect-batches",), batch.collect_batches)
+        from swe_tutor.db.snapshot import snapshot_if_due
+
+        # The shared database's daily backup, as a SQLite file on this Mac (checked hourly).
+        prepare.preparer.every(3600, ("snapshot",), snapshot_if_due)
+        from swe_tutor.vault import catchup_sync
+
+        # Notes for what changed on the phone: now, then every 10 minutes.
+        prepare.preparer.every(600, ("vault-catch-up",), catchup_sync.run_now)
 
 
 def _fit_scheduler() -> None:
@@ -96,16 +105,49 @@ def _sync_vault() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if cloud():
+        from swe_tutor.api import cloud as cloud_app
+
+        cloud_app.startup()
+        yield
+        return
     startup()
     yield
     prepare.preparer.stop()
 
 
+# Requests making more queries than this are logged (each is a round trip on the shared Postgres).
+SLOW_PAGE_QUERIES = 60
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="SWE Tutor", lifespan=lifespan)
+    @app.middleware("http")
+    async def query_cost(request: Request, call_next):
+        from swe_tutor.db import metrics
+
+        with metrics.counting() as cost:
+            response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["X-DB-Queries"] = str(cost.queries)
+            response.headers["X-DB-Ms"] = f"{cost.ms:.0f}"
+            if cost.queries > SLOW_PAGE_QUERIES:
+                log.info("%s %s: %d queries, %.0f ms in the database", request.method, request.url.path,
+                         cost.queries, cost.ms)
+        return response
+
+    if cloud():
+        from swe_tutor.api import cloud as cloud_app
+
+        cloud_app.install(app)
     app.include_router(meta.router, prefix="/api")
+    app.include_router(pocket.router, prefix="/api")
     app.include_router(learn.router, prefix="/api")
     app.include_router(content.router, prefix="/api")
+
+    @app.exception_handler(MacOnly)
+    async def mac_only(_r: Request, e: MacOnly):
+        return JSONResponse({"detail": str(e), "code": "mac_only"}, status_code=403)
 
     @app.exception_handler(NoAPIKey)
     async def no_key(_r: Request, e: NoAPIKey):
@@ -150,7 +192,9 @@ def create_app() -> FastAPI:
             candidate = (dist / path).resolve()
             if path and candidate.is_file() and dist.resolve() in candidate.parents:
                 return FileResponse(candidate)
-            return FileResponse(dist / "index.html")
+            # The page itself is never cached (its scripts are, by their hashed names), so an
+            # update shows on the next load, also on a phone's Home Screen app.
+            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
     else:
 
         @app.get("/", include_in_schema=False)

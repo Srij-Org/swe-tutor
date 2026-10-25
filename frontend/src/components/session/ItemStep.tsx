@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
@@ -9,6 +10,8 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { useActiveTime } from './useActiveTime'
+import { CLOUD } from '../../mode'
+import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -230,7 +233,7 @@ export function ItemStep({
           L{item.level} · {LEVEL_NAMES[item.level]}
         </Badge>
         <span className="text-sm text-muted">{data.topic.name}</span>
-        {data.has_lesson && (
+        {data.has_lesson && !CLOUD && (
           <button
             type="button"
             onClick={() => setShowLesson((v) => !v)}
@@ -240,7 +243,7 @@ export function ItemStep({
             <BookOpen className="h-3.5 w-3.5" /> {showLesson ? 'Hide lesson' : 'Lesson'}
           </button>
         )}
-        {data.has_notes && !result && (
+        {data.has_notes && !result && !CLOUD && (
           <button
             type="button"
             onClick={openNotes}
@@ -332,11 +335,13 @@ export function ItemStep({
         {item.prompt}
       </Markdown>
 
-      {quick && !result && (
+      {quick && !result && (!CLOUD || longAnswer) && (
         <p className={clsx('text-xs', longAnswer ? 'rounded-lg bg-warn-soft p-2 text-warn' : 'text-muted')}>
           {longAnswer
             ? "Taking a while? For a review the key idea in a sentence or two is enough. If it won't come, take a hint or say I don't know: the feedback reminds you, and that's how reviews work."
-            : 'Aim for about 2 minutes: the key idea is enough.'}
+            : CLOUD
+              ? 'A sentence or two is enough: the key idea.'
+              : 'Aim for about 2 minutes: the key idea is enough.'}
         </p>
       )}
 
@@ -367,7 +372,15 @@ export function ItemStep({
 
       {error && <p className="text-sm text-bad">{error}</p>}
 
-      {!result ? (
+      {!result && CLOUD ? (
+        <PhoneAnswerBar
+          armed={twoStep.armed}
+          canAnswer={hasAnswer(item, draft)}
+          submitting={submitting}
+          onConfidence={(value) => twoStep.press(`c${value}`, () => submit(value))}
+          onDontKnow={() => twoStep.press('dk', () => submit(null, true))}
+        />
+      ) : !result ? (
         <div className="space-y-3 border-t border-border pt-4">
           <p className="text-sm text-muted" aria-live="polite">
             {twoStep.armed ? (
@@ -470,6 +483,78 @@ export function ItemStep({
       )}
     </div>
   )
+}
+
+/** The phone's answer controls, pinned to the bottom (and above the keyboard): how sure you are, as
+ * four big buttons, then the same one again to submit; or "I don't know". */
+function PhoneAnswerBar({
+  armed,
+  canAnswer,
+  submitting,
+  onConfidence,
+  onDontKnow,
+}: {
+  armed: string | null
+  canAnswer: boolean
+  submitting: boolean
+  onConfidence: (value: number) => void
+  onDontKnow: () => void
+}) {
+  const keyboard = useKeyboardInset()
+  return (
+    <>
+    <div className="h-52" aria-hidden />
+    <PinnedToBottom>
+    <div
+      className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg/95 pt-3 backdrop-blur"
+      style={keyboard ? { bottom: keyboard } : undefined}
+    >
+      <div className="mx-auto max-w-xl space-y-2 px-4">
+      <p className="text-center text-sm text-muted" aria-live="polite">
+        {armed ? (
+          <span className="font-medium text-accent">{ARMED_LABEL[armed] ?? 'Tap it again'}: tap again to confirm.</span>
+        ) : canAnswer ? (
+          'How sure are you? Tap one, then tap it again.'
+        ) : (
+          'Answer, then say how sure you are.'
+        )}
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {CONFIDENCE.map((c) => (
+          <Button
+            key={c.value}
+            onClick={() => onConfidence(c.value)}
+            disabled={!canAnswer}
+            loading={submitting && armed === `c${c.value}`}
+            variant={c.value >= 3 ? 'primary' : 'secondary'}
+            className={clsx('h-12', armed === `c${c.value}` && ARMED)}
+            aria-pressed={armed === `c${c.value}`}
+          >
+            {c.label}
+          </Button>
+        ))}
+      </div>
+      <Button
+        variant="ghost"
+        onClick={onDontKnow}
+        disabled={submitting}
+        className={clsx('h-11 w-full', armed === 'dk' && ARMED)}
+        aria-pressed={armed === 'dk'}
+      >
+        I don't know
+      </Button>
+      </div>
+    </div>
+    </PinnedToBottom>
+    </>
+  )
+}
+
+/** On the phone, bars pinned to the bottom of the screen are drawn at the top of the page (a
+ * portal): inside an animated step they'd be pinned to the step instead (a transform makes its
+ * own frame for position: fixed). */
+function PinnedToBottom({ children }: { children: ReactNode }) {
+  return createPortal(children, document.body)
 }
 
 /** The score as a percentage, counting up from zero. */
@@ -696,7 +781,7 @@ function FeedbackView({
           <NoteCard note={result.your_note} topic={topic} />
         </section>
       )}
-      {verdict !== 'correct' && !diagnostic && result.attempt_id && (
+      {verdict !== 'correct' && !diagnostic && result.attempt_id && !CLOUD && (
         <NoteComposer topic={topic} level={level} attemptId={result.attempt_id} prompts={result.note_prompts ?? []} />
       )}
 
@@ -720,11 +805,23 @@ function FeedbackView({
         </div>
       )}
 
-      <div className="flex items-center gap-3">
+      {CLOUD && <div className="h-24" aria-hidden />}
+      {CLOUD && (
+        <PinnedToBottom>
+          <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg/95 px-4 pt-3 backdrop-blur">
+            <Button variant="primary" onClick={onContinue} autoFocus size="lg" className="mx-auto flex h-14 w-full max-w-xl text-lg">
+              Continue
+            </Button>
+          </div>
+        </PinnedToBottom>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {!CLOUD && (
         <Button variant="primary" onClick={onContinue} autoFocus>
           Continue <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
-        {verdict !== 'correct' && result.attempt_id && (
+        )}
+        {verdict !== 'correct' && result.attempt_id && !CLOUD && (
           <Button variant="ghost" size="sm" onClick={onNewToMe} title="Learn the ideas you were missing, then try it again">
             <Puzzle className="h-4 w-4" /> Some of this was new to me
           </Button>

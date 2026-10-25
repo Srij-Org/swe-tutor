@@ -2,6 +2,7 @@
 // accuracy per week, consistency per week (not a streak one missed day breaks), and the topics
 // going best and needing work, each with a next step.
 
+import { CLOUD } from '../mode'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, Mountain, NotebookPen, Play, RotateCcw, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
@@ -89,7 +90,7 @@ export function ProgressPage() {
   const p = progress.data!
   const h = p.hero
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8 max-sm:px-4">
+    <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8 max-sm:px-4'}>
       <PageHeader icon={TrendingUp} tone="sky" title="Progress" subtitle="How far you've come, compared only with your own past." />
 
       <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -367,7 +368,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
                       <NotebookPen className="h-3.5 w-3.5" /> Notes
                     </Link>
                   )}
-                  <Button
+                  {!CLOUD && <><Button
                     size="sm"
                     variant="ghost"
                     title="Read the lesson again from the level you've been missing, then practise it"
@@ -378,7 +379,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
                   </Button>
                   <Button size="sm" onClick={() => focus.mutate(r.topic_id)} loading={focus.isPending && focus.variables === r.topic_id}>
                     <Play className="h-3.5 w-3.5" /> Practise
-                  </Button>
+                  </Button></>}
                 </div>
               )}
             </li>

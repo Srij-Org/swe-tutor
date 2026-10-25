@@ -81,7 +81,11 @@ TOPIC_QUESTIONS_SHOWN = 5
 
 
 def get_vault() -> Vault:
-    return Vault(get_settings().vault_dir)
+    from swe_tutor.capabilities import caps
+    from swe_tutor.vault.writer import NullVault
+
+    settings = get_settings()
+    return Vault(settings.vault_dir, settings.vault_git_dir) if caps()["vault"] else NullVault(settings.vault_dir)
 
 
 # ---------------------------------------------------------------- names & links
@@ -933,8 +937,8 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     statuses = topic_statuses(db, graph)
     week_ago = now - timedelta(days=7)
     week = list(db.scalars(select(Attempt).where(Attempt.created_at >= week_ago, Attempt.discounted.is_(False))))
-    week_minutes = sum(stats.session_minutes(db, s)
-                       for s in db.scalars(select(StudySession).where(StudySession.started_at >= week_ago)))
+    week_minutes = sum(stats.minutes_by_session(db, list(db.scalars(
+        select(StudySession).where(StudySession.started_at >= week_ago)))).values())
     right = sum(a.score >= RIGHT for a in week)
     due = list(db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now).order_by(ReviewUnit.due)))
     streak = stats.streak(db)

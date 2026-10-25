@@ -233,7 +233,7 @@ def fake_batches(monkeypatch):
     get_settings.cache_clear()
     api = SimpleNamespace(created=[], results=[], status="ended")
     batches = SimpleNamespace(
-        create=lambda requests: api.created.append(requests) or SimpleNamespace(id="msgbatch_test"),
+        create=lambda requests: api.created.append(requests) or SimpleNamespace(id=f"msgbatch_test{len(api.created)}"),
         retrieve=lambda batch_id: SimpleNamespace(id=batch_id, processing_status=api.status),
         results=lambda batch_id: iter(api.results),
     )
@@ -268,8 +268,9 @@ def test_stockup_requests_are_valid_batch_requests(db, graph, fake_llm, fake_bat
     mastery.infer_known(db, "py-loops", 2)
     scheduler.ensure_unit(db, "py-loops", 2).due = scheduler.now_utc()
     db.commit()
-    assert batch.submit_stockup() == "msgbatch_test"
-    [requests] = fake_batches.created
+    # The Mac's next session, and phone-format questions for the reviews coming due.
+    assert batch.submit_stockup() == ["msgbatch_test1", "msgbatch_test2"]
+    requests, phone_requests = fake_batches.created
     assert 0 < len(requests) <= batch.MAX_REQUESTS
     ids = [r["custom_id"] for r in requests]
     assert len(set(ids)) == len(ids) and all(len(i) <= 64 for i in ids)
@@ -278,11 +279,14 @@ def test_stockup_requests_are_valid_batch_requests(db, graph, fake_llm, fake_bat
         assert "betas" not in params and "fallbacks" not in params
         assert params["output_config"]["format"]["type"] == "json_schema"
         assert params["output_config"]["format"]["schema"]["type"] == "object"
-    row = db.query(LLMBatch).one()
+    row = db.query(LLMBatch).filter_by(scope="mac").one()
     assert set(row.requests) == set(ids) and {m["kind"] for m in row.requests.values()} == {"items", "lesson"}
     assert any(m["topic_id"] == "py-loops" for m in row.requests.values()), "due reviews are stocked"
+    phone = db.query(LLMBatch).filter_by(scope="phone").one()
+    assert {(m["topic_id"], m["level"], m["phone"]) for m in phone.requests.values()} == {("py-loops", 2, True)}
+    assert "on a phone" in phone_requests[0]["params"]["messages"][0]["content"]
     # One batch at a time; and Today's live warm-up leaves the batch's work to it.
-    assert batch.submit_stockup() is None
+    assert batch.submit_stockup() == []
     assert prepare.prepare_planned() == 0
 
 

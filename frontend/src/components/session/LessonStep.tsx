@@ -17,6 +17,7 @@ import {
   type WorkedExample,
 } from '../../api'
 import { Markdown } from '../Markdown'
+import { CLOUD } from '../../mode'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { Badge, Button, LEVEL_NAMES, StreakFlame, useCountUp } from '../ui'
@@ -473,7 +474,11 @@ function recapHeadline(learned: number, confirmed: number) {
 export function CompleteView({ summary, kind, mastered = [] }: { summary: SessionSummary; kind?: string; mastered?: MasteredLevel[] }) {
   const accuracy = summary.questions ? Math.round((summary.correct / summary.questions) * 100) : 0
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
+  // The phone has no /today (it plans a whole Mac session): its own Today has the streak too.
+  const today = useQuery({
+    queryKey: [CLOUD ? 'pocket-today' : 'today'],
+    queryFn: () => api.get<Pick<Today, 'streak'>>(CLOUD ? '/pocket/today' : '/today'),
+  })
   const names = new Map(graph.data?.topics.map((t) => [t.id, t.name]))
   const diagnostic = kind === 'diagnostic' || summary.known !== undefined
   // Kept with the session (so they survive leaving and coming back); older sessions fall back
