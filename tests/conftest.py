@@ -11,15 +11,19 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 
 @pytest.fixture(autouse=True)
-def offline(request, monkeypatch):
+def offline(request, monkeypatch, tmp_path):
     """Every test except `-m live` ones runs with Claude switched off, even if .env has a key, and
-    never on the shared database or the phone's settings .env may hold (tests are SQLite only)."""
+    never on your data: not the shared database, the data folder or the vault (and its git
+    history) that .env may point at."""
     from swe_tutor.config import get_settings
     from swe_tutor.engine.prepare import preparer
     from swe_tutor.llm.client import llm
 
     monkeypatch.setenv("TUTOR_DATABASE_URL", "")
     monkeypatch.setenv("TUTOR_MODE", "local")
+    monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("TUTOR_VAULT_DIR", str(tmp_path / "SWE Brain"))
+    monkeypatch.setenv("TUTOR_VAULT_GIT_DIR", str(tmp_path / "data" / "vault.git"))
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "")
         from swe_tutor.llm import generate
