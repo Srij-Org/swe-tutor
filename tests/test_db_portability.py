@@ -90,6 +90,31 @@ def test_copy_refuses_a_target_with_data_or_another_schema(tmp_path):
         copy_all(src, old)
 
 
+def test_copy_reads_one_moment_while_the_app_keeps_writing(tmp_path, monkeypatch):
+    from sqlalchemy.orm import Session
+
+    from swe_tutor.db import copy
+    from swe_tutor.db.models import Setting
+
+    src, dst = _sqlite(tmp_path / "a.db"), _sqlite(tmp_path / "b.db")
+    with src.connect() as conn:
+        conn.exec_driver_sql("PRAGMA journal_mode=WAL")  # as the app runs it
+    _seed(src)
+    verify = copy._verify
+
+    def app_writes_then_verify(*args):
+        with Session(src) as db:  # e.g. a Claude call logged mid-backup
+            db.add(Setting(key="late", value=1))
+            db.commit()
+        verify(*args)
+
+    monkeypatch.setattr(copy, "_verify", app_writes_then_verify)
+    report = copy.copy_all(src, dst)
+    assert report.rows["settings"] == 1
+    with src.connect() as a:
+        assert a.execute(select(func.count()).select_from(Setting)).scalar_one() == 2
+
+
 def test_snapshot_is_a_database_the_app_can_start_from(tmp_path):
     from swe_tutor.db.migrate import current_revision, head_revision
     from swe_tutor.db.snapshot import export_sqlite

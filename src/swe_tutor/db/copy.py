@@ -8,11 +8,13 @@ Both databases must be at the same migration, and the target must be empty.
 
 import logging
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import func, insert, select, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from swe_tutor.db import models  # noqa: F401  (registers tables)
 from swe_tutor.db.base import Base
@@ -78,27 +80,48 @@ def copy_all(src: Engine, dst: Engine, chunk: int = CHUNK) -> CopyReport:
                 raise CopyError(f"the source has rows pointing at missing rows: {problems[:5]}")
 
     report = CopyReport()
-    with src.connect() as source, dst.begin() as target:
-        for table in tables:
-            key = [c.name for c in table.primary_key.columns]
-            n = 0
-            result = source.execute(select(table).order_by(*table.primary_key.columns))
-            while rows := result.mappings().fetchmany(chunk):
-                batch = []
-                for row in rows:
-                    row = dict(row)
-                    for column, value in row.items():
-                        row[column], changed = _clean(value)
-                        if changed:
-                            report.cleaned.append(f"{table.name}.{column} ({', '.join(str(row[k]) for k in key)})")
-                    batch.append(row)
-                target.execute(insert(table), batch)
-                n += len(batch)
-            report.rows[table.name] = n
-        if dst.dialect.name == "postgresql":
-            _reset_sequences(target)
-    _verify(src, dst, report)
+    with _snapshot(src) as source:
+        with dst.begin() as target:
+            _copy_tables(source, target, tables, chunk, report)
+        _verify(source, dst, report)
     return report
+
+
+@contextmanager
+def _snapshot(src: Engine) -> Iterator[Connection]:
+    """A connection that reads the whole source as of one moment: the daily backup copies a
+    database the app (on the Mac or the phone) may be writing to meanwhile, and rows it adds
+    mid-copy must be neither half-copied nor counted against the copy."""
+    with src.connect() as conn:
+        if src.dialect.name == "postgresql":
+            conn.execution_options(isolation_level="REPEATABLE READ")
+        else:
+            conn.exec_driver_sql("BEGIN")  # a read transaction: a snapshot under WAL
+        try:
+            yield conn
+        finally:
+            conn.rollback()
+
+
+def _copy_tables(source: Connection, target: Connection, tables, chunk: int, report: CopyReport) -> None:
+    for table in tables:
+        key = [c.name for c in table.primary_key.columns]
+        n = 0
+        result = source.execute(select(table).order_by(*table.primary_key.columns))
+        while rows := result.mappings().fetchmany(chunk):
+            batch = []
+            for row in rows:
+                row = dict(row)
+                for column, value in row.items():
+                    row[column], changed = _clean(value)
+                    if changed:
+                        report.cleaned.append(f"{table.name}.{column} ({', '.join(str(row[k]) for k in key)})")
+                batch.append(row)
+            target.execute(insert(table), batch)
+            n += len(batch)
+        report.rows[table.name] = n
+    if target.dialect.name == "postgresql":
+        _reset_sequences(target)
 
 
 def _reset_sequences(conn) -> None:
@@ -110,8 +133,9 @@ def _reset_sequences(conn) -> None:
                               f"COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM {table.name}"))
 
 
-def _verify(src: Engine, dst: Engine, report: CopyReport) -> None:
-    with src.connect() as a, dst.connect() as b:
+def _verify(a: Connection, dst: Engine, report: CopyReport) -> None:
+    """Counts in the target against the snapshot the copy read (not the source as it is now)."""
+    with dst.connect() as b:
         for table in Base.metadata.sorted_tables:
             count = select(func.count()).select_from(table)
             if (x := a.execute(count).scalar_one()) != (y := b.execute(count).scalar_one()):

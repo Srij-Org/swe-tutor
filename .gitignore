@@ -16,5 +16,5 @@ frontend/dist/
 .DS_Store
 
 # Vercel build output
-public/
+/public/
 .vercel/
