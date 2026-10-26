@@ -263,7 +263,7 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
   })
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-2xl animate-pop overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90vh] w-full max-w-2xl animate-pop overflow-y-auto surface rounded-xl border border-border p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-semibold">{problem.title}</h2>
         <p className="text-sm text-muted">
           {problem.pattern} · {problem.difficulty}

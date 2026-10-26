@@ -137,7 +137,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
       <div
         role="dialog"
         aria-label="Jump to"
-        className="w-full max-w-xl animate-pop overflow-hidden rounded-2xl border border-border bg-surface shadow-lift"
+        className="w-full max-w-xl animate-pop overflow-hidden surface rounded-2xl border border-border shadow-lift"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-border px-4">

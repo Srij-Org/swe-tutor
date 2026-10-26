@@ -8,16 +8,43 @@
     <!-- Added to the Home Screen: opens like an app, without Safari's bars. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Opening from the Home Screen on an iPhone 15 Pro: the logo glowing on the dark ground (scripts/splash.svg). -->
+    <link
+      rel="apple-touch-startup-image"
+      media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"
+      href="/splash-1179x2556.jpg"
+    />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- The page runs under the status bar (white text), the ambient light behind it. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Tutor" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f8" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0f13" />
+    <meta name="theme-color" content="#08090d" />
+    <meta name="color-scheme" content="dark light" />
     <title>SWE Tutor</title>
+    <!-- Until the app's script runs: the dark ground and the logo, breathing, never a white flash. -->
+    <style>
+      html, body { margin: 0; background: #08090d; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; }
+      #boot svg { width: 64px; filter: drop-shadow(0 0 14px rgb(180 156 255 / 0.7)); animation: boot 1.4s ease-in-out infinite alternate; }
+      @keyframes boot { from { opacity: 0.45; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { #boot svg { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" aria-hidden="true">
+        <svg viewBox="200 260 624 504">
+          <defs>
+            <linearGradient id="boot-line" x1="0.2" y1="0.8" x2="0.8" y2="0.2">
+              <stop offset="0" stop-color="#9d9aff" />
+              <stop offset="1" stop-color="#f3b4ff" />
+            </linearGradient>
+          </defs>
+          <path d="M288 672 L448 352 L576 576 L640 480 L736 672" fill="none" stroke="url(#boot-line)" stroke-width="70" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,8 +3,8 @@
 @import "katex/dist/katex.min.css";
 @import "highlight.js/styles/github-dark-dimmed.css";
 
-/* Semantic colour tokens; components only use these, so dark mode is automatic. */
-:root {
+/* Semantic colour tokens; components only use these, so a theme is just their values. */
+:root[data-theme="light"] {
   --bg: #f6f6f8;
   --surface: #ffffff;
   --surface-2: #f0f0f4;
@@ -50,54 +50,69 @@
   --glow-b: rgb(236 72 153 / 0.06);
   --glow-c: rgb(13 148 136 / 0.05);
   --dots: rgb(23 23 28 / 0.06);
+  --accent-2: #9333ea;
+  --surface-top: #ffffff;
+  --glass: rgb(255 255 255 / 0.72);
+  --glass-dense: rgb(255 255 255 / 0.92);
+  --glass-border: rgb(23 23 28 / 0.08);
+  --grain: 0.02;
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f0f13;
-    --surface: #17171c;
-    --surface-2: #202027;
-    --border: #2d2d36;
-    --text: #ececf1;
-    --muted: #a0a0ab;
-    --accent: #8b93ff;
-    --accent-soft: #23244a;
-    --accent-fg: #0f0f13;
-    --good: #4ade80;
-    --good-soft: #13291c;
-    --warn: #fbbf24;
-    --warn-soft: #2e2410;
-    --bad: #f87171;
-    --bad-soft: #321616;
-    --lvl-0: #34343e;
-    --lvl-1: #2e3170;
-    --lvl-2: #3b40a0;
-    --lvl-3: #5058d0;
-    --lvl-4: #7078f0;
-    --lvl-5: #a5abff;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.03);
-    --elev-lift: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 8px 20px -6px rgb(0 0 0 / 0.6);
-    --elev-accent: 0 4px 16px -4px color-mix(in oklab, var(--accent) 45%, transparent);
-    --hero-from: #1d1e3d;
-    --hero-to: #17171c;
-    --hue-indigo: #8b93ff;
-    --hue-violet: #a78bfa;
-    --hue-sky: #38bdf8;
-    --hue-teal: #2dd4bf;
-    --hue-emerald: #34d399;
-    --hue-amber: #fbbf24;
-    --hue-rose: #fb7185;
-    --hue-fuchsia: #e879f9;
-    --hue-slate: #94a3b8;
-    --glow-a: rgb(139 147 255 / 0.1);
-    --glow-b: rgb(232 121 249 / 0.05);
-    --glow-c: rgb(45 212 191 / 0.04);
-    --dots: rgb(255 255 255 / 0.035);
-    color-scheme: dark;
-  }
+/* Dark is the default; light is a choice in Settings (theme.ts sets data-theme before the first paint). */
+:root {
+  --bg: #08090d;
+  --surface: #111219;
+  --surface-2: #1a1b24;
+  --border: #23242f;
+  --text: #eeeef3;
+  --muted: #9a9aab;
+  --accent: #918eff;
+  --accent-2: #c38bff;
+  --accent-soft: #1c1b3c;
+  --accent-fg: #0b0b12;
+  --good: #4ade80;
+  --good-soft: #0f2318;
+  --warn: #fbbf24;
+  --warn-soft: #2a210d;
+  --bad: #f87171;
+  --bad-soft: #2d1414;
+  --lvl-0: #2c2d38;
+  --lvl-1: #2e3170;
+  --lvl-2: #3b40a0;
+  --lvl-3: #5058d0;
+  --lvl-4: #7078f0;
+  --lvl-5: #a5abff;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.35);
+  --elev-lift: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 14px 34px -14px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.025);
+  --elev-accent: 0 8px 26px -8px color-mix(in oklab, var(--accent) 60%, transparent);
+  --hero-from: #191a3a;
+  --hero-to: #111219;
+  /* Cards are lit from above: a hair lighter at the top edge. */
+  --surface-top: color-mix(in oklab, var(--surface) 93%, white);
+  /* Frosted panels (sidebar, tab bar, answer bar) over whatever moves behind them. */
+  --glass: color-mix(in oklab, var(--surface) 72%, transparent);
+  --glass-dense: color-mix(in oklab, var(--surface) 92%, transparent);
+  --glass-border: rgb(255 255 255 / 0.07);
+  --grain: 0.045;
+  --hue-indigo: #918eff;
+  --hue-violet: #b18cff;
+  --hue-sky: #4cc2fb;
+  --hue-teal: #2dd4bf;
+  --hue-emerald: #34d399;
+  --hue-amber: #fbbf24;
+  --hue-rose: #fb7185;
+  --hue-fuchsia: #e879f9;
+  --hue-slate: #94a3b8;
+  --tone: var(--accent);
+  --tone-soft: var(--accent-soft);
+  --glow-a: rgb(145 142 255 / 0.12);
+  --glow-b: rgb(195 139 255 / 0.06);
+  --glow-c: rgb(45 212 191 / 0.04);
+  --dots: rgb(255 255 255 / 0.035);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -109,6 +124,7 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-2: var(--accent-2);
   --color-accent-fg: var(--accent-fg);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
@@ -149,13 +165,9 @@
   --tone-soft: color-mix(in oklab, var(--tone) 13%, var(--surface));
 }
 
-/* The page backdrop: soft colour washes at the top and a faint dot grid that fades out. */
+/* The page backdrop: transparent, so the ambient light (Ambience) behind it shows; a faint dot
+ * grid fades out under the header. */
 .page-backdrop {
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(900px 420px at 15% -8%, var(--glow-a), transparent 70%),
-    radial-gradient(700px 380px at 95% -5%, var(--glow-b), transparent 70%),
-    radial-gradient(600px 400px at 60% 30%, var(--glow-c), transparent 70%);
   position: relative;
   isolation: isolate;
 }
@@ -193,14 +205,14 @@
 /* Motion: entrances, reward moments and idle flourishes. All of it is off under reduced motion. */
 @theme {
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --animate-page-in: page-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  --animate-page-in: page-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   --animate-step-in: page-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   --animate-pop-big: pop-big 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   --animate-bump: bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
   /* Loops are for waiting only (skeletons, "writing"): a flourish plays once or twice, then rests.
    * Motion that keeps going pulls the eye from the question (and WCAG 2.2.2 wants it stoppable). */
-  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-shimmer: shimmer 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   --animate-flicker: flicker 1.8s ease-in-out 1;
   --animate-glow: glow 2.4s ease-in-out 2;
   --animate-rise: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -230,7 +242,8 @@
   @keyframes page-in {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(8px);
+      filter: blur(3px);
     }
     to {
       opacity: 1;
@@ -322,7 +335,100 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
+  font-optical-sizing: auto; /* Inter's display cut for large text, its text cut for small */
   -webkit-font-smoothing: antialiased;
+}
+
+/* Headings: tighter, in Inter's display optical size. */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h1 {
+  letter-spacing: -0.03em;
+}
+
+/* Film grain over the whole app: the difference between flat and printed. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: var(--grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* A card's surface, lit from above. A utility, so hover:bg-* and friends still win. */
+@utility surface {
+  background-color: var(--surface);
+  background-image: linear-gradient(to bottom, var(--surface-top), var(--surface) 120px);
+}
+
+/* Frosted glass over text (a session's answer bar and header): denser, so what's behind stays a blur. */
+@utility glass-dense {
+  background-color: var(--glass-dense);
+  @apply backdrop-blur-[24px] backdrop-saturate-150;
+  border-color: var(--glass-border);
+}
+
+/* Frosted glass: the sidebar and the phone's tab bar. */
+@utility glass {
+  background-color: var(--glass);
+  @apply backdrop-blur-[22px] backdrop-saturate-160;
+  border-color: var(--glass-border);
+}
+
+/* A session's answer light where the GPU one can't run: one soft flash of colour, then gone. */
+.session-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(45% 35% at 50% 42%, color-mix(in oklab, var(--flash) 13%, transparent), transparent 70%);
+  animation: session-flash 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.session-flash-right { --flash: var(--good); }
+.session-flash-wrong { --flash: var(--warn); }
+.session-flash-learned,
+.session-flash-done {
+  --flash: var(--accent-2);
+  background: radial-gradient(70% 50% at 50% 0%, color-mix(in oklab, var(--flash) 18%, transparent), transparent 70%);
+  animation-duration: 2.4s;
+}
+@keyframes session-flash {
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The knowledge map's still backdrop: a dot grid under a soft glow. */
+.map-dots {
+  background-image:
+    radial-gradient(color-mix(in oklab, var(--hue-teal) 30%, transparent) 1px, transparent 1.4px),
+    radial-gradient(90% 70% at 50% 40%, color-mix(in oklab, var(--hue-sky) 10%, transparent), transparent 70%);
+  background-size: 26px 26px, 100% 100%;
+}
+
+/* Small uppercase labels above a heading or a number. */
+@utility eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The ambient light behind a page's top, where WebGPU isn't there (or motion is off): the same
+ * colours, still. --amb-a is the page's hue, --amb-b its companion. */
+.ambience-still {
+  background:
+    radial-gradient(60% 90% at 18% 0%, color-mix(in oklab, var(--amb-a) 34%, transparent), transparent 70%),
+    radial-gradient(50% 80% at 85% 5%, color-mix(in oklab, var(--amb-b) 24%, transparent), transparent 70%),
+    radial-gradient(40% 60% at 55% 40%, color-mix(in oklab, var(--amb-a) 10%, transparent), transparent 70%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -345,15 +451,18 @@ body {
   scroll-behavior: auto !important;
 }
 
-/* A shimmering placeholder (skeletons, the mastery badge). */
+/* A shimmering placeholder (skeletons, the mastery badge): a slow, faintly tinted sweep of light. */
 .shimmer {
+  background-color: var(--surface-2);
   background-image: linear-gradient(
-    90deg,
-    var(--surface-2) 0%,
-    color-mix(in oklab, var(--surface-2) 40%, var(--surface)) 50%,
-    var(--surface-2) 100%
+    100deg,
+    transparent 20%,
+    color-mix(in oklab, var(--accent) 7%, rgb(255 255 255 / 0.05)) 45%,
+    color-mix(in oklab, var(--accent) 10%, rgb(255 255 255 / 0.07)) 50%,
+    color-mix(in oklab, var(--accent) 7%, rgb(255 255 255 / 0.05)) 55%,
+    transparent 80%
   );
-  background-size: 200% 100%;
+  background-size: 250% 100%;
   animation: var(--animate-shimmer);
 }
 .shimmer-good {

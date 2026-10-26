@@ -1,3 +1,4 @@
+import { signal } from '../SessionLight'
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
@@ -244,7 +245,7 @@ function PartView({ part }: { part: LessonPart }) {
 function WorkedExampleView({ example }: { example: WorkedExample }) {
   const [revealedWhy, setRevealedWhy] = useState<Set<number>>(new Set())
   return (
-    <section className="rounded-xl border border-border bg-surface p-5 shadow-card">
+    <section className="surface rounded-xl border border-border p-5 shadow-card">
       <h3 className="flex items-center gap-2 font-semibold">
         <Lightbulb className="h-4 w-4 text-accent" /> Worked example
       </h3>
@@ -449,7 +450,7 @@ export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData
 function RecapTile({ icon: Icon, label, value, suffix = '', delay }: { icon: ComponentType<{ className?: string }>; label: string; value: number; suffix?: string; delay: number }) {
   const shown = useCountUp(value, 800, delay)
   return (
-    <div className="animate-pop rounded-xl border border-border bg-surface p-4 shadow-card" style={{ animationDelay: `${delay}ms` }}>
+    <div className="animate-pop surface rounded-xl border border-border p-4 shadow-card" style={{ animationDelay: `${delay}ms` }}>
       <Icon className="mx-auto h-4 w-4 text-muted" />
       <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
         {Math.round(shown)}
@@ -487,6 +488,12 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
     ? summary.learned.map((l) => ({ topic: names.get(l.topic_id) ?? l.topic_id, topicId: l.topic_id, level: l.level }))
     : mastered
   const confirmed = summary.confirmed ?? []
+  // The session's light marks the end: rays and sparks, fuller when levels were learned.
+  const learnedCount = learned.length
+  useEffect(() => {
+    signal(learnedCount ? 'learned' : 'done', learnedCount ? 1.2 : 0.7)
+  }, [learnedCount])
+
   return (
     <div className="space-y-8 text-center">
       <div className="flex flex-col items-center">

@@ -4,7 +4,7 @@ import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshC
 import { useEffect, useState } from 'react'
 import { api, type SettingsData, type StatusData } from '../api'
 import { Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
-import { calmSaved, setCalm } from '../calm'
+import { AppearanceToggles } from '../components/AppearanceToggles'
 
 const PURPOSES: [string, string][] = [
   ['generate_items', 'Writing practice questions'],
@@ -193,7 +193,7 @@ export function SettingsPage() {
             label="Commit the vault to Git"
             description="After each session, for a free history and backup of your notes."
           />
-          <CalmToggle />
+          <AppearanceToggles />
         </div>
 
         <label className="mt-4 block p-2 text-sm">
@@ -369,18 +369,3 @@ function CurriculumResearch() {
   )
 }
 
-/** Applies at once, in this browser (not part of Save settings). */
-function CalmToggle() {
-  const [calm, setCalmState] = useState(calmSaved)
-  return (
-    <Toggle
-      checked={calm}
-      onChange={(v) => {
-        setCalm(v)
-        setCalmState(v)
-      }}
-      label="Fewer animations"
-      description="No pops, slides or celebrations: everything appears at once. Takes effect straight away, in this browser."
-    />
-  )
-}

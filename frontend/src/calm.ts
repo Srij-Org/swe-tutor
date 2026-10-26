@@ -18,4 +18,5 @@ export function setCalm(on: boolean) {
   } catch {
     // applies for this visit only
   }
+  window.dispatchEvent(new Event('tutor:calm'))
 }

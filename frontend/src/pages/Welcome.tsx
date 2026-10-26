@@ -74,7 +74,7 @@ export function WelcomePage() {
           <li
             key={title}
             style={{ '--i': i } as React.CSSProperties}
-            className="flex gap-3 rounded-xl border border-border bg-surface p-4 shadow-card last:sm:col-span-2"
+            className="flex gap-3 surface rounded-xl border border-border p-4 shadow-card last:sm:col-span-2"
           >
             <IconTile icon={METHOD_LOOK[i].icon} tone={METHOD_LOOK[i].tone} />
             <p className="text-sm">

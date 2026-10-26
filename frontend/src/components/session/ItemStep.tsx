@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
@@ -151,6 +152,7 @@ export function ItemStep({
       setResult(r)
       if (unfamiliar) setNewToMe(true)
       onAnswered(r)
+      if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -506,7 +508,7 @@ function PhoneAnswerBar({
     <div className="h-52" aria-hidden />
     <PinnedToBottom>
     <div
-      className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg/95 pt-3 backdrop-blur"
+      className="glass-dense pb-safe fixed inset-x-0 bottom-0 z-20 border-t pt-3"
       style={keyboard ? { bottom: keyboard } : undefined}
     >
       <div className="mx-auto max-w-xl space-y-2 px-4">
@@ -808,7 +810,7 @@ function FeedbackView({
       {CLOUD && <div className="h-24" aria-hidden />}
       {CLOUD && (
         <PinnedToBottom>
-          <div className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg/95 px-4 pt-3 backdrop-blur">
+          <div className="glass-dense pb-safe fixed inset-x-0 bottom-0 z-20 border-t px-4 pt-3">
             <Button variant="primary" onClick={onContinue} autoFocus size="lg" className="mx-auto flex h-14 w-full max-w-xl text-lg">
               Continue
             </Button>

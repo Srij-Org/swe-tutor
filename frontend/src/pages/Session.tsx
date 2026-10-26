@@ -6,6 +6,7 @@ import { api, ApiError, CORRECT_SCORE, type AnswerResult, type SessionSummary, t
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
+import { SessionLight, signal } from '../components/SessionLight'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
@@ -100,7 +101,7 @@ function PhoneHeader({
   const [menu, setMenu] = useState(false)
   const confirm = useTwoStep()
   return (
-    <header className="pt-safe sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
+    <header className="glass-dense pt-safe sticky top-0 z-30 border-b">
       <div className="mx-auto flex max-w-xl items-center gap-2 px-2 pb-2">
         <button onClick={onExit} className="grid h-11 w-11 place-items-center text-muted" aria-label="Leave (it's saved)">
           <X className="h-6 w-6" />
@@ -130,7 +131,7 @@ function PhoneHeader({
               <MoreHorizontal className="h-6 w-6" />
             </button>
             {menu && (
-              <div className="absolute top-12 right-0 w-60 overflow-hidden rounded-xl border border-border bg-surface shadow-lg">
+              <div className="absolute top-12 right-0 w-60 overflow-hidden surface rounded-xl border border-border shadow-lg">
                 {onSkip && (
                   <button
                     className={'flex h-12 w-full items-center gap-2 px-4 text-left ' + (confirm.armed === 'skip' ? 'bg-accent-soft text-accent' : '')}
@@ -251,6 +252,7 @@ export function SessionPage() {
     const verdict = r.feedback.verdict
     if (r.score !== null && r.score >= CORRECT_SCORE && verdict !== 'pretest') setRight((n) => n + 1)
     if (r.newly_mastered && r.mastery && step?.type === 'item') {
+      setTimeout(() => signal('learned'), 600) // after the right answer's own glow has begun
       const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
       setMastered((m) => (m.some((x) => x.topicId === level.topicId && x.level === level.level) ? m : [...m, level]))
     }
@@ -274,6 +276,7 @@ export function SessionPage() {
   return (
     <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
     <div className={CLOUD ? 'page-backdrop min-h-dvh' : 'flex h-full'}>
+      <SessionLight />
       <div className={CLOUD ? '' : 'page-backdrop flex min-w-0 flex-1 flex-col'}>
         {CLOUD ? (
           <PhoneHeader
@@ -283,7 +286,7 @@ export function SessionPage() {
             onEnd={canEnd ? endSession : undefined}
           />
         ) : (
-        <header className="flex items-center gap-4 border-b border-border bg-surface/85 px-6 py-3 shadow-card backdrop-blur">
+        <header className="glass-dense flex items-center gap-4 border-b px-6 py-3 shadow-card">
           <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
             <X className="h-5 w-5" />
           </button>

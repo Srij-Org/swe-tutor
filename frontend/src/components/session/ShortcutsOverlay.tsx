@@ -50,7 +50,7 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
       <div
         role="dialog"
         aria-label="Keyboard shortcuts"
-        className="w-full max-w-2xl animate-pop rounded-2xl border border-border bg-surface p-6 shadow-lift"
+        className="w-full max-w-2xl animate-pop surface rounded-2xl border border-border p-6 shadow-lift"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-center gap-2">

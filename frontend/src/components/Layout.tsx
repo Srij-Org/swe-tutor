@@ -4,9 +4,11 @@ import { Search } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { api, type StatusData, type Today } from '../api'
+import { Ambience } from './Ambience'
 import { CommandPalette } from './CommandPalette'
 import { NAV } from './nav'
-import { Ring, StreakFlame } from './ui'
+import type { Tone } from './tones'
+import { Logo, Ring, StreakFlame } from './ui'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -20,19 +22,16 @@ export function Layout() {
   const weekFrac = t?.weekly_target_minutes ? t.minutes_this_week / t.weekly_target_minutes : 0
   return (
     <div className="flex h-full">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-surface/80 px-3 py-5 backdrop-blur max-md:w-16">
+      <Ambience tone={pageTone(location.pathname)} pointer />
+      <aside className="glass flex w-56 shrink-0 flex-col border-r px-3 py-5 max-md:w-16">
         <div className="mb-5 flex items-center gap-2.5 px-2">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-linear-to-br from-accent to-[color-mix(in_oklab,var(--accent)_55%,#ec4899)] shadow-accent">
-            <svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden>
-              <path d="M7 22l6-12 5 8 2.5-3.5L25 22" fill="none" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          <Logo size={32} />
           <span className="font-semibold tracking-tight max-md:hidden">SWE Tutor</span>
         </div>
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm text-muted shadow-card transition-colors hover:border-accent/50 hover:text-text max-md:justify-center max-md:px-0"
+          className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-bg/50 px-3 py-1.5 text-sm text-muted shadow-card transition-colors hover:border-accent/50 hover:text-text max-md:justify-center max-md:px-0"
           title="Jump to a page or topic"
         >
           <Search className="h-4 w-4 shrink-0" />
@@ -82,7 +81,7 @@ export function Layout() {
           {t && t.onboarded && (
             <NavLink
               to="/progress"
-              className="flex items-center gap-3 rounded-lg border border-border bg-bg p-2.5 shadow-card transition-colors hover:border-accent/40"
+              className="surface flex items-center gap-3 rounded-xl border border-border p-2.5 shadow-card transition-colors hover:border-accent/40"
               title={`${t.minutes_this_week} of ${t.weekly_target_minutes} min this week`}
             >
               <Ring value={weekFrac} size={38} stroke={4} tone={weekFrac >= 1 ? 'good' : 'accent'} label="Weekly target">
@@ -125,4 +124,10 @@ export function Layout() {
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />
     </div>
   )
+}
+
+/** The hue of the page at `path` (its sidebar entry's), for the light behind it. */
+export function pageTone(path: string): Tone {
+  const page = NAV.find((n) => (n.to === '/' ? path === '/' : path === n.to || path.startsWith(`${n.to}/`)))
+  return page?.tone ?? 'indigo'
 }

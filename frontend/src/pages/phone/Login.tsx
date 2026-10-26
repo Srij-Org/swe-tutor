@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Lock } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../../api'
-import { Button } from '../../components/ui'
+import { Ambience } from '../../components/Ambience'
+import { Button, Logo } from '../../components/ui'
 
 /** Sign in to the phone's deployment. A plain username + password form, so iCloud Keychain offers
  * to save it and Face ID fills it next time; the cookie then lasts a year on this phone. */
@@ -42,11 +42,10 @@ export function LoginPage() {
 
   return (
     <div className="page-backdrop pt-safe pb-safe flex min-h-dvh items-center justify-center px-4">
-      <form onSubmit={submit} method="post" className="w-full max-w-sm space-y-5 rounded-2xl border border-border bg-surface p-6 shadow-card">
+      <Ambience tone="indigo" />
+      <form onSubmit={submit} method="post" className="w-full max-w-sm animate-pop space-y-5 surface rounded-3xl border border-border p-6 shadow-lift">
         <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-accent-soft text-accent">
-            <Lock className="h-5 w-5" />
-          </span>
+          <Logo size={48} />
           <div>
             <h1 className="text-xl font-semibold tracking-tight">SWE Tutor</h1>
             <p className="text-sm text-muted">Sign in to review on your phone.</p>

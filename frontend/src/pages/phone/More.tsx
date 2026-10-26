@@ -3,6 +3,7 @@ import { AlertTriangle, BarChart3, BookMarked, ChevronRight, LogOut, Target } fr
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData } from '../../api'
+import { AppearanceToggles } from '../../components/AppearanceToggles'
 import { ARMED, Button, ErrorBox, useTwoStep } from '../../components/ui'
 
 function ago(iso: string) {
@@ -52,13 +53,13 @@ export function MorePage() {
     <div className="space-y-5 py-4">
       <h1 className="text-2xl font-semibold tracking-tight">More</h1>
 
-      <Link to="/stats" className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-surface px-4">
+      <Link to="/stats" className="flex min-h-14 items-center gap-3 surface rounded-xl border border-border px-4">
         <BarChart3 className="h-5 w-5 text-muted" />
         <span className="flex-1 font-medium">Stats</span>
         <ChevronRight className="h-4 w-4 text-muted" />
       </Link>
 
-      <section className="space-y-2 rounded-xl border border-border bg-surface p-4">
+      <section className="space-y-2 surface rounded-xl border border-border p-4">
         <h2 className="flex items-center gap-2 font-semibold">
           <BookMarked className="h-4 w-4 text-accent" /> Obsidian notes
         </h2>
@@ -86,7 +87,7 @@ export function MorePage() {
         )}
       </section>
 
-      <section className="space-y-3 rounded-xl border border-border bg-surface p-4">
+      <section className="space-y-3 surface rounded-xl border border-border p-4">
         <h2 className="flex items-center gap-2 font-semibold">
           <Target className="h-4 w-4 text-accent" /> Weekly target
         </h2>
@@ -112,8 +113,12 @@ export function MorePage() {
         {error != null && <ErrorBox error={error} />}
       </section>
 
+      <section className="surface rounded-xl border border-border p-2">
+        <AppearanceToggles />
+      </section>
+
       {budget && (
-        <p className="rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+        <p className="surface rounded-xl border border-border p-4 text-sm text-muted">
           ${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)} spent on Claude this month. The budget is set on your Mac.
         </p>
       )}

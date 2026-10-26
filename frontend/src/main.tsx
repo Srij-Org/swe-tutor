@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/inter'
+import '@fontsource-variable/inter/opsz.css'
 import '@fontsource-variable/jetbrains-mono'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { calmSaved, setCalm } from './calm'
+import { lightSaved, setLight } from './theme'
 import './index.css'
 import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
@@ -27,6 +28,7 @@ import { PocketTodayPage } from './pages/phone/PocketToday'
 import { TopicsPage } from './pages/phone/Topics'
 
 if (calmSaved()) setCalm(true)
+if (lightSaved()) setLight(true)
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },

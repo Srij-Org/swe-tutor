@@ -32,6 +32,8 @@ import { Link, useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic } from '../../api'
 import { Button, LevelDots, LEVEL_NAMES } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
+import { lightSaved } from '../../theme'
+import { MapBackdrop } from './MapBackdrop'
 
 type State = GraphTopic['state']
 
@@ -81,6 +83,18 @@ const BORDER: Record<State, string> = {
   locked: 'border-dashed border-border',
 }
 
+/** A soft glow under a topic: learned ones glow green, brighter the deeper you've gone; the one in
+ * progress amber; your frontier in the accent. */
+function glow(t: { state: State; edge: number; target: number }): string | undefined {
+  if (t.state === 'done') {
+    const depth = t.target ? t.edge / t.target : 1
+    return `0 0 ${10 + 14 * depth}px -6px color-mix(in oklab, var(--good) ${25 + 30 * depth}%, transparent)`
+  }
+  if (t.state === 'learning') return '0 0 16px -6px color-mix(in oklab, var(--warn) 40%, transparent)'
+  if (t.state === 'frontier') return '0 0 20px -6px color-mix(in oklab, var(--accent) 55%, transparent)'
+  return undefined
+}
+
 const zoomTier = (s: { transform: [number, number, number] }) =>
   s.transform[2] < 0.35 ? 'far' : s.transform[2] < 0.55 ? 'mid' : 'near'
 
@@ -120,6 +134,7 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
         mark === 'unlocks' && !selected && 'ring-2 ring-accent/50',
         dim && 'opacity-15',
       )}
+      style={{ boxShadow: selected ? undefined : glow(t) }}
     >
       {handles}
       <div className="flex min-w-0 items-center gap-2">
@@ -443,14 +458,16 @@ function Graph({ g }: { g: GraphData }) {
         </div>
       </div>
 
-      <div className="relative h-[calc(100vh-250px)] min-h-[480px] overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="relative h-[calc(100vh-250px)] min-h-[480px] overflow-hidden rounded-2xl border border-border bg-bg shadow-card">
+        <MapBackdrop />
         {layout.isLoading && <p className="absolute inset-0 grid place-items-center text-sm text-muted">Laying out the map…</p>}
         <ReactFlow
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          colorMode="system"
+          colorMode={lightSaved() ? 'light' : 'dark'}
+          style={{ background: 'transparent' }}
           minZoom={0.08}
           maxZoom={1.6}
           nodesDraggable={false}

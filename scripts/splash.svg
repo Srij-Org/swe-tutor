@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1179 2556">
+  <!-- The iPhone 15 Pro launch screen (1179×2556): the app's dark ground, a violet glow from above and
+       the logo, glowing, a little above centre. -->
+  <defs>
+    <radialGradient id="top" cx="0.5" cy="0" r="0.75">
+      <stop offset="0" stop-color="#5b4bff" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#5b4bff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.46" r="0.28">
+      <stop offset="0" stop-color="#b18cff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#b18cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="line" x1="0.2" y1="0.8" x2="0.8" y2="0.2">
+      <stop offset="0" stop-color="#9d9aff"/>
+      <stop offset="1" stop-color="#f3b4ff"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="38"/></filter>
+  </defs>
+  <rect width="1179" height="2556" fill="#08090d"/>
+  <rect width="1179" height="2556" fill="url(#top)"/>
+  <rect width="1179" height="2556" fill="url(#halo)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(589.5 1175) scale(0.55) translate(-512 -512)">
+    <path d="M288 672 L448 352 L576 576 L640 480 L736 672" stroke="#b49cff" stroke-opacity="0.7" stroke-width="90" filter="url(#glow)"/>
+    <path d="M288 672 L448 352 L576 576 L640 480 L736 672" stroke="url(#line)" stroke-width="70"/>
+    <path d="M288 672 L448 352 L576 576 L640 480 L736 672" stroke="#ffffff" stroke-opacity="0.35" stroke-width="18"/>
+  </g>
+</svg>

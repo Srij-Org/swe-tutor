@@ -4,7 +4,7 @@ import { Laptop, Play, Repeat, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type PocketToday } from '../../api'
-import { Button, ErrorBox, Loading, Ring, StreakFlame } from '../../components/ui'
+import { Button, CountUpText, ErrorBox, Loading, Ring, StreakFlame } from '../../components/ui'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -48,15 +48,16 @@ export function PocketTodayPage() {
     <div className="space-y-5 py-4">
       <header className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm text-muted">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Reviews</h1>
+          <p className="eyebrow text-accent">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h1 className="mt-0.5 text-3xl font-semibold">Reviews</h1>
         </div>
         <Ring value={weekFrac} size={52} stroke={5} tone={weekFrac >= 1 ? 'good' : 'accent'} label="Weekly target">
           <StreakFlame lit={t.minutes_today > 0} className="h-5 w-5" />
         </Ring>
       </header>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 shadow-card">
+      <section className="surface relative isolate overflow-hidden rounded-3xl border border-border p-5 shadow-lift">
+        <div className="pointer-events-none absolute -top-16 -right-12 -z-10 h-44 w-44 rounded-full bg-accent/15 blur-3xl" aria-hidden />
         {open ? (
           <>
             <p className="text-sm text-muted">
@@ -77,9 +78,9 @@ export function PocketTodayPage() {
           </div>
         ) : (
           <>
-            <p className="text-3xl font-semibold tabular-nums">
-              {t.due > 0 ? t.due : t.early_available}
-              <span className="ml-2 text-base font-normal text-muted">
+            <p className="text-5xl font-semibold tracking-tight tabular-nums">
+              <CountUpText text={String(t.due > 0 ? t.due : t.early_available)} />
+              <span className="ml-2 text-base font-normal tracking-normal text-muted">
                 {t.due > 0 ? (t.due === 1 ? 'review due' : 'reviews due') : 'to review early'}
               </span>
             </p>
@@ -95,15 +96,17 @@ export function PocketTodayPage() {
                   aria-checked={minutes === m}
                   onClick={() => setMinutes(m)}
                   className={clsx(
-                    'h-12 rounded-xl border text-base font-medium',
-                    minutes === m ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-bg text-muted',
+                    'h-12 rounded-xl border text-base font-medium transition-all duration-200 ease-bounce active:scale-95',
+                    minutes === m
+                      ? 'border-accent/70 bg-accent-soft text-accent shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_15%,transparent)]'
+                      : 'border-border bg-bg/60 text-muted',
                   )}
                 >
                   {m} min
                 </button>
               ))}
             </div>
-            <Button variant="primary" size="lg" className="mt-3 h-14 w-full text-lg" onClick={start} loading={starting}>
+            <Button variant="primary" size="lg" className="mt-3 h-14 w-full rounded-2xl text-lg shadow-accent" onClick={start} loading={starting}>
               <Play className="h-5 w-5" /> Start review
             </Button>
           </>
@@ -116,7 +119,7 @@ export function PocketTodayPage() {
       </section>
 
       {t.due_on_mac > 0 && (
-        <p className="flex items-start gap-2 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+        <p className="flex items-start gap-2 surface rounded-xl border border-border p-4 text-sm text-muted">
           <Laptop className="mt-0.5 h-4 w-4 shrink-0" />
           {t.due_on_mac === 1 ? '1 more review is' : `${t.due_on_mac} more reviews are`} due on your Mac: they need code or working
           out, which the phone leaves for there.
@@ -124,17 +127,17 @@ export function PocketTodayPage() {
       )}
 
       <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">Streak</p>
-          <p className="mt-1 text-xl font-semibold">
-            {t.streak} {t.streak === 1 ? 'day' : 'days'}
+        <div className="surface rounded-2xl border border-border p-4">
+          <p className="eyebrow text-muted">Streak</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+            <CountUpText text={`${t.streak} ${t.streak === 1 ? 'day' : 'days'}`} />
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <p className="text-xs text-muted">This week</p>
-          <p className="mt-1 text-xl font-semibold">
-            {t.minutes_this_week}
-            <span className="text-sm font-normal text-muted"> / {t.weekly_target_minutes} min</span>
+        <div className="surface rounded-2xl border border-border p-4">
+          <p className="eyebrow text-muted">This week</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+            <CountUpText text={String(t.minutes_this_week)} />
+            <span className="text-sm font-normal tracking-normal text-muted"> / {t.weekly_target_minutes} min</span>
           </p>
         </div>
       </section>

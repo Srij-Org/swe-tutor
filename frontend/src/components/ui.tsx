@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { Flame, Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
 import type { Tone } from './tones'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
 
@@ -27,8 +27,9 @@ export function Button({
         size === 'sm' && 'h-8 px-3 text-sm',
         size === 'md' && 'h-10 px-4 text-sm',
         size === 'lg' && 'h-12 px-6 text-base',
-        variant === 'primary' && 'bg-accent text-accent-fg shadow-card enabled:hover:shadow-accent enabled:hover:brightness-110',
-        variant === 'secondary' && 'border border-border bg-surface text-text shadow-card hover:bg-surface-2',
+        variant === 'primary' &&
+          'bg-linear-to-br from-accent to-[color-mix(in_oklab,var(--accent)_65%,var(--accent-2))] text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.28),var(--elev-card)] enabled:hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.28),var(--elev-accent)] enabled:hover:brightness-110',
+        variant === 'secondary' && 'surface border border-border text-text shadow-card hover:border-[color-mix(in_oklab,var(--border)_60%,var(--text))] hover:bg-surface-2',
         variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
         variant === 'danger' && 'bg-bad text-white hover:opacity-90',
         variant === 'good' && 'bg-good text-white enabled:hover:brightness-110',
@@ -56,7 +57,7 @@ export function Card({
   style?: CSSProperties
 }) {
   return (
-    <div className={clsx('rounded-xl border border-border bg-surface p-5 shadow-card', interactive && LIFT, className)} style={style}>
+    <div className={clsx('surface rounded-2xl border border-border p-5 shadow-card', interactive && LIFT, className)} style={style}>
       {children}
     </div>
   )
@@ -94,6 +95,29 @@ export function Spinner({ label }: { label?: string }) {
       <Loader2 className="h-5 w-5 animate-spin text-accent" />
       {label}
     </div>
+  )
+}
+
+/** The app's mark: the glowing line from the app icon (scripts/app-icon.svg) on a dark glass tile. */
+export function Logo({ size = 32, className }: { size?: number; className?: string }) {
+  const id = useId()
+  return (
+    <span
+      className={clsx('relative grid shrink-0 place-items-center overflow-hidden rounded-[28%] border border-white/10 bg-[#0a0a13]', className)}
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
+      <span className="absolute inset-0 bg-[radial-gradient(90%_90%_at_10%_100%,rgb(91_75_255/0.55),transparent_70%),radial-gradient(80%_80%_at_95%_0%,rgb(194_107_255/0.45),transparent_70%)]" />
+      <svg viewBox="200 260 624 504" className="relative h-[62%] w-[62%] drop-shadow-[0_0_6px_rgb(180_156_255/0.8)]">
+        <defs>
+          <linearGradient id={id} x1="0.2" y1="0.8" x2="0.8" y2="0.2">
+            <stop offset="0" stopColor="#9d9aff" />
+            <stop offset="1" stopColor="#f3b4ff" />
+          </linearGradient>
+        </defs>
+        <path d="M288 672 L448 352 L576 576 L640 480 L736 672" fill="none" stroke={`url(#${id})`} strokeWidth="78" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   )
 }
 
@@ -181,6 +205,22 @@ export function useCountUp(target: number, ms = 800, delayMs = 0) {
     return () => cancelAnimationFrame(raf)
   }, [target, ms, delayMs, reduced])
   return reduced ? target : value
+}
+
+/** Text whose first number counts up from zero ("67%", "0 of 7", "12.5 h"); the rest stays put. */
+export function CountUpText({ text, ms = 900 }: { text: string; ms?: number }) {
+  const m = /^(\D*?)(\d+(?:\.\d+)?)(.*)$/.exec(text)
+  const target = m ? Number(m[2]) : 0
+  const decimals = m?.[2].split('.')[1]?.length ?? 0
+  const value = useCountUp(target, ms)
+  if (!m) return <>{text}</>
+  return (
+    <>
+      {m[1]}
+      {value.toFixed(decimals)}
+      {m[3]}
+    </>
+  )
 }
 
 /** A circular progress ring, drawn in from empty, with anything in its middle. */
@@ -305,8 +345,8 @@ export function PageHeader({
       <div className="flex min-w-0 items-center gap-4">
         {icon && <IconTile icon={icon} size="lg" solid />}
         <div className="min-w-0">
-          {eyebrow && <p className="mb-0.5 text-xs font-semibold tracking-wider text-tone uppercase">{eyebrow}</p>}
-          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+          {eyebrow && <p className="eyebrow mb-1 text-tone">{eyebrow}</p>}
+          <h1 className="bg-linear-to-b from-text to-[color-mix(in_oklab,var(--text)_62%,var(--tone))] bg-clip-text pb-0.5 text-[2rem] leading-tight font-semibold text-transparent">{title}</h1>
           {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted">{subtitle}</p>}
         </div>
       </div>
@@ -348,13 +388,15 @@ export function SectionHeader({
 /** A headline number with its label, an icon and a wash of colour in the corner. */
 export function StatTile({ icon, tone = 'indigo', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
   return (
-    <div className={clsx('relative isolate overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-card', LIFT, `tone-${tone}`)}>
+    <div className={clsx('surface relative isolate overflow-hidden rounded-2xl border border-border p-4 shadow-card', LIFT, `tone-${tone}`)}>
       <div className="pointer-events-none absolute -top-10 -right-10 -z-10 h-28 w-28 rounded-full bg-tone/12 blur-2xl" aria-hidden />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted">{label}</p>
+        <p className="eyebrow text-muted">{label}</p>
         <IconTile icon={icon} size="sm" />
       </div>
-      <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
+      <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
+        <CountUpText text={value} />
+      </p>
       {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
     </div>
   )
