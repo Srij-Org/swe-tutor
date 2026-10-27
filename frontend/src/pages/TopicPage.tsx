@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Unlock } from 'lucide-react'
+import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
@@ -39,6 +39,13 @@ export function TopicPage() {
     mutationFn: () => api.post(`/topics/${id}/resources/find`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['topic', id] }),
   })
+  const goal = useMutation({
+    mutationFn: (on: boolean) => api.put(`/topics/${id}/goal`, { on }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['topic', id] })
+      qc.invalidateQueries({ queryKey: ['today'] })
+    },
+  })
 
   if (topic.isLoading) return <Loading />
   if (topic.error)
@@ -72,6 +79,12 @@ export function TopicPage() {
                 <p className="text-xs font-semibold tracking-wider text-tone uppercase">{t.track}</p>
                 <h1 className="text-3xl font-semibold tracking-tight">{t.name}</h1>
                 <p className="mt-1 max-w-2xl text-muted">{t.summary}</p>
+                {t.added_from && (
+                  <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+                    <Sparkles className="h-3.5 w-3.5 text-accent" /> Added{t.added_on ? ` ${shortDate(t.added_on)}` : ''} ·{' '}
+                    {t.added_from}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -79,7 +92,7 @@ export function TopicPage() {
                 <Button
                   onClick={() => study.mutate()}
                   loading={study.isPending}
-                  title="Optional: past the depth your goal needs. Reviews keep what you've learned either way."
+                  title="Optional: past its target depth. Reviews keep what you've learned either way."
                 >
                   <Play className="h-4 w-4" /> Go deeper: L{t.edge + 1} {LEVEL_NAMES[t.edge + 1]}
                 </Button>
@@ -97,6 +110,17 @@ export function TopicPage() {
                   <FastForward className="h-4 w-4" /> Test out
                 </Button>
               )}
+              {!CLOUD && !complete && (
+                <Button
+                  onClick={() => goal.mutate(!t.goal)}
+                  loading={goal.isPending}
+                  aria-pressed={t.goal}
+                  className={clsx(t.goal && 'border-accent text-accent')}
+                  title={t.goal ? 'Stop working toward it' : 'Daily sessions take the topics on the way to it first'}
+                >
+                  <Target className="h-4 w-4" /> {t.goal ? 'Your goal' : 'Make it a goal'}
+                </Button>
+              )}
               {!CLOUD && (
                 <Button onClick={() => setAskOpen(!askOpen)}>
                   <Bot className="h-4 w-4" /> Ask
@@ -109,21 +133,8 @@ export function TopicPage() {
               </a>
             </div>
           </div>
-          {blocked.length > 0 && (
-            <p className="mt-5 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-2/60 p-3 text-sm">
-              <Lock className="mr-1 h-4 w-4 text-muted" /> Unlocks after:{' '}
-              {blocked.map((p, i) => (
-                <span key={p.id}>
-                  {i > 0 && ', '}
-                  <Link to={`/topic/${p.id}`} className="text-accent">
-                    {p.name}
-                  </Link>{' '}
-                  (L{p.required})
-                </span>
-              ))}
-            </p>
-          )}
-          {study.error && <div className="mt-3"><ErrorBox error={study.error} /></div>}
+          {blocked.length > 0 && <InTheWay t={t} />}
+          {(study.error || goal.error) && <div className="mt-3"><ErrorBox error={study.error ?? goal.error} /></div>}
           {complete && !CLOUD && <WhatsNext t={t} />}
 
           <Card className="mt-6">
@@ -342,6 +353,54 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
   )
 }
 
+function shortDate(day: string) {
+  return new Date(day + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+/** A locked topic: everything still in the way, most fundamental first, so the way there is a
+ * list you can work through (and, as a goal, one the daily plan works through for you). */
+function InTheWay({ t }: { t: TopicDetail }) {
+  return (
+    <Card className="mt-5">
+      <SectionHeader
+        as="h3"
+        icon={Lock}
+        tone="slate"
+        title={`${t.path.length} topic${t.path.length === 1 ? '' : 's'} in the way`}
+        subtitle={
+          CLOUD
+            ? 'Most fundamental first.'
+            : t.goal
+              ? 'Your goal: daily sessions take these first, most fundamental first.'
+              : 'Most fundamental first. Make this topic a goal and daily sessions take these first.'
+        }
+      />
+      <ol className="mt-3 space-y-1 text-sm">
+        {t.path.map((p) => (
+          <li key={p.id}>
+            <Link
+              to={`/topic/${p.id}`}
+              className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-1 transition-colors hover:bg-surface-2 hover:text-accent"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {p.ready ? <Play className="h-3.5 w-3.5 shrink-0 text-accent" /> : <Lock className="h-3.5 w-3.5 shrink-0 text-muted" />}
+                <span className="truncate">{p.name}</span>
+                <span className="shrink-0 text-xs text-muted max-sm:hidden">{p.track}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {p.ready && <Badge tone="accent">Ready now</Badge>}
+                <Badge>
+                  L{p.edge} → L{p.needed}
+                </Badge>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
 /** At target depth: where this topic goes from here, so "done" never reads as a dead end. */
 function WhatsNext({ t }: { t: TopicDetail }) {
   const next = t.unlocks.slice(0, 4)
@@ -353,7 +412,7 @@ function WhatsNext({ t }: { t: TopicDetail }) {
         icon={Route}
         tone="teal"
         title="At target depth: where it goes from here"
-        subtitle="Your goal needs this topic to this depth. From here it keeps growing without you having to plan it:"
+        subtitle="This is the depth its target asks for. From here it keeps growing without you having to plan it:"
       />
       <ul className="mt-4 space-y-2.5 text-sm">
         <li className="flex gap-2">

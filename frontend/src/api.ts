@@ -49,6 +49,7 @@ export const api = {
   post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
 }
 
 /** Stream the tutor's reply (server-sent events over a POST). */
@@ -110,7 +111,18 @@ export type Today = {
   weekly_target_minutes: number
   due_reviews: number
   due_tomorrow: number
-  frontier: { topic_id: string; name: string; level: number; target: number; track: string; in_progress: boolean }[]
+  frontier: {
+    topic_id: string
+    name: string
+    level: number
+    target: number
+    track: string
+    in_progress: boolean
+    /** On the way to one of your goals: the daily plan takes these first. */
+    toward_goal: boolean
+  }[]
+  /** Topics you're working toward, and how many topics still stand in the way of each. */
+  goals: { id: string; name: string; edge: number; target: number; to_go: number }[]
   open_session: ({ id: number; kind: string } & Progress) | null
   diagnosed_tracks: string[]
   tracks: { id: string; name: string }[]
@@ -392,6 +404,17 @@ export type GraphTopic = {
   target: number
   state: 'done' | 'frontier' | 'learning' | 'locked' | 'ready'
   order: number
+  /** Added after the curriculum's own topics (research or a catch-up): the day (YYYY-MM-DD), and why. */
+  added_on: string | null
+  added_from: string | null
+}
+
+/** Days a topic counts as new on the Map after it's added. */
+export const NEW_DAYS = 21
+
+export function isNew(t: { added_on: string | null }, now = new Date()) {
+  if (!t.added_on) return false
+  return now.getTime() - new Date(t.added_on + 'T00:00:00').getTime() < NEW_DAYS * 86_400_000
 }
 
 export type GraphData = {
@@ -470,6 +493,23 @@ export type TopicDetail = {
   projects: { key: string; title: string; role: 'uses' | 'needs' }[]
   /** At its target and below L5: it can be taken deeper (L4 Analyse, L5 Design), optionally. */
   can_go_deeper: boolean
+  added_on: string | null
+  added_from: string | null
+  /** You're working toward it: daily sessions take the path to it first. */
+  goal: boolean
+  /** Everything still in the way, most fundamental first; `needed` is the depth the way needs. */
+  path: { id: string; name: string; track: string; edge: number; needed: number; ready: boolean }[]
+}
+
+/** A topic added after the curriculum's own (Settings lists them). */
+export type AddedTopic = {
+  id: string
+  name: string
+  track_id: string
+  added_on: string | null
+  because: string
+  /** Nothing of yours refers to it yet, so it can come back out. */
+  removable: boolean
 }
 
 export type Milestone = {

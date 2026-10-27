@@ -64,6 +64,8 @@ DEFAULTS: dict[str, Any] = {
     "auth_epoch": 0,
     # How far the Mac has written the vault for changes made elsewhere (vault/catchup_sync.py).
     "vault_sync": {},
+    # Topics you've chosen to work toward: the daily plan takes the path to them first (engine/frontier.py).
+    "goals": [],
 }
 
 

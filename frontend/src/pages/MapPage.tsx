@@ -3,10 +3,10 @@ import '@xyflow/react/dist/style.css'
 import clsx from 'clsx'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type GraphData, type GraphTopic } from '../api'
+import { api, isNew, type GraphData, type GraphTopic } from '../api'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
-import { ChevronRight, Map as MapIcon, Search } from 'lucide-react'
-import { ErrorBox, LevelDots, LIFT, Loading, PageHeader, ProgressBar, Segmented } from '../components/ui'
+import { ChevronRight, Map as MapIcon, Search, Sparkles } from 'lucide-react'
+import { Badge, ErrorBox, LevelDots, LIFT, Loading, PageHeader, ProgressBar, Segmented } from '../components/ui'
 
 const STATE_STYLE: Record<GraphTopic['state'], string> = {
   done: 'border-good/50 bg-good-soft',
@@ -83,11 +83,15 @@ export function MapPage() {
 }
 
 /** Tracks of topic cards. With 200+ topics: a name filter, and tracks you can't reach yet folded
- * away (click a track's name to open or fold it). */
-function TracksView({ g }: { g: GraphData }) {
+ * away (click a track's name to open or fold it). Topics added recently (research, catch-ups) are
+ * marked New, and "Recently added" shows only those. */
+export function TracksView({ g }: { g: GraphData }) {
   const [query, setQuery] = useState('')
+  const [onlyNew, setOnlyNew] = useState(false)
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const q = query.trim().toLowerCase()
+  const fresh = g.topics.filter((t) => isNew(t)).length
+  const filtering = q !== '' || onlyNew
   const toggle = (id: string) => {
     const next = new Set(toggled)
     if (next.has(id)) next.delete(id)
@@ -97,28 +101,44 @@ function TracksView({ g }: { g: GraphData }) {
   const sections = g.tracks
     .map((track) => {
       const all = g.topics.filter((t) => t.track_id === track.id).sort((a, b) => a.order - b.order)
-      const topics = q ? all.filter((t) => t.name.toLowerCase().includes(q)) : all
+      const topics = all.filter((t) => (!q || t.name.toLowerCase().includes(q)) && (!onlyNew || isNew(t)))
       return { track, all, topics }
     })
     .filter((x) => x.topics.length > 0)
   return (
     <div className="space-y-8">
-      <label className="field flex w-full max-w-sm items-center gap-2 px-3 py-2 text-sm">
-        <Search className="h-4 w-4 shrink-0 text-muted" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find a topic…"
-          aria-label="Find a topic"
-          className="w-full bg-transparent outline-none"
-        />
-      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="field flex w-full max-w-sm items-center gap-2 px-3 py-2 text-sm">
+          <Search className="h-4 w-4 shrink-0 text-muted" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find a topic…"
+            aria-label="Find a topic"
+            className="w-full bg-transparent outline-none"
+          />
+        </label>
+        {fresh > 0 && (
+          <button
+            type="button"
+            aria-pressed={onlyNew}
+            onClick={() => setOnlyNew(!onlyNew)}
+            className={clsx(
+              'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors',
+              onlyNew ? 'border-accent bg-accent-soft text-accent' : 'border-border text-muted hover:border-accent hover:text-text',
+            )}
+          >
+            <Sparkles className="h-4 w-4" /> Recently added · {fresh}
+          </button>
+        )}
+      </div>
       {sections.length === 0 && <p className="text-sm text-muted">No topic matches “{query}”.</p>}
       {sections.map(({ track, all, topics }) => {
         const done = all.filter((t) => t.state === 'done').length
         const reachable = all.some((t) => t.state !== 'locked')
-        const open = q ? true : toggled.has(track.id) ? !reachable : reachable
+        const added = all.filter((t) => isNew(t)).length
+        const open = filtering ? true : toggled.has(track.id) ? !reachable : reachable
         return (
           <section key={track.id}>
             <button
@@ -134,6 +154,11 @@ function TracksView({ g }: { g: GraphData }) {
                 <span className="mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-muted/50" aria-hidden />
                 <span className="truncate group-hover:text-accent">{track.name}</span>
                 {!reachable && <span className="ml-2 shrink-0 text-xs font-normal text-muted">needs prerequisites</span>}
+                {added > 0 && (
+                  <Badge tone="accent" className="ml-2 shrink-0">
+                    {added} new
+                  </Badge>
+                )}
               </h2>
               <span className="flex shrink-0 items-center gap-3 text-sm text-muted">
                 <ProgressBar value={all.length ? done / all.length : 0} tone={done === all.length ? 'good' : 'accent'} className="w-28 max-sm:hidden" />
@@ -154,10 +179,18 @@ function TracksView({ g }: { g: GraphData }) {
                       LIFT,
                       STATE_STYLE[t.state],
                       STATE_STRIPE[t.state],
+                      isNew(t) && 'opacity-100 ring-1 ring-accent/40',
                     )}
                   >
-                    <p className="truncate text-sm font-medium" title={t.name}>
-                      {t.name}
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      <span className="truncate" title={t.added_from ? `${t.name} · ${t.added_from}` : t.name}>
+                        {t.name}
+                      </span>
+                      {isNew(t) && (
+                        <Badge tone="accent" className="shrink-0 px-1.5 py-0 text-[10px]">
+                          New
+                        </Badge>
+                      )}
                     </p>
                     <div className="mt-1">
                       <LevelDots edge={t.edge} target={t.target} />

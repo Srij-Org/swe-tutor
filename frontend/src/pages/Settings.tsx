@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api, type SettingsData, type StatusData } from '../api'
-import { Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
+import { Link } from 'react-router'
+import { api, type AddedTopic, type SettingsData, type StatusData } from '../api'
+import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 
 const PURPOSES: [string, string][] = [
@@ -27,7 +28,19 @@ const PURPOSES: [string, string][] = [
 
 type Proposal = {
   summary: string
-  new_topics: { track_id: string; id: string; name: string; summary: string; prereq_ids: string[]; rationale: string }[]
+  new_topics: {
+    track_id: string
+    id: string
+    name: string
+    summary: string
+    prereq_ids: string[]
+    required_by: { id: string; level: number }[]
+    key_terms: string[]
+    levels: string[]
+    target_level: number
+    core_concepts: string[]
+    rationale: string
+  }[]
 }
 
 export function SettingsPage() {
@@ -298,19 +311,22 @@ function CurriculumResearch() {
   })
   const approve = useMutation({
     mutationFn: () =>
-      api.post('/curriculum/approve', { topics: research.data!.new_topics.filter((t) => selected.has(t.id)) }),
+      api.post('/curriculum/approve', { focus, topics: research.data!.new_topics.filter((t) => selected.has(t.id)) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['graph'] })
+      qc.invalidateQueries({ queryKey: ['added-topics'] })
       research.reset()
     },
   })
+  const proposed = new Map((research.data?.new_topics ?? []).map((t) => [t.id, t.name]))
+  const named = (id: string) => proposed.get(id) ?? id
   return (
     <Card className="mt-6">
       <SectionHeader
         icon={FlaskConical}
         tone="slate"
         title="Curriculum research"
-        subtitle="Claude searches job postings, engineering blogs and roadmaps for skills founding engineers need that your curriculum is missing. Nothing is added until you approve it."
+        subtitle="Claude searches engineering blogs, documentation and roadmaps for skills your curriculum is missing. Nothing is added until you approve it; what you add is woven into the map, with what it builds on and what builds on it."
       />
       <div className="mt-4 flex gap-2">
         <input
@@ -351,7 +367,14 @@ function CurriculumResearch() {
                 <span className="font-medium">{t.name}</span> <Badge>{t.track_id}</Badge>
                 <span className="block text-muted">{t.summary}</span>
                 <span className="block text-xs text-muted">Why: {t.rationale}</span>
-                <span className="block text-xs text-muted">Needs: {t.prereq_ids.join(', ') || 'nothing'}</span>
+                <span className="block text-xs text-muted">
+                  Builds on: {t.prereq_ids.map(named).join(', ') || 'nothing'} · target L{t.target_level}
+                </span>
+                {t.required_by.length > 0 && (
+                  <span className="block text-xs text-muted">
+                    Then needed by: {t.required_by.map((r) => `${named(r.id)} (L${r.level})`).join(', ')}
+                  </span>
+                )}
               </span>
             </label>
           ))}
@@ -364,8 +387,75 @@ function CurriculumResearch() {
           {approve.error && <ErrorBox error={approve.error} />}
         </div>
       )}
-      {approve.isSuccess && <p className="mt-3 text-sm text-good">Added to your curriculum.</p>}
+      {approve.isSuccess && (
+        <p className="mt-3 text-sm text-good">
+          Added to your curriculum: they're marked New on the{' '}
+          <Link to="/map" className="underline">
+            Map
+          </Link>
+          .
+        </p>
+      )}
+      <AddedTopics />
     </Card>
+  )
+}
+
+/** Every topic added after the curriculum's own, by the research (or catch-up) that added it.
+ * One you haven't started can come back out. */
+export function AddedTopics() {
+  const qc = useQueryClient()
+  const added = useQuery({ queryKey: ['added-topics'], queryFn: () => api.get<AddedTopic[]>('/curriculum/added') })
+  const remove = useMutation({
+    mutationFn: (id: string) => api.delete(`/curriculum/topics/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['added-topics'] })
+      qc.invalidateQueries({ queryKey: ['graph'] })
+    },
+  })
+  const confirm = useTwoStep()
+  const groups = new Map<string, AddedTopic[]>()
+  for (const t of added.data ?? []) groups.set(t.because, [...(groups.get(t.because) ?? []), t])
+  if (!groups.size) return null
+  return (
+    <div className="mt-6 border-t border-border pt-4">
+      <h3 className="text-sm font-semibold">Added to your curriculum</h3>
+      <div className="mt-2 space-y-4">
+        {[...groups].map(([because, topics]) => (
+          <div key={because}>
+            <p className="text-xs text-muted">
+              {because}
+              {topics[0].added_on && ` · ${topics[0].added_on}`}
+            </p>
+            <ul className="mt-1 divide-y divide-border text-sm">
+              {topics.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-3 py-1.5">
+                  <Link to={`/topic/${t.id}`} className="min-w-0 truncate hover:text-accent">
+                    {t.name}
+                  </Link>
+                  {t.removable ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => confirm.press(`remove:${t.id}`, () => remove.mutate(t.id))}
+                      loading={remove.isPending && remove.variables === t.id}
+                      className={clsx(confirm.armed === `remove:${t.id}` && ARMED)}
+                    >
+                      {confirm.armed === `remove:${t.id}` ? 'Remove for good?' : 'Remove'}
+                    </Button>
+                  ) : (
+                    <span className="shrink-0 text-xs text-muted" title="You've started it, so your history with it stays">
+                      started
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      {remove.error && <div className="mt-2"><ErrorBox error={remove.error} /></div>}
+    </div>
   )
 }
 

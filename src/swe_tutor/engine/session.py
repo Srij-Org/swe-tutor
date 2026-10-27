@@ -433,11 +433,13 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
                consume_recall: bool = True, minutes: int | None = None) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
     minutes: trim it to about that long (fit_to_minutes); None is the full session."""
+    from swe_tutor.db.settings_store import get_setting
+
     edges = mastery.topic_edges(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
     reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
                for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
-    frontier = compute_frontier(graph, edges, _in_progress_topics(db))
+    frontier = compute_frontier(graph, edges, _in_progress_topics(db), goals=get_setting(db, "goals"))
     picks = pick_topics(graph, frontier, new_topics, minutes)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.

@@ -67,7 +67,7 @@ export function WelcomePage() {
         icon={Sparkles}
         tone="indigo"
         title="Welcome to your SWE tutor"
-        subtitle="A personal tutor that finds the edge of your understanding and moves it forward, toward being a founding engineer at an AI startup. Here's how it works:"
+        subtitle="A personal tutor that finds the edge of your understanding and moves it forward, toward being a better software engineer. Here's how it works:"
       />
       <ol className="stagger grid gap-3 sm:grid-cols-2">
         {METHOD.map(([title, body], i) => (

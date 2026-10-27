@@ -401,6 +401,25 @@ export function TodayPage() {
             title="Your frontier"
             subtitle="Topics you're ready to learn now: all their prerequisites are in place."
           />
+          {(t.goals ?? []).length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+              <Target className="h-4 w-4 text-accent" />
+              <span className="text-muted">Working toward</span>
+              {t.goals.map((g) => (
+                <Link
+                  key={g.id}
+                  to={`/topic/${g.id}`}
+                  className="rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 text-accent hover:border-accent"
+                  title={g.to_go ? `${g.to_go} topic${g.to_go === 1 ? '' : 's'} still in the way` : 'Ready to learn'}
+                >
+                  {g.name}
+                  <span className="ml-1.5 text-xs opacity-75">
+                    {g.edge >= g.target ? 'reached' : g.to_go ? `${g.to_go} to go` : 'ready'}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
           <div className="stagger space-y-2">
             {t.frontier.map((f, i) => (
               <div
@@ -419,6 +438,11 @@ export function TodayPage() {
                   <p className="flex items-center gap-1.5 text-xs text-muted">
                     <span className="h-1.5 w-1.5 rounded-full bg-muted/50" aria-hidden />
                     {f.track} · next: L{f.level} {f.in_progress && '· in progress'}
+                    {f.toward_goal && (
+                      <Badge tone="accent" className="ml-1 px-1.5 py-0 text-[10px]">
+                        <Target className="h-3 w-3" /> goal
+                      </Badge>
+                    )}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

@@ -122,7 +122,7 @@ export function ProgressPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <SectionHeader icon={Mountain} tone="sky" title="Toward founding engineer" subtitle="Depth reached in each track, out of its target." />
+          <SectionHeader icon={Mountain} tone="sky" title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
           <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
             {p.tracks.map((t) => (
               <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}

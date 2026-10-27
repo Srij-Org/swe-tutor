@@ -29,7 +29,7 @@ import clsx from 'clsx'
 import { ArrowRight, Check, CircleDashed, Lock, Maximize2, Play, Search, Target, X } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, type GraphData, type GraphTopic } from '../../api'
+import { api, isNew, type GraphData, type GraphTopic } from '../../api'
 import { Button, LevelDots, LEVEL_NAMES } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
 import { lightSaved } from '../../theme'
@@ -150,6 +150,9 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
         </span>
         {t.state === 'frontier' && tier === 'near' && (
           <span className="ml-auto shrink-0 rounded bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">Next</span>
+        )}
+        {t.state !== 'frontier' && tier === 'near' && isNew(t) && (
+          <span className="ml-auto shrink-0 rounded bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">New</span>
         )}
       </div>
       {tier === 'near' && (

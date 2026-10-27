@@ -1,8 +1,8 @@
-id: founder
-name: Founding-engineer judgement
+id: judgement
+name: Engineering judgement
 description: >
-  The decisions that distinguish a founding engineer: scoping, writing designs, choosing
-  technology, managing debt and shipping quickly without breaking things.
+  The decisions that make a good engineer: scoping work, writing designs, choosing
+  technology, managing technical debt and shipping often without breaking things.
 order: 17
 weight: 0.9
 diagnostic_level: 2
@@ -10,8 +10,8 @@ default_target_level: 4
 default_required_level: 2
 topics:
   - id: fdr-scoping
-    name: Scoping an MVP
-    summary: Cutting a product idea down to the smallest thing that tests the riskiest assumption.
+    name: Scoping work
+    summary: Cutting a feature or project down to the smallest thing that tests the riskiest assumption.
     prereqs: [tool-github@2]
     concepts: [riskiest assumption, MVP, non-goals, time-boxing]
   - id: fdr-design-docs
@@ -40,14 +40,14 @@ topics:
     prereqs: [fdr-scoping@2, math-statistics@2]
     concepts: [event tracking, activation, retention, funnels, north-star metric]
   - id: fdr-compliance
-    name: Compliance basics for startups
-    summary: What SOC 2, GDPR and data processing agreements mean for an early engineering team.
+    name: Compliance basics
+    summary: What SOC 2, GDPR and data processing agreements mean for an engineering team.
     prereqs: [sec-secrets-access@2]
     target_level: 2
     concepts: [SOC 2, GDPR, data retention, DPA, audit trail]
   - id: fdr-team
     name: Engineering culture and hiring
-    summary: Code review norms, on-call, documentation and hiring the first engineers.
+    summary: Code review norms, on-call, documentation and how engineering teams hire.
     prereqs: [fdr-design-docs@2]
     target_level: 2
     concepts: [code review culture, on-call, onboarding, hiring loop]

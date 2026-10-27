@@ -125,7 +125,8 @@ def track_link(track: Track, in_table: bool = False) -> str:
 
 
 def _concepts() -> tuple[list[Concept], dict[str, list[Concept]]]:
-    concepts = read_concepts(get_settings().curriculum_dir)
+    settings = get_settings()
+    concepts = read_concepts(settings.curriculum_dir, settings.added_topics_path)
     return concepts, concepts_by_topic(concepts)
 
 
@@ -741,6 +742,7 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         "cssclasses": ["swe-topic", f"swe-status-{status}"],
         "updated": now_iso(),
     }
+    vault.adopt(topic_rel(topic), "tutor_id", (topic.id,))  # renamed: its old note, with your notes in it
     vault.write_note(topic_rel(topic), meta, TOPIC_TEMPLATE.replace("{title}", topic.name), {"topic": "\n".join(out)})
 
 
@@ -873,6 +875,8 @@ def write_concept_notes(db: Session, graph: Graph, topic_ids: set[str] | None = 
 
 
 TRACK_TEMPLATE = "{{track}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+# Tracks whose id changed with their name: the old ids their notes may still carry.
+FORMER_TRACK_IDS = {"judgement": ("founder",)}
 
 
 def _track_depth(graph: Graph, track_id: str, statuses: dict[str, tuple[str, int]]) -> float:
@@ -895,6 +899,7 @@ def write_track_note(db: Session, graph: Graph, track_id: str, edges: dict[str, 
              f"**Learning:** {counts['learning']}", "",
              # A live view (Study.base): sort or filter by any column; in learning order to start with.
              "![[Study.base#This track]]"]
+    vault.adopt(track_rel(track), "tutor_track", (track.id, *FORMER_TRACK_IDS.get(track.id, ())))
     vault.write_note(
         track_rel(track),
         {"tutor_track": track.id, "progress": f"{counts['done']}/{len(tids)}", "tags": ["swe-tutor", "track"],

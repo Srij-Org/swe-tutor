@@ -2,6 +2,9 @@
 
 A topic is on the frontier when every prerequisite has reached its required level and the
 topic itself hasn't reached its target level yet. The level to learn is edge + 1.
+
+Goals (topics you've chosen to work toward, from a topic's page) pull the frontier their way:
+the topics on the path to one come first.
 """
 
 from dataclasses import dataclass
@@ -16,6 +19,11 @@ class FrontierItem:
     track_id: str
     priority: float
     in_progress: bool
+    toward_goal: bool = False
+
+
+# How much a topic on the way to one of your goals outranks the rest of the frontier.
+GOAL_BOOST = 3.0
 
 
 def is_unlocked(graph: Graph, edges: dict[str, int], topic_id: str) -> bool:
@@ -31,11 +39,31 @@ def missing_prereqs(graph: Graph, edges: dict[str, int], topic_id: str) -> list[
     ]
 
 
+def path_to(graph: Graph, edges: dict[str, int], topic_id: str) -> dict[str, int]:
+    """What still stands between you and a topic: every prerequisite, direct or further back,
+    that hasn't reached the depth needed, with the deepest level any step on the way needs."""
+    need: dict[str, int] = {}
+    stack = [topic_id]
+    while stack:
+        for prereq, level in missing_prereqs(graph, edges, stack.pop()):
+            if prereq not in need:
+                stack.append(prereq)
+            need[prereq] = max(need.get(prereq, 0), level)
+    return need
+
+
+def path_order(graph: Graph, need: dict[str, int] | set[str]) -> list[str]:
+    """Topics most fundamental first: each after everything in the set it builds on."""
+    ids = set(need)
+    return sorted(ids, key=lambda t: (len(graph.ancestors(t) & ids), graph.topics[t].order_index, t))
+
+
 def compute_frontier(
     graph: Graph,
     edges: dict[str, int],
     in_progress: set[str] | None = None,
     track_filter: str | None = None,
+    goals: list[str] | None = None,
 ) -> list[FrontierItem]:
     """Rank frontier topics.
 
@@ -43,9 +71,13 @@ def compute_frontier(
     (c) earlier topics within a track, and (d) finishing what you've started, while going
     deeper still unlocks something. Once a topic is deep enough for everything that needs it,
     its next level waits behind new topics: widening what you can learn next moves you on
-    faster, and the depth still comes through reviews and the topics that use it.
+    faster, and the depth still comes through reviews and the topics that use it. Topics on
+    the way to one of your `goals` (topic ids) come before all of that.
     """
     in_progress = in_progress or set()
+    toward = {g for g in goals or [] if g in graph.topics}
+    for goal in list(toward):
+        toward |= set(path_to(graph, edges, goal))
     items = []
     for topic in graph.topics.values():
         if track_filter and topic.track_id != track_filter:
@@ -60,7 +92,9 @@ def compute_frontier(
         needed = max((e.required_level for e in graph.dependents.get(topic.id, [])), default=0)
         if started and edge < needed:
             priority *= 1.5
-        items.append(FrontierItem(topic.id, edge + 1, topic.track_id, round(priority, 4), started))
+        if topic.id in toward:
+            priority *= GOAL_BOOST
+        items.append(FrontierItem(topic.id, edge + 1, topic.track_id, round(priority, 4), started, topic.id in toward))
     items.sort(key=lambda i: (-i.priority, graph.topics[i.topic_id].order_index))
     return items
 

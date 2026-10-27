@@ -1,7 +1,8 @@
 """Core concepts (curriculum/concepts.yaml): cross-cutting ideas that link topics together.
 
 They aren't stored in the database: they only shape the Obsidian vault, where each concept
-is a note linked to every topic that uses it.
+is a note linked to every topic that uses it. A topic added later (curriculum research) joins
+concepts through its own `core_concepts: [concept ids]`, so concepts.yaml stays hand-written.
 """
 
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from swe_tutor.curriculum.loader import CurriculumError
+from swe_tutor.curriculum.loader import CurriculumError, read_custom_topics
 
 
 @dataclass(frozen=True)
@@ -21,11 +22,20 @@ class Concept:
     topics: tuple[str, ...]
 
 
-def read_concepts(curriculum_dir: Path) -> list[Concept]:
+def read_concepts(curriculum_dir: Path, additions: Path | None = None) -> list[Concept]:
+    """The core concepts, with the topics added later that joined them (unknown ids are ignored)."""
     path = curriculum_dir / "concepts.yaml"
     if not path.exists():
         return []
-    return _read(path, path.stat().st_mtime)
+    concepts = _read(path, path.stat().st_mtime)
+    joined: dict[str, list[str]] = {}
+    for entry in read_custom_topics(curriculum_dir, additions):
+        for cid in entry.get("core_concepts", []):
+            joined.setdefault(cid, []).append(entry["id"])
+    if not joined:
+        return concepts
+    return [Concept(c.id, c.name, c.definition, c.topics + tuple(t for t in joined.get(c.id, []) if t not in c.topics))
+            for c in concepts]
 
 
 @lru_cache(maxsize=4)

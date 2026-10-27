@@ -17,7 +17,7 @@ from swe_tutor.db.models import Project, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
 from swe_tutor.engine import leetcode, mastery, prepare, project_path, stats
 from swe_tutor.engine import session as study
-from swe_tutor.engine.frontier import compute_frontier
+from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm.client import PRICES, budget_status, llm
 from swe_tutor.vault import catchup_sync
@@ -60,7 +60,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     now = datetime.now(UTC)
     due = db.query(ReviewUnit).filter(ReviewUnit.due <= now).count()
     due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
-    frontier = compute_frontier(graph, edges)[:6]
+    goals = [g for g in get_setting(db, "goals") or [] if g in graph.topics]
+    frontier = compute_frontier(graph, edges, goals=goals)[:6]
     open_session = db.scalars(
         select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
                                    StudySession.kind != "pocket")  # phone sessions resume on the phone
@@ -87,7 +88,10 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "due_tomorrow": due_tomorrow,
         "frontier": [{"topic_id": f.topic_id, "name": graph.topics[f.topic_id].name, "level": f.level,
                       "target": graph.topics[f.topic_id].target_level,
-                      "track": graph.tracks[f.track_id].name, "in_progress": f.in_progress} for f in frontier],
+                      "track": graph.tracks[f.track_id].name, "in_progress": f.in_progress,
+                      "toward_goal": f.toward_goal} for f in frontier],
+        "goals": [{"id": g, "name": graph.topics[g].name, "edge": edges.get(g, 0), "target": graph.topics[g].target_level,
+                   "to_go": len(path_to(graph, edges, g))} for g in goals],
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
         if open_session else None,
         "diagnosed_tracks": diagnosed,

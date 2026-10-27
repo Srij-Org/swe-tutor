@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.api.meta import obsidian_uri
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum.loader import CurriculumError
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import (
     Attempt,
@@ -22,8 +23,9 @@ from swe_tutor.db.models import (
     Resource,
     ReviewUnit,
 )
+from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import leetcode, mastery, progression, project_path, scheduler
-from swe_tutor.engine.frontier import compute_frontier, missing_prereqs
+from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
 from swe_tutor.llm.schemas import TopicProposal
@@ -47,7 +49,7 @@ def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
         state = ("done" if e >= t.target_level else "frontier" if t.id in frontier
                  else "learning" if t.id in started or e > 0 else "locked" if missing_prereqs(g, edges, t.id) else "ready")
         topics.append({"id": t.id, "name": t.name, "track_id": t.track_id, "edge": e, "target": t.target_level,
-                       "state": state, "order": t.order_index})
+                       "state": state, "order": t.order_index, "added_on": t.added_on, "added_from": t.added_from})
     return {
         "tracks": [{"id": t.id, "name": t.name, "description": t.description, "weight": t.weight, "order": t.order_index}
                    for t in sorted(g.tracks.values(), key=lambda t: t.order_index)],
@@ -64,6 +66,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
     if t is None:
         raise HTTPException(404, "Topic not found")
     edges = mastery.topic_edges(db)
+    need = path_to(g, edges, topic_id)
     levels = {m.level: m for m in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id))}
     units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
     attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False))
@@ -96,7 +99,27 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
         # taken deeper than its target (L4 Analyse, L5 Design: optional).
         "projects": progression.projects_using(get_settings().curriculum_dir, topic_id),
         "can_go_deeper": t.target_level <= edges.get(topic_id, 0) < 5,
+        "added_on": t.added_on, "added_from": t.added_from,
+        "goal": topic_id in (get_setting(db, "goals") or []),
+        # Everything still in the way, most fundamental first: what a goal's sessions work through.
+        "path": [{"id": p, "name": g.topics[p].name, "track": g.tracks[g.topics[p].track_id].name,
+                  "edge": edges.get(p, 0), "needed": level, "ready": not missing_prereqs(g, edges, p)}
+                 for p, level in ((p, need[p]) for p in path_order(g, need))],
     }
+
+
+class GoalBody(BaseModel):
+    on: bool
+
+
+@router.put("/topics/{topic_id}/goal")
+def set_goal(topic_id: str, body: GoalBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Work toward a topic: daily sessions take the topics on the way to it first."""
+    if topic_id not in load_graph(db).topics:
+        raise HTTPException(404, "Topic not found")
+    goals = [g for g in get_setting(db, "goals") or [] if g != topic_id] + ([topic_id] if body.on else [])
+    set_setting(db, "goals", goals)
+    return {"goals": goals}
 
 
 # ---------------------------------------------------------------- resources
@@ -307,22 +330,64 @@ class ResearchBody(BaseModel):
     focus: str = ""
 
 
+def _concepts() -> list:
+    from swe_tutor.curriculum.concepts import read_concepts
+
+    settings = get_settings()
+    return read_concepts(settings.curriculum_dir, settings.added_topics_path)
+
+
 @router.post("/curriculum/research")
 def research(body: ResearchBody, db: Session = Depends(get_db)) -> dict[str, Any]:
-    proposal = curriculum_research.research(load_graph(db), body.focus)
+    proposal = curriculum_research.research(load_graph(db), body.focus, _concepts())
     return proposal.model_dump()
 
 
 class ApproveBody(BaseModel):
     topics: list[TopicProposal]
+    focus: str = ""
+
+
+def _write_notes(db: Session, topic_ids: set[str]) -> None:
+    """Notes for topics the curriculum just changed around, and the concepts they belong to."""
+    g = load_graph(db)
+    for tid in topic_ids:
+        if tid in g.topics:
+            notes.write_topic_note(db, g, tid)
+    notes.write_concept_notes(db, g, topic_ids)
 
 
 @router.post("/curriculum/approve")
 def approve(body: ApproveBody, db: Session = Depends(get_db)) -> dict[str, Any]:
-    counts = curriculum_research.approve(db, get_settings().curriculum_dir, body.topics,
-                                         get_settings().added_topics_path)
+    settings = get_settings()
+    try:
+        counts = curriculum_research.approve(db, settings.curriculum_dir, body.topics,
+                                             settings.added_topics_path, body.focus)
+    except CurriculumError as e:
+        raise HTTPException(400, str(e)) from e
+    touched = {t.id for t in body.topics} | {r.id for t in body.topics for r in t.required_by} \
+        | {p for t in body.topics for p in t.prereq_ids}
+    _write_notes(db, touched)
+    return counts
+
+
+@router.get("/curriculum/added")
+def added_topics(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    settings = get_settings()
+    return [{**e, "removable": not curriculum_research.in_use(db, e["id"])}
+            for e in curriculum_research.added(settings.curriculum_dir, settings.added_topics_path)]
+
+
+@router.delete("/curriculum/topics/{topic_id}")
+def remove_topic(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Take an added topic you haven't started back out of the curriculum."""
+    settings = get_settings()
     g = load_graph(db)
-    for t in body.topics:
-        if t.id in g.topics:
-            notes.write_topic_note(db, g, t.id)
+    neighbours = {e.prereq_id for e in g.prereqs.get(topic_id, [])} | {e.topic_id for e in g.dependents.get(topic_id, [])}
+    try:
+        counts = curriculum_research.remove(db, settings.curriculum_dir, topic_id, settings.added_topics_path)
+    except CurriculumError as e:
+        raise HTTPException(400, str(e)) from e
+    set_setting(db, "goals", [x for x in get_setting(db, "goals") or [] if x != topic_id])
+    _write_notes(db, neighbours)
     return counts

@@ -65,6 +65,10 @@ class Topic(Base):
     # Repo files the topic teaches from (the codebase-reading track), relative to the project root.
     files: Mapped[list[str]] = mapped_column(JSON, default=list)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
+    # Topics added after the track files: the day (YYYY-MM-DD) and why ("Research: ...",
+    # "New to you in a question on ..."). None for the curriculum's own topics.
+    added_on: Mapped[str | None] = mapped_column(String, nullable=True)
+    added_from: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     track: Mapped[Track] = relationship(back_populates="topics")
 

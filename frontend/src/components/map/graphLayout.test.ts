@@ -3,7 +3,7 @@ import type { GraphData, GraphTopic } from '../../api'
 import { layoutGraph, NODE_W, reach, roundedPath, visibleTopics } from './graphLayout'
 
 const topic = (id: string, track: string, state: GraphTopic['state'], edge = 0): GraphTopic => ({
-  id, name: id, track_id: track, state, edge, target: 3, order: 0,
+  id, name: id, track_id: track, state, edge, target: 3, order: 0, added_on: null, added_from: null,
 })
 
 // a -> b -> c (python), b -> d (maths), e alone (maths, not started)

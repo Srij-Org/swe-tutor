@@ -180,8 +180,8 @@
   title: Ask your notes
   pitch: >-
     A small RAG app: ask a question, retrieve the relevant notes, and have an LLM answer with
-    citations to them. Then measure and improve it: the kind of product an applied-AI startup
-    ships.
+    citations to them. Then measure and improve it: one of the most common applied-AI
+    products.
   stack: [Python, FastAPI, Anthropic API, numpy]
   est_hours: 16
   unlock: [ai-rag@2, ai-llm-apis@2]

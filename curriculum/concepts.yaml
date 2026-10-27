@@ -343,7 +343,7 @@ concepts:
     definition: "Handling people's data lawfully and provably - retention, access controls and audits."
     topics: [fdr-compliance, sec-secrets-access, sec-fundamentals, ai-safety-guardrails]
 
-  # ---------------------------------------------------------------- founding-engineer judgement
+  # ---------------------------------------------------------------- engineering judgement
   - id: tradeoffs
     name: System design tradeoffs
     definition: "There is no best design, only one that fits the constraints - knowing what you give up for what you get."

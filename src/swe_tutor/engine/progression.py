@@ -11,7 +11,7 @@
    offers it, you build it, and each milestone is reviewed from your folder.
 
 Topics deepen past their target too: a topic at its target can be taken to L4 (Analyse) and L5
-(Design) from its page, optionally. The targets are what the founding-engineer goal needs.
+(Design) from its page, optionally. The targets are the depth a working engineer needs.
 """
 
 from datetime import UTC, datetime

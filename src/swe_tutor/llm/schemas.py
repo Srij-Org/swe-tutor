@@ -220,12 +220,24 @@ class CodeReview(BaseModel):
     topic_evidence: list[TopicEvidence]
 
 
+class RequiredBy(BaseModel):
+    id: str = Field(description="An existing topic (or another proposal) that builds on the new one")
+    level: int = Field(description="The depth of the new topic it needs: 1 or 2")
+
+
 class TopicProposal(BaseModel):
     track_id: str
     id: str
     name: str
     summary: str
-    prereq_ids: list[str]
+    prereq_ids: list[str] = Field(description="Topics it builds on: existing ids, or ids of other proposals here")
+    required_by: list[RequiredBy] = Field(
+        default_factory=list, description="Existing topics that genuinely build on this one ([] if none)")
+    key_terms: list[str] = Field(default_factory=list, description="3-6 key terms it teaches")
+    levels: list[str] = Field(
+        default_factory=list, description="Five entries, L1 Recall to L5 Design: what each depth means for this topic")
+    target_level: int = Field(default=3, description="2-4: the depth a well-rounded engineer needs")
+    core_concepts: list[str] = Field(default_factory=list, description="Ids of 1-3 existing core concepts it belongs to")
     rationale: str
 
 

@@ -249,6 +249,32 @@ class Vault:
     def mark_upgraded(self) -> None:
         self.version_file().write_text(str(VAULT_VERSION))
 
+    def adopt(self, rel: str, key: str, ids: tuple[str, ...]) -> bool:
+        """Before writing a note that isn't there yet: if the same topic or track has a note under
+        an old name (renamed in the curriculum), move that one here, so your text comes along,
+        and point your links to the old name at the new one. Returns whether a note moved."""
+        target = self.path(rel)
+        if target.exists() or not target.parent.is_dir():
+            return False
+        try:
+            for old in sorted(target.parent.glob("*.md")):
+                if str(frontmatter.load(old).get(key, "")) in ids:
+                    break
+            else:
+                return False
+            os.replace(old, target)
+            folder = target.parent.name
+            pattern = re.compile(r"\[\[(" + re.escape(folder) + r"/)?" + re.escape(old.stem) + r"(?=[\]|#])")
+            for note in self.root.rglob("*.md"):
+                text = note.read_text()
+                if old.stem in text and (fixed := pattern.sub(lambda m: "[[" + (m.group(1) or "") + target.stem, text)) != text:
+                    _atomic_write(note, fixed)
+        except OSError as e:
+            record_error(e)
+            return False
+        log.info("vault: %s renamed to %s", old.name, target.name)
+        return True
+
     def write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path | None:
         """Create a note from a template, or update its tutor blocks and frontmatter keys.
 
@@ -335,6 +361,9 @@ class NullVault(Vault):
 
     def mark_upgraded(self) -> None:
         pass
+
+    def adopt(self, rel: str, key: str, ids: tuple[str, ...]) -> bool:
+        return False
 
     def write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path | None:
         return None

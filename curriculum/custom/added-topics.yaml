@@ -1,129 +1,475 @@
 # Topics added through curriculum research. Safe to edit by hand.
+# Each one is woven into the map like a track file's topics: prereqs (other added topics too),
+# required_by (existing topics that build on it, at a depth), key terms (concepts), what each
+# level means, a target depth, and core_concepts (ids in concepts.yaml). `added` and `because`
+# say when and why, for the Map's "New" marker and Settings.
 topics:
 - track: data-eng
   id: de-unstructured-ingestion
   name: Unstructured document ingestion and parsing
-  summary: Turning PDFs, scans, HTML, emails and Office files into clean text with
-    metadata. Covers page layout, tables, OCR versus vision-model parsing, keeping
-    track of which page a passage came from, and checking parsing quality.
+  summary: Turning PDFs, scans, HTML, emails and Office files into clean text with metadata. Covers
+    page layout, tables, OCR versus vision-model parsing, keeping track of which page a passage came
+    from, and checking parsing quality.
   prereqs:
   - de-pipelines
   - de-formats
   - py-files
-  rationale: ai-rag starts from text that has already been extracted. This topic covers
-    the step before that, which is often where RAG quality is actually lost.
+  concepts: [document parsing, OCR, layout extraction, chunk provenance, parse quality]
+  levels:
+    1: 'Recall: name the common document formats, what OCR and layout extraction do, and what provenance metadata is.'
+    2: 'Explain: explain why tables, columns and scans break naive text extraction, and when a vision model beats OCR.'
+    3: 'Apply: build a small pipeline that parses mixed PDFs and HTML into text with page and section metadata.'
+    4: 'Analyse: measure parse quality on a sample, and trade cost, speed and accuracy across parsers at scale.'
+    5: 'Design: design an ingestion service for millions of mixed documents, with retries, quality checks and reprocessing.'
+  target_level: 3
+  core_concepts: [pipelines, serialisation, data-quality]
+  rationale: ai-rag starts from text that has already been extracted. This topic covers the step before
+    that, which is often where RAG quality is actually lost.
+  added: '2026-10-15'
+  because: Curriculum research
 - track: data-eng
   id: de-llm-transforms
   name: LLM-powered extraction and enrichment pipelines
-  summary: Running prompts over millions of records as a batch job. Covers batch APIs,
-    outputs checked against a schema, caching results by a hash of the input, versioning
-    prompts and models like code, re-running a pipeline over past data, and per-row
-    cost budgets.
+  summary: Running prompts over millions of records as a batch job. Covers batch APIs, outputs checked
+    against a schema, caching results by a hash of the input, versioning prompts and models like code,
+    re-running a pipeline over past data, and per-row cost budgets.
   prereqs:
   - de-batch
   - ai-llm-apis
   - be-validation
   - be-resilience
   - ai-cost-latency
-  rationale: This is the most common LLM job in data teams. Nothing existing combines
-    batch processing (de-batch) with calling LLMs (ai-llm-apis).
+  - de-unstructured-ingestion@1
+  concepts: [batch inference, structured output, content-hash caching, prompt versioning, backfill]
+  levels:
+    1: 'Recall: define batch APIs, structured output, and why prompts and models need versions.'
+    2: 'Explain: explain how caching by input hash and schema checks make an LLM pipeline repeatable and cheap.'
+    3: 'Apply: write a batch job that extracts typed fields from records, validates them and retries failures.'
+    4: 'Analyse: estimate cost and time for a backfill over millions of rows, and handle drift when the model changes.'
+    5: 'Design: design an enrichment platform with prompt versions, budgets, evaluation and safe re-runs.'
+  target_level: 3
+  core_concepts: [pipelines, batching, cost]
+  rationale: This is the most common LLM job in data teams. Nothing existing combines batch processing
+    (de-batch) with calling LLMs (ai-llm-apis).
+  added: '2026-10-15'
+  because: Curriculum research
 - track: data-eng
   id: de-incremental-cdc
   name: Incremental loading and change data capture
-  summary: 'Processing only what changed instead of reloading everything: watermarks,
-    upserts, deletes that delete everywhere downstream, and reading changes from the
-    database''s own log. A big part is keeping vector indexes up to date when source
-    documents change. Maths analogy: update f(state) from small changes (deltas) rather
-    than recomputing it from scratch.'
+  summary: 'Processing only what changed instead of reloading everything: watermarks, upserts, deletes
+    that reach everything downstream, and reading changes from the database''s own log. A big part is
+    keeping vector indexes up to date when source documents change. Maths analogy: update f(state) from
+    small changes (deltas) rather than recomputing it from scratch.'
   prereqs:
   - de-pipelines
   - db-replication
   - ds-queues-streams
   - ds-delivery-guarantees
   - ai-vector-search
-  rationale: Out-of-date embeddings, and deleted data still showing up in search,
-    are common RAG failures. Neither de-pipelines nor ai-vector-search covers keeping
-    data in sync. (Judgement-based, not backed by research.)
+  concepts: [watermark, upsert, change data capture, tombstone, index freshness]
+  levels:
+    1: 'Recall: define watermarks, upserts, tombstones and change data capture.'
+    2: 'Explain: explain how reading the database log captures changes, and why deletes are the hard part.'
+    3: 'Apply: write an incremental load that upserts changed rows and propagates deletes to a search index.'
+    4: 'Analyse: reason about late, duplicate and out-of-order changes, and what a missed delete costs.'
+    5: 'Design: design a sync from an operational database to a warehouse and a vector index that stays correct.'
+  target_level: 3
+  core_concepts: [pipelines, consistency, idempotency]
+  rationale: Out-of-date embeddings, and deleted data still showing up in search, are common RAG failures.
+    Neither de-pipelines nor ai-vector-search covers keeping data in sync. (Judgement-based, not backed by
+    research.)
+  added: '2026-10-15'
+  because: Curriculum research
 - track: data-eng
   id: de-semantic-layer
   name: Semantic layers, metadata and lineage
-  summary: Defining business metrics in one shared place, documenting what tables
-    and columns mean, data catalogs, and lineage (where each piece of data came from).
-    Tools include dbt's semantic layer and Cube.
+  summary: Defining business metrics in one shared place, documenting what tables and columns mean, data
+    catalogs, and lineage (where each piece of data came from). Tools include dbt's semantic layer and
+    Cube.
   prereqs:
   - de-warehouses
   - db-data-modelling
   - de-data-quality
-  rationale: Agents need business meaning as well as table structure. The research
-    names missing metadata as a top blocker.
+  concepts: [semantic layer, metric definition, data catalog, lineage, column documentation]
+  levels:
+    1: 'Recall: define a semantic layer, a data catalog and lineage.'
+    2: 'Explain: explain why one shared metric definition beats each dashboard computing its own.'
+    3: 'Apply: define a few metrics and documented models in a semantic-layer tool, and trace a column''s lineage.'
+    4: 'Analyse: compare semantic-layer approaches, and judge what metadata an AI agent needs to query correctly.'
+    5: 'Design: design the metadata and governance for a warehouse used by people and agents alike.'
+  target_level: 3
+  core_concepts: [schemas, analytical-data, relational-sql]
+  rationale: Agents need business meaning as well as table structure. The research names missing metadata
+    as a top blocker.
+  added: '2026-10-15'
+  because: Curriculum research
 - track: data-eng
   id: de-agentic-pipelines
   name: Agents that operate data pipelines
-  summary: Agents that diagnose failed pipeline runs, adapt to schema changes and
-    propose fixes for data-quality problems. Covers limited permissions, dry runs,
-    approval steps, audit logs and checking what the agent produced.
+  summary: Agents that diagnose failed pipeline runs, adapt to schema changes and propose fixes for
+    data-quality problems. Covers limited permissions, dry runs, approval steps, audit logs and checking
+    what the agent produced.
   prereqs:
   - de-orchestration
   - de-data-quality
   - ai-tools-agents
   - ai-safety-guardrails
   - ai-llmops
-  rationale: This is the main agentic data engineering pattern in the research. Without
-    limits on what the agent may do, it is risky.
+  - ai-agent-workflows@1
+  concepts: [dry run, approval gate, audit log, scoped permissions, self-healing pipeline]
+  levels:
+    1: 'Recall: name what an operations agent may do on a pipeline, and the controls around it.'
+    2: 'Explain: explain why dry runs, approvals and scoped permissions make agent fixes safe to accept.'
+    3: 'Apply: build an agent that diagnoses a failed run from its logs and proposes a fix for approval.'
+    4: 'Analyse: weigh autonomy against risk for different fixes, and how you would know the agent made things worse.'
+    5: 'Design: design an agent-assisted operations setup for a data platform, with limits, audit and rollback.'
+  target_level: 2
+  core_concepts: [agents, pipelines, ai-verification]
+  rationale: This is the main agentic data engineering pattern in the research. Without limits on what the
+    agent may do, it is risky.
+  added: '2026-10-15'
+  because: Curriculum research
 - track: ai-eng
   id: ai-mcp
   name: Model Context Protocol
-  summary: How AI apps (hosts) connect to data and tool servers through a standard
-    JSON-RPC protocol. Covers resources, tools and prompts; writing an MCP server
-    on top of a database; and authorisation and scoping.
+  summary: How AI apps (hosts) connect to data and tool servers through a standard JSON-RPC protocol.
+    Covers resources, tools and prompts; writing an MCP server on top of a database; and authorisation
+    and scoping.
   prereqs:
   - ai-tools-agents
   - net-http
   - be-auth
   - sec-llm-security
-  rationale: MCP is a specific standard on agent roadmaps, so it's more than a rewording
-    of ai-tools-agents. Security filings about insecure MCP servers show the security
-    side matters too.
+  concepts: [MCP host, MCP server, JSON-RPC, tools and resources, OAuth scopes]
+  levels:
+    1: 'Recall: name MCP''s parts (host, client, server) and what tools, resources and prompts are.'
+    2: 'Explain: explain how a host discovers and calls a server''s tools, and where authorisation happens.'
+    3: 'Apply: write an MCP server that exposes a read-only database query tool and use it from a host.'
+    4: 'Analyse: analyse the security risks of a server (over-broad scopes, injected tool output) and their fixes.'
+    5: 'Design: design the MCP servers for a product''s data, with scoping, auditing and versioning.'
+  target_level: 3
+  core_concepts: [agents, http-apis, authn-authz]
+  rationale: MCP is a specific standard on agent roadmaps, so it's more than a rewording of ai-tools-agents.
+    Security filings about insecure MCP servers show the security side matters too.
+  added: '2026-10-15'
+  because: Curriculum research
 - track: ai-eng
   id: ai-text-to-sql
   name: Analytics agents over structured data
-  summary: Agents that turn questions in plain English into SQL. Covers giving the
-    agent the right context about the data, read-only database roles, checking the
-    SQL before it runs, and building evaluation sets of questions with known answers.
+  summary: Agents that turn questions in plain English into SQL. Covers giving the agent the right context
+    about the data, read-only database roles, checking the SQL before it runs, and building evaluation
+    sets of questions with known answers.
   prereqs:
   - db-sql-joins
   - de-warehouses
   - ai-tools-agents
   - ai-evals
   - sec-secrets-access
-  rationale: It's a very common feature in data products, and the gap between 20%
-    and 90% accuracy shows how much good engineering matters here. If de-semantic-layer
-    is adopted, make it a prerequisite.
+  - de-semantic-layer@1
+  concepts: [text-to-SQL, schema context, read-only role, SQL validation, golden questions]
+  levels:
+    1: 'Recall: name the parts of a text-to-SQL agent and the safeguards around running its SQL.'
+    2: 'Explain: explain why schema context and metric definitions matter more than the model for accuracy.'
+    3: 'Apply: build an agent that answers questions over a small warehouse with a read-only role and checks.'
+    4: 'Analyse: evaluate accuracy on a set of golden questions, and diagnose why answers are wrong.'
+    5: 'Design: design an analytics assistant for a company''s data that people can trust.'
+  target_level: 3
+  core_concepts: [agents, relational-sql, ai-verification]
+  rationale: It's a very common feature in data products, and the gap between 20% and 90% accuracy shows
+    how much good engineering matters here.
+  added: '2026-10-15'
+  because: Curriculum research
 - track: ai-eng
   id: ai-agent-workflows
   name: Durable agent workflows and human-in-the-loop
-  summary: Agent runs that last a long time. Covers saving progress (checkpointing),
-    resuming after a crash, pausing for human approval, and coordinating several agents.
-    Examples include LangGraph's checkpointing and Temporal-style durable execution.
+  summary: Agent runs that last a long time. Covers saving progress (checkpointing), resuming after a
+    crash, pausing for human approval, and coordinating several agents. Examples include LangGraph's
+    checkpointing and Temporal-style durable execution.
   prereqs:
   - ai-tools-agents
   - be-background-jobs
   - de-orchestration
   - be-resilience
-  rationale: Roadmaps list LangGraph and multi-agent orchestration. Existing topics
-    cover the basic agent loop or task queues, but not durable agent state. (Partly
-    judgement-based.)
+  concepts: [checkpointing, durable execution, human-in-the-loop, resumable state, multi-agent coordination]
+  levels:
+    1: 'Recall: define checkpointing, durable execution and a human approval step.'
+    2: 'Explain: explain how saving state after each step lets a long agent run survive crashes and pauses.'
+    3: 'Apply: build an agent workflow that checkpoints, pauses for approval and resumes.'
+    4: 'Analyse: reason about side effects that run twice on resume, and how idempotency prevents them.'
+    5: 'Design: design a multi-agent system with durable state, approvals and observability.'
+  target_level: 3
+  core_concepts: [agents, resilience, async-events]
+  rationale: Roadmaps list LangGraph and multi-agent orchestration. Existing topics cover the basic agent
+    loop or task queues, but not durable agent state. (Partly judgement-based.)
+  added: '2026-10-15'
+  because: Curriculum research
 - track: data-eng
   id: de-ai-data-governance
   name: PII handling and permission-aware data for AI
-  summary: Detecting and removing personal data (PII) before it reaches model providers
-    or indexes. Covers carrying document-level permissions into retrieval, retention
-    rules, and deletion that reaches embeddings too.
+  summary: Detecting and removing personal data (PII) before it reaches model providers or indexes.
+    Covers carrying document-level permissions into retrieval, retention rules, and deletion that reaches
+    embeddings too.
   prereqs:
   - de-pipelines
   - ai-rag
   - fdr-compliance
   - sec-secrets-access
-  rationale: fdr-compliance covers policy and sec-llm-security covers attacks. Neither
-    covers enforcing these rules inside the data. (Judgement-based, not backed by
-    research.)
+  concepts: [PII detection, redaction, permission-aware retrieval, retention, right to erasure]
+  levels:
+    1: 'Recall: define PII, redaction, retention rules and permission-aware retrieval.'
+    2: 'Explain: explain how personal data leaks through prompts, logs and embeddings, and how to stop it.'
+    3: 'Apply: add PII redaction and per-document permission filtering to a retrieval pipeline.'
+    4: 'Analyse: trace a deletion request through every copy of the data, embeddings included, and find the gaps.'
+    5: 'Design: design data governance for an AI product that holds customer documents.'
+  target_level: 3
+  core_concepts: [privacy-compliance, least-privilege, search-retrieval]
+  rationale: fdr-compliance covers policy and sec-llm-security covers attacks. Neither covers enforcing
+    these rules inside the data. (Judgement-based, not backed by research.)
+  added: '2026-10-15'
+  because: Curriculum research
+- track: systems
+  id: sys-roofline
+  name: 'Performance modelling: the roofline model'
+  summary: Arithmetic intensity (FLOPs per byte moved), compute ceilings vs bandwidth ceilings, and the
+    ridge point. Uses this to predict whether a matmul, attention or LLM decode will be memory-bound or
+    compute-bound before measuring anything.
+  prereqs:
+  - sys-gpus
+  - sys-memory-hierarchy
+  - math-matrices
+  - ds-estimation
+  concepts: [arithmetic intensity, roofline, ridge point, memory-bound, compute-bound]
+  levels:
+    1: 'Recall: define arithmetic intensity, peak FLOP/s, memory bandwidth and the ridge point.'
+    2: 'Explain: explain why a kernel below the ridge point is limited by memory, not compute.'
+    3: 'Apply: compute the arithmetic intensity of a matmul and of LLM decode, and place them on a roofline.'
+    4: 'Analyse: predict how batching, quantization or fusion move a workload on the roofline, with numbers.'
+    5: 'Design: choose hardware and batch sizes for a model under a latency and cost budget, from a roofline.'
+  target_level: 3
+  core_concepts: [latency-throughput, memory-storage, estimation]
+  rationale: This is the model that explains why every later optimization works, such as batching and
+    quantization speeding up memory-bound decode. It is quantitative throughout, so it suits a learner with
+    a maths background. sys-gpus covers the hardware, not this predictive model.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: systems
+  id: sys-benchmarking
+  name: Benchmarking and load testing
+  summary: 'Warm-up, noise and variance, and comparing runs with confidence intervals. Latency percentiles
+    and tail latency. Throughput vs latency curves, and closed-loop vs open-loop load generators.
+    LLM-specific metrics: time to first token (TTFT), inter-token latency and goodput.'
+  prereqs:
+  - sys-performance
+  - math-statistics
+  - net-http
+  concepts: [warm-up, confidence interval, tail latency, open-loop load, time to first token]
+  levels:
+    1: 'Recall: define warm-up, p50/p99 latency, throughput, and open-loop vs closed-loop load.'
+    2: 'Explain: explain why averages hide tail latency, and why a closed-loop load test can flatter a server.'
+    3: 'Apply: benchmark two versions of a function or endpoint and say, with a confidence interval, which is faster.'
+    4: 'Analyse: read a throughput-latency curve to find the saturation point, and explain a benchmark that misled.'
+    5: 'Design: design a benchmark suite for an LLM service (TTFT, inter-token latency, goodput) that catches regressions.'
+  target_level: 3
+  core_concepts: [latency-throughput, inference-experiments]
+  rationale: Profiling (already covered) finds where time goes. Benchmarking proves whether a change helped.
+    Every optimization topic needs this, and it applies math-statistics directly. Based on the author's own
+    knowledge, not sourced.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: mlops
+  id: ml-pytorch-performance
+  name: Profiling and speeding up PyTorch
+  summary: torch.profiler traces, GPU utilisation, data-loader and host-to-device bottlenecks,
+    torch.compile, operator fusion, and CUDA graphs.
+  prereqs:
+  - ml-pytorch
+  - sys-performance
+  - sys-gpus
+  - sys-roofline
+  - sys-benchmarking@1
+  concepts: [torch.profiler, GPU utilisation, data-loader bottleneck, torch.compile, operator fusion]
+  levels:
+    1: 'Recall: name the common reasons a GPU sits idle during training, and what torch.compile does.'
+    2: 'Explain: explain how fusing operators cuts memory traffic, and why small kernels waste a GPU.'
+    3: 'Apply: profile a training loop, find its bottleneck (data loading, transfers or kernels) and fix it.'
+    4: 'Analyse: judge from a profiler trace and the roofline which optimization will pay off, before trying it.'
+    5: 'Design: plan how to make a training or inference job use one GPU fully, with measured targets.'
+  target_level: 3
+  core_concepts: [latency-throughput, debugging]
+  rationale: sys-performance is general CPU/Python profiling and ml-distributed-training is about scaling out
+    to many GPUs. Getting one GPU fully used is the step in between, and it is where most of the savings
+    come from.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: mlops
+  id: ml-precision-memory
+  name: Numerical precision and memory-efficient training
+  summary: FP32, FP16, BF16 and FP8 formats. Mixed precision and loss scaling. A memory budget broken into
+    weights, gradients, optimizer state and activations. Activation checkpointing and gradient accumulation.
+  prereqs:
+  - sys-binary-data
+  - ml-pytorch
+  - math-optimisation
+  required_by:
+  - id: ml-distributed-training
+    level: 1
+  - id: ai-fine-tuning
+    level: 1
+  concepts: [BF16, mixed precision, loss scaling, memory budget, activation checkpointing]
+  levels:
+    1: 'Recall: name the floating-point formats used in training, and the four parts of a training memory budget.'
+    2: 'Explain: explain why BF16 trains stably where FP16 needs loss scaling, and what checkpointing trades.'
+    3: 'Apply: compute the memory a model needs to train in a given precision, and fit it on one GPU.'
+    4: 'Analyse: compare precision, checkpointing and accumulation choices by memory, speed and accuracy.'
+    5: 'Design: plan a fine-tuning run on given hardware, from the memory arithmetic up.'
+  target_level: 3
+  core_concepts: [binary-encoding, memory-storage, training-generalisation]
+  rationale: Precision choices and memory arithmetic decide what fits on a single GPU and what it costs to
+    fine-tune. None of this appears in the current list. It is also the foundation for quantization
+    (ml-quantization).
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: mlops
+  id: ml-quantization
+  name: Quantization and model compression
+  summary: Weight-only vs weight-and-activation quantization (W4A16, W8A8). How GPTQ and AWQ work, at an
+    intuitive level. FP8 and INT8. Distillation and pruning. Measuring how much accuracy each choice costs.
+  prereqs:
+  - sys-binary-data
+  - ml-pytorch
+  - ml-evaluation
+  - ml-precision-memory
+  concepts: [weight-only quantization, INT8, GPTQ, distillation, accuracy loss]
+  levels:
+    1: 'Recall: define quantization, W4A16 and W8A8, distillation and pruning.'
+    2: 'Explain: explain why weight-only quantization speeds up memory-bound decode.'
+    3: 'Apply: quantize a model, measure its speed, memory and accuracy against the original.'
+    4: 'Analyse: decide whether a 4-bit model is good enough for a product, from evaluation results.'
+    5: 'Design: choose a compression strategy for serving a model under latency, cost and quality targets.'
+  target_level: 3
+  core_concepts: [binary-encoding, inference-serving, evaluation-metrics]
+  rationale: Quantization is usually the cheapest large win for inference cost and memory, and the
+    trade-offs are now studied systematically. Deciding whether INT4 is good enough for a product is a
+    typical engineering call.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: ai-eng
+  id: ai-inference-engines
+  name: How LLM inference engines work
+  summary: Prefill vs decode, how the KV cache grows, static vs continuous batching, paged attention,
+    prefix caching, speculative decoding and tensor parallelism at serving time. When to choose vLLM,
+    SGLang or TensorRT-LLM.
+  prereqs:
+  - ai-llm-basics
+  - ai-cost-latency
+  - ml-serving
+  - sys-gpus
+  - sys-roofline
+  concepts: [prefill and decode, KV cache, continuous batching, paged attention, speculative decoding]
+  levels:
+    1: 'Recall: define prefill, decode, the KV cache and continuous batching.'
+    2: 'Explain: explain why decode is memory-bound and how continuous batching raises throughput.'
+    3: 'Apply: serve an open-weight model with an inference engine, and measure the effect of batching settings.'
+    4: 'Analyse: work out KV-cache memory for a workload, and trade latency against throughput.'
+    5: 'Design: design self-hosted LLM serving for a product, and decide when an API is cheaper.'
+  target_level: 3
+  core_concepts: [inference-serving, caching, batching]
+  rationale: ai-cost-latency covers cost and latency from the API caller's side, and ml-serving is general
+    model serving. This topic covers what happens inside a self-hosted LLM server. You need it for any
+    decision about running open-weight models yourself.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: systems
+  id: sys-gpu-kernels
+  name: Writing GPU kernels with Triton
+  summary: The GPU programming model (blocks and threads), tiling and shared memory, kernel fusion, and a
+    fused softmax/attention kernel built in the style of FlashAttention. A stretch topic.
+  prereqs:
+  - sys-gpus
+  - ml-pytorch
+  - py-numpy
+  - math-matrices
+  - sys-roofline
+  - ml-pytorch-performance
+  concepts: [Triton, thread block, tiling, shared memory, kernel fusion]
+  levels:
+    1: 'Recall: define a kernel, a thread block, tiling and shared memory.'
+    2: 'Explain: explain how tiling reuses data from fast memory, and why FlashAttention is faster.'
+    3: 'Apply: write and test a fused Triton kernel, such as softmax, against PyTorch.'
+    4: 'Analyse: analyse a kernel''s performance against the roofline, and find what limits it.'
+    5: 'Design: decide when a custom kernel is worth writing, and design one for a real bottleneck.'
+  target_level: 2
+  core_concepts: [concurrency, memory-storage, linear-algebra]
+  rationale: Kernel work shows up in AI-infrastructure roles and explains what torch.compile generates. Most
+    applied-AI work won't need it, so it should sit at the end of the track.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: mlops
+  id: ml-hyperparameter-tuning
+  name: Hyperparameter optimisation
+  summary: Grid vs random search and why random usually wins in high dimensions. Bayesian optimisation with
+    Gaussian-process or TPE surrogate models. Early stopping with successive halving/Hyperband. Optuna in
+    practice. Avoiding overfitting to the validation set.
+  prereqs:
+  - ml-evaluation
+  - ml-experiment-tracking
+  - math-distributions
+  - math-optimisation
+  concepts: [random search, Bayesian optimisation, surrogate model, successive halving, validation overfitting]
+  levels:
+    1: 'Recall: define a hyperparameter, grid and random search, and a surrogate model.'
+    2: 'Explain: explain why random search beats grid search in high dimensions, and how Hyperband saves compute.'
+    3: 'Apply: tune a model with Optuna, with early stopping, and report the result on held-out data.'
+    4: 'Analyse: judge how much of a tuning gain is real and how much is overfitting to the validation set.'
+    5: 'Design: design a tuning setup for a team under a fixed compute budget.'
+  target_level: 3
+  core_concepts: [training-generalisation, probability]
+  rationale: This is optimization as search. The objective can't be differentiated, so gradient descent
+    (math-optimisation) doesn't apply. It is a natural fit for a probability background and isn't in the
+    curriculum. Based on the author's own knowledge, not sourced.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: ai-eng
+  id: ai-prompt-optimisation
+  name: Automated prompt and pipeline optimisation
+  summary: Treating prompts, few-shot examples and pipeline settings as parameters to optimise against an
+    eval metric. DSPy-style optimisers, held-out eval sets, and the risk of overfitting to the eval.
+  prereqs:
+  - ai-prompting
+  - ai-evals
+  - ml-evaluation
+  concepts: [prompt optimiser, few-shot selection, eval metric, held-out set, DSPy]
+  levels:
+    1: 'Recall: define what a prompt optimiser changes and what it optimises against.'
+    2: 'Explain: explain why a held-out eval set is needed, and how optimising can overfit the eval.'
+    3: 'Apply: optimise a prompt''s instructions and examples against an eval, and confirm the gain on held-out data.'
+    4: 'Analyse: compare hand-tuning, automated optimisation and fine-tuning by cost and gain.'
+    5: 'Design: design a quality-improvement loop for an LLM feature, with evals, optimisation and review.'
+  target_level: 3
+  core_concepts: [prompts-context, evaluation-metrics]
+  rationale: ai-prompting and agt-prompting teach writing prompts by hand. This topic turns that into a
+    measurable optimisation loop, which is how mature LLM products improve quality. Based on the author's
+    own knowledge, not sourced.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'
+- track: maths
+  id: math-constrained-optimisation
+  name: Constrained optimisation and linear programming
+  summary: Convexity, constraints and linear programming. Covers Lagrange multipliers, KKT conditions,
+    LP/MIP and using solvers for problems like GPU scheduling or allocating work under a budget.
+  prereqs:
+  - math-optimisation
+  - math-linear-maps
+  concepts: [convexity, Lagrange multiplier, KKT conditions, linear programming, MIP solver]
+  levels:
+    1: 'Recall: define a convex problem, a constraint, a Lagrange multiplier and a linear program.'
+    2: 'Explain: explain what the KKT conditions say, and why convex problems have no bad local minima.'
+    3: 'Apply: formulate an allocation problem as an LP or MIP and solve it with a solver.'
+    4: 'Analyse: read a solution''s dual values to say which constraint is worth relaxing, and at what price.'
+    5: 'Design: model a real scheduling or budgeting problem, choose a solver approach and justify it.'
+  target_level: 2
+  core_concepts: [greedy-optimisation, gradient-optimisation, linear-algebra]
+  rationale: The operations-research side of optimization engineering, for scheduling and allocating work
+    under a budget. Optional, so its target is L2.
+  added: '2026-10-27'
+  because: 'Research: optimization engineering'

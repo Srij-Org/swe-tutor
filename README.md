@@ -1,6 +1,6 @@
 # SWE Tutor
 
-A local, evidence-based AI tutor for becoming a founding engineer at an ML startup. It finds
+A local, evidence-based AI tutor for becoming a better software engineer. It finds
 the edge of your understanding with adaptive diagnostics, teaches at your frontier, schedules
 reviews with FSRS, finds resources on the web, guides you through projects, and writes everything into
 an Obsidian vault.
@@ -68,7 +68,7 @@ Too much movement? Settings → *Fewer animations* (or macOS's Reduce motion) tu
 | Learning by doing | Shell tasks run for real in a sandboxed folder; maths answers are numbers checked exactly, and numpy at L3 |
 | Subgoal labels | Each worked-example step names its purpose, so the steps become a reusable plan |
 | Systematic debugging | "Fix the bug" questions, and the tutor walks you through reproduce → hypothesise → check → fix |
-| Founding-engineer skills | Code review of diffs, back-of-the-envelope estimates, design docs and post-mortems |
+| Engineering judgement | Code review of diffs, back-of-the-envelope estimates, design docs and post-mortems |
 | Building whole things | A project path (notes CLI → API → search by meaning → LLM tool), the first open from day one |
 | Explaining errors in your own words | After a miss, note what you missed; checked for accuracy, shown with lessons and after you answer |
 | Progress monitoring | The Progress tab: levels learned, weekly accuracy, consistency, best and weakest topics |

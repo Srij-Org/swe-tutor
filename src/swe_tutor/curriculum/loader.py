@@ -46,6 +46,9 @@ class TopicSpec:
     levels: dict[str, str]
     prereqs: list[PrereqSpec] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
+    # Topics added after the track files (curriculum research, catch-ups): when, and why.
+    added_on: str | None = None
+    added_from: str | None = None
 
 
 @dataclass
@@ -86,6 +89,8 @@ def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, 
         levels=levels,
         prereqs=[_parse_prereq(p, default_required) for p in t.get("prereqs", [])],
         files=[str(f) for f in t.get("files", [])],
+        added_on=str(t["added"]) if t.get("added") else None,
+        added_from=str(t["because"]) if t.get("because") else None,
     )
 
 
@@ -121,22 +126,70 @@ def read_custom_topics(curriculum_dir: Path, additions: Path | None = None) -> l
 
 
 def merge_custom(tracks: list[TrackSpec], entries: list[dict]) -> list[TrackSpec]:
-    """Append custom topics to their tracks. An entry's `required_by: [{id, level}]` makes those
-    existing topics depend on it (e.g. a gap found while answering one of their questions)."""
+    """Add custom topics to their tracks. An entry's `required_by: [{id, level}]` makes those
+    existing topics depend on it (e.g. a gap found while answering one of their questions).
+
+    Each one is placed where it fits the track's order: after every topic of its track that it
+    builds on, and after the track's own topics that sit no deeper in the whole map than it does
+    (depth: the longest chain of prerequisites under a topic, across tracks)."""
     by_id = {t.id: t for t in tracks}
+    added: list[TopicSpec] = []
     for e in entries:
         track = by_id.get(e.get("track", ""))
         if track is None:
             raise CurriculumError(f"custom topic '{e.get('id')}' names unknown track '{e.get('track')}'")
-        track.topics.append(_parse_topic(e, track.id, len(track.topics), 3, 2))
-    topics = {t.id: t for track in tracks for t in track.topics}
+        added.append(_parse_topic(e, track.id, 0, 3, 2))
+    topics = {t.id: t for track in tracks for t in track.topics} | {t.id: t for t in added}
     for e in entries:
         for req in e.get("required_by", []):
             target = topics.get(req.get("id", ""))
             if target is None:
                 raise CurriculumError(f"custom topic '{e.get('id')}' is required by unknown topic '{req.get('id')}'")
             target.prereqs.append(PrereqSpec(e["id"], int(req.get("level", 1)), float(req.get("weight", 0.75))))
+    depth = _depths(topics)
+    # Where each goes among its track's own topics; several at one place go shallowest first.
+    spots: dict[str, list[tuple[int, int, int, TopicSpec]]] = {}
+    for n, topic in enumerate(added):
+        own = by_id[topic.track_id].topics
+        under = _ancestors(topics, topic.id)
+        at = max((i + 1 for i, t in enumerate(own) if t.id in under or depth[t.id] <= depth[topic.id]), default=0)
+        spots.setdefault(topic.track_id, []).append((at, depth[topic.id], n, topic))
+    for track in tracks:
+        own = track.topics
+        here = sorted(spots.get(track.id, []), key=lambda s: s[:3])
+        track.topics = [t for i in range(len(own) + 1) for t in ([s[3] for s in here if s[0] == i] + own[i:i + 1])]
+        for i, t in enumerate(track.topics):
+            t.order_index = i
     return tracks
+
+
+def _depths(topics: dict[str, TopicSpec]) -> dict[str, int]:
+    """Longest chain of prerequisites under each topic (a cycle, caught by validate, counts as 0)."""
+    depth: dict[str, int] = {}
+
+    def visit(tid: str, path: set[str]) -> int:
+        if tid in depth:
+            return depth[tid]
+        if tid in path or tid not in topics:
+            return 0
+        d = 1 + max((visit(p.prereq_id, path | {tid}) for p in topics[tid].prereqs), default=-1)
+        depth[tid] = d
+        return d
+
+    for tid in topics:
+        visit(tid, set())
+    return depth
+
+
+def _ancestors(topics: dict[str, TopicSpec], tid: str) -> set[str]:
+    seen: set[str] = set()
+    stack = [p.prereq_id for p in topics[tid].prereqs]
+    while stack:
+        t = stack.pop()
+        if t not in seen and t in topics:
+            seen.add(t)
+            stack.extend(p.prereq_id for p in topics[t].prereqs)
+    return seen
 
 
 def validate(tracks: list[TrackSpec]) -> None:
@@ -248,11 +301,18 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
             t.target_level = topic.target_level
             t.order_index = topic.order_index
             t.files = topic.files
+            t.added_on = topic.added_on
+            t.added_from = topic.added_from
             db.add(t)
     db.flush()
 
     db.execute(delete(Prerequisite))  # rebuilt below; first, so a removed topic has no links left
     _drop_unused_removed_topics(db, {t.id for track in tracks for t in track.topics})
+    # A track that was removed or renamed, once none of its topics are left.
+    for row in db.scalars(select(Track).where(Track.id.not_in([t.id for t in tracks]))):
+        if db.scalars(select(Topic.id).where(Topic.track_id == row.id).limit(1)).first() is None:
+            db.delete(row)
+    db.flush()
     edges = 0
     for track in tracks:
         for topic in track.topics:
