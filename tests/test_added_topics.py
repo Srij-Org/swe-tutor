@@ -2,6 +2,7 @@
 curriculum's own: placed in order, linked both ways, in core concepts, marked new, removable, and
 reachable through goals."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -196,7 +197,7 @@ def test_the_map_topic_page_and_today_show_new_topics_and_goals(client, curricul
     assert client.delete("/api/curriculum/topics/ml-pytorch").status_code == 400
 
 
-def test_the_founder_track_becomes_engineering_judgement_keeping_its_history(tmp_path):
+def test_the_founder_track_and_its_topics_get_their_new_ids_keeping_their_history(tmp_path):
     from alembic import command
 
     from swe_tutor.db.base import database_url
@@ -214,11 +215,30 @@ def test_the_founder_track_becomes_engineering_judgement_keeping_its_history(tmp
                           "4, '[]', 0)"))
         conn.execute(text("INSERT INTO study_sessions (kind, track_id, started_at, state, summary) "
                           "VALUES ('diagnostic', 'founder', '2026-10-01 10:00:00', '{}', '{}')"))
+        command.upgrade(cfg, "a268638c48f9")
+        conn.execute(text("INSERT INTO topics (id, track_id, name, summary, levels, key_concepts, target_level, "
+                          "files, order_index) VALUES ('fdr-scoping-extra', 'judgement', 'Not one of ours', '', "
+                          "'{}', '[]', 4, '[]', 1)"))
+        conn.execute(text("INSERT INTO mastery (topic_id, level, alpha, beta, direct_attempts, streak, inferred, updated_at) "
+                          "VALUES ('fdr-scoping', 1, 3, 1, 2, 1, 0, '2026-10-01 10:00:00')"))
+        conn.execute(text("INSERT INTO prerequisites (topic_id, prereq_id, required_level, weight) "
+                          "VALUES ('fdr-scoping-extra', 'fdr-scoping', 2, 0.5)"))
+        conn.execute(text("INSERT INTO settings (key, value) VALUES "
+                          "('goals', '[\"fdr-scoping\", \"fdr-scoping-extra\"]')"))
+        conn.execute(text("INSERT INTO chat_messages (thread, role, content, created_at) "
+                          "VALUES ('topic:fdr-scoping', 'user', 'what is fdr-scoping?', '2026-10-01 10:00:00')"))
         command.upgrade(cfg, "head")
         assert conn.execute(text("SELECT id, name, order_index FROM tracks")).all() == [
             ("judgement", "Engineering judgement", 17)]
-        assert conn.execute(text("SELECT track_id FROM topics")).scalar_one() == "judgement"
+        assert conn.execute(text("SELECT id, track_id FROM topics ORDER BY id")).all() == [
+            ("eng-scoping", "judgement"), ("fdr-scoping-extra", "judgement")]
         assert conn.execute(text("SELECT track_id FROM study_sessions")).scalar_one() == "judgement"
+        assert conn.execute(text("SELECT topic_id, direct_attempts FROM mastery")).one() == ("eng-scoping", 2)
+        assert conn.execute(text("SELECT prereq_id FROM prerequisites")).scalar_one() == "eng-scoping"
+        assert json.loads(conn.execute(text("SELECT value FROM settings")).scalar_one()) == [
+            "eng-scoping", "fdr-scoping-extra"]
+        assert conn.execute(text("SELECT thread, content FROM chat_messages")).one() == (
+            "topic:eng-scoping", "what is fdr-scoping?")  # what you wrote stays as written
 
 
 def test_a_renamed_topic_keeps_its_note_and_your_links_follow_it(tmp_path):

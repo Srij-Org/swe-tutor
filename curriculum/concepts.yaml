@@ -29,7 +29,7 @@ concepts:
   - id: abstraction
     name: Abstraction and interfaces
     definition: "Hiding how something works behind a simpler contract, so the parts of a system can change independently."
-    topics: [py-functions, py-classes, py-oop-design, py-typing, be-api-design, net-rest, fdr-design-docs, cb-architecture]
+    topics: [py-functions, py-classes, py-oop-design, py-typing, be-api-design, net-rest, eng-design-docs, cb-architecture]
   - id: modularity
     name: Modularity and packages
     definition: "Splitting code into modules and packages with clear boundaries and dependencies between them."
@@ -49,7 +49,7 @@ concepts:
   - id: code-quality
     name: Code quality and maintainability
     definition: "Writing code that others (and future you) can read, change and trust."
-    topics: [py-idioms, tool-linting, tool-test-design, fdr-tech-debt, py-oop-design, tool-github]
+    topics: [py-idioms, tool-linting, tool-test-design, eng-tech-debt, py-oop-design, tool-github]
   - id: testing
     name: Testing and verification
     definition: "Checking automatically that software does what it should, from unit tests to evals of model output."
@@ -113,7 +113,7 @@ concepts:
   - id: inference-experiments
     name: Statistical inference and experiments
     definition: "Drawing reliable conclusions from data - estimates, confidence intervals and A/B tests."
-    topics: [math-statistics, math-linear-regression, ml-evaluation, ai-evals, fdr-product-metrics, ml-monitoring]
+    topics: [math-statistics, math-linear-regression, ml-evaluation, ai-evals, eng-product-metrics, ml-monitoring]
   - id: gradient-optimisation
     name: Gradients and optimisation
     definition: "Following the slope of a loss function downhill to fit a model's parameters."
@@ -129,7 +129,7 @@ concepts:
   - id: evaluation-metrics
     name: Evaluation and metrics
     definition: "Deciding what 'good' means for a system and measuring it, offline and in production."
-    topics: [ml-evaluation, ai-evals, ml-monitoring, fdr-product-metrics, inf-monitoring, be-observability]
+    topics: [ml-evaluation, ai-evals, ml-monitoring, eng-product-metrics, inf-monitoring, be-observability]
   - id: data-quality
     name: Data quality and labelling
     definition: "Making sure the data feeding a system is correct, complete, fresh and labelled consistently."
@@ -255,7 +255,7 @@ concepts:
   - id: resilience
     name: Failure handling and resilience
     definition: "Designing for things going wrong - timeouts, retries, failover, graceful degradation and rollbacks."
-    topics: [be-resilience, ds-failure, py-errors, inf-monitoring, fdr-shipping, db-replication, cb-llm-client]
+    topics: [be-resilience, ds-failure, py-errors, inf-monitoring, eng-shipping, db-replication, cb-llm-client]
   - id: retries-backoff
     name: Retries, timeouts and backoff
     definition: "Waiting a bounded time and trying again sensibly, without making an overloaded system worse."
@@ -301,7 +301,7 @@ concepts:
   - id: automation
     name: Automation and CI/CD
     definition: "Letting machines build, test, check and deploy every change the same way every time."
-    topics: [inf-ci-cd, inf-iac, tool-linting, fdr-shipping, ml-training-pipelines]
+    topics: [inf-ci-cd, inf-iac, tool-linting, eng-shipping, ml-training-pipelines]
   - id: observability
     name: Monitoring and observability
     definition: "Being able to tell what a running system is doing and why - logs, metrics, traces and alerts."
@@ -317,7 +317,7 @@ concepts:
   - id: dependencies
     name: Dependency management
     definition: "Using other people's code safely - declaring, pinning, isolating and updating dependencies."
-    topics: [tool-envs, py-modules, inf-docker, fdr-build-vs-buy]
+    topics: [tool-envs, py-modules, inf-docker, eng-build-vs-buy]
   - id: authn-authz
     name: Identity and access
     definition: "Proving who someone is, then deciding what they're allowed to do."
@@ -341,22 +341,22 @@ concepts:
   - id: privacy-compliance
     name: Privacy and compliance
     definition: "Handling people's data lawfully and provably - retention, access controls and audits."
-    topics: [fdr-compliance, sec-secrets-access, sec-fundamentals, ai-safety-guardrails]
+    topics: [eng-compliance, sec-secrets-access, sec-fundamentals, ai-safety-guardrails]
 
   # ---------------------------------------------------------------- engineering judgement
   - id: tradeoffs
     name: System design tradeoffs
     definition: "There is no best design, only one that fits the constraints - knowing what you give up for what you get."
-    topics: [ds-design-process, ds-case-studies, fdr-design-docs, fdr-build-vs-buy, db-scale-capstone, db-storage-engines, db-nosql]
+    topics: [ds-design-process, ds-case-studies, eng-design-docs, eng-build-vs-buy, db-scale-capstone, db-storage-engines, db-nosql]
   - id: scoping
     name: Scoping and prioritisation
     definition: "Choosing the smallest valuable thing to build next and deliberately not building the rest."
-    topics: [fdr-scoping, fdr-tech-debt, fdr-shipping, fdr-product-metrics]
+    topics: [eng-scoping, eng-tech-debt, eng-shipping, eng-product-metrics]
   - id: cost
     name: Cost awareness
     definition: "Knowing what your system costs to run per user or request, and designing with that in mind."
-    topics: [inf-cost, ai-cost-latency, fdr-build-vs-buy, ds-estimation, cb-llm-client]
+    topics: [inf-cost, ai-cost-latency, eng-build-vs-buy, ds-estimation, cb-llm-client]
   - id: collaboration
     name: Version control and collaboration
     definition: "Working on shared code with other people and AI assistants without stepping on each other."
-    topics: [tool-git-basics, tool-git-branching, tool-github, fdr-team, fdr-design-docs, agt-coding-with-agents]
+    topics: [tool-git-basics, tool-git-branching, tool-github, eng-team, eng-design-docs, agt-coding-with-agents]

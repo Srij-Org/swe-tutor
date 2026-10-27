@@ -9,45 +9,45 @@ diagnostic_level: 2
 default_target_level: 4
 default_required_level: 2
 topics:
-  - id: fdr-scoping
+  - id: eng-scoping
     name: Scoping work
     summary: Cutting a feature or project down to the smallest thing that tests the riskiest assumption.
     prereqs: [tool-github@2]
     concepts: [riskiest assumption, MVP, non-goals, time-boxing]
-  - id: fdr-design-docs
+  - id: eng-design-docs
     name: Design docs and RFCs
     summary: Writing a design doc that lays out options, tradeoffs and a decision.
-    prereqs: [fdr-scoping@2, ds-design-process@2]
+    prereqs: [eng-scoping@2, ds-design-process@2]
     concepts: [context, goals/non-goals, alternatives considered, decision record]
-  - id: fdr-build-vs-buy
+  - id: eng-build-vs-buy
     name: Build vs buy and boring technology
     summary: When to use managed services, open source or build yourself; innovation tokens.
-    prereqs: [fdr-scoping@2, inf-cloud-basics@2]
+    prereqs: [eng-scoping@2, inf-cloud-basics@2]
     concepts: [managed services, total cost of ownership, innovation tokens, lock-in]
-  - id: fdr-tech-debt
+  - id: eng-tech-debt
     name: Technical debt
     summary: Deliberate vs accidental debt, when to pay it down and how to refactor safely.
     prereqs: [tool-test-design@2]
     concepts: [deliberate debt, refactoring, strangler fig, tests as a safety net]
-  - id: fdr-shipping
+  - id: eng-shipping
     name: Shipping fast, safely
     summary: Small releases, feature flags, rollbacks and monitoring launches.
     prereqs: [inf-ci-cd@2, inf-monitoring@2]
     concepts: [feature flags, canary release, rollback, trunk-based development]
-  - id: fdr-product-metrics
+  - id: eng-product-metrics
     name: Product analytics and metrics
     summary: Instrumenting a product, activation and retention, and making data-informed decisions.
-    prereqs: [fdr-scoping@2, math-statistics@2]
+    prereqs: [eng-scoping@2, math-statistics@2]
     concepts: [event tracking, activation, retention, funnels, north-star metric]
-  - id: fdr-compliance
+  - id: eng-compliance
     name: Compliance basics
     summary: What SOC 2, GDPR and data processing agreements mean for an engineering team.
     prereqs: [sec-secrets-access@2]
     target_level: 2
     concepts: [SOC 2, GDPR, data retention, DPA, audit trail]
-  - id: fdr-team
+  - id: eng-team
     name: Engineering culture and hiring
     summary: Code review norms, on-call, documentation and how engineering teams hire.
-    prereqs: [fdr-design-docs@2]
+    prereqs: [eng-design-docs@2]
     target_level: 2
     concepts: [code review culture, on-call, onboarding, hiring loop]

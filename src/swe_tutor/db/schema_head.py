@@ -10,7 +10,7 @@ long as migrations only ever add things.
 REVISIONS = (
     "c3c462469323", "3e4da94291d3", "22b9fdbddf74", "adb6cf5d637a", "c1564a936d9f", "9997b3c35b52",
     "9ed0a243c23c", "7f45e242b3c2", "e04fd8f69de7", "bed9f0d704e5", "6867ecd7bef2", "7dee702a664d",
-    "5364b23e4b66", "a268638c48f9",
+    "5364b23e4b66", "a268638c48f9", "cc9cc543ae00",
 )
 HEAD = REVISIONS[-1]
 

@@ -212,7 +212,7 @@ topics:
   prereqs:
   - de-pipelines
   - ai-rag
-  - fdr-compliance
+  - eng-compliance
   - sec-secrets-access
   concepts: [PII detection, redaction, permission-aware retrieval, retention, right to erasure]
   levels:
@@ -223,7 +223,7 @@ topics:
     5: 'Design: design data governance for an AI product that holds customer documents.'
   target_level: 3
   core_concepts: [privacy-compliance, least-privilege, search-retrieval]
-  rationale: fdr-compliance covers policy and sec-llm-security covers attacks. Neither covers enforcing
+  rationale: eng-compliance covers policy and sec-llm-security covers attacks. Neither covers enforcing
     these rules inside the data. (Judgement-based, not backed by research.)
   added: '2026-10-15'
   because: Curriculum research
