@@ -218,6 +218,9 @@ class CodeReview(BaseModel):
     acceptance_met: list[bool] = Field(description="One entry per acceptance criterion, in order ([] if none given)")
     passed: bool
     topic_evidence: list[TopicEvidence]
+    writing: list[str] = Field(
+        default_factory=list,
+        description="1-3 notes on the writing: commit messages, README, docstrings, comments and the build log")
 
 
 class RequiredBy(BaseModel):

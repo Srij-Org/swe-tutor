@@ -17,7 +17,7 @@ topics:
   - id: eng-design-docs
     name: Design docs and RFCs
     summary: Writing a design doc that lays out options, tradeoffs and a decision.
-    prereqs: [eng-scoping@2, ds-design-process@2]
+    prereqs: [eng-scoping@2, ds-design-process@2, tool-writing-code@2]
     concepts: [context, goals/non-goals, alternatives considered, decision record]
   - id: eng-build-vs-buy
     name: Build vs buy and boring technology

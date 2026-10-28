@@ -20,6 +20,10 @@ SPECIAL_FILES = {"Dockerfile", "Makefile", "docker-compose.yml", "compose.yaml"}
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "dist", "build", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
 MAX_REPO_CHARS = 150_000
 MAX_FILE_CHARS = 20_000
+# The learner's build log, in the repo beside the code.
+LOG_NAMES = ("log.md", "devlog.md", "build_log.md")
+# Every review can credit the writing in the repo, whatever the milestone's own topics.
+WRITING_TOPIC = "tool-writing-code"
 
 
 def propose(db: Session, graph: Graph, hours_per_week: int = 20) -> list[Project]:
@@ -71,13 +75,42 @@ def _repo_files(root: Path) -> list[Path]:
     return files
 
 
+def _writing_first(root: Path, path: Path) -> tuple[int, str]:
+    """README and the log go first, so the size budget never drops them."""
+    rel = path.relative_to(root)
+    top = len(rel.parts) == 1 and (rel.name.lower() in LOG_NAMES or rel.name.lower().startswith("readme"))
+    return (0 if top else 1, str(rel))
+
+
+def find_log(repo_path: str) -> Path | None:
+    """The learner's build log (LOG.md or similar) at the top of the repo, if there is one."""
+    root = Path(repo_path).expanduser()
+    if not root.is_dir():
+        return None
+    for path in sorted(root.iterdir()):
+        if path.is_file() and path.name.lower() in LOG_NAMES:
+            return path
+    return None
+
+
+def read_commits(repo_path: str, n: int = 30) -> str:
+    """The repo's latest commit messages, newest first ("" if it isn't a git repo)."""
+    root = Path(repo_path).expanduser()
+    try:
+        out = subprocess.run(["git", "log", f"-n{n}", "--format=%h %s%n%b"], cwd=root, capture_output=True,
+                             text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
 def read_repo(repo_path: str) -> str:
     """Concatenate the project's source files (read-only), within a size budget."""
     root = Path(repo_path).expanduser().resolve()
     if not root.is_dir():
         raise LLMError(f"Folder not found: {root}")
     chunks, total = [], 0
-    for path in sorted(_repo_files(root)):
+    for path in sorted(_repo_files(root), key=lambda p: _writing_first(root, p)):
         if not path.is_file() or (path.suffix not in CODE_EXTENSIONS and path.name not in SPECIAL_FILES):
             continue
         if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
@@ -102,16 +135,26 @@ def read_repo(repo_path: str) -> str:
 def review_milestone(db: Session, graph: Graph, milestone: Milestone, repo_path: str, notes: str) -> CodeReview:
     project = milestone.project
     code = read_repo(repo_path)
-    topics = "\n".join(f"- {t}: {graph.topics[t].name}" for t in milestone.topic_ids if t in graph.topics)
+    commits = read_commits(repo_path)
+    topic_ids = [t for t in milestone.topic_ids if t in graph.topics]
+    if WRITING_TOPIC in graph.topics and WRITING_TOPIC not in topic_ids:
+        topic_ids.append(WRITING_TOPIC)
+    topics = "\n".join(f"- {t}: {graph.topics[t].name}" for t in topic_ids)
+    before = [m for m in project.milestones if m.order_index < milestone.order_index]
+    asked = (before[-1].review or {}).get("design_questions", []) if before else []
     prompt = (
         f"Project: {project.title}\n{project.pitch}\n\n"
         f"Milestone: {milestone.title}\n{milestone.description}\n"
         f"Acceptance criteria:\n" + "\n".join(f"{i + 1}. {c}" for i, c in enumerate(milestone.acceptance)) +
         f"\n\nCurriculum topics this milestone exercises:\n{topics or '- none listed'}\n\n"
-        f"Learner's notes on what they did:\n{notes or '(none)'}\n\nCode:\n{code}"
+        + (("Design questions from the last milestone's review (does the log answer them?):\n"
+            + "\n".join(f"- {q}" for q in asked) + "\n\n") if asked else "")
+        + f"Learner's notes on what they did:\n{notes or '(none)'}\n\n"
+        f"Commit messages, newest first:\n{commits or '(none: not a git repo, or no commits yet)'}\n\nCode:\n{code}"
     )
     review = llm.structured("code_review", prompts.CODE_REVIEWER, prompt, CodeReview)
     milestone.review = review.model_dump()
+    milestone.notes = notes
     project.repo_path = repo_path
     if review.passed:
         milestone.status = "done"

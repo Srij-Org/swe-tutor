@@ -525,7 +525,9 @@ export type Milestone = {
     design_questions?: string[]
     acceptance_met?: boolean[]
     passed?: boolean
+    writing?: string[]
   }
+  notes: string
   topics: { id: string; name: string }[]
 }
 

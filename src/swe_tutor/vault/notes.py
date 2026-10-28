@@ -1226,6 +1226,40 @@ def write_all_session_logs(db: Session, graph: Graph, vault: Vault | None = None
 PROJECT_TEMPLATE = "{{project}}\n\n## Build log\n_Decisions, problems and what you learned._\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
+MAX_LOG_CHARS = 30_000
+
+
+def _demote(markdown: str, by: int = 2) -> str:
+    """Headings pushed down a level or two, so a pasted file sits under one of the note's own."""
+    out, fenced = [], False
+    for line in markdown.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        elif not fenced and re.match(r"#{1,6} ", line):
+            hashes = len(line) - len(line.lstrip("#"))
+            line = "#" * min(6, hashes + by) + line[hashes:]
+        out.append(line)
+    return "\n".join(out)
+
+
+def project_log(project: Project) -> list[str]:
+    """The build log from the project's repo (LOG.md), as lines for its note; none if there isn't one."""
+    from swe_tutor.llm.projects import find_log
+
+    path = find_log(project.repo_path) if project.repo_path else None
+    if path is None:
+        return []
+    try:
+        text = path.read_text(errors="replace").strip()
+    except OSError:
+        return []
+    if not text:
+        return []
+    if len(text) > MAX_LOG_CHARS:
+        text = text[:MAX_LOG_CHARS] + "\n\n_(the rest is in the repo)_"
+    return ["", f"## Log (from {path.name})", "_Copied from your repo; edit it there._", "", _demote(text)]
+
+
 def write_project_note(db: Session, graph: Graph, project: Project, vault: Vault | None = None) -> None:
     vault = vault or get_vault()
     ms = []
@@ -1236,7 +1270,10 @@ def write_project_note(db: Session, graph: Graph, project: Project, vault: Vault
         review = ""
         if m.review:
             review = f"\n    - _Review:_ {m.review.get('summary', '')}"
-        ms.append(f"- [{box}] **{m.title}** - {m.description}\n{crit}\n    - Topics: {topics}{review}")
+        mine = ""
+        if m.notes.strip():
+            mine = "\n    - _Your notes:_ " + "\n      ".join(m.notes.strip().splitlines())
+        ms.append(f"- [{box}] **{m.title}** - {m.description}\n{crit}\n    - Topics: {topics}{review}{mine}")
     body = "\n".join([
         f"> {project.pitch}",
         "",
@@ -1249,6 +1286,7 @@ def write_project_note(db: Session, graph: Graph, project: Project, vault: Vault
         "",
         "## Scale challenges",
         *[f"- {c}" for c in project.scale_challenges],
+        *project_log(project),
     ])
     vault.write_note(f"Projects/{safe_filename(project.title)}.md",
                      {"tags": ["swe-tutor", "project"], "status": project.status, "updated": now_iso()},

@@ -351,6 +351,7 @@ class Milestone(Base):
     topic_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     status: Mapped[str] = mapped_column(String, default="todo")  # todo | doing | done
     review: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    notes: Mapped[str] = mapped_column(Text, default="", server_default="")  # the learner's, from Submit for review
 
     project: Mapped[Project] = relationship(back_populates="milestones")
 

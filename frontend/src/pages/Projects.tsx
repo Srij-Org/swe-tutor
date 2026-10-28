@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
+import { WriteItDown } from '../components/projects/WriteItDown'
 import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
@@ -214,7 +215,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
         <div className="flex gap-2">
           <a href={p.obsidian_uri}>
             <Button size="sm">
-              <BookMarked className="h-4 w-4" /> Build log
+              <BookMarked className="h-4 w-4" /> Project note
             </Button>
           </a>
           <Button
@@ -242,7 +243,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
       </div>
       <ol className="relative mt-6 space-y-3 before:absolute before:top-4 before:bottom-4 before:left-[1.69rem] before:w-px before:bg-border">
         {p.milestones.map((m, i) => (
-          <MilestoneCard key={m.id} m={m} index={i} defaultRepo={p.repo_path} />
+          <MilestoneCard key={m.id} m={m} index={i} defaultRepo={p.repo_path} asked={p.milestones[i - 1]?.review.design_questions ?? []} />
         ))}
       </ol>
       {p.scale_challenges.length > 0 && (
@@ -268,17 +269,17 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
   )
 }
 
-function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number; defaultRepo: string }) {
+function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: number; defaultRepo: string; asked: string[] }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(m.status !== 'done' && !m.review.summary)
   const [repo, setRepo] = useState(defaultRepo || '~/code/')
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(m.notes)
   const review = useMutation({
     mutationFn: () => api.post(`/milestones/${m.id}/review`, { repo_path: repo, notes }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
   const status = useMutation({
-    mutationFn: (s: string) => api.post(`/milestones/${m.id}/status`, { status: s }),
+    mutationFn: (s: string) => api.post(`/milestones/${m.id}/status`, { status: s, notes }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
   const r = m.review
@@ -327,9 +328,19 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
                   ))}
                 </ul>
               )}
+              {!!r.writing?.length && (
+                <>
+                  <p className="mt-3 font-medium">Your writing</p>
+                  <ul className="list-disc pl-5">
+                    {r.writing.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {!!r.design_questions?.length && (
                 <>
-                  <p className="mt-3 font-medium">Think about (and note your answers in the build log):</p>
+                  <p className="mt-3 font-medium">Think about (and answer in LOG.md):</p>
                   <ul className="list-disc pl-5">
                     {r.design_questions.map((q) => (
                       <li key={q}>{q}</li>
@@ -339,6 +350,13 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
               )}
             </div>
           )}
+          {m.notes && (m.status === 'done' || r.summary) && (
+            <div className="text-sm">
+              <p className="font-medium">Your notes</p>
+              <p className="whitespace-pre-wrap text-muted">{m.notes}</p>
+            </div>
+          )}
+          {m.status !== 'done' && <WriteItDown title={m.title} first={index === 0} asked={asked} />}
           {m.status !== 'done' && (
             <div className="space-y-2">
               <p className="text-sm font-medium">Submit for review</p>
@@ -352,7 +370,7 @@ function MilestoneCard({ m, index, defaultRepo }: { m: Milestone; index: number;
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
-                placeholder="What did you build? Any decisions or problems worth mentioning?"
+                placeholder="What did you build, and what would you tell yourself before starting? (LOG.md has the details.)"
                 className="field w-full p-3 text-sm"
               />
               {review.error && <ErrorBox error={review.error} />}

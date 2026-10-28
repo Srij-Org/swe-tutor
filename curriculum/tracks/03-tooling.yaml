@@ -54,6 +54,16 @@ topics:
     summary: Finding answers in documentation, error messages and library source code.
     prereqs: [py-errors@2]
     concepts: [official docs, API reference, reading tracebacks, reading library code]
+  - id: tool-writing-code
+    name: Writing about code
+    summary: >-
+      Docstrings for the contract, comments for the why, commit messages, READMEs, and a build log of
+      plans, decisions and problems that future you can learn from.
+    prereqs: [tool-git-basics, py-functions]
+    concepts: [docstring, comment explains why, commit message, README, build log, decision record]
+    levels:
+      3: Write the README, docstrings, commits and log for a small project so a stranger can run it and see why it is built that way.
+      4: Judge which writing a change needs (comment, docstring, commit body, log entry or decision record) and cut what restates the code.
   - id: tool-linting
     name: Linting, formatting and type checking
     summary: Automated code quality with ruff, formatters and type checkers.

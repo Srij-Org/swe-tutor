@@ -49,7 +49,7 @@ concepts:
   - id: code-quality
     name: Code quality and maintainability
     definition: "Writing code that others (and future you) can read, change and trust."
-    topics: [py-idioms, tool-linting, tool-test-design, eng-tech-debt, py-oop-design, tool-github]
+    topics: [py-idioms, tool-linting, tool-test-design, eng-tech-debt, py-oop-design, tool-github, tool-writing-code]
   - id: testing
     name: Testing and verification
     definition: "Checking automatically that software does what it should, from unit tests to evals of model output."

@@ -368,8 +368,15 @@ thoughtful senior engineer.
   with a severity. Give a hint toward each fix rather than the fix itself.
 - Ask 2-4 design questions that make the learner articulate the tradeoffs behind their
   choices - these build engineering judgement.
+- writing: 1-3 notes on how the learner writes about the code - commit messages, README,
+  docstrings, comments and their build log (LOG.md). Quote one real example from the repo in
+  each note and say what would make it more useful to them in six months (comments that say
+  why, not what; commits that say what changed and why; a log that records plans, decisions
+  and causes of problems). If the last milestone's design questions are listed, say whether the
+  log answers them. Hints, not rewritten docs; writing alone never decides passed.
 - topic_evidence: for curriculum topic ids the milestone exercises, estimate the depth level
-  the code demonstrates and a score (0-1) for how well."""
+  the code demonstrates and a score (0-1) for how well. For the writing topic, judge the
+  writing above; leave it out if there is too little to judge."""
 
 LEETCODE_REVIEWER = f"""\
 You review a learner's solution to a LeetCode problem for a personal software-engineering tutor.

@@ -228,7 +228,7 @@ def _project(p: Project, g) -> dict[str, Any]:
         "stack": p.stack, "scale_challenges": p.scale_challenges, "repo_path": p.repo_path,
         "topics": [{"id": t, "name": g.topics[t].name} for t in p.topic_ids if t in g.topics],
         "milestones": [{"id": m.id, "title": m.title, "description": m.description, "acceptance": m.acceptance,
-                        "status": m.status, "review": m.review,
+                        "status": m.status, "review": m.review, "notes": m.notes,
                         "topics": [{"id": t, "name": g.topics[t].name} for t in m.topic_ids if t in g.topics]}
                        for m in p.milestones],
         "obsidian_uri": obsidian_uri(f"Projects/{notes.safe_filename(p.title)}.md"),
@@ -307,6 +307,7 @@ def review_milestone(milestone_id: int, body: MilestoneReview, db: Session = Dep
 
 class MilestoneStatus(BaseModel):
     status: str
+    notes: str | None = None
 
 
 @router.post("/milestones/{milestone_id}/status")
@@ -317,6 +318,8 @@ def set_milestone_status(milestone_id: int, body: MilestoneStatus, db: Session =
     if body.status not in ("todo", "doing", "done"):
         raise ValueError("Invalid status")
     m.status = body.status
+    if body.notes is not None:
+        m.notes = body.notes
     db.flush()
     g = load_graph(db)
     notes.write_project_note(db, g, m.project)
