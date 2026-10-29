@@ -20,3 +20,10 @@ export function setCalm(on: boolean) {
   }
   window.dispatchEvent(new Event('tutor:calm'))
 }
+
+/** Motion is on: neither Reduce motion (macOS, iOS) nor "Fewer animations". */
+export function motionAllowed(): boolean {
+  if (typeof window === 'undefined') return false
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+  return !document.documentElement.hasAttribute('data-calm')
+}

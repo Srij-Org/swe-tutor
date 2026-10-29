@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { Flame, Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
 import type { Tone } from './tones'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
 
@@ -20,7 +20,8 @@ export function Button({
       disabled={props.disabled || loading}
       className={clsx(
         'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
-        'transition-[color,background-color,border-color,box-shadow,transform,filter,opacity] duration-150',
+        // Hover changes colour only (quick, and nothing moves); a press scales down a touch and back.
+        '[transition:color_120ms,background-color_120ms,border-color_120ms,opacity_120ms,transform_160ms_var(--ease-settle)]',
         'enabled:active:scale-[0.97]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
@@ -28,11 +29,11 @@ export function Button({
         size === 'md' && 'h-10 px-4 text-sm',
         size === 'lg' && 'h-12 px-6 text-base',
         variant === 'primary' &&
-          'bg-linear-to-br from-accent to-[color-mix(in_oklab,var(--accent)_65%,var(--accent-2))] text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.28),var(--elev-card)] enabled:hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.28),var(--elev-accent)] enabled:hover:brightness-110',
-        variant === 'secondary' && 'surface border border-border text-text shadow-card hover:border-[color-mix(in_oklab,var(--border)_60%,var(--text))] hover:bg-surface-2',
+          'bg-accent text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] enabled:hover:bg-[color-mix(in_oklab,var(--accent)_88%,white)]',
+        variant === 'secondary' && 'border border-border bg-surface text-text hover:border-[color-mix(in_oklab,var(--border)_55%,var(--muted))] hover:bg-surface-2',
         variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
-        variant === 'danger' && 'bg-bad text-white hover:opacity-90',
-        variant === 'good' && 'bg-good text-white enabled:hover:brightness-110',
+        variant === 'danger' && 'bg-bad text-bg hover:opacity-90',
+        variant === 'good' && 'bg-good text-bg enabled:hover:brightness-110',
         className,
       )}
     >
@@ -42,8 +43,10 @@ export function Button({
   )
 }
 
-/** Hover lift for anything clickable that looks like a card. */
-export const LIFT = 'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-lift'
+/** Hover for anything clickable that looks like a card: its border and surface brighten a little.
+ * Nothing moves (hover is something you do all day: it should answer, not perform). */
+export const LIFT =
+  'transition-[border-color,background-color] duration-150 hover:border-[color-mix(in_oklab,var(--border)_55%,var(--muted))] hover:bg-[color-mix(in_oklab,var(--surface)_80%,var(--surface-2))]'
 
 export function Card({
   className,
@@ -103,16 +106,16 @@ export function Logo({ size = 32, className }: { size?: number; className?: stri
   const id = useId()
   return (
     <span
-      className={clsx('relative grid shrink-0 place-items-center overflow-hidden rounded-[28%] border border-white/10 bg-[#0a0a13]', className)}
+      className={clsx('relative grid shrink-0 place-items-center overflow-hidden rounded-[28%] border border-white/10 bg-[#0a0606]', className)}
       style={{ width: size, height: size }}
       aria-hidden
     >
-      <span className="absolute inset-0 bg-[radial-gradient(90%_90%_at_10%_100%,rgb(91_75_255/0.55),transparent_70%),radial-gradient(80%_80%_at_95%_0%,rgb(194_107_255/0.45),transparent_70%)]" />
-      <svg viewBox="200 260 624 504" className="relative h-[62%] w-[62%] drop-shadow-[0_0_6px_rgb(180_156_255/0.8)]">
+      <span className="absolute inset-0 bg-[radial-gradient(90%_90%_at_10%_100%,rgb(255_58_31/0.55),transparent_70%),radial-gradient(80%_80%_at_95%_0%,rgb(255_143_61/0.45),transparent_70%)]" />
+      <svg viewBox="200 260 624 504" className="relative h-[62%] w-[62%] drop-shadow-[0_0_6px_rgb(255_122_74/0.8)]">
         <defs>
           <linearGradient id={id} x1="0.2" y1="0.8" x2="0.8" y2="0.2">
-            <stop offset="0" stopColor="#9d9aff" />
-            <stop offset="1" stopColor="#f3b4ff" />
+            <stop offset="0" stopColor="#ff6a3d" />
+            <stop offset="1" stopColor="#ffc48a" />
           </linearGradient>
         </defs>
         <path d="M288 672 L448 352 L576 576 L640 480 L736 672" fill="none" stroke={`url(#${id})`} strokeWidth="78" strokeLinecap="round" strokeLinejoin="round" />
@@ -150,10 +153,12 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={clsx('shimmer rounded-md', className)} aria-hidden />
 }
 
-/** A page-shaped placeholder while a page's data loads. */
+/** A page-shaped placeholder while a page's data loads. It waits a moment before showing: most loads
+ * finish first, and a skeleton that flashes for 80ms reads as flicker. */
 export function Loading({ label = 'Loading…' }: { label?: string }) {
+  const shown = useAfter(180)
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8" role="status">
+    <div className={clsx('mx-auto max-w-5xl px-6 py-8 transition-opacity duration-200', !shown && 'opacity-0')} role="status">
       <span className="sr-only">{label}</span>
       <Skeleton className="h-7 w-56" />
       <Skeleton className="mt-2 h-4 w-80 max-w-full" />
@@ -175,6 +180,16 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** True once `ms` have passed since mounting. */
+function useAfter(ms: number) {
+  const [after, setAfter] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAfter(true), ms)
+    return () => window.clearTimeout(timer)
+  }, [ms])
+  return after
 }
 
 /** False on the first paint, true just after: lets a bar or ring grow from zero on mount. */
@@ -207,19 +222,30 @@ export function useCountUp(target: number, ms = 800, delayMs = 0) {
   return reduced ? target : value
 }
 
-/** Text whose first number counts up from zero ("67%", "0 of 7", "12.5 h"); the rest stays put. */
-export function CountUpText({ text, ms = 900 }: { text: string; ms?: number }) {
-  const m = /^(\D*?)(\d+(?:\.\d+)?)(.*)$/.exec(text)
-  const target = m ? Number(m[2]) : 0
-  const decimals = m?.[2].split('.')[1]?.length ?? 0
-  const value = useCountUp(target, ms)
-  if (!m) return <>{text}</>
+/** Text whose digits roll into place like an odometer ("67%", "3 of 7", "12.5 h"), each column a
+ * moment after the one to its right; changing the value rolls them again. The real text stays the
+ * element's text (screen readers, copying); the reel is drawn by CSS (.odo-digit in index.css). */
+export function Odometer({ text, className }: { text: string | number; className?: string }) {
+  const chars = [...String(text)]
+  const entered = useEntered()
+  const digits = chars.filter((c) => /\d/.test(c)).length
+  let seen = 0
   return (
-    <>
-      {m[1]}
-      {value.toFixed(decimals)}
-      {m[3]}
-    </>
+    <span className={clsx('odo', className)}>
+      {chars.map((c, i) => {
+        if (!/\d/.test(c)) return c
+        const fromRight = digits - ++seen
+        return (
+          <span
+            key={i}
+            className="odo-digit"
+            style={{ '--n': entered ? Number(c) : 0, '--d': `${fromRight * 70}ms` } as CSSProperties}
+          >
+            <span className="odo-real">{c}</span>
+          </span>
+        )
+      })}
+    </span>
   )
 }
 
@@ -259,7 +285,7 @@ export function Ring({
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={entered ? c * (1 - v) : c}
-          style={{ transition: 'stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s' }}
+          style={{ transition: 'stroke-dashoffset 0.9s var(--ease-settle), stroke 0.3s' }}
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children}</div>
@@ -290,9 +316,8 @@ export function ProgressBar({ value, className, tone = 'accent' }: { value: numb
     <div className={clsx('h-1.5 w-full overflow-hidden rounded-full bg-surface-2', className)}>
       <div
         className={clsx(
-          'relative h-full rounded-full transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          'h-full rounded-full transition-[width] duration-700 ease-settle',
           BAR_TONE[tone],
-          v > 0 && 'after:absolute after:inset-y-0 after:right-0 after:w-4 after:rounded-full after:bg-white/35 after:blur-[3px]',
         )}
         style={{ width: `${(entered ? v : 0) * 100}%` }}
       />
@@ -314,7 +339,7 @@ export function IconTile({ icon: Icon, tone, size = 'md', solid, className }: { 
         size === 'md' && 'h-9 w-9 rounded-lg',
         size === 'lg' && 'h-12 w-12 rounded-xl',
         solid
-          ? 'bg-linear-to-br from-[color-mix(in_oklab,var(--tone)_70%,white)] to-tone text-surface shadow-[0_6px_18px_-6px_var(--tone)]'
+          ? 'bg-tone text-bg'
           : 'bg-tone-soft text-tone ring-1 ring-tone/15',
         className,
       )}
@@ -340,14 +365,13 @@ export function PageHeader({
   eyebrow?: ReactNode
 }) {
   return (
-    <div className={clsx('relative isolate mb-8 flex flex-wrap items-end justify-between gap-4', `tone-${tone}`)}>
-      <div className="pointer-events-none absolute -top-16 -left-10 -z-10 h-40 w-72 rounded-full bg-tone/10 blur-3xl" aria-hidden />
-      <div className="flex min-w-0 items-center gap-4">
-        {icon && <IconTile icon={icon} size="lg" solid />}
+    <div className={clsx('mb-8 flex flex-wrap items-end justify-between gap-4', `tone-${tone}`)}>
+      <div className="flex min-w-0 items-center gap-3.5">
+        {icon && <IconTile icon={icon} size="lg" />}
         <div className="min-w-0">
           {eyebrow && <p className="eyebrow mb-1 text-tone">{eyebrow}</p>}
-          <h1 className="bg-linear-to-b from-text to-[color-mix(in_oklab,var(--text)_62%,var(--tone))] bg-clip-text pb-0.5 text-[2rem] leading-tight font-semibold text-transparent">{title}</h1>
-          {subtitle && <p className="mt-1 max-w-2xl text-sm text-muted">{subtitle}</p>}
+          <h1 className="title-in text-[1.75rem] leading-tight font-semibold">{title}</h1>
+          {subtitle && <p className="title-in title-in-2 mt-1 max-w-2xl text-sm text-muted">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
@@ -388,21 +412,20 @@ export function SectionHeader({
 /** A headline number with its label, an icon and a wash of colour in the corner. */
 export function StatTile({ icon, tone = 'indigo', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
   return (
-    <div className={clsx('surface relative isolate overflow-hidden rounded-2xl border border-border p-4 shadow-card', LIFT, `tone-${tone}`)}>
-      <div className="pointer-events-none absolute -top-10 -right-10 -z-10 h-28 w-28 rounded-full bg-tone/12 blur-2xl" aria-hidden />
+    <div className={clsx('surface rounded-2xl border border-border p-4 shadow-card', `tone-${tone}`)}>
       <div className="flex items-center justify-between gap-2">
         <p className="eyebrow text-muted">{label}</p>
         <IconTile icon={icon} size="sm" />
       </div>
       <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
-        <CountUpText text={value} />
+        <Odometer text={value} />
       </p>
       {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
     </div>
   )
 }
 
-/** A row of mutually exclusive choices, the chosen one raised. */
+/** A row of mutually exclusive choices; a raised marker springs across to the chosen one. */
 export function Segmented<T extends string | number | boolean | null>({
   options,
   value,
@@ -416,8 +439,24 @@ export function Segmented<T extends string | number | boolean | null>({
   label: string
   size?: 'sm' | 'md'
 }) {
+  const group = useRef<HTMLDivElement>(null)
+  const [marker, setMarker] = useState<{ left: number; width: number } | null>(null)
+  const index = options.findIndex((o) => o.value === value)
+  useLayoutEffect(() => {
+    const el = group.current?.children[index + 1] as HTMLElement | undefined // [0] is the marker
+    setMarker(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
+  }, [index, options.length])
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-border bg-surface-2/70 p-1 shadow-card">
+    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex rounded-xl border border-border bg-surface-2/70 p-1 shadow-card">
+      <span
+        aria-hidden
+        className={clsx(
+          'absolute top-1 bottom-1 rounded-lg bg-surface shadow-lift ring-1 ring-border',
+          'transition-[left,width] duration-300 ease-smooth',
+          !marker && 'opacity-0',
+        )}
+        style={marker ?? undefined}
+      />
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -426,9 +465,9 @@ export function Segmented<T extends string | number | boolean | null>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'rounded-lg font-medium transition-all duration-200 active:scale-95',
+            'relative rounded-lg font-medium transition-colors duration-150',
             size === 'md' ? 'px-3.5 py-1.5 text-sm' : 'px-2.5 py-1 text-xs',
-            value === o.value ? 'bg-surface text-text shadow-lift ring-1 ring-border' : 'text-muted hover:text-text',
+            value === o.value ? 'text-text' : 'text-muted hover:text-text',
           )}
         >
           {o.label}
@@ -446,8 +485,8 @@ export function Chip({ active, onClick, children }: { active: boolean; onClick: 
       onClick={onClick}
       aria-pressed={active}
       className={clsx(
-        'rounded-full border px-3 py-1 text-xs font-medium capitalize transition-all duration-150 active:scale-95',
-        active ? 'border-accent bg-accent text-accent-fg shadow-accent' : 'border-border bg-surface text-muted hover:border-accent/50 hover:text-text',
+        'rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors duration-150',
+        active ? 'border-accent bg-accent text-accent-fg' : 'border-border bg-surface text-muted hover:border-accent/50 hover:text-text',
       )}
     >
       {children}
@@ -469,7 +508,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
       >
         <span
           className={clsx(
-            'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ease-bounce',
+            'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-[#fff4ec] shadow transition-transform duration-200 ease-smooth',
             checked && 'translate-x-4',
           )}
         />
@@ -557,7 +596,7 @@ export function TrackBar({ name, value, right, title }: { name: string; value: n
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-surface-2">
         <div
-          className="h-full rounded-full bg-linear-to-r from-[color-mix(in_oklab,var(--tone)_55%,transparent)] to-tone transition-[width] duration-700"
+          className="h-full rounded-full bg-tone transition-[width] duration-700 ease-settle"
           style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
         />
       </div>

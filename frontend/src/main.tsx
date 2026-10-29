@@ -1,12 +1,16 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/opsz.css'
 import '@fontsource-variable/jetbrains-mono'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { createBrowserRouter, createRoutesFromElements, Route } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { Layout } from './components/Layout'
 import { calmSaved, setCalm } from './calm'
-import { lightSaved, setLight } from './theme'
+import { applyTheme } from './theme'
+import { DarkroomClock } from './components/Darkroom'
+import { IslandHost } from './components/Island'
+import { cancelOnInteraction, morphEveryNavigation } from './transitions'
 import './index.css'
 import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
@@ -20,6 +24,8 @@ import { TodayPage } from './pages/Today'
 import { TopicPage } from './pages/TopicPage'
 import { WelcomePage } from './pages/Welcome'
 import { CLOUD } from './mode'
+import { prefetchOnIntent, prefetchPage } from './prefetch'
+import { queryClient } from './queryClient'
 import { PhoneLayout } from './components/phone/PhoneLayout'
 import { LoginPage } from './pages/phone/Login'
 import { MorePage } from './pages/phone/More'
@@ -28,57 +34,57 @@ import { PocketTodayPage } from './pages/phone/PocketToday'
 import { TopicsPage } from './pages/phone/Topics'
 
 if (calmSaved()) setCalm(true)
-if (lightSaved()) setLight(true)
+applyTheme()
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
-})
+
+/** The phone's deployment: reviews, and reading how you're doing. */
+const PHONE_ROUTES = (
+  <>
+    <Route path="/login" element={<LoginPage />} />
+    <Route path="/session/:id" element={<SessionPage />} />
+    <Route element={<PhoneLayout />}>
+      <Route index element={<PocketTodayPage />} />
+      <Route path="/progress" element={<ProgressPage />} />
+      <Route path="/topics" element={<TopicsPage />} />
+      <Route path="/topic/:id" element={<TopicPage />} />
+      <Route path="/stats" element={<StatsPage />} />
+      <Route path="/more" element={<MorePage />} />
+      <Route path="*" element={<OnYourMacPage />} />
+    </Route>
+  </>
+)
+
+const MAC_ROUTES = (
+  <>
+    <Route path="/session/:id" element={<SessionPage />} />
+    <Route element={<Layout />}>
+      <Route index element={<TodayPage />} />
+      <Route path="/welcome" element={<WelcomePage />} />
+      <Route path="/map" element={<MapPage />} />
+      <Route path="/topic/:id" element={<TopicPage />} />
+      <Route path="/library" element={<LibraryPage />} />
+      <Route path="/projects" element={<ProjectsPage />} />
+      <Route path="/progress" element={<ProgressPage />} />
+      <Route path="/stats" element={<StatsPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Route>
+  </>
+)
+
+// A data router: it's what runs a navigation inside a View Transition (pages flow into each other).
+// Each page's data is fetched before the transition starts (and when you point at a link to it), so
+// pages fade in with their content rather than a skeleton.
+const router = morphEveryNavigation(createBrowserRouter(createRoutesFromElements(CLOUD ? PHONE_ROUTES : MAC_ROUTES)), prefetchPage)
+prefetchOnIntent()
+cancelOnInteraction()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        {CLOUD ? <PhoneRoutes /> : <MacRoutes />}
-      </BrowserRouter>
+      <RouterProvider router={router} />
+      <IslandHost />
+      <DarkroomClock />
     </QueryClientProvider>
   </StrictMode>,
 )
-
-/** The phone's deployment: reviews, and reading how you're doing. */
-function PhoneRoutes() {
-  return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/session/:id" element={<SessionPage />} />
-      <Route element={<PhoneLayout />}>
-        <Route index element={<PocketTodayPage />} />
-        <Route path="/progress" element={<ProgressPage />} />
-        <Route path="/topics" element={<TopicsPage />} />
-        <Route path="/topic/:id" element={<TopicPage />} />
-        <Route path="/stats" element={<StatsPage />} />
-        <Route path="/more" element={<MorePage />} />
-        <Route path="*" element={<OnYourMacPage />} />
-      </Route>
-    </Routes>
-  )
-}
-
-function MacRoutes() {
-  return (
-    <Routes>
-      <Route path="/session/:id" element={<SessionPage />} />
-      <Route element={<Layout />}>
-        <Route index element={<TodayPage />} />
-        <Route path="/welcome" element={<WelcomePage />} />
-        <Route path="/map" element={<MapPage />} />
-        <Route path="/topic/:id" element={<TopicPage />} />
-        <Route path="/library" element={<LibraryPage />} />
-        <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/progress" element={<ProgressPage />} />
-        <Route path="/stats" element={<StatsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
-  )
-}

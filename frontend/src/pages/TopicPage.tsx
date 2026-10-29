@@ -69,16 +69,15 @@ export function TopicPage() {
           <Link to={CLOUD ? '/topics' : '/map'} className="group inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-text">
             <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> {CLOUD ? 'Topics' : 'Map'}
           </Link>
-          <div className={clsx('relative isolate mt-3 flex flex-wrap items-start justify-between gap-4', 'tone-teal')}>
-            <div className="pointer-events-none absolute -top-16 -left-10 -z-10 h-40 w-72 rounded-full bg-tone/12 blur-3xl" aria-hidden />
+          <div className={clsx('mt-3 flex flex-wrap items-start justify-between gap-4', 'tone-teal')}>
             <div className="flex min-w-0 items-start gap-4">
               <Ring value={t.target ? t.edge / t.target : 0} size={60} stroke={5} tone={complete ? 'good' : 'accent'} label={`Level ${t.edge} of ${t.target}`}>
                 <span className="text-sm font-semibold tabular-nums">L{t.edge}</span>
               </Ring>
               <div className="min-w-0">
                 <p className="text-xs font-semibold tracking-wider text-tone uppercase">{t.track}</p>
-                <h1 className="text-3xl font-semibold tracking-tight">{t.name}</h1>
-                <p className="mt-1 max-w-2xl text-muted">{t.summary}</p>
+                <h1 className="title-in text-3xl font-semibold tracking-tight">{t.name}</h1>
+                <p className="title-in title-in-2 mt-1 max-w-2xl text-muted">{t.summary}</p>
                 {t.added_from && (
                   <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                     <Sparkles className="h-3.5 w-3.5 text-accent" /> Added{t.added_on ? ` ${shortDate(t.added_on)}` : ''} ·{' '}

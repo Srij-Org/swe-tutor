@@ -10,7 +10,7 @@ const show = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>)
 describe('pace on Today', () => {
   it('counts the week, and says nothing more when new topics are coming', () => {
     show(<PaceLine pace={{ new_topics: 2, levels: 5, new_recently: true }} resting={[]} now={now} />)
-    expect(screen.getByText('This week: 2 new topics · 5 levels learned')).toBeTruthy()
+    expect(screen.getByText(/This week:/).textContent).toBe('This week: 2 new topics · 5 levels learned')
     expect(screen.queryByText(/No new topic/)).toBeNull()
     expect(screen.queryByText(/Resting/)).toBeNull()
   })
@@ -26,7 +26,7 @@ describe('pace on Today', () => {
         now={now}
       />,
     )
-    expect(screen.getByText('This week: 0 new topics · 1 level learned')).toBeTruthy()
+    expect(screen.getByText(/This week:/).textContent).toBe('This week: 0 new topics · 1 level learned')
     expect(screen.getByText(/No new topic in the last week/)).toBeTruthy()
     const shell = screen.getByRole('link', { name: 'Terminal and shell basics L3' })
     expect(shell.getAttribute('href')).toBe('/topic/tool-shell')

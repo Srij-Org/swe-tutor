@@ -19,14 +19,14 @@
     <!-- The page runs under the status bar (white text), the ambient light behind it. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Tutor" />
-    <meta name="theme-color" content="#08090d" />
+    <meta name="theme-color" content="#0a0606" />
     <meta name="color-scheme" content="dark light" />
     <title>SWE Tutor</title>
     <!-- Until the app's script runs: the dark ground and the logo, breathing, never a white flash. -->
     <style>
-      html, body { margin: 0; background: #08090d; }
+      html, body { margin: 0; background: #0a0606; }
       #boot { position: fixed; inset: 0; display: grid; place-items: center; }
-      #boot svg { width: 64px; filter: drop-shadow(0 0 14px rgb(180 156 255 / 0.7)); animation: boot 1.4s ease-in-out infinite alternate; }
+      #boot svg { width: 64px; filter: drop-shadow(0 0 14px rgb(255 122 74 / 0.7)); animation: boot 1.4s ease-in-out infinite alternate; }
       @keyframes boot { from { opacity: 0.45; } to { opacity: 1; } }
       @media (prefers-reduced-motion: reduce) { #boot svg { animation: none; } }
     </style>
@@ -37,8 +37,8 @@
         <svg viewBox="200 260 624 504">
           <defs>
             <linearGradient id="boot-line" x1="0.2" y1="0.8" x2="0.8" y2="0.2">
-              <stop offset="0" stop-color="#9d9aff" />
-              <stop offset="1" stop-color="#f3b4ff" />
+              <stop offset="0" stop-color="#ff6a3d" />
+              <stop offset="1" stop-color="#ffc48a" />
             </linearGradient>
           </defs>
           <path d="M288 672 L448 352 L576 576 L640 480 L736 672" fill="none" stroke="url(#boot-line)" stroke-width="70" stroke-linecap="round" stroke-linejoin="round" />

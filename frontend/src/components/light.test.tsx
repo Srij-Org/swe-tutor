@@ -1,11 +1,11 @@
-// The redesign's logic: what the session's light answers to, numbers that count up, colour mixing,
+// The redesign's logic: what the session's light answers to, odometer numbers, colour mixing,
 // and the still fallbacks where the GPU light can't run (jsdom has no WebGPU).
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Ambience, liveMotion } from './Ambience'
 import { mix } from './AmbientShader'
 import { signalAnswer, SessionLight, type Pulse } from './SessionLight'
-import { CountUpText } from './ui'
+import { Odometer } from './ui'
 
 function heard() {
   const pulses: Omit<Pulse, 'id'>[] = []
@@ -54,20 +54,23 @@ describe('without WebGPU', () => {
   })
 })
 
-describe('CountUpText', () => {
-  it('ends on the text as given, keeping decimals and the words around the number', async () => {
-    render(
+describe('Odometer', () => {
+  it('keeps the text as given, and rolls each digit to its place', async () => {
+    const { container } = render(
       <p>
-        <CountUpText text="12.5 h this week" ms={10} />
+        <Odometer text="12.5 h this week" />
       </p>,
     )
-    expect(await screen.findByText('12.5 h this week')).toBeTruthy()
+    expect(container.textContent).toBe('12.5 h this week')
+    const reels = [...container.querySelectorAll<HTMLElement>('.odo-digit')]
+    expect(reels).toHaveLength(3)
+    await waitFor(() => expect(reels.map((r) => r.style.getPropertyValue('--n'))).toEqual(['1', '2', '5']))
   })
 
   it('leaves text without a number alone', () => {
     render(
       <p>
-        <CountUpText text="none yet" />
+        <Odometer text="none yet" />
       </p>,
     )
     expect(screen.getByText('none yet')).toBeTruthy()
@@ -89,34 +92,41 @@ describe('a pulse fades and switches its layers off', () => {
     vi.resetModules()
   })
 
-  it('lights for about a second and a half, then nothing is left drawing', async () => {
+  it('lights for about a second and a half, then only the resting embers are left drawing', async () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
     // Stand-ins for the GPU layers: each shows whether it's drawn and how strongly.
-    const layer = (name: string) => (p: { visible?: boolean; opacity?: number }) => (
-      <i data-layer={name} data-visible={String(p.visible !== false)} data-opacity={p.opacity ?? 1} />
+    const layer = (name: string) => (p: { visible?: boolean; opacity?: number; count?: number }) => (
+      <i data-layer={p.count ? `${name}-${p.count}` : name} data-visible={String(p.visible !== false)} data-opacity={p.opacity ?? 1} />
     )
     vi.doMock('shaders/react', () => ({
       Shader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
       MeshGradient: layer('mesh'),
       RadialGradient: layer('swell'),
       Ripples: layer('ripples'),
-      Godrays: layer('rays'),
-      FloatingParticles: layer('sparks'),
+      FloatingParticles: layer('embers'),
     }))
     const { default: SessionShader } = await import('./SessionShader')
-    const colours = { bg: '#08090d', accent: '#918eff', accent2: '#c38bff', good: '#4ade80', warn: '#fbbf24' }
+    const colours = { bg: '#0a0606', accent: '#ff4f32', accent2: '#ff8f3d', good: '#c4d84a', warn: '#ffae3d' }
     const props = { colours, onReady: () => {}, onUnavailable: () => {} }
     const { container, rerender } = render(<SessionShader pulse={null} {...props} />)
-    const swell = () => container.querySelector('[data-layer="swell"]')!
-    expect(swell().getAttribute('data-visible')).toBe('false')
+    const at = (name: string) => container.querySelector(`[data-layer="${name}"]`)!
+    const resting = () => Number(at('embers-70').getAttribute('data-opacity'))
+    expect(at('swell').getAttribute('data-visible')).toBe('false')
+    const rest = resting()
 
     rerender(<SessionShader pulse={{ kind: 'right', strength: 1.5, id: 1 }} {...props} />)
     await act(() => vi.advanceTimersByTimeAsync(200))
-    expect(swell().getAttribute('data-visible')).toBe('true')
-    expect(Number(swell().getAttribute('data-opacity'))).toBeLessThanOrEqual(0.25)
+    expect(at('swell').getAttribute('data-visible')).toBe('true')
+    expect(Number(at('swell').getAttribute('data-opacity'))).toBeLessThanOrEqual(0.25)
+    expect(resting()).toBeGreaterThan(rest) // the embers flare
 
     await act(() => vi.advanceTimersByTimeAsync(1600))
-    for (const name of ['swell', 'ripples', 'rays', 'sparks'])
-      expect(container.querySelector(`[data-layer="${name}"]`)!.getAttribute('data-visible')).toBe('false')
+    for (const name of ['swell', 'ripples', 'embers-320']) expect(at(name).getAttribute('data-visible')).toBe('false')
+    expect(at('embers-70').getAttribute('data-visible')).toBe('true')
+    expect(resting()).toBe(rest)
+
+    rerender(<SessionShader pulse={{ kind: 'wrong', strength: 1, id: 2 }} {...props} />)
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    expect(resting()).toBeLessThan(rest) // a miss dims them
   })
 })

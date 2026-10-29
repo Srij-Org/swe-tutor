@@ -32,7 +32,8 @@ import { Link, useNavigate } from 'react-router'
 import { api, isNew, type GraphData, type GraphTopic } from '../../api'
 import { Button, LevelDots, LEVEL_NAMES } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
-import { lightSaved } from '../../theme'
+import { isLight } from '../../theme'
+import { motionAllowed } from '../../calm'
 import { MapBackdrop } from './MapBackdrop'
 
 type State = GraphTopic['state']
@@ -45,10 +46,12 @@ const STATE_LABEL: Record<State, string> = {
   locked: 'Needs prerequisites',
 }
 
-function animation(): number {
-  const calm = document.documentElement.hasAttribute('data-calm') || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  return calm ? 0 : 400 // viewport moves are JavaScript, so the CSS motion rules don't reach them
+function animation(ms = 400): number {
+  return motionAllowed() ? ms : 0 // viewport moves are JavaScript, so the CSS motion rules don't reach them
 }
+// Moving to a topic you picked: long enough to see where it is on the map, slowing as it arrives.
+const FLY_MS = 900
+const easeOut = (t: number) => 1 - (1 - t) ** 4
 
 // ---------------------------------------------------------------- node
 
@@ -167,7 +170,15 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
 
 // ---------------------------------------------------------------- edge
 
-type EdgeData = { points: Point[]; tone: 'calm' | 'needs' | 'unlocks' | 'unmet'; dim: boolean; level: number; label: boolean }
+type EdgeData = {
+  points: Point[]
+  tone: 'calm' | 'needs' | 'unlocks' | 'unmet'
+  dim: boolean
+  level: number
+  label: boolean
+  /** On the path to (or from) the topic you're pointing at or picked: it draws in, once. */
+  lit: boolean
+}
 
 const STROKE: Record<EdgeData['tone'], string> = {
   calm: 'color-mix(in oklab, var(--border), var(--muted) 30%)',
@@ -178,13 +189,14 @@ const STROKE: Record<EdgeData['tone'], string> = {
 
 const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
   if (!data) return null
-  const { points, tone, dim, level, label } = data
+  const { points, tone, dim, level, label, lit } = data
   const end = points[points.length - 1]
+  const path = roundedPath(points)
   return (
     <>
       <BaseEdge
         id={id}
-        path={roundedPath(points)}
+        path={path}
         style={{
           stroke: STROKE[tone],
           strokeWidth: tone === 'calm' ? 1 : 2,
@@ -192,6 +204,9 @@ const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Edge<EdgeDat
           opacity: dim ? 0.12 : 1,
         }}
       />
+      {lit && (
+        <path d={path} pathLength={1} className="path-lit" fill="none" stroke="var(--accent-2)" strokeWidth={2} strokeLinecap="round" />
+      )}
       {label && (
         <EdgeLabelRenderer>
           <span
@@ -229,6 +244,16 @@ function Graph({ g }: { g: GraphData }) {
   const navigate = useNavigate()
   const [track, setTrack] = useState('mine')
   const [selected, setSelected] = useState<string | null>(null)
+  const [hovered, setHovered] = useState<string | null>(null)
+  // Pointing at a topic lights its paths only once the pointer rests on it (sweeping across the map
+  // shouldn't flicker every path it passes).
+  const hoverTimer = useRef(0)
+  const pointAt = useCallback((id: string | null) => {
+    window.clearTimeout(hoverTimer.current)
+    if (id === null) setHovered(null)
+    else hoverTimer.current = window.setTimeout(() => setHovered(id), 140)
+  }, [])
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
   const [onlyStates, setOnlyStates] = useState<Set<State>>(new Set())
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
@@ -268,6 +293,10 @@ function Graph({ g }: { g: GraphData }) {
 
   const ancestors = useMemo(() => (selected ? reach(selected, needs) : new Set<string>()), [selected, needs])
   const descendants = useMemo(() => (selected ? reach(selected, unlocks) : new Set<string>()), [selected, unlocks])
+  // The paths that light up: to and from the selected topic, or the one under the pointer.
+  const lit = selected ?? hovered
+  const litNeeds = useMemo(() => (lit ? reach(lit, needs) : new Set<string>()), [lit, needs])
+  const litUnlocks = useMemo(() => (lit ? reach(lit, unlocks) : new Set<string>()), [lit, unlocks])
   const q = query.trim().toLowerCase()
   const matches = useMemo(
     () => (q ? g.topics.filter((t) => visible.has(t.id) && t.name.toLowerCase().includes(q)).slice(0, 8) : []),
@@ -309,6 +338,9 @@ function Graph({ g }: { g: GraphData }) {
         const inNeeds = selected !== null && (e.to === selected || ancestors.has(e.to)) && (ancestors.has(e.from))
         const inUnlocks = selected !== null && (e.from === selected || descendants.has(e.from)) && descendants.has(e.to)
         const unmet = (byId.get(e.from)?.edge ?? 0) < e.level
+        const onPath =
+          lit !== null &&
+          (((e.to === lit || litNeeds.has(e.to)) && litNeeds.has(e.from)) || ((e.from === lit || litUnlocks.has(e.from)) && litUnlocks.has(e.to)))
         const tone: EdgeData['tone'] = inNeeds ? (unmet ? 'unmet' : 'needs') : inUnlocks ? 'unlocks' : 'calm'
         return {
           id,
@@ -322,10 +354,11 @@ function Graph({ g }: { g: GraphData }) {
             dim: selected !== null && tone === 'calm',
             level: e.level,
             label: inNeeds && e.to === selected, // what this topic needs, at which depth
+            lit: onPath,
           },
         }
       })
-  }, [layout.data, g, visible, selected, ancestors, descendants, byId])
+  }, [layout.data, g, visible, selected, ancestors, descendants, byId, lit, litNeeds, litUnlocks])
 
   const fitFrontier = useCallback(async () => {
     const focus = g.topics.filter((t) => visible.has(t.id) && (t.state === 'frontier' || t.state === 'learning'))
@@ -337,7 +370,7 @@ function Graph({ g }: { g: GraphData }) {
     const first = focus.find((t) => t.state === 'frontier') ?? focus[0]
     const at = first && layout.data?.pos.get(first.id)
     if (flow.getZoom() < 0.45 && at) {
-      await flow.setCenter(at.x + NODE_W / 2, at.y + NODE_H / 2, { zoom: 0.8, duration: animation() })
+      await flow.setCenter(at.x + NODE_W / 2, at.y + NODE_H / 2, { zoom: 0.8, duration: animation(FLY_MS), ease: easeOut })
     }
   }, [g, visible, needs, flow, layout.data])
   const fitAll = useCallback(() => flow.fitView({ padding: 0.05, duration: animation() }), [flow])
@@ -345,7 +378,7 @@ function Graph({ g }: { g: GraphData }) {
     (id: string) => {
       setSelected(id)
       setQuery('')
-      flow.fitView({ nodes: [{ id }], padding: 0.6, maxZoom: 1.1, duration: animation() })
+      flow.fitView({ nodes: [{ id }], padding: 0.6, maxZoom: 1.1, duration: animation(FLY_MS), ease: easeOut })
     },
     [flow],
   )
@@ -469,7 +502,7 @@ function Graph({ g }: { g: GraphData }) {
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          colorMode={lightSaved() ? 'light' : 'dark'}
+          colorMode={isLight() ? 'light' : 'dark'}
           style={{ background: 'transparent' }}
           minZoom={0.08}
           maxZoom={1.6}
@@ -477,6 +510,8 @@ function Graph({ g }: { g: GraphData }) {
           nodesConnectable={false}
           elementsSelectable={false}
           onNodeClick={(_, n) => setSelected(n.id === selected ? null : n.id)}
+          onNodeMouseEnter={(_, n) => pointAt(n.id)}
+          onNodeMouseLeave={() => pointAt(null)}
           onNodeDoubleClick={(_, n) => navigate(`/topic/${n.id}`)}
           onPaneClick={() => setSelected(null)}
           proOptions={{ hideAttribution: true }}
@@ -486,7 +521,7 @@ function Graph({ g }: { g: GraphData }) {
             zoomable
             className="rounded-lg! border! border-border! bg-surface-2!"
             maskColor="color-mix(in oklab, var(--bg) 65%, transparent)"
-            maskStrokeColor="var(--hue-teal)"
+            maskStrokeColor="var(--accent)"
             maskStrokeWidth={2}
             nodeColor={(n) => {
               const s = (n.data as NodeData).topic.state

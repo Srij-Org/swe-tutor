@@ -114,7 +114,7 @@ export function StatsPage() {
                 <div className="relative h-3 rounded-full bg-surface-2">
                   {c.accuracy !== null && (
                     <div
-                      className="h-full rounded-full bg-linear-to-r from-hue-fuchsia/50 to-hue-fuchsia transition-[width] duration-700"
+                      className="h-full rounded-full bg-hue-fuchsia transition-[width] duration-700 ease-settle"
                       style={{ width: `${c.accuracy * 100}%` }}
                     />
                   )}
@@ -143,7 +143,7 @@ export function StatsPage() {
                   </span>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-linear-to-r from-hue-amber to-hue-rose" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
+                  <div className="h-full rounded-full bg-hue-rose" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
                 </div>
               </li>
             ))}

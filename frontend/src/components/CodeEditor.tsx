@@ -3,22 +3,71 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/languages/definitions/python/register'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { useEffect, useState } from 'react'
+import { isLight } from '../theme'
 import { LEAVE_ANSWER } from './ui'
 
 // Bundle Monaco locally (core + Python only) instead of loading it from a CDN.
 self.MonacoEnvironment = { getWorker: () => new editorWorker() }
 loader.config({ monaco })
 
-function usePrefersDark() {
-  const query = '(prefers-color-scheme: dark)'
-  const [dark, setDark] = useState(() => window.matchMedia(query).matches)
+// Warm editor themes to match Ember: no blue in the code (index.css has the same colours for
+// highlighted code in lessons).
+monaco.editor.defineTheme('ember', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [
+    { token: 'comment', foreground: '8f7568', fontStyle: 'italic' },
+    { token: 'keyword', foreground: 'ff7a5c' },
+    { token: 'string', foreground: 'e6c06e' },
+    { token: 'number', foreground: 'ffb48a' },
+    { token: 'type', foreground: 'ff9466' },
+    { token: 'identifier', foreground: 'f3e3d6' },
+    { token: 'delimiter', foreground: 'c9a99a' },
+  ],
+  colors: {
+    'editor.background': '#120a09',
+    'editor.foreground': '#f3e3d6',
+    'editorLineNumber.foreground': '#5c4038',
+    'editorLineNumber.activeForeground': '#ffae3d',
+    'editorCursor.foreground': '#ff4f32',
+    'editor.selectionBackground': '#6b241866',
+    'editor.inactiveSelectionBackground': '#6b241833',
+    'editor.lineHighlightBackground': '#1e1312',
+    'editorIndentGuide.background1': '#2e1c1a',
+    'editorWidget.background': '#1e1312',
+    'editorWidget.border': '#2e1c1a',
+    'editorSuggestWidget.selectedBackground': '#3a1712',
+    'editorBracketMatch.border': '#ff8f3d',
+    'scrollbarSlider.background': '#ffffff14',
+  },
+})
+monaco.editor.defineTheme('ember-light', {
+  base: 'vs',
+  inherit: true,
+  rules: [
+    { token: 'comment', foreground: '8a6f62', fontStyle: 'italic' },
+    { token: 'keyword', foreground: 'c8321c' },
+    { token: 'string', foreground: '8a5a00' },
+    { token: 'number', foreground: 'b45309' },
+    { token: 'type', foreground: 'a3341c' },
+  ],
+  colors: {
+    'editor.background': '#fffaf7',
+    'editorCursor.foreground': '#c8321c',
+    'editorLineNumber.activeForeground': '#c8321c',
+    'editor.selectionBackground': '#f9cdbf99',
+  },
+})
+
+/** Whether the light palette is showing, following Settings (and Darkroom) as they change. */
+function useLightTheme() {
+  const [light, setLight] = useState(isLight)
   useEffect(() => {
-    const mq = window.matchMedia(query)
-    const on = (e: MediaQueryListEvent) => setDark(e.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
+    const on = () => setLight(isLight())
+    window.addEventListener('tutor:theme', on)
+    return () => window.removeEventListener('tutor:theme', on)
   }, [])
-  return dark
+  return light
 }
 
 export default function CodeEditor({
@@ -34,13 +83,13 @@ export default function CodeEditor({
   readOnly?: boolean
   language?: string
 }) {
-  const dark = usePrefersDark()
+  const light = useLightTheme()
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <Editor
         height={height}
         language={language}
-        theme={dark ? 'vs-dark' : 'vs'}
+        theme={light ? 'ember-light' : 'ember'}
         value={value}
         onChange={(v) => onChange?.(v ?? '')}
         onMount={(editor) => {

@@ -157,7 +157,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
           <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
             <span className="truncate">{KIND_LABEL[r.kind] ?? r.kind}</span>
             <span className="h-2 rounded-full bg-surface-2" aria-hidden>
-              <span className="block h-2 rounded-full bg-linear-to-r from-hue-sky to-hue-indigo" style={{ width: `${(r.median_minutes / longest) * 100}%` }} />
+              <span className="block h-2 rounded-full bg-accent" style={{ width: `${(r.median_minutes / longest) * 100}%` }} />
             </span>
             <span className="text-xs text-muted max-sm:col-span-2">
               {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}

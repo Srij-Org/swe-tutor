@@ -3,8 +3,14 @@
 import { Moon, Sprout } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Pace, Resting } from '../../api'
+import { Odometer } from '../ui'
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const plural = (n: number, word: string) => (
+  <>
+    <Odometer text={n} /> {word}
+    {n === 1 ? '' : 's'}
+  </>
+)
 
 function back(r: Resting, now: Date) {
   const until = new Date(r.until)

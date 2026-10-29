@@ -4,6 +4,7 @@ import { Home, ListTree, MoreHorizontal, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { api, type StatusData } from '../../api'
 import { Ambience } from '../Ambience'
+import { canMorph } from '../../transitions'
 import type { Tone } from '../tones'
 
 /** The phone's tabs: four, so each is a wide target (at least 44pt) on a 393pt-wide screen. */
@@ -28,20 +29,20 @@ export function PhoneLayout() {
   const budget = status.data?.budget
   return (
     <div className="page-backdrop min-h-dvh">
-      <Ambience tone={phoneTone(location.pathname)} />
-      <main className="with-tab-bar pt-safe mx-auto max-w-xl px-4">
+      <Ambience tone={phoneTone(location.pathname)} live={location.pathname === '/'} />
+      <main className="vt-page with-tab-bar pt-safe mx-auto max-w-xl px-4">
         {budget?.exceeded && (
           <p className="mt-2 rounded-lg bg-bad-soft p-3 text-sm text-bad">
             This month's budget is used up (${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)}). Raise it on your Mac.
           </p>
         )}
-        <div key={location.pathname} className="animate-page-in">
+        <div key={location.pathname} className={canMorph() ? undefined : 'animate-page-in'}>
           <Outlet />
         </div>
       </main>
       <nav
         aria-label="Sections"
-        className="glass pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
+        className="glass vt-sidebar pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
       >
         <div className="mx-auto flex max-w-xl">
           {PHONE_TABS.map(({ to, label, icon: Icon }) => (
@@ -52,7 +53,8 @@ export function PhoneLayout() {
               className={({ isActive }) =>
                 clsx(
                   'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-[11px] font-medium transition-colors',
-                  isActive ? 'text-accent [&>svg]:drop-shadow-[0_0_10px_var(--accent)]' : 'text-muted',
+                  '[&>svg]:transition-transform [&>svg]:duration-150 [&>svg]:ease-settle active:[&>svg]:scale-90',
+                  isActive ? 'text-accent' : 'text-muted',
                 )
               }
             >

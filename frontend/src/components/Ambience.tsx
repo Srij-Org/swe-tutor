@@ -67,25 +67,37 @@ export function useIdle(afterMs = 2000) {
   return idle
 }
 
-/** Soft light behind the top of the page, in the page's hue: moving (and following the cursor on
+/** The ember field behind a page, in the page's hue: light at the top, a warm glow at the bottom and
+ * embers rising between, dimmer in the middle where you read. Moving (and stirred by the cursor on
  * a Mac) where the GPU allows, a still gradient of the same colours where it doesn't. It sits
  * behind everything, so frosted panels (`glass`) show it through. */
-export function Ambience({ tone, className, pointer = false }: { tone: Tone; className?: string; pointer?: boolean }) {
+export function Ambience({
+  tone,
+  className,
+  pointer = false,
+  live: moving = true,
+}: {
+  tone: Tone
+  className?: string
+  pointer?: boolean
+  /** Embers moving (Today); false: the still light only. */
+  live?: boolean
+}) {
   const light = useLight(tone)
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(false)
   const idle = useIdle()
-  const live = light.live && !failed && idle
+  const live = moving && light.live && !failed && idle
   return (
     <div
       aria-hidden
       className={clsx(
-        'pointer-events-none fixed inset-x-0 top-0 -z-10 h-[560px] [mask-image:linear-gradient(to_bottom,black_20%,transparent)]',
+        'pointer-events-none fixed inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_8%,rgb(0_0_0/0.4)_40%,rgb(0_0_0/0.4)_70%,black)]',
         className,
       )}
       style={{ '--amb-a': `var(--hue-${tone})`, '--amb-b': `var(--hue-${COMPANION[tone]})` } as CSSProperties}
     >
-      <div className={clsx('ambience-still absolute inset-0 transition-opacity duration-1000', live && ready && 'opacity-0')} />
+      <div className={clsx('ambience-still absolute inset-0 transition-opacity duration-700', live && ready && 'opacity-0')} />
       {live && (
         <Suspense fallback={null}>
           <AmbientShader

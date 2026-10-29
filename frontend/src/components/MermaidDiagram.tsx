@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { token } from './Ambience'
 
 /** A Mermaid diagram from a lesson (```mermaid block), drawn the way Obsidian draws it in the vault.
  * Mermaid is large, so it loads only when a lesson has a diagram. If the diagram doesn't parse,
@@ -10,10 +11,24 @@ export function MermaidDiagram({ code }: { code: string }) {
 
   useEffect(() => {
     let cancelled = false
-    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+    // Drawn in the app's own colours (Ember: warm, no blue), read from its tokens.
+    const themeVariables = {
+      darkMode: document.documentElement.dataset.theme !== 'light',
+      background: token('--bg'),
+      primaryColor: token('--surface-2'),
+      primaryTextColor: token('--text'),
+      primaryBorderColor: token('--accent'),
+      secondaryColor: token('--accent-soft'),
+      tertiaryColor: token('--surface'),
+      lineColor: token('--muted'),
+      textColor: token('--text'),
+      noteBkgColor: token('--warn-soft'),
+      noteTextColor: token('--text'),
+      fontFamily: 'Inter Variable, Inter, ui-sans-serif, system-ui, sans-serif',
+    }
     import('mermaid')
       .then(async ({ default: mermaid }) => {
-        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral' })
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', themeVariables })
         const { svg } = await mermaid.render(id, code)
         if (!cancelled) setSvg(svg)
       })

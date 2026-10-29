@@ -8,12 +8,15 @@ import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
 import { LookingBackBar, PastStepView } from '../components/session/PastStep'
 import { StepPaused } from '../components/session/paused'
+import { BootLine } from '../components/session/BootLine'
+import { useFocusMode } from '../components/session/useFocusMode'
 import { SessionLight, signal } from '../components/SessionLight'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
-import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
+import { ARMED, Button, ErrorBox, Odometer, ProgressBar, Spinner, useTwoStep } from '../components/ui'
+import { island } from '../components/Island'
 import { CLOUD } from '../mode'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
@@ -63,17 +66,13 @@ function Tally({ right, learned }: { right: number; learned: number }) {
     >
       <span className="inline-flex items-center gap-1">
         <CheckCircle2 className="h-3.5 w-3.5" />
-        <span key={right} className="inline-block animate-bump tabular-nums">
-          {right}
-        </span>{' '}
+        <Odometer text={right} />{' '}
         right
       </span>
       {learned > 0 && (
         <span className="inline-flex items-center gap-1 text-good">
           <Sparkles className="h-3.5 w-3.5" />
-          <span key={learned} className="inline-block animate-bump tabular-nums">
-            {learned}
-          </span>{' '}
+          <Odometer text={learned} />{' '}
           {learned === 1 ? 'level' : 'levels'} learned
         </span>
       )}
@@ -105,7 +104,7 @@ function PhoneHeader({
   const [menu, setMenu] = useState(false)
   const confirm = useTwoStep()
   return (
-    <header className="glass-dense pt-safe sticky top-0 z-30 border-b">
+    <header className="glass-dense focus-dim pt-safe sticky top-0 z-30 border-b">
       <div className="mx-auto flex max-w-xl items-center gap-2 px-2 pb-2">
         <button onClick={onExit} className="grid h-11 w-11 place-items-center text-muted" aria-label="Leave (it's saved)">
           <X className="h-6 w-6" />
@@ -179,6 +178,7 @@ export function SessionPage() {
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
   const [loadedOnce, setLoadedOnce] = useState(false)
+  const [moved, setMoved] = useState(false) // past the first step: the boot line has had its moment
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
   const endConfirm = useTwoStep() // and so does ending the session
   // Kept in the page only, so a reload mid-session starts them again.
@@ -251,6 +251,7 @@ export function SessionPage() {
 
   const go = async (path: 'next' | 'skip') => {
     setViewing(null)
+    setMoved(true)
     setAdvancing(true)
     setAdvanceError(null)
     qc.setQueryData(key, undefined)
@@ -271,7 +272,10 @@ export function SessionPage() {
   }
 
   // Leaving pauses the session; it can be resumed from Today.
-  const exit = () => navigate('/')
+  const exit = () => {
+    navigate('/')
+    if (step && step.type !== 'complete') island('Session saved: pick it up from Today', 'saved')
+  }
 
   // Ending stops here: answers so far count, the rest of the queue is dropped, and the day's
   // study log, dashboard and mistakes in Obsidian are updated.
@@ -300,6 +304,7 @@ export function SessionPage() {
       setTimeout(() => signal('learned'), 600) // after the right answer's own glow has begun
       const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
       setMastered((m) => (m.some((x) => x.topicId === level.topicId && x.level === level.level) ? m : [...m, level]))
+      setTimeout(() => island(`${level.topic}: level ${level.level} learned`, 'learned'), 700)
     }
   }
 
@@ -318,6 +323,14 @@ export function SessionPage() {
   const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
   const canEnd = !!step && step.type !== 'complete' && !ending
   const canBack = pastCount > 0 && !loading && !error && step?.type !== 'complete'
+  // Focus mode: a few quiet seconds on an unanswered question and what's around it fades.
+  const focus = useFocusMode(
+    step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null && !showKeys,
+  )
+  const boot =
+    step && step.type !== 'complete' && !moved && step.progress.done === 0 && step.step.type !== 'diagnostic'
+      ? `> session ${sessionId} · ${step.progress.total} steps${step.progress.minutes_left ? ` · ~${step.progress.minutes_left} min` : ''} · ready`
+      : null
   const backLabel = step?.type === 'item' ? 'Back to current question' : step?.type === 'lesson' ? 'Back to the lesson' : 'Back to where you were'
 
   // ← goes back a step and → forward again; Esc (or ↵) returns to the step you're on.
@@ -343,9 +356,10 @@ export function SessionPage() {
 
   return (
     <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
-    <div className={CLOUD ? 'page-backdrop min-h-dvh' : 'flex h-full'}>
+    <div className={CLOUD ? 'page-backdrop min-h-dvh' : 'flex h-full'} data-focus={focus || undefined}>
       <SessionLight />
-      <div className={CLOUD ? '' : 'page-backdrop flex min-w-0 flex-1 flex-col'}>
+      <div className="focus-vignette" aria-hidden />
+      <div className={CLOUD ? 'vt-page' : 'page-backdrop vt-page flex min-w-0 flex-1 flex-col'}>
         {CLOUD ? (
           <PhoneHeader
             progress={progress}
@@ -355,7 +369,7 @@ export function SessionPage() {
             onEnd={canEnd ? endSession : undefined}
           />
         ) : (
-        <header className="glass-dense flex items-center gap-4 border-b px-6 py-3 shadow-card">
+        <header className="glass-dense focus-dim relative z-10 flex items-center gap-4 border-b px-6 py-3 shadow-card">
           <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
             <X className="h-5 w-5" />
           </button>
@@ -416,7 +430,12 @@ export function SessionPage() {
         {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
         <div ref={scroller} className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
           <div className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : 'mx-auto max-w-3xl px-6 py-8'}>
-            {step?.type !== 'complete' && <BreakNudge />}
+            {step?.type !== 'complete' && (
+              <div className="focus-dim">
+                <BreakNudge />
+              </div>
+            )}
+            {boot && !loading && !error && viewing === null && <BootLine text={boot} />}
             {loading && ending && (
               <div className="flex h-48 items-center justify-center">
                 <Spinner label="Ending the session and saving your progress…" />
@@ -511,7 +530,7 @@ export function SessionPage() {
       {!CLOUD && tutor.open && step && step.type !== 'complete' && (
         <aside
           className={
-            'w-96 shrink-0 border-l border-border bg-surface ' +
+            'focus-dim w-96 shrink-0 border-l border-border bg-surface ' +
             'max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl'
           }
         >

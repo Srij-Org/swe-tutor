@@ -270,7 +270,7 @@ export function ItemInput({
           {item.starter_code && (
             <div>
               <p className="mb-1 text-sm font-medium text-muted">The interface to specify</p>
-              <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{item.starter_code}</pre>
+              <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{item.starter_code}</pre>
             </div>
           )}
           <label className="block text-sm font-medium text-muted">
@@ -440,10 +440,10 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
 export function RunOutput({ result }: { result: RunResult }) {
   if (result.mode === 'run') {
     return (
-      <pre className="max-h-60 overflow-auto rounded-lg bg-[#1e2228] p-3 font-mono text-xs text-gray-100">
+      <pre className="max-h-60 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">
         {result.stdout}
         {result.stderr && <span className="text-red-300">{result.stderr}</span>}
-        {!result.stdout && !result.stderr && <span className="text-gray-400">(no output)</span>}
+        {!result.stdout && !result.stderr && <span className="text-[var(--code-muted)]">(no output)</span>}
       </pre>
     )
   }
@@ -589,7 +589,7 @@ function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dr
         rows={6}
         spellCheck={false}
         placeholder="$ "
-        className="w-full rounded-lg border border-border bg-[#1e2228] p-3 font-mono text-sm text-gray-100 outline-none focus:border-accent"
+        className="w-full rounded-lg border border-border bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)] outline-none focus:border-accent"
       />
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2">
@@ -611,7 +611,7 @@ export function ShellOutput({ run, check }: { run: { stdout: string; stderr: str
     <div className="grid gap-3 md:grid-cols-2">
       <div>
         <p className="mb-1 text-xs font-medium text-muted">Output</p>
-        <pre className="max-h-56 overflow-auto rounded-lg bg-[#1e2228] p-3 font-mono text-xs text-gray-100">
+        <pre className="max-h-56 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">
           {[run.stdout, run.stderr].filter(Boolean).join('\n') || '(nothing printed)'}
           {run.timed_out && '\n(timed out)'}
         </pre>

@@ -4,7 +4,7 @@ import { Laptop, Play, Repeat, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type PocketToday } from '../../api'
-import { Button, CountUpText, ErrorBox, Loading, Ring, StreakFlame } from '../../components/ui'
+import { Button, Odometer, ErrorBox, Loading, Ring, StreakFlame } from '../../components/ui'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -56,8 +56,7 @@ export function PocketTodayPage() {
         </Ring>
       </header>
 
-      <section className="surface relative isolate overflow-hidden rounded-3xl border border-border p-5 shadow-lift">
-        <div className="pointer-events-none absolute -top-16 -right-12 -z-10 h-44 w-44 rounded-full bg-accent/15 blur-3xl" aria-hidden />
+      <section className="surface rounded-3xl border border-border p-5 shadow-card">
         {open ? (
           <>
             <p className="text-sm text-muted">
@@ -79,7 +78,7 @@ export function PocketTodayPage() {
         ) : (
           <>
             <p className="text-5xl font-semibold tracking-tight tabular-nums">
-              <CountUpText text={String(t.due > 0 ? t.due : t.early_available)} />
+              <Odometer text={String(t.due > 0 ? t.due : t.early_available)} />
               <span className="ml-2 text-base font-normal tracking-normal text-muted">
                 {t.due > 0 ? (t.due === 1 ? 'review due' : 'reviews due') : 'to review early'}
               </span>
@@ -96,9 +95,9 @@ export function PocketTodayPage() {
                   aria-checked={minutes === m}
                   onClick={() => setMinutes(m)}
                   className={clsx(
-                    'h-12 rounded-xl border text-base font-medium transition-all duration-200 ease-bounce active:scale-95',
+                    'h-12 rounded-xl border text-base font-medium transition-[color,background-color,border-color,transform] duration-150 ease-settle active:scale-[0.97]',
                     minutes === m
-                      ? 'border-accent/70 bg-accent-soft text-accent shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_15%,transparent)]'
+                      ? 'border-accent/70 bg-accent-soft text-accent'
                       : 'border-border bg-bg/60 text-muted',
                   )}
                 >
@@ -130,13 +129,13 @@ export function PocketTodayPage() {
         <div className="surface rounded-2xl border border-border p-4">
           <p className="eyebrow text-muted">Streak</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-            <CountUpText text={`${t.streak} ${t.streak === 1 ? 'day' : 'days'}`} />
+            <Odometer text={`${t.streak} ${t.streak === 1 ? 'day' : 'days'}`} />
           </p>
         </div>
         <div className="surface rounded-2xl border border-border p-4">
           <p className="eyebrow text-muted">This week</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-            <CountUpText text={String(t.minutes_this_week)} />
+            <Odometer text={String(t.minutes_this_week)} />
             <span className="text-sm font-normal tracking-normal text-muted"> / {t.weekly_target_minutes} min</span>
           </p>
         </div>

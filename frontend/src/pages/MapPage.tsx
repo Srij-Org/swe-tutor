@@ -149,7 +149,7 @@ export function TracksView({ g }: { g: GraphData }) {
             >
               <h2 className="flex min-w-0 items-center font-semibold">
                 <ChevronRight
-                  className={clsx('mr-1.5 h-4 w-4 shrink-0 text-muted transition-transform duration-200 ease-bounce', open && 'rotate-90')}
+                  className={clsx('mr-1.5 h-4 w-4 shrink-0 text-muted transition-transform duration-200 ease-settle', open && 'rotate-90')}
                 />
                 <span className="mr-2 h-2.5 w-2.5 shrink-0 rounded-full bg-muted/50" aria-hidden />
                 <span className="truncate group-hover:text-accent">{track.name}</span>

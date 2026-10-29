@@ -644,7 +644,7 @@ export function FeedbackView({
           tone === 'neutral' && 'animate-pop border-transparent bg-surface-2 text-text',
         )}
       >
-        <Icon className={clsx('h-5 w-5 shrink-0', tone === 'good' && 'animate-pop-big [animation-delay:120ms]')} />
+        <Icon className={clsx('h-5 w-5 shrink-0', tone === 'good' && 'animate-pop [animation-delay:80ms]')} />
         <span className="font-medium">{title}</span>
         {verdict !== 'dont_know' && verdict !== 'pretest' && <Score value={score} />}
         {!past && result.newly_mastered && result.mastery && (
@@ -709,13 +709,13 @@ export function FeedbackView({
       {f.expected_output !== undefined && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>
-          <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{f.expected_output || '(nothing)'}</pre>
+          <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.expected_output || '(nothing)'}</pre>
         </div>
       )}
       {f.correct_lines && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">Correct order</p>
-          <pre className="rounded-lg bg-[#1e2228] p-3 font-mono text-sm text-gray-100">{f.correct_lines.join('\n')}</pre>
+          <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.correct_lines.join('\n')}</pre>
         </div>
       )}
       {f.prompt_results && (
@@ -729,7 +729,7 @@ export function FeedbackView({
       {f.agent_code && (
         <details className="text-sm" open={(f.passed ?? 0) < (f.total ?? 0)}>
           <summary className="cursor-pointer font-medium text-muted">The code the agent wrote from your spec</summary>
-          <pre className="mt-2 max-h-96 overflow-auto rounded-lg bg-[#1e2228] p-3 font-mono text-xs text-gray-100">{f.agent_code}</pre>
+          <pre className="mt-2 max-h-96 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">{f.agent_code}</pre>
         </details>
       )}
       {f.tests && <TestList passed={f.passed ?? 0} total={f.total ?? 0} error={f.error} tests={f.tests} />}

@@ -8,7 +8,8 @@ import { Ambience } from './Ambience'
 import { CommandPalette } from './CommandPalette'
 import { NAV } from './nav'
 import type { Tone } from './tones'
-import { Logo, Ring, StreakFlame } from './ui'
+import { canMorph } from '../transitions'
+import { Logo, Odometer, Ring, StreakFlame } from './ui'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -22,8 +23,9 @@ export function Layout() {
   const weekFrac = t?.weekly_target_minutes ? t.minutes_this_week / t.weekly_target_minutes : 0
   return (
     <div className="flex h-full">
-      <Ambience tone={pageTone(location.pathname)} pointer />
-      <aside className="glass flex w-56 shrink-0 flex-col border-r px-3 py-5 max-md:w-16">
+      {/* Moving embers on Today only (seen once a sitting); other pages keep the same light, still. */}
+      <Ambience tone={pageTone(location.pathname)} pointer live={location.pathname === '/'} />
+      <aside className="glass vt-sidebar flex w-56 shrink-0 flex-col border-r px-3 py-5 max-md:w-16">
         <div className="mb-5 flex items-center gap-2.5 px-2">
           <Logo size={32} />
           <span className="font-semibold tracking-tight max-md:hidden">SWE Tutor</span>
@@ -31,7 +33,7 @@ export function Layout() {
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-bg/50 px-3 py-1.5 text-sm text-muted shadow-card transition-colors hover:border-accent/50 hover:text-text max-md:justify-center max-md:px-0"
+          className="mb-4 flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-[13px] text-muted transition-colors duration-150 hover:border-[color-mix(in_oklab,var(--border)_55%,var(--muted))] hover:text-text max-md:justify-center max-md:px-0"
           title="Jump to a page or topic"
         >
           <Search className="h-4 w-4 shrink-0" />
@@ -41,37 +43,26 @@ export function Layout() {
             <kbd>K</kbd>
           </span>
         </button>
-        <nav className="flex flex-col gap-1">
-          {NAV.map(({ to, label, icon: Icon, tone }) => (
+        {/* Linear's sidebar: quiet monochrome rows; the page you're on is a lighter row whose
+            background slides to the next page when you move (vt-nav-pill, a View Transition). */}
+        <nav className="flex flex-col gap-px">
+          {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               end={to === '/'}
               className={({ isActive }) =>
                 clsx(
-                  'group relative flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors',
-                  `tone-${tone}`,
-                  isActive ? 'bg-tone-soft text-text' : 'text-muted hover:bg-surface-2 hover:text-text',
+                  'relative flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium transition-colors duration-150',
+                  isActive ? 'text-text' : 'text-muted hover:bg-surface-2/60 hover:text-text',
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={clsx(
-                      'absolute top-1/2 -left-3 h-5 w-1 -translate-y-1/2 rounded-r-full bg-tone transition-all duration-300 ease-bounce',
-                      isActive ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0',
-                    )}
-                  />
-                  <span
-                    className={clsx(
-                      'grid h-7 w-7 shrink-0 place-items-center rounded-md transition-all duration-200 ease-bounce group-hover:scale-110',
-                      isActive ? 'bg-linear-to-br from-[color-mix(in_oklab,var(--tone)_70%,white)] to-tone text-surface shadow-[0_4px_12px_-4px_var(--tone)]' : 'text-tone',
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span className="max-md:hidden">{label}</span>
+                  {isActive && <span className="vt-nav-pill absolute inset-0 rounded-md bg-surface-2 ring-1 ring-border/70" aria-hidden />}
+                  <Icon className={clsx('relative h-4 w-4 shrink-0', isActive ? 'text-accent' : 'text-muted')} />
+                  <span className="relative max-md:hidden">{label}</span>
                 </>
               )}
             </NavLink>
@@ -81,7 +72,7 @@ export function Layout() {
           {t && t.onboarded && (
             <NavLink
               to="/progress"
-              className="surface flex items-center gap-3 rounded-xl border border-border p-2.5 shadow-card transition-colors hover:border-accent/40"
+              className="flex items-center gap-3 rounded-lg border border-border bg-surface p-2.5 transition-colors duration-150 hover:border-[color-mix(in_oklab,var(--border)_55%,var(--muted))]"
               title={`${t.minutes_this_week} of ${t.weekly_target_minutes} min this week`}
             >
               <Ring value={weekFrac} size={38} stroke={4} tone={weekFrac >= 1 ? 'good' : 'accent'} label="Weekly target">
@@ -89,7 +80,7 @@ export function Layout() {
               </Ring>
               <span className="min-w-0">
                 <span className="block font-semibold text-text">
-                  {t.streak}-day streak
+                  <Odometer text={t.streak} />-day streak
                 </span>
                 <span className="block">
                   {t.minutes_this_week}/{t.weekly_target_minutes} min this week
@@ -116,8 +107,9 @@ export function Layout() {
           )}
         </div>
       </aside>
-      <main className="page-backdrop min-w-0 flex-1 overflow-y-auto">
-        <div key={location.pathname} className="h-full animate-page-in">
+      <main className="page-backdrop vt-page min-w-0 flex-1 overflow-y-auto">
+        {/* Where pages morph (transitions.ts), the transition is the entrance; elsewhere they rise in. */}
+        <div key={location.pathname} className={clsx('h-full', !canMorph() && 'animate-page-in')}>
           <Outlet />
         </div>
       </main>

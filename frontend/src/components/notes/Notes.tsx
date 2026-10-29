@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { api, type LearnerNote } from '../../api'
 import { Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
+import { island } from '../Island'
 import { Button, LEVEL_NAMES } from '../ui'
 
 const SOFT_LIMIT = 60 // words: what you'll actually remember
@@ -169,6 +170,7 @@ export function NoteComposer({
         setOpen(false)
       }
       qc.invalidateQueries({ queryKey: ['notes', topic.id] })
+      island('Note saved: it goes into Obsidian too', 'saved')
       onSaved?.(note)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))

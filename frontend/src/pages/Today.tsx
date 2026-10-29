@@ -54,8 +54,8 @@ function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose:
           aria-checked={minutes === l.minutes}
           onClick={() => onChoose(l.minutes)}
           className={clsx(
-            'rounded-md px-3 py-1.5 text-sm transition-all duration-200 active:scale-95',
-            minutes === l.minutes ? 'bg-accent text-accent-fg shadow-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
+            'rounded-md px-3 py-1.5 text-sm transition-colors duration-150',
+            minutes === l.minutes ? 'bg-accent text-accent-fg' : 'text-muted hover:bg-surface-2 hover:text-text',
           )}
         >
           {l.label}
@@ -87,7 +87,7 @@ function WeekStrip({ days, minutesToday }: { days: { day: string; minutes: numbe
             <span
               className={clsx(
                 'grid h-7 w-7 place-items-center rounded-full',
-                minutes > 0 && 'animate-pop-big bg-accent text-accent-fg shadow-accent',
+                minutes > 0 && 'animate-pop bg-accent text-accent-fg',
                 minutes === 0 && !future && 'bg-surface-2',
                 future && 'border border-dashed border-border',
                 isToday && 'ring-2 ring-accent/50 ring-offset-2 ring-offset-surface',
@@ -200,8 +200,7 @@ export function TodayPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="relative isolate overflow-hidden bg-linear-to-br from-(--hero-from) to-(--hero-to) lg:col-span-2">
-          <div className="pointer-events-none absolute -top-20 -right-20 -z-10 h-56 w-56 rounded-full bg-accent/15 blur-3xl" aria-hidden />
+        <Card className="lg:col-span-2">
           {t.open_session ? (
             <>
               <div className="flex items-start gap-4">

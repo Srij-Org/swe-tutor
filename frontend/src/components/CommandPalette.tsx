@@ -2,10 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CornerDownLeft, Play, Search } from 'lucide-react'
+import { CornerDownLeft, Moon, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Today } from '../api'
+import { darkroomMode, setDarkroomMode } from '../theme'
 import { savedLength } from '../sessionLength'
 import { NAV } from './nav'
 import { LevelDots } from './ui'
@@ -95,6 +96,20 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
               }
             },
           },
+      // Darkroom (theme.ts): the modes you're not in.
+      ...(['on', 'off', 'auto'] as const)
+        .filter((m) => m !== darkroomMode())
+        .map((m) => ({
+          id: `darkroom:${m}`,
+          group: 'Actions' as const,
+          label: m === 'auto' ? 'Darkroom: automatic at night' : `Darkroom ${m}`,
+          hint: m === 'on' ? 'red on black, no blue light' : undefined,
+          icon: Moon,
+          run: () => {
+            setDarkroomMode(m)
+            setOpen(false)
+          },
+        })),
       ...NAV.map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
     ]
     const tracks = new Map(graph.data?.tracks.map((t) => [t.id, t.name]))
@@ -132,12 +147,14 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
     }
   }
 
+  // No opening animation, and the highlight moves instantly: you open this from the keyboard many
+  // times a day, and anything animated there reads as lag (Raycast opens the same way).
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-[2px] animate-[page-in_0.15s_ease-out_both]" onMouseDown={() => setOpen(false)}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onMouseDown={() => setOpen(false)}>
       <div
         role="dialog"
         aria-label="Jump to"
-        className="w-full max-w-xl animate-pop overflow-hidden surface rounded-2xl border border-border shadow-lift"
+        className="w-full max-w-xl overflow-hidden surface rounded-2xl border border-border shadow-lift"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-border px-4">
@@ -174,7 +191,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
                   onMouseMove={() => setActive(i)}
                   onClick={e.run}
                   className={clsx(
-                    'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                    'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm',
                     i === active ? 'bg-accent-soft text-accent' : 'text-text',
                   )}
                 >

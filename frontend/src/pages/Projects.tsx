@@ -59,7 +59,7 @@ export function ProjectsPage() {
           <div className="stagger grid gap-4 lg:grid-cols-3">
             {proposed.map((p, i) => (
               <Card key={p.id} interactive className="relative flex flex-col overflow-hidden" style={{ '--i': i } as React.CSSProperties}>
-                <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-hue-amber to-hue-rose" aria-hidden />
+                <div className="absolute inset-x-0 top-0 h-0.5 bg-accent/70" aria-hidden />
                 <h3 className="font-semibold">{p.title}</h3>
                 <p className="mt-1 text-xs text-muted">
                   ~{p.est_hours}h · {p.stack.join(', ')}
@@ -195,8 +195,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
   const drop = useTwoStep()
   return (
     <Card className="tone-rose relative isolate mb-6 overflow-hidden p-0!">
-      <div className="relative isolate border-b border-border bg-linear-to-br from-tone-soft to-surface px-6 py-5">
-        <div className="pointer-events-none absolute -top-16 -right-12 -z-10 h-48 w-48 rounded-full bg-tone/15 blur-3xl" aria-hidden />
+      <div className="border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
             <Ring value={p.milestones.length ? done / p.milestones.length : 0} size={64} stroke={6} tone="good" label={`${done} of ${p.milestones.length} milestones done`}>
