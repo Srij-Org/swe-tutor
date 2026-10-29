@@ -67,6 +67,7 @@ def test_status_and_today(client):
     t = client.get("/api/today").json()
     assert t["topics_total"] >= 180 and t["due_reviews"] == 0
     assert t["frontier"], "a new learner should have root topics on the frontier"
+    assert t["pace"] == {"new_topics": 0, "levels": 0, "new_recently": False} and t["resting"] == []
 
 
 def test_graph_and_topic(client):

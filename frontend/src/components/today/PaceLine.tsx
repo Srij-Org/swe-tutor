@@ -1,0 +1,44 @@
+// How fast new learning is moving this week, and the levels taking a break after a struggle
+// (engine/pace.py): they come back with a new lesson instead of taking a place in every session.
+import { Moon, Sprout } from 'lucide-react'
+import { Link } from 'react-router'
+import type { Pace, Resting } from '../../api'
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+function back(r: Resting, now: Date) {
+  const until = new Date(r.until)
+  const days = Math.round((new Date(until.toDateString()).getTime() - new Date(now.toDateString()).getTime()) / 86_400_000)
+  const when = days <= 1 ? 'tomorrow' : until.toLocaleDateString(undefined, { weekday: 'short' })
+  return r.reason === 'struggle' ? `back ${when} with a new lesson` : `back ${when}`
+}
+
+export function PaceLine({ pace, resting, now = new Date() }: { pace: Pace; resting: Resting[]; now?: Date }) {
+  return (
+    <div className="mb-3 space-y-1.5 text-sm">
+      <p className="flex items-center gap-2">
+        <Sprout className="h-4 w-4 text-good" />
+        <span>
+          This week: {plural(pace.new_topics, 'new topic')} · {plural(pace.levels, 'level')} learned
+        </span>
+      </p>
+      {!pace.new_recently && (
+        <p className="text-muted">No new topic in the last week. Sessions of 30 minutes or more always start one.</p>
+      )}
+      {resting.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+          <Moon className="h-4 w-4" />
+          Resting:
+          {resting.map((r, i) => (
+            <span key={`${r.topic_id}-${r.level}`}>
+              <Link to={`/topic/${r.topic_id}`} className="text-text hover:underline">
+                {r.name} L{r.level}
+              </Link>{' '}
+              ({back(r, now)}){i < resting.length - 1 ? ',' : ''}
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  )
+}

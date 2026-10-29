@@ -34,7 +34,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from swe_tutor.capabilities import caps
 from swe_tutor.db import leases
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
-from swe_tutor.engine import diagnostic, leetcode, mastery, prepare, scheduler, stats
+from swe_tutor.engine import diagnostic, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
@@ -65,7 +65,11 @@ def _save(s: StudySession, state: dict[str, Any]) -> None:
 
 
 def _in_progress_topics(db: Session) -> set[str]:
-    return {m.topic_id for m in db.scalars(select(mastery.Mastery).where(mastery.Mastery.direct_attempts > 0))}
+    """Topics you've begun learning: answered a lesson's or practice questions on. Not a diagnostic
+    or test-out miss, a review or the coding block: counted as started, a topic loses its place for
+    new topics, and one diagnostic miss once marked every topic on the frontier started."""
+    return set(db.scalars(select(Item.topic_id).join(Attempt, Attempt.item_id == Item.id)
+                          .where(Attempt.context.in_(pace.LEARNING_CONTEXTS)).distinct()))
 
 
 # Tracks where the learner has a strong background (prompts.LEARNER: strong maths, new to programming).
@@ -93,10 +97,15 @@ def choose_style(db: Session, topic_id: str, level: int) -> str:
 
 
 def topic_block(db: Session, topic_id: str, level: int,
-                studied: set[tuple[str, int]] | None = None) -> list[dict[str, Any]]:
+                studied: set[tuple[str, int]] | None = None, reteach: str | None = None) -> list[dict[str, Any]]:
     """Lesson and practice for (topic, level). A lesson you've already studied isn't shown
-    again: the block goes straight to questions, with the lesson a click away (has_lesson)."""
+    again: the block goes straight to questions, with the lesson a click away (has_lesson).
+    reteach: the level is back from resting after a struggle (engine/pace.py), so it starts with
+    a new lesson, written after that time, that teaches it another way."""
     base = {"topic_id": topic_id, "level": level}
+    if reteach:
+        return [{"type": "lesson", "style": "worked", "reteach": reteach, **base},
+                *({"type": "practice", **base} for _ in range(3))]
     if (topic_id, level) in (stats.studied_lessons(db) if studied is None else studied):
         return [{"type": "practice", **base} for _ in range(3)]
     style = choose_style(db, topic_id, level)
@@ -339,7 +348,8 @@ def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
 
 
 # Session lengths. A target you never reach reads as failure, and habits survive missed days
-# (Lally et al., 2010), so a short session on a low-energy day keeps the habit going. Rough
+# (Lally et al., 2010), so a short session on a low-energy day keeps the habit going. From 30
+# minutes every session teaches something new; 15 minutes does when few reviews are due. Rough
 # minutes per step, from your timings once reviews became quick questions.
 SESSION_LENGTHS = (15, 30, 45)
 STEP_MINUTES = {"review": 2, "recall": 2, "retest": 2, "retry": 3, "pretest": 2, "lesson": 6, "try_first": 4,
@@ -347,6 +357,7 @@ STEP_MINUTES = {"review": 2, "recall": 2, "retest": 2, "retry": 3, "pretest": 2,
 CODING_MINUTES = {"predict": 2, "modify": 8, "make": 12}
 FIT_SLACK = 1.1  # estimates are rough: a step that runs a few minutes over is better than none
 BLOCK_TYPES = {"pretest", "lesson", "try_first", "practice", "retry"}
+SHORT_NEW_MAX_REVIEWS = 2  # a 15-minute session with at most this many reviews due still teaches
 
 
 def _step_minutes(step: dict[str, Any]) -> float:
@@ -359,11 +370,14 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
     """Trim a planned session to about `minutes`, keeping its order.
 
     Kept first: recall questions and re-tests of recent mistakes (they're taken off their lists
-    when planned, so they're never dropped). Then reviews, until these quick questions fill a
-    third of the time (all but 3 minutes on a 15-minute "minimum day": reviews plus one question). Then one new topic, then the
-    coding block's stages in order, then anything else that still fits. A topic block (pretest,
-    lesson, practice) is kept or dropped whole. Dropped reviews stay due and dropped topics stay
-    on your frontier.
+    when planned, so they're never dropped). Then a topic you haven't started (marked `fresh`):
+    a new topic costs more than more practice on a started one, so taken after the reviews it
+    was the first thing dropped and sessions stopped teaching anything new. On a 15-minute
+    "minimum day" it's a short one (lesson and one question), and only with at most
+    SHORT_NEW_MAX_REVIEWS reviews due. Then reviews, until these quick questions fill a third of
+    the time (all but 3 minutes on a 15-minute day), then the coding block's stages in order,
+    then anything else that still fits. A topic block (pretest, lesson, practice) is kept or
+    dropped whole. Dropped reviews stay due and dropped topics stay on your frontier.
     """
     units: list[list[int]] = []
     for i, st in enumerate(steps):
@@ -386,9 +400,11 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
         return {"review": "review", "coding": "coding"}.get(first["type"], "block")
 
     limit = minutes * FIT_SLACK
-    review_limit = minutes - 3 if minutes <= SESSION_LENGTHS[0] else minutes / 3
+    short_day = minutes <= SESSION_LENGTHS[0]
+    review_limit = minutes - 3 if short_day else minutes / 3
     kept: set[int] = {n for n, u in enumerate(units) if kind(u) == "must"}
     used = sum(cost(units[n]) for n in kept)
+    review_used = used  # re-tests and recall are quick retrieval too: they share the reviews' time
 
     def take(n: int) -> bool:
         nonlocal used
@@ -398,13 +414,32 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
         used += cost(units[n])
         return True
 
-    review_used = used  # re-tests and recall are quick retrieval too: they share the reviews' time
-    for n, u in enumerate(units):
-        if kind(u) == "review" and review_used + cost(u) <= review_limit and take(n):
-            review_used += cost(u)
+    def reviews() -> None:
+        nonlocal review_used
+        for n, u in enumerate(units):
+            if kind(u) == "review" and review_used + cost(u) <= review_limit and take(n):
+                review_used += cost(u)
+
     blocks = [n for n, u in enumerate(units) if kind(u) == "block"]
-    if blocks:
-        take(blocks[0])
+    fresh = next((n for n in blocks if steps[units[n][0]].get("fresh")), None)
+    if fresh is None:
+        reviews()
+        if blocks:
+            take(blocks[0])
+    elif not short_day:
+        take(fresh)
+        reviews()
+    else:
+        # A minimum day's reviews first; then, if there were few, the lesson and one question.
+        reviews()
+        if sum(kind(u) == "review" for u in units) <= SHORT_NEW_MAX_REVIEWS:
+            first_practice = next((i for i in units[fresh] if steps[i]["type"] == "practice"), None)
+            whole = units[fresh]
+            for drop in ((), ("pretest", "try_first"), ("pretest", "try_first", "practice")):  # the lesson at least
+                units[fresh] = [i for i in whole if (steps[i]["type"] != "practice" or i == first_practice)
+                                and steps[i]["type"] not in drop]
+                if take(fresh):
+                    break
     for n, u in enumerate(units):
         if kind(u) == "coding" and not take(n):
             break  # predict, modify, make: a later stage builds on the earlier one
@@ -440,6 +475,9 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
                for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
     frontier = compute_frontier(graph, edges, _in_progress_topics(db), goals=get_setting(db, "goals"))
+    # A level resting after a struggle gives its place to another topic (engine/pace.py).
+    resting, reteach = pace.levels(db, edges)
+    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
     picks = pick_topics(graph, frontier, new_topics, minutes)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.
@@ -455,10 +493,14 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     for i in range(max(len(review_chunks), len(picks), 1)):
         if i < len(review_chunks):
             steps += review_chunks[i]
-        if i == 0:
-            steps += coding  # early, so reviews never crowd it out
         if i < len(picks):
-            steps += topic_block(db, picks[i].topic_id, picks[i].level, studied)
+            pick = picks[i]
+            block = topic_block(db, pick.topic_id, pick.level, studied, reteach.get((pick.topic_id, pick.level)))
+            steps += [{**st, "fresh": True} for st in block] if not pick.in_progress else block
+        if i == 0:
+            # Early, so reviews never crowd it out; after the first topic, so a session you stop
+            # early has still taught something new.
+            steps += coding
     build = build_step(db, graph)
     steps += [build] if build else []
     return fit_to_minutes(steps, minutes) if minutes else steps
@@ -919,8 +961,9 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
 
         notes = read_my_notes(graph.topics[step["topic_id"]])
         db.commit()  # never hold a write lock during a Claude call
-        prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"]))
-        lesson = generate.get_lesson(db, graph, edges, step["topic_id"], step["level"], step.get("style", "worked"), notes)
+        prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"], step.get("reteach")))
+        lesson = generate.get_lesson(db, graph, edges, step["topic_id"], step["level"], step.get("style", "worked"), notes,
+                                     since=step.get("reteach"))
         if step.get("part") is None and lesson.content.get("parts"):
             step = _lay_out_lesson(s, step, lesson)
             progress = _progress(s)

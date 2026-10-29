@@ -66,6 +66,8 @@ class GeneratedItem(BaseModel):
     concepts: list[QuestionConcept] = Field(
         description="The 2-5 ideas a learner must already understand to answer, most basic first"
     )
+    key_concept: str = Field(default="", description="The one key concept from the topic's list that this question "
+                             "tests, copied exactly; '' if none fits")
 
 
 class ItemBatch(BaseModel):

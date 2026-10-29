@@ -144,7 +144,14 @@ export type Today = {
   onboarded: boolean
   topics_done: number
   topics_total: number
+  /** This week (since Monday): topics started and levels learned; new_recently: a new topic in the last 7 days. */
+  pace: Pace
+  /** Levels resting after a struggle (back with a new lesson) or after many answers today. */
+  resting: Resting[]
 }
+
+export type Pace = { new_topics: number; levels: number; new_recently: boolean }
+export type Resting = { topic_id: string; name: string; level: number; until: string; reason: 'struggle' | 'today' }
 
 export type TopicRef = { id: string; name: string; track_id: string; track: string; summary: string }
 

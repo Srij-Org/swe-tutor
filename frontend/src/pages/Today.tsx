@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
 import { SessionReadiness } from '../components/Preparation'
+import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
 import {
   ARMED,
@@ -401,6 +402,7 @@ export function TodayPage() {
             title="Your frontier"
             subtitle="Topics you're ready to learn now: all their prerequisites are in place."
           />
+          {t.pace && <PaceLine pace={t.pace} resting={t.resting ?? []} />}
           {(t.goals ?? []).length > 0 && (
             <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
               <Target className="h-4 w-4 text-accent" />

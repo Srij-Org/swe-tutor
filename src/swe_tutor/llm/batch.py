@@ -108,7 +108,7 @@ def build_requests(db: Session, graph: Graph, scope: str = "mac") -> tuple[list[
         custom_id = f"r{len(requests) + 1:04d}"
         if need.kind == "lesson":
             notes = read_my_notes(graph.topics[need.topic_id])
-            prompt = generate.lesson_request(db, graph, edges, need.topic_id, need.level, notes)
+            prompt = generate.lesson_request(db, graph, edges, need.topic_id, need.level, notes, since=need.since)
             params = llm.batch_params("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
         else:
             n = max(prepare.MIN_BATCH, min(prepare.MAX_BATCH, need.want))
@@ -116,7 +116,7 @@ def build_requests(db: Session, graph: Graph, scope: str = "mac") -> tuple[list[
             params = llm.batch_params(need.purpose, prompts.ITEM_WRITER, prompt, ItemBatch)
         requests.append({"custom_id": custom_id, "params": params})
         meta[custom_id] = {"kind": need.kind, "topic_id": need.topic_id, "level": need.level, "kinds": need.kinds,
-                           "purpose": need.purpose, "style": need.style, "phone": need.phone,
+                           "purpose": need.purpose, "style": need.style, "phone": need.phone, "since": need.since,
                            "track_id": graph.topics[need.topic_id].track_id}
     return requests, meta
 
@@ -236,7 +236,7 @@ def _store(db: Session, info: dict[str, Any], message: Any) -> int:
         raise ValueError(f"stopped with {message.stop_reason}")
     data = json.loads(text_of(message))
     if info["kind"] == "lesson":
-        if generate.cached_lesson(db, info["topic_id"], info["level"]) is not None:
+        if generate.cached_lesson(db, info["topic_id"], info["level"], since=info.get("since")) is not None:
             return 0  # written live in the meantime
         generate.store_lesson(db, info["topic_id"], info["level"], info["style"], LessonContent.model_validate(data),
                               message.model)

@@ -271,8 +271,9 @@ def items_key(topic_id: str, level: int, kinds: list[str], phone: bool = False) 
     return ("items", topic_id, level, tuple(kinds), "phone") if phone else ("items", topic_id, level, tuple(kinds))
 
 
-def lesson_key(topic_id: str, level: int) -> tuple:
-    return ("lesson", topic_id, level)
+def lesson_key(topic_id: str, level: int, since: str | None = None) -> tuple:
+    """since: a re-teach, which needs a lesson written after that time (engine/pace.py)."""
+    return ("lesson", topic_id, level, since) if since else ("lesson", topic_id, level)
 
 
 def resource_key(resource_id: int) -> tuple:
@@ -296,7 +297,7 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
     if step["type"] == "build":
         return build_key(step["topics"])
     if step["type"] == "lesson":
-        return lesson_key(step["topic_id"], step["level"])
+        return lesson_key(step["topic_id"], step["level"], step.get("reteach"))
     return items_key(step["topic_id"], step["level"], _step_kinds(graph, step), bool(step.get("phone")))
 
 
@@ -316,6 +317,7 @@ class Need:
     attempt_id: int | None = None  # retest: the answer to re-test
     topics: tuple[str, ...] = ()  # build: the topics it combines
     phone: bool = False  # items: questions that fit a phone (generate.phone_fit)
+    since: str | None = None  # lesson: a re-teach, written after this time
 
     @property
     def key(self) -> tuple:
@@ -326,7 +328,7 @@ class Need:
         if self.kind == "build":
             return build_key(list(self.topics))
         if self.kind == "lesson":
-            return lesson_key(self.topic_id, self.level)
+            return lesson_key(self.topic_id, self.level, self.since)
         return items_key(self.topic_id, self.level, self.kinds, self.phone)
 
 
@@ -351,7 +353,8 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
                 "resource", step["topic_id"], step["level"], pos, want=1, resource_id=step["resource_id"]))
             need.want += 1
         elif step["type"] == "lesson":
-            need = Need("lesson", step["topic_id"], step["level"], pos, style=step.get("style", "worked"))
+            need = Need("lesson", step["topic_id"], step["level"], pos, style=step.get("style", "worked"),
+                        since=step.get("reteach"))
             wanted.setdefault(need.key, need)
         elif step["type"] == "retest" and not step.get("item_id"):
             need = Need("retest", step["topic_id"], step["level"], pos, attempt_id=step["of"])
@@ -374,7 +377,7 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
             if len(generate.unseen_resource_items(db, need.resource_id, exclude)) < need.want:
                 missing.append(need)
         elif need.kind == "lesson":
-            if generate.cached_lesson(db, need.topic_id, need.level) is None:
+            if generate.cached_lesson(db, need.topic_id, need.level, since=need.since) is None:
                 missing.append(need)
         elif need.kind == "retest":
             if not generate.retest_items(db, need.attempt_id, exclude):
@@ -402,7 +405,7 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             out.append(stock[key] > 0)
             stock[key] -= 1
         elif step["type"] == "lesson":
-            out.append(generate.cached_lesson(db, step["topic_id"], step["level"]) is not None)
+            out.append(generate.cached_lesson(db, step["topic_id"], step["level"], since=step.get("reteach")) is not None)
         elif step["type"] == "retest" and not step.get("item_id"):
             out.append(bool(generate.retest_items(db, step["of"], exclude)))
         elif step["type"] == "build" and not step.get("item_id"):
@@ -447,11 +450,12 @@ def _write_lesson(need: Need) -> None:
     from swe_tutor.vault.notes import read_my_notes
 
     with session_scope() as db:
-        if generate.cached_lesson(db, need.topic_id, need.level) is not None:
+        if generate.cached_lesson(db, need.topic_id, need.level, since=need.since) is not None:
             return
         graph = load_graph(db)
         notes = read_my_notes(graph.topics[need.topic_id])
-        generate.get_lesson(db, graph, mastery.topic_edges(db), need.topic_id, need.level, need.style, notes)
+        generate.get_lesson(db, graph, mastery.topic_edges(db), need.topic_id, need.level, need.style, notes,
+                            since=need.since)
 
 
 def _write_resource_items(resource_id: int, want: int, exclude: frozenset[int] = frozenset()) -> None:

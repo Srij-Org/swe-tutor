@@ -15,7 +15,7 @@ from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
-from swe_tutor.engine import leetcode, mastery, prepare, project_path, stats
+from swe_tutor.engine import leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
@@ -61,7 +61,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     due = db.query(ReviewUnit).filter(ReviewUnit.due <= now).count()
     due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
     goals = [g for g in get_setting(db, "goals") or [] if g in graph.topics]
-    frontier = compute_frontier(graph, edges, goals=goals)[:6]
+    resting, _ = pace.levels(db, edges, now)
+    frontier = [f for f in compute_frontier(graph, edges, goals=goals) if (f.topic_id, f.level) not in resting][:6]
     open_session = db.scalars(
         select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
                                    StudySession.kind != "pocket")  # phone sessions resume on the phone
@@ -110,6 +111,10 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "onboarded": bool(get_setting(db, "onboarded")),
         "topics_done": sum(1 for t, e in edges.items() if e >= graph.topics[t].target_level),
         "topics_total": len(graph.topics),
+        "pace": pace.week(db, now),
+        "resting": [{"topic_id": t, "name": graph.topics[t].name, "level": lvl, "until": r.until.isoformat(),
+                     "reason": r.reason} for (t, lvl), r in sorted(resting.items(), key=lambda kv: kv[1].until)
+                    if t in graph.topics],
     }
 
 

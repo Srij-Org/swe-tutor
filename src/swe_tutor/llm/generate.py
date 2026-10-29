@@ -4,6 +4,8 @@ import json
 import logging
 import random
 import re
+from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import select, tuple_
@@ -376,6 +378,7 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "cases": [c.model_dump() for c in g.cases],
         "check": g.check,
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
+        "key_concept": g.key_concept.strip(),
     }
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,
                 difficulty=max(1, min(3, g.difficulty)), model=model)
@@ -439,6 +442,16 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         .order_by(Item.created_at.desc()).limit(MAX_AVOID)
     ).all()
     avoid = "\n".join(f"- {' '.join(p.split())[:140]}" for p in existing) or "- (none yet)"
+    asked = concepts_asked(db, topic_id, level)
+    coverage = ""
+    if topic.key_concepts:
+        coverage = (
+            "\n\nKey concepts, with how many questions on each the learner has answered at this level. Each "
+            "question tests one of them (set key_concept to it, copied exactly). Write about the least-asked "
+            "ones first, and not two questions on the same one: a new situation on a concept they've had "
+            "several times is the same question again.\n"
+            + "\n".join(f"- {c}: {asked.get(c, 0)}" for c in sorted(topic.key_concepts, key=lambda c: asked.get(c, 0)))
+        )
     return (
         f"{_topic_context(graph, topic, level, edges)}\n\n"
         f"Write {n} questions. Allowed kinds, in order of preference: {', '.join(kinds)}. "
@@ -448,6 +461,7 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         f"question needs a different situation (a different command, example, numbers or context), not "
         f"a rewording of one below, and should test a part of the topic these cover least. The new "
         f"questions must differ from each other in the same way.\n{avoid}"
+        + coverage
         + (f"\n\n{PHONE_RULES}" if phone else "")
     )
 
@@ -533,11 +547,31 @@ def load_bank(db: Session, pairs: set[tuple[str, int]]) -> Bank:
     return bank
 
 
+def concepts_asked(db: Session, topic_id: str, level: int) -> Counter:
+    """How many answered questions at (topic, level) tested each key concept."""
+    return Counter(c for c in db.scalars(
+        select(Item.data["key_concept"].as_string()).join(Attempt, Attempt.item_id == Item.id)
+        .where(Item.topic_id == topic_id, Item.level == level)) if c)
+
+
+def _concept_ranker(items: list[Item], attempted: set[int]) -> Callable[[Item], float]:
+    """How often you've answered a question on this item's key concept (unnamed: last)."""
+    asked = Counter(i.data.get("key_concept") for i in items if i.id in attempted and i.data.get("key_concept"))
+
+    def rank(i: Item) -> float:
+        concept = (i.data or {}).get("key_concept")
+        return asked[concept] if concept else float("inf")
+
+    return rank
+
+
 def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclude: set[int] | None = None,
                  bank: Bank | None = None, phone: bool = False, track_id: str = "") -> list[Item]:
     """Bank items for (topic, level) of an allowed kind that you haven't answered, nor a near
-    copy of. Least like what you've answered first. `bank`: preloaded (load_bank). phone: only
-    questions that fit a phone (phone_fit; `track_id` is the topic's)."""
+    copy of. Those on the key concept you've been asked least come first (a reworded question on
+    the same idea is still the same question), then the least like what you've answered; items
+    from before questions named their concept come last. `bank`: preloaded (load_bank). phone:
+    only questions that fit a phone (phone_fit; `track_id` is the topic's)."""
     exclude = exclude or set()
     if bank is None or (topic_id, level) not in bank:
         bank = load_bank(db, {(topic_id, level)})
@@ -557,9 +591,10 @@ def unseen_items(db: Session, topic_id: str, level: int, kinds: list[str], exclu
             return phone_fit(i, track_id)
         return not (quick and i.kind == "short" and len(i.data.get("rubric", [])) > MAX_QUICK_RUBRIC)
 
+    concept_rank = _concept_ranker(items, attempted)
     scored = [(closest(i), i) for i in items
               if i.kind in kinds and i.id not in exclude and i.id not in attempted and fits(i)]
-    scored.sort(key=lambda pair: pair[0])
+    scored.sort(key=lambda pair: (concept_rank(pair[1]), pair[0]))
     return [i for sim, i in scored if sim < NEAR_DUPLICATE]
 
 
@@ -577,17 +612,20 @@ def select_item(
     phone: bool = False,
 ) -> Item | None:
     """Reuse an unseen (or least recently used) bank item; generate more when needed. Among
-    unseen items: the closest to `difficulty` (1-3, if given), then the most typical kind. phone:
+    unseen items: one on the key concept you've been asked least, then the closest to
+    `difficulty` (1-3, if given), then the most typical kind. phone:
     only questions that fit a phone. Otherwise questions written for the phone come last, so the
     Mac doesn't use up the phone's stock."""
     exclude = exclude or set()
     track_id = graph.topics[topic_id].track_id
-    unseen = unseen_items(db, topic_id, level, kinds, exclude, phone=phone, track_id=track_id)
+    bank = load_bank(db, {(topic_id, level)})
+    unseen = unseen_items(db, topic_id, level, kinds, exclude, bank, phone=phone, track_id=track_id)
+    concept_rank = _concept_ranker(*bank[(topic_id, level)])
 
-    def rank(c: Item) -> float:
+    def rank(c: Item) -> tuple[float, float]:
         kind = kinds.index(c.kind) if c.kind in kinds else len(kinds)
         saved_for_phone = 0 if phone or (c.data or {}).get("format") != "phone" else 10
-        return saved_for_phone + (kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind)
+        return saved_for_phone + concept_rank(c), (kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind)
 
     unseen.sort(key=rank)
     if unseen:
@@ -842,19 +880,24 @@ def check_kinds(track_id: str, level: int) -> list[str]:
     return [k for k in kinds_for(track_id, level) if k in CHECK_KINDS] or ["mcq", "short"]
 
 
-def cached_lesson(db: Session, topic_id: str, level: int, any_format: bool = False) -> Lesson | None:
+def cached_lesson(db: Session, topic_id: str, level: int, any_format: bool = False,
+                  since: str | None = None) -> Lesson | None:
     """The latest lesson for (topic, level). Lessons from before lessons came in parts (one skill
-    each, with questions) are only for rereading (any_format): a new session writes a new one."""
-    for lesson in db.scalars(
-        select(Lesson).where(Lesson.topic_id == topic_id, Lesson.level == level).order_by(Lesson.created_at.desc())
-    ):
+    each, with questions) are only for rereading (any_format): a new session writes a new one.
+    since: only a lesson written after this time (a re-teach, engine/pace.py)."""
+    q = select(Lesson).where(Lesson.topic_id == topic_id, Lesson.level == level)
+    if since:
+        q = q.where(Lesson.created_at > datetime.fromisoformat(since))
+    for lesson in db.scalars(q.order_by(Lesson.created_at.desc())):
         if any_format or lesson.content.get("parts"):
             return lesson
     return None
 
 
-def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int, notes: str = "") -> str:
-    """The prompt asking for a lesson (the system prompt is prompts.LESSON_WRITER)."""
+def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int, notes: str = "",
+                   since: str | None = None) -> str:
+    """The prompt asking for a lesson (the system prompt is prompts.LESSON_WRITER). since: a
+    re-teach after the learner struggled with the level's earlier lesson and practice."""
     topic = graph.topics[topic_id]
     misconceptions = []
     for a in db.scalars(
@@ -869,7 +912,15 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         f"Misconceptions this learner has shown on this topic: {json.dumps(misconceptions[:6]) if misconceptions else 'none yet'}\n"
         + (f"\nThe learner's own notes on this topic (build on them, correct them if wrong):\n{notes[:3000]}\n" if notes.strip() else "")
         + learner_notes.for_claude(db, topic_id, level)
+        + (RETEACH if since else "")
     )
+
+
+RETEACH = (
+    "\n\nThe learner has already had a lesson at this level and practised it in several sessions without it "
+    "settling. Teach it another way: start from the misconceptions above, use different examples and a different "
+    "angle from a standard explanation, and build up in smaller steps."
+)
 
 
 _MERMAID_BLOCK = re.compile(r"```mermaid\n(.*?)```", re.DOTALL)
@@ -924,11 +975,12 @@ def get_lesson(
     style: str,
     notes: str = "",
     regenerate: bool = False,
+    since: str | None = None,
 ) -> Lesson:
     if not regenerate:
-        cached = cached_lesson(db, topic_id, level)
+        cached = cached_lesson(db, topic_id, level, since=since)
         if cached is not None:
             return cached
-    prompt = lesson_request(db, graph, edges, topic_id, level, notes)
+    prompt = lesson_request(db, graph, edges, topic_id, level, notes, since=since)
     content = llm.structured("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
     return store_lesson(db, topic_id, level, style, content, llm._config("lesson")[0])

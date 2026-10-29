@@ -1,0 +1,91 @@
+"""Keeping new learning moving: levels that rest after a struggle, and the week's pace.
+
+A level that hasn't settled after practice in two sessions rests for a few days instead of taking
+a place in every session: new topics get that place, the gap spaces the practice out (spaced
+practice beats massed: Cepeda et al., 2006), and it comes back with a new lesson that teaches it
+another way, not more questions on what didn't work. Many answers on one level in a day rest it
+until tomorrow for the same reason.
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.models import Attempt, Item, ProgressEvent
+from swe_tutor.engine import scheduler
+
+# Answers that practise a level being learned (not reviews of learned ones, or the coding block).
+PRACTICE_CONTEXTS = ("practice", "check", "try_first", "retry")
+# Answers that show you've begun learning a topic (session._in_progress_topics).
+LEARNING_CONTEXTS = (*PRACTICE_CONTEXTS, "pretest", "remediation")
+STRUGGLE_SESSIONS = 2  # practised in this many sessions without settling: it rests
+REST = timedelta(days=3)
+LOOKBACK = timedelta(days=7)  # struggles older than this are forgotten
+DAILY_CAP = 8  # answers on one level in a day before it rests until tomorrow
+
+
+@dataclass(frozen=True)
+class Rest:
+    until: datetime
+    reason: str  # "struggle" | "today"
+
+
+def _day_start(now: datetime) -> datetime:
+    return now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def levels(db: Session, edges: dict[str, int],
+           now: datetime | None = None) -> tuple[dict[tuple[str, int], Rest], dict[tuple[str, int], str]]:
+    """(resting, reteach) for levels above their topic's edge (not learned yet), in one query.
+
+    resting: (topic, level) -> when it comes back. reteach: (topic, level) -> the time of its last
+    struggling answer; its next lesson must be newer than that (a new one, not the one before)."""
+    now = now or datetime.now(UTC)
+    day = _day_start(now)
+    rows = db.execute(
+        select(Item.topic_id, Item.level, Attempt.session_id, Attempt.created_at)
+        .join(Item, Item.id == Attempt.item_id)
+        .where(Attempt.context.in_(PRACTICE_CONTEXTS), Attempt.created_at >= now - LOOKBACK)
+        .order_by(Attempt.created_at)
+    ).all()
+    seen: dict[tuple[str, int], tuple[set, datetime, int]] = {}
+    for topic_id, level, session_id, at in rows:
+        if level <= edges.get(topic_id, 0):
+            continue
+        at = scheduler._as_utc(at)
+        sessions, _, today = seen.get((topic_id, level), (set(), at, 0))
+        seen[(topic_id, level)] = (sessions | {session_id}, at, today + (at >= day))
+    resting: dict[tuple[str, int], Rest] = {}
+    reteach: dict[tuple[str, int], str] = {}
+    for key, (sessions, last, today) in seen.items():
+        if len(sessions) >= STRUGGLE_SESSIONS:
+            if now < last + REST:
+                resting[key] = Rest(last + REST, "struggle")
+                continue
+            reteach[key] = last.isoformat()
+        if today >= DAILY_CAP:
+            resting[key] = Rest(day + timedelta(days=1), "today")
+    return resting, reteach
+
+
+def week(db: Session, now: datetime | None = None) -> dict:
+    """New topics (a first level learned) and levels learned this week, since Monday, and whether
+    a new topic came in the last 7 days, in one query."""
+    now = now or datetime.now(UTC)
+    local = now.astimezone()
+    monday = _day_start(now) - timedelta(days=local.weekday())
+    since = min(monday, now - timedelta(days=7))
+    first_l1: dict[str, datetime] = {}
+    learned = lost = 0
+    for e in db.scalars(select(ProgressEvent).where(or_(ProgressEvent.at >= since, ProgressEvent.level == 1))
+                        .order_by(ProgressEvent.at)):
+        at = scheduler._as_utc(e.at)
+        if e.level == 1 and e.kind in ("learned", "confirmed"):
+            first_l1.setdefault(e.topic_id, at)
+        if at >= monday and not e.estimated:
+            learned += e.kind == "learned"
+            lost += e.kind == "lost"
+    return {"new_topics": sum(at >= monday for at in first_l1.values()), "levels": max(0, learned - lost),
+            "new_recently": any(at >= now - timedelta(days=7) for at in first_l1.values())}

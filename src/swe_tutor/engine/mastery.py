@@ -54,6 +54,7 @@ EVIDENCE_CAP = 12.0
 class Evidence:
     score: float  # effective score in [0, 1]
     weight: float
+    can_unlearn: bool = True  # False: a miss can hold a learned level at the line, never unlearn it
 
 
 def attempt_evidence(
@@ -73,11 +74,14 @@ def attempt_evidence(
     - Hints reduce the score credited (each hint takes 20%, down to 30%).
     - A correct answer given with the lowest confidence may be a guess: less weight.
     - A slow correct answer is weaker evidence of fluent mastery.
+    - The coding block's programs use several ideas at once, so one answer says less about the
+      level it's filed under: half weight, and a miss can't unlearn a level you've learned.
     - Try-first attempts (before instruction) are low-stakes and weigh less, as do a lesson's
       checks (right after a worked example, they show performance more than learning).
     """
+    coding = context == "coding"
     if dont_know:
-        return Evidence(0.0, DIRECT_WEIGHT * 0.75)
+        return Evidence(0.0, DIRECT_WEIGHT * 0.75 * (0.5 if coding else 1), can_unlearn=not coding)
     s = max(0.0, min(1.0, score))
     w = DIRECT_WEIGHT
     if assisted:
@@ -88,9 +92,9 @@ def attempt_evidence(
         w *= 0.7
     if s >= CORRECT_SCORE and slow:
         w *= 0.75
-    if context in ("try_first", "check"):
+    if context in ("try_first", "check") or coding:
         w *= 0.5
-    return Evidence(s, w)
+    return Evidence(s, w, can_unlearn=not coding)
 
 
 def mean(m: Mastery) -> float:
@@ -171,7 +175,9 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Maste
     if was_mastered and not is_mastered(row):
         # One slip on a learned level is forgetting, not unlearning: it stays learned (its review
         # comes back soon) unless the next answer misses too.
-        if not row.lapsed:
+        if not ev.can_unlearn:
+            _hold_at_threshold(row)
+        elif not row.lapsed:
             _hold_at_threshold(row)
             row.lapsed = True
         else:
