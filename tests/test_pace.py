@@ -202,3 +202,18 @@ def test_a_new_topic_comes_before_the_coding_block(db, graph, monkeypatch):
     monkeypatch.setattr(sess, "coding_block", lambda db, graph: coding)
     types = [s["type"] for s in sess.plan_daily(db, graph, consume_recall=False)]
     assert types.index("lesson") < types.index("coding")
+
+
+def test_the_rescore_gives_back_a_level_coding_misses_took(db):
+    from swe_tutor.db.settings_store import set_setting
+    from swe_tutor.engine import rescore
+
+    start = datetime.now(UTC) - timedelta(days=3)
+    _practice(db, "py-values-types", 1, start, score=1.0, n=3)
+    for i in range(2):
+        _practice(db, "py-values-types", 1, start + timedelta(hours=1 + i), score=0.0, context="coding")
+    row = mastery.get_or_create(db, "py-values-types", 1)
+    row.alpha, row.beta, row.direct_attempts = 3.0, 4.0, 5  # unlearned under the old rule
+    set_setting(db, "rescore_version", 4)
+    assert ("py-values-types", 1) in rescore.run_once(db, None)
+    assert mastery.is_mastered(db.get(mastery.Mastery, ("py-values-types", 1)))

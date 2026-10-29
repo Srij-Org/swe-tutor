@@ -27,6 +27,9 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
   whole record earns under today's rules, learned or not. Where an earlier version discounted an
   answer, what that answer did is undone too (a written maths answer that lost a level). Levels
   with nothing to replay are left alone.
+5 (Oct 2026). The coding block's answers weigh half and a miss there can't unlearn a level
+  (mastery.attempt_evidence): levels its misses took away come back. The whole record is
+  replayed again, as in version 4.
 """
 
 import logging
@@ -57,7 +60,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 4
+RESCORE_VERSION = 5
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
 RETIRED_KINDS = {"maths": ("short",)}
@@ -201,42 +204,6 @@ def undo_miss_effects(db: Session, attempts: list[Attempt]) -> None:
     db.flush()
 
 
-def credit_from_history(db: Session, raise_tracks: frozenset[str] = frozenset()) -> list[tuple[str, int]]:
-    """Mark learned the levels your (counted) answers earn under the current rules, and on
-    `raise_tracks` take the replayed belief wherever it's higher. Returns the levels now learned."""
-    from swe_tutor.engine.session import _slow
-
-    graph = load_graph(db)
-    savepoint = db.begin_nested()
-    for m in db.scalars(select(Mastery).where(Mastery.direct_attempts > 0)):
-        m.alpha, m.beta, m.streak, m.direct_attempts, m.lapsed = 1.0, 1.0, 0, 0, False
-    db.flush()
-    for a in db.scalars(select(Attempt).join(Item).where(Attempt.context != "pretest", Attempt.discounted.is_(False))
-                        .order_by(Attempt.created_at)):
-        ev = mastery.attempt_evidence(a.score, confidence=a.confidence, hints_used=a.hints_used, assisted=a.assisted,
-                                      dont_know=a.dont_know, slow=_slow(a.item, a.duration_ms), context=a.context)
-        mastery.record_direct(db, a.item.topic_id, a.item.level, ev)
-    replayed = {(m.topic_id, m.level): (m.alpha, m.beta, m.streak, mastery.is_mastered(m), mastery.mean(m))
-                for m in db.scalars(select(Mastery))}
-    savepoint.rollback()
-
-    credited = []
-    for (topic_id, level), (alpha, beta, streak, learned, mean) in sorted(replayed.items()):
-        row = mastery.get_or_create(db, topic_id, level)
-        was = mastery.is_mastered(row)
-        topic = graph.topics.get(topic_id)
-        lift = topic is not None and topic.track_id in raise_tracks and mean > mastery.mean(row)
-        if was or not (learned or lift):
-            continue
-        row.alpha, row.beta, row.streak, row.lapsed = alpha, beta, streak, False
-        if mastery.is_mastered(row):
-            scheduler.ensure_unit(db, topic_id, level)
-            mastery.record_event(db, topic_id, level, "learned")
-            credited.append((topic_id, level))
-    db.flush()
-    return credited
-
-
 def _replay_events(db: Session) -> list[tuple[datetime, int, str, Any]]:
     """Everything that moved a belief, oldest first: (when, order within that moment, what, data)."""
     events: list[tuple[datetime, int, str, Any]] = []
@@ -357,25 +324,20 @@ def run_once(db: Session, db_path: Path | None) -> list[tuple[str, int]]:
         return []
     if db_path is not None and (db_path.exists() or db.get_bind().dialect.name != "sqlite"):
         log.info("backed up the database to %s before re-scoring", _backup(db_path))
-    raise_tracks: frozenset[str] = frozenset()
     if done < 2:
         discounted, retired = discount_retired_kinds(db, load_graph(db))
         drop_discounted_follow_ups(db)
         rescored = ignore_optional_points(db)
         log.info("discounted %d answers, retired %d questions, re-scored %d answers without optional points",
                  discounted, retired, rescored)
-        raise_tracks = frozenset(RETIRED_KINDS)
     if done < 3:
         discount_retired_kinds(db, load_graph(db))  # written maths answers given since version 2
         drop_discounted_follow_ups(db)
         fixed = fix_contradicting_answers(db) + credit_explained_outputs(db)
         undo_miss_effects(db, fixed)
         log.info("re-marked %d answers marked wrong by a faulty answer key or an added explanation", len(fixed))
-        raise_tracks = frozenset(RETIRED_KINDS)
-    if done < 4:
-        credited, lost = adopt_replay(db, load_graph(db))
-        log.info("replayed your whole record: %d levels now learned, %d no longer: %s", len(credited), len(lost), lost)
-    else:
-        credited = credit_from_history(db, raise_tracks)
+    # From version 4 on: the whole record, replayed under today's rules.
+    credited, lost = adopt_replay(db, load_graph(db))
+    log.info("replayed your whole record: %d levels now learned, %d no longer: %s", len(credited), len(lost), lost)
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited
