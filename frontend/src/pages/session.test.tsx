@@ -1,9 +1,9 @@
-// The session page: header, ending a session and its recap, and a session that doesn't exist.
+// The session page: header, going back a step, ending a session and its recap, and a session that doesn't exist.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Step } from '../api'
+import type { PastStep, Step } from '../api'
 import { item, itemStep, result } from '../test/fixtures'
 import { NotFoundPage } from './NotFound'
 import { SessionPage } from './Session'
@@ -56,6 +56,77 @@ describe('the session header', () => {
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
     expect(screen.queryByText('Skip')).toBeNull()
+  })
+})
+
+describe('going back a step', () => {
+  // The question you're on, with two earlier steps to go back to.
+  const now: Step = { ...itemStep(item('mcq', { id: 8, prompt: 'Which redirect appends?' })), progress: { done: 2, total: 6, minutes_left: 9, past: 2 } }
+  const missed: PastStep = {
+    index: 1,
+    count: 2,
+    type: 'item',
+    step: { type: 'practice', topic_id: 'tool-shell', level: 2 },
+    context: 'practice',
+    topic: itemStep(item('mcq')).topic,
+    item: item('mcq'),
+    response: { choice: 0 },
+    result: { attempt_id: 41, score: 0, feedback: { verdict: 'incorrect', explanation: '`>` overwrites the file.', correct_choice: 1 },
+      note_prompts: ['`>` truncates first'] },
+  }
+  const earlier: PastStep = { ...missed, index: 0, item: item('mcq', { id: 6, prompt: 'Where does stderr go?' }) }
+  let answers: number
+
+  beforeEach(() => {
+    answers = 0
+    routes.push([/\/current$/, () => now], [/\/past\/1$/, () => missed], [/\/past\/0$/, () => earlier])
+    routes.push([/\/answer$/, () => (answers++, result(1))])
+  })
+
+  it('shows the last question as you answered it, with its feedback and the note box, then returns to the one you were on', async () => {
+    open()
+    await screen.findByText('Which redirect appends?')
+    fireEvent.keyDown(document.body, { key: 'b' }) // half-answered: picked, not submitted
+    fireEvent.click(screen.getByText('Back'))
+    expect(await screen.findByText('What happens?')).toBeTruthy()
+    expect(screen.getByText('step 2 of 2')).toBeTruthy()
+    expect(screen.getByText('Not quite')).toBeTruthy()
+    expect(screen.getByText(/overwrites the file/)).toBeTruthy()
+    expect(screen.getByText('Note it in your own words')).toBeTruthy()
+    expect(screen.queryByText('Some of this was new to me')).toBeNull()
+    expect(screen.queryByText('Skip')).toBeNull()
+
+    // Number keys belong to the hidden question: they mustn't answer it while you look back.
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    expect(answers).toBe(0)
+
+    fireEvent.click(screen.getAllByText('Back to current question')[0])
+    expect(screen.queryByText('Looking back')).toBeNull()
+    expect(screen.getByText('Which redirect appends?')).toBeTruthy()
+    const picked = screen.getByText('It overwrites').closest('button')!
+    expect(picked.className).toMatch(/border-accent/) // your pick is still there
+  })
+
+  it('moves with the arrow keys and Esc', async () => {
+    open()
+    await screen.findByText('Which redirect appends?')
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    await screen.findByText('step 2 of 2')
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(await screen.findByText('Where does stderr go?')).toBeTruthy()
+    expect(screen.getByText('step 1 of 2')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    await screen.findByText('step 2 of 2')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByText('Looking back')).toBeNull()
+  })
+
+  it('offers no way back at the start of a session', async () => {
+    routes.unshift([/\/current$/, () => step]) // no past steps yet
+    open()
+    await screen.findByText('Skip')
+    expect(screen.queryByText('Back')).toBeNull()
   })
 })
 

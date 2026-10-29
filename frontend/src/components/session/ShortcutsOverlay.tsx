@@ -23,6 +23,9 @@ const GROUPS: { title: string; keys: { keys: string[]; label: string }[] }[] = [
     keys: [
       { keys: ['H'], label: 'Hint (up to 4)' },
       { keys: ['↵'], label: 'Continue to the next step' },
+      { keys: ['←'], label: 'Go back a step (read it again, add a note)' },
+      { keys: ['→'], label: 'Looking back: the next step' },
+      { keys: ['Esc'], label: 'Looking back: return to where you were' },
       { keys: ['?'], label: 'Show or hide these keys' },
     ],
   },

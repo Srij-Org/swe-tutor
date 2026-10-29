@@ -210,7 +210,13 @@ export type Lesson = {
 }
 
 /** Steps done of about how many, and roughly how many minutes are left. */
-export type Progress = { done: number; total: number; minutes_left: number }
+export type Progress = {
+  done: number
+  total: number
+  minutes_left: number
+  /** Earlier steps you can go back to (answered questions and lesson parts). */
+  past?: number
+}
 
 /** An idea a question relies on ("New to me"). phrase: where it appears in the question. */
 export type Concept = { name: string; what: string; phrase: string }
@@ -262,6 +268,21 @@ export type Step =
       /** Practice only: you have notes on this topic you can open (counts like a hint). */
       has_notes?: boolean
     }
+
+/** An earlier step of the session, as it was (GET /sessions/{id}/past/{index}): read-only. */
+export type PastStep = { index: number; count: number } & (
+  | {
+      type: 'item'
+      step: StepInfo
+      context: string
+      topic: TopicRef
+      item: ItemPayload
+      /** What you answered ({} for "I don't know"). */
+      response: Record<string, unknown>
+      result: Pick<AnswerResult, 'attempt_id' | 'score' | 'feedback' | 'your_note' | 'note_prompts'>
+    }
+  | { type: 'lesson'; step: StepInfo; topic: TopicRef; lesson: Lesson }
+)
 
 export type StepInfo = {
   type: string

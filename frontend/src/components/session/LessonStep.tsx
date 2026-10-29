@@ -2,7 +2,7 @@ import { signal } from '../SessionLight'
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
-import { useEffect, useState, type ComponentType } from 'react'
+import { useContext, useEffect, useState, type ComponentType } from 'react'
 import { Link } from 'react-router'
 import {
   api,
@@ -21,6 +21,7 @@ import { Markdown } from '../Markdown'
 import { CLOUD } from '../../mode'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
+import { StepPaused } from './paused'
 import { Badge, Button, LEVEL_NAMES, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
@@ -38,12 +39,13 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
   // An earlier part, reopened to look back at (the session stays on this one). Each part is its
   // own mount (keyed by the session page), so this starts empty.
   const [lookingBack, setLookingBack] = useState<number | null>(null)
+  const paused = useContext(StepPaused)
 
   // Enter continues, as it does after a question (not while writing a note).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
+      if (paused || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
       if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'BUTTON' || el.isContentEditable) return
       e.preventDefault()
       if (lookingBack !== null) setLookingBack(null)
@@ -51,7 +53,7 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lookingBack, onContinue])
+  }, [lookingBack, onContinue, paused])
 
   if (lookingBack !== null && parts[lookingBack])
     return (
@@ -233,7 +235,7 @@ function LessonIntro({ lesson, tryFirst }: { lesson: Lesson; tryFirst: boolean }
 }
 
 /** One part of a lesson: a short explanation of one skill, then a worked example. */
-function PartView({ part }: { part: LessonPart }) {
+export function PartView({ part }: { part: LessonPart }) {
   return (
     <>
       <Markdown>{part.explanation_md}</Markdown>

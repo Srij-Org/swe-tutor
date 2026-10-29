@@ -157,6 +157,15 @@ def skip_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db
     return _after_step(bg, db, session_id, sess.skip(db, _session(db, session_id)))
 
 
+@router.get("/sessions/{session_id}/past/{index}")
+def past_step(session_id: int, index: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A step you've already done, to look back at (read-only)."""
+    step = sess.past_step(db, _session(db, session_id), index)
+    if step is None:
+        raise HTTPException(404, "No such step in this session")
+    return step
+
+
 @router.post("/sessions/{session_id}/reveal")
 def reveal(session_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
     return sess.reveal_solution(db, _session(db, session_id))

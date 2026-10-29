@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, ApiError, CORRECT_SCORE, type AnswerResult, type SessionSummary, type Step } from '../api'
+import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step } from '../api'
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
+import { LookingBackBar, PastStepView } from '../components/session/PastStep'
+import { StepPaused } from '../components/session/paused'
 import { SessionLight, signal } from '../components/SessionLight'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
@@ -90,11 +92,13 @@ function isTyping(e: KeyboardEvent) {
 function PhoneHeader({
   progress,
   onExit,
+  onBack,
   onSkip,
   onEnd,
 }: {
   progress: { done: number; total: number; minutes_left: number } | null
   onExit: () => void
+  onBack?: () => void
   onSkip?: () => void
   onEnd?: () => void
 }) {
@@ -117,7 +121,7 @@ function PhoneHeader({
             </>
           )}
         </div>
-        {(onSkip || onEnd) && (
+        {(onBack || onSkip || onEnd) && (
           <div className="relative">
             <button
               onClick={() => {
@@ -132,6 +136,11 @@ function PhoneHeader({
             </button>
             {menu && (
               <div className="absolute top-12 right-0 w-60 overflow-hidden surface rounded-xl border border-border shadow-lg">
+                {onBack && (
+                  <button className="flex h-12 w-full items-center gap-2 border-b border-border px-4 text-left" onClick={() => (setMenu(false), onBack())}>
+                    <ArrowLeft className="h-4 w-4" /> Go back a step
+                  </button>
+                )}
                 {onSkip && (
                   <button
                     className={'flex h-12 w-full items-center gap-2 px-4 text-left ' + (confirm.armed === 'skip' ? 'bg-accent-soft text-accent' : '')}
@@ -177,6 +186,13 @@ export function SessionPage() {
   const [mastered, setMastered] = useState<MasteredLevel[]>([])
   const [showKeys, setShowKeys] = useState(false)
   const closeKeys = useCallback(() => setShowKeys(false), [])
+  // An earlier step you went back to (an index into the session's past steps); null: the step you're on.
+  const [viewing, setViewing] = useState<number | null>(null)
+  const past = useQuery({
+    queryKey: ['session-past', sessionId, viewing],
+    queryFn: () => api.get<PastStep>(`/sessions/${sessionId}/past/${viewing}`),
+    enabled: viewing !== null,
+  })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === '?' && !isTyping(e)) {
@@ -190,8 +206,36 @@ export function SessionPage() {
 
   const step = current.data
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
+  const pastCount = (step && step.type !== 'complete' && step.progress.past) || 0
+  // An earlier step opens at its top; coming back puts you where you were on the step you're on.
+  const scroller = useRef<HTMLDivElement>(null)
+  const scrolledTo = useRef(0)
+  const wasViewing = useRef<number | null>(null)
+  const scrollEl = () => (CLOUD ? document.scrollingElement : scroller.current)
+  const back = useCallback(() => {
+    if (pastCount < 1) return
+    if (viewing === null) scrolledTo.current = scrollEl()?.scrollTop ?? 0 // before the step is hidden
+    setViewing(viewing === null ? pastCount - 1 : Math.max(0, viewing - 1))
+  }, [pastCount, viewing])
+  const later = useCallback(() => setViewing((v) => (v === null || v + 1 >= pastCount ? null : v + 1)), [pastCount])
+  const toCurrent = useCallback(() => setViewing(null), [])
+  useLayoutEffect(() => {
+    const el = scrollEl()
+    if (el && viewing !== wasViewing.current) el.scrollTop = viewing === null ? scrolledTo.current : 0
+    wasViewing.current = viewing
+  }, [viewing])
+  const looked = viewing !== null ? past.data : undefined
+  // The tutor talks about what's on screen: asking about an answered question costs nothing.
   const thread =
-    step?.type === 'item' ? `item:${step.item.id}` : step && step.type !== 'complete' ? `topic:${step.topic.id}` : null
+    looked?.type === 'item'
+      ? `item:${looked.item.id}`
+      : looked
+        ? `topic:${looked.topic.id}`
+        : step?.type === 'item'
+          ? `item:${step.item.id}`
+          : step && step.type !== 'complete'
+            ? `topic:${step.topic.id}`
+            : null
   // The tutor sits beside the question on a wide window and slides over it on a narrow one (say,
   // beside Obsidian), so it starts open only where it fits.
   const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
@@ -206,6 +250,7 @@ export function SessionPage() {
   }, [setTutorOpen])
 
   const go = async (path: 'next' | 'skip') => {
+    setViewing(null)
     setAdvancing(true)
     setAdvanceError(null)
     qc.setQueryData(key, undefined)
@@ -270,8 +315,31 @@ export function SessionPage() {
           ? `explain:${step.topic.id}`
           : 'complete'
 
-  const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading
+  const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
   const canEnd = !!step && step.type !== 'complete' && !ending
+  const canBack = pastCount > 0 && !loading && !error && step?.type !== 'complete'
+  const backLabel = step?.type === 'item' ? 'Back to current question' : step?.type === 'lesson' ? 'Back to the lesson' : 'Back to where you were'
+
+  // ← goes back a step and → forward again; Esc (or ↵) returns to the step you're on.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || !canBack) return
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        back()
+      } else if (viewing === null) {
+        return
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        later()
+      } else if (e.key === 'Escape' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) {
+        e.preventDefault()
+        toCurrent()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canBack, viewing, back, later, toCurrent])
 
   return (
     <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
@@ -282,6 +350,7 @@ export function SessionPage() {
           <PhoneHeader
             progress={progress}
             onExit={exit}
+            onBack={canBack ? back : undefined}
             onSkip={canSkip ? () => go('skip') : undefined}
             onEnd={canEnd ? endSession : undefined}
           />
@@ -302,8 +371,13 @@ export function SessionPage() {
             )}
           </div>
           {step?.type !== 'complete' && <Tally right={right} learned={mastered.length} />}
+          {canBack && (
+            <Button variant="ghost" size="sm" onClick={back} title="Go back a step to read it again (←)">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </Button>
+          )}
           {/* Not once it's answered, nor while the next step loads (it would skip one you haven't seen). */}
-          {step?.type === 'item' && !step.step.answered && !answered && !loading && (
+          {canSkip && (
             <Button
               variant="ghost"
               size="sm"
@@ -340,7 +414,7 @@ export function SessionPage() {
         </header>
         )}
         {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
-        <div className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
+        <div ref={scroller} className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
           <div className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : 'mx-auto max-w-3xl px-6 py-8'}>
             {step?.type !== 'complete' && <BreakNudge />}
             {loading && ending && (
@@ -376,8 +450,31 @@ export function SessionPage() {
                 )}
               </div>
             )}
+            {viewing !== null && !loading && !error && (
+              <div key={`past:${viewing}`} className="animate-step-in">
+                <LookingBackBar
+                  index={viewing}
+                  count={pastCount}
+                  backLabel={backLabel}
+                  onEarlier={back}
+                  onLater={later}
+                  onCurrent={toCurrent}
+                />
+                {past.error != null ? (
+                  <ErrorBox error={past.error} onRetry={() => past.refetch()} />
+                ) : looked ? (
+                  <PastStepView data={looked} backLabel={backLabel} onCurrent={toCurrent} />
+                ) : (
+                  <div className="flex h-48 items-center justify-center">
+                    <Spinner label="Fetching that step…" />
+                  </div>
+                )}
+              </div>
+            )}
+            {/* The step you're on stays mounted while you look back, so a half-written answer survives. */}
             {!loading && !error && step && (
-              <div key={stepKey} className="animate-step-in">
+              <StepPaused.Provider value={viewing !== null}>
+              <div key={stepKey} className="animate-step-in" hidden={viewing !== null}>
                 {(step.type === 'item' || step.type === 'lesson') && step.catchup && (
                   <div className="mb-5">
                     <CatchupBanner info={step.catchup} retry={step.type === 'item' && step.context === 'retry'} />
@@ -406,6 +503,7 @@ export function SessionPage() {
                 )}
                 {step.type === 'complete' && <CompleteView summary={step.summary} mastered={mastered} />}
               </div>
+              </StepPaused.Provider>
             )}
           </div>
         </div>
@@ -422,9 +520,9 @@ export function SessionPage() {
             draft={draft.text}
             hintLevel={draft.hintLevel}
             onClose={() => tutor.setOpen(false)}
-            topic={step.topic}
+            topic={looked?.topic ?? step.topic}
             note={
-              step.type !== 'item' || answered || step.step.answered
+              looked || step.type !== 'item' || answered || step.step.answered
                 ? undefined
                 : step.context === 'diagnostic'
                   ? "The diagnostic finds what you already know, so asking about this question counts it as \"I don't know\"."

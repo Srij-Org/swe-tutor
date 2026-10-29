@@ -4,9 +4,10 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowRight, BookOpen, Check, Puzzle, RotateCcw, Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { api, type CatchupInfo, type CatchupPlan, type Concept } from '../../api'
 import { Button, ErrorBox, ProgressBar } from '../ui'
+import { StepPaused } from './paused'
 
 /** Which ideas in the question are new to you. The question above highlights them too. */
 export function NewToMePanel({
@@ -71,9 +72,11 @@ export function NewToMePanel({
     }
   }
 
+  const paused = useContext(StepPaused)
   // Keyboard: 1-6 tick an idea, Enter builds the catch-up.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (paused) return
       const el = e.target as HTMLElement
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
         if (e.key === 'Enter') build()
@@ -179,16 +182,17 @@ const STEP_ICON = { new: Sparkles, topic: BookOpen, retry: RotateCcw }
 
 /** The plan: what you'll learn, in order, then the question again. */
 export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart: () => void }) {
+  const paused = useContext(StepPaused)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
+      if (!paused && e.key === 'Enter') {
         e.preventDefault()
         onStart()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onStart])
+  }, [onStart, paused])
   return (
     <div className="space-y-4 rounded-xl border border-accent/30 bg-accent-soft/40 p-5">
       <div>

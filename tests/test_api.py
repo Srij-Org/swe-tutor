@@ -194,6 +194,19 @@ def test_a_studied_lesson_can_be_reopened(client):
     assert reopened["lesson"]["title"]
 
 
+def test_an_earlier_step_can_be_looked_back_at(client):
+    sid = client.post("/api/sessions/focus", json={"topic_id": "py-running-code"}).json()["session_id"]
+    client.get(f"/api/sessions/{sid}/current")
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 1})
+    assert client.get(f"/api/sessions/{sid}/past/0").status_code == 404  # still on screen
+    lesson = client.post(f"/api/sessions/{sid}/next").json()
+    assert lesson["progress"]["past"] == 1
+    back = client.get(f"/api/sessions/{sid}/past/0")
+    assert back.json()["type"] == "item" and back.json()["result"]["feedback"] == {"verdict": "pretest"}
+    assert int(back.headers["X-DB-Queries"]) <= 12
+    assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"  # still where you were
+
+
 def test_today_warms_up_the_planned_session(client):
     from swe_tutor.engine.prepare import preparer
 

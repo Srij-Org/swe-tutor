@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
@@ -10,6 +10,8 @@ import { ARMED, Badge, Button, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
+import { CONTEXT_LABEL } from './labels'
+import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
 import { CLOUD } from '../../mode'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
@@ -30,22 +32,6 @@ const ARMED_LABEL: Record<string, string> = {
   dk: '“I don\'t know”',
   new: '“New to me”',
   reveal: 'Show the model answer (this answer then counts as assisted and comes back sooner)',
-}
-
-const CONTEXT_LABEL: Record<string, string> = {
-  review: 'Review',
-  practice: 'Practice',
-  try_first: 'Try first',
-  remediation: 'Shoring up a prerequisite',
-  diagnostic: 'Diagnostic',
-  recall: 'Recall from your reading',
-  retry: 'Back to the question',
-  check: 'Quick check',
-  pretest: 'Before the lesson',
-  retest: 'Back to an idea',
-  build: 'Build',
-  coding: 'Coding',
-  testout: 'Test out',
 }
 
 const MAX_HINTS = 4
@@ -86,6 +72,7 @@ export function ItemStep({
   const [error, setError] = useState<string | null>(null)
   const activeMs = useActiveTime()
   const isDiagnostic = data.context === 'diagnostic'
+  const paused = useContext(StepPaused)
   // Reviews check recall: the key idea in a couple of minutes, not an essay.
   const quick = ['review', 'recall', 'retest'].includes(data.context)
   const [longAnswer, setLongAnswer] = useState(false)
@@ -187,6 +174,7 @@ export function ItemStep({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
+      if (paused) return // looking back at an earlier step
       if (newToMe || plan) return // the panel and the plan have their own keys
       if (result) {
         if (e.key === 'Enter' && (!isTyping(e) || mod)) {
@@ -554,9 +542,11 @@ function PhoneAnswerBar({
 
 /** On the phone, bars pinned to the bottom of the screen are drawn at the top of the page (a
  * portal): inside an animated step they'd be pinned to the step instead (a transform makes its
- * own frame for position: fixed). */
+ * own frame for position: fixed). Outside the step, hiding it doesn't hide them: they go while
+ * you look back at an earlier step. */
 function PinnedToBottom({ children }: { children: ReactNode }) {
-  return createPortal(children, document.body)
+  const paused = useContext(StepPaused)
+  return paused ? null : createPortal(children, document.body)
 }
 
 /** The score as a percentage, counting up from zero. */
@@ -565,7 +555,9 @@ function Score({ value }: { value: number }) {
   return <span className="text-sm font-semibold tabular-nums opacity-80">{Math.round(shown)}%</span>
 }
 
-function FeedbackView({
+/** How an answer went: the verdict, feedback, explanation, your note and the note box. past: an
+ * earlier answer you went back to, so nothing on it starts anything new (no "new to me" catch-up). */
+export function FeedbackView({
   result,
   kind,
   level,
@@ -573,6 +565,8 @@ function FeedbackView({
   onContinue,
   diagnostic,
   onNewToMe,
+  past = false,
+  continueLabel = 'Continue',
 }: {
   result: AnswerResult
   kind: string
@@ -580,7 +574,9 @@ function FeedbackView({
   topic: { id: string; track_id: string }
   onContinue: () => void
   diagnostic: boolean
-  onNewToMe: () => void
+  onNewToMe?: () => void
+  past?: boolean
+  continueLabel?: string
 }) {
   const f = result.feedback
   const score = result.score ?? 0
@@ -625,7 +621,7 @@ function FeedbackView({
           Keep this question in mind while you read: the lesson answers it, and you'll get it again right after.
         </p>
         <Button variant="primary" onClick={onContinue} autoFocus>
-          Continue <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
+          {continueLabel} <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
       </div>
     )
@@ -651,7 +647,7 @@ function FeedbackView({
         <Icon className={clsx('h-5 w-5 shrink-0', tone === 'good' && 'animate-pop-big [animation-delay:120ms]')} />
         <span className="font-medium">{title}</span>
         {verdict !== 'dont_know' && verdict !== 'pretest' && <Score value={score} />}
-        {result.newly_mastered && result.mastery && (
+        {!past && result.newly_mastered && result.mastery && (
           <span className="ml-auto animate-pop-big [animation-delay:250ms]">
             <span className="shimmer-good flex items-center gap-1.5 rounded-full border border-good/40 px-3 py-1 text-sm font-semibold text-good">
               <Sparkles className="h-4 w-4 animate-flicker" /> Level {result.mastery.level} mastered
@@ -812,7 +808,7 @@ function FeedbackView({
         <PinnedToBottom>
           <div className="glass-dense pb-safe fixed inset-x-0 bottom-0 z-20 border-t px-4 pt-3">
             <Button variant="primary" onClick={onContinue} autoFocus size="lg" className="mx-auto flex h-14 w-full max-w-xl text-lg">
-              Continue
+              {continueLabel}
             </Button>
           </div>
         </PinnedToBottom>
@@ -820,10 +816,10 @@ function FeedbackView({
       <div className="flex flex-wrap items-center gap-3">
         {!CLOUD && (
         <Button variant="primary" onClick={onContinue} autoFocus>
-          Continue <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
+          {continueLabel} <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
         )}
-        {verdict !== 'correct' && result.attempt_id && !CLOUD && (
+        {verdict !== 'correct' && result.attempt_id && !CLOUD && onNewToMe && !past && (
           <Button variant="ghost" size="sm" onClick={onNewToMe} title="Learn the ideas you were missing, then try it again">
             <Puzzle className="h-4 w-4" /> Some of this was new to me
           </Button>

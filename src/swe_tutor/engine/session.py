@@ -1088,10 +1088,59 @@ def minutes_left(s: StudySession) -> int:
 def _progress(s: StudySession) -> dict[str, int]:
     if s.kind == "diagnostic":
         d = s.state["diagnostic"]
-        return {"done": len(d["asked"]), "total": d["max_items"], "minutes_left": minutes_left(s)}
+        return {"done": len(d["asked"]), "total": d["max_items"], "minutes_left": minutes_left(s), "past": len(_past(s))}
     done = len(s.state.get("history", []))
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
-    return {"done": done, "total": done + remaining, "minutes_left": minutes_left(s)}
+    return {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s))}
+
+
+# ---------------------------------------------------------------- looking back
+
+
+def _past(s: StudySession) -> list[dict[str, Any]]:
+    """The steps you can go back to: answered questions and lesson parts, oldest first. Not the
+    question you're on, once answered (it's still on screen), nor explanations."""
+    history = [h for h in s.state.get("history", []) if h.get("attempt_id") or h["type"] == "lesson"]
+    cur = s.state.get("current") or {}
+    if history and cur.get("attempt_id") and history[-1].get("attempt_id") == cur["attempt_id"]:
+        history = history[:-1]
+    return history
+
+
+def past_step(db: Session, s: StudySession, index: int) -> dict[str, Any] | None:
+    """A step you've already done, as it was: the question, your answer and its feedback (with the
+    note box you were offered), or the lesson part. Read-only: nothing is answered or graded again.
+    None when there's no such step."""
+    past = _past(s)
+    if not 0 <= index < len(past):
+        return None
+    step = past[index]
+    graph = load_graph(db)
+    topic = _topic_payload(graph, step["topic_id"])
+    where = {"index": index, "count": len(past)}
+    if step["type"] == "lesson":
+        lesson = generate.cached_lesson(db, step["topic_id"], step["level"], any_format=True, since=step.get("reteach"))
+        if lesson is None:
+            lesson = generate.cached_lesson(db, step["topic_id"], step["level"], any_format=True)
+        return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content if lesson else {}, **where}
+    attempt = db.get(Attempt, step["attempt_id"])
+    item = attempt.item
+    feedback = dict(attempt.feedback or {})
+    if step["type"] == "pretest":
+        # Held back as when you answered it: the lesson answers it, then it's asked again.
+        result = {"attempt_id": attempt.id, "score": None, "feedback": {"verdict": "pretest"}}
+    else:
+        if feedback.get("unfamiliar"):
+            feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
+        mine, why = (None, "") if feedback.get("unfamiliar") else learner_notes.for_question(
+            db, item, _part_skill(db, item, step))
+        missed = attempt.score is not None and attempt.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" \
+            and not feedback.get("unfamiliar")
+        result = {"attempt_id": attempt.id, "score": attempt.score, "feedback": feedback,
+                  "your_note": {**learner_notes.as_dict(db, mine), "match": why} if mine else None,
+                  "note_prompts": learner_notes.note_prompts(attempt) if missed else []}
+    return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
+            "response": {} if attempt.dont_know else attempt.response, "result": result, **where}
 
 
 def explain_prompt(graph: Graph, topic_id: str, level: int) -> str:
