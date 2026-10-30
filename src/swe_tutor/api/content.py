@@ -62,6 +62,12 @@ def brain_map(db: Session = Depends(get_db)) -> dict[str, Any]:
     return brain.brain(db)
 
 
+@router.get("/brain/history")
+def brain_history(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Levels learned and lost by day, to rebuild the brain on a past day (engine/brain.py)."""
+    return brain.history(db)
+
+
 @router.get("/topics/{topic_id}")
 def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     g = load_graph(db)

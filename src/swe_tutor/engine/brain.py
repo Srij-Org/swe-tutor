@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from swe_tutor.db.models import Mastery, ReviewUnit
+from swe_tutor.db.models import Mastery, ProgressEvent, ReviewUnit
 from swe_tutor.engine import mastery, scheduler
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs
 from swe_tutor.engine.graph import Graph, load_graph
@@ -80,4 +80,16 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
             "total": len(topics),
             "cooling": sum(1 for x in topics if x["cooling"]),
         },
+    }
+
+
+def history(db: Session) -> dict[str, Any]:
+    """Every level learned, confirmed or lost, on your own calendar's days, oldest first. The Map's
+    "since last week" (and the Progress replay) rebuild the brain on a past day from today's by undoing
+    what came after it. Depth only: past recall isn't stored."""
+    events = db.scalars(select(ProgressEvent).order_by(ProgressEvent.at, ProgressEvent.id))
+    return {
+        "today": datetime.now().astimezone().date().isoformat(),
+        "events": [{"topic": e.topic_id, "level": e.level, "kind": e.kind,
+                    "day": scheduler._as_utc(e.at).astimezone().date().isoformat()} for e in events],
     }

@@ -57,3 +57,13 @@ def test_unstarted_is_ash_and_the_tracks_count_what_is_lit(db):
     assert data["summary"]["lit"] == 1
     assert data["summary"]["total"] == len(data["topics"])
     assert data["edges"] and {"from", "to", "level"} <= set(data["edges"][0])
+
+
+def test_history_lists_levels_by_day_oldest_first(db):
+    for level, kind in [(1, "learned"), (2, "learned"), (1, "confirmed"), (2, "lost")]:
+        mastery.record_event(db, "py-loops", level, kind)
+    db.flush()
+    data = brain.history(db)
+    mine = [(e["level"], e["kind"]) for e in data["events"] if e["topic"] == "py-loops"]
+    assert mine[0] == (1, "learned") and mine[-1] == (2, "lost")
+    assert all(e["day"] <= data["today"] for e in data["events"])

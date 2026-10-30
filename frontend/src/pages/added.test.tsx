@@ -1,12 +1,11 @@
-// Topics added after the curriculum's own (research, catch-ups): marked New on the Map, listed in
+// Topics added after the curriculum's own (research, catch-ups): new for three weeks (the Map lists them), listed in
 // Settings where an unstarted one can come back out, and a locked topic's way there, as a goal.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { isNew, type GraphData, type GraphTopic, type TopicDetail } from '../api'
-import { TracksView } from './MapPage'
+import { isNew, type TopicDetail } from '../api'
 import { AddedTopics } from './Settings'
 import { TopicPage } from './TopicPage'
 
@@ -44,41 +43,11 @@ function show(ui: ReactNode, path = '/') {
 
 const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)
 
-const topic = (id: string, name: string, track: string, extra: Partial<GraphTopic> = {}): GraphTopic => ({
-  id, name, track_id: track, state: 'locked', edge: 0, target: 3, order: 0, added_on: null, added_from: null, ...extra,
-})
-
-const G: GraphData = {
-  tracks: [
-    { id: 'systems', name: 'Computer systems', description: '', weight: 1, order: 0 },
-    { id: 'maths', name: 'Maths for ML', description: '', weight: 1, order: 1 },
-  ],
-  topics: [
-    topic('sys-gpus', 'GPUs and accelerators', 'systems', { order: 0 }),
-    topic('sys-roofline', 'The roofline model', 'systems', { order: 1, added_on: day(1), added_from: 'Research: speed' }),
-    topic('sys-old', 'An older addition', 'systems', { order: 2, added_on: day(60), added_from: 'Curriculum research' }),
-    topic('math-vectors', 'Vectors', 'maths', { state: 'frontier' }),
-  ],
-  edges: [],
-}
-
 describe('new topics on the Map', () => {
   it('counts as new for three weeks after it was added', () => {
     expect(isNew({ added_on: day(1) })).toBe(true)
     expect(isNew({ added_on: day(30) })).toBe(false)
     expect(isNew({ added_on: null })).toBe(false)
-  })
-
-  it('marks the track and the topic, and "Recently added" shows only those, opening folded tracks', () => {
-    show(<TracksView g={G} />)
-    expect(screen.getByText('1 new')).toBeTruthy()
-    expect(screen.queryByText('The roofline model')).toBeNull() // its track is folded: nothing reachable yet
-    fireEvent.click(screen.getByRole('button', { name: /Recently added · 1/ }))
-    expect(screen.getByText('The roofline model')).toBeTruthy()
-    expect(screen.getByText('New')).toBeTruthy()
-    expect(screen.queryByText('GPUs and accelerators')).toBeNull()
-    expect(screen.queryByText('An older addition')).toBeNull()
-    expect(screen.queryByText('Vectors')).toBeNull()
   })
 })
 

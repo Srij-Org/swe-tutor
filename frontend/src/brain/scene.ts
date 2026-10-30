@@ -50,11 +50,13 @@ const SPARKS = 480
 
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
 
-type Tween = { from: number; to: number; start: number; ms: number; set: (v: number) => void; done?: () => void }
+/** A value eased over time. A keyed tween replaces any running tween with the same key (a new flight
+ * takes over from the last one where it is). */
+type Tween = { from: number; to: number; start: number; ms: number; set: (v: number) => void; done?: () => void; key?: string }
 
 /** Where the brain sits: side-on at a point of the window (Today, a corner glyph elsewhere), or
- * free to orbit (the Map). */
-export type Framing = { mode: 'side' | 'orbit'; centreX: number; centreY?: number; distance: number; tilt?: number }
+ * free to orbit (the Map; `lobe` flies in to face that track's lobe rather than the whole brain). */
+export type Framing = { mode: 'side' | 'orbit'; centreX: number; centreY?: number; distance: number; tilt?: number; lobe?: string }
 
 export class BrainScene {
   readonly renderer: THREE.WebGLRenderer
@@ -69,6 +71,7 @@ export class BrainScene {
     uDpr: { value: 1 },
     uPointer: { value: new THREE.Vector3(99, 99, 99) },
     uIgnite: { value: -10 },
+    uFocus: { value: 0 },
     uRamp: { value: readRamp().map(srgb) },
     uGhost: { value: srgb('#3d3532') },
     uReady: { value: srgb('#8a3f22') },
@@ -81,11 +84,12 @@ export class BrainScene {
   private sparkGeo = new THREE.BufferGeometry()
   private fibres: THREE.LineSegments | null = null
   private fibreMat: THREE.ShaderMaterial
-  private topicPoints: THREE.Points
   private tissueLink: { topic: number; factor: number }[] = []
   private ids: string[]
   private tweens: Tween[] = []
   private framing: Framing = { mode: 'side', centreX: 0.3, distance: 4.2 }
+  /** Where on the window the brain is centred now (it glides between framings rather than cutting). */
+  private centre = new THREE.Vector2(0.3, 0.5)
   private recede = 0
   private abort = new AbortController()
   private heats: Map<string, Heat> = new Map()
@@ -96,8 +100,8 @@ export class BrainScene {
   private lastDraw = 0
   private running = false
   private raycaster = new THREE.Raycaster()
+  private frameListeners = new Set<() => void>()
   live = true
-  onFrame: (() => void) | null = null
   onIdle: ((still: boolean) => void) | null = null
 
   private brain: Brain
@@ -116,19 +120,19 @@ export class BrainScene {
     this.controls.dampingFactor = 0.08
     this.controls.minDistance = 1.2
     this.controls.maxDistance = 9
+    this.controls.enablePan = false // turn and zoom only: the brain can't be lost off-screen
     this.controls.enabled = false
     this.scene.add(this.group)
     this.ids = brain.placed.map((p) => p.id)
     this.heats = heats
 
     this.buildTissue()
-    this.topicPoints = this.buildTopics()
+    this.buildTopics()
     this.buildEmbers()
     this.buildSparks()
     this.buildSurface()
     this.fibreMat = this.fibreMaterial()
     this.applyHeat()
-    this.raycaster.params.Points = { threshold: 0.035 }
 
     this.resize()
     const signal = this.abort.signal
@@ -138,6 +142,8 @@ export class BrainScene {
     addEventListener('wheel', () => this.wake(), { passive: true, signal })
     document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.wake()), { signal })
     this.controls.addEventListener('change', () => this.wake())
+    // A drag takes over from a flight under way.
+    this.controls.addEventListener('start', () => (this.tweens = this.tweens.filter((t) => t.key !== 'camera')))
     this.setFraming(this.framing, false)
   }
 
@@ -211,6 +217,7 @@ export class BrainScene {
     this.tissueGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
     this.tissueGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(N), 1))
     this.tissueGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.tissueGeo.setAttribute('aDim', new THREE.BufferAttribute(new Float32Array(N), 1))
     this.group.add(new THREE.Points(this.tissueGeo, this.pointMaterial()))
   }
 
@@ -292,6 +299,7 @@ export class BrainScene {
     this.topicGeo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: N }, rand), 1))
     this.topicGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(N), 1))
     this.topicGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.topicGeo.setAttribute('aDim', new THREE.BufferAttribute(new Float32Array(N), 1))
     const pts = new THREE.Points(this.topicGeo, this.pointMaterial())
     pts.material.depthTest = false // the data shows through the surface
     pts.renderOrder = 3
@@ -413,8 +421,8 @@ export class BrainScene {
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         ${RAMP_GLSL}
-        uniform float uTime, uBoot, uScale, uDpr; uniform vec3 uPointer, uGhost, uReady, uAsh;
-        attribute vec3 aStart, aNormal; attribute float aHeat, aSize, aKind, aSeed;
+        uniform float uTime, uBoot, uScale, uDpr, uFocus; uniform vec3 uPointer, uGhost, uReady, uAsh;
+        attribute vec3 aStart, aNormal; attribute float aHeat, aSize, aKind, aSeed, aDim;
         varying vec3 vColor; varying float vAlpha, vKind, vHeat, vSeed, vFlick;
         void main() {
           float b = clamp((uBoot - aSeed * 0.35) / 0.65, 0.0, 1.0);
@@ -450,7 +458,7 @@ export class BrainScene {
             vAlpha = mix(0.5, 0.3 + 0.4 * h, warm);
             grow = mix(0.55, 0.8, warm);
           }
-          vAlpha *= b;
+          vAlpha *= b * (1.0 - 0.8 * uFocus * aDim); // out of focus: dimmed, still in place
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = aSize * uScale * grow / -mv.z;
@@ -544,23 +552,29 @@ export class BrainScene {
     this.wake()
   }
 
-  /** Draw the prerequisite chain under a topic as filaments, pulses running toward it. */
-  select(id: string | null) {
+  /** Draw a topic's prerequisite chain and what it unlocks next as filaments, pulses running along
+   * them through it. Returns the topics they join (to bring into focus). */
+  select(id: string | null): Set<string> {
     if (this.fibres) {
       this.group.remove(this.fibres)
       this.fibres.geometry.dispose()
       this.fibres = null
     }
-    if (!id) return this.wake()
+    const chain = new Set<string>()
+    if (!id) {
+      this.wake()
+      return chain
+    }
     const pre = new Map<string, string[]>()
     for (const e of this.edges) pre.set(e.to, [...(pre.get(e.to) ?? []), e.from])
-    const chain = new Set<string>()
     const walk = (x: string) => {
       if (chain.has(x)) return
       chain.add(x)
       for (const p of pre.get(x) ?? []) walk(p)
     }
     walk(id)
+    const needs = new Set(chain) // the topic and everything under it
+    for (const e of this.edges) if (e.from === id) chain.add(e.to)
     const S = 12
     const pos: number[] = []
     const t: number[] = []
@@ -571,7 +585,7 @@ export class BrainScene {
     for (const e of this.edges) {
       const from = this.brain.byId.get(e.from)
       const to = this.brain.byId.get(e.to)
-      if (!from || !to || !chain.has(e.to) || !chain.has(e.from)) continue
+      if (!from || !to || !((needs.has(e.to) && needs.has(e.from)) || e.from === id)) continue
       a.set(...from.pos)
       b.set(...to.pos)
       c.copy(a).add(b).multiplyScalar(0.5 * 0.55)
@@ -588,6 +602,18 @@ export class BrainScene {
     this.fibres.renderOrder = 1
     this.group.add(this.fibres)
     this.wake()
+    return chain
+  }
+
+  /** Bring some topics forward and dim the rest; null puts them all back. */
+  focus(ids: Set<string> | null) {
+    if (ids) {
+      const dim = this.topicGeo.getAttribute('aDim') as THREE.BufferAttribute
+      this.ids.forEach((id, i) => dim.setX(i, ids.has(id) ? 0 : 1))
+      dim.needsUpdate = true
+    }
+    const u = this.uniforms.uFocus
+    this.tween(u.value, ids ? 1 : 0, 450, (v) => (u.value = v), undefined, 'focus')
   }
 
   /** The end-of-session moment: each topic flares white-hot in turn, throws sparks, then settles. */
@@ -627,27 +653,26 @@ export class BrainScene {
     )
   }
 
-  private bootSet: ((v: number) => void) | null = null
-
   /** The boot: points start scattered and converge into the brain, then embers come on. */
   boot(ms = 1900, done?: () => void) {
     this.uniforms.uBoot.value = 0
-    this.bootSet = (v) => (this.uniforms.uBoot.value = v)
-    this.tween(0, 1, ms, this.bootSet, done)
+    this.tween(0, 1, ms, (v) => (this.uniforms.uBoot.value = v), done, 'boot')
   }
 
   skipBoot() {
-    const t = this.tweens.find((x) => x.set === this.bootSet)
+    const t = this.tweens.find((x) => x.key === 'boot')
     this.tweens = this.tweens.filter((x) => x !== t)
     this.uniforms.uBoot.value = 1
     t?.done?.()
     this.wake()
   }
 
-  /** Called after every frame is drawn (to move things that follow the brain, like lobe labels). */
-  setOnFrame(fn: (() => void) | null) {
-    this.onFrame = fn
+  /** Called after every frame is drawn, to move what follows the brain (lobe labels, the Map's card)
+   * until the returned function is called. */
+  addFrameListener(fn: () => void): () => void {
+    this.frameListeners.add(fn)
     this.wake()
+    return () => this.frameListeners.delete(fn)
   }
 
   /** New heat from the server (a review lit a topic, time cooled another). */
@@ -665,6 +690,7 @@ export class BrainScene {
   /** Stop drawing and let the GPU memory go (React unmounts, StrictMode remounts). */
   dispose() {
     this.running = false
+    this.frameListeners.clear()
     this.abort.abort()
     this.controls.dispose()
     this.scene.traverse((o) => {
@@ -693,15 +719,29 @@ export class BrainScene {
     f = { ...f, distance: this.fit(f) }
     // The controls clamp the camera every frame, even when disabled: give Today the room it needs.
     this.controls.maxDistance = f.mode === 'orbit' ? Math.max(9, f.distance * 1.6) : 100
+    const from = this.centre.clone()
+    const to = f.mode === 'orbit' ? new THREE.Vector2(0.5, 0.5) : new THREE.Vector2(f.centreX, f.centreY ?? 0.5)
+    const glide = (t: number) => {
+      this.centre.lerpVectors(from, to, ease(t))
+      this.applyView()
+    }
+    if (animate) this.tween(0, 1, 900, glide, undefined, 'centre')
+    else this.centre.copy(to)
     if (f.mode === 'orbit') {
-      const dir = new THREE.Vector3(-1, 0.45, 0.5).normalize() // three-quarter, from the left and above
-      this.camera.clearViewOffset()
       this.group.rotation.set(0, 0, 0)
+      this.group.updateMatrixWorld()
+      this.tilt.set(0, 0)
+      const home = this.orbitHome()
+      const { pos: end, look } = (f.lobe && this.lobeView(f.lobe)) || { pos: home, look: new THREE.Vector3() }
+      // The fly-in: from far out and above, slowing as it arrives; then it holds still.
+      const startPos = home.clone().multiplyScalar(2.4).add(new THREE.Vector3(0, 2.2, 0))
       this.controls.target.set(0, 0, 0)
-      const end = dir.clone().multiplyScalar(f.distance)
-      const startPos = dir.clone().multiplyScalar(f.distance * 2.4).add(new THREE.Vector3(0, 2.2, 0))
-      if (animate) this.flyCamera(startPos, end, new THREE.Vector3(), 1200)
-      else this.camera.position.copy(end)
+      if (animate) this.flyCamera(startPos, end, look, 1400)
+      else {
+        this.controls.target.copy(look)
+        this.camera.position.copy(end)
+        this.camera.lookAt(look)
+      }
     } else {
       // Side on, the way a brain is drawn, from a little above: the front faces right, toward the content.
       // (Its distance also follows how far Today is scrolled: setRecede.)
@@ -718,34 +758,83 @@ export class BrainScene {
     this.resize()
   }
 
-  flyTo(id: string) {
+  /** The orbit's resting place: three-quarter, from the left and above, the whole brain in view. */
+  private orbitHome(): THREE.Vector3 {
+    return new THREE.Vector3(-1, 0.45, 0.5).normalize().multiplyScalar(this.fit(this.framing))
+  }
+
+  /** Back out to the whole brain (the Map's Esc). */
+  home(animate = true) {
+    if (this.framing.mode !== 'orbit') return
+    this.flyCamera(this.camera.position.clone(), this.orbitHome(), new THREE.Vector3(), animate ? 900 : 0)
+  }
+
+  /** Fly round to look at a topic from just outside the brain; turning then circles it. */
+  flyTo(id: string, animate = true) {
     const p = this.brain.byId.get(id)
     if (!p) return
     const world = new THREE.Vector3(...p.pos).applyMatrix4(this.group.matrixWorld)
     const out = world.clone().normalize().multiplyScalar(0.9).add(new THREE.Vector3(0, 0.25, 0))
     const end = world.clone().add(out.lengthSq() > 0 ? out.setLength(2.4) : new THREE.Vector3(0, 0.5, 2.3))
-    this.flyCamera(this.camera.position.clone(), end, world, 1100)
+    this.flyCamera(this.camera.position.clone(), end, world, animate ? 1100 : 0)
+  }
+
+  /** Fly round to face a track's lobe, near enough to tell its topics apart. */
+  flyToLobe(track: string, animate = true) {
+    const v = this.lobeView(track)
+    if (v) this.flyCamera(this.camera.position.clone(), v.pos, v.look, animate ? 1100 : 0)
+  }
+
+  /** Where to look at a lobe from: outside it and a little above, aimed just inside its middle. */
+  private lobeView(track: string): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+    const ps = this.brain.placed.filter((p) => p.track === track)
+    if (!ps.length) return null
+    const c = new THREE.Vector3()
+    for (const p of ps) c.add(new THREE.Vector3(...p.pos))
+    c.divideScalar(ps.length).applyMatrix4(this.group.matrixWorld)
+    const out = c.clone().sub(new THREE.Vector3(0, 0.05, 0)).normalize()
+    out.y += 0.3
+    return { pos: c.clone().add(out.setLength(3.1)), look: c.clone().multiplyScalar(0.8) }
   }
 
   private flyCamera(from: THREE.Vector3, to: THREE.Vector3, look: THREE.Vector3, ms: number) {
     const target0 = this.controls.target.clone()
-    this.tween(0, 1, ms, (t) => {
+    const set = (t: number) => {
       const e = ease(t)
       this.camera.position.lerpVectors(from, to, e)
       this.controls.target.lerpVectors(target0, look, e)
       this.camera.lookAt(this.controls.target)
-    })
+    }
+    if (ms <= 0) return set(1)
+    this.tween(0, 1, ms, set, undefined, 'camera')
   }
 
   // ------------------------------------------------------------------ picking and projection
 
-  pick(clientX: number, clientY: number): string | null {
-    const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1)
-    this.raycaster.setFromCamera(ndc, this.camera)
-    const hits = this.raycaster.intersectObject(this.topicPoints)
-    hits.sort((a, b) => (a.distanceToRay ?? 0) - (b.distanceToRay ?? 0))
-    const hit = hits[0]
-    return hit?.index !== undefined ? this.ids[hit.index] : null
+  /** The topic nearest the pointer on screen, within `reach` CSS px (a lit ember wins over a dark
+   * speck beside it), or null. On screen, so it's as easy to hit at any zoom. */
+  pick(clientX: number, clientY: number, reach = 14): string | null {
+    const v = new THREE.Vector3()
+    let best: string | null = null
+    let bestD = reach * reach
+    this.brain.placed.forEach((p, i) => {
+      v.set(...p.pos).applyMatrix4(this.group.matrixWorld).project(this.camera)
+      if (v.z > 1) return
+      const dx = ((v.x + 1) / 2) * innerWidth - clientX
+      const dy = ((1 - v.y) / 2) * innerHeight - clientY
+      const d = (dx * dx + dy * dy) * ((this.heats.get(p.id)?.edge ?? 0) > 0 ? 1 : 1.8)
+      if (d < bestD) {
+        bestD = d
+        best = this.ids[i]
+      }
+    })
+    return best
+  }
+
+  /** Where a topic is on the window now (CSS px), or null if the brain has no such topic. */
+  screenOf(id: string): { x: number; y: number; front: boolean } | null {
+    const p = this.brain.byId.get(id)
+    return p ? this.toScreen(p.pos, [p.side * HEMI_CENTRE, 0.05, 0]) : null
   }
 
   /** Screen position (CSS px) of a point in brain space; `front` is false when it faces away. */
@@ -771,8 +860,10 @@ export class BrainScene {
     if (this.raycaster.ray.intersectPlane(plane, hit)) this.uniforms.uPointer.value.copy(this.group.worldToLocal(hit))
   }
 
-  private tween(from: number, to: number, ms: number, set: (v: number) => void, done?: () => void) {
-    this.tweens.push({ from, to, start: performance.now(), ms, set, done })
+  private tween(from: number, to: number, ms: number, set: (v: number) => void, done?: () => void, key?: string) {
+    if (key) this.tweens = this.tweens.filter((t) => t.key !== key)
+    if (!this.live) ms = 1 // Fewer animations: straight to the end
+    this.tweens.push({ from, to, start: performance.now(), ms, set, done, key })
     this.wake()
   }
 
@@ -820,9 +911,9 @@ export class BrainScene {
     }
     this.controls.update()
     this.render()
-    this.onFrame?.()
+    for (const f of this.frameListeners) f()
     const idle = performance.now() - this.lastInput > 20000 && this.tweens.length === 0
-    if (!this.live || idle) {
+    if ((!this.live && this.tweens.length === 0) || idle) {
       this.running = false
       this.onIdle?.(true)
       return
@@ -841,13 +932,18 @@ export class BrainScene {
       const off = this.camera.position.clone().sub(this.controls.target)
       this.camera.position.copy(this.controls.target).add(off.setLength(this.fit(this.framing)))
     }
-    if (this.framing.mode === 'side')
-      this.camera.setViewOffset(W, H, W / 2 - this.framing.centreX * W, H / 2 - (this.framing.centreY ?? 0.5) * H, W, H)
-    else this.camera.clearViewOffset()
-    this.camera.updateProjectionMatrix()
+    this.applyView()
     this.uniforms.uScale.value = (H * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)))
     this.uniforms.uDpr.value = dpr
     this.wake()
+  }
+
+  /** Centre the brain at `centre` on the window (an offset view, so perspective stays natural). */
+  private applyView() {
+    const W = innerWidth
+    const H = innerHeight
+    this.camera.setViewOffset(W, H, W / 2 - this.centre.x * W, H / 2 - this.centre.y * H, W, H)
+    this.camera.updateProjectionMatrix()
   }
 }
 

@@ -255,6 +255,14 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     works and the theme is dark; it draws one pass with no post-processing, at 30 fps unless the
     camera moves, a still frame after 20 s idle, nothing while hidden. Settings → *Sound* adds a
     quiet crackle on Today (WebAudio, no files).
+    The Map holds the brain (`brain/stage.ts`: `claimBrain`), so it turns whole under the pointer
+    (main lets the pointer through while it's held). A click, or `/` to find one, flies to a
+    topic: its prerequisite chain and what it unlocks next pulse as filaments, the rest dims, and
+    a card (the 2D graph's `TopicDetails`, plus recall) stays beside its ember. Regions (tracks, also
+    from the menu's `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
+    the only view without WebGL or in the light theme. "Since last week" scrubs the brain back up to
+    seven days: `GET /api/brain/history` lists levels learned and lost by day, and `brain/replay.ts`
+    rebuilds a past day from today's by undoing what came after (depth only; today's recall stays).
 
 ## The shell sandbox
 

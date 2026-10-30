@@ -498,6 +498,9 @@ header,
 main {
   transition: opacity 0.6s var(--ease-settle);
 }
+:root[data-brain-held] main {
+  pointer-events: none; /* the Map's brain takes the pointer; its panels take it back (pointer-events-auto) */
+}
 :root[data-booting] header,
 :root[data-booting] main {
   opacity: 0;
@@ -962,4 +965,36 @@ mark.concept-mark.is-active {
 /* The phone's tab bar: the page leaves room for it. */
 .with-tab-bar {
   padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+}
+
+/* The Map's "since last week" scrub: a hairline track and a small hot square for the day. */
+input[type='range'].scrub {
+  appearance: none;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+}
+.scrub::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--border-strong);
+}
+.scrub::-moz-range-track {
+  height: 1px;
+  background: var(--border-strong);
+}
+.scrub::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  background: var(--heat-5);
+  box-shadow: 0 0 8px var(--heat-4);
+}
+.scrub::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 0;
+  background: var(--heat-5);
+  box-shadow: 0 0 8px var(--heat-4);
 }

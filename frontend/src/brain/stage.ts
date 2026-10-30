@@ -1,0 +1,64 @@
+// The brain's stage, shared between BrainStage (which draws the one brain behind every page) and a
+// page that takes the brain over: the Map flies it about and picks its topics. Nothing here loads
+// three.js, so pages and tests can use it freely.
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { BrainData } from '../api'
+import { isLight } from '../theme'
+import type { BrainScene, Framing, Heat } from './scene'
+
+/** WebGL2, and not a test browser (jsdom has no canvas). */
+export function webglAvailable(): boolean {
+  if (typeof navigator === 'undefined' || /jsdom/i.test(navigator.userAgent)) return false
+  try {
+    return !!document.createElement('canvas').getContext('webgl2')
+  } catch {
+    return false
+  }
+}
+
+export function heatsOf(d: BrainData): Map<string, Heat> {
+  return new Map(d.topics.map((t) => [t.id, { heat: t.heat, edge: t.edge, state: t.state }]))
+}
+
+/** A page holding the brain: where it sits, and that it takes the pointer (orbit, click, hover). */
+export type Claim = { framing: Framing }
+
+let scene: BrainScene | null = null
+let claim: Claim | null = null
+const subs = new Set<() => void>()
+const changed = () => subs.forEach((f) => f())
+const subscribe = (f: () => void) => {
+  subs.add(f)
+  return () => subs.delete(f)
+}
+
+export function publishScene(s: BrainScene | null) {
+  scene = s
+  changed()
+}
+
+/** Take the brain over until the returned function is called. */
+export function claimBrain(c: Claim): () => void {
+  claim = c
+  changed()
+  return () => {
+    if (claim !== c) return
+    claim = null
+    changed()
+  }
+}
+
+export const useBrainScene = () => useSyncExternalStore(subscribe, () => scene)
+export const useBrainClaim = () => useSyncExternalStore(subscribe, () => claim)
+
+/** Whether the brain is drawn at all: WebGL, and the dark theme (the light theme's comes later). */
+export function useBrainDrawable(): boolean {
+  const [webgl] = useState(webglAvailable)
+  const [light, setLight] = useState(isLight)
+  useEffect(() => {
+    const again = () => setLight(isLight())
+    window.addEventListener('tutor:theme', again)
+    return () => window.removeEventListener('tutor:theme', again)
+  }, [])
+  return webgl && !light
+}

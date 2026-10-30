@@ -21,6 +21,7 @@ BUDGETS = {
     "/api/progression": 20,
     "/api/prepare/status": 25,
     "/api/brain": 10,
+    "/api/brain/history": 4,
 }
 
 

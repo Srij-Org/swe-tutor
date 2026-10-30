@@ -8,7 +8,7 @@
 // legible here at a zoom where nothing can be read), clicking a topic lights up everything it
 // needs and everything it unlocks, and a side panel says what's missing and offers Study.
 
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -26,25 +26,18 @@ import {
   type NodeProps,
 } from '@xyflow/react'
 import clsx from 'clsx'
-import { ArrowRight, Check, CircleDashed, Lock, Maximize2, Play, Search, Target, X } from 'lucide-react'
+import { Maximize2, Search, Target } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { api, isNew, type GraphData, type GraphTopic } from '../../api'
-import { Button, LevelDots, LEVEL_NAMES } from '../ui'
+import { useNavigate } from 'react-router'
+import { isNew, type GraphData, type GraphTopic } from '../../api'
+import { Button, LevelDots } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
+import { detailsOf, Glyph, STATE_LABEL, TopicDetails, topicLinks } from './TopicDetails'
 import { isLight } from '../../theme'
 import { motionAllowed } from '../../calm'
 import { MapBackdrop } from './MapBackdrop'
 
 type State = GraphTopic['state']
-
-const STATE_LABEL: Record<State, string> = {
-  done: 'At target depth',
-  learning: 'In progress',
-  frontier: 'Ready to learn now',
-  ready: 'Unlocked',
-  locked: 'Needs prerequisites',
-}
 
 function animation(ms = 400): number {
   return motionAllowed() ? ms : 0 // viewport moves are JavaScript, so the CSS motion rules don't reach them
@@ -57,26 +50,6 @@ const easeOut = (t: number) => 1 - (1 - t) ** 4
 
 type Mark = 'self' | 'needs' | 'unlocks' | null
 type NodeData = { topic: GraphTopic; track: string; ghost: boolean; mark: Mark; dim: boolean }
-
-function Glyph({ state, className }: { state: State; className?: string }) {
-  const c = clsx('shrink-0', className ?? 'h-4 w-4')
-  if (state === 'done') return <Check className={clsx(c, 'rounded-full bg-good-soft p-0.5 text-good')} aria-hidden />
-  if (state === 'locked') return <Lock className={clsx(c, 'text-muted')} aria-hidden />
-  if (state === 'ready') return <CircleDashed className={clsx(c, 'text-muted')} aria-hidden />
-  if (state === 'learning')
-    return (
-      <svg viewBox="0 0 16 16" className={clsx(c, 'text-warn')} aria-hidden>
-        <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M8 1.5 A6.5 6.5 0 0 1 8 14.5 Z" fill="currentColor" />
-      </svg>
-    )
-  return (
-    <svg viewBox="0 0 16 16" className={clsx(c, 'text-accent')} aria-hidden>
-      <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="8" cy="8" r="3.5" fill="currentColor" />
-    </svg>
-  )
-}
 
 const BORDER: Record<State, string> = {
   done: 'border-good/40',
@@ -231,18 +204,19 @@ const edgeTypes = { routed: RoutedEdge }
 
 const STATES: State[] = ['frontier', 'learning', 'done', 'ready', 'locked']
 
-export function KnowledgeGraph({ g }: { g: GraphData }) {
+/** `track`: open on one track's part of the map (a region picked in the menu). */
+export function KnowledgeGraph({ g, track }: { g: GraphData; track?: string | null }) {
   return (
     <ReactFlowProvider>
-      <Graph g={g} />
+      <Graph g={g} initialTrack={track ?? 'mine'} />
     </ReactFlowProvider>
   )
 }
 
-function Graph({ g }: { g: GraphData }) {
+function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
   const flow = useReactFlow()
   const navigate = useNavigate()
-  const [track, setTrack] = useState('mine')
+  const [track, setTrack] = useState(initialTrack)
   const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   // Pointing at a topic lights its paths only once the pointer rests on it (sweeping across the map
@@ -259,31 +233,9 @@ function Graph({ g }: { g: GraphData }) {
   const search = useRef<HTMLInputElement>(null)
   const opened = useRef<string | null>(null)
 
-  const byId = useMemo(() => new Map(g.topics.map((t) => [t.id, t])), [g])
-  const trackName = useMemo(() => new Map(g.tracks.map((t) => [t.id, t.name])), [g])
-  const { needs, unlocks } = useMemo(() => {
-    const needs = new Map<string, string[]>()
-    const unlocks = new Map<string, string[]>()
-    for (const e of g.edges) {
-      needs.set(e.to, [...(needs.get(e.to) ?? []), e.from])
-      unlocks.set(e.from, [...(unlocks.get(e.from) ?? []), e.to])
-    }
-    return { needs, unlocks }
-  }, [g])
+  const links = useMemo(() => topicLinks(g), [g])
+  const { byId, trackName, needs, unlocks } = links
   const { ids: visible, ghosts } = useMemo(() => visibleTopics(g, track), [g, track])
-  // Dependency depth over the whole curriculum (not the drawn part), for ordering a path to unlock.
-  const rank = useMemo(() => {
-    const depth = new Map<string, number>()
-    const of = (id: string): number => {
-      if (!depth.has(id)) {
-        depth.set(id, 0) // guards against a cycle in bad data
-        depth.set(id, Math.max(0, ...(needs.get(id) ?? []).map((p) => of(p) + 1)))
-      }
-      return depth.get(id)!
-    }
-    for (const t of g.topics) of(t.id)
-    return depth
-  }, [g, needs])
 
   const layout = useQuery({
     queryKey: ['graph-layout', track, g.topics.length, g.edges.length],
@@ -531,21 +483,9 @@ function Graph({ g }: { g: GraphData }) {
           />
         </ReactFlow>
         {selected && byId.get(selected) && (
-          <TopicPanel
-            t={byId.get(selected)!}
-            track={trackName.get(byId.get(selected)!.track_id) ?? ''}
-            needs={(needs.get(selected) ?? []).map((id) => ({
-              topic: byId.get(id)!,
-              level: g.edges.find((e) => e.from === id && e.to === selected)!.level,
-            }))}
-            unlocks={(unlocks.get(selected) ?? []).map((id) => byId.get(id)!)}
-            path={[...ancestors]
-              .map((id) => byId.get(id)!)
-              .filter((t) => t.state !== 'done')
-              .sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || a.order - b.order)}
-            onPick={focusOn}
-            onClose={() => setSelected(null)}
-          />
+          <aside className="absolute inset-y-0 right-0 z-10 flex w-[360px] max-w-full flex-col overflow-y-auto border-l border-border bg-surface p-5">
+            <TopicDetails {...detailsOf(g, links, selected)} onPick={focusOn} onClose={() => setSelected(null)} />
+          </aside>
         )}
       </div>
       <p className="mt-2 text-xs text-muted">
@@ -553,112 +493,5 @@ function Graph({ g }: { g: GraphData }) {
         <kbd>0</kbd> whole map · <kbd>Esc</kbd> clear
       </p>
     </div>
-  )
-}
-
-function TopicPanel({
-  t,
-  track,
-  needs,
-  unlocks,
-  path,
-  onPick,
-  onClose,
-}: {
-  t: GraphTopic
-  track: string
-  needs: { topic: GraphTopic; level: number }[]
-  unlocks: GraphTopic[]
-  path: GraphTopic[]
-  onPick: (id: string) => void
-  onClose: () => void
-}) {
-  const navigate = useNavigate()
-  const study = useMutation({
-    mutationFn: () => api.post<{ session_id: number }>('/sessions/focus', { topic_id: t.id }),
-    onSuccess: (r) => navigate(`/session/${r.session_id}`),
-  })
-  const missing = needs.filter((n) => n.topic.edge < n.level)
-  return (
-    <aside className="absolute inset-y-0 right-0 z-10 flex w-[360px] max-w-full flex-col overflow-y-auto border-l border-border bg-surface p-5 shadow-lift">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">{track}</p>
-          <h3 className="mt-0.5 text-lg leading-snug font-semibold">{t.name}</h3>
-        </div>
-        <button type="button" onClick={onClose} className="text-muted hover:text-text" aria-label="Close">
-          <X className="h-5 w-5" />
-        </button>
-      </div>
-      <p className="mt-3 inline-flex items-center gap-2 text-sm">
-        <Glyph state={t.state} /> {STATE_LABEL[t.state]}
-      </p>
-      <p className="mt-2 flex items-center gap-2 text-sm text-muted">
-        <LevelDots edge={t.edge} target={t.target} />
-        {t.edge ? `L${t.edge} ${LEVEL_NAMES[t.edge]}` : 'Not started'} · target L{t.target}
-      </p>
-      <div className="mt-4 flex gap-2">
-        <Button variant="primary" size="sm" onClick={() => study.mutate()} loading={study.isPending} disabled={missing.length > 0}>
-          <Play className="h-4 w-4" /> {t.edge >= t.target ? 'Go deeper' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
-        </Button>
-        <Link to={`/topic/${t.id}`}>
-          <Button size="sm">
-            Open topic <ArrowRight className="h-4 w-4" />
-          </Button>
-        </Link>
-      </div>
-
-      {needs.length > 0 && (
-        <section className="mt-5">
-          <h4 className="text-xs font-semibold tracking-wide text-muted uppercase">Needs</h4>
-          <ul className="mt-1.5 space-y-1 text-sm">
-            {needs.map(({ topic, level }) => (
-              <li key={topic.id}>
-                <button type="button" onClick={() => onPick(topic.id)} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-2">
-                  {topic.edge >= level ? <Check className="h-4 w-4 text-good" /> : <X className="h-4 w-4 text-warn" />}
-                  <span className="min-w-0 flex-1 truncate">{topic.name}</span>
-                  <span className={clsx('text-xs tabular-nums', topic.edge >= level ? 'text-muted' : 'text-warn')}>
-                    L{topic.edge}/{level}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {path.length > 0 && t.state === 'locked' && (
-        <section className="mt-5">
-          <h4 className="text-xs font-semibold tracking-wide text-muted uppercase">Path to unlock it</h4>
-          <ol className="mt-1.5 space-y-1 text-sm">
-            {path.slice(0, 10).map((p, i) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => onPick(p.id)} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-2">
-                  <span className="w-4 text-right text-xs text-muted tabular-nums">{i + 1}</span>
-                  <Glyph state={p.state} className="h-3.5 w-3.5" />
-                  <span className="truncate">{p.name}</span>
-                </button>
-              </li>
-            ))}
-            {path.length > 10 && <li className="pl-7 text-xs text-muted">and {path.length - 10} more</li>}
-          </ol>
-        </section>
-      )}
-
-      {unlocks.length > 0 && (
-        <section className="mt-5">
-          <h4 className="text-xs font-semibold tracking-wide text-muted uppercase">Unlocks ({unlocks.length})</h4>
-          <ul className="mt-1.5 space-y-1 text-sm">
-            {unlocks.map((u) => (
-              <li key={u.id}>
-                <button type="button" onClick={() => onPick(u.id)} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-surface-2">
-                  <Glyph state={u.state} className="h-3.5 w-3.5" /> <span className="truncate">{u.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </aside>
   )
 }

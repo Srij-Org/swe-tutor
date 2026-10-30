@@ -19,7 +19,9 @@ goal, never about founding engineers or startups. See docs/ARCHITECTURE.md for t
 - "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
 
 The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads only where `webglAvailable()` (never in
-jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) and tested on its own.
+jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) and tested on its own. Pages drive the
+brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a page test mocks
+`useBrainDrawable` to see its 3D view.
 
 Commands: `make test` (pytest, then the frontend's vitest; must stay fast and offline), `make check`, `make build`.
 Frontend tests live beside the code (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic,

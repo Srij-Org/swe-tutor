@@ -6,46 +6,33 @@
 // three.js loads only where WebGL works and the dark theme is on; elsewhere (and in tests) a still
 // warm glow stands in.
 import { useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { api, type BrainData, type StatusData, type Today } from '../api'
 import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
-import { isLight } from '../theme'
 import { BootSequence, bootLines } from './BootSequence'
 import { BOOT, framingFor, WIDE } from './framing'
-import type { BrainScene, Heat } from './scene'
-
-/** WebGL2, and not a test browser (jsdom has no canvas). */
-export function webglAvailable(): boolean {
-  if (typeof navigator === 'undefined' || /jsdom/i.test(navigator.userAgent)) return false
-  try {
-    return !!document.createElement('canvas').getContext('webgl2')
-  } catch {
-    return false
-  }
-}
+import type { BrainScene } from './scene'
+import { heatsOf, publishScene, useBrainClaim, useBrainDrawable } from './stage'
 
 /** The boot plays once each time the app opens (not on every page). */
 let booted = false
 /** If the brain isn't ready this soon after opening, the app opens without a boot rather than wait. */
 const BOOT_WAIT_MS = 1500
 
-export function heatsOf(d: BrainData): Map<string, Heat> {
-  return new Map(d.topics.map((t) => [t.id, { heat: t.heat, edge: t.edge, state: t.state }]))
-}
-
 /** Lobe labels show while the pointer is over the brain on Today (the left of the window). */
 const overBrain = (x: number, y: number) => x < window.innerWidth * 0.6 && y > 56
 
 export function BrainStage() {
-  const [canDraw] = useState(webglAvailable)
-  const [light, setLight] = useState(isLight)
+  const canDraw = useBrainDrawable()
+  const claim = useBrainClaim()
   const location = useLocation()
   const brain = useQuery({
     queryKey: ['brain'],
     queryFn: () => api.get<BrainData>('/brain'),
-    enabled: canDraw && !light,
+    enabled: canDraw,
     staleTime: 60_000,
   })
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today'), enabled: canDraw })
@@ -60,12 +47,6 @@ export function BrainStage() {
   const [booting, setBooting] = useState(false)
   const shape = brain.data ? `${brain.data.topics.length}:${brain.data.edges.length}` : null
 
-  useEffect(() => {
-    const again = () => setLight(isLight())
-    window.addEventListener('tutor:theme', again)
-    return () => window.removeEventListener('tutor:theme', again)
-  }, [])
-
   // Build the scene (three.js loads here) once the brain's shape is known; rebuild if topics are added.
   useEffect(() => {
     if (!shape) return
@@ -77,11 +58,13 @@ export function BrainStage() {
       made = new BrainScene(canvas.current, place(d.tracks, d.topics, d.edges), heatsOf(d), d.edges)
       made.live = motionAllowed()
       setScene(made)
+      publishScene(made)
     })
     return () => {
       gone = true
       made?.dispose()
       setScene(null)
+      publishScene(null)
     }
   }, [shape])
 
@@ -121,9 +104,16 @@ export function BrainStage() {
   const skip = useCallback(() => scene?.skipBoot(), [scene])
 
   // Each page's framing (after the boot): the brain moves, it doesn't cut. (The attribute is set in the
-  // same commit as the boot starts, before `booting` catches up.)
+  // same commit as the boot starts, before `booting` catches up.) A page holding the brain (the Map)
+  // gives its own framing, and the brain takes the pointer: main lets it through (index.css).
   useEffect(() => {
     if (!scene || booting || document.documentElement.hasAttribute('data-booting')) return
+    if (claim) {
+      scene.setFraming(claim.framing, motionAllowed())
+      if (canvas.current) canvas.current.style.opacity = '1'
+      document.documentElement.setAttribute('data-brain-held', '')
+      return () => document.documentElement.removeAttribute('data-brain-held')
+    }
     const place = () => {
       const { framing, opacity } = framingFor(location.pathname, window.innerWidth)
       scene.setFraming(framing, motionAllowed())
@@ -147,7 +137,7 @@ export function BrainStage() {
       main?.removeEventListener('scroll', scrolled)
       scene.setRecede(0)
     }
-  }, [scene, booting, location.pathname])
+  }, [scene, booting, location.pathname, claim])
 
   // Sound, if it's on: the crackle of embers while Today is open (and the window is in front).
   useEffect(() => {
@@ -175,7 +165,7 @@ export function BrainStage() {
         anchors = new Map(d.tracks.map((t) => [t.id, lobeAnchor(b, t.id)]))
       }),
     )
-    scene.setOnFrame(() => {
+    const unlisten = scene.addFrameListener(() => {
       for (const el of layer.children as HTMLCollectionOf<HTMLElement>) {
         const a = anchors.get(el.dataset.track ?? '')
         if (!a) continue
@@ -189,16 +179,20 @@ export function BrainStage() {
     }
     window.addEventListener('pointermove', hover)
     return () => {
-      scene.setOnFrame(null)
+      unlisten()
       layer.style.opacity = '0'
       window.removeEventListener('pointermove', hover)
     }
   }, [scene, location.pathname])
 
-  if (!canDraw || light) return <div aria-hidden className="brain-still pointer-events-none fixed inset-0" />
+  if (!canDraw) return <div aria-hidden className="brain-still pointer-events-none fixed inset-0" />
   return (
     <>
-      <canvas ref={canvas} aria-hidden className="pointer-events-none fixed inset-0 h-full w-full transition-opacity duration-700" />
+      <canvas
+        ref={canvas}
+        aria-hidden
+        className={clsx('fixed inset-0 h-full w-full transition-opacity duration-700', claim ? 'cursor-grab' : 'pointer-events-none')}
+      />
       <div ref={labels} aria-hidden className="pointer-events-none fixed inset-0 z-[1] opacity-0 transition-opacity duration-300">
         {brain.data?.tracks.map((t) => (
           <span key={t.id} data-track={t.id} className="absolute top-0 left-0 font-mono text-xs whitespace-nowrap text-muted transition-opacity duration-200">

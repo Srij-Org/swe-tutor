@@ -1,0 +1,159 @@
+// The Map: the brain in 3D where it can be drawn (WebGL, dark theme), the flat graph otherwise, and
+// T between them. The brain's own drawing needs WebGL, so here the scene is absent and only what
+// sits over it is driven: regions, finding a topic, its card, Esc, what was added, and the week.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BrainData, GraphData, GraphTopic } from '../api'
+import type { BrainHistory } from '../brain/replay'
+import { MapPage } from './MapPage'
+
+const brainView = vi.hoisted(() => ({ drawable: true }))
+vi.mock('../brain/stage', async (original) => ({
+  ...(await original<typeof import('../brain/stage')>()),
+  useBrainDrawable: () => brainView.drawable,
+}))
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)
+
+const topic = (id: string, name: string, track: string, extra: Partial<GraphTopic> = {}): GraphTopic => ({
+  id, name, track_id: track, state: 'locked', edge: 0, target: 3, order: 0, added_on: null, added_from: null, ...extra,
+})
+
+const G: GraphData = {
+  tracks: [
+    { id: 'systems', name: 'Computer systems', description: '', weight: 1, order: 0 },
+    { id: 'maths', name: 'Maths for ML', description: '', weight: 1, order: 1 },
+  ],
+  topics: [
+    topic('sys-gpus', 'GPUs and accelerators', 'systems', { order: 0, edge: 2, state: 'learning' }),
+    topic('sys-roofline', 'The roofline model', 'systems', { order: 1, added_on: day(1), added_from: 'Research: speed' }),
+    topic('sys-old', 'An older addition', 'systems', { order: 2, added_on: day(60), added_from: 'Curriculum research' }),
+    topic('math-vectors', 'Vectors', 'maths', { state: 'frontier' }),
+  ],
+  edges: [{ from: 'sys-gpus', to: 'sys-roofline', level: 2 }],
+}
+
+const BRAIN = {
+  tracks: [],
+  edges: G.edges,
+  summary: { lit: 1, total: 4, cooling: 1 },
+  topics: G.topics.map((t) => ({ ...t, heat: t.edge ? 0.5 : 0, recall: t.edge ? 0.82 : 0, cooling: t.edge > 0 })),
+} as unknown as BrainData
+
+let history: BrainHistory
+
+beforeEach(() => {
+  brainView.drawable = true
+  history = { today: day(0), events: [] }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.endsWith('/graph')) return json(G)
+      if (url.endsWith('/brain/history')) return json(history)
+      if (url.endsWith('/brain')) return json(BRAIN)
+      return json({})
+    }),
+  )
+})
+
+function Where() {
+  const l = useLocation()
+  return <p data-testid="where">{l.pathname + l.search}</p>
+}
+
+function show(path = '/map') {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/map"
+            element={
+              <>
+                <MapPage />
+                <Where />
+              </>
+            }
+          />
+          <Route path="/topic/:id" element={<p>Topic page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('the Map', () => {
+  it('opens on the brain, and T switches to the flat graph and back', async () => {
+    show()
+    expect(await screen.findByRole('navigation', { name: 'Regions' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Brain' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.keyDown(window, { key: 't' })
+    expect(await screen.findByRole('searchbox', { name: 'Find a topic on the graph' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Regions' })).toBeNull()
+    fireEvent.keyDown(window, { key: 't' })
+    expect(screen.getByRole('navigation', { name: 'Regions' })).toBeTruthy()
+  })
+
+  it('is the flat graph alone where the brain cannot be drawn', async () => {
+    brainView.drawable = false
+    show()
+    expect(await screen.findByRole('searchbox', { name: 'Find a topic on the graph' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'Brain' })).toBeNull()
+    fireEvent.keyDown(window, { key: 't' })
+    expect(screen.queryByRole('navigation', { name: 'Regions' })).toBeNull()
+  })
+
+  it('lists a region’s topics, and choosing it again leaves it', async () => {
+    show('/map?track=systems')
+    const regions = await screen.findByRole('navigation', { name: 'Regions' })
+    expect(within(regions).getByRole('button', { name: /Computer systems\s*1\/3/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('1/3 lit')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /An older addition/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Vectors/ })).toBeNull()
+    fireEvent.click(within(regions).getByRole('button', { name: /Computer systems/ }))
+    expect(screen.getByTestId('where').textContent).toBe('/map')
+    fireEvent.click(within(regions).getByRole('button', { name: /Maths for ML/ }))
+    expect(screen.getByTestId('where').textContent).toBe('/map?track=maths')
+  })
+
+  it('finds a topic and shows its card, with its recall; Esc closes it', async () => {
+    show()
+    const search = await screen.findByRole('searchbox', { name: 'Find a topic in the brain' })
+    fireEvent.keyDown(window, { key: '/' })
+    expect(document.activeElement).toBe(search)
+    fireEvent.change(search, { target: { value: 'gpu' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(await screen.findByRole('heading', { name: 'GPUs and accelerators' })).toBeTruthy()
+    expect(await screen.findByText(/recall 82%/)).toBeTruthy()
+    expect(screen.getByText(/due for review/)).toBeTruthy()
+    expect(screen.getByText('The roofline model')).toBeTruthy() // what it unlocks
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('heading', { name: 'GPUs and accelerators' })).toBeNull()
+  })
+
+  it('lists only what was added in the last three weeks', async () => {
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: /Recently added 1/ }))
+    expect(screen.getByRole('button', { name: /The roofline model/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /An older addition/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /GPUs and accelerators/ })).toBeNull()
+  })
+
+  it('scrubs back through the week when something was lit in it', async () => {
+    history = { today: day(0), events: [{ topic: 'sys-gpus', level: 1, kind: 'learned', day: day(2) }, { topic: 'sys-gpus', level: 2, kind: 'learned', day: day(1) }] }
+    show()
+    const slider = await screen.findByRole('slider', { name: 'Day' })
+    expect(slider.getAttribute('aria-valuetext')).toBe('now')
+    expect(screen.getByText('since last week').parentElement!.textContent).toContain('+2 levels, 1 newly lit')
+    fireEvent.change(slider, { target: { value: '0' } })
+    expect(slider.getAttribute('aria-valuetext')).toMatch(/^end of /)
+  })
+
+  it('says so when nothing was lit in the last week', async () => {
+    show()
+    expect(await screen.findByText('nothing new lit in the last week')).toBeTruthy()
+  })
+})
