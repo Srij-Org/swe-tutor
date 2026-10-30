@@ -2,11 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CornerDownLeft, Moon, Play, Search } from 'lucide-react'
+import { CornerDownLeft, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Today } from '../api'
-import { darkroomMode, setDarkroomMode } from '../theme'
 import { savedLength } from '../sessionLength'
 import { NAV } from './nav'
 import { LevelDots } from './ui'
@@ -96,20 +95,6 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
               }
             },
           },
-      // Darkroom (theme.ts): the modes you're not in.
-      ...(['on', 'off', 'auto'] as const)
-        .filter((m) => m !== darkroomMode())
-        .map((m) => ({
-          id: `darkroom:${m}`,
-          group: 'Actions' as const,
-          label: m === 'auto' ? 'Darkroom: automatic at night' : `Darkroom ${m}`,
-          hint: m === 'on' ? 'red on black, no blue light' : undefined,
-          icon: Moon,
-          run: () => {
-            setDarkroomMode(m)
-            setOpen(false)
-          },
-        })),
       ...NAV.map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
     ]
     const tracks = new Map(graph.data?.tracks.map((t) => [t.id, t.name]))

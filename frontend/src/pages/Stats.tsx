@@ -4,6 +4,7 @@ import { BarChart3, Brain, Coins, Gauge, ListChecks, Receipt, Repeat, TrendingDo
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
+import { motionAllowed } from '../calm'
 import { Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
@@ -87,8 +88,8 @@ export function StatsPage() {
               <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-2)' }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />
-              <Bar dataKey="New learning" stackId="a" fill="var(--series-1)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
-              <Bar dataKey="Reviews" stackId="a" fill="var(--series-2)" maxBarSize={18} radius={[4, 4, 0, 0]} stroke="var(--surface)" strokeWidth={1} />
+              <Bar isAnimationActive={motionAllowed()} dataKey="New learning" stackId="a" fill="var(--series-1)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
+              <Bar isAnimationActive={motionAllowed()} dataKey="Reviews" stackId="a" fill="var(--series-2)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -163,7 +164,7 @@ export function StatsPage() {
                 <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
                 <Tooltip content={<ChartTooltip money />} cursor={{ fill: 'var(--surface-2)' }} />
-                <Bar dataKey="usd" name="Spend" fill="var(--series-1)" maxBarSize={18} radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--series-1)" maxBarSize={18} />
               </BarChart>
             </ResponsiveContainer>
           </div>

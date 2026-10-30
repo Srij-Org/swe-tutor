@@ -140,7 +140,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
                 <span
                   className={clsx(
                     'grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',
-                    p.state === 'done' && 'bg-good text-white',
+                    p.state === 'done' && 'bg-good text-bg',
                     p.state === 'active' && 'bg-accent text-accent-fg shadow-accent',
                     p.state === 'available' && 'tone-rose bg-tone-soft text-tone ring-1 ring-tone/30',
                     p.state === 'locked' && 'bg-surface-2 text-muted',
@@ -288,7 +288,7 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
         <span
           className={clsx(
             'relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums ring-4 ring-surface',
-            m.status === 'done' ? 'bg-good text-white' : 'bg-surface-2 text-muted',
+            m.status === 'done' ? 'bg-good text-bg' : 'bg-surface-2 text-muted',
           )}
         >
           {m.status === 'done' ? <Check className="h-3.5 w-3.5" /> : index + 1}

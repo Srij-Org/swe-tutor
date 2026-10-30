@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <!-- The Home Screen icon (iOS rounds the corners itself, so it fills the square): a dark field lit
-       violet from two corners, a sheen from above, and the logo as a glowing gradient line. -->
+       ember from two corners, a sheen from above, and the logo as a glowing gradient line. -->
   <defs>
     <radialGradient id="low" cx="0.15" cy="1" r="0.95">
       <stop offset="0" stop-color="#ff3a1f" stop-opacity="0.6"/>

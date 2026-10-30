@@ -170,7 +170,7 @@ export function TodayPage() {
         title={greeting()}
         subtitle={
           // One headline number: this week's levels, a number that moves when you study. The streak and
-          // the week's minutes are in the sidebar, and the days in the strip below.
+          // the week's minutes are in the menu, and the days in the strip below.
           week && (
             <Link to="/progress" className="inline-flex items-center gap-1 hover:text-accent">
               <TrendingUp className="h-4 w-4" /> {week.learned} {week.learned === 1 ? 'level' : 'levels'} learned this week

@@ -1,8 +1,8 @@
 import { BarChart3, BookOpen, FolderKanban, Home, Map, Settings, TrendingUp } from 'lucide-react'
 import type { Tone } from './tones'
 
-/** The pages, each with its own hue (worn by its header, sections and sidebar entry). Never green,
- * amber or red: those mean status (right or at target, in progress, wrong). */
+/** The pages, in menu order (1-7 jump to them). Their tones now all resolve to the accent (index.css):
+ * green, amber and red mean status only (right or at target, in progress, wrong). */
 export const NAV: { to: string; label: string; icon: typeof Home; tone: Tone }[] = [
   { to: '/', label: 'Today', icon: Home, tone: 'indigo' },
   { to: '/map', label: 'Map', icon: Map, tone: 'teal' },

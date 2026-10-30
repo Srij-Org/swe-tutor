@@ -225,13 +225,23 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     as colour; zoomed out they collapse to bars. Search (`/`), `F` frontier, `0` whole map,
     state filters that dim rather than hide, a minimap.
 
-18. **Design rules** (`frontend/src/index.css`, `components/nav.ts`): green, amber and red mean
-    status only (right or at target, in progress, wrong); each page has one other hue for its
-    header, sections and sidebar entry; tracks have no colour (18 tracks can't be told apart by
-    hue). Motion plays once (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't
-    shake (errors are framed as information, Keith & Frese, 2008), the session counts right
-    answers without a resetting streak, and Settings → *Fewer animations* turns motion off as
-    macOS's Reduce motion does.
+18. **Design rules** (`frontend/src/index.css`, `components/ui.tsx`, `components/Menu.tsx`): the
+    "ember brain" look. Smoked charcoal with hairline frames whose corners are drawn brighter
+    (`Frame`, which every `Card` is), no rounded cards (the radius tokens are near zero) and no
+    shadows except on floating things. One blackbody ramp (`--heat-0`..`--heat-6`, ash to
+    white-hot) is both the brand and the data scale: progress bars fill along it, and hotter
+    means more. Green, amber and red mean status only (right or at target, in progress, wrong) and
+    sit off the ramp; pages no longer wear hues of their own (every tone resolves to the accent or
+    a status). Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
+    for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
+    ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-7), the
+    regions (tracks, with how many topics are lit) and your status, and warnings also go up once
+    as island messages when the app opens. Motion outside sessions is one orchestrated moment per
+    page (a title decodes once: `DecodeTitle`) plus what answers your input; motion plays once
+    (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't shake (errors are framed as
+    information, Keith & Frese, 2008), the session counts right answers without a resetting
+    streak, and Settings → *Fewer animations* turns motion off (count-ups and chart animations
+    included) as macOS's Reduce motion does.
 
 ## The shell sandbox
 

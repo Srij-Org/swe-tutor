@@ -1,16 +1,16 @@
 // Short messages that grow out of the top of the screen and shrink back, like the iPhone's Dynamic
-// Island: a level learned, a note saved, Darkroom coming on. One at a time, in order.
+// Island: a level learned, a note saved, a warning. One at a time, in order.
 import clsx from 'clsx'
-import { Check, Info, Moon, Sparkles } from 'lucide-react'
+import { Check, Info, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-export type IslandKind = 'learned' | 'saved' | 'night' | 'info'
+export type IslandKind = 'learned' | 'saved' | 'info'
 type Message = { id: number; text: string; kind: IslandKind }
 
 const EVENT = 'tutor:island'
 export const SHOW_MS = 2600
 export const LEAVE_MS = 450
-const ICON = { learned: Sparkles, saved: Check, night: Moon, info: Info }
+const ICON = { learned: Sparkles, saved: Check, info: Info }
 
 let next = 0
 

@@ -1,0 +1,130 @@
+// The menu replaces the sidebar: M opens it under the top frame with the pages, the brain's regions
+// and your status; Esc closes it and hands focus back; 1-7 jump to a page. Warnings show there, and
+// once as island messages when the app opens.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { GraphData, StatusData } from '../api'
+import { IslandHost } from './Island'
+import { Layout } from './Layout'
+import { regions, warnings } from './Menu'
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+const STATUS: StatusData = {
+  api_key: false,
+  vault_dir: '',
+  vault_name: '',
+  vault_exists: true,
+  vault_error: null,
+  onboarded: true,
+  budget: { spent: 3.2, budget: 20, warn: false, exceeded: false },
+}
+
+const GRAPH: GraphData = {
+  tracks: [
+    { id: 'python', name: 'Programming foundations', description: '', weight: 1, order: 1 },
+    { id: 'maths', name: 'Maths for ML', description: '', weight: 1, order: 0 },
+  ],
+  topics: [
+    { id: 'py-a', name: 'Loops', track_id: 'python', state: 'done', edge: 3, target: 3, order: 0, added_on: null, added_from: null },
+    { id: 'py-b', name: 'Generators', track_id: 'python', state: 'frontier', edge: 0, target: 3, order: 1, added_on: null, added_from: null },
+    { id: 'm-a', name: 'Vectors', track_id: 'maths', state: 'learning', edge: 1, target: 3, order: 0, added_on: null, added_from: null },
+  ],
+  edges: [],
+}
+
+const TODAY = { streak: 12, minutes_today: 20, minutes_this_week: 190, weekly_target_minutes: 300, onboarded: true }
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.endsWith('/status')) return json(STATUS)
+      if (url.endsWith('/graph')) return json(GRAPH)
+      if (url.endsWith('/today')) return json(TODAY)
+      return json({})
+    }),
+  )
+})
+
+function show(Shell = Layout, Host = IslandHost) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<p>Today page</p>} />
+            <Route path="/map" element={<p>Map page</p>} />
+            <Route path="*" element={<p>Other page</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+      <Host />
+    </QueryClientProvider>,
+  )
+}
+
+describe('the menu', () => {
+  it('opens on M with the pages, the regions lit and your status, and closes on Esc', async () => {
+    show()
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+    fireEvent.keyDown(window, { key: 'm' })
+    const menu = await screen.findByRole('dialog', { name: 'Menu' })
+    expect(within(menu).getByRole('link', { name: /Today/ })).toBeTruthy()
+    expect(await within(menu).findByText('2 of 3 topics lit')).toBeTruthy()
+    // Regions follow the tracks' order: maths first.
+    const links = within(menu).getAllByRole('link').map((a) => a.getAttribute('href'))
+    expect(links.indexOf('/map?track=maths')).toBeLessThan(links.indexOf('/map?track=python'))
+    expect(await within(menu).findByText('12 days')).toBeTruthy()
+    expect(within(menu).getByText('No API key. Add one in Settings.')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Menu/ }))
+  })
+
+  it('jumps to a page by its number', async () => {
+    show()
+    fireEvent.keyDown(window, { key: 'M' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    fireEvent.keyDown(window, { key: '2' })
+    expect(await screen.findByText('Map page')).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+  })
+
+  it("ignores M typed into a field", () => {
+    show()
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+    fireEvent.keyDown(field, { key: 'm' })
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+    field.remove()
+  })
+
+  it('raises warnings as island messages when the app opens, with the menu shut', async () => {
+    vi.resetModules() // a fresh app: warnings go up once per open
+    const fresh = await import('./Layout')
+    const host = await import('./Island')
+    show(fresh.Layout, host.IslandHost)
+    await waitFor(() => expect(screen.getByText('No API key. Add one in Settings.')).toBeTruthy())
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+  })
+})
+
+describe('warnings and regions', () => {
+  it('lists what needs attention, worst first only when it is worst', () => {
+    expect(warnings(undefined)).toEqual([])
+    expect(warnings({ ...STATUS, api_key: true })).toEqual([])
+    expect(warnings({ ...STATUS, api_key: true, budget: { spent: 21, budget: 20, warn: true, exceeded: true } })).toEqual([
+      { text: 'Monthly budget reached: $21.00 of $20', tone: 'bad', to: '/settings' },
+    ])
+  })
+
+  it('counts a topic as lit once a level is learned', () => {
+    expect(regions(GRAPH)).toEqual([
+      { id: 'maths', name: 'Maths for ML', lit: 1, total: 1 },
+      { id: 'python', name: 'Programming foundations', lit: 1, total: 2 },
+    ])
+  })
+})

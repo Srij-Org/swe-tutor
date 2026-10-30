@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import '@xyflow/react/dist/style.css'
 import clsx from 'clsx'
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { api, isNew, type GraphData, type GraphTopic } from '../api'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
 import { ChevronRight, Map as MapIcon, Search, Sparkles } from 'lucide-react'
@@ -50,6 +50,7 @@ function Legend() {
 export function MapPage() {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const [view, setView] = useState<'tracks' | 'graph'>('tracks')
+  const [params] = useSearchParams()
   if (graph.isLoading) return <Loading />
   if (graph.error) return <div className="p-8"><ErrorBox error={graph.error} /></div>
   const g = graph.data!
@@ -77,18 +78,25 @@ export function MapPage() {
           <Legend />
         </div>
       )}
-      {view === 'tracks' ? <TracksView g={g} /> : <KnowledgeGraph g={g} />}
+      {view === 'tracks' ? <TracksView g={g} focus={params.get('track')} /> : <KnowledgeGraph g={g} />}
     </div>
   )
 }
 
 /** Tracks of topic cards. With 200+ topics: a name filter, and tracks you can't reach yet folded
  * away (click a track's name to open or fold it). Topics added recently (research, catch-ups) are
- * marked New, and "Recently added" shows only those. */
-export function TracksView({ g }: { g: GraphData }) {
+ * marked New, and "Recently added" shows only those. `focus` (a region chosen in the menu) opens that
+ * track and scrolls to it. */
+export function TracksView({ g, focus }: { g: GraphData; focus?: string | null }) {
   const [query, setQuery] = useState('')
   const [onlyNew, setOnlyNew] = useState(false)
-  const [toggled, setToggled] = useState<Set<string>>(new Set())
+  const [toggled, setToggled] = useState<Set<string>>(() => {
+    const folded = focus && !g.topics.some((t) => t.track_id === focus && t.state !== 'locked')
+    return new Set(folded ? [focus] : [])
+  })
+  useEffect(() => {
+    if (focus) document.getElementById(`track-${focus}`)?.scrollIntoView?.({ block: 'start' })
+  }, [focus])
   const q = query.trim().toLowerCase()
   const fresh = g.topics.filter((t) => isNew(t)).length
   const filtering = q !== '' || onlyNew
@@ -140,7 +148,7 @@ export function TracksView({ g }: { g: GraphData }) {
         const added = all.filter((t) => isNew(t)).length
         const open = filtering ? true : toggled.has(track.id) ? !reachable : reachable
         return (
-          <section key={track.id}>
+          <section key={track.id} id={`track-${track.id}`} className="scroll-mt-6">
             <button
               type="button"
               onClick={() => toggle(track.id)}

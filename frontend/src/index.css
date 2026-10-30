@@ -3,15 +3,18 @@
 @import "katex/dist/katex.min.css";
 
 /* Semantic colour tokens; components only use these, so a theme is just their values.
- * Ember: warm black and red, with no blue or violet anywhere. Short-wavelength light is what
- * suppresses melatonin most, and this app is used late at night (Darkroom goes further: theme.ts). */
+ * Ember brain: smoked charcoal, hairlines, and one blackbody ramp (ash, deep red, orange, gold,
+ * white-hot) that is both the brand and the data scale. No blue anywhere: this app is used late at
+ * night. Status colours (good, warn, bad) sit off the ramp so they never read as heat. */
 :root[data-theme="light"] {
   --bg: #faf6f3;
   --surface: #ffffff;
   --surface-2: #f5ede8;
   --border: #eadbd3;
+  --border-strong: #d9c6bb;
   --text: #1c1210;
   --muted: #75625a;
+  --faint: #9a877e;
   --accent: #c8321c;
   --accent-soft: #fdece7;
   --accent-fg: #ffffff;
@@ -21,6 +24,13 @@
   --warn-soft: #fdf3e2;
   --bad: #b91c1c;
   --bad-soft: #fdecec;
+  --heat-0: #e3d6cf;
+  --heat-1: #e9b8a5;
+  --heat-2: #df8466;
+  --heat-3: #cf5530;
+  --heat-4: #c2410c;
+  --heat-5: #a5300f;
+  --heat-6: #7c1f08;
   --lvl-0: #ece0da;
   --lvl-1: #f9cdbf;
   --lvl-2: #f4a48c;
@@ -30,22 +40,19 @@
   /* Chart series (validated categorical slots 1-2) */
   --series-1: #c8321c;
   --series-2: #a16207;
-  --elev-card: 0 1px 2px rgb(28 18 16 / 0.04);
+  --elev-card: 0 0 #0000;
   --elev-lift: 0 8px 24px -12px rgb(28 18 16 / 0.18), 0 2px 6px -2px rgb(28 18 16 / 0.08);
   --elev-accent: var(--elev-card);
-  --hero-from: #fdece7;
-  --hero-to: #ffffff;
-  /* Page and track hues: each page (and each track) wears one, through the tone-* classes below.
-   * The names are the old ones; the colours are all warm. */
-  --hue-indigo: #c8321c;
-  --hue-violet: #c2410c;
-  --hue-sky: #b45309;
-  --hue-teal: #a16207;
-  --hue-emerald: #4d7c0f;
-  --hue-amber: #b45309;
-  --hue-rose: #be123c;
-  --hue-fuchsia: #be185d;
-  --hue-slate: #78645a;
+  /* Pages no longer wear hues of their own: a tone is the accent, or a status where it means one. */
+  --hue-indigo: var(--accent);
+  --hue-violet: var(--accent);
+  --hue-sky: var(--accent);
+  --hue-teal: var(--accent);
+  --hue-fuchsia: var(--accent);
+  --hue-slate: var(--muted);
+  --hue-emerald: var(--good);
+  --hue-amber: var(--warn);
+  --hue-rose: var(--bad);
   --tone: var(--accent);
   --tone-soft: var(--accent-soft);
   --glow-a: rgb(200 50 28 / 0.08);
@@ -53,77 +60,81 @@
   --glow-c: rgb(161 98 7 / 0.05);
   --dots: rgb(28 18 16 / 0.06);
   --accent-2: #c2410c;
-  --surface-top: #ffffff;
   --glass: #fbf7f4;
   --glass-dense: rgb(255 255 255 / 0.96);
   --glass-border: rgb(28 18 16 / 0.08);
   --code-bg: #2a1a17;
+  --code-text: #f3e3d6;
+  --code-muted: #b39a8c;
   color-scheme: light;
 }
 
-/* Dark (Ember) is the default; light is a choice in Settings (theme.ts sets data-theme before the
- * first paint). */
+/* Dark (Ember brain) is the default; light is a choice in Settings (theme.ts sets data-theme before
+ * the first paint). */
 :root {
-  --bg: #0a0606;
-  --surface: #150d0c;
-  --surface-2: #1e1312;
-  --border: #2e1c1a;
-  --text: #eedccc;
-  --muted: #a88f82;
-  --accent: #ff4f32;
-  --accent-2: #ff8f3d;
-  --accent-soft: #2e1210;
-  --accent-fg: #140605;
-  --good: #c4d84a;
-  --good-soft: #1d200c;
-  --warn: #ffae3d;
-  --warn-soft: #2a1c0b;
-  --bad: #ea4852;
-  --bad-soft: #2c1012;
-  --lvl-0: #2a1b19;
-  --lvl-1: #4a1d16;
-  --lvl-2: #73261a;
-  --lvl-3: #a8341f;
-  --lvl-4: #e04a2c;
-  --lvl-5: #ff9466;
-  --series-1: #ff4f32;
-  --series-2: #e6c06e;
-  /* Flat: panels are told apart by a lighter surface and a hairline, not by shadow or glow
-   * (Linear's charcoal panels). Floating things (menus, popovers) get two soft layers. */
-  --elev-card: inset 0 1px 0 rgb(255 230 210 / 0.03);
-  --elev-lift: inset 0 1px 0 rgb(255 230 210 / 0.05), 0 16px 40px -16px rgb(0 0 0 / 0.75), 0 4px 10px -4px rgb(0 0 0 / 0.5);
+  --bg: #0d0b0a;
+  --surface: #141110;
+  --surface-2: #1b1715;
+  --border: #2a2421;
+  --border-strong: #3d3430;
+  --text: #ece4dc;
+  --muted: #9a8e85;
+  --faint: #6b625c;
+  --accent: #ff7a2e;
+  --accent-2: #ffc56e;
+  --accent-soft: #2a1810;
+  --accent-fg: #1a0a04;
+  --good: #9ccf8a;
+  --good-soft: #1a2418;
+  --warn: #e9b949;
+  --warn-soft: #29220f;
+  --bad: #f25f6b;
+  --bad-soft: #2c1416;
+  /* The blackbody ramp: ash, deep red, red, flame, orange, gold, white-hot. */
+  --heat-0: #3a322e;
+  --heat-1: #5c1d10;
+  --heat-2: #a3290f;
+  --heat-3: #e8501c;
+  --heat-4: #ff8a2b;
+  --heat-5: #ffc56e;
+  --heat-6: #fff1dc;
+  /* The study heatmap: empty, then up the ramp. */
+  --lvl-0: #221d1b;
+  --lvl-1: #5c1d10;
+  --lvl-2: #a3290f;
+  --lvl-3: #e8501c;
+  --lvl-4: #ff8a2b;
+  --lvl-5: #ffc56e;
+  --series-1: #ff7a2e;
+  --series-2: #ffc56e;
+  /* Flat: panels are hairline frames on the charcoal, with no shadow. Only floating things (menus,
+   * popovers) get two soft layers. */
+  --elev-card: 0 0 #0000;
+  --elev-lift: 0 16px 40px -16px rgb(0 0 0 / 0.8), 0 4px 10px -4px rgb(0 0 0 / 0.5);
   --elev-accent: var(--elev-card);
-  --hero-from: #2b100c;
-  --hero-to: #150d0c;
-  --surface-top: var(--surface);
-  /* The sidebar and the session's bars: solid on a Mac (a blur recomputed every frame over moving
-   * light is what made scrolling and transitions choppy); frosted only on the phone (glass). */
-  --glass: #0e0908;
-  --glass-dense: color-mix(in oklab, var(--surface) 96%, transparent);
-  --glass-border: rgb(255 230 210 / 0.07);
-  --code-bg: #120a09;
-  --code-text: #f3e3d6;
-  --code-muted: #a88f82;
-  --hue-indigo: #ff4f32;
-  --hue-violet: #ff7a5c;
-  --hue-sky: #ffb48a;
-  --hue-teal: #e6c06e;
-  --hue-emerald: #c4d84a;
-  --hue-amber: #ffae3d;
-  --hue-rose: #f0455a;
-  --hue-fuchsia: #ff6f86;
-  --hue-slate: #b09a8c;
+  /* The top frame and the session's bars: solid on a Mac; frosted only on the phone (glass). */
+  --glass: #0d0b0a;
+  --glass-dense: color-mix(in oklab, var(--bg) 96%, transparent);
+  --glass-border: var(--border);
+  --code-bg: #110e0d;
+  --code-text: #ece4dc;
+  --code-muted: #9a8e85;
+  /* Pages no longer wear hues of their own: a tone is the accent, or a status where it means one. */
+  --hue-indigo: var(--accent);
+  --hue-violet: var(--accent);
+  --hue-sky: var(--accent);
+  --hue-teal: var(--accent);
+  --hue-fuchsia: var(--accent);
+  --hue-slate: var(--muted);
+  --hue-emerald: var(--good);
+  --hue-amber: var(--warn);
+  --hue-rose: var(--bad);
   --tone: var(--accent);
   --tone-soft: var(--accent-soft);
-  --glow-a: rgb(255 79 50 / 0.12);
-  --glow-b: rgb(255 143 61 / 0.07);
-  --glow-c: rgb(230 192 110 / 0.04);
-  --dots: rgb(255 220 200 / 0.035);
-  color-scheme: dark;
-}
-
-/* Darkroom (theme.ts): the dark palette whatever the theme, under a red filter (Darkroom.tsx). */
-:root[data-darkroom] {
+  --glow-a: rgb(255 122 46 / 0.1);
+  --glow-b: rgb(255 197 110 / 0.06);
+  --glow-c: rgb(255 138 43 / 0.04);
+  --dots: rgb(236 228 220 / 0.035);
   color-scheme: dark;
 }
 
@@ -132,8 +143,10 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-2: var(--accent-2);
@@ -144,8 +157,16 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
+  --color-heat-5: var(--heat-5);
+  --color-heat-6: var(--heat-6);
+  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: "Unbounded Variable", "Unbounded", "Geist Variable", ui-sans-serif, sans-serif;
   --shadow-card: var(--elev-card);
   --shadow-lift: var(--elev-lift);
   --shadow-accent: var(--elev-accent);
@@ -160,6 +181,18 @@
   --color-hue-rose: var(--hue-rose);
   --color-hue-fuchsia: var(--hue-fuchsia);
   --color-hue-slate: var(--hue-slate);
+}
+
+/* Instrument corners: every rounded-* class in the app comes out (nearly) square, so panels read as
+ * hairline frames rather than soft cards. rounded-full still means a circle (rings, dots, pills). */
+@theme {
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 3px;
+  --radius-2xl: 3px;
+  --radius-3xl: 4px;
 }
 
 /* A hue for everything inside: bg-tone-soft, text-tone, border-tone/30 and friends follow it.
@@ -185,7 +218,7 @@
 
 /* Text inputs, selects and textareas: one look everywhere. */
 @utility field {
-  border-radius: 0.5rem;
+  border-radius: 2px;
   border: 1px solid var(--border);
   background-color: var(--surface);
   box-shadow: var(--elev-card);
@@ -223,6 +256,17 @@
   --animate-rise: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   --animate-press: press 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-celebrate: celebrate 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-wait-dot: wait-dot 1.2s ease-in-out infinite;
+
+  @keyframes wait-dot {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    40% {
+      opacity: 1;
+    }
+  }
 
   @keyframes press {
     0% {
@@ -338,20 +382,16 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
-  font-optical-sizing: auto; /* Inter's display cut for large text, its text cut for small */
   -webkit-font-smoothing: antialiased;
 }
 
-/* Headings: tighter, in Inter's display optical size. */
+/* Headings: a touch tighter. Page titles use the display face (font-display), which is wide, so it
+ * stays at its natural spacing. */
 h1,
 h2,
 h3 {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   text-wrap: balance;
-}
-h1 {
-  letter-spacing: -0.03em;
 }
 
 /* A card's surface: flat. A utility, so hover:bg-* and friends still win. */
@@ -415,12 +455,37 @@ h1 {
   background-size: 24px 24px, 100% 100%;
 }
 
-/* Small uppercase labels above a heading or a number. */
+/* Small instrument labels above a heading or a number: lowercase mono, like a readout. */
 @utility eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+/* A HUD frame: a hairline box whose corners are drawn a little brighter, like an instrument's
+ * bracket. Frame and Card in ui.tsx; --bracket picks the corner colour, --bracket-len their length. */
+@utility frame {
+  position: relative;
+  border: 1px solid var(--border);
+  --bracket: var(--border-strong);
+  --bracket-len: 10px;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--bracket), var(--bracket)) top left / var(--bracket-len) 1px no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) top left / 1px var(--bracket-len) no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) top right / var(--bracket-len) 1px no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) top right / 1px var(--bracket-len) no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) bottom left / var(--bracket-len) 1px no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) bottom left / 1px var(--bracket-len) no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) bottom right / var(--bracket-len) 1px no-repeat,
+      linear-gradient(var(--bracket), var(--bracket)) bottom right / 1px var(--bracket-len) no-repeat;
+  }
 }
 
 /* The ember field where WebGPU isn't there (or motion is off): the same colours, still, without
@@ -570,20 +635,7 @@ mark.concept-mark.is-active {
   text-decoration-style: solid;
 }
 
-/* ---------------------------------------------------------------- Ember: night and motion */
-
-/* Darkroom (theme.ts): the whole app under a red filter. Multiplying by this colour sets every
- * pixel's blue to 0 and its green to about 14%: text, the code editor, canvases, shaders, images.
- * On the root, above everything (even the film grain), and never in the way of a click. */
-:root[data-darkroom]::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 2147483646;
-  pointer-events: none;
-  background: rgb(230 32 0);
-  mix-blend-mode: multiply;
-}
+/* ---------------------------------------------------------------- motion and messages */
 
 /* Island messages (Island.tsx): a black pill that grows out of the top centre, then shrinks back. */
 .island-wrap {
@@ -615,7 +667,6 @@ mark.concept-mark.is-active {
 }
 .island-learned .island-icon { color: var(--accent-2); }
 .island-saved .island-icon { color: var(--good); }
-.island-night .island-icon { color: var(--accent); }
 .island-leaving {
   animation: island-out 0.45s cubic-bezier(0.5, 0, 0.75, 0) both;
 }
@@ -648,23 +699,18 @@ mark.concept-mark.is-active {
 /* Page transitions (transitions.ts): the old page fades out quickly while the new one fades in and
  * rises a few pixels, slower and on a long ease-out, so it settles rather than snaps. Opacity and
  * transform only (no blur): those run on the compositor, so the transition stays smooth while the
- * new page is still rendering. The sidebar stays put; its marker slides to the new page. */
+ * new page is still rendering. The top frame stays put. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
 }
 .vt-page { view-transition-name: page; }
-.vt-sidebar { view-transition-name: sidebar; }
-.vt-nav-pill { view-transition-name: nav-pill; }
+.vt-frame { view-transition-name: frame; }
 ::view-transition-old(page) {
   animation: vt-out 0.26s cubic-bezier(0.33, 0, 0.67, 1) both;
 }
 ::view-transition-new(page) {
   animation: vt-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
-}
-::view-transition-group(nav-pill) {
-  animation-duration: 0.5s;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes vt-out {
   to {
@@ -678,8 +724,8 @@ mark.concept-mark.is-active {
   }
 }
 
-/* A page's title and the line under it: they come in just behind the page, the title first. A
- * small blur on a small element is cheap, and reads as coming into focus. */
+/* A line that comes in just behind the page (titles themselves decode instead: DecodeTitle). A small
+ * blur on a small element is cheap, and reads as coming into focus. */
 .title-in {
   animation: title-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
 }
@@ -826,11 +872,11 @@ mark.concept-mark.is-active {
 }
 .hljs-meta,
 .hljs-meta .hljs-keyword {
-  color: #c4d84a;
+  color: #9ccf8a;
 }
 .hljs-addition {
-  color: #c4d84a;
-  background: rgb(196 216 74 / 0.1);
+  color: #9ccf8a;
+  background: rgb(156 207 138 / 0.1);
 }
 .hljs-deletion {
   color: #ff8a8f;

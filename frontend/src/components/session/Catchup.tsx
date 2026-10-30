@@ -113,7 +113,7 @@ export function NewToMePanel({
       {breakdown.isLoading && (
         <div className="grid gap-2 sm:grid-cols-2" aria-label="Breaking the question into its ideas">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-16 animate-pulse rounded-lg bg-surface-2" />
+            <div key={i} className="shimmer h-16" />
           ))}
           <p className="text-xs text-muted sm:col-span-2">Breaking the question into its ideas…</p>
         </div>

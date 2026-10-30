@@ -25,7 +25,7 @@ monaco.editor.defineTheme('ember', {
     { token: 'delimiter', foreground: 'c9a99a' },
   ],
   colors: {
-    'editor.background': '#120a09',
+    'editor.background': '#110e0d',
     'editor.foreground': '#f3e3d6',
     'editorLineNumber.foreground': '#5c4038',
     'editorLineNumber.activeForeground': '#ffae3d',
@@ -59,7 +59,7 @@ monaco.editor.defineTheme('ember-light', {
   },
 })
 
-/** Whether the light palette is showing, following Settings (and Darkroom) as they change. */
+/** Whether the light palette is showing, following Settings as it changes. */
 function useLightTheme() {
   const [light, setLight] = useState(isLight)
   useEffect(() => {

@@ -24,7 +24,7 @@ export function MermaidDiagram({ code }: { code: string }) {
       textColor: token('--text'),
       noteBkgColor: token('--warn-soft'),
       noteTextColor: token('--text'),
-      fontFamily: 'Inter Variable, Inter, ui-sans-serif, system-ui, sans-serif',
+      fontFamily: 'Geist Variable, Geist, ui-sans-serif, system-ui, sans-serif',
     }
     import('mermaid')
       .then(async ({ default: mermaid }) => {

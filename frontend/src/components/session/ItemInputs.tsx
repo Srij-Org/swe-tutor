@@ -143,7 +143,7 @@ function Options({
               className={clsx(
                 'mt-0.5 transition-colors',
                 !keysActive && !disabled && 'opacity-40',
-                isCorrect ? 'border-good bg-good text-white' : isWrongChoice ? 'border-bad bg-bad text-white' : picked && 'border-accent bg-accent text-accent-fg',
+                isCorrect ? 'border-good bg-good text-bg' : isWrongChoice ? 'border-bad bg-bad text-bg' : picked && 'border-accent bg-accent text-accent-fg',
               )}
             >
               {labels[i]}

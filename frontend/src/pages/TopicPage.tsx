@@ -145,7 +145,7 @@ export function TopicPage() {
                     className={clsx(
                       'relative z-10 grid h-7 w-7 place-items-center rounded-full text-xs font-semibold ring-4 ring-surface',
                       l.status === 'mastered'
-                        ? 'bg-good text-white'
+                        ? 'bg-good text-bg'
                         : l.p !== null
                           ? 'bg-accent-soft text-accent ring-offset-0'
                           : 'bg-surface-2 text-muted',

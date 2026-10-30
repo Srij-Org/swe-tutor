@@ -1,6 +1,6 @@
 // Pages flow into each other (the View Transitions API, through react-router's data router): the
-// old page fades out as the new one fades in and settles (index.css), and the sidebar's active row
-// slides to the new page (nav-pill, Layout). Where the API is missing, or motion is off,
+// old page fades out as the new one fades in and settles (index.css), while the top frame stays
+// put (vt-frame, Layout). Where the API is missing, or motion is off,
 // navigation just cuts, as before.
 //
 // Two rules keep it from ever being in the way: a navigation you started from the keyboard doesn't

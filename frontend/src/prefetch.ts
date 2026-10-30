@@ -43,7 +43,7 @@ export function prefetchPage(path: string): Promise<unknown> | undefined {
   return undefined
 }
 
-// Pointing at a link this long counts as meaning it (sweeping the pointer across the sidebar doesn't).
+// Pointing at a link this long counts as meaning it (sweeping the pointer across the menu doesn't).
 const INTENT_MS = 60
 
 function internalPath(target: EventTarget | null): string | null {

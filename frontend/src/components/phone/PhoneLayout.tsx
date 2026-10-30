@@ -42,7 +42,7 @@ export function PhoneLayout() {
       </main>
       <nav
         aria-label="Sections"
-        className="glass vt-sidebar pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
+        className="glass vt-frame pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
       >
         <div className="mx-auto flex max-w-xl">
           {PHONE_TABS.map(({ to, label, icon: Icon }) => (
