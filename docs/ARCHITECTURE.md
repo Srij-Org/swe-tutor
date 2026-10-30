@@ -243,6 +243,19 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     streak, and Settings → *Fewer animations* turns motion off (count-ups and chart animations
     included) as macOS's Reduce motion does.
 
+19. **The ember brain** (`engine/brain.py`, `GET /api/brain`, `frontend/src/brain/`): every topic
+    is an ember in a two-hemisphere brain drawn behind the Mac's pages, one lobe per track (tracks
+    alternate sides, so neighbours face each other). Its heat is depth times recall:
+    `(0.3 + 0.7·edge/5) × mean FSRS retrievability of the levels it's lit by`, so it cools as its
+    reviews fall due and lights again after one; started but unmastered is kindling (0.12),
+    unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
+    lobe, so adding one barely moves the rest. One canvas lives for the whole visit (BrainStage in
+    Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once each time the
+    app opens (a checklist of the real systems, any key skips). three.js loads only where WebGL
+    works and the theme is dark; it draws one pass with no post-processing, at 30 fps unless the
+    camera moves, a still frame after 20 s idle, nothing while hidden. Settings → *Sound* adds a
+    quiet crackle on Today (WebAudio, no files).
+
 ## The shell sandbox
 
 `runner/shell_runner.py` runs shell answers in a fresh temporary folder with `HOME` pointed at

@@ -614,6 +614,27 @@ export type PrepStatus = {
   overnight: { items: number; lessons: number; collected_at: string } | null
 }
 
+/** The ember brain (GET /brain): every topic with its heat (depth x recall), for the brain behind
+ * the Mac's pages. `cooling`: a review of a level it's lit by is due. */
+export type BrainTopic = {
+  id: string
+  name: string
+  track_id: string
+  edge: number
+  target: number
+  state: GraphTopic['state']
+  heat: number
+  recall: number
+  cooling: boolean
+  added_on: string | null
+}
+export type BrainData = {
+  tracks: { id: string; name: string; order: number; lit: number; total: number }[]
+  topics: BrainTopic[]
+  edges: GraphData['edges']
+  summary: { lit: number; total: number; cooling: number }
+}
+
 export type StatusData = {
   api_key: boolean
   vault_dir: string

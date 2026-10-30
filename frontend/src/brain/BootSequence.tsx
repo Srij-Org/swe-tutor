@@ -1,0 +1,90 @@
+// The boot (every time the app opens): the brain assembles out of scattered embers while a short
+// checklist reads the real systems behind it. About two seconds; any key or click skips it.
+import clsx from 'clsx'
+import { useEffect, useState } from 'react'
+import type { BrainData, StatusData, Today } from '../api'
+
+export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn' }
+
+/** What the boot reads out: the map, what's lit, what's cooling, what's ready, and the systems. */
+export function bootLines(b?: BrainData, t?: Today, s?: StatusData): BootLine[] {
+  const lines: BootLine[] = []
+  if (b) {
+    lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.length} regions`, tone: 'ok' })
+    lines.push({ key: 'wiring', text: `${b.edges.length} prerequisites`, tone: 'ok' })
+    lines.push({ key: 'recall', text: `${b.summary.lit} topics lit`, tone: 'ok' })
+    lines.push({
+      key: 'cooling',
+      text: b.summary.cooling ? `${b.summary.cooling} due for review` : 'nothing due',
+      tone: b.summary.cooling ? 'warm' : 'ok',
+    })
+  }
+  if (t) lines.push({ key: 'frontier', text: `${t.frontier.length} ready to start`, tone: 'ok' })
+  if (s) {
+    lines.push({ key: 'claude', text: s.api_key ? 'connected' : 'no api key', tone: s.api_key ? 'ok' : 'warn' })
+    lines.push({ key: 'vault', text: s.vault_error ? 'not updating' : 'synced', tone: s.vault_error ? 'warn' : 'ok' })
+    lines.push({
+      key: 'budget',
+      text: `$${s.budget.spent.toFixed(2)} of $${s.budget.budget.toFixed(0)} this month`,
+      tone: s.budget.warn ? 'warn' : 'ok',
+    })
+  }
+  return lines
+}
+
+const VERDICT = { ok: 'ok', warm: 'warm', warn: 'check' }
+const TONE = { ok: 'text-good', warm: 'text-heat-4', warn: 'text-warn' }
+
+export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; onSkip: () => void; ms?: number }) {
+  const [k, setK] = useState(0)
+  useEffect(() => {
+    const start = performance.now()
+    const timer = window.setInterval(() => {
+      const v = Math.min(1, (performance.now() - start) / ms)
+      setK(v)
+      if (v >= 1) window.clearInterval(timer)
+    }, 40)
+    return () => window.clearInterval(timer)
+  }, [ms])
+  useEffect(() => {
+    // Caught first and kept: the key that skips the boot doesn't also start a session or open the menu.
+    const skip = (e: Event) => {
+      e.preventDefault()
+      e.stopPropagation()
+      onSkip()
+    }
+    window.addEventListener('keydown', skip, { capture: true })
+    window.addEventListener('pointerdown', skip, { capture: true })
+    return () => {
+      window.removeEventListener('keydown', skip, { capture: true })
+      window.removeEventListener('pointerdown', skip, { capture: true })
+    }
+  }, [onSkip])
+  return (
+    <div role="status" aria-label="Starting up" className="pointer-events-none fixed inset-0 z-50">
+      <p className="absolute inset-x-0 top-10 text-center font-display text-sm tracking-[0.08em]">SWE TUTOR</p>
+      <p className="absolute top-10 right-10 font-mono text-xs text-faint">any key to skip</p>
+      <div className="absolute bottom-10 left-10 grid w-[28rem] max-w-[calc(100vw-5rem)] gap-1 font-mono text-xs">
+        {lines.map((l, i) => (
+          <div
+            key={l.key}
+            className={clsx(
+              'grid grid-cols-[5.5rem_1fr_auto] gap-3 transition-[opacity,translate] duration-300',
+              k > (i + 0.5) / (lines.length + 1) ? 'opacity-100' : 'translate-y-1 opacity-0',
+            )}
+          >
+            <span className="text-muted">{l.key}</span>
+            <span>{l.text}</span>
+            <span className={TONE[l.tone]}>{VERDICT[l.tone]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="absolute right-10 bottom-11 grid w-56 gap-1.5 font-mono text-xs text-muted max-sm:hidden">
+        <span>{Math.round(k * 100)}%</span>
+        <div className="h-px bg-border-strong">
+          <div className="h-px bg-heat-5" style={{ width: `${k * 100}%` }} />
+        </div>
+      </div>
+    </div>
+  )
+}

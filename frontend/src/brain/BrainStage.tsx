@@ -1,0 +1,212 @@
+// The ember brain behind the Mac's pages (Layout). One canvas for the whole visit, so the brain stays
+// alive as you move between pages and only re-frames itself: forward beside Today's plan, a small dim
+// glyph in a corner elsewhere. It boots once each time the app opens (BootSequence). Each topic is an
+// ember whose heat is its depth times your recall (GET /brain), so what you're forgetting cools.
+//
+// three.js loads only where WebGL works and the dark theme is on; elsewhere (and in tests) a still
+// warm glow stands in.
+import { useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
+import { api, type BrainData, type StatusData, type Today } from '../api'
+import { motionAllowed } from '../calm'
+import { crackle } from '../sound'
+import { isLight } from '../theme'
+import { BootSequence, bootLines } from './BootSequence'
+import { BOOT, framingFor, WIDE } from './framing'
+import type { BrainScene, Heat } from './scene'
+
+/** WebGL2, and not a test browser (jsdom has no canvas). */
+export function webglAvailable(): boolean {
+  if (typeof navigator === 'undefined' || /jsdom/i.test(navigator.userAgent)) return false
+  try {
+    return !!document.createElement('canvas').getContext('webgl2')
+  } catch {
+    return false
+  }
+}
+
+/** The boot plays once each time the app opens (not on every page). */
+let booted = false
+/** If the brain isn't ready this soon after opening, the app opens without a boot rather than wait. */
+const BOOT_WAIT_MS = 1500
+
+export function heatsOf(d: BrainData): Map<string, Heat> {
+  return new Map(d.topics.map((t) => [t.id, { heat: t.heat, edge: t.edge, state: t.state }]))
+}
+
+/** Lobe labels show while the pointer is over the brain on Today (the left of the window). */
+const overBrain = (x: number, y: number) => x < window.innerWidth * 0.6 && y > 56
+
+export function BrainStage() {
+  const [canDraw] = useState(webglAvailable)
+  const [light, setLight] = useState(isLight)
+  const location = useLocation()
+  const brain = useQuery({
+    queryKey: ['brain'],
+    queryFn: () => api.get<BrainData>('/brain'),
+    enabled: canDraw && !light,
+    staleTime: 60_000,
+  })
+  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today'), enabled: canDraw })
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), enabled: canDraw })
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const labels = useRef<HTMLDivElement>(null)
+  const latest = useRef<BrainData | undefined>(undefined)
+  useEffect(() => {
+    latest.current = brain.data
+  }, [brain.data])
+  const [scene, setScene] = useState<BrainScene | null>(null)
+  const [booting, setBooting] = useState(false)
+  const shape = brain.data ? `${brain.data.topics.length}:${brain.data.edges.length}` : null
+
+  useEffect(() => {
+    const again = () => setLight(isLight())
+    window.addEventListener('tutor:theme', again)
+    return () => window.removeEventListener('tutor:theme', again)
+  }, [])
+
+  // Build the scene (three.js loads here) once the brain's shape is known; rebuild if topics are added.
+  useEffect(() => {
+    if (!shape) return
+    let gone = false
+    let made: BrainScene | null = null
+    void Promise.all([import('./scene'), import('./layout')]).then(([{ BrainScene }, { place }]) => {
+      const d = latest.current
+      if (gone || !canvas.current || !d) return
+      made = new BrainScene(canvas.current, place(d.tracks, d.topics, d.edges), heatsOf(d), d.edges)
+      made.live = motionAllowed()
+      setScene(made)
+    })
+    return () => {
+      gone = true
+      made?.dispose()
+      setScene(null)
+    }
+  }, [shape])
+
+  // New heat from the server: embers cool or light where they are.
+  useEffect(() => {
+    if (scene && brain.data) scene.setHeats(heatsOf(brain.data))
+  }, [scene, brain.data])
+
+  // Fewer animations: a still frame.
+  useEffect(() => {
+    if (!scene) return
+    const calm = () => {
+      scene.live = motionAllowed()
+      scene.wake()
+    }
+    window.addEventListener('tutor:calm', calm)
+    return () => window.removeEventListener('tutor:calm', calm)
+  }, [scene])
+
+  // The boot, once per opening: only with motion on and a brain ready in time.
+  useEffect(() => {
+    if (booted) return
+    const late = window.setTimeout(() => (booted = true), BOOT_WAIT_MS)
+    if (!scene) return () => window.clearTimeout(late)
+    window.clearTimeout(late)
+    booted = true
+    if (!motionAllowed()) return
+    setBooting(true)
+    document.documentElement.setAttribute('data-booting', '')
+    scene.setFraming(BOOT, false)
+    scene.boot(1900, () => {
+      setBooting(false)
+      document.documentElement.removeAttribute('data-booting')
+    })
+  }, [scene])
+  useEffect(() => () => document.documentElement.removeAttribute('data-booting'), [])
+  const skip = useCallback(() => scene?.skipBoot(), [scene])
+
+  // Each page's framing (after the boot): the brain moves, it doesn't cut. (The attribute is set in the
+  // same commit as the boot starts, before `booting` catches up.)
+  useEffect(() => {
+    if (!scene || booting || document.documentElement.hasAttribute('data-booting')) return
+    const place = () => {
+      const { framing, opacity } = framingFor(location.pathname, window.innerWidth)
+      scene.setFraming(framing, motionAllowed())
+      if (canvas.current) canvas.current.style.opacity = String(opacity)
+      return opacity
+    }
+    const base = place()
+    window.addEventListener('resize', place)
+    // Scrolling Today's second layer draws the brain back and dims it.
+    const main = document.querySelector('main')
+    const scrolled = () => {
+      if (location.pathname !== '/' || !main) return
+      const p = Math.min(1, main.scrollTop / (window.innerHeight * 0.9))
+      scene.setRecede(p)
+      if (canvas.current) canvas.current.style.opacity = String(base * (1 - 0.6 * p))
+    }
+    main?.addEventListener('scroll', scrolled, { passive: true })
+    scrolled()
+    return () => {
+      window.removeEventListener('resize', place)
+      main?.removeEventListener('scroll', scrolled)
+      scene.setRecede(0)
+    }
+  }, [scene, booting, location.pathname])
+
+  // Sound, if it's on: the crackle of embers while Today is open (and the window is in front).
+  useEffect(() => {
+    const update = () => crackle(location.pathname === '/')
+    update()
+    window.addEventListener('tutor:sound', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      window.removeEventListener('tutor:sound', update)
+      document.removeEventListener('visibilitychange', update)
+      crackle(false)
+    }
+  }, [location.pathname])
+
+  // Lobe labels on Today: they follow the lobes, and show while the pointer is over the brain.
+  useEffect(() => {
+    const layer = labels.current
+    if (!scene || !layer || location.pathname !== '/' || window.innerWidth < WIDE) return
+    let anchors: Map<string, { pos: [number, number, number]; centre: [number, number, number] }> = new Map()
+    void import('./scene').then(({ lobeAnchor }) =>
+      import('./layout').then(({ place }) => {
+        const d = latest.current
+        if (!d) return
+        const b = place(d.tracks, d.topics, d.edges)
+        anchors = new Map(d.tracks.map((t) => [t.id, lobeAnchor(b, t.id)]))
+      }),
+    )
+    scene.setOnFrame(() => {
+      for (const el of layer.children as HTMLCollectionOf<HTMLElement>) {
+        const a = anchors.get(el.dataset.track ?? '')
+        if (!a) continue
+        const p = scene.toScreen(a.pos, a.centre)
+        el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`
+        el.style.opacity = p.front ? '1' : '0'
+      }
+    })
+    const hover = (e: PointerEvent) => {
+      layer.style.opacity = overBrain(e.clientX, e.clientY) && !document.documentElement.hasAttribute('data-booting') ? '1' : '0'
+    }
+    window.addEventListener('pointermove', hover)
+    return () => {
+      scene.setOnFrame(null)
+      layer.style.opacity = '0'
+      window.removeEventListener('pointermove', hover)
+    }
+  }, [scene, location.pathname])
+
+  if (!canDraw || light) return <div aria-hidden className="brain-still pointer-events-none fixed inset-0" />
+  return (
+    <>
+      <canvas ref={canvas} aria-hidden className="pointer-events-none fixed inset-0 h-full w-full transition-opacity duration-700" />
+      <div ref={labels} aria-hidden className="pointer-events-none fixed inset-0 z-[1] opacity-0 transition-opacity duration-300">
+        {brain.data?.tracks.map((t) => (
+          <span key={t.id} data-track={t.id} className="absolute top-0 left-0 font-mono text-xs whitespace-nowrap text-muted transition-opacity duration-200">
+            {t.id} <span className="text-text">{t.lit}</span>/{t.total}
+          </span>
+        ))}
+      </div>
+      {booting && <BootSequence lines={bootLines(brain.data, today.data, status.data)} onSkip={skip} />}
+    </>
+  )
+}

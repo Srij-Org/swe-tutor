@@ -4,13 +4,12 @@ import { Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { api, type StatusData, type Today } from '../api'
-import { Ambience } from './Ambience'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
 import { Menu, warnings } from './Menu'
 import { NAV } from './nav'
-import type { Tone } from './tones'
 import { canMorph } from '../transitions'
+import { BrainStage } from '../brain/BrainStage'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -57,8 +56,8 @@ export function Layout() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Moving embers on Today only (seen once a sitting); other pages keep the same light, still. */}
-      <Ambience tone={pageTone(location.pathname)} pointer live={location.pathname === '/'} />
+      {/* The ember brain, behind every page: forward on Today, a small glyph elsewhere. */}
+      <BrainStage />
       {/* The top frame: the wordmark and where you are, then search, the time and the menu. */}
       <header className="vt-frame relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg px-6">
         <div className="flex min-w-0 items-baseline gap-3">
@@ -89,7 +88,7 @@ export function Layout() {
           </button>
         </div>
       </header>
-      <main className="page-backdrop vt-page min-w-0 flex-1 overflow-y-auto">
+      <main className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto">
         {/* Where pages morph (transitions.ts), the transition is the entrance; elsewhere they rise in. */}
         <div key={location.pathname} className={clsx('h-full', !canMorph() && 'animate-page-in')}>
           <Outlet />
@@ -116,10 +115,4 @@ function Clock() {
       {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
     </time>
   )
-}
-
-/** The hue of the page at `path` (its menu entry's), for the light behind it. */
-export function pageTone(path: string): Tone {
-  const page = NAV.find((n) => (n.to === '/' ? path === '/' : path === n.to || path.startsWith(`${n.to}/`)))
-  return page?.tone ?? 'indigo'
 }

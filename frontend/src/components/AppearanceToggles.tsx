@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { calmSaved, setCalm } from '../calm'
+import { setSound, soundOn } from '../sound'
 import { lightSaved, setLight } from '../theme'
 import { Toggle } from './ui'
 
@@ -7,6 +8,7 @@ import { Toggle } from './ui'
 export function AppearanceToggles() {
   const [calm, setCalmState] = useState(calmSaved)
   const [light, setLightState] = useState(lightSaved)
+  const [sound, setSoundState] = useState(soundOn)
   return (
     <>
       <Toggle
@@ -26,6 +28,15 @@ export function AppearanceToggles() {
         }}
         label="Fewer animations"
         description="No moving embers, page morphs, rolling numbers, pops or celebrations: everything appears at once. Takes effect straight away, in this browser."
+      />
+      <Toggle
+        checked={sound}
+        onChange={(v) => {
+          setSound(v)
+          setSoundState(v)
+        }}
+        label="Sound"
+        description="A quiet ember crackle while Today is open. Starts with your first click or key press, in this browser."
       />
     </>
   )

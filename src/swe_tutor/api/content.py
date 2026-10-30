@@ -24,8 +24,8 @@ from swe_tutor.db.models import (
     ReviewUnit,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import leetcode, mastery, progression, project_path, scheduler
-from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
+from swe_tutor.engine import brain, leetcode, mastery, progression, project_path, scheduler
+from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
 from swe_tutor.llm.schemas import TopicProposal
@@ -41,15 +41,12 @@ router = APIRouter()
 def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
     g = load_graph(db)
     edges = mastery.topic_edges(db)
-    frontier = {f.topic_id: f.level for f in compute_frontier(g, edges)}
-    started = {m.topic_id for m in db.scalars(select(Mastery).where(Mastery.direct_attempts > 0))}
+    states = brain.topic_states(db, g, edges)
     topics = []
     for t in g.topics.values():
-        e = edges.get(t.id, 0)
-        state = ("done" if e >= t.target_level else "frontier" if t.id in frontier
-                 else "learning" if t.id in started or e > 0 else "locked" if missing_prereqs(g, edges, t.id) else "ready")
-        topics.append({"id": t.id, "name": t.name, "track_id": t.track_id, "edge": e, "target": t.target_level,
-                       "state": state, "order": t.order_index, "added_on": t.added_on, "added_from": t.added_from})
+        topics.append({"id": t.id, "name": t.name, "track_id": t.track_id, "edge": edges.get(t.id, 0),
+                       "target": t.target_level, "state": states[t.id], "order": t.order_index,
+                       "added_on": t.added_on, "added_from": t.added_from})
     return {
         "tracks": [{"id": t.id, "name": t.name, "description": t.description, "weight": t.weight, "order": t.order_index}
                    for t in sorted(g.tracks.values(), key=lambda t: t.order_index)],
@@ -57,6 +54,12 @@ def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
         "edges": [{"from": e.prereq_id, "to": e.topic_id, "level": e.required_level}
                   for es in g.prereqs.values() for e in es],
     }
+
+
+@router.get("/brain")
+def brain_map(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The ember brain behind the Mac's pages: topics with their heat (engine/brain.py)."""
+    return brain.brain(db)
 
 
 @router.get("/topics/{topic_id}")

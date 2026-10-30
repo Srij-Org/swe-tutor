@@ -20,6 +20,7 @@ BUDGETS = {
     "/api/topics/py-loops": 20,
     "/api/progression": 20,
     "/api/prepare/status": 25,
+    "/api/brain": 10,
 }
 
 

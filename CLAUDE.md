@@ -18,6 +18,9 @@ goal, never about founding engineers or startups. See docs/ARCHITECTURE.md for t
   `item_id`), `session.current`/`apply_learning`, and the frontend's `CONTEXT_LABEL`.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
 
+The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads only where `webglAvailable()` (never in
+jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) and tested on its own.
+
 Commands: `make test` (pytest, then the frontend's vitest; must stay fast and offline), `make check`, `make build`.
 Frontend tests live beside the code (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic,
 and components driven like a user would (keys, clicks) against a faked `fetch`. A new page, step type or question

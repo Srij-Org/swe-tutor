@@ -488,6 +488,22 @@ h3 {
   }
 }
 
+/* The brain where WebGL isn't there (or the light theme is on): a still, warm glow where it would be. */
+.brain-still {
+  background: radial-gradient(40% 50% at 32% 55%, color-mix(in oklab, var(--heat-3) 8%, transparent), transparent 70%);
+}
+
+/* While the brain boots (BrainStage), the page waits out of sight and out of reach, then fades in. */
+header,
+main {
+  transition: opacity 0.6s var(--ease-settle);
+}
+:root[data-booting] header,
+:root[data-booting] main {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The ember field where WebGPU isn't there (or motion is off): the same colours, still, without
  * the embers. --amb-a is the page's hue, --amb-b its companion. */
 .ambience-still {
