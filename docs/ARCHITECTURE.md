@@ -243,6 +243,15 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     information, Keith & Frese, 2008), the session counts right answers without a resetting
     streak, and Settings → *Fewer animations* turns motion off (count-ups and chart animations
     included) as macOS's Reduce motion does.
+    Inside a session nothing moves unless you act (`SessionLight`): a still, low warm glow; when an
+    answer is marked, one flare of the window's edge under a second (warm when right, cooling to
+    ash when not, gold for a level learned); a quiet tally in plain Geist, no HUD. Its layout
+    follows the step (`stepLayout`): questions you work at (code, modify, fix, shell, design,
+    review a diff, prompt, delegate) get a wide workspace with the tutor docked beside; lessons,
+    explanations and the rest are read, in a column of about 68 characters a size up, with the
+    tutor sliding over when asked for. The end of a session is the brain's moment
+    (`brain/IgniteBrain.tsx`): it gathers above the recap and what you learned ignites in turn,
+    with a soft chime if sound is on. No GPU shader library: the phone's light is a still gradient.
 
 19. **The ember brain** (`engine/brain.py`, `GET /api/brain`, `frontend/src/brain/`): every topic
     is an ember in a brain drawn behind the Mac's pages, one lobe per track on alternate hemispheres

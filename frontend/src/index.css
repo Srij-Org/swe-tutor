@@ -136,6 +136,7 @@
   --glow-c: rgb(255 138 43 / 0.04);
   --dots: rgb(236 228 220 / 0.035);
   color-scheme: dark;
+  scrollbar-color: var(--border-strong) transparent; /* hairline scrollbars, not the light native ones */
 }
 
 @theme inline {
@@ -421,24 +422,28 @@ h3 {
   }
 }
 
-/* A session's answer light where the GPU one can't run: one soft flash of colour, then gone. */
-.session-flash {
+/* Inside a session: a still, low warm glow from below the page. Nothing moves unless you act. */
+.session-glow {
+  background: radial-gradient(120% 55% at 50% 118%, color-mix(in oklab, var(--heat-3) 10%, transparent), transparent 70%);
+}
+/* An answer's flare: the window's edge warms (or cools to ash) once, in under a second. */
+.session-flare {
   position: absolute;
   inset: 0;
   opacity: 0;
-  background: radial-gradient(45% 35% at 50% 42%, color-mix(in oklab, var(--flash) 13%, transparent), transparent 70%);
-  animation: session-flash 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow:
+    inset 0 0 110px -40px var(--flare),
+    inset 0 0 0 1px color-mix(in oklab, var(--flare) 35%, transparent);
+  animation: session-flare 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.session-flash-right { --flash: var(--accent-2); }
-.session-flash-wrong { --flash: var(--warn); }
-.session-flash-learned,
-.session-flash-done {
-  --flash: var(--accent-2);
-  background: radial-gradient(70% 50% at 50% 0%, color-mix(in oklab, var(--flash) 18%, transparent), transparent 70%);
-  animation-duration: 2.4s;
+.session-flare-right { --flare: var(--heat-4); }
+.session-flare-wrong { --flare: var(--muted); }
+.session-flare-learned {
+  --flare: var(--heat-5);
+  animation-duration: 0.95s;
 }
-@keyframes session-flash {
-  12% {
+@keyframes session-flare {
+  15% {
     opacity: 1;
   }
   100% {
@@ -603,6 +608,10 @@ main {
 }
 .prose-tutor :where(p, li) {
   line-height: 1.75;
+}
+/* A session's reading column (lessons, explanations, short answers): a size up, for reading. */
+.reading .prose-tutor {
+  font-size: 1.0625rem;
 }
 .prose-tutor :where(a) {
   text-underline-offset: 3px;

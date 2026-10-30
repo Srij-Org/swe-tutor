@@ -1,4 +1,3 @@
-import { signal } from '../SessionLight'
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
@@ -17,6 +16,8 @@ import {
   type TopicRef,
   type WorkedExample,
 } from '../../api'
+import { IgniteBrain } from '../../brain/IgniteBrain'
+import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
 import { CLOUD } from '../../mode'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
@@ -475,6 +476,7 @@ function recapHeadline(learned: number, confirmed: number) {
 }
 
 export function CompleteView({ summary, kind, mastered = [] }: { summary: SessionSummary; kind?: string; mastered?: MasteredLevel[] }) {
+  const drawable = useBrainDrawable()
   const accuracy = summary.questions ? Math.round((summary.correct / summary.questions) * 100) : 0
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   // The phone has no /today (it plans a whole Mac session): its own Today has the streak too.
@@ -490,19 +492,23 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
     ? summary.learned.map((l) => ({ topic: names.get(l.topic_id) ?? l.topic_id, topicId: l.topic_id, level: l.level }))
     : mastered
   const confirmed = summary.confirmed ?? []
-  // The session's light marks the end: rays and sparks, fuller when levels were learned.
-  const learnedCount = learned.length
-  useEffect(() => {
-    signal(learnedCount ? 'learned' : 'done', learnedCount ? 1.2 : 0.7)
-  }, [learnedCount])
+  // The end of a session is the brain's moment: what you learned ignites in it, above the recap (on
+  // the Mac, where the brain is drawn; elsewhere a mark of done stands in).
+  const brain = !CLOUD && drawable
+  const ignite = [...new Set(learned.length ? learned.map((l) => l.topicId) : summary.topics)]
 
   return (
     <div className="space-y-8 text-center">
+      {brain && <IgniteBrain ids={ignite} />}
       <div className="flex flex-col items-center">
-        <div className="animate-pop-big grid h-20 w-20 place-items-center rounded-full bg-good-soft text-good">
-          {learned.length ? <Sparkles className="h-9 w-9" /> : <CheckCircle2 className="h-9 w-9" />}
-        </div>
-        <h2 className="mt-4 animate-rise text-2xl font-semibold tracking-tight [animation-delay:150ms]">
+        {brain ? (
+          <div className="h-[38vh]" aria-hidden />
+        ) : (
+          <div className="animate-pop-big grid h-20 w-20 place-items-center rounded-full bg-good-soft text-good">
+            {learned.length ? <Sparkles className="h-9 w-9" /> : <CheckCircle2 className="h-9 w-9" />}
+          </div>
+        )}
+        <h2 className="mt-4 animate-rise font-display text-2xl font-medium [animation-delay:150ms]">
           {diagnostic ? 'Diagnostic complete' : recapHeadline(learned.length, confirmed.length)}
         </h2>
         {today.data && today.data.streak > 0 && (
@@ -528,7 +534,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
               <span key={`${m.topicId}:${m.level}`} className="animate-pop-big" style={{ animationDelay: `${500 + i * 120}ms` }}>
                 <Link
                   to={`/topic/${m.topicId}`}
-                  className="shimmer-good inline-flex items-center gap-1.5 rounded-full border border-good/40 px-3 py-1 text-sm font-medium text-good"
+                  className="inline-flex items-center gap-1.5 border border-heat-4/50 bg-bg/80 px-3 py-1 text-sm font-medium text-heat-5 transition-colors hover:border-heat-5"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> {m.topic} · L{m.level} {LEVEL_NAMES[m.level]}
                 </Link>
@@ -548,7 +554,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
               <Link
                 key={`${c.topic_id}:${c.level}`}
                 to={`/topic/${c.topic_id}`}
-                className="rounded-full border border-good/30 bg-surface px-3 py-1 text-sm text-good shadow-card"
+                className="border border-good/30 bg-bg/80 px-3 py-1 text-sm text-good"
               >
                 {names.get(c.topic_id) ?? c.topic_id} · L{c.level}
               </Link>
@@ -566,7 +572,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
                 key={id}
                 to={`/topic/${id}`}
                 style={{ '--i': i + 6 } as React.CSSProperties}
-                className="rounded-full border border-border bg-surface px-3 py-1 text-sm shadow-card transition-colors hover:border-accent hover:text-accent"
+                className="border border-border bg-bg/80 px-3 py-1 text-sm transition-colors hover:border-accent hover:text-accent"
               >
                 {names.get(id) ?? id}
               </Link>

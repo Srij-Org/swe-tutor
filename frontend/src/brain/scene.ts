@@ -590,6 +590,7 @@ export class BrainScene {
 
   /** The end-of-session moment: each topic flares white-hot in turn, throws sparks, then settles. */
   ignite(ids: string[]) {
+    if (!ids.length) return
     const pos = this.sparkGeo.getAttribute('position') as THREE.BufferAttribute
     const vel = this.sparkGeo.getAttribute('aVel') as THREE.BufferAttribute
     const delay = this.sparkGeo.getAttribute('aDelay') as THREE.BufferAttribute
@@ -609,14 +610,16 @@ export class BrainScene {
     this.uniforms.uIgnite.value = 0
     const flare = new Map<string, number>()
     ids.forEach((id) => flare.set(id, 0))
+    // Each topic's flare takes 1.3 s and starts 0.45 s after the last one's: long enough for them all.
+    const ms = 1300 + 450 * Math.max(0, ids.length - 1)
     this.tween(
       0,
       1,
-      2200,
+      ms,
       (t) => {
         ids.forEach((id, n) => {
           const settle = this.heats.get(id)?.heat ?? 0.6
-          const local = Math.min(1, Math.max(0, (t * 2200 - n * 450) / 1300))
+          const local = Math.min(1, Math.max(0, (t * ms - n * 450) / 1300))
           flare.set(id, local < 0.25 ? local * 4 : 1 - (1 - settle) * ease((local - 0.25) / 0.75))
         })
         this.applyHeat(flare, false)

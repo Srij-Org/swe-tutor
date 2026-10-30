@@ -10,6 +10,8 @@ const TODAY_NARROW: Framing = { mode: 'side', centreX: 0.5, centreY: 0.42, dista
 const GLYPH: Framing = { mode: 'side', centreX: 0.93, centreY: 0.9, distance: 4.4 }
 /** The Map: the whole window, free to turn. */
 export const ORBIT: Framing = { mode: 'orbit', centreX: 0.5, distance: 5.4 }
+/** A session's end: the brain above the recap, where what you learned ignites. */
+export const IGNITE: Framing = { mode: 'side', centreX: 0.5, centreY: 0.31, distance: 6.4 }
 /** The boot: centre stage while it assembles, then it moves to the page's place. */
 export const BOOT: Framing = { mode: 'side', centreX: 0.5, centreY: 0.5, distance: 4.6 }
 

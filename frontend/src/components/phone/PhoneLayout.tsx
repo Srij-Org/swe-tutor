@@ -29,7 +29,7 @@ export function PhoneLayout() {
   const budget = status.data?.budget
   return (
     <div className="page-backdrop min-h-dvh">
-      <Ambience tone={phoneTone(location.pathname)} live={location.pathname === '/'} />
+      <Ambience tone={phoneTone(location.pathname)} />
       <main className="vt-page with-tab-bar pt-safe mx-auto max-w-xl px-4">
         {budget?.exceeded && (
           <p className="mt-2 rounded-lg bg-bad-soft p-3 text-sm text-bad">

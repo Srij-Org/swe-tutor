@@ -1,6 +1,7 @@
-// Sound (Settings, off by default): a quiet ember crackle while Today is open, made on the spot with
-// WebAudio (no sound files). Browsers allow sound only after you've clicked or pressed a key, so it
-// starts with your first one. This browser only, like the theme.
+// Sound (Settings, off by default): a quiet ember crackle while Today is open, and a soft chime as
+// topics ignite at a session's end, made on the spot with WebAudio (no sound files). Browsers allow
+// sound only after you've clicked or pressed a key, so it starts with your first one. This browser
+// only, like the theme.
 
 const SOUND_KEY = 'tutor.sound'
 
@@ -102,4 +103,33 @@ export function crackle(on: boolean) {
   window.addEventListener('pointerdown', unlock)
   window.addEventListener('keydown', unlock)
   if (ctx) begin() // resume() is allowed once the page has had a gesture
+}
+
+/** A soft bell for each topic that ignites at the end of a session, a step higher each time, `gap`
+ * seconds apart (with sound on; by then you've clicked, so the browser allows it). */
+export function chime(count: number, gap = 0.45) {
+  if (!soundOn() || count < 1) return
+  const c = context()
+  if (!c) return
+  void c.resume()
+  const steps = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2]
+  for (let i = 0; i < count; i++) {
+    const t = c.currentTime + 0.05 + i * gap
+    const f = 523.25 * steps[i % steps.length]
+    for (const [mult, level] of [
+      [1, 0.05],
+      [2.01, 0.014],
+    ]) {
+      const osc = c.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.value = f * mult
+      const g = c.createGain()
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(level, t + 0.008)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6)
+      osc.connect(g).connect(c.destination)
+      osc.start(t)
+      osc.stop(t + 1.7)
+    }
+  }
 }

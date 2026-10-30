@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -15,7 +16,7 @@ import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../co
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
-import { ARMED, Button, ErrorBox, Odometer, ProgressBar, Spinner, useTwoStep } from '../components/ui'
+import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
 
@@ -24,6 +25,14 @@ import { CLOUD } from '../mode'
 const BREAK_AFTER_MS = 40 * 60 * 1000
 // Wide enough for the tutor beside the question (Tailwind's lg).
 const WIDE = '(min-width: 1024px)'
+
+/** Questions you work at (code, a design, a review, a prompt): a wide workspace with the tutor docked
+ * beside. Everything else is read: lessons, explanations and short answers sit in a narrow column at
+ * reading size, with the tutor sliding over when you ask for it. */
+const WORKSPACE = new Set(['code', 'modify', 'fix', 'shell', 'design', 'review_diff', 'prompt', 'delegate'])
+export function stepLayout(step: Step | undefined): 'workspace' | 'reading' {
+  return step?.type === 'item' && WORKSPACE.has(step.item.kind) ? 'workspace' : 'reading'
+}
 
 function BreakNudge() {
   const [since, setSince] = useState(() => Date.now())
@@ -38,7 +47,7 @@ function BreakNudge() {
     setDue(false)
   }
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-soft/40 p-4 text-sm">
+    <div className="mb-5 flex flex-wrap items-center gap-3 border border-accent/30 bg-accent-soft/40 p-4 text-sm">
       <Coffee className="h-5 w-5 shrink-0 text-accent" />
       <p className="min-w-0 flex-1">
         <span className="font-medium">40 minutes in: time for a 5-minute break.</span>{' '}
@@ -59,21 +68,17 @@ function BreakNudge() {
  * know", when about one answer in six being wrong is where learning is fastest (Wilson et al., 2019). */
 function Tally({ right, learned }: { right: number; learned: number }) {
   if (right < 1 && learned < 1) return null
+  // Quiet: a readout that changes when you answer, and nothing that moves.
   return (
-    <span
-      className="inline-flex animate-pop items-center gap-2 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent"
-      title="Since you opened this session"
-    >
-      <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-3 font-mono text-xs text-muted tabular-nums" title="Since you opened this session">
+      <span className="inline-flex items-center gap-1.5">
         <CheckCircle2 className="h-3.5 w-3.5" />
-        <Odometer text={right} />{' '}
-        right
+        <span className="text-text">{right}</span> right
       </span>
       {learned > 0 && (
-        <span className="inline-flex items-center gap-1 text-good">
-          <Sparkles className="h-3.5 w-3.5" />
-          <Odometer text={learned} />{' '}
-          {learned === 1 ? 'level' : 'levels'} learned
+        <span className="inline-flex items-center gap-1.5">
+          <Sparkles className="h-3.5 w-3.5 text-heat-5" />
+          <span className="text-heat-5">{learned}</span> {learned === 1 ? 'level' : 'levels'} learned
         </span>
       )}
     </span>
@@ -240,6 +245,14 @@ export function SessionPage() {
   // beside Obsidian), so it starts open only where it fits.
   const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
   const { setOpen: setTutorOpen } = tutor
+  // Each step opens with the tutor where it belongs: docked beside a workspace (on a wide window),
+  // put away for reading (it slides over when you ask). An earlier step you look back at is read.
+  const working = stepLayout(step)
+  const layout = viewing !== null ? 'reading' : working
+  const stepId = step && step.type !== 'complete' ? (step.type === 'item' ? `item:${step.item.id}` : `${step.type}:${step.topic.id}`) : null
+  useEffect(() => {
+    if (stepId && !CLOUD) setTutorOpen(working === 'workspace' && window.matchMedia(WIDE).matches)
+  }, [stepId, working, setTutorOpen])
   useEffect(() => {
     // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
     // leaving it over the question.
@@ -301,7 +314,7 @@ export function SessionPage() {
     const verdict = r.feedback.verdict
     if (r.score !== null && r.score >= CORRECT_SCORE && verdict !== 'pretest') setRight((n) => n + 1)
     if (r.newly_mastered && r.mastery && step?.type === 'item') {
-      setTimeout(() => signal('learned'), 600) // after the right answer's own glow has begun
+      setTimeout(() => signal('learned'), 650) // after the right answer's own flare has gone
       const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
       setMastered((m) => (m.some((x) => x.topicId === level.topicId && x.level === level.level) ? m : [...m, level]))
       setTimeout(() => island(`${level.topic}: level ${level.level} learned`, 'learned'), 700)
@@ -369,7 +382,7 @@ export function SessionPage() {
             onEnd={canEnd ? endSession : undefined}
           />
         ) : (
-        <header className="glass-dense focus-dim relative z-10 flex items-center gap-4 border-b px-6 py-3 shadow-card">
+        <header className="focus-dim relative z-10 flex items-center gap-4 border-b border-border bg-bg px-6 py-3">
           <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
             <X className="h-5 w-5" />
           </button>
@@ -429,7 +442,10 @@ export function SessionPage() {
         )}
         {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
         <div ref={scroller} className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
-          <div className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : 'mx-auto max-w-3xl px-6 py-8'}>
+          <div
+            data-layout={layout}
+            className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]')}
+          >
             {step?.type !== 'complete' && (
               <div className="focus-dim">
                 <BreakNudge />
@@ -529,10 +545,12 @@ export function SessionPage() {
       </div>
       {!CLOUD && tutor.open && step && step.type !== 'complete' && (
         <aside
-          className={
-            'focus-dim w-96 shrink-0 border-l border-border bg-surface ' +
-            'max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl'
-          }
+          className={clsx(
+            'focus-dim border-l border-border bg-surface',
+            layout === 'workspace'
+              ? 'w-96 shrink-0 max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl'
+              : 'fixed inset-y-0 right-0 z-40 w-full max-w-md shadow-2xl xl:max-w-sm',
+          )}
         >
           <TutorPanel
             tutor={tutor}

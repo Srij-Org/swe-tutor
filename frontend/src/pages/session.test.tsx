@@ -165,3 +165,28 @@ describe('an address the app does not have', () => {
     expect(screen.getByText("There's no page here")).toBeTruthy()
   })
 })
+
+describe('the layout follows the step', () => {
+  const wide = (on: boolean) =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) => ({ matches: on && query === '(min-width: 1024px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+    )
+
+  it('reads a short answer in a narrow column, the tutor put away until asked for', async () => {
+    wide(true)
+    routes.push([/\/current$/, () => itemStep(item('short'))])
+    open()
+    await screen.findByText(/Step 4 of ~10/)
+    expect(document.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('reading')
+    expect(screen.getByRole('button', { name: /Tutor/ })).toBeTruthy() // closed: the button to open it shows
+  })
+
+  it('works on a design question in a wide workspace, the tutor docked beside it', async () => {
+    wide(true)
+    routes.push([/\/current$/, () => itemStep(item('design'))])
+    open()
+    await screen.findByText(/Step 4 of ~10/)
+    expect(document.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('workspace')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Tutor$/ })).toBeNull()) // open beside the question
+  })
+})

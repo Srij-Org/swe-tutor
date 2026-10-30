@@ -28,3 +28,5 @@ if (!('ResizeObserver' in window)) {
     disconnect() {}
   }
 }
+
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {}
