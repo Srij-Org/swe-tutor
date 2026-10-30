@@ -1,6 +1,6 @@
-// The ember brain's geometry: two hemispheres with a cerebellum and stem, one lobe per track, and
-// every topic placed just under the surface of its track's lobe, so the topics together trace the
-// brain. Pure (no three.js), so it is tested on its own.
+// The ember brain's geometry: one cerebrum, its two hemispheres pressed together across a narrow
+// fissure, one lobe per track, and every topic placed just under the surface of its track's lobe, so
+// the topics together trace the brain. Pure (no three.js), so it is tested on its own.
 
 export type BrainTrackRef = { id: string; order: number }
 export type BrainTopicRef = { id: string; track_id: string }
@@ -20,10 +20,13 @@ export function hash(s: string, salt = 0): number {
   return (h >>> 0) / 4294967296
 }
 
-const CX = 0.36 // hemisphere centre, either side of the midline
-const RX = 0.44
-const RY = 0.62
-const RZ = 0.95
+// Proportions of an adult brain: about 167 mm long, 140 mm wide and 93 mm high.
+/** The middle of the cerebrum, between the hemispheres. */
+export const BRAIN_CENTRE: Vec3 = [0, 0.05, 0]
+const HALF_L = 0.95 // front to back
+const HALF_W = 0.8 // side to side, at the widest (over the parietal lobes)
+const CROWN = 0.6 // the crown above the centre (the temporal lobes hang about 0.5 below it)
+const BOX = 2.4 // a superellipse: fuller than an ellipsoid, with a broad dome and steep sides, as a brain has
 export const LOBES_PER_SIDE = 9
 
 // Lobe centres per hemisphere as (angle round from the front in the sagittal plane, angle out from the
@@ -95,58 +98,69 @@ const smooth = (a: number, b: number, t: number) => {
   return x * x * (3 - 2 * x)
 }
 
-/** The point on hemisphere `side` (-1 left, +1 right) in unit direction `d` from its centre. The
- * shape is what reads as a brain from the side: a temporal lobe hanging below the lateral fissure,
- * a central sulcus over the crown, a raised frontal underside and an occipital lobe lifted clear of
- * the cerebellum. */
+/** The point on the cerebrum in unit direction `u` from its centre: one surface for both hemispheres.
+ * From above it is an egg, narrowest at the frontal poles and widest over the parietal lobes; from the
+ * side a dome, highest just behind the middle, with the temporal lobes hanging lowest beneath the
+ * lateral fissure, the frontal lobes' underside raised over the eyes, the middle of the underside raised
+ * where the brainstem joins, and the occipital lobes lifted over the cerebellum. A narrow longitudinal
+ * fissure parts the hemispheres over the top and down the front and back (underneath, in the middle,
+ * they are joined). Without `withGyri`, the same shape without its folds. */
+export function cerebrum(u: Vec3, withGyri = true): Vec3 {
+  const [ux, uy, uz] = u
+  const side = ux < 0 ? -1 : 1
+  const ax = Math.abs(ux)
+  const h = Math.hypot(ux, uz) || 1e-6
+  const sz = uz / h // seen from above: 1 toward the front, -1 toward the back
+  // (Seen-from-above angles only where a direction leans to the side; straight up or down they are
+  // undefined, so the crown and the underside go by the direction itself.)
+  const w = HALF_W * (1 - 0.17 * smooth(0.1, 0.95, sz) - 0.08 * smooth(-0.5, -1, sz))
+  const up = CROWN * (1 + 0.05 * Math.exp(-(((uz + 0.15) / 0.45) ** 2)) - 0.14 * smooth(0.25, 0.85, uz))
+  const temporal = smooth(0.3, 0.55, ax) * smooth(0.5, 0.32, uz) * smooth(-0.62, -0.42, uz)
+  let down = 0.3 + 0.22 * temporal
+  down += (0.24 - down) * smooth(0.32, 0.6, uz) * (1 - 0.7 * temporal)
+  down += (0.3 - down) * smooth(-0.42, -0.68, uz)
+  const r = (Math.abs(ux / w) ** BOX + Math.abs(uy / (uy >= 0 ? up : down)) ** BOX + Math.abs(uz / HALF_L) ** BOX) ** (-1 / BOX)
+  const f = fissures(u)
+  const k = 1 + (withGyri ? gyri(u, side) : 0) - 0.075 * f.longitudinal - 0.09 * f.lateral - 0.045 * f.central
+  return [BRAIN_CENTRE[0] + ux * r * k, BRAIN_CENTRE[1] + uy * r * k, BRAIN_CENTRE[2] + uz * r * k]
+}
+
+/** How deep each of the cerebrum's great furrows cuts at direction `u` (0 none, 1 its floor). */
+export function fissures(u: Vec3): { longitudinal: number; lateral: number; central: number } {
+  const [ux, uy, uz] = u
+  const ax = Math.abs(ux)
+  const sz = uz / (Math.hypot(ux, uz) || 1e-6)
+  // Longitudinal: between the hemispheres, open over the top and at the front and back; underneath, in
+  // the middle, they are joined.
+  const open = 1 - smooth(-0.15, -0.55, uy) * (1 - smooth(0.55, 0.85, Math.abs(sz)))
+  // Lateral (Sylvian): from in front of the temporal pole, running back and up the side.
+  const fy = -0.16 + (0.4 - uz) * 0.32
+  const along = smooth(-0.45, -0.2, uz) * (1 - smooth(0.42, 0.62, uz))
+  // Central sulcus: over the crown from the lateral fissure to the midline, leaning back as it climbs.
+  const cz = 0.1 - 0.25 * uy
+  return {
+    longitudinal: open * Math.exp(-((ax / 0.04) ** 2)),
+    lateral: smooth(0.35, 0.75, ax) * along * Math.exp(-(((uy - fy) / 0.06) ** 2)),
+    central: smooth(0.06, 0.25, ax) * smooth(-0.05, 0.25, uy) * Math.exp(-(((uz - cz) / 0.045) ** 2)),
+  }
+}
+
+/** The point on hemisphere `side` (-1 left, +1 right) in direction `d`: the cerebrum on that side. */
 export function surface(d: Vec3, side: number): Vec3 {
-  const [dx, dy, dz] = d
-  const lateral = dx * side // > 0 on the outer face
-  const outer = smooth(-0.1, 0.35, lateral)
-  let k = 1 + gyri(d, side)
-  // Lateral (Sylvian) fissure: from the front of the temporal lobe, running back and up.
-  const fy = -0.3 + (0.5 - dz) * 0.5
-  const along = smooth(-0.5, -0.25, dz) * (1 - smooth(0.45, 0.65, dz))
-  k -= 0.11 * outer * along * Math.exp(-(((dy - fy) / 0.07) ** 2))
-  // Central sulcus: over the crown, leaning back as it climbs.
-  const cz = 0.12 - 0.22 * dy
-  k -= 0.06 * outer * smooth(-0.1, 0.25, dy) * Math.exp(-(((dz - cz) / 0.05) ** 2))
-  let x = dx * RX * k
-  let y = dy * RY * k
-  const z = dz * RZ * k
-  if (lateral < 0) x *= 0.62 // flatter inner face, a narrow fissure between the halves
-  if (dy < 0) {
-    // Underside: raised at the front (over the eyes), deep under the temple, raised at the back.
-    let low = 0.42 + 0.53 * smooth(0.72, 0.4, dz)
-    low += (0.5 - low) * smooth(-0.2, -0.5, dz)
-    low *= 0.72 + 0.28 * outer // the temporal lobe hangs on the outside
-    y *= low
-  } else y *= 1 + 0.08 * smooth(0.3, -0.3, dz) // highest behind the crown
-  y *= 1 - 0.1 * Math.max(0, dz) // the frontal lobe tapers
-  return [side * CX + x, y + 0.05, z]
+  return cerebrum([side * Math.abs(d[0]), d[1], d[2]])
 }
 
-/** Outward normal (unnormalised) of the cerebrum at a surface point, for rim light. */
-export function cerebrumNormal(p: Vec3, side: number): Vec3 {
-  return [(p[0] - side * CX) / (RX * RX), (p[1] - 0.05) / (RY * RY), p[2] / (RZ * RZ)]
-}
-
-const CB_C: Vec3 = [0.21, -0.5, -0.6]
-const CB_R: Vec3 = [0.23, 0.18, 0.27]
-
-/** The cerebellum, one half per side under the occipital lobe: its surface point and normal. */
-export function cerebellum(d: Vec3, side: number): { p: Vec3; n: Vec3 } {
-  const k = 1 + 0.025 * Math.sin(d[1] * 40) // fine horizontal folds (folia)
-  const p: Vec3 = [side * CB_C[0] + d[0] * CB_R[0] * k, CB_C[1] + d[1] * CB_R[1] * k, CB_C[2] + d[2] * CB_R[2] * k]
-  return { p, n: [d[0] / CB_R[0], d[1] / CB_R[1], d[2] / CB_R[2]] }
-}
-
-/** The brainstem: a tapering stalk from under the middle of the brain down into the neck. */
-export function stem(t: number, a: number): { p: Vec3; n: Vec3 } {
-  const r = 0.12 - 0.05 * t + 0.035 * Math.exp(-(((t - 0.18) / 0.1) ** 2)) // the pons bulges near the top
-  const cy = -0.36 - 0.8 * t
-  const cz = -0.2 - 0.18 * t
-  return { p: [Math.cos(a) * r, cy, cz + Math.sin(a) * r], n: [Math.cos(a), 0, Math.sin(a)] }
+/** Outward normal of the cerebrum's overall shape (folds left out) at direction `u`, for edge light. */
+export function cerebrumNormal(u: Vec3): Vec3 {
+  const e = 0.02
+  const t1 = norm(cross(u, Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]))
+  const t2 = cross(u, t1)
+  const p = cerebrum(u, false)
+  const a = cerebrum(norm([u[0] + t1[0] * e, u[1] + t1[1] * e, u[2] + t1[2] * e]), false)
+  const b = cerebrum(norm([u[0] + t2[0] * e, u[1] + t2[1] * e, u[2] + t2[2] * e]), false)
+  const n = norm(cross([a[0] - p[0], a[1] - p[1], a[2] - p[2]], [b[0] - p[0], b[1] - p[1], b[2] - p[2]]))
+  const out = (p[0] - BRAIN_CENTRE[0]) * n[0] + (p[1] - BRAIN_CENTRE[1]) * n[1] + (p[2] - BRAIN_CENTRE[2]) * n[2]
+  return out < 0 ? [-n[0], -n[1], -n[2]] : n
 }
 
 /** Lobe index 0..8 for a direction from hemisphere `side`'s centre: the nearest lobe centre. */
@@ -217,12 +231,13 @@ function home(id: string, side: number, lobe: number): Vec3 {
   const rand = seeded(Math.floor(hash(id, 5) * 2 ** 31))
   for (let tries = 0; tries < 800; tries++) {
     const d = sphereDir(rand)
-    if (lobeOf(d, side) === lobe && d[0] * side >= 0.05) return d
+    if (lobeOf(d, side) === lobe && d[0] * side >= OFF_MIDLINE) return d
   }
   return lobeDirection(lobe, hash(id, 1), hash(id, 2), side)
 }
 
 const MIN_GAP = 0.22 // radians: closer than this, two topics of a lobe push apart
+const OFF_MIDLINE = 0.15 // topics keep this far round from the fissure, so none sits in it
 const PUSH_ROUNDS = 24
 
 /** Tracks in order take mirrored lobes, left then right, working round from the front. Each topic
@@ -269,7 +284,7 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
         // Step out of the crowd; at the lobe's edge, take as much of the step as stays inside.
         for (const k of [0.5, 0.25, 0.1]) {
           const moved = norm([d[0] + push[0] * k, d[1] + push[1] * k, d[2] + push[2] * k])
-          if (lobeOf(moved, side) === lobe && moved[0] * side >= 0.05) {
+          if (lobeOf(moved, side) === lobe && moved[0] * side >= OFF_MIDLINE) {
             dirs[i] = moved
             break
           }
@@ -280,8 +295,8 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
       const l = layer.get(t.id) ?? 0
       const depth = hi > lo ? (l - lo) / (hi - lo) : 0.5
       const s = surface(dirs[i], side)
-      const c: Vec3 = [side * CX, 0.05, 0]
-      const r = 0.8 + 0.14 * depth + 0.03 * hash(t.id, 3)
+      const c = BRAIN_CENTRE
+      const r = 0.84 + 0.11 * depth + 0.03 * hash(t.id, 3)
       const pos: Vec3 = [c[0] + (s[0] - c[0]) * r, c[1] + (s[1] - c[1]) * r, c[2] + (s[2] - c[2]) * r]
       placed.push({ id: t.id, track, dir: dirs[i], pos, side, lobe, depth, layer: l })
     })
@@ -305,4 +320,3 @@ export function seeded(seed: number): () => number {
   }
 }
 
-export const HEMI_CENTRE = CX

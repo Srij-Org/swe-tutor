@@ -1,21 +1,21 @@
 // The ember brain, drawn with three.js behind the Mac's pages (BrainStage). Kept cheap: one render
 // pass and no post-processing (each point sprite carries its own glow), a few thousand points,
 // filaments only for a selected chain, 30 fps while nothing moves the camera, a still frame after
-// 20 s idle and nothing at all while the window is hidden. The topics themselves trace the brain;
-// a hidden copy of its surface only hides what is behind and leaves a faint silhouette.
+// 20 s idle and nothing at all while the window is hidden. The brain's shape is drawn in points
+// alone: dust over one cerebrum, brightest where it turns away, so its edge and the fissure between
+// the hemispheres show without an outline. A hidden copy of its surface hides what is behind.
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import {
-  cerebellum,
+  BRAIN_CENTRE,
+  cerebrum,
   cerebrumNormal,
+  fissures,
   gyri,
-  HEMI_CENTRE,
   lobeOf,
   seeded,
   sphereDir,
-  stem,
-  surface,
   type Brain,
   type BrainEdgeRef,
   type Vec3,
@@ -42,9 +42,7 @@ vec3 ramp(float h) {
   return mix(uRamp[i], uRamp[i + 1], t - float(i));
 }`
 
-const TISSUE = 2000 // cerebrum dust: a bed of faint coals under the embers
-const CEREBELLUM = 300
-const STEM = 120
+const DUST = 3200 // the cerebrum's dust: tiny dim coals under the embers, which also draw its shape
 const EMBERS = 450
 const SPARKS = 480
 
@@ -76,7 +74,6 @@ export class BrainScene {
     uGhost: { value: srgb('#3d3532') },
     uReady: { value: srgb('#8a3f22') },
     uAsh: { value: srgb('#2e2724') },
-    uRim: { value: srgb('#241a16') },
   }
   private topicGeo = new THREE.BufferGeometry()
   private tissueGeo = new THREE.BufferGeometry()
@@ -149,11 +146,15 @@ export class BrainScene {
 
   // ------------------------------------------------------------------ geometry
 
-  /** The surface dust: an ash shell, denser on the fold ridges, warmed by the topics underneath;
-   * then the cerebellum and brainstem, which hold no topics and stay ash. */
+  /** The cerebrum's dust: tiny dim points spread evenly over its surface (more where a direction
+   * reaches farther), gathered on the ridges of the folds, left out of its two great fissures (so the
+   * cleft between the hemispheres and the line over the temporal lobe read as dark lines), and
+   * brightest where the surface turns away from you (`aNormal`), so the brain's edge shows in points
+   * alone. Each warms with its nearest topic and its lobe. */
   private buildTissue() {
     const rand = seeded(7)
-    const N = TISSUE + CEREBELLUM + STEM
+    const N = DUST
+    const C = BRAIN_CENTRE
     const pos = new Float32Array(N * 3)
     const nrm = new Float32Array(N * 3)
     const start = new Float32Array(N * 3)
@@ -164,26 +165,29 @@ export class BrainScene {
       const k = `${p.side}:${p.lobe}`
       slot.set(k, [...(slot.get(k) ?? []), i])
     })
-    const put = (i: number, p: Vec3, n: Vec3, s: number) => {
+    for (let i = 0; i < N; i++) {
+      let u = sphereDir(rand)
+      let s = cerebrum(u)
+      for (let tries = 0; tries < 40; tries++) {
+        const reach = Math.hypot(s[0] - C[0], s[1] - C[1], s[2] - C[2]) / 0.95
+        const ridge = Math.min(1, 0.3 + 9 * Math.max(0, gyri(u, u[0] < 0 ? -1 : 1) + 0.02))
+        const f = fissures(u)
+        const clear = f.longitudinal < 0.25 && f.lateral < 0.45
+        if (clear && rand() < reach * reach * ridge) break
+        u = sphereDir(rand)
+        s = cerebrum(u)
+      }
+      const side = u[0] < 0 ? -1 : 1
+      const r = 0.995 + 0.025 * rand()
+      const p: Vec3 = [C[0] + (s[0] - C[0]) * r, C[1] + (s[1] - C[1]) * r, C[2] + (s[2] - C[2]) * r]
       pos.set(p, i * 3)
-      nrm.set(n, i * 3)
+      nrm.set(cerebrumNormal(u), i * 3)
       const far = sphereDir(rand)
       const R = 2.6 + 2 * rand()
       start.set([far[0] * R, far[1] * R, far[2] * R], i * 3)
-      size[i] = s
+      size[i] = 0.016 + 0.008 * rand()
       seed[i] = rand()
-    }
-    for (let i = 0; i < TISSUE; i++) {
-      const side = rand() < 0.5 ? -1 : 1
-      let d = sphereDir(rand)
-      // Points gather on the ridges of the folds, so the furrows read as darker lines.
-      for (let tries = 0; tries < 6 && rand() > 0.3 + 9 * Math.max(0, gyri(d, side) + 0.02); tries++) d = sphereDir(rand)
-      const s = surface(d, side)
-      const c: Vec3 = [side * HEMI_CENTRE, 0.05, 0]
-      const r = 0.995 + 0.025 * rand()
-      const p: Vec3 = [c[0] + (s[0] - c[0]) * r, c[1] + (s[1] - c[1]) * r, c[2] + (s[2] - c[2]) * r]
-      put(i, p, cerebrumNormal(p, side), 0.016 + 0.008 * rand())
-      const near = slot.get(`${side}:${lobeOf(d, side)}`) ?? []
+      const near = slot.get(`${side}:${lobeOf(u, side)}`) ?? []
       let best = 0
       let bestD = Infinity
       for (const ti of near) {
@@ -197,19 +201,6 @@ export class BrainScene {
       const falloff = Math.exp(-Math.sqrt(bestD) * 3.2)
       this.tissueLink.push({ topic: near.length ? best : -1, factor: (0.45 + 0.25 * rand()) * (0.45 + 0.55 * falloff) })
     }
-    for (let i = TISSUE; i < TISSUE + CEREBELLUM; i++) {
-      let d = sphereDir(rand)
-      // Folia: keep points on alternate bands, so the cerebellum reads as finely striped.
-      for (let tries = 0; tries < 8 && Math.sin(d[1] * 40) < 0.1; tries++) d = sphereDir(rand)
-      const { p, n } = cerebellum(d, rand() < 0.5 ? -1 : 1)
-      put(i, p, n, 0.014 + 0.006 * rand())
-      this.tissueLink.push({ topic: -1, factor: 0 })
-    }
-    for (let i = TISSUE + CEREBELLUM; i < N; i++) {
-      const { p, n } = stem(rand(), rand() * Math.PI * 2)
-      put(i, p, n, 0.014 + 0.006 * rand())
-      this.tissueLink.push({ topic: -1, factor: 0 })
-    }
     this.tissueGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     this.tissueGeo.setAttribute('aNormal', new THREE.BufferAttribute(nrm, 3))
     this.tissueGeo.setAttribute('aStart', new THREE.BufferAttribute(start, 3))
@@ -221,65 +212,37 @@ export class BrainScene {
     this.group.add(new THREE.Points(this.tissueGeo, this.pointMaterial()))
   }
 
-  /** A hidden copy of the brain's surface: it writes depth, so dust and rising embers behind it are
-   * hidden, and lights only a faint rim, so the shape is there without being drawn. */
+  /** A hidden copy of the cerebrum, just inside its dust. It writes depth and no colour, so dust and
+   * rising embers behind the brain are hidden and it reads as solid without being drawn. */
   private buildSurface() {
-    // A grid over (u, v) mapped through the shape functions, set just inside the surface.
-    const grid = (nu: number, nv: number, at: (u: number, v: number) => Vec3) => {
-      const pos: number[] = []
-      const idx: number[] = []
-      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pos.push(...at(i / nu, j / nv))
-      for (let i = 0; i < nu; i++)
-        for (let j = 0; j < nv; j++) {
-          const a = i * (nv + 1) + j
-          const b = a + nv + 1
-          idx.push(a, b, a + 1, b, b + 1, a + 1)
-        }
-      const g = new THREE.BufferGeometry()
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-      g.setIndex(idx)
-      g.computeVertexNormals()
-      return g
-    }
-    const polar = (u: number, v: number): Vec3 => {
-      const p = u * Math.PI
-      const a = v * Math.PI * 2
-      return [Math.sin(p) * Math.cos(a), Math.sin(p) * Math.sin(a), Math.cos(p)]
-    }
-    const inset = (q: Vec3, c: Vec3, k: number): Vec3 => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k, c[2] + (q[2] - c[2]) * k]
-    const rimMat = new THREE.ShaderMaterial({
-      uniforms: this.uniforms,
-      blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `
-        varying vec3 vN, vV;
-        void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vN = normalize(normalMatrix * normal);
-          vV = normalize(-mv.xyz);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uRim; uniform float uBoot; varying vec3 vN, vV;
-        void main() {
-          float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.5);
-          gl_FragColor = vec4(uRim * f * smoothstep(0.7, 1.0, uBoot), 1.0);
-        }`,
+    const NU = 140
+    const NV = 220
+    const C = BRAIN_CENTRE
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let i = 0; i <= NU; i++)
+      for (let j = 0; j <= NV; j++) {
+        const a = (i / NU) * Math.PI
+        const b = (j / NV) * Math.PI * 2
+        const s = cerebrum([Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)])
+        pos.push(C[0] + (s[0] - C[0]) * 0.985, C[1] + (s[1] - C[1]) * 0.985, C[2] + (s[2] - C[2]) * 0.985)
+      }
+    for (let i = 0; i < NU; i++)
+      for (let j = 0; j < NV; j++) {
+        const a = i * (NV + 1) + j
+        const b = a + NV + 1
+        idx.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setIndex(idx)
+    const hide = new THREE.ShaderMaterial({
+      colorWrite: false,
+      side: THREE.DoubleSide,
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'void main() {}',
     })
-    for (const side of [-1, 1]) {
-      const c: Vec3 = [side * HEMI_CENTRE, 0.05, 0]
-      this.group.add(new THREE.Mesh(grid(90, 120, (u, v) => inset(surface(polar(u, v), side), c, 0.985)), rimMat))
-      const cc = cerebellum([0, 0, 0], side).p
-      this.group.add(new THREE.Mesh(grid(30, 48, (u, v) => inset(cerebellum(polar(u, v), side).p, cc, 0.97)), rimMat))
-    }
-    this.group.add(
-      new THREE.Mesh(
-        grid(20, 24, (u, v) => {
-          const { p, n } = stem(u, v * Math.PI * 2)
-          return [p[0] - n[0] * 0.01, p[1], p[2] - n[2] * 0.01]
-        }),
-        rimMat,
-      ),
-    )
+    this.group.add(new THREE.Mesh(geo, hide))
   }
 
   private buildTopics(): THREE.Points {
@@ -454,7 +417,8 @@ export class BrainScene {
           } else {
             // Dust is a faint bed under the embers: small, never swelling into a haze round them.
             float warm = smoothstep(0.03, 0.2, h);
-            vColor = mix(uAsh * (1.0 + 0.4 * rim), ramp(h * 0.8) * (1.0 + 0.4 * rim), warm) * flick;
+            // Brightest where the surface turns away: the brain's edge, drawn in dust.
+            vColor = mix(uAsh * (1.0 + 2.2 * rim), ramp(h * 0.8) * (1.0 + 2.2 * rim), warm) * flick;
             vAlpha = mix(0.5, 0.3 + 0.4 * h, warm);
             grow = mix(0.55, 0.8, warm);
           }
@@ -527,15 +491,17 @@ export class BrainScene {
 
 
     if (reseedEmbers) {
-      // Embers rise from what is hot: each particle picks a source weighted by heat.
+      // Embers rise from what is hot: each particle picks a source weighted by heat. A dozen or so for
+      // each hot topic, so the fire grows with what you know (and a few topics don't make a column).
       const w = heat.map((h) => Math.max(0, h - 0.22) ** 1.5)
       const total = w.reduce((a, b) => a + b, 0)
+      const active = 14 * w.filter((x) => x > 0).length
       const ePos = this.emberGeo.getAttribute('position') as THREE.BufferAttribute
       const eHeat = this.emberGeo.getAttribute('aHeat') as THREE.BufferAttribute
       const rand = seeded(5)
       for (let i = 0; i < ePos.count; i++) {
         let pick = -1
-        if (total > 0) {
+        if (total > 0 && i < active) {
           let r = rand() * total
           for (let j = 0; j < w.length; j++)
             if ((r -= w[j]) <= 0) {
@@ -560,21 +526,11 @@ export class BrainScene {
       this.fibres.geometry.dispose()
       this.fibres = null
     }
-    const chain = new Set<string>()
     if (!id) {
       this.wake()
-      return chain
+      return new Set()
     }
-    const pre = new Map<string, string[]>()
-    for (const e of this.edges) pre.set(e.to, [...(pre.get(e.to) ?? []), e.from])
-    const walk = (x: string) => {
-      if (chain.has(x)) return
-      chain.add(x)
-      for (const p of pre.get(x) ?? []) walk(p)
-    }
-    walk(id)
-    const needs = new Set(chain) // the topic and everything under it
-    for (const e of this.edges) if (e.from === id) chain.add(e.to)
+    const { needs, chain } = this.chainOf(id)
     const S = 12
     const pos: number[] = []
     const t: number[] = []
@@ -603,6 +559,22 @@ export class BrainScene {
     this.group.add(this.fibres)
     this.wake()
     return chain
+  }
+
+  /** A topic with everything under it (`needs`), and that plus what it unlocks next (`chain`). */
+  private chainOf(id: string): { needs: Set<string>; chain: Set<string> } {
+    const pre = new Map<string, string[]>()
+    for (const e of this.edges) pre.set(e.to, [...(pre.get(e.to) ?? []), e.from])
+    const needs = new Set<string>()
+    const walk = (x: string) => {
+      if (needs.has(x)) return
+      needs.add(x)
+      for (const p of pre.get(x) ?? []) walk(p)
+    }
+    walk(id)
+    const chain = new Set(needs)
+    for (const e of this.edges) if (e.from === id) chain.add(e.to)
+    return { needs, chain }
   }
 
   /** Bring some topics forward and dim the rest; null puts them all back. */
@@ -705,8 +677,8 @@ export class BrainScene {
 
   // ------------------------------------------------------------------ camera
 
-  /** Camera distance: size follows window height, but the figure (head about 2.5 units wide, the brain
-   * with its cerebellum about 2.1, plus room for the cursor tilt) must also fit the width either side of where it is centred. */
+  /** Camera distance: size follows window height, but the figure (the brain about 1.8 units long, with
+   * room for its rising embers and the cursor tilt) must also fit the width either side of where it is centred. */
   private fit(f: Framing): number {
     const width = 2.5 * (1 + this.recede * 0.3)
     const room = 1.9 * Math.min(f.centreX, 1 - f.centreX) * (innerWidth / innerHeight)
@@ -719,14 +691,7 @@ export class BrainScene {
     f = { ...f, distance: this.fit(f) }
     // The controls clamp the camera every frame, even when disabled: give Today the room it needs.
     this.controls.maxDistance = f.mode === 'orbit' ? Math.max(9, f.distance * 1.6) : 100
-    const from = this.centre.clone()
-    const to = f.mode === 'orbit' ? new THREE.Vector2(0.5, 0.5) : new THREE.Vector2(f.centreX, f.centreY ?? 0.5)
-    const glide = (t: number) => {
-      this.centre.lerpVectors(from, to, ease(t))
-      this.applyView()
-    }
-    if (animate) this.tween(0, 1, 900, glide, undefined, 'centre')
-    else this.centre.copy(to)
+    this.glide(f.mode === 'orbit' ? 0.5 : f.centreX, f.mode === 'orbit' ? 0.5 : (f.centreY ?? 0.5), animate ? 900 : 0)
     if (f.mode === 'orbit') {
       this.group.rotation.set(0, 0, 0)
       this.group.updateMatrixWorld()
@@ -763,26 +728,78 @@ export class BrainScene {
     return new THREE.Vector3(-1, 0.45, 0.5).normalize().multiplyScalar(this.fit(this.framing))
   }
 
+  /** Move where the brain is centred on the window (fractions of its width and height), gliding. */
+  private glide(x: number, y: number, ms: number) {
+    const from = this.centre.clone()
+    const to = new THREE.Vector2(x, y)
+    const step = (t: number) => {
+      this.centre.lerpVectors(from, to, ease(t))
+      this.applyView()
+    }
+    if (ms > 0) this.tween(0, 1, ms, step, undefined, 'centre')
+    else step(1)
+  }
+
+  /** Centre the brain on the window again (a card beside it has closed). */
+  recentre(animate = true) {
+    if (this.framing.mode === 'orbit') this.glide(0.5, 0.5, animate ? 700 : 0)
+  }
+
   /** Back out to the whole brain (the Map's Esc). */
   home(animate = true) {
     if (this.framing.mode !== 'orbit') return
+    this.recentre(animate)
     this.flyCamera(this.camera.position.clone(), this.orbitHome(), new THREE.Vector3(), animate ? 900 : 0)
   }
 
-  /** Fly round to look at a topic from just outside the brain; turning then circles it. */
-  flyTo(id: string, animate = true) {
+  /** Fly round to a topic, far enough out to show its whole chain (what it needs, what it unlocks)
+   * in the part of the window left clear: `inset` is what panels cover at the left and right, in CSS
+   * px, and the brain slides over to centre in the rest. Turning then circles the chain. */
+  flyTo(id: string, inset = { left: 0, right: 0 }, animate = true) {
     const p = this.brain.byId.get(id)
     if (!p) return
+    const W = innerWidth
+    const clear = Math.max(W * 0.3, W - inset.left - inset.right)
+    this.glide((inset.left + W - inset.right) / 2 / W, 0.5, animate ? 900 : 0)
+    // The chain's middle, and how far its farthest topic reaches from it.
+    const pts = [...this.chainOf(id).chain].flatMap((x) => {
+      const q = this.brain.byId.get(x)
+      return q ? [new THREE.Vector3(...q.pos).applyMatrix4(this.group.matrixWorld)] : []
+    })
+    const mid = pts.reduce((a, q) => a.add(q), new THREE.Vector3()).divideScalar(pts.length)
+    // From outside the brain on the topic's side, a little above.
     const world = new THREE.Vector3(...p.pos).applyMatrix4(this.group.matrixWorld)
-    const out = world.clone().normalize().multiplyScalar(0.9).add(new THREE.Vector3(0, 0.25, 0))
-    const end = world.clone().add(out.lengthSq() > 0 ? out.setLength(2.4) : new THREE.Vector3(0, 0.5, 2.3))
-    this.flyCamera(this.camera.position.clone(), end, world, animate ? 1100 : 0)
+    const out = world.clone().sub(new THREE.Vector3(0, 0.05, 0)).normalize()
+    out.y += 0.25
+    out.normalize()
+    // As near as lets the chain fill most of the clear part (with room for the HUD above and below):
+    // look from a first guess, see how far out its topics land on screen, and scale the distance.
+    const H = innerHeight
+    const cx = (inset.left + W - inset.right) / 2
+    const look = this.camera.clone()
+    look.setViewOffset(W, H, W / 2 - cx, 0, W, H)
+    const at = (d: number) => {
+      look.position.copy(mid).addScaledVector(out, d)
+      look.lookAt(mid)
+      look.updateMatrixWorld()
+    }
+    const guess = 4
+    at(guess)
+    let spread = 0.05
+    for (const q of pts) {
+      const v = q.clone().project(look)
+      spread = Math.max(spread, Math.abs(((v.x + 1) / 2) * W - cx) / (clear / 2), Math.abs(v.y) / 0.78)
+    }
+    const distance = Math.min(7, Math.max(2.4, (guess * spread) / 0.85))
+    this.flyCamera(this.camera.position.clone(), mid.clone().addScaledVector(out, distance), mid, animate ? 1100 : 0)
   }
 
   /** Fly round to face a track's lobe, near enough to tell its topics apart. */
   flyToLobe(track: string, animate = true) {
     const v = this.lobeView(track)
-    if (v) this.flyCamera(this.camera.position.clone(), v.pos, v.look, animate ? 1100 : 0)
+    if (!v) return
+    this.recentre(animate)
+    this.flyCamera(this.camera.position.clone(), v.pos, v.look, animate ? 1100 : 0)
   }
 
   /** Where to look at a lobe from: outside it and a little above, aimed just inside its middle. */
@@ -834,7 +851,7 @@ export class BrainScene {
   /** Where a topic is on the window now (CSS px), or null if the brain has no such topic. */
   screenOf(id: string): { x: number; y: number; front: boolean } | null {
     const p = this.brain.byId.get(id)
-    return p ? this.toScreen(p.pos, [p.side * HEMI_CENTRE, 0.05, 0]) : null
+    return p ? this.toScreen(p.pos, BRAIN_CENTRE) : null
   }
 
   /** Screen position (CSS px) of a point in brain space; `front` is false when it faces away. */
@@ -947,14 +964,13 @@ export class BrainScene {
   }
 }
 
-/** A point just outside a track's lobe, and its hemisphere's centre (for facing tests). */
+/** A point just outside a track's lobe, and the brain's centre (for facing tests). */
 export const lobeAnchor = (brain: Brain, track: string): { pos: Vec3; centre: Vec3 } => {
   const ps = brain.placed.filter((p) => p.track === track)
   const c = ps.reduce<Vec3>((a, p) => [a[0] + p.pos[0], a[1] + p.pos[1], a[2] + p.pos[2]], [0, 0, 0])
   const n = Math.max(1, ps.length)
-  const side = ps[0]?.side ?? 1
   const m: Vec3 = [c[0] / n, c[1] / n, c[2] / n]
-  const o: Vec3 = [side * HEMI_CENTRE, 0.05, 0]
+  const o = BRAIN_CENTRE
   const pos: Vec3 = [o[0] + (m[0] - o[0]) * 1.45, o[1] + (m[1] - o[1]) * 1.45, o[2] + (m[2] - o[2]) * 1.45]
   return { pos, centre: o }
 }

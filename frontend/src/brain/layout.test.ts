@@ -1,18 +1,13 @@
 // The brain's geometry: every topic sits in its own track's lobe, just under the surface, kept apart
 // from its neighbours, in the same place every time, and barely moved when a topic is added.
 import { describe, expect, it } from 'vitest'
-import { HEMI_CENTRE, lobeOf, place, type BrainTopicRef, type Vec3 } from './layout'
+import { BRAIN_CENTRE, cerebrum, lobeOf, place, type BrainTopicRef, type Vec3 } from './layout'
 
 const tracks = Array.from({ length: 18 }, (_, i) => ({ id: `t${i}`, order: i }))
 const topics: BrainTopicRef[] = tracks.flatMap((t) => Array.from({ length: 12 }, (_, k) => ({ id: `${t.id}-topic-${k}`, track_id: t.id })))
 const edges = [{ from: 't0-topic-0', to: 't0-topic-1', level: 1 }]
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-const dir = (p: Vec3, side: number): Vec3 => {
-  const v: Vec3 = [p[0] - side * HEMI_CENTRE, p[1] - 0.05, p[2]]
-  const l = Math.hypot(...v)
-  return [v[0] / l, v[1] / l, v[2] / l]
-}
 
 describe('placing topics in the brain', () => {
   const b = place(tracks, topics, edges)
@@ -25,11 +20,13 @@ describe('placing topics in the brain', () => {
     expect(b.lobeOfTrack.get('t1')?.lobe).toBe(b.lobeOfTrack.get('t0')?.lobe)
   })
 
-  it('keeps every topic inside its lobe, on the outer face', () => {
+  it('keeps every topic inside its lobe, on its own half and clear of the fissure', () => {
     for (const p of b.placed) {
       expect(lobeOf(p.dir, p.side)).toBe(p.lobe)
-      expect(p.dir[0] * p.side).toBeGreaterThan(0)
-      expect(dir(p.pos, p.side)[0] * p.side).toBeGreaterThan(0) // and the point itself is on that side
+      expect(p.dir[0] * p.side).toBeGreaterThan(0.1)
+      // The fissure is about 0.04 either side of the midline (as a direction from the centre).
+      const v = p.pos.map((x, i) => x - BRAIN_CENTRE[i])
+      expect((v[0] / Math.hypot(...v)) * p.side).toBeGreaterThan(0.08)
     }
   })
 
@@ -49,5 +46,20 @@ describe('placing topics in the brain', () => {
     const moved = b.placed.filter((p) => dist(p.pos, more.byId.get(p.id)!.pos) > 0)
     expect(new Set(moved.map((p) => p.track))).toEqual(new Set(['t3'])) // only its own lobe shifts
     expect(Math.max(...moved.map((p) => dist(p.pos, more.byId.get(p.id)!.pos)))).toBeLessThan(0.15)
+  })
+
+  it('is one brain at a real brain’s proportions, its halves parted only by a narrow fissure', () => {
+    const at = (u: Vec3) => cerebrum(u, false)
+    const length = at([0, 0, 1])[2] - at([0, 0, -1])[2]
+    const width = at([1, 0, 0])[0] - at([-1, 0, 0])[0]
+    expect(width / length).toBeGreaterThan(0.78) // 140 mm wide to 167 long
+    expect(width / length).toBeLessThan(0.9)
+    // Over the crown, the midline dips only into the fissure, not between two separate domes.
+    const crown = at([0.3, 0.95, 0].map((v, _, a) => v / Math.hypot(...a)) as Vec3)
+    const fissure = at([0.02, 1, 0].map((v, _, a) => v / Math.hypot(...a)) as Vec3)
+    expect(fissure[1]).toBeGreaterThan(crown[1] - 0.12)
+    // Widest over the parietal lobes, behind the middle; narrower at the front.
+    const half = (z: number) => at([Math.SQRT1_2, 0, z].map((v, _, a) => v / Math.hypot(...a)) as Vec3)[0]
+    expect(half(-0.3)).toBeGreaterThan(half(0.6))
   })
 })

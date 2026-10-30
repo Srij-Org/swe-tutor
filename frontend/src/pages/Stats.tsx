@@ -5,7 +5,8 @@ import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
 import { motionAllowed } from '../calm'
-import { Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile } from '../components/ui'
+import { axisTick, ChartTooltip, GRID, rampAt, shortDay } from '../components/charts'
+import { Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
   generate_items: 'Writing questions',
@@ -22,28 +23,6 @@ const PURPOSE_LABEL: Record<string, string> = {
   breakdown: "Question breakdowns ('New to me')",
   catchup_plan: 'Catch-up plans',
   note_check: 'Checking your notes',
-}
-
-const axisTick = { fill: 'var(--muted)', fontSize: 11 }
-
-function shortDay(iso: string) {
-  const d = new Date(iso + 'T00:00:00')
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
-function ChartTooltip({ active, payload, label, money }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string; money?: boolean }) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="rounded-lg border border-border bg-surface/95 px-3 py-2 text-xs shadow-lift backdrop-blur">
-      <p className="mb-1 font-medium">{label ? shortDay(label) : ''}</p>
-      {payload.map((p) => (
-        <p key={p.name} className="flex items-center gap-2 text-muted">
-          <span className="h-2 w-2 rounded-sm" style={{ background: p.color }} />
-          {p.name}: <span className="text-text">{money ? `$${p.value.toFixed(3)}` : p.value}</span>
-        </p>
-      ))}
-    </div>
-  )
 }
 
 export function StatsPage() {
@@ -83,13 +62,14 @@ export function StatsPage() {
         <div className="mt-4 h-64">
           <ResponsiveContainer>
             <BarChart data={activity} barCategoryGap={2}>
-              <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+              <CartesianGrid {...GRID} />
               <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
               <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-2)' }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />
-              <Bar isAnimationActive={motionAllowed()} dataKey="New learning" stackId="a" fill="var(--series-1)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
-              <Bar isAnimationActive={motionAllowed()} dataKey="Reviews" stackId="a" fill="var(--series-2)" maxBarSize={18} stroke="var(--surface)" strokeWidth={1} />
+              {/* New learning burns hottest; reviews keep what's lit warm. */}
+              <Bar isAnimationActive={motionAllowed()} dataKey="New learning" stackId="a" fill="var(--heat-4)" maxBarSize={18} stroke="var(--bg)" strokeWidth={1} />
+              <Bar isAnimationActive={motionAllowed()} dataKey="Reviews" stackId="a" fill="var(--heat-2)" maxBarSize={18} stroke="var(--bg)" strokeWidth={1} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -112,15 +92,15 @@ export function StatsPage() {
                     {c.accuracy === null ? 'no data' : `${Math.round(c.accuracy * 100)}% correct`} · {c.count}
                   </span>
                 </div>
-                <div className="relative h-3 rounded-full bg-surface-2">
+                <div className="relative h-2 bg-surface-2">
                   {c.accuracy !== null && (
                     <div
-                      className="h-full rounded-full bg-hue-fuchsia transition-[width] duration-700 ease-settle"
-                      style={{ width: `${c.accuracy * 100}%` }}
+                      className="h-full transition-[width] duration-700 ease-settle"
+                      style={{ width: `${c.accuracy * 100}%`, background: rampAt(c.accuracy) }}
                     />
                   )}
                   <div
-                    className="absolute -top-1 h-5 border-l-2 border-dashed border-text/60"
+                    className="absolute -top-1.5 h-5 border-l border-dashed border-text/70"
                     style={{ left: `${c.expected * 100}%` }}
                     aria-label={`well calibrated: ${Math.round(c.expected * 100)}%`}
                   />
@@ -143,8 +123,8 @@ export function StatsPage() {
                     {w.weight} weighted {w.weight === 1 ? 'miss' : 'misses'}
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-hue-rose" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
+                <div className="mt-1 h-1.5 overflow-hidden bg-surface-2">
+                  <div className="h-full bg-bad/75" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
                 </div>
               </li>
             ))}
@@ -160,11 +140,11 @@ export function StatsPage() {
           <div className="mt-4 h-48">
             <ResponsiveContainer>
               <BarChart data={s.spend.by_day} barCategoryGap={2}>
-                <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+                <CartesianGrid {...GRID} />
                 <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
-                <Tooltip content={<ChartTooltip money />} cursor={{ fill: 'var(--surface-2)' }} />
-                <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--series-1)" maxBarSize={18} />
+                <Tooltip content={<ChartTooltip format={(v) => `$${v.toFixed(3)}`} />} cursor={{ fill: 'var(--surface-2)' }} />
+                <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--heat-3)" maxBarSize={18} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -179,9 +159,7 @@ export function StatsPage() {
                   <tr key={k} className="border-b border-border last:border-0">
                     <td className="py-1.5">
                       {PURPOSE_LABEL[k] ?? k}
-                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2">
-                        <div className="h-full rounded-full bg-hue-teal" style={{ width: `${(v / maxSpend) * 100}%` }} />
-                      </div>
+                      <ProgressBar value={v / maxSpend} className="mt-1 h-1" />
                     </td>
                     <td className="py-1.5 pl-3 text-right align-top text-muted tabular-nums">${v.toFixed(2)}</td>
                   </tr>

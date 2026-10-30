@@ -1,6 +1,7 @@
 // Your progress, compared only with your own past: growth that only climbs when you learn,
 // accuracy per week, consistency per week (not a streak one missed day breaks), and the topics
-// going best and needing work, each with a next step.
+// going best and needing work, each with a next step. On the Mac its first screen replays the brain
+// lighting up (BrainReplay), and the charts follow below it.
 
 import { CLOUD } from '../mode'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -13,6 +14,7 @@ import {
   CartesianGrid,
   Bar,
   BarChart,
+  Cell,
   Legend,
   ReferenceLine,
   ResponsiveContainer,
@@ -21,14 +23,12 @@ import {
   YAxis,
 } from 'recharts'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
-import { Button, Card, ErrorBox, Loading, PageHeader, SectionHeader, StatTile, TrackBar } from '../components/ui'
+import { useBrainDrawable } from '../brain/stage'
+import { axisTick, ChartTooltip, EndGlow, Fade, GRID, rampAt, shortDay } from '../components/charts'
+import { BrainReplay } from '../components/progress/BrainReplay'
+import { Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
-const axisTick = { fill: 'var(--muted)', fontSize: 11 }
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
-
-function shortDay(iso: string) {
-  return new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
 
 function hours(minutes: number) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
@@ -46,94 +46,68 @@ function Change({ now, before, format }: { now: number | null; before: number | 
   )
 }
 
-/** A vertical fade of one colour, for filling under a line or down a bar. */
-function Fade({ id, color, from = 0.35, to = 0.02 }: { id: string; color: string; from?: number; to?: number }) {
-  return (
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stopColor={color} stopOpacity={from} />
-      <stop offset="100%" stopColor={color} stopOpacity={to} />
-    </linearGradient>
-  )
-}
-
-function ChartTooltip({
-  active,
-  payload,
-  label,
-  format = (v) => String(v),
-  labelFormat = shortDay,
-}: {
-  active?: boolean
-  payload?: { name: string; value: number; color: string; payload: Record<string, unknown> }[]
-  label?: string
-  format?: (v: number, row: Record<string, unknown>) => string
-  labelFormat?: (l: string) => string
-}) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="rounded-lg border border-border bg-surface/95 px-3 py-2 text-xs shadow-lift backdrop-blur">
-      <p className="mb-1 font-medium">{label ? labelFormat(label) : ''}</p>
-      {payload.map((p) => (
-        <p key={p.name} className="flex items-center gap-2 text-muted">
-          <span className="h-2 w-2 rounded-sm" style={{ background: p.color }} />
-          {p.name}: <span className="text-text">{format(p.value, p.payload)}</span>
-        </p>
-      ))}
-    </div>
-  )
-}
-
 export function ProgressPage() {
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
+  const drawable = useBrainDrawable()
   if (progress.isLoading) return <Loading />
   if (progress.error) return <div className="p-8"><ErrorBox error={progress.error} /></div>
   const p = progress.data!
   const h = p.hero
+  const replay = !CLOUD && drawable
+  const tiles = (
+    <div className={clsx('stagger grid grid-cols-2 gap-4', !replay && 'md:grid-cols-4')}>
+      <StatTile icon={GraduationCap} tone="sky" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
+      <StatTile icon={Clock} tone="sky" label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
+      <StatTile icon={CalendarCheck} tone="sky" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
+      <StatTile
+        icon={Target}
+        tone="sky"
+        label="Right, last 7 days"
+        value={pct(h.right_7d)}
+        note={
+          h.right_prev_7d === null ? `${h.answers_7d} answers` : <Change now={h.right_7d} before={h.right_prev_7d} format={(x) => pct(x)} />
+        }
+      />
+    </div>
+  )
   return (
-    <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8 max-sm:px-4'}>
-      <PageHeader icon={TrendingUp} tone="sky" title="Progress" subtitle="How far you've come, compared only with your own past." />
+    <div>
+      {replay && <BrainReplay milestones={p.milestones}>{tiles}</BrainReplay>}
+      <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8 max-sm:px-4'}>
+        {!replay && (
+          <>
+            <PageHeader icon={TrendingUp} tone="sky" title="Progress" subtitle="How far you've come, compared only with your own past." />
+            {tiles}
+          </>
+        )}
 
-      <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatTile icon={GraduationCap} tone="sky" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
-        <StatTile icon={Clock} tone="sky" label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
-        <StatTile icon={CalendarCheck} tone="sky" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
-        <StatTile
-          icon={Target}
-          tone="sky"
-          label="Right, last 7 days"
-          value={pct(h.right_7d)}
-          note={
-            h.right_prev_7d === null ? `${h.answers_7d} answers` : <Change now={h.right_7d} before={h.right_prev_7d} format={(x) => pct(x)} />
-          }
-        />
+        <GrowthChart p={p} />
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <AccuracyChart p={p} />
+          <Consistency p={p} />
+        </div>
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <TopicList icon={Trophy} title="Going best" subtitle="Deepest confirmed levels, then accuracy." rows={p.best} />
+          <TopicList icon={LifeBuoy} title="Needs work" subtitle="Most misses in the last 30 days (confident misses count double)." rows={p.worst} action />
+        </div>
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <SectionHeader icon={Mountain} tone="sky" title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
+            <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
+              {p.tracks.map((t) => (
+                <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
+                  title={`${t.done} of ${t.total} topics at target`} />
+              ))}
+            </div>
+          </Card>
+          <Milestones p={p} />
+        </div>
+
+        <TimeByKind p={p} />
       </div>
-
-      <GrowthChart p={p} />
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <AccuracyChart p={p} />
-        <Consistency p={p} />
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <TopicList icon={Trophy} title="Going best" subtitle="Deepest confirmed levels, then accuracy." rows={p.best} />
-        <TopicList icon={LifeBuoy} title="Needs work" subtitle="Most misses in the last 30 days (confident misses count double)." rows={p.worst} action />
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <SectionHeader icon={Mountain} tone="sky" title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
-          <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
-            {p.tracks.map((t) => (
-              <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
-                title={`${t.done} of ${t.total} topics at target`} />
-            ))}
-          </div>
-        </Card>
-        <Milestones p={p} />
-      </div>
-
-      <TimeByKind p={p} />
     </div>
   )
 }
@@ -156,9 +130,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
         {rows.map((r) => (
           <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
             <span className="truncate">{KIND_LABEL[r.kind] ?? r.kind}</span>
-            <span className="h-2 rounded-full bg-surface-2" aria-hidden>
-              <span className="block h-2 rounded-full bg-accent" style={{ width: `${(r.median_minutes / longest) * 100}%` }} />
-            </span>
+            <ProgressBar value={r.median_minutes / longest} className="h-1.5" />
             <span className="text-xs text-muted max-sm:col-span-2">
               {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}
             </span>
@@ -176,6 +148,8 @@ function TimeByKind({ p }: { p: ProgressData }) {
 
 function GrowthChart({ p }: { p: ProgressData }) {
   const last = p.growth[p.growth.length - 1]
+  // The two names sit right of where the lines end; one above and one below only when the ends are close.
+  const close = !!last && last.learned - last.confirmed < Math.max(4, 0.12 * last.learned)
   return (
     <Card className="mt-6">
       <SectionHeader
@@ -194,22 +168,23 @@ function GrowthChart({ p }: { p: ProgressData }) {
         <ResponsiveContainer>
           <AreaChart data={p.growth} margin={{ right: 72, top: 8 }}>
             <defs>
-              <Fade id="fade-learned" color="var(--series-1)" />
-              <Fade id="fade-confirmed" color="var(--series-2)" from={0.3} />
+              <Fade id="fade-learned" color="var(--heat-3)" from={0.32} />
+              <Fade id="fade-confirmed" color="var(--heat-5)" from={0.16} />
             </defs>
-            <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+            <CartesianGrid {...GRID} />
             <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={24} />
             <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32}
               domain={[0, (max: number) => Math.max(5, Math.ceil(max * 1.15))]} />
             <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }} />
             <Legend iconType="plainline" iconSize={14} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }}
               itemSorter={(item) => (item.value === 'Learned' ? 0 : 1)} />
-            <Area type="stepAfter" dataKey="learned" name="Learned" stroke="var(--series-1)" strokeWidth={2} fill="url(#fade-learned)" dot={false}
-              activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false}
-              label={<EndLabel count={p.growth.length} text="Learned" />} />
-            <Area type="stepAfter" dataKey="confirmed" name="Confirmed by review" stroke="var(--series-2)" strokeWidth={2}
-              fill="url(#fade-confirmed)" dot={false} activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false}
-              label={<EndLabel count={p.growth.length} text="Confirmed" below />} />
+            <Area type="stepAfter" dataKey="learned" name="Learned" stroke="var(--heat-4)" strokeWidth={1.5} fill="url(#fade-learned)"
+              dot={<EndGlow count={p.growth.length} color="var(--heat-4)" />} activeDot={{ r: 3.5, fill: 'var(--heat-5)', strokeWidth: 0 }}
+              isAnimationActive={false} label={<EndLabel count={p.growth.length} text="Learned" dy={close ? -6 : 4} />} />
+            <Area type="stepAfter" dataKey="confirmed" name="Confirmed by review" stroke="var(--heat-5)" strokeWidth={1.5}
+              fill="url(#fade-confirmed)" dot={<EndGlow count={p.growth.length} color="var(--heat-5)" />}
+              activeDot={{ r: 3.5, fill: 'var(--heat-6)', strokeWidth: 0 }} isAnimationActive={false}
+              label={<EndLabel count={p.growth.length} text="Confirmed" dy={close ? 14 : 4} />} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
@@ -229,10 +204,10 @@ function GrowthChart({ p }: { p: ProgressData }) {
 }
 
 /** The series name beside a line's last point (in ink; the line beside it carries the colour). */
-function EndLabel({ x, y, index, count, text, below = false }: { x?: number; y?: number; index?: number; count: number; text: string; below?: boolean }) {
+function EndLabel({ x, y, index, count, text, dy }: { x?: number; y?: number; index?: number; count: number; text: string; dy: number }) {
   if (index !== count - 1 || x === undefined || y === undefined) return null
   return (
-    <text x={x + 6} y={y + (below ? 12 : -4)} fill="var(--muted)" fontSize={11}>
+    <text x={x + 12} y={y + dy} fill="var(--muted)" fontSize={11}>
       {text}
     </text>
   )
@@ -252,7 +227,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
       <div className="mt-4 h-56">
         <ResponsiveContainer>
           <BarChart data={data} barCategoryGap={2}>
-            <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+            <CartesianGrid {...GRID} />
             <XAxis dataKey="week" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={16} />
             <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} tick={axisTick}
               axisLine={false} tickLine={false} width={40} />
@@ -261,9 +236,14 @@ function AccuracyChart({ p }: { p: ProgressData }) {
               content={<ChartTooltip labelFormat={(l) => `Week of ${shortDay(l)}`}
                 format={(v, row) => `${v}% of ${row.count} question${row.count === 1 ? '' : 's'}`} />}
             />
-            <ReferenceLine y={target} stroke="var(--muted)" strokeDasharray="4 4"
+            <ReferenceLine y={target} stroke="var(--border-strong)" strokeDasharray="4 4"
               label={{ value: 'right', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
-            <Bar dataKey="value" name="Right first time" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+            {/* Hotter the more you got right. */}
+            <Bar dataKey="value" name="Right first time" maxBarSize={28} isAnimationActive={false}>
+              {data.map((w) => (
+                <Cell key={w.week} fill={rampAt((w.value ?? 0) / 100)} />
+              ))}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -304,7 +284,7 @@ function Consistency({ p }: { p: ProgressData }) {
                 <div
                   key={d.day}
                   title={`${shortDay(d.day)}: ${d.minutes ? hours(d.minutes) : 'no study'}`}
-                  className="h-3.5 w-3.5 rounded-[3px] transition-transform duration-150 hover:scale-125"
+                  className="h-3.5 w-3.5 rounded-[1px] transition-transform duration-150 hover:scale-125"
                   style={{ background: `var(--lvl-${bucket(d.minutes)})` }}
                 />
               ))}
@@ -316,15 +296,15 @@ function Consistency({ p }: { p: ProgressData }) {
         <span className="inline-flex items-center gap-1">
           Less
           {[0, 1, 2, 3, 4, 5].map((b) => (
-            <span key={b} className="h-3 w-3 rounded-[3px]" style={{ background: `var(--lvl-${b})` }} />
+            <span key={b} className="h-3 w-3 rounded-[1px]" style={{ background: `var(--lvl-${b})` }} />
           ))}
           More
         </span>
         <span>0 · up to 15 min · 30 · 60 · 2 h · more</span>
       </div>
       {bw.minutes > 0 && (
-        <p className="mt-4 flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-sm">
-          <Trophy className="h-4 w-4 shrink-0 text-warn" /> Best week: <span className="font-medium">{shortDay(bw.week)}</span>, {hours(bw.minutes)} over {bw.days} day
+        <p className="mt-4 flex items-center gap-2 border-l border-heat-4 bg-surface-2/60 px-3 py-2 text-sm">
+          <Trophy className="h-4 w-4 shrink-0 text-heat-5" /> Best week: <span className="font-medium">{shortDay(bw.week)}</span>, {hours(bw.minutes)} over {bw.days} day
           {bw.days === 1 ? '' : 's'}, {bw.questions} questions.
         </p>
       )}
@@ -352,7 +332,12 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
         <ul className="mt-4 divide-y divide-border">
           {rows.map((r) => (
             <li key={r.topic_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-              <span className={clsx('h-8 w-1 shrink-0 rounded-full', 'bg-border')} aria-hidden />
+              {/* Its heat: the deeper it's confirmed, the hotter; what needs work is marked as such. */}
+              <span
+                className={clsx('h-8 w-[3px] shrink-0', action && 'bg-bad/70')}
+                style={action ? undefined : { background: rampAt((r.confirmed || r.learned) / 5) }}
+                aria-hidden
+              />
               <div className="min-w-0 flex-1">
                 <Link to={`/topic/${r.topic_id}`} className="font-medium hover:text-accent">{r.name}</Link>
                 <p className="text-xs text-muted">
@@ -400,11 +385,11 @@ function Milestones({ p }: { p: ProgressData }) {
         <ol className="relative mt-4 space-y-3 before:absolute before:top-3 before:bottom-3 before:left-3.5 before:w-px before:bg-border">
           {p.milestones.map((m) => (
             <li key={m.label} className="relative flex items-center gap-3">
-              <span className="tone-fuchsia flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tone-soft text-tone ring-4 ring-surface">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-heat-4/60 bg-bg text-heat-5">
                 <Award className="h-4 w-4" />
               </span>
               <span className="flex-1 text-sm">{m.label}</span>
-              <span className="text-xs text-muted">{shortDay(m.day)}</span>
+              <span className="font-mono text-xs text-muted">{shortDay(m.day)}</span>
             </li>
           ))}
         </ol>

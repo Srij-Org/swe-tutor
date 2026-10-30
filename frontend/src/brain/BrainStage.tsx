@@ -13,7 +13,7 @@ import { api, type BrainData, type StatusData, type Today } from '../api'
 import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
-import { BOOT, framingFor, WIDE } from './framing'
+import { BOOT, FORWARD, framingFor, WIDE } from './framing'
 import type { BrainScene } from './scene'
 import { heatsOf, publishScene, useBrainClaim, useBrainDrawable } from './stage'
 
@@ -122,10 +122,10 @@ export function BrainStage() {
     }
     const base = place()
     window.addEventListener('resize', place)
-    // Scrolling Today's second layer draws the brain back and dims it.
+    // Scrolling the second layer (Today's, Progress's) draws the brain back and dims it.
     const main = document.querySelector('main')
     const scrolled = () => {
-      if (location.pathname !== '/' || !main) return
+      if (!FORWARD.has(location.pathname) || !main) return
       const p = Math.min(1, main.scrollTop / (window.innerHeight * 0.9))
       scene.setRecede(p)
       if (canvas.current) canvas.current.style.opacity = String(base * (1 - 0.6 * p))

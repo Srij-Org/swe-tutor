@@ -230,7 +230,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     (`Frame`, which every `Card` is), no rounded cards (the radius tokens are near zero) and no
     shadows except on floating things. One blackbody ramp (`--heat-0`..`--heat-6`, ash to
     white-hot) is both the brand and the data scale: progress bars fill along it, and hotter
-    means more. Green, amber and red mean status only (right or at target, in progress, wrong) and
+    means more. Charts follow it too (`components/charts.tsx`: hairline grids, mono axes, marks
+    coloured by `rampAt`, a glowing point where a line reaches today). Green, amber and red mean status only (right or at target, in progress, wrong) and
     sit off the ramp; pages no longer wear hues of their own (every tone resolves to the accent or
     a status). Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
     for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
@@ -244,8 +245,13 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     included) as macOS's Reduce motion does.
 
 19. **The ember brain** (`engine/brain.py`, `GET /api/brain`, `frontend/src/brain/`): every topic
-    is an ember in a two-hemisphere brain drawn behind the Mac's pages, one lobe per track (tracks
-    alternate sides, so neighbours face each other). Its heat is depth times recall:
+    is an ember in a brain drawn behind the Mac's pages, one lobe per track on alternate hemispheres
+    (so neighbours face each other). The brain is one cerebrum (`layout.cerebrum`) at a real brain's
+    proportions, about 167 × 140 × 93 mm: an egg from above, widest over the parietal lobes; temporal
+    lobes hanging beneath the lateral fissure; the hemispheres parted only by a narrow longitudinal
+    fissure, not two separate shapes. It is drawn in points alone: dust over the surface, left out of
+    the great fissures so they read as dark lines, and brightest where it turns away so the edge shows
+    without an outline. Its heat is depth times recall:
     `(0.3 + 0.7·edge/5) × mean FSRS retrievability of the levels it's lit by`, so it cools as its
     reviews fall due and lights again after one; started but unmastered is kindling (0.12),
     unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
@@ -258,11 +264,18 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     The Map holds the brain (`brain/stage.ts`: `claimBrain`), so it turns whole under the pointer
     (main lets the pointer through while it's held). A click, or `/` to find one, flies to a
     topic: its prerequisite chain and what it unlocks next pulse as filaments, the rest dims, and
-    a card (the 2D graph's `TopicDetails`, plus recall) stays beside its ember. Regions (tracks, also
+    a card (the 2D graph's `TopicDetails`, plus recall) docks on the right with a leader to its
+    ember, while the brain slides into the part of the window left clear, as near as lets the
+    whole chain show there. Regions (tracks, also
     from the menu's `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
     the only view without WebGL or in the light theme. "Since last week" scrubs the brain back up to
     seven days: `GET /api/brain/history` lists levels learned and lost by day, and `brain/replay.ts`
     rebuilds a past day from today's by undoing what came after (depth only; today's recall stays).
+    Progress puts the brain forward like Today and replays it, from the day before your first
+    level to today (`components/progress/BrainReplay.tsx`, sharing `brain/useReplay.ts` with the
+    Map): the date at the brain's foot, what each day lit, the milestones along the track. Rising
+    sparks scale with how many topics are hot, so the fire grows with what you know. The phone and
+    the light theme open Progress on its numbers instead.
 
 ## The shell sandbox
 

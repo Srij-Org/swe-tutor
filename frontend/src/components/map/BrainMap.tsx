@@ -13,13 +13,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useNavigate } from 'react-router'
 import { api, isNew, type BrainData, type GraphData } from '../../api'
 import { ORBIT } from '../../brain/framing'
-import { daysBefore, heatsOn, since, type BrainHistory } from '../../brain/replay'
-import { claimBrain, heatsOf, useBrainScene } from '../../brain/stage'
+import { daysBefore, since, type BrainHistory } from '../../brain/replay'
+import { claimBrain, useBrainScene } from '../../brain/stage'
+import { useReplay } from '../../brain/useReplay'
 import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, ProgressBar } from '../ui'
 import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
 
 /** Keys typed into a field are text, not shortcuts. */
 export const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
+
+/** The topic card's width (w-96), and the gap kept between it and the brain. */
+const CARD_PX = 384
+const CARD_GAP = 48
 
 const CHIP = 'inline-flex h-8 items-center gap-2 border px-2.5 text-[13px] transition-colors duration-150'
 
@@ -55,6 +60,8 @@ export function BrainMap({
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const tag = useRef<HTMLDivElement>(null)
+  const regionsNav = useRef<HTMLElement>(null)
+  const lead = useRef<SVGSVGElement>(null)
 
   // Hold the brain while the map is open: whole and free to turn, flying in to the region asked for.
   const [claim] = useState(() => ({
@@ -106,13 +113,24 @@ export function BrainMap({
     else scene.home()
   }, [scene, track])
 
+  // A picked topic's card docks on the right, and the brain flies to the part of the window left
+  // clear (right of the regions, left of the card), far enough out to show the topic's whole chain.
   const pick = useCallback(
     (id: string) => {
       setSelected(id)
-      scene?.flyTo(id)
+      const box = root.current?.getBoundingClientRect()
+      const nav = regionsNav.current?.getBoundingClientRect()
+      if (!box) return scene?.flyTo(id)
+      scene?.flyTo(id, {
+        left: nav?.width ? nav.right - box.left + 16 : 0,
+        right: Math.min(CARD_PX + CARD_GAP, box.width / 2),
+      })
     },
     [scene],
   )
+  useEffect(() => {
+    if (!selected) scene?.recentre()
+  }, [scene, selected])
   const chooseRegion = (id: string) => {
     setSelected(null)
     setOnlyNew(false)
@@ -186,21 +204,23 @@ export function BrainMap({
     }
   }, [scene, pick, navigate])
 
-  // The card stays beside its topic as the brain turns: level with it, to its right (or its left
-  // near the edge), with a hairline across to the ember.
+  // A ring round the picked ember and a leader across to its card, following it as the brain turns.
   useLayoutEffect(() => {
     if (!scene || !selected) return
     const place = () => {
-      const el = card.current
+      const svg = lead.current
       const box = root.current?.getBoundingClientRect()
+      const c = card.current?.getBoundingClientRect()
       const p = scene.screenOf(selected)
-      if (!el || !box || !p) return
-      const right = p.x < box.left + box.width * 0.6
-      const x = right ? p.x + 28 : p.x - 28 - el.offsetWidth
-      const y = Math.max(box.top + 16, Math.min(p.y - el.offsetHeight / 2, box.bottom - el.offsetHeight - 16))
-      el.style.transform = `translate(${x - box.left}px, ${y - box.top}px)`
-      el.style.setProperty('--lead', `${Math.max(12, Math.min(el.offsetHeight - 12, p.y - y))}px`)
-      el.dataset.side = right ? 'right' : 'left'
+      if (!svg || !box || !c || !p) return
+      const [line, ring] = svg.children
+      const x = p.x - box.left
+      const y = p.y - box.top
+      const left = c.left - box.left
+      const level = Math.max(c.top - box.top + 28, Math.min(y, c.bottom - box.top - 28))
+      ring.setAttribute('cx', String(x))
+      ring.setAttribute('cy', String(y))
+      line.setAttribute('points', x + 12 < left - 24 ? `${x + 12},${y} ${left - 24},${level} ${left},${level}` : '')
     }
     place()
     return scene.addFrameListener(place)
@@ -225,7 +245,7 @@ export function BrainMap({
         </p>
       </div>
 
-      <nav aria-label="Regions" className="pointer-events-auto absolute top-28 left-6 w-56 max-lg:hidden">
+      <nav ref={regionsNav} aria-label="Regions" className="pointer-events-auto absolute top-28 left-6 w-56 max-lg:hidden">
         <p className="eyebrow mb-2 text-faint">regions</p>
         <ul>
           {regions.map((r) => (
@@ -300,12 +320,9 @@ export function BrainMap({
       )}
 
       {selected && links.byId.get(selected) && (
-        <div ref={card} className="group pointer-events-auto absolute top-0 left-0 z-10 w-[22rem] max-w-[calc(100%-2rem)]">
-          {/* A hairline back to its ember. */}
-          <span aria-hidden className="absolute top-(--lead) -left-7 w-7 border-t border-heat-4/70 group-data-[side=left]:hidden" />
-          <span aria-hidden className="absolute top-(--lead) -right-7 hidden w-7 border-t border-heat-4/70 group-data-[side=left]:block" />
+        <div ref={card} className="pointer-events-auto absolute top-20 right-6 z-10 w-96 max-w-[calc(100%-3rem)]">
           <Frame bracket="accent" className="bg-bg/90 !p-0">
-            <div className="max-h-[60vh] overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] p-5">
+            <div className="max-h-[calc(100vh-15rem)] overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] p-5">
               <TopicDetails
                 {...detailsOf(g, links, selected)}
                 onPick={pick}
@@ -321,6 +338,13 @@ export function BrainMap({
             </div>
           </Frame>
         </div>
+      )}
+
+      {selected && (
+        <svg ref={lead} aria-hidden className="pointer-events-none absolute inset-0 z-[5] h-full w-full">
+          <polyline fill="none" stroke="var(--heat-4)" strokeOpacity={0.55} strokeWidth={1} />
+          <circle r={12} fill="none" stroke="var(--heat-5)" strokeOpacity={0.85} strokeWidth={1} />
+        </svg>
       )}
 
       <div
@@ -433,37 +457,9 @@ function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }
 /** "Since last week": scrub (or play) the brain back through the last seven days. A topic glows at the
  * depth it had then, so what you've lit this week goes dark and comes back. */
 export function WeekScrub({ brain, history }: { brain: BrainData; history: BrainHistory }) {
-  const scene = useBrainScene()
   const days = useMemo(() => Array.from({ length: 8 }, (_, i) => daysBefore(history.today, 7 - i)), [history.today])
-  const [at, setAt] = useState(7)
-  const [playing, setPlaying] = useState(false)
-  const timer = useRef(0)
+  const { at, playing, play, stop, scrub } = useReplay(brain, history, days, 420)
   const week = useMemo(() => since(brain, history, days[0]), [brain, history, days])
-
-  // The brain on the day scrubbed to; back to today's when it returns to now (or the map closes).
-  useEffect(() => {
-    if (!scene || at === 7) return
-    scene.setHeats(heatsOn(brain, history, days[at]))
-    return () => scene.setHeats(heatsOf(brain))
-  }, [scene, brain, history, days, at])
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-
-  const stop = () => {
-    window.clearTimeout(timer.current)
-    setPlaying(false)
-  }
-  const play = () => {
-    let a = 0
-    setAt(0)
-    setPlaying(true)
-    const step = () => {
-      a += 1
-      setAt(a)
-      if (a < 7) timer.current = window.setTimeout(step, 420)
-      else setPlaying(false)
-    }
-    timer.current = window.setTimeout(step, 520)
-  }
   const label = (i: number) =>
     i === 7
       ? 'now'
@@ -498,10 +494,7 @@ export function WeekScrub({ brain, history }: { brain: BrainData; history: Brain
             max={7}
             step={1}
             value={at}
-            onChange={(e) => {
-              stop()
-              setAt(Number(e.target.value))
-            }}
+            onChange={(e) => scrub(Number(e.target.value))}
             aria-label="Day"
             aria-valuetext={
               at === 7

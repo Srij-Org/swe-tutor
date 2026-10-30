@@ -2,7 +2,7 @@
 // loading three.js.
 import type { Framing } from './scene'
 
-/** Today on a wide window: brain forward, its front reaching under the plan on the right. */
+/** Today (and Progress) on a wide window: brain forward, its front reaching under the column on the right. */
 const TODAY: Framing = { mode: 'side', centreX: 0.36, centreY: 0.53, distance: 4.4 }
 /** Today on a narrow window: centred and dim, behind the plan. */
 const TODAY_NARROW: Framing = { mode: 'side', centreX: 0.5, centreY: 0.42, distance: 5 }
@@ -15,8 +15,12 @@ export const BOOT: Framing = { mode: 'side', centreX: 0.5, centreY: 0.5, distanc
 
 export const WIDE = 1024
 
+/** Pages whose first screen is the brain beside a column (Today's plan, Progress's replay); scrolling
+ * down their second layer draws it back. */
+export const FORWARD = new Set(['/', '/progress'])
+
 /** The brain's framing on `path`, and how strongly it shows there. */
 export function framingFor(path: string, width: number): { framing: Framing; opacity: number } {
-  if (path === '/') return width >= WIDE ? { framing: TODAY, opacity: 1 } : { framing: TODAY_NARROW, opacity: 0.3 }
+  if (FORWARD.has(path)) return width >= WIDE ? { framing: TODAY, opacity: 1 } : { framing: TODAY_NARROW, opacity: 0.3 }
   return { framing: GLYPH, opacity: 0.55 }
 }
