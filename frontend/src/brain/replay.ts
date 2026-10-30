@@ -4,7 +4,9 @@ import type { BrainData } from '../api'
 import type { Heat } from './scene'
 import { heatsOf } from './stage'
 
-export type BrainEvent = { topic: string; level: number; kind: 'learned' | 'confirmed' | 'lost'; day: string }
+/** "forgotten": a level the diagnostic only inferred, given up. Inferred levels have no event of their
+ * own, so they count as held from the start until then. */
+export type BrainEvent = { topic: string; level: number; kind: 'learned' | 'confirmed' | 'lost' | 'forgotten'; day: string }
 export type BrainHistory = { today: string; events: BrainEvent[] }
 
 /** engine/brain.py's heat: depth (from a floor) times recall. */
@@ -12,13 +14,14 @@ const DEPTH_FLOOR = 0.3
 const MAX_LEVEL = 5
 export const heatAt = (edge: number, recall: number) => (edge > 0 ? (DEPTH_FLOOR + ((1 - DEPTH_FLOOR) * edge) / MAX_LEVEL) * recall : 0)
 
-/** Each topic's edge at the end of `day` (YYYY-MM-DD): today's, with every later event undone. */
+/** Each topic's edge at the end of `day` (YYYY-MM-DD): today's, with every later event undone (a level
+ * learned since is taken away; one lost or forgotten since is given back). */
 export function edgesOn(topics: { id: string; edge: number }[], events: BrainEvent[], day: string): Map<string, number> {
   const held = new Map(topics.map((t) => [t.id, new Set(Array.from({ length: t.edge }, (_, i) => i + 1))]))
   for (let i = events.length - 1; i >= 0 && events[i].day > day; i--) {
     const e = events[i]
     if (e.kind === 'learned') held.get(e.topic)?.delete(e.level)
-    else if (e.kind === 'lost') held.get(e.topic)?.add(e.level)
+    else if (e.kind === 'lost' || e.kind === 'forgotten') held.get(e.topic)?.add(e.level)
   }
   const out = new Map<string, number>()
   for (const [id, h] of held) {

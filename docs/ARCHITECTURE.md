@@ -283,8 +283,9 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     whole chain show there. Regions (tracks, also
     from the menu's `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
     the only view without WebGL. "Since last week" scrubs the brain back up to
-    seven days: `GET /api/brain/history` lists levels learned and lost by day, and `brain/replay.ts`
-    rebuilds a past day from today's by undoing what came after (depth only; today's recall stays).
+    seven days: `GET /api/brain/history` lists levels learned, lost and forgotten (inferred by the
+    diagnostic, then given up: counted by nothing else) by day, and `brain/replay.ts` rebuilds a
+    past day from today's by undoing what came after (depth only; today's recall stays).
     Progress puts the brain forward like Today and replays it, from the day before your first
     level to today (`components/progress/BrainReplay.tsx`, sharing `brain/useReplay.ts` with the
     Map): the date at the brain's foot, what each day lit, the milestones along the track. Rising

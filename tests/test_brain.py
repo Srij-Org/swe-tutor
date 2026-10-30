@@ -8,6 +8,8 @@ import pytest
 from fsrs import Rating
 
 from swe_tutor.engine import brain, mastery, scheduler
+from swe_tutor.engine.frontier import compute_frontier
+from swe_tutor.engine.graph import load_graph
 
 NOW = datetime(2026, 10, 30, 12, tzinfo=UTC)
 
@@ -24,11 +26,20 @@ def _topic(data: dict, topic_id: str) -> dict:
 
 
 def test_heat_is_depth_times_recall():
-    assert brain.heat(0, 1.0, learning=False) == 0
-    assert brain.heat(0, 1.0, learning=True) == brain.KINDLING
-    assert brain.heat(5, 1.0, learning=False) == 1.0
-    assert brain.heat(1, 1.0, learning=False) == pytest.approx(0.44)
-    assert brain.heat(3, 0.5, learning=False) < brain.heat(3, 0.9, learning=False) < brain.heat(4, 0.9, learning=False)
+    assert brain.heat(0, 1.0, started=False) == 0
+    assert brain.heat(0, 1.0, started=True) == brain.KINDLING
+    assert brain.heat(5, 1.0, started=False) == 1.0
+    assert brain.heat(1, 1.0, started=False) == pytest.approx(0.44)
+    assert brain.heat(3, 0.5, started=False) < brain.heat(3, 0.9, started=False) < brain.heat(4, 0.9, started=False)
+
+
+def test_a_started_topic_smoulders_even_where_the_map_calls_it_frontier(db):
+    first = compute_frontier(load_graph(db), {})[0].topic_id  # its prerequisites are met
+    mastery.record_direct(db, first, 1, mastery.Evidence(0.4, mastery.DIRECT_WEIGHT))  # started, nothing mastered
+    db.flush()
+    t = _topic(brain.brain(db, NOW), first)
+    assert t["edge"] == 0 and t["state"] == "frontier"
+    assert t["heat"] == brain.KINDLING
 
 
 def test_a_topic_cools_as_its_review_falls_due_and_lights_again_after_it(db):
@@ -67,3 +78,13 @@ def test_history_lists_levels_by_day_oldest_first(db):
     mine = [(e["level"], e["kind"]) for e in data["events"] if e["topic"] == "py-loops"]
     assert mine[0] == (1, "learned") and mine[-1] == (2, "lost")
     assert all(e["day"] <= data["today"] for e in data["events"])
+
+
+def test_a_guessed_level_given_up_is_recorded_so_the_replay_keeps_it_until_then(db):
+    mastery.infer_known(db, "py-loops", 2)  # the diagnostic's guess: no event of its own
+    assert mastery.topic_edges(db)["py-loops"] == 2
+    mastery.forget_inferred(db, "py-loops", 2)  # your answers say L2 was wrong
+    db.flush()
+    assert mastery.topic_edges(db)["py-loops"] == 1
+    mine = [(e["level"], e["kind"]) for e in brain.history(db)["events"] if e["topic"] == "py-loops"]
+    assert mine == [(2, "forgotten")]

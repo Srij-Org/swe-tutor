@@ -248,11 +248,16 @@ def mark_unfamiliar(db: Session, topic_id: str) -> None:
 
 def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
     """Levels the diagnostic only inferred go back to uninformed, and their review units are
-    dropped (there's nothing to review yet). Levels learned by answering are untouched."""
+    dropped (there's nothing to review yet). Levels learned by answering are untouched.
+
+    A level that counted as held is recorded as "forgotten": not a level learned or lost (nothing
+    counts it), but it lets the brain's replay show it held up to now (brain.history)."""
     from swe_tutor.db.models import ReviewUnit
 
     for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id, Mastery.level >= from_level)):
         if row.inferred:
+            if is_mastered(row):
+                record_event(db, topic_id, row.level, "forgotten")
             row.alpha, row.beta, row.inferred, row.streak, row.lapsed = 1.0, 1.0, False, 0, False
             row.updated_at = datetime.now(UTC)
             unit = db.get(ReviewUnit, (topic_id, row.level))
@@ -262,7 +267,8 @@ def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
 
 
 def record_event(db: Session, topic_id: str, level: int, kind: str) -> None:
-    """History for the Progress tab: a level learned, confirmed by its first spaced review, or lost."""
+    """History for the Progress tab and the brain's replay: a level learned, confirmed by its first
+    spaced review, lost, or (inferred by the diagnostic, then given up) forgotten."""
     from swe_tutor.db.models import ProgressEvent
 
     db.add(ProgressEvent(topic_id=topic_id, level=level, kind=kind, at=datetime.now(UTC)))

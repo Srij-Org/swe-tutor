@@ -41,6 +41,14 @@ describe('the brain on a past day', () => {
     expect(heatsOn(BRAIN, HISTORY, '2026-10-30').get('a')!.heat).toBe(BRAIN.topics[0].heat)
   })
 
+  it('keeps a level the diagnostic guessed until the day it was given up, and counts it as nothing', () => {
+    const events = [ev('d', 2, 'forgotten', '2026-10-28')] // d inferred at L2, now L1
+    const brain = { ...BRAIN, topics: [topic('d', 1)] } as BrainData
+    expect(edgesOn(brain.topics, events, '2026-10-27').get('d')).toBe(2)
+    expect(edgesOn(brain.topics, events, '2026-10-28').get('d')).toBe(1)
+    expect(since(brain, { today: '2026-10-30', events }, '2026-10-23').levels).toBe(0)
+  })
+
   it('counts the week: levels learned net of lost, and topics lit for the first time', () => {
     expect(since(BRAIN, HISTORY, '2026-10-23')).toEqual({ levels: 2, lit: ['b'] })
   })

@@ -21,17 +21,23 @@ KINDLING = 0.12
 DEPTH_FLOOR = 0.3  # a topic at L1 that you remember perfectly still glows at this much
 
 
-def heat(edge: int, recall: float, learning: bool) -> float:
-    """0..1: (DEPTH_FLOOR + the rest by depth) x recall; kindling or ash below level 1."""
+def heat(edge: int, recall: float, started: bool) -> float:
+    """0..1: (DEPTH_FLOOR + the rest by depth) x recall; below level 1, kindling once you've
+    started the topic (answered on it), ash before."""
     if edge > 0:
         return round((DEPTH_FLOOR + (1 - DEPTH_FLOOR) * edge / mastery.MAX_LEVEL) * recall, 3)
-    return KINDLING if learning else 0.0
+    return KINDLING if started else 0.0
 
 
-def topic_states(db: Session, g: Graph, edges: dict[str, int]) -> dict[str, str]:
+def started_topics(db: Session) -> set[str]:
+    """Topics you've answered on directly."""
+    return {m.topic_id for m in db.scalars(select(Mastery).where(Mastery.direct_attempts > 0))}
+
+
+def topic_states(db: Session, g: Graph, edges: dict[str, int], started: set[str] | None = None) -> dict[str, str]:
     """done, frontier, learning, ready or locked for every topic (the Map's states)."""
     frontier = {f.topic_id for f in compute_frontier(g, edges)}
-    started = {m.topic_id for m in db.scalars(select(Mastery).where(Mastery.direct_attempts > 0))}
+    started = started_topics(db) if started is None else started
     out = {}
     for t in g.topics.values():
         e = edges.get(t.id, 0)
@@ -47,7 +53,8 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
     now = now or scheduler.now_utc()
     g = load_graph(db)
     edges = mastery.topic_edges(db)
-    states = topic_states(db, g, edges)
+    started = started_topics(db)
+    states = topic_states(db, g, edges, started)
     units: dict[str, list[ReviewUnit]] = {}
     for u in db.scalars(select(ReviewUnit)):
         units.setdefault(u.topic_id, []).append(u)
@@ -58,10 +65,11 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
         held = [u for u in units.get(t.id, []) if u.level <= e]  # the levels it's lit by
         recall = sum(scheduler.retrievability(u, now) for u in held) / len(held) if held else 1.0
         cooling = any(u.due <= now for u in held)
-        learning = states[t.id] == "learning"
+        # Kindling goes by whether you've started it, not by its state on the Map: a started topic
+        # whose prerequisites are met shows there as frontier, and it still smoulders.
         topics.append({
             "id": t.id, "name": t.name, "track_id": t.track_id, "edge": e, "target": t.target_level,
-            "state": states[t.id], "heat": heat(e, recall, learning), "recall": round(recall if e else 0.0, 3),
+            "state": states[t.id], "heat": heat(e, recall, t.id in started), "recall": round(recall if e else 0.0, 3),
             "cooling": cooling, "added_on": t.added_on,
         })
 
@@ -84,9 +92,11 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
 
 
 def history(db: Session) -> dict[str, Any]:
-    """Every level learned, confirmed or lost, on your own calendar's days, oldest first. The Map's
-    "since last week" (and the Progress replay) rebuild the brain on a past day from today's by undoing
-    what came after it. Depth only: past recall isn't stored."""
+    """Every level learned, confirmed, lost or forgotten (inferred, then given up), on your own
+    calendar's days, oldest first. The Map's "since last week" (and the Progress replay) rebuild the
+    brain on a past day from today's by undoing what came after it. Depth only: past recall isn't
+    stored. Levels the diagnostic inferred have no event of their own: they count as held from the
+    start until they're forgotten."""
     events = db.scalars(select(ProgressEvent).order_by(ProgressEvent.at, ProgressEvent.id))
     return {
         "today": datetime.now().astimezone().date().isoformat(),
