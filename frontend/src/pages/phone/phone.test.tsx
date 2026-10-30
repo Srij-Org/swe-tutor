@@ -65,6 +65,26 @@ describe('the phone app shell', () => {
   })
 })
 
+describe("the phone's Today", () => {
+  it('shows a still sketch of the brain, with how much of it is lit', async () => {
+    routes.push([/\/pocket\/today$/, () => TODAY])
+    routes.push([/\/brain$/, () => ({
+      tracks: [{ id: 'python', name: 'Python', order: 0, lit: 1, total: 2 }],
+      topics: [
+        { id: 'py-loops', name: 'Loops', track_id: 'python', edge: 2, target: 3, state: 'learning', heat: 0.6, recall: 0.9, cooling: false, added_on: null },
+        { id: 'py-gen', name: 'Generators', track_id: 'python', edge: 0, target: 3, state: 'frontier', heat: 0, recall: 0, cooling: false, added_on: null },
+      ],
+      edges: [],
+      summary: { lit: 1, total: 2, cooling: 0 },
+    })])
+    open('/')
+    const sketch = await screen.findByRole('img', { name: 'Your brain: 1 of 2 topics lit' })
+    expect(sketch.tagName.toLowerCase()).toBe('svg')
+    expect(sketch.querySelector('canvas')).toBeNull()
+    expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '1 of 2 topics lit')).toBeTruthy()
+  })
+})
+
 describe('signing in', () => {
   it('is a form Keychain can fill, and says why it failed', async () => {
     routes.push([/\/login$/, () => json({ detail: 'no', code: 'auth' }, 401)])

@@ -269,7 +269,7 @@ export function BrainMap({
         </ul>
       </nav>
 
-      <div className="pointer-events-auto absolute top-6 right-6 flex flex-wrap items-center justify-end gap-2">
+      <div className="pointer-events-auto absolute top-6 right-6 flex flex-wrap items-center justify-end gap-2 max-lg:top-24 max-lg:left-6 max-lg:justify-start">
         <MapSearch g={g} onPick={pick} />
         {fresh.length > 0 && (
           <button
@@ -288,7 +288,7 @@ export function BrainMap({
       </div>
 
       {list && !selected && (
-        <Frame className="pointer-events-auto absolute top-20 right-6 w-80 !p-0">
+        <Frame className="pointer-events-auto absolute top-20 right-6 w-80 !p-0 max-lg:top-40">
           <div className="max-h-[calc(100vh-17rem)] overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] p-4">
             <p className="eyebrow text-muted">{onlyNew ? 'added in the last three weeks' : 'region'}</p>
             <h2 className="mt-1 font-semibold">{list.title}</h2>
@@ -320,7 +320,7 @@ export function BrainMap({
       )}
 
       {selected && links.byId.get(selected) && (
-        <div ref={card} className="pointer-events-auto absolute top-20 right-6 z-10 w-96 max-w-[calc(100%-3rem)]">
+        <div ref={card} className="pointer-events-auto absolute top-20 right-6 z-10 w-96 max-w-[calc(100%-3rem)] max-lg:top-40">
           <Frame bracket="accent" className="bg-bg/90 !p-0">
             <div className="max-h-[calc(100vh-15rem)] overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] p-5">
               <TopicDetails
@@ -361,7 +361,7 @@ export function BrainMap({
         </span>
       </div>
 
-      <div className="pointer-events-auto absolute bottom-6 left-6 grid gap-1.5 font-mono text-xs text-muted max-md:hidden">
+      <div className="pointer-events-auto absolute bottom-6 left-6 grid gap-1.5 font-mono text-xs text-muted max-lg:hidden">
         <div className="h-1 w-44" style={{ background: HEAT_RAMP }} />
         <div className="flex w-44 justify-between">
           <span>cold</span>
@@ -377,7 +377,7 @@ export function BrainMap({
 
       {brain.data && history.data && <WeekScrub brain={brain.data} history={history.data} />}
 
-      <dl className="absolute right-6 bottom-6 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 font-mono text-xs text-faint max-md:hidden">
+      <dl className="absolute right-6 bottom-6 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 font-mono text-xs text-faint max-lg:hidden">
         {[
           ['drag', 'turn'],
           ['scroll', 'zoom'],

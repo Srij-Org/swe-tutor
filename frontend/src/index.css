@@ -7,42 +7,50 @@
  * white-hot) that is both the brand and the data scale. No blue anywhere: this app is used late at
  * night. Status colours (good, warn, bad) sit off the ramp so they never read as heat. */
 :root[data-theme="light"] {
-  --bg: #faf6f3;
-  --surface: #ffffff;
-  --surface-2: #f5ede8;
-  --border: #eadbd3;
-  --border-strong: #d9c6bb;
-  --text: #1c1210;
-  --muted: #75625a;
-  --faint: #9a877e;
-  --accent: #c8321c;
-  --accent-soft: #fdece7;
-  --accent-fg: #ffffff;
-  --good: #4d7c0f;
-  --good-soft: #eef6e1;
-  --warn: #b45309;
-  --warn-soft: #fdf3e2;
-  --bad: #b91c1c;
-  --bad-soft: #fdecec;
-  --heat-0: #e3d6cf;
-  --heat-1: #e9b8a5;
-  --heat-2: #df8466;
-  --heat-3: #cf5530;
-  --heat-4: #c2410c;
-  --heat-5: #a5300f;
-  --heat-6: #7c1f08;
-  --lvl-0: #ece0da;
-  --lvl-1: #f9cdbf;
-  --lvl-2: #f4a48c;
-  --lvl-3: #e97656;
-  --lvl-4: #d6492b;
-  --lvl-5: #9f2a14;
-  /* Chart series (validated categorical slots 1-2) */
-  --series-1: #c8321c;
-  --series-2: #a16207;
+  /* Ash: the same brain by day. Paper and ink; the ramp runs from pale ash through rust to charcoal,
+   * so on paper hotter still means more (darker, deeper). Code sits on paper too. */
+  --bg: #efebe6;
+  --surface: #f6f3ef;
+  --surface-2: #e6e0d9;
+  --border: #d8d0c7;
+  --border-strong: #bfb4a9;
+  --text: #1d1916;
+  --muted: #6b625b;
+  --faint: #948a82;
+  --accent: #b4441c;
+  --accent-2: #8a3414;
+  --accent-soft: #ead9cf;
+  --accent-fg: #fbf7f3;
+  --good: #4b7a35;
+  --good-soft: #e1e8d6;
+  --warn: #946510;
+  --warn-soft: #eee3cc;
+  --bad: #ad2a3a;
+  --bad-soft: #f0dcdb;
+  --heat-0: #d6cdc4;
+  --heat-1: #d8a98e;
+  --heat-2: #c97850;
+  --heat-3: #b4441c;
+  --heat-4: #8c2f12;
+  --heat-5: #5c2010;
+  --heat-6: #2a1712;
+  --lvl-0: #e0d9d1;
+  --lvl-1: #d8b29b;
+  --lvl-2: #c98460;
+  --lvl-3: #b4441c;
+  --lvl-4: #8c2f12;
+  --lvl-5: #5c2010;
+  --series-1: #b4441c;
+  --series-2: #5c2010;
   --elev-card: 0 0 #0000;
-  --elev-lift: 0 8px 24px -12px rgb(28 18 16 / 0.18), 0 2px 6px -2px rgb(28 18 16 / 0.08);
+  --elev-lift: 0 12px 32px -14px rgb(29 25 22 / 0.28), 0 3px 8px -3px rgb(29 25 22 / 0.12);
   --elev-accent: var(--elev-card);
+  --glass: #efebe6;
+  --glass-dense: rgb(239 235 230 / 0.96);
+  --glass-border: var(--border);
+  --code-bg: #e8e2db;
+  --code-text: #1d1916;
+  --code-muted: #6b625b;
   /* Pages no longer wear hues of their own: a tone is the accent, or a status where it means one. */
   --hue-indigo: var(--accent);
   --hue-violet: var(--accent);
@@ -55,17 +63,10 @@
   --hue-rose: var(--bad);
   --tone: var(--accent);
   --tone-soft: var(--accent-soft);
-  --glow-a: rgb(200 50 28 / 0.08);
-  --glow-b: rgb(194 65 12 / 0.06);
-  --glow-c: rgb(161 98 7 / 0.05);
-  --dots: rgb(28 18 16 / 0.06);
-  --accent-2: #c2410c;
-  --glass: #fbf7f4;
-  --glass-dense: rgb(255 255 255 / 0.96);
-  --glass-border: rgb(28 18 16 / 0.08);
-  --code-bg: #2a1a17;
-  --code-text: #f3e3d6;
-  --code-muted: #b39a8c;
+  --glow-a: rgb(180 68 28 / 0.07);
+  --glow-b: rgb(140 47 18 / 0.05);
+  --glow-c: rgb(92 32 16 / 0.04);
+  --dots: rgb(29 25 22 / 0.07);
   color-scheme: light;
 }
 
@@ -853,7 +854,7 @@ mark.concept-mark.is-active {
   }
 }
 
-/* Code (highlight.js): warm, on the dark code ground in both themes. */
+/* Code (highlight.js): warm, on the code ground (charcoal in the dark theme, paper in ash). */
 .hljs {
   color: var(--code-text);
   background: transparent;
@@ -912,6 +913,56 @@ mark.concept-mark.is-active {
 }
 .hljs-emphasis {
   font-style: italic;
+}
+/* Ash: code on paper, in rust and charcoal. */
+:root[data-theme="light"] {
+  .hljs-comment,
+  .hljs-quote {
+    color: #8b8079;
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-doctag {
+    color: #b4441c;
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-template-tag,
+  .hljs-template-variable {
+    color: #74581a;
+  }
+  .hljs-number,
+  .hljs-literal,
+  .hljs-symbol,
+  .hljs-bullet {
+    color: #9a4a1c;
+  }
+  .hljs-title,
+  .hljs-section,
+  .hljs-title.function_ {
+    color: #8c2f12;
+  }
+  .hljs-built_in,
+  .hljs-type,
+  .hljs-title.class_,
+  .hljs-class .hljs-title {
+    color: #a3401f;
+  }
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-property,
+  .hljs-variable,
+  .hljs-params {
+    color: #5c3a2a;
+  }
+  .hljs-meta,
+  .hljs-meta .hljs-keyword,
+  .hljs-addition {
+    color: #4b7a35;
+  }
+  .hljs-deletion {
+    color: #ad2a3a;
+  }
 }
 .hljs-strong {
   font-weight: 600;

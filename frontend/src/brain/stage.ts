@@ -51,14 +51,20 @@ export function claimBrain(c: Claim): () => void {
 export const useBrainScene = () => useSyncExternalStore(subscribe, () => scene)
 export const useBrainClaim = () => useSyncExternalStore(subscribe, () => claim)
 
-/** Whether the brain is drawn at all: WebGL, and the dark theme (the light theme's comes later). */
+/** Whether the brain is drawn at all: where WebGL works (in either theme: embers on charcoal, or
+ * rust on paper in Ash). */
 export function useBrainDrawable(): boolean {
   const [webgl] = useState(webglAvailable)
+  return webgl
+}
+
+/** Whether the light theme (Ash) is showing, following Settings as it changes. */
+export function useLightTheme(): boolean {
   const [light, setLight] = useState(isLight)
   useEffect(() => {
     const again = () => setLight(isLight())
     window.addEventListener('tutor:theme', again)
     return () => window.removeEventListener('tutor:theme', again)
   }, [])
-  return webgl && !light
+  return light
 }

@@ -61,6 +61,9 @@ def test_signing_in_sets_a_year_long_locked_down_cookie(cloud):
         assert flag.lower() in cookie.lower()
     assert cloud.get("/api/pocket/today").status_code == 200
     assert cloud.get("/api/auth").json() == {"signed_in": True}
+    # The phone draws a still sketch of the brain, so it may read it (but not its history).
+    assert cloud.get("/api/brain").status_code == 200
+    assert cloud.get("/api/brain/history").status_code == 403
 
 
 def test_wrong_passwords_are_refused_then_rate_limited(cloud):

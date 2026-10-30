@@ -3,7 +3,8 @@ import clsx from 'clsx'
 import { Laptop, Play, Repeat, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, type PocketToday } from '../../api'
+import { api, type BrainData, type PocketToday } from '../../api'
+import { BrainSketch } from '../../brain/BrainSketch'
 import { Button, Odometer, ErrorBox, Loading, Ring, StreakFlame } from '../../components/ui'
 
 function when(iso: string) {
@@ -17,10 +18,12 @@ function when(iso: string) {
   return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })
 }
 
-/** The phone's Today: one button to start a review, how long it should be, and what's waiting. */
+/** The phone's Today: your brain as it stands (a still sketch), one button to start a review, how
+ * long it should be, and what's waiting. */
 export function PocketTodayPage() {
   const navigate = useNavigate()
   const today = useQuery({ queryKey: ['pocket-today'], queryFn: () => api.get<PocketToday>('/pocket/today') })
+  const brain = useQuery({ queryKey: ['brain'], queryFn: () => api.get<BrainData>('/brain'), staleTime: 60_000 })
   const [minutes, setMinutes] = useState(10)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -49,14 +52,30 @@ export function PocketTodayPage() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="eyebrow text-accent">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="mt-0.5 text-3xl font-semibold">Reviews</h1>
+          <h1 className="mt-1 font-display text-3xl font-medium">Reviews</h1>
         </div>
         <Ring value={weekFrac} size={52} stroke={5} tone={weekFrac >= 1 ? 'good' : 'accent'} label="Weekly target">
           <StreakFlame lit={t.minutes_today > 0} className="h-5 w-5" />
         </Ring>
       </header>
 
-      <section className="surface rounded-3xl border border-border p-5 shadow-card">
+      {brain.data?.topics && (
+        <figure className="frame bg-bg/60 p-3">
+          <BrainSketch data={brain.data} className="w-full" />
+          <figcaption className="mt-1 flex justify-between font-mono text-xs text-muted">
+            <span>
+              <span className="text-text">{brain.data.summary.lit}</span> of {brain.data.summary.total} topics lit
+            </span>
+            {brain.data.summary.cooling > 0 && (
+              <span>
+                <span className="text-text">{brain.data.summary.cooling}</span> cooling
+              </span>
+            )}
+          </figcaption>
+        </figure>
+      )}
+
+      <section className="frame bg-bg/85 p-5">
         {open ? (
           <>
             <p className="text-sm text-muted">
@@ -77,9 +96,9 @@ export function PocketTodayPage() {
           </div>
         ) : (
           <>
-            <p className="text-5xl font-semibold tracking-tight tabular-nums">
+            <p className="font-display text-5xl font-medium tabular-nums">
               <Odometer text={String(t.due > 0 ? t.due : t.early_available)} />
-              <span className="ml-2 text-base font-normal tracking-normal text-muted">
+              <span className="ml-2 font-sans text-base font-normal text-muted">
                 {t.due > 0 ? (t.due === 1 ? 'review due' : 'reviews due') : 'to review early'}
               </span>
             </p>
@@ -105,7 +124,7 @@ export function PocketTodayPage() {
                 </button>
               ))}
             </div>
-            <Button variant="primary" size="lg" className="mt-3 h-14 w-full rounded-2xl text-lg shadow-accent" onClick={start} loading={starting}>
+            <Button variant="primary" size="lg" className="mt-3 h-14 w-full text-lg" onClick={start} loading={starting}>
               <Play className="h-5 w-5" /> Start review
             </Button>
           </>
@@ -118,7 +137,7 @@ export function PocketTodayPage() {
       </section>
 
       {t.due_on_mac > 0 && (
-        <p className="flex items-start gap-2 surface rounded-xl border border-border p-4 text-sm text-muted">
+        <p className="flex items-start gap-2 border border-border bg-bg/85 p-4 text-sm text-muted">
           <Laptop className="mt-0.5 h-4 w-4 shrink-0" />
           {t.due_on_mac === 1 ? '1 more review is' : `${t.due_on_mac} more reviews are`} due on your Mac: they need code or working
           out, which the phone leaves for there.
@@ -126,17 +145,17 @@ export function PocketTodayPage() {
       )}
 
       <section className="grid grid-cols-2 gap-3">
-        <div className="surface rounded-2xl border border-border p-4">
+        <div className="frame bg-bg/85 p-4">
           <p className="eyebrow text-muted">Streak</p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+          <p className="mt-1 font-display text-2xl font-medium tabular-nums">
             <Odometer text={`${t.streak} ${t.streak === 1 ? 'day' : 'days'}`} />
           </p>
         </div>
-        <div className="surface rounded-2xl border border-border p-4">
+        <div className="frame bg-bg/85 p-4">
           <p className="eyebrow text-muted">This week</p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+          <p className="mt-1 font-display text-2xl font-medium tabular-nums">
             <Odometer text={String(t.minutes_this_week)} />
-            <span className="text-sm font-normal tracking-normal text-muted"> / {t.weekly_target_minutes} min</span>
+            <span className="font-sans text-sm font-normal text-muted"> / {t.weekly_target_minutes} min</span>
           </p>
         </div>
       </section>

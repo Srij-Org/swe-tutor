@@ -39,8 +39,8 @@ export function TopicsPage() {
   if (graph.error) return <ErrorBox error={graph.error} onRetry={() => graph.refetch()} />
   return (
     <div className="space-y-4 py-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Topics</h1>
-      <label className="flex h-12 items-center gap-2 surface rounded-xl border border-border px-3">
+      <h1 className="font-display text-2xl font-medium">Topics</h1>
+      <label className="flex h-12 items-center gap-2 border border-border bg-bg/85 px-3">
         <Search className="h-4 w-4 shrink-0 text-muted" />
         <input
           type="search"
@@ -70,7 +70,7 @@ export function TopicsPage() {
       {tracks.map(({ track, topics }) => (
         <section key={track.id}>
           <h2 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">{track.name}</h2>
-          <ul className="divide-y divide-border overflow-hidden surface rounded-xl border border-border">
+          <ul className="divide-y divide-border overflow-hidden border border-border bg-bg/85">
             {topics.map((t) => (
               <li key={t.id}>
                 <Link to={`/topic/${t.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 active:bg-surface-2">

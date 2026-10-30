@@ -10,8 +10,8 @@ import { LEAVE_ANSWER } from './ui'
 self.MonacoEnvironment = { getWorker: () => new editorWorker() }
 loader.config({ monaco })
 
-// Warm editor themes to match Ember: no blue in the code (index.css has the same colours for
-// highlighted code in lessons).
+// Warm editor themes: charcoal for Ember, paper for Ash; no blue in the code (index.css has the same
+// colours for highlighted code in lessons).
 monaco.editor.defineTheme('ember', {
   base: 'vs-dark',
   inherit: true,
@@ -45,17 +45,29 @@ monaco.editor.defineTheme('ember-light', {
   base: 'vs',
   inherit: true,
   rules: [
-    { token: 'comment', foreground: '8a6f62', fontStyle: 'italic' },
-    { token: 'keyword', foreground: 'c8321c' },
-    { token: 'string', foreground: '8a5a00' },
-    { token: 'number', foreground: 'b45309' },
-    { token: 'type', foreground: 'a3341c' },
+    { token: 'comment', foreground: '8b8079', fontStyle: 'italic' },
+    { token: 'keyword', foreground: 'b4441c' },
+    { token: 'string', foreground: '74581a' },
+    { token: 'number', foreground: '9a4a1c' },
+    { token: 'type', foreground: 'a3401f' },
+    { token: 'identifier', foreground: '1d1916' },
+    { token: 'delimiter', foreground: '6b625b' },
   ],
   colors: {
-    'editor.background': '#fffaf7',
-    'editorCursor.foreground': '#c8321c',
-    'editorLineNumber.activeForeground': '#c8321c',
-    'editor.selectionBackground': '#f9cdbf99',
+    'editor.background': '#e8e2db',
+    'editor.foreground': '#1d1916',
+    'editorLineNumber.foreground': '#b3a89e',
+    'editorLineNumber.activeForeground': '#b4441c',
+    'editorCursor.foreground': '#b4441c',
+    'editor.selectionBackground': '#d8a98e88',
+    'editor.inactiveSelectionBackground': '#d8a98e44',
+    'editor.lineHighlightBackground': '#e0d9d1',
+    'editorIndentGuide.background1': '#d6cdc4',
+    'editorWidget.background': '#efebe6',
+    'editorWidget.border': '#d8d0c7',
+    'editorSuggestWidget.selectedBackground': '#ead9cf',
+    'editorBracketMatch.border': '#b4441c',
+    'scrollbarSlider.background': '#1d191614',
   },
 })
 

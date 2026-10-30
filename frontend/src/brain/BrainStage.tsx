@@ -3,8 +3,8 @@
 // glyph in a corner elsewhere. It boots once each time the app opens (BootSequence). Each topic is an
 // ember whose heat is its depth times your recall (GET /brain), so what you're forgetting cools.
 //
-// three.js loads only where WebGL works and the dark theme is on; elsewhere (and in tests) a still
-// warm glow stands in.
+// three.js loads only where WebGL works, in either theme (embers on charcoal, or rust and charcoal on
+// paper in Ash); elsewhere (and in tests) a still warm glow stands in.
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -15,7 +15,7 @@ import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
 import { BOOT, FORWARD, framingFor, WIDE } from './framing'
 import type { BrainScene } from './scene'
-import { heatsOf, publishScene, useBrainClaim, useBrainDrawable } from './stage'
+import { heatsOf, publishScene, useBrainClaim, useBrainDrawable, useLightTheme } from './stage'
 
 /** The boot plays once each time the app opens (not on every page). */
 let booted = false
@@ -27,6 +27,7 @@ const overBrain = (x: number, y: number) => x < window.innerWidth * 0.6 && y > 5
 
 export function BrainStage() {
   const canDraw = useBrainDrawable()
+  const light = useLightTheme() // the scene is built for a theme (light on charcoal, or colour on paper)
   const claim = useBrainClaim()
   const location = useLocation()
   const brain = useQuery({
@@ -47,7 +48,8 @@ export function BrainStage() {
   const [booting, setBooting] = useState(false)
   const shape = brain.data ? `${brain.data.topics.length}:${brain.data.edges.length}` : null
 
-  // Build the scene (three.js loads here) once the brain's shape is known; rebuild if topics are added.
+  // Build the scene (three.js loads here) once the brain's shape is known; rebuild if topics are added
+  // or the theme changes.
   useEffect(() => {
     if (!shape) return
     let gone = false
@@ -66,7 +68,7 @@ export function BrainStage() {
       setScene(null)
       publishScene(null)
     }
-  }, [shape])
+  }, [shape, light])
 
   // New heat from the server: embers cool or light where they are.
   useEffect(() => {

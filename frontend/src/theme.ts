@@ -3,7 +3,7 @@
 
 const THEME_KEY = 'tutor.theme'
 
-const BG = { dark: '#0d0b0a', light: '#faf6f3' }
+const BG = { dark: '#0d0b0a', light: '#efebe6' }
 
 function read(key: string): string | null {
   try {

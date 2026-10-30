@@ -7,6 +7,7 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { isLight } from '../theme'
 import {
   BRAIN_CENTRE,
   cerebrum,
@@ -40,6 +41,17 @@ vec3 ramp(float h) {
   float t = clamp(h, 0.0, 1.0) * 6.0;
   int i = int(min(floor(t), 5.0));
   return mix(uRamp[i], uRamp[i + 1], t - float(i));
+}`
+
+/** A fragment of colour `c` covering `a`: in Ember, light added to the charcoal; in Ash (the light
+ * theme), colour laid on the paper, as much as it covers (see BrainScene.look). */
+const EMIT_GLSL = /* glsl */ `
+vec4 emit(vec3 c, float a) {
+#ifdef ASH
+  return vec4(c, clamp(a, 0.0, 1.0));
+#else
+  return vec4(c * a, 1.0);
+#endif
 }`
 
 const DUST = 3200 // the cerebrum's dust: tiny dim coals under the embers, which also draw its shape
@@ -103,10 +115,18 @@ export class BrainScene {
 
   private brain: Brain
   private edges: BrainEdgeRef[]
+  /** The light theme (Ash): colour laid on paper rather than light on charcoal (`look`). */
+  private ash = isLight()
 
   constructor(canvas: HTMLCanvasElement, brain: Brain, heats: Map<string, Heat>, edges: BrainEdgeRef[]) {
     this.brain = brain
     this.edges = edges
+    if (this.ash) {
+      // On paper: unstarted topics a faint grey, ready ones a pale rust, the dust a warm grey.
+      this.uniforms.uGhost.value = srgb('#c9bfb6')
+      this.uniforms.uReady.value = srgb('#c98a68')
+      this.uniforms.uAsh.value = srgb('#9c9088')
+    }
     // Points need no multisampling, and soft sprites hide aliasing anyway. The clear colour is the
     // page's own background, so the canvas reads as the page.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
@@ -303,15 +323,16 @@ export class BrainScene {
           gl_PointSize = 0.045 * uScale * (1.0 - life * 0.5) / -mv.z;
         }`,
       fragmentShader: /* glsl */ `
+        ${EMIT_GLSL}
         varying vec3 vColor; varying float vAlpha;
         void main() {
           float r = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.18, 0.0, r) + 0.4 * pow(smoothstep(0.5, 0.0, r), 3.0);
           if (a * vAlpha < 0.004) discard;
-          gl_FragColor = vec4(vColor * a * vAlpha * 1.8, 1.0);
+          gl_FragColor = emit(vColor, a * vAlpha * 1.8);
         }`,
     })
-    this.group.add(new THREE.Points(this.emberGeo, mat))
+    this.group.add(new THREE.Points(this.emberGeo, this.look(mat)))
   }
 
   private buildSparks() {
@@ -339,20 +360,21 @@ export class BrainScene {
           gl_PointSize = 0.03 * uScale * (1.0 - life * 0.6) / -mv.z;
         }`,
       fragmentShader: /* glsl */ `
+        ${EMIT_GLSL}
         varying vec3 vColor; varying float vAlpha;
         void main() {
           float r = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.14, 0.0, r) + 0.3 * pow(smoothstep(0.5, 0.0, r), 3.0);
           if (a * vAlpha < 0.004) discard;
-          gl_FragColor = vec4(vColor * a * vAlpha, 1.0);
+          gl_FragColor = emit(vColor, a * vAlpha);
         }`,
     })
     mat.depthTest = false
-    this.group.add(new THREE.Points(this.sparkGeo, mat))
+    this.group.add(new THREE.Points(this.sparkGeo, this.look(mat)))
   }
 
   private fibreMaterial(): THREE.ShaderMaterial {
-    return new THREE.ShaderMaterial({
+    return this.look(new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
@@ -366,18 +388,19 @@ export class BrainScene {
         }`,
       fragmentShader: /* glsl */ `
         ${RAMP_GLSL}
+        ${EMIT_GLSL}
         uniform float uTime; varying float vT;
         void main() {
           float d = vT - fract(uTime * 0.45);
           float pulse = exp(-d * d * 90.0);
-          gl_FragColor = vec4(ramp(0.62 + 0.38 * pulse) * (0.3 + 1.1 * pulse), 1.0);
+          gl_FragColor = emit(ramp(0.62 + 0.38 * pulse), 0.3 + 1.1 * pulse);
         }`,
-    })
+    }))
   }
 
   /** Tissue and topic points share one shader; `aKind` picks the look (0 dust, 1 lit, 2 not started, 3 ready). */
   private pointMaterial(): THREE.ShaderMaterial {
-    return new THREE.ShaderMaterial({
+    return this.look(new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
@@ -417,9 +440,15 @@ export class BrainScene {
           } else {
             // Dust is a faint bed under the embers: small, never swelling into a haze round them.
             float warm = smoothstep(0.03, 0.2, h);
-            // Brightest where the surface turns away: the brain's edge, drawn in dust.
+            // Strongest where the surface turns away: the brain's edge, drawn in dust (brighter on
+            // the charcoal, darker on the paper).
+#ifdef ASH
+            vColor = mix(uAsh, ramp(h * 0.8), warm) * flick;
+            vAlpha = mix(0.5, 0.3 + 0.4 * h, warm) * (0.35 + 1.3 * rim);
+#else
             vColor = mix(uAsh * (1.0 + 2.2 * rim), ramp(h * 0.8) * (1.0 + 2.2 * rim), warm) * flick;
             vAlpha = mix(0.5, 0.3 + 0.4 * h, warm);
+#endif
             grow = mix(0.55, 0.8, warm);
           }
           vAlpha *= b * (1.0 - 0.8 * uFocus * aDim); // out of focus: dimmed, still in place
@@ -431,6 +460,7 @@ export class BrainScene {
         }`,
       fragmentShader: /* glsl */ `
         ${RAMP_GLSL}
+        ${EMIT_GLSL}
         varying vec3 vColor; varying float vAlpha, vKind, vHeat, vSeed, vFlick;
         void main() {
           vec2 c = gl_PointCoord - 0.5;
@@ -442,18 +472,32 @@ export class BrainScene {
             float rr = r * (1.0 + 0.08 * sin(ang * 3.0 + vSeed * 30.0) + 0.05 * sin(ang * 5.0 + vSeed * 11.0));
             float body = 1.0 - smoothstep(0.23, 0.28, rr);
             float halo = 0.34 * pow(1.0 - smoothstep(0.0, 0.5, r), 3.0);
+#ifdef ASH
+            halo *= 0.45; // on paper a wide glow reads as a smudge: keep the coal crisp
+#endif
             vec3 core = ramp(min(1.0, vHeat * 0.9 + 0.45));
             vec3 rim = ramp(max(0.2, vHeat * 0.7));
-            vec3 col = mix(rim, core, smoothstep(0.22, 0.02, rr)) * body + ramp(max(0.15, vHeat * 0.5)) * halo;
-            if (body + halo < 0.01) discard;
-            gl_FragColor = vec4(col * 1.3 * vFlick * vAlpha, 1.0);
+            float cover = body + halo;
+            if (cover < 0.01) discard;
+            vec3 col = (mix(rim, core, smoothstep(0.22, 0.02, rr)) * body + ramp(max(0.15, vHeat * 0.5)) * halo) / cover;
+            gl_FragColor = emit(col, cover * 1.3 * vFlick * vAlpha);
             return;
           }
           float a = smoothstep(0.5, 0.12, r);
           if (a * vAlpha < 0.004) discard;
-          gl_FragColor = vec4(vColor * a * vAlpha, 1.0);
+          gl_FragColor = emit(vColor, a * vAlpha);
         }`,
-    })
+    }))
+  }
+
+  /** Ember draws light added to the charcoal (additive); Ash, the light theme, lays colour on the
+   * paper (normal blending), so the embers read as rust and charcoal rather than washing out. */
+  private look(m: THREE.ShaderMaterial): THREE.ShaderMaterial {
+    if (this.ash) {
+      m.blending = THREE.NormalBlending
+      m.defines = { ...m.defines, ASH: '' }
+    }
+    return m
   }
 
   // ------------------------------------------------------------------ state

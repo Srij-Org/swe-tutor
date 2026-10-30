@@ -231,7 +231,10 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     shadows except on floating things. One blackbody ramp (`--heat-0`..`--heat-6`, ash to
     white-hot) is both the brand and the data scale: progress bars fill along it, and hotter
     means more. Charts follow it too (`components/charts.tsx`: hairline grids, mono axes, marks
-    coloured by `rampAt`, a glowing point where a line reaches today). Green, amber and red mean status only (right or at target, in progress, wrong) and
+    coloured by `rampAt`, a glowing point where a line reaches today). The light theme is Ash: the
+    same design by day, paper `#efebe6` and ink `#1d1916`, its ramp running from pale ash through
+    rust to charcoal so hotter still means more, code (lessons and the editor) on paper too.
+    Green, amber and red mean status only (right or at target, in progress, wrong) and
     sit off the ramp; pages no longer wear hues of their own (every tone resolves to the accent or
     a status). Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
     for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
@@ -267,7 +270,9 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     lobe, so adding one barely moves the rest. One canvas lives for the whole visit (BrainStage in
     Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once each time the
     app opens (a checklist of the real systems, any key skips). three.js loads only where WebGL
-    works and the theme is dark; it draws one pass with no post-processing, at 30 fps unless the
+    works, in either theme: light added to the charcoal in Ember, colour laid on the paper in Ash
+    (`BrainScene.look`: normal blending and an `ASH` shader define, so embers read as rust and
+    charcoal). It draws one pass with no post-processing, at 30 fps unless the
     camera moves, a still frame after 20 s idle, nothing while hidden. Settings → *Sound* adds a
     quiet crackle on Today (WebAudio, no files).
     The Map holds the brain (`brain/stage.ts`: `claimBrain`), so it turns whole under the pointer
@@ -277,14 +282,16 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     ember, while the brain slides into the part of the window left clear, as near as lets the
     whole chain show there. Regions (tracks, also
     from the menu's `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
-    the only view without WebGL or in the light theme. "Since last week" scrubs the brain back up to
+    the only view without WebGL. "Since last week" scrubs the brain back up to
     seven days: `GET /api/brain/history` lists levels learned and lost by day, and `brain/replay.ts`
     rebuilds a past day from today's by undoing what came after (depth only; today's recall stays).
     Progress puts the brain forward like Today and replays it, from the day before your first
     level to today (`components/progress/BrainReplay.tsx`, sharing `brain/useReplay.ts` with the
     Map): the date at the brain's foot, what each day lit, the milestones along the track. Rising
-    sparks scale with how many topics are hot, so the fire grows with what you know. The phone and
-    the light theme open Progress on its numbers instead.
+    sparks scale with how many topics are hot, so the fire grows with what you know. The phone
+    opens Progress on its numbers instead. The phone draws no 3D: its Today has a still SVG sketch
+    of the same brain (`brain/BrainSketch.tsx`: the same placed topics seen from the side, over the
+    cerebrum's edge in points), reading `GET /api/brain`, which its allowlist permits.
 
 ## The shell sandbox
 

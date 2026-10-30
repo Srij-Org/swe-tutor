@@ -43,11 +43,11 @@ export function LoginPage() {
   return (
     <div className="page-backdrop pt-safe pb-safe flex min-h-dvh items-center justify-center px-4">
       <Ambience tone="indigo" />
-      <form onSubmit={submit} method="post" className="w-full max-w-sm animate-pop space-y-5 surface rounded-3xl border border-border p-6 shadow-lift">
+      <form onSubmit={submit} method="post" className="frame w-full max-w-sm animate-pop space-y-5 bg-bg/85 p-6">
         <div className="flex items-center gap-3">
           <Logo size={48} />
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">SWE Tutor</h1>
+            <h1 className="font-display text-xl font-medium">SWE Tutor</h1>
             <p className="text-sm text-muted">Sign in to review on your phone.</p>
           </div>
         </div>
