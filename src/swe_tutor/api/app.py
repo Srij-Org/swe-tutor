@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from swe_tutor.api import content, learn, meta, pocket
+from swe_tutor.api import content, interviews, learn, meta, pocket
 from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
@@ -27,6 +27,15 @@ def startup() -> None:
         leetcode.load_problems(db, settings.curriculum_dir)
         added = scheduler.ensure_units_for_learned(db)
         scheduler.load_parameters(db)
+    if not cloud():
+        try:
+            from swe_tutor.engine import interview_import
+            from swe_tutor.engine.graph import load_graph
+
+            with session_scope() as db:
+                interview_import.import_on_start(db, load_graph(db), settings.interviews_dir)
+        except Exception:
+            log.exception("importing interview profiles failed; nothing was changed")
     try:
         with session_scope() as db:
             from swe_tutor.engine import session as sess
@@ -144,6 +153,7 @@ def create_app() -> FastAPI:
     app.include_router(pocket.router, prefix="/api")
     app.include_router(learn.router, prefix="/api")
     app.include_router(content.router, prefix="/api")
+    app.include_router(interviews.router, prefix="/api")
 
     @app.exception_handler(MacOnly)
     async def mac_only(_r: Request, e: MacOnly):

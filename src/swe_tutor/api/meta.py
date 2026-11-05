@@ -15,7 +15,7 @@ from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
-from swe_tutor.engine import leetcode, mastery, pace, prepare, project_path, stats
+from swe_tutor.engine import interview, leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
@@ -61,11 +61,16 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     due = db.query(ReviewUnit).filter(ReviewUnit.due <= now).count()
     due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
     goals = [g for g in get_setting(db, "goals") or [] if g in graph.topics]
+    applications = interview.active(db)
+    steer = interview.steering(db, graph, edges, applications)
     resting, _ = pace.levels(db, edges, now)
-    frontier = [f for f in compute_frontier(graph, edges, goals=goals) if (f.topic_id, f.level) not in resting][:6]
+    started = study._in_progress_topics(db) if steer.held_back else set()
+    frontier = [f for f in compute_frontier(graph, edges, goals=steer.goals)
+                if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)][:6]
+    # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
     open_session = db.scalars(
         select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
-                                   StudySession.kind != "pocket")  # phone sessions resume on the phone
+                                   StudySession.kind.not_in(("pocket", "interview")))
         .order_by(StudySession.started_at.desc())
     ).first()
     # Get the session you're about to resume or start ready while you look at this page.
@@ -93,6 +98,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
                       "toward_goal": f.toward_goal} for f in frontier],
         "goals": [{"id": g, "name": graph.topics[g].name, "edge": edges.get(g, 0), "target": graph.topics[g].target_level,
                    "to_go": len(path_to(graph, edges, g))} for g in goals],
+        # Interview prep: a drill suggestion per active application (engine/interview.py).
+        "interviews": interview.today_cards(db, applications),
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
         if open_session else None,
         "diagnosed_tracks": diagnosed,

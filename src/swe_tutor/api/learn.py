@@ -371,6 +371,8 @@ def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> di
         raise HTTPException(404, "Attempt not found")
     if attempt.item.kind in grade.AUTO_KINDS:
         raise ValueError("Auto-graded answers can't be disputed: they're checked mechanically.")
+    if attempt.context == "interview":
+        raise ValueError("Interview answers can't be disputed yet: they're marked as a whole exchange.")
     old = attempt.score
     outcome = grade.regrade_disputed(attempt.item, attempt.response, body.reason)
     attempt.disputed = True
@@ -453,11 +455,32 @@ def run_prompt(body: PromptBody, db: Session = Depends(get_db)) -> dict[str, Any
                          "error": r.error} for r in results]}
 
 
+def _run_interview_code(db: Session, item: Item, code: str) -> dict[str, Any]:
+    """Run in an interview drill: only if the company's interviews run code, and only on the
+    visible examples (never the hidden tests the answer is marked on)."""
+    from swe_tutor.db.models import JobApplication
+    from swe_tutor.engine import interview
+
+    app = db.get(JobApplication, item.application_id)
+    if app is not None and not interview.round_info(app, "coding")["can_run_code"]:
+        raise HTTPException(403, f"{app.company}'s coding interviews don't run code: reason it through instead.")
+    examples = (item.data.get("interview") or {}).get("example_tests") or ""
+    if examples.strip():
+        result = run_tests(code, examples)
+        return {"mode": "tests", "passed": result.passed, "total": result.total, "error": result.error,
+                "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
+                "output": result.output[-4000:], "timed_out": result.timed_out, "examples_only": True}
+    r = run_python(code, timeout=10)
+    return {"mode": "run", "stdout": r.stdout, "stderr": r.stderr, "returncode": r.returncode, "timed_out": r.timed_out}
+
+
 @router.post("/code/run")
 def run_code(body: RunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Run code from the editor. With an item_id, also run that exercise's tests (without grading)."""
     if body.item_id is not None:
         item = db.get(Item, body.item_id)
+        if item is not None and item.application_id is not None:
+            return _run_interview_code(db, item, body.code)
         if item is not None and item.kind in ("code", "modify", "fix"):
             result = run_tests(body.code, item.data["tests"])
             return {"mode": "tests", "passed": result.passed, "total": result.total, "error": result.error,

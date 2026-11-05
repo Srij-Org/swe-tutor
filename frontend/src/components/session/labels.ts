@@ -13,4 +13,5 @@ export const CONTEXT_LABEL: Record<string, string> = {
   build: 'Build',
   coding: 'Coding',
   testout: 'Test out',
+  interview: 'Interview',
 }

@@ -12,6 +12,8 @@ import { applyTheme } from './theme'
 import { IslandHost } from './components/Island'
 import { cancelOnInteraction, morphEveryNavigation } from './transitions'
 import './index.css'
+import { ApplicationPage } from './pages/Application'
+import { InterviewsPage } from './pages/Interviews'
 import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
 import { NotFoundPage } from './pages/NotFound'
@@ -67,6 +69,8 @@ const MAC_ROUTES = (
       <Route path="/progress" element={<ProgressPage />} />
       <Route path="/stats" element={<StatsPage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/interviews" element={<InterviewsPage />} />
+      <Route path="/interviews/:id" element={<ApplicationPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Route>
   </>

@@ -80,3 +80,19 @@ describe('Today', () => {
     expect(posted).toEqual([])
   })
 })
+
+describe('interview drills on Today', () => {
+  it('suggests a drill per active application and starts it', async () => {
+    Object.assign(TODAY, {
+      interviews: [{ id: 3, company: 'Acme AI', role: 'Backend Engineer', due: 2, rounds: ['coding', 'design'], weakest: 'design',
+        open_session_id: null }],
+    })
+    show()
+    expect(await screen.findByText('Interview drills')).toBeTruthy()
+    expect(screen.getByText(/Starts on system design · 2 re-solves due/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Start drill' }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+    expect(posted.some((u) => u.endsWith('/interviews/3/drill'))).toBe(true)
+    delete (TODAY as { interviews?: unknown }).interviews
+  })
+})

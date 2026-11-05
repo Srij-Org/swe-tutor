@@ -17,6 +17,10 @@ goal, never about founding engineers or startups. See docs/ARCHITECTURE.md for t
 - A new session step type needs handling in `prepare.needs`/`readiness`/`step_key` (or a preset
   `item_id`), `session.current`/`apply_learning`, and the frontend's `CONTEXT_LABEL`.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
+- Interview prep (docs/INTERVIEWS.md, `engine/interview.py`): its questions are items with `application_id` set;
+  any new query that picks bank questions must filter `Item.application_id.is_(None)` (as `generate.load_bank` does).
+  Profiles in `data/interviews/profiles/` are imported with no model calls; check them with
+  `uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles`.
 
 The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads only where `webglAvailable()` (never in
 jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) and tested on its own. Pages drive the

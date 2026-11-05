@@ -78,7 +78,10 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
     need = path_to(g, edges, topic_id)
     levels = {m.level: m for m in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id))}
     units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
-    attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False))
+    # Interview answers stay on their application's page (the phone reads this one, and a question
+    # from your CV or a job description shouldn't show up on it).
+    attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False),
+                                                                Item.application_id.is_(None))
                                .order_by(Attempt.created_at.desc()).limit(30)))
     explanation = db.scalars(select(Explanation).where(Explanation.topic_id == topic_id)
                              .order_by(Explanation.created_at.desc())).first()

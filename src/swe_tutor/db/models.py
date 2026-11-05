@@ -201,6 +201,9 @@ class Item(Base):
     retired: Mapped[bool] = mapped_column(Boolean, default=False)
     # Set for questions about a resource the learner finished (asked in their next sessions).
     resource_id: Mapped[int | None] = mapped_column(ForeignKey("resources.id"), nullable=True, index=True)
+    # Set for interview questions written for one job application: they're asked only in its
+    # drills, never in daily, focus or phone sessions (generate.load_bank leaves them out).
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
@@ -234,7 +237,7 @@ class StudySession(Base):
     __tablename__ = "study_sessions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    kind: Mapped[str]  # daily | diagnostic
+    kind: Mapped[str]  # daily | pocket | focus | diagnostic | interview
     track_id: Mapped[str | None] = mapped_column(String, nullable=True)
     started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
@@ -456,3 +459,64 @@ class LoginAttempt(Base):
     at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
     ip_hash: Mapped[str] = mapped_column(String, default="")
     ok: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
+
+# ---------------------------------------------------------------- interview prep
+
+
+class JobApplication(Base):
+    """A job you're preparing to interview for: a company and a role, its interview profile
+    (rounds, format, focus topics, reported questions, the bar; engine/interview.py), and how your
+    drills for it are going.
+
+    source: imported (a profile file written outside the app, engine/interview_import.py) |
+    researched (the in-app web research) | manual. status: active | archived; an active one with a
+    reviewed profile steers daily learning toward its focus topics.
+    state: per round, the strictness stage and recent marks; the hash of the last imported file,
+    and whether the profile was edited in the app since.
+    """
+
+    __tablename__ = "applications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
+    source: Mapped[str] = mapped_column(String, default="manual", server_default="manual")
+    company: Mapped[str]
+    role: Mapped[str]
+    job_description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String, default="active", server_default="active")
+    profile: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    debriefs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    researched_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class LearnerDocument(Base):
+    """Long text about you that the interview writer reads: kind "cv". Kept out of the settings
+    table, which the phone's allowlist serves."""
+
+    __tablename__ = "learner_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String, unique=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class InterviewCard(Base):
+    """An interview problem's own review schedule (FSRS), so it comes back to be re-solved from
+    scratch, as LeetCode problems do."""
+
+    __tablename__ = "interview_cards"
+
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
+    card: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    due: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)
+    reps: Mapped[int] = mapped_column(Integer, default=0)
+    lapses: Mapped[int] = mapped_column(Integer, default=0)
+    last_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_attempt_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

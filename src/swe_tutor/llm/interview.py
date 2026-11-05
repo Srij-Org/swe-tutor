@@ -1,0 +1,340 @@
+"""Interview prep's Claude calls: writing questions once an application's bank runs out, picking
+the interviewer's next follow-up, and marking a whole exchange (engine/interview.py runs drills).
+
+Marking is point by point, like the rest of the app (grade.rubric_score is the one scorer). Each
+point has a tier (1 core, 2 solid, 3 the role's bar): the score you see counts the tiers up to
+the round's current stage, so marking gets stricter as you improve, while mastery evidence always
+counts tiers 1-2 (engine/interview.py), so stricter marking never moves what counts as learned.
+"""
+
+import logging
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.db.models import Item, JobApplication
+from swe_tutor.engine.graph import Graph
+from swe_tutor.engine.mastery import CORRECT_SCORE
+from swe_tutor.llm import generate, grade, prompts
+from swe_tutor.llm.client import LLMError, llm
+from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice, InterviewBatch, RubricGrade, RubricPoint
+from swe_tutor.runner.code_runner import run_tests
+
+log = logging.getLogger(__name__)
+
+QUICK_KINDS = {"mcq", "two_tier"}
+CODE_KINDS = {"code", "modify", "fix"}
+# Code that fails any hidden test isn't right, however well it's explained.
+TESTS_FAIL_CAP = 0.7
+MAX_AVOID = 30
+ROUND_WRITE_KINDS = {"knowledge": ["short", "mcq", "scenario", "two_tier"], "coding": ["code"], "design": ["short", "design"]}
+
+
+# ---------------------------------------------------------------- writing
+
+
+def _profile_context(app: JobApplication, rnd: str, exclusions: list[dict[str, Any]]) -> str:
+    p = app.profile or {}
+    rounds = [r for r in p.get("rounds", []) if r["type"] == rnd]
+    lines = [f"Company: {app.company}", f"Role: {app.role}", f"Level: {p.get('level') or 'not stated'}",
+             f"Their process: {p.get('summary') or 'not known'}"]
+    for r in rounds:
+        fmt = r.get("format", {})
+        lines.append(f"This round: about {r['minutes']} minutes; code {'can' if fmt.get('can_run_code') else 'cannot'} "
+                     f"be run; AI assistant {'allowed' if fmt.get('ai_allowed') else 'not allowed'}"
+                     + ("; ML/AI system design" if r.get("ml") else "") + (f". {r['notes']}" if r.get("notes") else ""))
+    if p.get("bar", {}).get(rnd):
+        lines.append(f"The bar: {p['bar'][rnd]}")
+    reported = [q["title"] for q in p.get("reported", []) if q["round"] == rnd]
+    if reported:
+        lines.append("Reported questions (titles only; never copy a statement): " + "; ".join(reported[:12]))
+    overridden = set(p.get("exclusion_overrides", []))
+    leave_out = [e["label"] + (f" (unless {e['unless']})" if e.get("unless") else "")
+                 for e in exclusions if e["label"] not in overridden]
+    if leave_out:
+        lines.append("Never ask about: " + "; ".join(leave_out))
+    if app.job_description.strip():
+        lines.append(f"Job description (excerpt):\n{app.job_description.strip()[:3000]}")
+    return "\n".join(lines)
+
+
+def write_request(db: Session, graph: Graph, edges: dict[str, int], app: JobApplication, slot: dict[str, Any],
+                  exclusions: list[dict[str, Any]], cv: str, n: int) -> str:
+    rnd, topic = slot["round"], graph.topics[slot["topic_id"]]
+    existing = db.scalars(select(Item.prompt).where(Item.application_id == app.id, Item.topic_id == topic.id)
+                          .order_by(Item.created_at.desc()).limit(MAX_AVOID)).all()
+    avoid = "\n".join(f"- {' '.join(q.split())[:140]}" for q in existing) or "- (none yet)"
+    kinds = slot.get("kinds") or ROUND_WRITE_KINDS[rnd]
+    parts = [_profile_context(app, rnd, exclusions), "", generate._topic_context(graph, topic, slot["level"], edges)]
+    if slot.get("provenance") == "cv" and cv.strip():
+        parts += ["", "Ask about the learner's own work: a technical deep dive on a project in their CV (why they made "
+                  f"a choice, how it would scale or fail). Their CV:\n{cv.strip()[:3000]}"]
+    if slot.get("debrief"):
+        parts += ["", "In a real interview at this company the learner was asked this (as they remember it). Write it "
+                  f"as the interviewer would have asked it, complete and answerable, with its points:\n{slot['debrief'][:1500]}"]
+        n = 1
+    if slot.get("similar_to"):
+        parts += ["", f"They just missed this question; write a fresh one on the same idea, not a reworded copy:\n"
+                  f"{slot['similar_to'][:1500]}"]
+    if rnd == "design":
+        parts += ["", "Write ONE system design question as 5 stages, in order, each its own item (kind short or design): "
+                  "0 requirements, 1 back-of-the-envelope estimates, 2 API and data model, 3 high-level design, 4 a deep "
+                  "dive on the hardest part. Each stage's prompt restates the problem in a line, then asks for that stage. "
+                  "Only the deep dive has follow-ups (2-3). The diagram, if any, is Mermaid text."]
+        n = 5
+    else:
+        parts += ["", f"Write {n} {rnd} questions of these kinds (first is most typical): {', '.join(kinds)}."]
+        if rnd == "coding":
+            parts.append("Coding: a function to write, with hidden pytest `tests`, 1-2 visible `example_tests`, the "
+                         "reference solution, and points for approach, complexity, code quality and edge cases.")
+            if any(r["type"] == "coding" and r.get("format", {}).get("ai_allowed") for r in (app.profile or {}).get("rounds", [])):
+                parts.append("This company allows an AI assistant in coding interviews: add 1-2 points with dimension "
+                             "ai_use (a clear spec to the AI, checking its code against edge cases, fixing what it got "
+                             "wrong), and make the problem need judgement the AI won't supply on its own.")
+    parts += ["", f"Questions already asked for this application (don't repeat them):\n{avoid}"]
+    return "\n".join(parts)
+
+
+def write_questions(db: Session, graph: Graph, app: JobApplication, slot: dict[str, Any], n: int = 2) -> list[Item]:
+    """New interview questions for a slot (round, topic, level, provenance), checked like any
+    written question (code run against its tests; multiple-choice keys answered blind), and stored
+    for the application. A design slot gets one set of 5 stages."""
+    from swe_tutor.engine import interview, mastery
+    from swe_tutor.engine.interview_import import ImportReport, build_item
+
+    edges = mastery.topic_edges(db)
+    request = write_request(db, graph, edges, app, slot, interview.exclusions(db), interview.cv_text(db), n)
+    db.commit()  # never hold a write lock during a Claude call
+    batch = llm.structured("interview_write", prompts.INTERVIEW_WRITER, request, InterviewBatch, max_tokens=16000)
+    report = ImportReport()
+    set_id = f"w{app.id}-{uuid.uuid4().hex[:8]}" if slot["round"] == "design" else None
+    model = llm._config("interview_write")[0]
+    rows = []
+    for i, g in enumerate(batch.items):
+        q = {**g.model_dump(exclude={"points", "follow_ups", "example_tests", "minutes"}),
+             "round": slot["round"], "topic_id": slot["topic_id"] if not set_id else slot.get("stage_topics", {}).get(
+                 i, slot["topic_id"]), "level": None if set_id else slot["level"],
+             "set": set_id, "stage": i if set_id else None,
+             "interview": {"provenance": slot.get("provenance") or "style", "minutes": g.minutes,
+                           **({"slot_topic": slot["topic_id"]} if set_id else {}),
+                           **({"debrief_text": slot["debrief"]} if slot.get("debrief") else {}),
+                           "points": [p.model_dump() for p in g.points],
+                           "follow_ups": [f.model_dump() for f in g.follow_ups] if not set_id or i == 4 else [],
+                           "example_tests": g.example_tests}}
+        row = build_item(graph, app.id, q, "written", report, offline=False, model=model)
+        if row is None:
+            continue
+        if set_id is None and row.kind not in (slot.get("kinds") or ROUND_WRITE_KINDS[slot["round"]]):
+            continue
+        db.add(row)
+        rows.append(row)
+    if set_id and len(rows) != 5:
+        return []  # a design set is only useful whole
+    db.flush()
+    for e in report.errors:
+        log.info("interview question dropped: %s", e)
+    return rows
+
+
+# ---------------------------------------------------------------- follow-ups
+
+
+def follow_ups(item: Item) -> list[dict[str, Any]]:
+    return (item.data.get("interview") or {}).get("follow_ups") or []
+
+
+def transcript(item: Item, exchange: list[dict[str, Any]]) -> str:
+    """The exchange as the marker and the follow-up picker read it."""
+    lines = [f"Question:\n{item.prompt}"]
+    for turn in exchange:
+        if turn["by"] == "interviewer":
+            lines.append(f"Interviewer follow-up {turn['n'] + 1}:\n{turn['text']}")
+        else:
+            lines.append(f"Learner:\n{answer_text(item, turn.get('response') or {})}")
+    return "\n\n".join(lines)
+
+
+def answer_text(item: Item, response: dict[str, Any]) -> str:
+    """An interview answer as text: for code, the approach, complexity and edge cases written
+    beside it, then the code."""
+    parts = []
+    for key, label in (("approach", "Approach"), ("complexity", "Complexity"), ("edge_cases", "Edge cases and tests"),
+                       ("text", ""), ("diagram", "Diagram (Mermaid)")):
+        v = str(response.get(key) or "").strip()
+        if v:
+            parts.append(f"{label}:\n{v}" if label else v)
+    if response.get("code"):
+        parts.append(f"Code:\n```python\n{response['code']}\n```")
+    if not parts:
+        return generate.answer_text(item, response)
+    return "\n\n".join(parts)
+
+
+def pick_followup(item: Item, exchange: list[dict[str, Any]]) -> int | None:
+    """The follow-up to ask next (its index), or None to end the exchange. When the picker can't
+    be reached, the next unasked one."""
+    asked = {t["n"] for t in exchange if t["by"] == "interviewer"}
+    options = [(i, f) for i, f in enumerate(follow_ups(item)) if i not in asked]
+    if not options:
+        return None
+    if len(asked) == 0 and len(options) == 1:
+        return options[0][0]
+    menu = "\n".join(f"{i}. {f['question']}" for i, f in options)
+    try:
+        choice = llm.structured("interview_followup", prompts.FOLLOWUP_PICKER,
+                                f"{transcript(item, exchange)}\n\nFollow-ups you could ask:\n{menu}",
+                                FollowUpChoice, max_tokens=1000).choice
+    except LLMError:
+        return options[0][0]
+    if choice == -1 and asked:
+        return None
+    return choice if choice in dict(options) else options[0][0]
+
+
+# ---------------------------------------------------------------- marking
+
+
+def marking_points(item: Item, exchange: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The points this exchange is marked on: the main answer's, then each asked follow-up's."""
+    meta = item.data.get("interview") or {}
+    points = [{**p, "under": None} for p in meta.get("points") or []]
+    if not points:
+        points = [{"point": r, "dimension": "accuracy", "topic_id": None, "tier": 1, "under": None}
+                  for r in item.data.get("rubric", [])]
+    fus = follow_ups(item)
+    for t in exchange:
+        if t["by"] == "interviewer" and 0 <= t["n"] < len(fus):
+            points += [{**p, "under": t["n"]} for p in fus[t["n"]].get("points", [])]
+    return points
+
+
+def counted(point: dict[str, Any], stage: int, technique: bool) -> bool:
+    """Whether a point counts in the score you see at this strictness stage."""
+    if point.get("dimension") == "technique" and not technique:
+        return False
+    return int(point.get("tier") or 1) <= stage
+
+
+def _final_response(exchange: list[dict[str, Any]]) -> dict[str, Any]:
+    first = next((t for t in exchange if t["by"] == "learner"), None)
+    return (first or {}).get("response") or {}
+
+
+def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, technique: bool = True,
+                    budget_minutes: float | None = None, elapsed_ms: int | None = None,
+                    dont_know: bool = False, pair: list[dict[str, str]] | None = None) -> grade.Outcome:
+    """Mark a whole exchange. The score you see counts the points up to `stage`; the feedback's
+    `evidence_points` (tiers 1-2, no technique) are what mastery counts."""
+    meta = item.data.get("interview") or {}
+    response = _final_response(exchange)
+    over = None
+    if budget_minutes and elapsed_ms and elapsed_ms / 60000 > budget_minutes:
+        over = {"minutes": round(elapsed_ms / 60000, 1), "budget": budget_minutes}
+    extra = {"stage": stage, "over_time": over, "round": meta.get("round"), "pair_used": bool(pair),
+             "follow_up_answers": [{"question": f["question"], "answer": f.get("answer", "")}
+                                   for i, f in enumerate(follow_ups(item))
+                                   if any(t["by"] == "interviewer" and t["n"] == i for t in exchange)]}
+    if dont_know:
+        out = grade.grade(item, response, dont_know=True)
+        out.feedback.update(extra, points=[], evidence_points=[])
+        return out
+    if item.kind in QUICK_KINDS:
+        out = grade.grade(item, response)
+        out.feedback.update(extra, points=[], evidence_points=[])
+        return out
+
+    points = marking_points(item, exchange)
+    tests: dict[str, Any] = {}
+    tests_ok = None
+    if item.kind in CODE_KINDS and item.data.get("tests"):
+        result = run_tests(response.get("code", ""), item.data["tests"])
+        tests = {"tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
+                 "passed": result.passed, "total": result.total,
+                 "error": result.error or ("Timed out" if result.timed_out else ""), "output": result.output[-4000:]}
+        tests_ok = result.total > 0 and result.passed == result.total
+        met = "yes" if tests_ok else "partly" if result.passed else "no"
+        correctness = [p for p in points if p.get("dimension") == "correctness" and p.get("under") is None]
+        if not correctness:
+            points.insert(0, {"point": "Passes the hidden tests", "dimension": "correctness", "topic_id": None,
+                              "tier": 1, "under": None})
+            correctness = [points[0]]
+        for p in correctness:
+            p["tests"] = met
+
+    numbered = "\n".join(
+        f"{i + 1}. {'[tests: ' + p['tests'] + '] ' if p.get('tests') else ''}{p['point']}"
+        + (f"  (under follow-up {p['under'] + 1})" if p.get("under") is not None else "")
+        for i, p in enumerate(points))
+    prompt = (f"Kind: {item.kind}, round: {meta.get('round', '')}\n\n{transcript(item, exchange)}\n\n"
+              f"Points (numbered):\n{numbered}\n\nModel answer:\n{item.data.get('reference_answer', '')}"
+              + "".join(f"\n\nModel answer to follow-up {i + 1}:\n{f.get('answer', '')}"
+                        for i, f in enumerate(follow_ups(item))
+                        if any(t['by'] == 'interviewer' and t['n'] == i for t in exchange))
+              + (f"\n\nTime: {over['minutes']} minutes against a budget of {over['budget']}." if over else "")
+              + (f"\n\nTest results: {tests['passed']}/{tests['total']} passed." if tests else "")
+              + ("\n\nThe learner's chat with the AI assistant (allowed in this round; judge the ai_use points on "
+                 "it):\n" + "\n".join(f"{m['role']}: {m['content'][:1500]}" for m in pair[-16:]) if pair else ""))
+    lean = llm.structured("grade_interview", prompts.INTERVIEW_GRADER, prompt, AnswerGrade, max_tokens=6000)
+    if len(lean.points) != len(points):
+        log.warning("item %s: %d judgements for %d interview points; regrading", item.id, len(lean.points), len(points))
+        full = llm.structured("grade_interview", prompts.INTERVIEW_GRADER, prompt, RubricGrade, max_tokens=6000)
+        judged = [(p, rp.met, rp.note) for p, rp in zip(points, full.points, strict=False)]
+        feedback, misconceptions = full.feedback, full.misconceptions
+    else:
+        judged = [(p, j.met, j.note) for p, j in zip(points, lean.points, strict=True)]
+        feedback, misconceptions = lean.feedback, lean.misconceptions
+    marked = []
+    for p, met, note in judged:
+        if p.get("tests"):
+            met = p["tests"]  # the tests decide correctness, not the marker
+        marked.append({**p, "met": met, "note": note, "counted": counted(p, stage, technique)})
+    shown = [RubricPoint(point=p["point"], met=p["met"], note=p["note"]) for p in marked if p["counted"]]
+    score = grade.rubric_score(RubricGrade(score=0, verdict="incorrect", feedback="", rubric_hits=[], missing=[],
+                                           misconceptions=misconceptions, points=shown))
+    if tests_ok is False:
+        score = min(score, TESTS_FAIL_CAP)
+    return grade.Outcome(round(score, 3), "claude", {
+        "verdict": grade._verdict(score), "feedback": feedback, "points": marked,
+        "rubric_hits": [p["point"] for p in marked if p["met"] == "yes" and p["counted"]],
+        "missing": [p["point"] for p in marked if p["met"] != "yes" and p["counted"]],
+        "misconceptions": misconceptions, **tests, **extra, **grade._reveal(item),
+        "evidence_points": [p for p in marked if p.get("dimension") != "technique" and int(p.get("tier") or 1) <= 2],
+    })
+
+
+def points_score(points: list[dict[str, Any]], misconceptions: list[str] | None = None) -> float:
+    """grade.rubric_score over already-judged points."""
+    if not points:
+        return 0.0
+    return grade.rubric_score(RubricGrade(
+        score=0, verdict="incorrect", feedback="", rubric_hits=[], missing=[], misconceptions=misconceptions or [],
+        points=[RubricPoint(point=p["point"], met=p["met"], note=p.get("note", "")) for p in points]))
+
+
+def is_right(score: float) -> bool:
+    return score >= CORRECT_SCORE
+
+
+# ---------------------------------------------------------------- the interviewer
+
+
+def pair_context(item: Item, draft: str) -> str:
+    """What the AI pair sees: the problem and your code so far (it may write code: that's allowed)."""
+    return f"The problem:\n{item.prompt}\n\nThe candidate's code so far:\n```python\n{draft[:8000]}\n```"
+
+
+def interviewer_context(db: Session, item: Item, answered: bool) -> str:
+    """What the interviewer persona sees: the question, and the model answer only once you've
+    answered (steering clarifications never needs it)."""
+    app = db.get(JobApplication, item.application_id) if item.application_id else None
+    lines = [f"Company: {app.company}, role: {app.role}" if app else "", f"Question:\n{item.prompt}"]
+    meta = item.data.get("interview") or {}
+    if meta.get("example_tests"):
+        lines.append(f"Visible examples:\n{meta['example_tests']}")
+    if answered:
+        lines.append(f"The learner has answered. Model answer:\n{item.data.get('reference_answer', '')}")
+    else:
+        lines.append("The learner hasn't answered yet: clarify the problem only; no hints.")
+    return "\n\n".join(x for x in lines if x)

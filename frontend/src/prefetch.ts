@@ -22,6 +22,8 @@ const PAGES: [RegExp, (m: RegExpExecArray) => Fetch[]][] = [
   [/^\/progress$/, () => [[['progress'], '/progress']]],
   [/^\/stats$/, () => [[['stats'], '/stats']]],
   [/^\/settings$/, () => [settings, status, [['added-topics'], '/curriculum/added']]],
+  [/^\/interviews$/, () => [[['interviews'], '/interviews']]],
+  [/^\/interviews\/(\d+)$/, (m) => [[['interview', m[1]], `/interviews/${m[1]}`]]],
   [/^\/more$/, () => [status, settings]],
 ]
 

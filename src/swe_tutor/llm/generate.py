@@ -252,8 +252,10 @@ def check_key(g: GeneratedItem) -> bool:
     return right
 
 
-def validate_item(g: GeneratedItem) -> GeneratedItem | None:
-    """Check an item mechanically; fix what can be fixed, drop what can't."""
+def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | None:
+    """Check an item mechanically; fix what can be fixed, drop what can't. offline: no model
+    calls (questions written outside the app, engine/interview_import.py): multiple-choice keys
+    aren't answered blind again, and a delegate task's agent isn't run; code is still run."""
     if not g.prompt.strip():
         return None
     if g.kind == "mcq":
@@ -264,7 +266,7 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             log.info("dropping multiple-choice question that gives its answer away (%s)", cue)
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
-        if CHECK_KEYS and not check_key(g):
+        if CHECK_KEYS and not offline and not check_key(g):
             return None
     elif g.kind == "prompt":
         if not _valid_prompt_problem(g):
@@ -272,6 +274,8 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
     elif g.kind == "delegate":
         if not (g.tests.strip() and g.reference_answer.strip()):
             return None
+        if offline:
+            return g
         try:
             code = prompt_runner.implement(g.reference_answer)
             # The task only teaches specifying if the question alone isn't enough: an agent given
@@ -299,7 +303,7 @@ def validate_item(g: GeneratedItem) -> GeneratedItem | None:
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
         g.reasons, g.reason_index = shuffle_choices(g.reasons, g.reason_index)
-        if CHECK_KEYS and not check_key(g):
+        if CHECK_KEYS and not offline and not check_key(g):
             return None
     elif g.kind == "predict_output":
         script = extract_code(g.prompt, "bash")
@@ -438,7 +442,7 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
     """The prompt asking for `n` new questions (the system prompt is prompts.ITEM_WRITER)."""
     topic = graph.topics[topic_id]
     existing = db.scalars(
-        select(Item.prompt).where(Item.topic_id == topic_id, Item.level == level)
+        select(Item.prompt).where(Item.topic_id == topic_id, Item.level == level, Item.application_id.is_(None))
         .order_by(Item.created_at.desc()).limit(MAX_AVOID)
     ).all()
     avoid = "\n".join(f"- {' '.join(p.split())[:140]}" for p in existing) or "- (none yet)"
@@ -536,8 +540,9 @@ def load_bank(db: Session, pairs: set[tuple[str, int]]) -> Bank:
     bank: Bank = {pair: ([], set()) for pair in pairs}
     if not pairs:
         return bank
+    # Interview questions belong to their application's drills (engine/interview.py), not the bank.
     items = list(db.scalars(select(Item).where(tuple_(Item.topic_id, Item.level).in_(list(pairs)),
-                                               Item.retired.is_(False))))
+                                               Item.retired.is_(False), Item.application_id.is_(None))))
     for i in items:
         bank[(i.topic_id, i.level)][0].append(i)
     by_id = {i.id: i for i in items}
@@ -551,7 +556,7 @@ def concepts_asked(db: Session, topic_id: str, level: int) -> Counter:
     """How many answered questions at (topic, level) tested each key concept."""
     return Counter(c for c in db.scalars(
         select(Item.data["key_concept"].as_string()).join(Attempt, Attempt.item_id == Item.id)
-        .where(Item.topic_id == topic_id, Item.level == level)) if c)
+        .where(Item.topic_id == topic_id, Item.level == level, Item.application_id.is_(None))) if c)
 
 
 def _concept_ranker(items: list[Item], attempted: set[int]) -> Callable[[Item], float]:
@@ -639,7 +644,8 @@ def select_item(
             return _mark_used(new[0])
     candidates = [
         i for i in db.scalars(
-            select(Item).where(Item.topic_id == topic_id, Item.level == level, Item.retired.is_(False))
+            select(Item).where(Item.topic_id == topic_id, Item.level == level, Item.retired.is_(False),
+                               Item.application_id.is_(None))
         )
         if i.kind in kinds and i.id not in exclude and (not phone or phone_fit(i, track_id))
     ]

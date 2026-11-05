@@ -148,6 +148,8 @@ export type Today = {
   pace: Pace
   /** Levels resting after a struggle (back with a new lesson) or after many answers today. */
   resting: Resting[]
+  /** Interview prep: a drill suggestion for each active application. */
+  interviews?: { id: number; company: string; role: string; due: number; rounds: InterviewRound[]; weakest: InterviewRound; open_session_id: number | null }[]
 }
 
 export type Pace = { new_topics: number; levels: number; new_recently: boolean }
@@ -173,6 +175,8 @@ export type ItemPayload = {
     | 'two_tier'
     | 'prompt'
     | 'delegate'
+    /** Interview drills: a reported LeetCode problem, solved there and pasted back. */
+    | 'linkout'
   prompt: string
   level: number
   difficulty: number
@@ -267,6 +271,8 @@ export type Step =
       build_topics?: string[]
       /** Practice only: you have notes on this topic you can open (counts like a hint). */
       has_notes?: boolean
+      /** An interview drill's question: its round, where it comes from, its format and the exchange so far. */
+      interview?: InterviewInfo
     }
 
 /** An earlier step of the session, as it was (GET /sessions/{id}/past/{index}): read-only. */
@@ -343,7 +349,23 @@ export type Feedback = {
   /** Shell questions: what your commands printed, what the check said, and the folder afterwards. */
   shell?: { stdout: string; stderr: string; check: string; files: string; error: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
-  points?: { point: string; met: 'yes' | 'partly' | 'no'; note: string }[]
+  points?: InterviewPointMark[]
+  /** Interview drills: the strictness stage it was marked at, time over budget, model answers to the follow-ups. */
+  stage?: number
+  over_time?: { minutes: number; budget: number } | null
+  follow_up_answers?: { question: string; answer: string }[]
+}
+
+/** A marked point. Interview points also say what they're about, the tier (1 core, 2 solid, 3 the
+ * role's bar), whether it counted at this strictness, and the follow-up it was asked under. */
+export type InterviewPointMark = {
+  point: string
+  met: 'yes' | 'partly' | 'no'
+  note: string
+  dimension?: string
+  tier?: number
+  counted?: boolean
+  under?: number | null
 }
 
 export type AnswerResult = {
@@ -366,6 +388,42 @@ export type AnswerResult = {
   note_prompts?: string[]
   /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go). */
   testout?: { passed: boolean | null; level: number; remaining?: number }
+  /** Interview drills: the interviewer's next question (the exchange isn't marked until it ends). */
+  followup?: { n: number; number: number; max: number; question: string }
+  /** Interview drills: the round's strictness after this answer, and when the problem comes back. */
+  interview?: { stage: number; raised: boolean; round: InterviewRound; next_resolve: string | null }
+  /** Interview drills, after a miss: the lesson coming next, then a similar question. */
+  teaching?: { topic_id: string; level: number; name: string }
+  /** Interview drills: levels this answer learned, on any topic it touched. */
+  learned?: { topic_id: string; level: number; name: string }[]
+}
+
+export type InterviewInfo = {
+  round: InterviewRound
+  round_name: string
+  company: string
+  provenance: 'reported' | 'style' | 'general' | 'cv' | 'debrief'
+  source: { title?: string; url?: string; reported_on?: string }
+  /** The time budget for this question, and for the round. */
+  minutes: number
+  round_minutes: number
+  can_run_code: boolean
+  ai_allowed: boolean
+  has_examples: boolean
+  /** How these questions are marked: shown the first time you do this round type. */
+  primer: string | null
+  /** Follow-ups asked so far. */
+  follow_ups: { n: number; text: string }[]
+  max_follow_ups: number
+  /** A design set's stage (0-4) and its name. */
+  stage: number | null
+  stage_name: string | null
+  /** A reported LeetCode problem, solved there. */
+  linkout: { slug: string; title: string; url: string } | null
+  /** 1 core points, 2 adds solid ones, 3 the role's real bar. */
+  strictness: number
+  /** A problem back to be re-solved from scratch. */
+  resolve: boolean
 }
 
 /** A note in your own words, checked by Claude for accuracy (check is null until it's done). */
@@ -686,4 +744,83 @@ export type Progression = {
     est_hours: number | null
     milestones: number
   }[]
+}
+
+// ---------------------------------------------------------------- interview prep
+
+export type InterviewRound = 'coding' | 'design' | 'knowledge'
+
+export const ROUND_NAMES: Record<InterviewRound, string> = {
+  coding: 'Coding',
+  design: 'System design',
+  knowledge: 'Role knowledge',
+}
+
+export type ApplicationSummary = {
+  id: number
+  slug: string | null
+  company: string
+  role: string
+  status: 'active' | 'archived'
+  /** imported: a profile file written outside the app; researched: the in-app web research. */
+  source: 'imported' | 'researched' | 'manual'
+  /** Its profile has been checked, so it can be drilled and steers daily learning. */
+  reviewed: boolean
+  rounds: InterviewRound[]
+  focus_count: number
+  created_at: string | null
+  archived_at: string | null
+}
+
+/** Something today's interviews don't ask, left out of interview questions. */
+export type Exclusion = { label: string; topic_ids: string[]; unless: string }
+
+export type InterviewsList = { applications: ApplicationSummary[]; has_cv: boolean; exclusions: Exclusion[] }
+
+export type InterviewProfileRound = {
+  type: InterviewRound
+  count: number
+  minutes: number
+  format: { can_run_code: boolean; ai_allowed: boolean; editor: string }
+  ml: boolean
+  notes: string
+}
+
+export type ReportedQuestion = {
+  round: InterviewRound
+  title: string
+  leetcode_slug: string
+  url: string
+  source_title: string
+  source_url: string
+  reported_on: string
+  topic_ids: string[]
+}
+
+export type InterviewProfile = {
+  summary?: string
+  level?: string
+  rounds?: InterviewProfileRound[]
+  focus?: { topic_id: string; round: InterviewRound; why: string }[]
+  bar?: Partial<Record<InterviewRound, string>>
+  reported?: ReportedQuestion[]
+  proposals?: { id: string; name: string; track_id: string; summary: string; status?: string; rationale?: string }[]
+  exclusion_overrides?: string[]
+  sources?: { title: string; url: string; accessed: string }[]
+}
+
+export type ApplicationDetail = ApplicationSummary & {
+  job_description: string
+  profile: InterviewProfile
+  focus: { topic_id: string; round: InterviewRound; why: string; name: string; track: string; edge: number; target: number }[]
+  researched_at: string | null
+  reviewed_at: string | null
+  debriefs: { held_on: string; questions: { round: InterviewRound; text: string }[] }[]
+  edited_in_app: boolean
+  warnings?: string[]
+  /** Per round: half your recent marks (at their strictness), half the focus topics' depth. */
+  readiness: Partial<Record<InterviewRound, { score: number | null; drilled: number | null; depth: number | null; answers: number; stage: number; topics: number }>>
+  history: { attempt_id: number; item_id: number; round: InterviewRound; prompt: string; score: number; at: string; provenance: string }[]
+  due: { item_id: number; prompt: string; due: string | null; last_score: number | null }[]
+  open_session_id: number | null
 }

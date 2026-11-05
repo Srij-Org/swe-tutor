@@ -238,7 +238,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     sit off the ramp; pages no longer wear hues of their own (every tone resolves to the accent or
     a status). Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
     for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
-    ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-7), the
+    ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-8), the
     regions (tracks, with how many topics are lit) and your status, and warnings also go up once
     as island messages when the app opens. Motion outside sessions is one orchestrated moment per
     page (a title decodes once: `DecodeTitle`) plus what answers your input; motion plays once
@@ -299,6 +299,50 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     opens Progress on its numbers instead. The phone draws no 3D: its Today has a still SVG sketch
     of the same brain (`brain/BrainSketch.tsx`: the same placed topics seen from the side, over the
     cerebrum's edge in points), reading `GET /api/brain`, which its allowlist permits.
+
+20. **Interview prep** (`engine/interview.py`, `api/interviews.py`, the Interviews page, key 8;
+    [INTERVIEWS.md](INTERVIEWS.md) has the profile file format). Drills for real job applications:
+    coding, system design and role knowledge (never behavioural), in each company's current style,
+    marked and taught like everything else, and counting toward the same topics.
+    - **An application** is a company and role, an optional job description, and an editable
+      **profile**: rounds, their time and format (can code be run? is AI allowed?), focus topics,
+      reported questions with source and date, the bar, and proposals for missing skills (added
+      like catch-up topics, to `data/added-topics.yaml`). Profiles are usually written outside
+      the app, by a Claude Code session, into `data/interviews/profiles/`, with a starter bank of
+      questions. They're imported on start and from the page with no model calls
+      (`engine/interview_import.py`): code is still run against its tests. The in-app research
+      (`llm/interview_research.py`) is an optional, non-essential button. The CV
+      (`learner_documents`) and job descriptions never reach the phone, and never the vault.
+    - **Questions** are bank items tied to their application (`items.application_id`), so daily
+      and phone sessions never see them (`generate.load_bank`). Each has rubric points with a
+      dimension, the topic it's evidence for and a **tier** (1 core, 2 solid, 3 the role's bar).
+    - **Drills** are open-ended sessions (`kind` interview, `interview` steps). The next question
+      comes from the weakest round first, mixing round types, with a debriefed question first and a
+      due re-solve at most every other question (`interview_cards`: each problem's own FSRS
+      schedule). Unseen bank questions come first; a slot with none is written ahead
+      (`prepare.interview_key`). Each question shows its provenance and a soft timer.
+    - **An exchange**: your answer, then up to three follow-ups the interviewer picks from the
+      question's candidates (`llm/interview.pick_followup`), then one mark for all of it
+      (`grade_interview`, the same point-by-point scoring). The score you see counts tiers up to
+      the round's strictness stage, which rises after three right in a row; mastery counts tiers
+      1-2 only, on every topic the points touch (the question's own at full weight, the others at
+      half), so stricter marking never moves what counts as learned. Hidden tests decide coding's
+      correctness (a failing test caps the score at 0.7); Run shows only the visible examples,
+      and only if the company's interviews run code. Clarifying questions go to the interviewer
+      (`interviewer:` thread, in character, never a hint); tutor hints count as hints. In
+      AI-allowed rounds an AI pair (`pair:` thread) may write code: its chat is marked (`ai_use`)
+      and the answer counts at half weight. Technique is marked once its round's primer has been
+      shown. The model answer is always shown; a miss brings the lesson for its weakest topic,
+      then a similar question, and the problem comes back later rather than now.
+    - **System design** runs as a set of five stages (requirements, estimates, API and data
+      model, high-level design, a deep dive with the follow-ups), each marked on its own topic,
+      with a Mermaid diagram previewed as you write. ML roles get ML stages.
+    - **The rest of the app**: Today suggests a drill for each active application. An active,
+      checked application steers daily learning: its focus topics join your goals, and topics on
+      the exclusion list you haven't started aren't begun, unless one is on the way to a focus
+      topic. Each application shows readiness per round (half recent marks at their strictness,
+      half the focus topics' depth), its history, debriefs, and its topics lit on the brain
+      behind the page. The vault gets one note per application in `Interviews/`.
 
 ## The shell sandbox
 

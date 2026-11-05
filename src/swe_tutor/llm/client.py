@@ -60,11 +60,19 @@ EFFORT: dict[str, str] = {
     "check_key": "medium",
     "run_learner_prompt": "low",
     "delegate_impl": "low",
+    "interview_research": "high",
+    "interview_structure": "low",
+    "interview_write": "low",
+    "interview_followup": "low",
+    "interviewer": "low",
+    "grade_interview": "medium",
+    "interview_pair": "low",
 }
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.
-NON_ESSENTIAL = {"resources", "projects", "code_review", "curriculum_research"}
+NON_ESSENTIAL = {"resources", "projects", "code_review", "curriculum_research", "interview_research",
+                 "interview_structure"}
 
 
 class LLMError(Exception):

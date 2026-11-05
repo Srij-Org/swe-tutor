@@ -63,7 +63,8 @@ VERDICT_LABEL = {"correct": "Right", "partially_correct": "Partly right", "incor
 CONTEXT_LABEL = {"practice": "practice", "try_first": "try-first", "review": "review", "diagnostic": "diagnostic",
                  "remediation": "catch-up", "recall": "recall", "coding": "coding", "testout": "test out",
                  "retest": "re-test", "check": "lesson check"}
-SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic": "Diagnostic"}
+SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic": "Diagnostic",
+                 "interview": "Interview drill"}
 RIGHT = mastery_mod.CORRECT_SCORE  # a score at or above this counts as right, as everywhere
 MAX_CODE_LINES = 80
 MAX_CHAT_CHARS = 2000
@@ -443,7 +444,9 @@ class Mistake:
 def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
     """Wrong and partly right answers, newest first. "Don't know" in a diagnostic isn't a mistake:
     it only says the topic is still ahead."""
-    stmt = select(Attempt).join(Item).where(Attempt.discounted.is_(False)).order_by(Attempt.created_at)
+    # Interview answers are kept in their application's note (Interviews/), with the exchange.
+    stmt = (select(Attempt).join(Item).where(Attempt.discounted.is_(False), Item.application_id.is_(None))
+            .order_by(Attempt.created_at))
     if topic_id is not None:
         stmt = stmt.where(Item.topic_id == topic_id)
     attempts = list(db.scalars(stmt))
@@ -608,7 +611,8 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     prereqs = [graph.topics[e.prereq_id] for e in graph.prereqs.get(topic_id, [])]
     unlocks = [graph.topics[e.topic_id] for e in graph.dependents.get(topic_id, [])]
     attempts = list(db.scalars(
-        select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False))
+        select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False),
+                                         Item.application_id.is_(None))
         .order_by(Attempt.created_at.desc()).limit(200)
     ))
     studied = stats.studied_lessons(db)
@@ -1293,6 +1297,93 @@ def write_project_note(db: Session, graph: Graph, project: Project, vault: Vault
                      PROJECT_TEMPLATE.replace("{title}", project.title), {"project": body})
 
 
+INTERVIEW_TEMPLATE = "{{interview}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+INTERVIEW_QUESTIONS_SHOWN = 12
+
+
+def interview_rel(app) -> str:
+    return f"Interviews/{safe_filename(f'{app.company} - {app.role}')}.md"
+
+
+def _exchange_text(item: Item, exchange: list[dict[str, Any]]) -> str:
+    from swe_tutor.llm.interview import answer_text
+
+    lines = []
+    for t in exchange:
+        if t["by"] == "interviewer":
+            lines.append(f"**Follow-up:** {t['text']}")
+        else:
+            lines.append(answer_text(item, t.get("response") or {}) or "_(I don't know)_")
+    return "\n\n".join(lines)
+
+
+def write_interview_note(db: Session, graph: Graph, app, vault: Vault | None = None) -> None:
+    """One note per job application (Interviews/): its profile, readiness and its questions as
+    self-tests (the question visible; your exchange and the model answer folded). Never the CV or
+    the job description: the vault syncs to your phone through iCloud."""
+    from swe_tutor.engine import interview
+
+    vault = vault or get_vault()
+    p = app.profile or {}
+    edges = mastery_mod.topic_edges(db)
+    ready = interview.readiness(graph, app, edges)
+    out = [f"**{app.role}** · {app.status} · profile {app.source}", ""]
+    if p.get("summary"):
+        out += [f"> {p['summary']}", ""]
+    out += ["## Rounds"]
+    for r in p.get("rounds", []):
+        fmt = r.get("format", {})
+        bits = [f"{r['minutes']} min"] + (["code can be run"] if r["type"] == "coding" and fmt.get("can_run_code") else []) \
+            + (["AI allowed"] if fmt.get("ai_allowed") else []) + (["ML/AI"] if r.get("ml") else [])
+        rd = ready.get(r["type"], {})
+        score = f" · readiness {round(rd['score'] * 100)}%" if rd.get("score") is not None else ""
+        out.append(f"- **{interview.ROUND_NAMES[r['type']]}** ({', '.join(bits)}){score}")
+        if p.get("bar", {}).get(r["type"]):
+            out.append(f"    - _The bar:_ {p['bar'][r['type']]}")
+    focus = [graph.topics[f["topic_id"]] for f in p.get("focus", []) if f["topic_id"] in graph.topics]
+    if focus:
+        out += ["", "## Focus topics", ", ".join(link(t) for t in focus)]
+    reported = p.get("reported", [])
+    if reported:
+        out += ["", "## Reported questions"]
+        for q in reported:
+            title = f"[{q['title']}]({q['url']})" if q.get("url") else q["title"]
+            src = f"[{q['source_title'] or 'source'}]({q['source_url']})" if q.get("source_url") else q.get("source_title", "")
+            when = f", {q['reported_on']}" if q.get("reported_on") else ""
+            out.append(f"- {interview.ROUND_NAMES.get(q['round'], q['round'])}: {title}" + (f" ({src}{when})" if src or when else ""))
+    rows = db.execute(select(Attempt, Item).join(Item, Attempt.item_id == Item.id).where(Item.application_id == app.id)
+                      .order_by(Attempt.created_at.desc())).all()
+    latest: dict[int, tuple[Attempt, Item]] = {}
+    for a, i in rows:
+        latest.setdefault(i.id, (a, i))
+    shown = sorted(latest.values(), key=lambda ai: (ai[0].score >= RIGHT, -ai[0].created_at.timestamp()))
+    if shown:
+        misses = sum(a.score < RIGHT for a, _ in latest.values())
+        out += ["", "## Questions",
+                f"_Answer each one before you open it. Still to get right first ({misses})._"]
+        for a, i in shown[:INTERVIEW_QUESTIONS_SHOWN]:
+            meta = i.data.get("interview") or {}
+            mark = "✅" if a.score >= RIGHT else "🟡" if a.score >= 0.4 else "🔴"
+            fb = a.feedback or {}
+            model = fb.get("reference_answer") or i.data.get("reference_answer", "")
+            if i.kind in ("code", "modify", "fix", "linkout") and model and "```" not in model:
+                model = f"```python\n{model.rstrip()}\n```"
+            model += "".join(f"\n\n**{f['question']}**\n{f['answer']}" for f in fb.get("follow_up_answers", []))
+            out += ["", f"### {mark} {interview.ROUND_NAMES.get(meta.get('round', 'knowledge'), '')} · "
+                        f"{a.created_at:%Y-%m-%d} · {round(a.score * 100)}%", i.prompt.strip(), "",
+                    callout("question", "My answer", _exchange_text(i, (a.response or {}).get("exchange", []))), "",
+                    callout("success", "Model answer", model)]
+    if app.debriefs:
+        out += ["", "## Debriefs"]
+        for d in app.debriefs:
+            out += [f"- **{d.get('held_on', '')}**"] + [f"    - {interview.ROUND_NAMES.get(q['round'], q['round'])}: {q['text']}"
+                                                         for q in d.get("questions", [])]
+    vault.write_note(interview_rel(app), {"tags": ["swe-tutor", "interview"], "company": app.company, "role": app.role,
+                                          "status": app.status, "updated": now_iso(),
+                                          "cssclasses": ["swe-interview"]},
+                     INTERVIEW_TEMPLATE, {"interview": "\n".join(out)})
+
+
 def write_resources_index(db: Session, graph: Graph, vault: Vault | None = None) -> None:
     vault = vault or get_vault()
     by_topic: dict[str, list[Resource]] = {}
@@ -1359,6 +1450,10 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
     write_resources_index(db, graph, vault)
     for project in db.scalars(select(Project).where(Project.status != "proposed")):
         write_project_note(db, graph, project, vault)
+    from swe_tutor.db.models import JobApplication
+
+    for app in db.scalars(select(JobApplication)):
+        write_interview_note(db, graph, app, vault)
     vault.mark_upgraded()
     if commit:
         vault.commit(f"tutor: sync {now_iso()}")

@@ -4,6 +4,7 @@ import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, S
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step } from '../api'
+import { InterviewStep } from '../components/session/InterviewStep'
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
 import { CatchupBanner } from '../components/session/Catchup'
@@ -31,7 +32,15 @@ const WIDE = '(min-width: 1024px)'
  * reading size, with the tutor sliding over when you ask for it. */
 const WORKSPACE = new Set(['code', 'modify', 'fix', 'shell', 'design', 'review_diff', 'prompt', 'delegate'])
 export function stepLayout(step: Step | undefined): 'workspace' | 'reading' {
-  return step?.type === 'item' && WORKSPACE.has(step.item.kind) ? 'workspace' : 'reading'
+  if (step?.type !== 'item') return 'reading'
+  // Interview code, link-outs and system design (with its diagram) are worked at too.
+  if (step.interview && (step.item.kind === 'linkout' || step.interview.round !== 'knowledge')) return 'workspace'
+  return WORKSPACE.has(step.item.kind) ? 'workspace' : 'reading'
+}
+
+/** A drill's step (an interview question, or a lesson after a miss): drills are open-ended. */
+function inDrill(step: Step | undefined): boolean {
+  return (step?.type === 'item' && !!step.interview) || (step?.type === 'lesson' && !!(step.step as { interview?: number }).interview)
 }
 
 function BreakNudge() {
@@ -342,7 +351,9 @@ export function SessionPage() {
   )
   const boot =
     step && step.type !== 'complete' && !moved && step.progress.done === 0 && step.step.type !== 'diagnostic'
-      ? `> session ${sessionId} · ${step.progress.total} steps${step.progress.minutes_left ? ` · ~${step.progress.minutes_left} min` : ''} · ready`
+      ? inDrill(step)
+        ? `> interview drill ${sessionId} · open-ended · ready`
+        : `> session ${sessionId} · ${step.progress.total} steps${step.progress.minutes_left ? ` · ~${step.progress.minutes_left} min` : ''} · ready`
       : null
   const backLabel = step?.type === 'item' ? 'Back to current question' : step?.type === 'lesson' ? 'Back to the lesson' : 'Back to where you were'
 
@@ -387,7 +398,11 @@ export function SessionPage() {
             <X className="h-5 w-5" />
           </button>
           <div className="flex-1">
-            {progress && (
+            {progress && inDrill(step) ? (
+              <p className="text-xs text-muted">
+                Interview drill · question {progress.done + 1} · end it whenever you like
+              </p>
+            ) : progress && (
               <>
                 <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
                 <p className="mt-1 text-xs text-muted">
@@ -515,7 +530,18 @@ export function SessionPage() {
                     <CatchupBanner info={step.catchup} retry={step.type === 'item' && step.context === 'retry'} />
                   </div>
                 )}
-                {step.type === 'item' && (
+                {step.type === 'item' && step.interview && (
+                  <InterviewStep
+                    key={step.item.id}
+                    data={step}
+                    sessionId={sessionId}
+                    tutor={tutor}
+                    onAnswered={onAnswered}
+                    onContinue={() => go('next')}
+                    onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
+                  />
+                )}
+                {step.type === 'item' && !step.interview && (
                   <ItemStep
                     key={step.item.id}
                     data={step}

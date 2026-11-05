@@ -8,6 +8,8 @@ const TODAY: Framing = { mode: 'side', centreX: 0.36, centreY: 0.53, distance: 4
 const TODAY_NARROW: Framing = { mode: 'side', centreX: 0.5, centreY: 0.42, distance: 5 }
 /** Every other page: a small glyph in the bottom-right corner. */
 const GLYPH: Framing = { mode: 'side', centreX: 0.93, centreY: 0.9, distance: 4.4 }
+/** An interview application's page: larger in the corner, with the topics its interviews ask lit. */
+const APPLICATION: Framing = { mode: 'side', centreX: 0.86, centreY: 0.78, distance: 5.2 }
 /** The Map: the whole window, free to turn. */
 export const ORBIT: Framing = { mode: 'orbit', centreX: 0.5, distance: 5.4 }
 /** A session's end: the brain above the recap, where what you learned ignites. */
@@ -24,5 +26,6 @@ export const FORWARD = new Set(['/', '/progress'])
 /** The brain's framing on `path`, and how strongly it shows there. */
 export function framingFor(path: string, width: number): { framing: Framing; opacity: number } {
   if (FORWARD.has(path)) return width >= WIDE ? { framing: TODAY, opacity: 1 } : { framing: TODAY_NARROW, opacity: 0.3 }
+  if (/^\/interviews\/\d+$/.test(path) && width >= WIDE) return { framing: APPLICATION, opacity: 0.8 }
   return { framing: GLYPH, opacity: 0.55 }
 }

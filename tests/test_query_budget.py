@@ -22,6 +22,8 @@ BUDGETS = {
     "/api/prepare/status": 25,
     "/api/brain": 10,
     "/api/brain/history": 4,
+    "/api/interviews": 5,
+    "/api/interviews/1": 14,
 }
 
 
@@ -43,7 +45,7 @@ def client(tmp_path, monkeypatch):
 def _seed(sessions: int) -> None:
     """`sessions` past sessions, each with six answers across a few topics and levels."""
     from swe_tutor.db.base import session_scope
-    from swe_tutor.db.models import Attempt, Item, StudySession
+    from swe_tutor.db.models import Attempt, InterviewCard, Item, JobApplication, StudySession
     from swe_tutor.engine import mastery, scheduler
 
     topics = ["py-loops", "py-conditionals", "py-expressions", "tool-shell", "net-internet-basics"]
@@ -66,6 +68,24 @@ def _seed(sessions: int) -> None:
                                created_at=at + timedelta(minutes=2 * k)))
                 mastery.record_direct(db, topic, level, mastery.Evidence(1.0, mastery.DIRECT_WEIGHT))
                 scheduler.ensure_unit(db, topic, level, when=at)
+            # An interview drill's answers, with their re-solve schedules.
+            app = db.get(JobApplication, 1) or JobApplication(
+                id=1, company="Acme", role="SWE", reviewed_at=at, state={}, debriefs=[],
+                profile={"rounds": [{"type": "coding", "minutes": 45, "format": {}}],
+                         "focus": [{"topic_id": "dsa-arrays-hashing", "round": "coding", "why": ""}]})
+            db.add(app)
+            db.flush()
+            for k in range(2):
+                item = Item(topic_id="dsa-arrays-hashing", level=3, kind="short", prompt=f"Interview {n} {k}", model="t",
+                            application_id=1, data={"interview": {"round": "coding"}})
+                db.add(item)
+                db.flush()
+                a = Attempt(item_id=item.id, session_id=s.id, context="interview", score=0.5, response={},
+                            feedback={"verdict": "partially_correct"}, created_at=at)
+                db.add(a)
+                db.flush()
+                db.add(InterviewCard(item_id=item.id, application_id=1, due=at, reps=1, lapses=0, last_score=0.5,
+                                     last_attempt_id=a.id))
 
 
 def _queries(client: TestClient) -> dict[str, int]:

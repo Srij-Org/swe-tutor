@@ -26,7 +26,7 @@ from swe_tutor.vault import obsidian
 log = logging.getLogger(__name__)
 
 # Bump when note templates gain sections; existing notes are upgraded on their next write.
-VAULT_VERSION = 12
+VAULT_VERSION = 13
 
 BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
 MY_NOTES_HEADING = "## My notes"
@@ -45,8 +45,9 @@ RETIRED_HEADINGS = {"## Lessons", "## My explanation", "## Misconceptions I've h
 # Frontmatter keys older layouts wrote and the current one doesn't.
 RETIRED_KEYS = ("mastery",)
 GITIGNORE = ".obsidian/workspace*\n.obsidian/cache\n.trash/\n.DS_Store\n.*.swe-tmp\n"
-FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects")
-TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project", "needs-work")
+FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects", "Interviews")
+TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project", "needs-work",
+                      "interview")
 # The tutor's cssclasses (for the notes snippet) start with this; yours are kept alongside.
 TUTOR_CLASS_PREFIX = "swe-"
 

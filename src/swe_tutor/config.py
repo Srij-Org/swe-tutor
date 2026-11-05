@@ -62,6 +62,12 @@ class Settings(BaseSettings):
         return self.data_dir / "added-topics.yaml"
 
     @property
+    def interviews_dir(self) -> Path:
+        """Interview prep files: `inbox/` (job descriptions you drop in) and `profiles/` (each
+        application's profile and starter questions, imported on start: engine/interview_import.py)."""
+        return self.data_dir / "interviews"
+
+    @property
     def vault_name(self) -> str:
         return self.vault_name_override or self.vault_dir.name
 

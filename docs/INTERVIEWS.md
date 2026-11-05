@@ -1,0 +1,179 @@
+# Interview prep: writing profile files
+
+Interview prep (`engine/interview.py`, the Interviews page) drills you for real job applications:
+coding, system design and role knowledge, in each company's current style, marked like the rest of
+the app and counting toward the same topics. No behavioural rounds.
+
+To save API credits, an application's research and its first questions are written **outside the
+app**, by a Claude Code session, into a file the app imports with no model calls. Only marking and
+the interviewer's follow-ups use the API, since they react to your answers. The in-app research
+button exists but costs credits.
+
+## The workflow
+
+1. Drop each job description into `data/interviews/inbox/`, one `.md` or `.txt` file per job, with
+   the company and role on the first lines. `data/` is gitignored, so this is your data, not the
+   repo's.
+2. In Claude Code, ask for the profiles to be written. For each inbox file the session:
+   - reads the job description;
+   - web-searches the company's **current** process: recent interview write-ups, the careers and
+     engineering pages. It notes each source's URL and date;
+   - writes `data/interviews/profiles/<slug>.yaml` in the format below;
+   - runs the check until it's clean:
+     ```bash
+     uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles
+     ```
+3. Start the app, or press **Import** on the Interviews page. New files become applications; a
+   changed file updates its application, unless you've edited that profile in the app (then your
+   edits win and the import reports a conflict); questions are added once each.
+
+The slug is the file name: keep it stable (`acme-ai-backend-engineer.yaml`). Re-importing the same
+file changes nothing.
+
+## Rules for the writer
+
+- **Only what today's interviews ask.** Follow the research and the job description. Leave out the
+  exclusion list (Interviews page; by default: shell and terminal commands, tool trivia such as git
+  and editor features, exact syntax and API recall, maths derivations unless the role is ML-heavy and
+  the research says they're asked).
+- **No behavioural rounds or questions.** The import drops them.
+- **Topic ids must exist** in `curriculum/tracks/*.yaml` (or your `data/added-topics.yaml`). A skill the
+  curriculum lacks goes under `proposals`, never as a made-up id.
+- **Provenance is honest.**
+  - `reported`: only with a found source (`source.url`); otherwise the import shows it as `style`.
+  - `style`: written in the company's style.
+  - `general`: a common interview question.
+  - `cv`: about the learner's own projects.
+  - `debrief`: from a debrief.
+- **LeetCode problems are pointers, never copies.** Use `kind: linkout` with the title and the
+  `https://leetcode.com/problems/<slug>/` URL. The prompt is at most a line about what to do (400
+  characters). Never paste the problem statement.
+- **Multiple choice gives nothing away**: options of similar length, the right one never the
+  longest by far, and the explanation never naming options by position. The check rejects
+  questions that do.
+- **Code must pass its own tests.** `tests` are hidden; `interview.example_tests` are the ones Run may
+  show (when the company's format allows running code). The reference solution must pass both. Code
+  is `solution.py`; tests do `from solution import *`.
+- **Rubric points are marked one by one.** Each has:
+  - a `dimension`
+  - a `topic_id`: the topic it's evidence for, or none, which means the question's own topic.
+    Technique points never count as topic evidence.
+  - a `tier`: 1 is core, 2 is solid, 3 is the role's real bar.
+
+  Marking starts at tiers 1-2 and adds tier 3 as your marks improve. Mastery only ever counts tiers
+  1-2.
+- **A starter bank** per application: about 6 knowledge questions (a mix of `mcq`/`two_tier` and
+  explain-style `short`/`scenario`), 3 coding problems (`code`, or `linkout` for reported LeetCode
+  problems; `delegate` if the company allows AI in interviews), and 1 system design set (5 stages;
+  ML/AI system design when the role needs it). Give each explain-style and design question 2-3
+  `follow_ups`, the probing questions an interviewer would ask next, with their own points.
+
+## The format
+
+```yaml
+company: Acme AI
+role: Backend Engineer
+inbox_file: acme-backend.md          # in data/interviews/inbox/: becomes the job description
+profile:
+  summary: A coding screen, then two coding rounds and a system design round.
+  level: graduate                    # intern | graduate | junior | mid
+  rounds:                            # coding | design | knowledge
+    - type: coding
+      count: 2
+      minutes: 45                    # the soft timer's budget
+      format: {can_run_code: true, ai_allowed: false, editor: CoderPad}
+      notes: Medium LeetCode-style, expected to test aloud.
+    - {type: design, count: 1, minutes: 45, ml: false}
+  focus:                             # the curriculum topics these interviews lean on
+    - {topic_id: dsa-arrays-hashing, round: coding, why: Most reported problems use hash maps}
+    - {topic_id: db-indexes, round: knowledge, why: The posting asks for Postgres}
+  bar:
+    coding: Optimal solution with complexity stated, tested aloud.
+    design: Clear requirements and estimates; one deep dive with trade-offs.
+  reported:                          # questions people report, with where and when
+    - {round: coding, title: Two Sum, leetcode_slug: two-sum, url: "https://leetcode.com/problems/two-sum/",
+       source_title: A candidate's write-up, source_url: "https://…", reported_on: 2026-09}
+  sources:
+    - {title: Acme engineering blog, url: "https://…", accessed: 2026-11-05}
+  exclusion_overrides: []            # exclusion labels this role does ask about after all
+proposals:                           # skills the curriculum lacks (you approve them in the app)
+  - track_id: ai-eng
+    id: ai-structured-outputs
+    name: Structured outputs from LLMs
+    summary: Getting JSON that fits a schema out of a model, and checking it.
+    prereq_ids: [ai-llm-apis]
+    required_by: []                  # [{id, level}] existing topics that build on it
+    key_terms: [JSON schema, constrained decoding]
+    levels: []                       # optional: five lines, L1 Recall to L5 Design
+    target_level: 2
+    core_concepts: []                # ids from curriculum/concepts.yaml
+    rationale: The posting asks for it.
+    round: knowledge
+questions:
+  - import_key: acme-k1              # unique within the file; never reuse one for a different question
+    round: knowledge                 # knowledge: mcq | two_tier | short | scenario
+    topic_id: db-indexes             # coding: code | modify | fix | delegate | linkout
+    kind: short                      # design: design | scenario | short
+    difficulty: 2                    # 1-3
+    level: 2                         # optional: knowledge 2, coding 3, design stages 3-4 (capped at the topic's target)
+    prompt: Why can an index make a query on `orders.customer_id` faster, and what does it cost on writes?
+    reference_answer: The model answer, shown after marking.
+    explanation: Why, and the common traps.
+    interview:
+      provenance: style              # reported | style | general | cv | debrief
+      source: {title: …, url: "https://…", reported_on: 2026-09}
+      minutes: 4
+      points:
+        - {point: Lookups use the sorted index instead of scanning, dimension: accuracy, topic_id: db-indexes, tier: 1}
+        - {point: Writes must also update the index, dimension: tradeoffs, topic_id: db-indexes, tier: 2}
+      follow_ups:
+        - question: When would Postgres ignore that index?
+          answer: When most rows match, a sequential scan is cheaper.
+          points: [{point: Low selectivity makes a scan cheaper, dimension: depth, topic_id: db-query-planning, tier: 2}]
+  - import_key: acme-c1
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: code
+    prompt: Return the indices of the two numbers in `nums` that add up to `target`.
+    starter_code: "def two_sum(nums, target):\n    pass\n"
+    reference_answer: |
+      def two_sum(nums, target): ...
+    tests: |
+      from solution import *
+      def test_pairs(): ...
+    interview:
+      example_tests: |
+        from solution import *
+        def test_example(): ...
+      points:
+        - {point: States the brute force, then the hash map idea, before coding, dimension: approach, tier: 1}
+        - {point: O(n) time and space, stated, dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: Handles no pair and duplicates, dimension: edge_cases, tier: 2}
+  - import_key: acme-c2
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: linkout
+    prompt: Solve it there, then paste your solution here with its complexity.
+    interview:
+      provenance: reported
+      source: {title: …, url: "https://…"}
+      linkout: {title: Group Anagrams, url: "https://leetcode.com/problems/group-anagrams/"}
+      points: [{point: A canonical key per word (sorted letters or counts), dimension: correctness, tier: 1}]
+  - import_key: acme-d1-0            # a design set: stages 0-4 share `set`
+    round: design
+    set: acme-d1
+    stage: 0                         # 0 requirements, 1 estimates, 2 API & data model, 3 high-level, 4 deep dive
+    topic_id: ds-design-process
+    kind: short
+    prompt: "Design a URL shortener for Acme's marketing links. First: what are the requirements?"
+    reference_answer: …
+    interview:
+      points: [{point: Separates functional from non-functional requirements, dimension: requirements, tier: 1}]
+```
+
+Dimensions:
+- **Correctness and approach:** `correctness`, `complexity`, `approach`, `code_quality`, `edge_cases`
+- **How you work:** `technique`, `communication`, `ai_use`
+- **Knowledge:** `accuracy`, `depth`, `tradeoffs`
+- **Design stages:** `requirements`, `estimates`, `api`, `data_model`, `architecture`, `scaling`,
+  `reliability`

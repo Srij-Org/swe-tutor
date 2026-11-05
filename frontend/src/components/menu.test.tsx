@@ -1,5 +1,5 @@
 // The menu replaces the sidebar: M opens it under the top frame with the pages, the brain's regions
-// and your status; Esc closes it and hands focus back; 1-7 jump to a page. Warnings show there, and
+// and your status; Esc closes it and hands focus back; 1-8 jump to a page. Warnings show there, and
 // once as island messages when the app opens.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -57,6 +57,7 @@ function show(Shell = Layout, Host = IslandHost) {
           <Route element={<Shell />}>
             <Route index element={<p>Today page</p>} />
             <Route path="/map" element={<p>Map page</p>} />
+            <Route path="/interviews" element={<p>Interviews page</p>} />
             <Route path="*" element={<p>Other page</p>} />
           </Route>
         </Routes>
@@ -91,6 +92,14 @@ describe('the menu', () => {
     fireEvent.keyDown(window, { key: '2' })
     expect(await screen.findByText('Map page')).toBeTruthy()
     expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+  })
+
+  it('has Interviews as page 8, after the pages you know', async () => {
+    show()
+    fireEvent.keyDown(window, { key: 'M' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    fireEvent.keyDown(window, { key: '8' })
+    expect(await screen.findByText('Interviews page')).toBeTruthy()
   })
 
   it("ignores M typed into a field", () => {

@@ -25,7 +25,12 @@ def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
         if item is None:
             return ""
         topic = db.get(Topic, item.topic_id)
-        answered = db.scalar(select(Attempt.id).where(Attempt.item_id == item.id)) is not None
+        if item.application_id is not None:
+            from swe_tutor.engine import interview
+
+            answered = interview.answered_now(db, item)  # a re-solve's past answers don't count
+        else:
+            answered = db.scalar(select(Attempt.id).where(Attempt.item_id == item.id)) is not None
         lines = [
             f"Current question: L{item.level} {item.kind} on '{topic.name}'.",
             f"Question:\n{item.prompt}",
@@ -52,6 +57,17 @@ def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
                          "never confirm or rule out options or a final answer, reveal at most one step per reply and "
                          f"nothing beyond the allowed hint level:\n{item.data.get('reference_answer', '')}")
         return "\n".join(lines)
+    if thread.startswith("interviewer:"):
+        from swe_tutor.engine import interview
+        from swe_tutor.llm.interview import interviewer_context
+
+        item = db.get(Item, int(thread.split(":", 1)[1]))
+        return interviewer_context(db, item, interview.answered_now(db, item)) if item else ""
+    if thread.startswith("pair:"):
+        from swe_tutor.llm.interview import pair_context
+
+        item = db.get(Item, int(thread.split(":", 1)[1]))
+        return pair_context(item, draft) if item else ""
     if thread.startswith("topic:"):
         topic = db.get(Topic, thread.split(":", 1)[1])
         if topic:
@@ -75,8 +91,13 @@ def chat(thread: str, message: str, draft: str = "", hint_level: int = 0) -> Ite
     turn = f"[Context]\n{context}\n[/Context]\n\n{message}" if context else message
     messages = past + [{"role": "user", "content": turn}]
     reply: list[str] = []
+    # The interviewer answers clarifying questions in character (and never counts as a hint:
+    # session.tutor_questions counts only "item:" threads).
+    purpose, system = (("interviewer", prompts.INTERVIEWER) if thread.startswith("interviewer:")
+                       else ("interview_pair", prompts.INTERVIEW_PAIR) if thread.startswith("pair:")
+                       else ("tutor", prompts.TUTOR))
     try:
-        for chunk in llm.stream("tutor", prompts.TUTOR, messages):
+        for chunk in llm.stream(purpose, system, messages):
             reply.append(chunk)
             yield chunk
     finally:
@@ -87,6 +108,8 @@ def chat(thread: str, message: str, draft: str = "", hint_level: int = 0) -> Ite
 
 
 def _topic_for_thread(db: Session, thread: str) -> str | None:
+    if thread.startswith(("interviewer:", "pair:")):
+        return None  # kept in the app: the interview note has the exchange
     if thread.startswith("item:"):
         item = db.get(Item, int(thread.split(":", 1)[1]))
         return item.topic_id if item else None

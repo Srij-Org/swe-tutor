@@ -468,13 +468,17 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
                consume_recall: bool = True, minutes: int | None = None) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
     minutes: trim it to about that long (fit_to_minutes); None is the full session."""
-    from swe_tutor.db.settings_store import get_setting
+    from swe_tutor.engine import interview
 
     edges = mastery.topic_edges(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
     reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
                for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
-    frontier = compute_frontier(graph, edges, _in_progress_topics(db), goals=get_setting(db, "goals"))
+    # Active job applications pull the frontier toward what their interviews ask, and topics
+    # today's interviews don't ask aren't started (ones you've started keep going).
+    steer = interview.steering(db, graph, edges)
+    frontier = [f for f in compute_frontier(graph, edges, _in_progress_topics(db), goals=steer.goals)
+                if f.in_progress or f.topic_id not in steer.held_back]
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
     resting, reteach = pace.levels(db, edges)
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
@@ -528,7 +532,7 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
     # One session at a time: starting a new one ends an open one (its answers are kept), rather
     # than leaving it to linger and plan the same reviews twice.
     for open_one in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
-                                                          StudySession.kind != "pocket")):
+                                                          StudySession.kind.not_in(("pocket", "interview")))):
         end(db, open_one)
     graph = load_graph(db)
     s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics, minutes=minutes), "current": None,
@@ -907,6 +911,7 @@ def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
     Catch-ups keep theirs (you asked to learn it)."""
     return (step["type"] in ("lesson", "try_first", "practice", "pretest", "check") and not step.get("catchup")
+            and not step.get("interview")
             and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"]))))
 
 
@@ -936,6 +941,12 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
                 return {"type": "complete", "summary": s.summary}
             step = diagnostic_step(graph, d, topic_id)
         else:
+            if s.kind == "interview":
+                # Open-ended: keep the next questions queued (engine/interview.py).
+                from swe_tutor.engine import interview
+
+                interview.refill(db, graph, s)
+                state = _state(s)
             elsewhere = reviewed_elsewhere(db, s)
             queue = [st for st in state.get("queue", []) if not _settled(db, st)
                      and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)
@@ -1009,7 +1020,12 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             key = prepare.step_key(graph, step)
             prepare.wait_for(key)
             leases.wait_while_held(leases.key_str(key))  # ...or the other machine (Mac or phone) writing it
-        item = _resolve_item(db, graph, step, exclude)
+        if step["type"] == "interview":
+            from swe_tutor.engine import interview
+
+            item = interview.resolve(db, graph, s, step, exclude)
+        else:
+            item = _resolve_item(db, graph, step, exclude)
         if item is None:
             # Nothing could be produced (e.g. generation failed validation): skip the step.
             state = _state(s)
@@ -1023,6 +1039,13 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         _save(s, state)
         db.flush()
     item = db.get(Item, step["item_id"])
+    if step["type"] == "interview":
+        from swe_tutor.engine import interview
+
+        return {"type": "item", "step": step, "context": "interview", "topic": topic, "item": item_payload(item),
+                "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": None,
+                "catchup": None, "has_lesson": False, "has_notes": False, "build_topics": [],
+                "interview": interview.payload(db, s, step, item)}
     # While practising, the lesson for this level can be reopened (not in reviews: those test recall).
     has_lesson = step["type"] in ("practice", "remediation") and generate.cached_lesson(db, item.topic_id, item.level) is not None
     has_notes = step["type"] in ("practice", "remediation") and bool(learner_notes.notes_for(db, item.topic_id, item.level))
@@ -1036,7 +1059,7 @@ def _lay_out_lesson(s: StudySession, step: dict[str, Any], lesson) -> dict[str, 
     """Show a lesson part by part: part 1, a check on it, part 2, a check on it, and so on, then
     the block's practice. Each part is one small skill (Math Academy's knowledge points; small
     learner-paced segments are learned better than one long text: Mayer's segmenting principle)."""
-    keep = {k: step[k] for k in ("topic_id", "level", "style", "catchup") if k in step}
+    keep = {k: step[k] for k in ("topic_id", "level", "style", "catchup", "interview") if k in step}
     steps: list[dict[str, Any]] = []
     for i, part in enumerate(lesson.content["parts"]):
         if i:
@@ -1181,6 +1204,10 @@ def submit(
 
     if step["type"] == "explain":
         return _submit_explanation(db, s, graph, step, response.get("text", ""), duration_ms)
+    if step["type"] == "interview":
+        from swe_tutor.engine import interview
+
+        return interview.submit(db, s, step, response, confidence, duration_ms, dont_know, hints_used)
 
     item = db.get(Item, step["item_id"])
     assisted = bool(step.get("assisted"))
@@ -1437,7 +1464,7 @@ def _after_check(db: Session, s: StudySession, graph: Graph, step: dict, attempt
         return skipped
     lesson_left = any(st["type"] in ("lesson", "check") and (st["topic_id"], st["level"]) == (step["topic_id"], step["level"])
                       for st in queue)
-    if mastered and not lesson_left:
+    if mastered and not lesson_left and not step.get("interview"):
         _after_practice(db, s, graph, step["topic_id"], step["level"], True, step.get("catchup"))
     return skipped
 
@@ -1595,6 +1622,11 @@ def end(db: Session, s: StudySession) -> StudySession:
         notes.write_curriculum_canvas(db, graph, vault)
         notes.write_dashboard(db, graph, edges, vault)
         notes.write_session_log(db, graph, s, vault)
+        if s.kind == "interview":
+            from swe_tutor.engine import interview
+
+            if (app := interview.application_of(db, s)) is not None:
+                notes.write_interview_note(db, graph, app, vault)
         from swe_tutor.db.settings_store import get_setting
 
         if get_setting(db, "vault_git_autocommit"):

@@ -33,6 +33,15 @@ DEFAULTS: dict[str, Any] = {
         "run_learner_prompt": HAIKU,
         # Delegate questions: an agent implements your spec (llm/prompt_runner.py).
         "delegate_impl": SONNET,
+        # Interview prep (engine/interview.py). Profiles usually come from files written outside
+        # the app (engine/interview_import.py); the in-app research is an optional button.
+        "interview_research": OPUS,  # searching the web for a company's current interviews
+        "interview_structure": SONNET,  # turning that research into a profile
+        "interview_write": SONNET,  # interview questions, once an application's bank runs out
+        "interview_followup": SONNET,  # choosing the interviewer's next follow-up
+        "interviewer": SONNET,  # answering your clarifying questions, in character
+        "grade_interview": OPUS,  # marking a whole exchange
+        "interview_pair": SONNET,  # the AI pair in AI-assisted coding drills
     },
     "monthly_budget_usd": 100.0,
     # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed
@@ -66,6 +75,21 @@ DEFAULTS: dict[str, Any] = {
     "vault_sync": {},
     # Topics you've chosen to work toward: the daily plan takes the path to them first (engine/frontier.py).
     "goals": [],
+    # What today's interviews don't ask, left out of interview questions. While an application is
+    # active, the listed topics you haven't started aren't offered as new topics in daily sessions
+    # (engine/interview.py steering). `unless`: when the exclusion doesn't apply.
+    "interview_exclusions": [
+        {"label": "Shell and terminal commands", "topic_ids": ["tool-shell", "tool-http-cli"], "unless": ""},
+        {"label": "Tool trivia (git commands, editor and IDE features, CLI tools)",
+         "topic_ids": ["tool-editor", "tool-git-basics", "tool-git-branching", "tool-github", "tool-linting"],
+         "unless": ""},
+        {"label": "Exact syntax and API recall (library function names, signatures, flags)", "topic_ids": [],
+         "unless": ""},
+        {"label": "Maths derivations and proofs", "topic_ids": [],
+         "unless": "the role is ML-heavy and the research says they're asked"},
+    ],
+    # Round types whose technique primer you've read (engine/interview.py PRIMERS).
+    "interview_primers_seen": [],
 }
 
 

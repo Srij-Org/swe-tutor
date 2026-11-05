@@ -1,0 +1,186 @@
+// A drill's question as you use it: answer, the interviewer's follow-up, one mark for the whole
+// exchange with the model answer; coding's extra boxes and Run per the company's format; the
+// design diagram's preview; the soft timer.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AnswerResult, InterviewInfo, ItemPayload } from '../../api'
+import { item, itemStep, result } from '../../test/fixtures'
+import type { TutorThread } from '../Tutor'
+import { InterviewStep, provenanceLabel } from './InterviewStep'
+
+vi.mock('../CodeEditor', () => ({
+  default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <textarea aria-label="Code" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}))
+vi.mock('../MermaidDiagram', () => ({ MermaidDiagram: ({ code }: { code: string }) => <pre>drawn: {code}</pre> }))
+
+let replies: AnswerResult[]
+let sent: Record<string, unknown>[]
+let runs: Record<string, unknown>[]
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+beforeEach(() => {
+  replies = []
+  sent = []
+  runs = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/answer')) {
+      sent.push(JSON.parse(String(init?.body)))
+      return json(replies.shift())
+    }
+    if (url.endsWith('/code/run')) {
+      runs.push(JSON.parse(String(init?.body)))
+      return json({ mode: 'tests', passed: 1, total: 1, error: '', tests: [{ name: 'test_example', passed: true, message: '' }], timed_out: false })
+    }
+    return json([])
+  }))
+})
+afterEach(() => vi.useRealTimers())
+
+const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: false, setOpen: vi.fn() } as unknown as TutorThread
+
+const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
+  round: 'knowledge', round_name: 'Role knowledge', company: 'Acme AI', provenance: 'style', source: {}, minutes: 5,
+  round_minutes: 5, can_run_code: true, ai_allowed: false, has_examples: false, primer: null, follow_ups: [],
+  max_follow_ups: 1, stage: null, stage_name: null, linkout: null, strictness: 1, resolve: false, ...extra,
+})
+
+function show(it: ItemPayload, i: InterviewInfo) {
+  const onAnswered = vi.fn()
+  const onContinue = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <InterviewStep data={{ ...itemStep(it, 'interview'), interview: i }} sessionId={1} tutor={tutor} onAnswered={onAnswered}
+          onContinue={onContinue} onDraftChange={vi.fn()} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { onAnswered, onContinue }
+}
+
+describe('an explain-style question', () => {
+  it('asks a follow-up, then marks the whole exchange with the model answer', async () => {
+    replies = [
+      { ...result(0), score: null, feedback: {}, followup: { n: 0, number: 1, max: 1, question: 'When would Postgres ignore it?' } },
+      result(0.9, {
+        feedback: {
+          verdict: 'correct', feedback: 'Clear and precise.', reference_answer: 'An index is a sorted structure…',
+          follow_up_answers: [{ question: 'When would Postgres ignore it?', answer: 'Low selectivity.' }],
+          points: [
+            { point: 'Sorted lookups', met: 'yes', note: '', tier: 1, counted: true, under: null },
+            { point: 'Selectivity', met: 'no', note: '', tier: 3, counted: false, under: null },
+            { point: 'Scan is cheaper', met: 'yes', note: '', tier: 2, counted: true, under: 0 },
+          ],
+        },
+        interview: { stage: 1, raised: false, round: 'knowledge', next_resolve: '2026-11-20T10:00:00Z' },
+      }),
+    ]
+    const { onAnswered, onContinue } = show(item('short', { prompt: 'Why does an index help?' }), info({ primer: '**How it is marked**' }))
+    expect(screen.getByText('In Acme AI\'s style')).toBeTruthy()
+    expect(screen.getByText('How it is marked')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'A sorted B-tree, no scan.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    expect(await screen.findByText('When would Postgres ignore it?')).toBeTruthy()
+    expect(onAnswered).not.toHaveBeenCalled() // nothing is marked mid-exchange
+    expect(sent[0]).toMatchObject({ response: { text: 'A sorted B-tree, no scan.' }, confidence: 3 })
+
+    fireEvent.change(screen.getByLabelText('Answer to follow-up 1'), { target: { value: 'When most rows match.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Answer the follow-up' }))
+    expect(await screen.findByText('A strong answer')).toBeTruthy()
+    expect(sent[1]).toMatchObject({ response: { text: 'When most rows match.' }, confidence: 3 })
+    expect(onAnswered).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Model answer')).toBeTruthy()
+    expect(screen.getByText('Low selectivity.')).toBeTruthy()
+    expect(screen.getByText(/the role's bar · later/)).toBeTruthy() // shown, not counted yet
+    expect(screen.getAllByText('follow-up 1')).toHaveLength(2) // the question asked, and its marks
+    expect(screen.getByText(/Back to re-solve from scratch/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Next question/ }))
+    expect(onContinue).toHaveBeenCalled()
+  })
+
+  it('says what comes after a miss', async () => {
+    replies = [result(0.2, { feedback: { verdict: 'incorrect', points: [] }, teaching: { topic_id: 'db-indexes', level: 2, name: 'Indexes' } })]
+    show(item('mcq'), info())
+    fireEvent.click(screen.getByText('It appends'))
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    expect(await screen.findByText('Not yet')).toBeTruthy()
+    expect(screen.getByText('Indexes')).toBeTruthy()
+    expect(sent[0]).toMatchObject({ response: { choice: 0 } })
+  })
+})
+
+describe('a coding question', () => {
+  it('sends the approach, complexity and edge cases with the code, and runs only the examples', async () => {
+    replies = [result(1.0, { feedback: { verdict: 'correct', points: [], tests: [{ name: 't', passed: true, message: '' }], passed: 3, total: 3,
+      reference_answer: 'def two_sum(nums, target):\n    seen = {}\n    return seen' } })]
+    show(item('code', { starter_code: 'def two_sum(nums, target):\n    pass\n' }), info({ round: 'coding', round_name: 'Coding', has_examples: true, minutes: 25 }))
+    fireEvent.change(screen.getByLabelText('Approach'), { target: { value: 'Hash map of seen values' } })
+    fireEvent.change(await screen.findByLabelText('Code'), { target: { value: 'def two_sum(n, t): return [0, 1]' } })
+    fireEvent.change(screen.getByLabelText('Complexity'), { target: { value: 'O(n) time, O(n) space' } })
+    fireEvent.change(screen.getByLabelText('Edge cases and tests'), { target: { value: 'No pair; duplicates' } })
+    fireEvent.click(screen.getByRole('button', { name: /Run the examples/ }))
+    await waitFor(() => expect(runs).toHaveLength(1))
+    expect(runs[0]).toEqual({ code: 'def two_sum(n, t): return [0, 1]', item_id: 7 })
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    await screen.findByText('A strong answer')
+    expect(document.querySelector('pre code')?.textContent).toContain('def two_sum(nums, target):\n    seen = {}')
+    expect(sent[0].response).toEqual({ code: 'def two_sum(n, t): return [0, 1]', approach: 'Hash map of seen values',
+      complexity: 'O(n) time, O(n) space', edge_cases: 'No pair; duplicates' })
+  })
+
+  it("has no Run button when the company's interviews don't run code", () => {
+    show(item('code'), info({ round: 'coding', round_name: 'Coding', can_run_code: false }))
+    expect(screen.queryByRole('button', { name: /Run/ })).toBeNull()
+    expect(screen.getByText(/don't run code/)).toBeTruthy()
+  })
+
+  it('points a reported LeetCode problem out to LeetCode, never copying it', () => {
+    show(item('linkout', { prompt: '[Two Sum](https://leetcode.com/problems/two-sum/) on LeetCode.' }),
+      info({ round: 'coding', round_name: 'Coding', provenance: 'reported', source: { reported_on: '2026-09' },
+        linkout: { slug: 'two-sum', title: 'Two Sum', url: 'https://leetcode.com/problems/two-sum/' } }))
+    expect(screen.getByText('Reported at Acme AI, 2026-09')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Open Two Sum on LeetCode/ }).getAttribute('href')).toBe('https://leetcode.com/problems/two-sum/')
+    expect(screen.queryByRole('button', { name: /Run/ })).toBeNull()
+  })
+})
+
+describe('a system design stage', () => {
+  it('previews the Mermaid diagram as you write it, and sends it with the answer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    replies = [result(0.9, { feedback: { verdict: 'correct', points: [] } })]
+    show(item('short'), info({ round: 'design', round_name: 'System design', stage: 3, stage_name: 'High-level design', minutes: 10 }))
+    expect(screen.getByText('Stage 4 of 5 · High-level design')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'An API in front of a KV store' } })
+    fireEvent.change(screen.getByLabelText('Diagram (Mermaid)'), { target: { value: 'flowchart LR\n  api --> kv' } })
+    await act(async () => void vi.advanceTimersByTime(700))
+    expect(screen.getByText(/drawn: flowchart LR/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    await screen.findByText('A strong answer')
+    expect(sent[0].response).toEqual({ text: 'An API in front of a KV store', diagram: 'flowchart LR\n  api --> kv' })
+  })
+})
+
+describe('the soft timer', () => {
+  it('turns amber past the usual time and never stops you', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    show(item('short'), info({ minutes: 1 }))
+    expect(screen.getByText('0 / 1 min')).toBeTruthy()
+    await act(async () => void vi.advanceTimersByTime(75_000))
+    const timer = screen.getByText('1 / 1 min')
+    expect(timer.className).toContain('text-warn')
+    expect((screen.getByLabelText('Your answer') as HTMLTextAreaElement).disabled).toBe(false)
+  })
+})
+
+describe('provenance', () => {
+  it('names each source', () => {
+    expect(provenanceLabel(info({ provenance: 'cv' }))).toBe('From your CV')
+    expect(provenanceLabel(info({ provenance: 'debrief' }))).toBe('From your debrief')
+    expect(provenanceLabel(info({ provenance: 'general' }))).toBe('A common interview question')
+  })
+})

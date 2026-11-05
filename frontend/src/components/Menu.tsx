@@ -1,6 +1,6 @@
 // The menu (M, or Menu in the top frame): the pages, the brain's regions with how much of each is
 // lit, and your status, which the old sidebar held. It opens under the top frame; Esc or M closes
-// it, and 1-7 jump straight to a page.
+// it, and 1-8 jump straight to a page.
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'

@@ -288,6 +288,13 @@ def build_key(topics: list[str]) -> tuple:
     return ("build", *topics)
 
 
+def interview_key(step: dict[str, Any]) -> tuple:
+    """An interview slot: its application, round, topic, level and kind of source."""
+    from swe_tutor.engine import interview
+
+    return interview.slot_key(step)
+
+
 def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
     """The preparation job that makes what this step needs."""
     if step.get("resource_id"):
@@ -298,6 +305,8 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
         return build_key(step["topics"])
     if step["type"] == "lesson":
         return lesson_key(step["topic_id"], step["level"], step.get("reteach"))
+    if step["type"] == "interview":
+        return interview_key(step)
     return items_key(step["topic_id"], step["level"], _step_kinds(graph, step), bool(step.get("phone")))
 
 
@@ -305,7 +314,7 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
 class Need:
     """Something steps need that isn't prepared yet: a lesson, or `want` unseen questions."""
 
-    kind: str  # "items" | "lesson" | "resource" (questions about a finished resource) | "retest" | "build"
+    kind: str  # "items" | "lesson" | "resource" (questions about a finished resource) | "retest" | "build" | "interview"
     topic_id: str
     level: int
     position: int  # index of the first step that needs it
@@ -318,6 +327,7 @@ class Need:
     topics: tuple[str, ...] = ()  # build: the topics it combines
     phone: bool = False  # items: questions that fit a phone (generate.phone_fit)
     since: str | None = None  # lesson: a re-teach, written after this time
+    step: dict[str, Any] | None = None  # interview: the slot to write for
 
     @property
     def key(self) -> tuple:
@@ -329,6 +339,8 @@ class Need:
             return build_key(list(self.topics))
         if self.kind == "lesson":
             return lesson_key(self.topic_id, self.level, self.since)
+        if self.kind == "interview":
+            return interview_key(self.step or {})
         return items_key(self.topic_id, self.level, self.kinds, self.phone)
 
 
@@ -362,6 +374,10 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
         elif step["type"] == "build" and not step.get("item_id"):
             need = Need("build", step["topic_id"], step["level"], pos, topics=tuple(step["topics"]))
             wanted.setdefault(need.key, need)
+        elif step["type"] == "interview" and not step.get("item_id"):
+            need = wanted.setdefault(interview_key(step), Need("interview", step["topic_id"], step["level"], pos,
+                                                               step=step))
+            need.want += 1
         elif step["type"] in ITEM_STEPS and not step.get("item_id"):
             kinds = _step_kinds(graph, step)
             purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
@@ -384,6 +400,11 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
                 missing.append(need)
         elif need.kind == "build":
             if not generate.build_items(db, list(need.topics), exclude):
+                missing.append(need)
+        elif need.kind == "interview":
+            from swe_tutor.engine import interview
+
+            if len(interview.unseen_for_slot(db, need.step or {}, exclude)) < need.want:
                 missing.append(need)
         elif len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude, bank, phone=need.phone,
                                        track_id=graph.topics[need.topic_id].track_id)) < need.want:
@@ -410,6 +431,14 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             out.append(bool(generate.retest_items(db, step["of"], exclude)))
         elif step["type"] == "build" and not step.get("item_id"):
             out.append(bool(generate.build_items(db, step["topics"], exclude)))
+        elif step["type"] == "interview" and not step.get("item_id"):
+            from swe_tutor.engine import interview
+
+            key = interview_key(step)
+            if key not in stock:
+                stock[key] = len(interview.unseen_for_slot(db, step, exclude))
+            out.append(stock[key] > 0)
+            stock[key] -= 1
         elif step["type"] in ITEM_STEPS and not step.get("item_id"):
             kinds = _step_kinds(graph, step)
             phone = bool(step.get("phone"))
@@ -486,6 +515,17 @@ def _write_build(topics: tuple[str, ...], primary: str, exclude: frozenset[int] 
             generate.write_build(db, graph, list(topics), primary)
 
 
+def _write_interview(step: dict[str, Any], want: int, exclude: frozenset[int] = frozenset()) -> None:
+    from swe_tutor.engine import interview
+
+    with session_scope() as db:
+        graph = load_graph(db)
+        if step.get("topic_id") not in graph.topics:
+            return
+        if len(interview.unseen_for_slot(db, step, set(exclude))) < want:
+            interview.write_for_slot(db, graph, step)
+
+
 def resource_questions_later(resource_id: int) -> None:
     """Right after a resource is marked done: write the questions the next sessions will ask."""
     preparer.submit(resource_key(resource_id), partial(_write_resource_items, resource_id, RESOURCE_QUESTIONS),
@@ -503,6 +543,8 @@ def enqueue(missing: list[Need], exclude: set[int], priority: Callable[[Need], f
             fn = partial(_write_retest, need.attempt_id, frozenset(exclude))
         elif need.kind == "build":
             fn = partial(_write_build, need.topics, need.topic_id, frozenset(exclude))
+        elif need.kind == "interview":
+            fn = partial(_write_interview, need.step or {}, need.want, frozenset(exclude))
         else:
             fn = partial(_write_items, need, frozenset(exclude))
         queued += preparer.submit(need.key, leases.leased(need.key, fn), priority(need), cloud_ok=need.kind == "items")

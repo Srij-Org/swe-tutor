@@ -267,3 +267,81 @@ class CatchupTopic(BaseModel):
 
 class CatchupPlanResult(BaseModel):
     topics: list[CatchupTopic] = Field(description="One entry per concept, most fundamental first")
+
+
+# ---------------------------------------------------------------- interview prep
+
+
+class InterviewPoint(BaseModel):
+    point: str = Field(description="One thing a strong answer shows, marked on its own")
+    dimension: str = Field(description="correctness, complexity, approach, code_quality, edge_cases, technique, "
+                           "communication, accuracy, depth, tradeoffs, requirements, estimates, api, data_model, "
+                           "architecture, scaling, reliability or ai_use")
+    topic_id: str = Field(description="The curriculum topic id it's evidence for ('' for the question's own; "
+                          "technique points: '')")
+    tier: int = Field(description="1 core (any pass needs it), 2 solid, 3 the role's real bar")
+
+
+class InterviewFollowUp(BaseModel):
+    question: str = Field(description="What the interviewer asks next")
+    answer: str = Field(description="A model answer to it")
+    points: list[InterviewPoint] = Field(description="1-2 points the answer to it is marked on")
+
+
+class InterviewQuestion(GeneratedItem):
+    """An interview question: a bank question plus what interview drills need."""
+
+    points: list[InterviewPoint] = Field(description="The main answer's points, 2-5 (code: not the hidden tests)")
+    follow_ups: list[InterviewFollowUp] = Field(description="Explain-style and design questions: 2-3 probing "
+                                                "follow-ups; quick ones (mcq, two_tier): []")
+    example_tests: str = Field(default="", description="code: a short pytest file of 1-2 visible examples (the hidden "
+                               "`tests` cover the rest); otherwise ''")
+    minutes: int = Field(description="A realistic time for this question in the interview")
+
+
+class InterviewBatch(BaseModel):
+    items: list[InterviewQuestion]
+
+
+class FollowUpChoice(BaseModel):
+    choice: int = Field(description="The number of the follow-up to ask, or -1 for none")
+
+
+class ProfileRound(BaseModel):
+    type: Literal["coding", "design", "knowledge"]
+    count: int = Field(description="How many rounds of this type in the process")
+    minutes: int = Field(description="Typical length of one round")
+    can_run_code: bool = Field(description="coding: whether candidates can run their code (e.g. CoderPad); else false")
+    ai_allowed: bool = Field(description="Whether an AI assistant is allowed in this round")
+    editor: str = Field(description="The tool used, if known ('' if not)")
+    ml: bool = Field(description="design: ML/AI system design; else false")
+    notes: str = Field(description="What this round is like, in a sentence or two")
+
+
+class ProfileFocus(BaseModel):
+    topic_id: str = Field(description="A curriculum topic id, copied exactly from the outline")
+    round: Literal["coding", "design", "knowledge"]
+    why: str = Field(description="Why these interviews lean on it, in a short line")
+
+
+class ProfileReported(BaseModel):
+    round: Literal["coding", "design", "knowledge"]
+    title: str = Field(description="The question or LeetCode problem's title only, never its statement")
+    leetcode_slug: str = Field(description="The LeetCode slug if it is one ('' if not)")
+    source_title: str
+    source_url: str = Field(description="The URL where this was reported, exactly as found")
+    reported_on: str = Field(description="When it was reported, YYYY-MM or YYYY-MM-DD ('' if unknown)")
+
+
+class InterviewProfileDraft(BaseModel):
+    summary: str = Field(description="The process in 1-3 sentences")
+    level: str = Field(description="intern, graduate, junior or mid")
+    rounds: list[ProfileRound]
+    focus: list[ProfileFocus] = Field(description="5-12 curriculum topics these interviews lean on")
+    bar_coding: str = Field(description="What a strong coding answer shows here ('' if no coding round)")
+    bar_design: str = Field(description="What a strong design answer shows here ('' if none)")
+    bar_knowledge: str = Field(description="What a strong role-knowledge answer shows here ('' if none)")
+    reported: list[ProfileReported] = Field(description="Questions people report being asked, with sources")
+    sources: list[str] = Field(description="URLs of the sources used")
+    proposals: list[TopicProposal] = Field(description="Skills these interviews ask that no curriculum topic teaches "
+                                           "([] if none)")
