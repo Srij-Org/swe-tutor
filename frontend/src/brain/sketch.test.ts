@@ -21,6 +21,7 @@ describe('the brain sketch', () => {
     expect(s.dots.map((d) => d.id).sort()).toEqual(['a1', 'a2', 'b1'])
     expect(s.dots.find((d) => d.id === 'a1')!.lit).toBe(true)
     expect(s.dots.find((d) => d.id === 'a2')!.lit).toBe(false)
+    expect(s.dots.find((d) => d.id === 'a1')).toMatchObject({ edge: 3, target: 3 }) // its ring: three of three
     expect(new Set(s.dots.map((d) => d.far))).toEqual(new Set([true, false])) // tracks alternate halves
   })
 

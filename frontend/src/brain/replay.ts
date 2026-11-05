@@ -40,9 +40,9 @@ export function heatsOn(d: BrainData, history: BrainHistory, day: string): Map<s
   return new Map(
     d.topics.map((t): [string, Heat] => {
       const e = edges.get(t.id) ?? 0
-      if (e === t.edge) return [t.id, { heat: t.heat, edge: t.edge, state: t.state }]
-      if (e === 0) return [t.id, { heat: 0, edge: 0, state: 'locked' }]
-      return [t.id, { heat: heatAt(e, t.recall || 1), edge: e, state: 'learning' }]
+      if (e === t.edge) return [t.id, { heat: t.heat, edge: t.edge, target: t.target, state: t.state }]
+      if (e === 0) return [t.id, { heat: 0, edge: 0, target: t.target, state: 'locked' }]
+      return [t.id, { heat: heatAt(e, t.recall || 1), edge: e, target: t.target, state: 'learning' }]
     }),
   )
 }

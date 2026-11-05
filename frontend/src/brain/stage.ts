@@ -17,7 +17,7 @@ export function webglAvailable(): boolean {
 }
 
 export function heatsOf(d: BrainData): Map<string, Heat> {
-  return new Map(d.topics.map((t) => [t.id, { heat: t.heat, edge: t.edge, state: t.state }]))
+  return new Map(d.topics.map((t) => [t.id, { heat: t.heat, edge: t.edge, target: t.target, state: t.state }]))
 }
 
 /** A page holding the brain: where it sits, and that it takes the pointer (orbit, click, hover). */

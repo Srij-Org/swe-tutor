@@ -1,6 +1,7 @@
 // A still sketch of the brain, for the phone (no WebGL there, and nothing moving): the same topics in
-// the same places as the Mac's 3D brain, seen from the side with the front to the right, each a dot as
-// hot as you remember it, over the cerebrum's edge drawn in tiny points. Plain SVG, drawn once.
+// the same places as the Mac's 3D brain, seen from the side with the front to the right, marked the
+// same way (a disc as hot as you remember it, ringed by its depth; an open ring when ready, a dim dot
+// when not started), over the cerebrum's edge drawn in tiny points. Plain SVG, drawn once.
 import { useMemo } from 'react'
 import type { BrainData } from '../api'
 import { rampAt } from '../components/charts'
@@ -8,7 +9,7 @@ import { cerebrum, cerebrumNormal, fissures, place, seeded, sphereDir } from './
 
 const DUST = 900
 
-export type SketchDot = { id: string; x: number; y: number; heat: number; lit: boolean; ready: boolean; far: boolean }
+export type SketchDot = { id: string; x: number; y: number; heat: number; edge: number; target: number; lit: boolean; ready: boolean; far: boolean }
 
 /** The sketch's marks in brain units: x runs back to front, y top to bottom (SVG's way up). */
 export function sketch(d: BrainData): { dots: SketchDot[]; dust: { x: number; y: number; o: number }[] } {
@@ -21,6 +22,8 @@ export function sketch(d: BrainData): { dots: SketchDot[]; dust: { x: number; y:
       x: p.pos[2],
       y: -p.pos[1],
       heat: t?.heat ?? 0,
+      edge: t?.edge ?? 0,
+      target: Math.max(1, t?.target ?? 5, t?.edge ?? 0),
       lit: (t?.edge ?? 0) > 0 || t?.state === 'learning',
       ready: t?.state === 'frontier',
       far: p.pos[0] > 0, // the right hemisphere, behind the left one in this view
@@ -53,13 +56,31 @@ export function BrainSketch({ data, className }: { data: BrainData; className?: 
       {order.map((t) =>
         t.lit ? (
           <g key={t.id} opacity={t.far ? 0.6 : 1}>
-            <circle cx={t.x} cy={t.y} r={0.045} fill={rampAt(t.heat)} opacity={0.16} />
-            <circle cx={t.x} cy={t.y} r={0.018} fill={rampAt(Math.min(1, t.heat * 0.9 + 0.3))} />
+            {!t.far && <circle cx={t.x} cy={t.y} r={0.04} fill="var(--bg)" opacity={0.85} />}
+            {!t.far &&
+              Array.from({ length: t.target }, (_, i) => (
+                <path
+                  key={i}
+                  d={arc(t.x, t.y, 0.03, i / t.target, (i + 1) / t.target, t.target > 1 ? 0.035 : 0)}
+                  fill="none"
+                  strokeWidth={0.007}
+                  stroke={i < t.edge ? rampAt(Math.min(1, Math.max(0.4, 0.3 + 0.75 * t.heat))) : 'var(--border-strong)'}
+                />
+              ))}
+            <circle cx={t.x} cy={t.y} r={0.016} fill={rampAt(0.22 + 0.78 * t.heat)} />
           </g>
+        ) : t.ready ? (
+          <circle key={t.id} cx={t.x} cy={t.y} r={0.017} fill="none" stroke="var(--heat-3)" strokeWidth={0.006} opacity={t.far ? 0.6 : 1} />
         ) : (
-          <circle key={t.id} cx={t.x} cy={t.y} r={t.ready ? 0.011 : 0.008} fill={t.ready ? 'var(--heat-2)' : 'var(--heat-0)'} opacity={0.8} />
+          <circle key={t.id} cx={t.x} cy={t.y} r={0.007} fill="var(--heat-0)" opacity={0.8} />
         ),
       )}
     </svg>
   )
+}
+
+/** A ring's segment from turn `a` to turn `b` (clockwise from the top), less `gap` turns at each end. */
+function arc(x: number, y: number, r: number, a: number, b: number, gap: number): string {
+  const at = (t: number) => `${(x + Math.sin(t * 2 * Math.PI) * r).toFixed(4)} ${(y - Math.cos(t * 2 * Math.PI) * r).toFixed(4)}`
+  return `M ${at(a + gap / 2)} A ${r} ${r} 0 0 1 ${at(b - gap / 2)}`
 }

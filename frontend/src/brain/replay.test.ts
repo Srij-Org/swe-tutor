@@ -34,10 +34,11 @@ describe('the brain on a past day', () => {
 
   it('keeps today’s heat where the depth is the same, and glows shallower ones at their depth then', () => {
     const then = heatsOn(BRAIN, HISTORY, '2026-10-24')
-    expect(then.get('a')).toEqual({ heat: heatAt(1, 0.9), edge: 1, state: 'learning' })
-    expect(then.get('b')).toEqual({ heat: 0, edge: 0, state: 'locked' })
+    // Each keeps its target, so its ring has as many levels then as now.
+    expect(then.get('a')).toEqual({ heat: heatAt(1, 0.9), edge: 1, target: BRAIN.topics[0].target, state: 'learning' })
+    expect(then.get('b')).toMatchObject({ heat: 0, edge: 0, state: 'locked' })
     expect(then.get('c')!.edge).toBe(2)
-    expect(then.get('d')).toEqual({ heat: 0, edge: 0, state: 'locked' })
+    expect(then.get('d')).toMatchObject({ heat: 0, edge: 0, state: 'locked' })
     expect(heatsOn(BRAIN, HISTORY, '2026-10-30').get('a')!.heat).toBe(BRAIN.topics[0].heat)
   })
 

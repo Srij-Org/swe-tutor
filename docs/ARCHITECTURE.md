@@ -261,9 +261,14 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     (so neighbours face each other). The brain is one cerebrum (`layout.cerebrum`) at a real brain's
     proportions, about 167 × 140 × 93 mm: an egg from above, widest over the parietal lobes; temporal
     lobes hanging beneath the lateral fissure; the hemispheres parted only by a narrow longitudinal
-    fissure, not two separate shapes. It is drawn in points alone: dust over the surface, left out of
-    the great fissures so they read as dark lines, and brightest where it turns away so the edge shows
-    without an outline. Its heat is depth times recall:
+    fissure, not two separate shapes. It is drawn as an instrument, crisp and without glow: pin-point
+    dust over the surface, left out of the great fissures so they read as dark lines, and brightest
+    where it turns away so the edge shows without an outline; each topic a mark on a small cut-out of
+    the background (a disc in its heat ringed by its depth, a segment per level of its target lit to
+    the level reached; an open ring when ready to start; a dim dot when not started). Topics show
+    through the surface, the nearer covering the farther, and those on the far side of the brain are
+    just their disc, fainter. The phone's still sketch (`BrainSketch`) uses the same marks. Its heat is
+    depth times recall:
     `(0.3 + 0.7·edge/5) × mean FSRS retrievability of the levels it's lit by`, so it cools as its
     reviews fall due and lights again after one; started but unmastered is kindling (0.12),
     unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
@@ -271,15 +276,16 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once each time the
     app opens (a checklist of the real systems, any key skips). three.js loads only where WebGL
     works, in either theme: light added to the charcoal in Ember, colour laid on the paper in Ash
-    (`BrainScene.look`: normal blending and an `ASH` shader define, so embers read as rust and
-    charcoal). It draws one pass with no post-processing, at 30 fps unless the
+    (`BrainScene.look`: normal blending and an `ASH` shader define, so the marks read as rust and
+    charcoal; topics are laid on in their own colours in both). It draws one multisampled pass at up to
+    2× pixel density, no post-processing, at 30 fps unless the
     camera moves, a still frame after 20 s idle, nothing while hidden. Settings → *Sound* adds a
     quiet crackle on Today (WebAudio, no files).
     The Map holds the brain (`brain/stage.ts`: `claimBrain`), so it turns whole under the pointer
     (main lets the pointer through while it's held). A click, or `/` to find one, flies to a
     topic: its prerequisite chain and what it unlocks next pulse as filaments, the rest dims, and
     a card (the 2D graph's `TopicDetails`, plus recall) docks on the right with a leader to its
-    ember, while the brain slides into the part of the window left clear, as near as lets the
+    mark, while the brain slides into the part of the window left clear, as near as lets the
     whole chain show there. Regions (tracks, also
     from the menu's `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
     the only view without WebGL. "Since last week" scrubs the brain back up to

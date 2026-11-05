@@ -1,5 +1,5 @@
-// The Map in 3D: your brain, free to turn. Each topic is an ember in its track's lobe, as hot as you
-// remember it. Click one (or find it) to fly to it: its prerequisites and what it unlocks light up as
+// The Map in 3D: your brain, free to turn. Each topic is a mark in its track's lobe: a disc as hot as
+// you remember it, ringed by how deep you've gone. Click one (or find it) to fly to it: its prerequisites and what it unlocks light up as
 // pulsing filaments and a card beside it says where you stand. A region flies to its lobe and lists
 // its topics; "since last week" scrubs the brain back a week to show what you've lit since.
 //
@@ -220,7 +220,7 @@ export function BrainMap({
       const level = Math.max(c.top - box.top + 28, Math.min(y, c.bottom - box.top - 28))
       ring.setAttribute('cx', String(x))
       ring.setAttribute('cy', String(y))
-      line.setAttribute('points', x + 12 < left - 24 ? `${x + 12},${y} ${left - 24},${level} ${left},${level}` : '')
+      line.setAttribute('points', x + 15 < left - 24 ? `${x + 15},${y} ${left - 24},${level} ${left},${level}` : '')
     }
     place()
     return scene.addFrameListener(place)
@@ -343,7 +343,7 @@ export function BrainMap({
       {selected && (
         <svg ref={lead} aria-hidden className="pointer-events-none absolute inset-0 z-[5] h-full w-full">
           <polyline fill="none" stroke="var(--heat-4)" strokeOpacity={0.55} strokeWidth={1} />
-          <circle r={12} fill="none" stroke="var(--heat-5)" strokeOpacity={0.85} strokeWidth={1} />
+          <circle r={15} fill="none" stroke="var(--heat-5)" strokeOpacity={0.85} strokeWidth={1} />
         </svg>
       )}
 
@@ -368,10 +368,19 @@ export function BrainMap({
           <span>remembered</span>
         </div>
         <span className="mt-1 flex items-center gap-2">
-          <i className="h-1.5 w-1.5 bg-heat-2" /> ready to start
+          <DepthGlyph /> depth: a segment per level
         </span>
         <span className="flex items-center gap-2">
-          <i className="h-1.5 w-1.5 bg-heat-0" /> not started
+          <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+            <circle r="4.2" fill="none" stroke="var(--heat-3)" strokeWidth="1.1" />
+          </svg>
+          ready to start
+        </span>
+        <span className="flex items-center gap-2">
+          <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+            <circle r="1.6" fill="var(--faint)" />
+          </svg>
+          not started
         </span>
       </div>
 
@@ -513,5 +522,21 @@ export function WeekScrub({ brain, history }: { brain: BrainData; history: Brain
         </div>
       </div>
     </div>
+  )
+}
+
+/** The legend's topic: a disc in its heat, ringed by five levels with three reached (as the brain draws it). */
+function DepthGlyph() {
+  const arc = (i: number) => {
+    const turn = (t: number) => [Math.sin(t * 2 * Math.PI) * 4.4, -Math.cos(t * 2 * Math.PI) * 4.4].map((v) => v.toFixed(2)).join(' ')
+    return `M ${turn(i / 5 + 0.025)} A 4.4 4.4 0 0 1 ${turn((i + 1) / 5 - 0.025)}`
+  }
+  return (
+    <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <path key={i} d={arc(i)} fill="none" strokeWidth="1.2" stroke={i < 3 ? 'var(--heat-5)' : 'var(--border-strong)'} />
+      ))}
+      <circle r="2" fill="var(--heat-4)" />
+    </svg>
   )
 }

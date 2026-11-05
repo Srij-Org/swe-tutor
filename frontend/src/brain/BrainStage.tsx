@@ -1,7 +1,8 @@
 // The ember brain behind the Mac's pages (Layout). One canvas for the whole visit, so the brain stays
 // alive as you move between pages and only re-frames itself: forward beside Today's plan, a small dim
-// glyph in a corner elsewhere. It boots once each time the app opens (BootSequence). Each topic is an
-// ember whose heat is its depth times your recall (GET /brain), so what you're forgetting cools.
+// glyph in a corner elsewhere. It boots once each time the app opens (BootSequence). Each topic is a
+// disc whose heat is its depth times your recall (GET /brain), so what you're forgetting cools, ringed
+// by how deep you've gone.
 //
 // three.js loads only where WebGL works, in either theme (embers on charcoal, or rust and charcoal on
 // paper in Ash); elsewhere (and in tests) a still warm glow stands in.
@@ -65,6 +66,10 @@ export function BrainStage() {
     return () => {
       gone = true
       made?.dispose()
+      // A boot under way goes with its scene (a theme or look changed mid-boot): end it, or the page
+      // would wait for it forever.
+      setBooting(false)
+      document.documentElement.removeAttribute('data-booting')
       setScene(null)
       publishScene(null)
     }
@@ -206,3 +211,4 @@ export function BrainStage() {
     </>
   )
 }
+
