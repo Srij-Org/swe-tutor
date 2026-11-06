@@ -1,8 +1,11 @@
 # SWE Tutor - notes for Claude
 
-Personal learning app for the owner (strong maths, new to programming, goal: a better, well-rounded
-software engineer, with an interest in applied AI and ML systems). Keep the app's wording about that
-goal, never about founding engineers or startups. See docs/ARCHITECTURE.md for the design.
+Personal learning app (goal: a better, well-rounded software engineer, with an interest in applied AI
+and ML systems). Keep the app's wording about that goal, never about founding engineers or startups.
+See docs/ARCHITECTURE.md for the design.
+Who's learning is data, not code: the `learner_profile` setting ("About you" in Settings) fills
+`prompts.LEARNER_PROFILE` in every system prompt (`llm/client.py`), and `strong_tracks` marks the tracks
+they know well. Never write one learner's background into prompts, code or tests.
 
 - Backend: Python 3.13, uv, FastAPI, SQLAlchemy 2 + Alembic, SQLite (`data/tutor.db`, gitignored).
 - Frontend: `frontend/` - Vite, React 19, TypeScript, Tailwind v4, TanStack Query, react-router 8.

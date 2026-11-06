@@ -34,6 +34,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from swe_tutor.capabilities import caps
 from swe_tutor.db import leases
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
+from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
@@ -72,23 +73,20 @@ def _in_progress_topics(db: Session) -> set[str]:
                           .where(Attempt.context.in_(pace.LEARNING_CONTEXTS)).distinct()))
 
 
-# Tracks where the learner has a strong background (prompts.LEARNER: strong maths, new to programming).
-STRONG_TRACKS = {"maths"}
-
-
 def choose_style(db: Session, topic_id: str, level: int) -> str:
     """worked (study an example first) or try_first (attempt before instruction).
 
     Attempting first helps when you know enough to make a real attempt (Sinha & Kapur, 2021);
     without that background, worked examples first are better (the expertise reversal effect,
     Kalyuga, 2007). So: Level 1 is always worked (it starts with a pretest question instead).
-    In maths, your strong subject, every later level is tried first. Elsewhere, worked examples
-    come first until you're fluent: from L3, once you've directly mastered the level below.
+    In a track you've said you're strong in (the `strong_tracks` setting), every later level is
+    tried first. Elsewhere, worked examples come first until you're fluent: from L3, once you've
+    directly mastered the level below.
     """
     if level <= 1:
         return "worked"
     topic = db.get(Topic, topic_id)
-    if topic is not None and topic.track_id in STRONG_TRACKS:
+    if topic is not None and topic.track_id in set(get_setting(db, "strong_tracks") or []):
         return "try_first"
     below = db.get(mastery.Mastery, (topic_id, level - 1))
     if level >= 3 and below is not None and mastery.is_mastered(below) and below.direct_attempts > 0:

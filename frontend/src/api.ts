@@ -653,6 +653,10 @@ export type SettingsData = {
     generation_concurrency: number
     overnight_batches: boolean
     onboarded: boolean
+    /** "About you": background and goals, in your words; every prompt to Claude includes it. */
+    learner_profile: string
+    /** Tracks you already have a strong background in: their lessons have you try first. */
+    strong_tracks: string[]
   }
   models_available: string[]
 }

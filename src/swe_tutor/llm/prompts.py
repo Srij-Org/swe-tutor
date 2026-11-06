@@ -1,12 +1,24 @@
 """System prompts. Keep these stable: they are the prompt-cache prefix for each purpose."""
 
-LEARNER = """\
-The learner wants to become a better, well-rounded software engineer, with a particular interest
-in applied AI/LLM products and ML systems. They have a strong mathematics background (linear
-algebra, calculus, probability) but are new to programming and software engineering. They
-study 20+ hours a week with this tutor. Explain software concepts from first principles; use
-mathematical analogies when they genuinely help; never assume prior programming experience
-unless the learner's profile shows mastery of the prerequisite topics."""
+# Where each system prompt describes the learner. The description is a setting ("About you" on the
+# Settings page, `learner_profile`), filled in when a prompt is sent (llm/client.py), so the same
+# prompts serve anyone who sets the app up.
+LEARNER_PROFILE = "{{learner_profile}}"
+
+LEARNER = f"""\
+About the learner, in their words:
+{LEARNER_PROFILE}
+Explain software concepts from first principles; draw on the learner's background for analogies
+when they genuinely help; never assume prior programming experience unless the learner's profile
+shows mastery of the prerequisite topics."""
+
+
+def with_learner(system: str, profile: str) -> str:
+    """A system prompt with the learner's description in place."""
+    return system.replace(LEARNER_PROFILE, profile.strip() or DEFAULT_PROFILE)
+
+
+DEFAULT_PROFILE = "I want to become a better, well-rounded software engineer."
 
 DEPTH_LADDER = """\
 Depth ladder used throughout the curriculum:

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from swe_tutor.capabilities import caps
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
-from swe_tutor.db.models import Project, ReviewUnit, StudySession
+from swe_tutor.db.models import Project, ReviewUnit, StudySession, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
 from swe_tutor.engine import interview, leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
@@ -23,6 +23,9 @@ from swe_tutor.llm.client import PRICES, budget_status, llm
 from swe_tutor.vault import catchup_sync
 
 router = APIRouter()
+
+# "About you" (the learner_profile setting) goes into every system prompt: a paragraph, not an essay.
+MAX_PROFILE_CHARS = 2000
 
 
 def obsidian_uri(rel_path: str) -> str:
@@ -149,6 +152,12 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
                 raise ValueError(f"Unknown model(s): {', '.join(unknown)}")
         if key == "generation_concurrency" and not (isinstance(value, int) and 1 <= value <= 8):
             raise ValueError("Questions written in parallel must be between 1 and 8")
+        if key == "learner_profile" and not (isinstance(value, str) and len(value) <= MAX_PROFILE_CHARS):
+            raise ValueError(f"About you can be up to {MAX_PROFILE_CHARS} characters")
+        if key == "strong_tracks":
+            known = {t.id for t in db.scalars(select(Track))}
+            if not isinstance(value, list) or any(t not in known for t in value):
+                raise ValueError("Strong tracks must be track ids from the curriculum")
         set_setting(db, key, value)
     return {"settings": all_settings(db)}
 

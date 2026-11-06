@@ -242,6 +242,25 @@ def test_approving_a_missing_skill_adds_a_learner_topic(db, graph, folders, no_m
     assert "ai-structured-outputs" not in (get_settings().curriculum_dir / "custom" / "added-topics.yaml").read_text()
 
 
+def test_approving_a_skill_another_application_already_added(db, graph, folders, no_model_calls):
+    from swe_tutor.config import get_settings
+
+    profiles, inbox = folders
+    interview_import.import_profiles(db, graph, profiles, inbox)
+    first = db.scalars(select(JobApplication)).one()
+    interview.decide_proposals(db, first, ["ai-structured-outputs"], [])
+    proposal = dict(first.profile["proposals"][0], status="pending")
+    second = JobApplication(company="Beta", role="AI Engineer", profile={"proposals": [proposal], "focus": []},
+                            state={}, debriefs=[])
+    db.add(second)
+    db.flush()
+    # the topic exists now: approving it again puts it in this application's focus, and adds nothing twice
+    assert interview.decide_proposals(db, second, ["ai-structured-outputs"], []) == ["ai-structured-outputs"]
+    assert second.profile["proposals"][0]["status"] == "added"
+    assert "ai-structured-outputs" in interview.focus_topics(second)
+    assert get_settings().added_topics_path.read_text().count("id: ai-structured-outputs") == 1
+
+
 def test_the_import_endpoint_reads_the_data_folder(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 

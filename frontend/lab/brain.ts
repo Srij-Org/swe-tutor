@@ -1,0 +1,814 @@
+// Throwaway lab (Phase 0). The ember brain in plain three.js, kept cheap: one render pass and no
+// post-processing (each point sprite carries its own glow), a few thousand points, filaments only for
+// the selected chain, and 30 fps while nothing is moving the camera. The topics themselves trace the brain;
+// a hidden copy of its surface only hides what is behind and leaves a faint silhouette.
+
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import {
+  cerebellum,
+  cerebrumNormal,
+  gyri,
+  HEMI_CENTRE,
+  lobeOf,
+  seeded,
+  sphereDir,
+  stem,
+  surface,
+  type Brain,
+  type Edge,
+  type Vec3,
+} from './layout'
+import type { TopicState } from './state'
+
+export const RAMP = ['#3a322e', '#5c1d10', '#a3290f', '#e8501c', '#ff8a2b', '#ffc56e', '#fff1dc']
+
+/** Shaders write straight to the screen, so colours go in as plain sRGB. */
+const srgb = (hex: string) => new THREE.Vector3(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255))
+
+const RAMP_GLSL = /* glsl */ `
+uniform vec3 uRamp[7];
+vec3 ramp(float h) {
+  float t = clamp(h, 0.0, 1.0) * 6.0;
+  int i = int(min(floor(t), 5.0));
+  return mix(uRamp[i], uRamp[i + 1], t - float(i));
+}`
+
+const TISSUE = 2000 // cerebrum dust: a bed of faint coals under the embers
+const CEREBELLUM = 300
+const STEM = 120
+const EMBERS = 450
+const SPARKS = 480
+
+const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
+
+type Tween = { from: number; to: number; start: number; ms: number; set: (v: number) => void; done?: () => void }
+
+export type Framing = { mode: 'today' | 'map'; centreX: number; centreY?: number; distance: number; tilt?: number }
+
+export class BrainScene {
+  readonly renderer: THREE.WebGLRenderer
+  readonly camera: THREE.PerspectiveCamera
+  readonly controls: OrbitControls
+  private scene = new THREE.Scene()
+  private group = new THREE.Group()
+  private uniforms = {
+    uTime: { value: 0 },
+    uBoot: { value: 1 },
+    uScale: { value: 1000 },
+    uDpr: { value: 1 },
+    uPointer: { value: new THREE.Vector3(99, 99, 99) },
+    uIgnite: { value: -10 },
+    uRamp: { value: RAMP.map(srgb) },
+    uGhost: { value: srgb('#3d3532') },
+    uReady: { value: srgb('#8a3f22') },
+    uAsh: { value: srgb('#2e2724') },
+    uRim: { value: srgb('#241a16') },
+  }
+  private topicGeo = new THREE.BufferGeometry()
+  private tissueGeo = new THREE.BufferGeometry()
+  private emberGeo = new THREE.BufferGeometry()
+  private sparkGeo = new THREE.BufferGeometry()
+  private fibres: THREE.LineSegments | null = null
+  private fibreMat: THREE.ShaderMaterial
+  private topicPoints: THREE.Points
+  private tissueLink: { topic: number; factor: number }[] = []
+  private ids: string[]
+  private tweens: Tween[] = []
+  private framing: Framing = { mode: 'today', centreX: 0.3, distance: 4.2 }
+  private tilt = new THREE.Vector2()
+  private tiltTarget = new THREE.Vector2()
+  private clock = new THREE.Clock()
+  private lastInput = performance.now()
+  private lastDraw = 0
+  private running = false
+  private raycaster = new THREE.Raycaster()
+  live = true
+  onFrame: (() => void) | null = null
+  onIdle: ((still: boolean) => void) | null = null
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private brain: Brain,
+    private states: Map<string, TopicState>,
+    private edges: Edge[],
+  ) {
+    // Points need no multisampling, and soft sprites hide aliasing anyway.
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    this.renderer.setClearColor('#0d0b0a')
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.05, 60)
+    this.controls = new OrbitControls(this.camera, canvas)
+    this.controls.enableDamping = true
+    this.controls.dampingFactor = 0.08
+    this.controls.minDistance = 1.2
+    this.controls.maxDistance = 9
+    this.controls.enabled = false
+    this.scene.add(this.group)
+    this.ids = brain.placed.map((p) => p.topic.id)
+
+    this.buildTissue()
+    this.topicPoints = this.buildTopics()
+    this.buildEmbers()
+    this.buildSparks()
+    this.buildSurface()
+    this.fibreMat = this.fibreMaterial()
+    this.applyHeat()
+    this.raycaster.params.Points = { threshold: 0.035 }
+
+    this.resize()
+    addEventListener('resize', () => this.resize())
+    addEventListener('pointermove', (e) => this.pointer(e))
+    addEventListener('keydown', () => this.wake())
+    addEventListener('wheel', () => this.wake(), { passive: true })
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.wake()))
+    this.controls.addEventListener('change', () => this.wake())
+    this.setFraming(this.framing, false)
+  }
+
+  // ------------------------------------------------------------------ geometry
+
+  /** The surface dust: an ash shell, denser on the fold ridges, warmed by the topics underneath;
+   * then the cerebellum and brainstem, which hold no topics and stay ash. */
+  private buildTissue() {
+    const rand = seeded(7)
+    const N = TISSUE + CEREBELLUM + STEM
+    const pos = new Float32Array(N * 3)
+    const nrm = new Float32Array(N * 3)
+    const start = new Float32Array(N * 3)
+    const size = new Float32Array(N)
+    const seed = new Float32Array(N)
+    const slot = new Map<string, number[]>() // "side:lobe" -> topic indices
+    this.brain.placed.forEach((p, i) => {
+      const k = `${p.side}:${p.lobe}`
+      slot.set(k, [...(slot.get(k) ?? []), i])
+    })
+    const put = (i: number, p: Vec3, n: Vec3, s: number) => {
+      pos.set(p, i * 3)
+      nrm.set(n, i * 3)
+      const far = sphereDir(rand)
+      const R = 2.6 + 2 * rand()
+      start.set([far[0] * R, far[1] * R, far[2] * R], i * 3)
+      size[i] = s
+      seed[i] = rand()
+    }
+    for (let i = 0; i < TISSUE; i++) {
+      const side = rand() < 0.5 ? -1 : 1
+      let d = sphereDir(rand)
+      // Points gather on the ridges of the folds, so the furrows read as darker lines.
+      for (let tries = 0; tries < 6 && rand() > 0.3 + 9 * Math.max(0, gyri(d, side) + 0.02); tries++) d = sphereDir(rand)
+      const s = surface(d, side)
+      const c: Vec3 = [side * HEMI_CENTRE, 0.05, 0]
+      const r = 0.995 + 0.025 * rand()
+      const p: Vec3 = [c[0] + (s[0] - c[0]) * r, c[1] + (s[1] - c[1]) * r, c[2] + (s[2] - c[2]) * r]
+      put(i, p, cerebrumNormal(p, side), 0.016 + 0.008 * rand())
+      const near = slot.get(`${side}:${lobeOf(d, side)}`) ?? []
+      let best = 0
+      let bestD = Infinity
+      for (const ti of near) {
+        const q = this.brain.placed[ti].pos
+        const dd = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2
+        if (dd < bestD) {
+          bestD = dd
+          best = ti
+        }
+      }
+      const falloff = Math.exp(-Math.sqrt(bestD) * 3.2)
+      this.tissueLink.push({ topic: near.length ? best : -1, factor: (0.45 + 0.25 * rand()) * (0.45 + 0.55 * falloff) })
+    }
+    for (let i = TISSUE; i < TISSUE + CEREBELLUM; i++) {
+      let d = sphereDir(rand)
+      // Folia: keep points on alternate bands, so the cerebellum reads as finely striped.
+      for (let tries = 0; tries < 8 && Math.sin(d[1] * 40) < 0.1; tries++) d = sphereDir(rand)
+      const { p, n } = cerebellum(d, rand() < 0.5 ? -1 : 1)
+      put(i, p, n, 0.014 + 0.006 * rand())
+      this.tissueLink.push({ topic: -1, factor: 0 })
+    }
+    for (let i = TISSUE + CEREBELLUM; i < N; i++) {
+      const { p, n } = stem(rand(), rand() * Math.PI * 2)
+      put(i, p, n, 0.014 + 0.006 * rand())
+      this.tissueLink.push({ topic: -1, factor: 0 })
+    }
+    this.tissueGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    this.tissueGeo.setAttribute('aNormal', new THREE.BufferAttribute(nrm, 3))
+    this.tissueGeo.setAttribute('aStart', new THREE.BufferAttribute(start, 3))
+    this.tissueGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
+    this.tissueGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
+    this.tissueGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.tissueGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.group.add(new THREE.Points(this.tissueGeo, this.pointMaterial()))
+  }
+
+  /** A hidden copy of the brain's surface: it writes depth, so dust and rising embers behind it are
+   * hidden, and lights only a faint rim, so the shape is there without being drawn. */
+  private buildSurface() {
+    // A grid over (u, v) mapped through the shape functions, set just inside the surface.
+    const grid = (nu: number, nv: number, at: (u: number, v: number) => Vec3) => {
+      const pos: number[] = []
+      const idx: number[] = []
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pos.push(...at(i / nu, j / nv))
+      for (let i = 0; i < nu; i++)
+        for (let j = 0; j < nv; j++) {
+          const a = i * (nv + 1) + j
+          const b = a + nv + 1
+          idx.push(a, b, a + 1, b, b + 1, a + 1)
+        }
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      g.setIndex(idx)
+      g.computeVertexNormals()
+      return g
+    }
+    const polar = (u: number, v: number): Vec3 => {
+      const p = u * Math.PI
+      const a = v * Math.PI * 2
+      return [Math.sin(p) * Math.cos(a), Math.sin(p) * Math.sin(a), Math.cos(p)]
+    }
+    const inset = (q: Vec3, c: Vec3, k: number): Vec3 => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k, c[2] + (q[2] - c[2]) * k]
+    const rimMat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        varying vec3 vN, vV;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal);
+          vV = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uRim; uniform float uBoot; varying vec3 vN, vV;
+        void main() {
+          float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.5);
+          gl_FragColor = vec4(uRim * f * smoothstep(0.7, 1.0, uBoot), 1.0);
+        }`,
+    })
+    for (const side of [-1, 1]) {
+      const c: Vec3 = [side * HEMI_CENTRE, 0.05, 0]
+      this.group.add(new THREE.Mesh(grid(90, 120, (u, v) => inset(surface(polar(u, v), side), c, 0.985)), rimMat))
+      const cc = cerebellum([0, 0, 0], side).p
+      this.group.add(new THREE.Mesh(grid(30, 48, (u, v) => inset(cerebellum(polar(u, v), side).p, cc, 0.97)), rimMat))
+    }
+    this.group.add(
+      new THREE.Mesh(
+        grid(20, 24, (u, v) => {
+          const { p, n } = stem(u, v * Math.PI * 2)
+          return [p[0] - n[0] * 0.01, p[1], p[2] - n[2] * 0.01]
+        }),
+        rimMat,
+      ),
+    )
+  }
+
+  private buildTopics(): THREE.Points {
+    const rand = seeded(11)
+    const N = this.brain.placed.length
+    const pos = new Float32Array(N * 3)
+    const start = new Float32Array(N * 3)
+    this.brain.placed.forEach((p, i) => {
+      pos.set(p.pos, i * 3)
+      const far = sphereDir(rand)
+      start.set([far[0] * 3.5, far[1] * 3.5, far[2] * 3.5], i * 3)
+    })
+    this.topicGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    this.topicGeo.setAttribute('aStart', new THREE.BufferAttribute(start, 3))
+    this.topicGeo.setAttribute('aNormal', new THREE.BufferAttribute(new Float32Array(N * 3).fill(1), 3))
+    this.topicGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.topicGeo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: N }, rand), 1))
+    this.topicGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.topicGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
+    const pts = new THREE.Points(this.topicGeo, this.pointMaterial())
+    pts.material.depthTest = false // the data shows through the surface
+    pts.renderOrder = 3
+    this.group.add(pts)
+    return pts
+  }
+
+  private buildEmbers() {
+    const rand = seeded(23)
+    const N = EMBERS
+    this.emberGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
+    this.emberGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.emberGeo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: N }, rand), 1))
+    this.emberGeo.setAttribute('aSpeed', new THREE.BufferAttribute(Float32Array.from({ length: N }, () => 0.08 + 0.14 * rand()), 1))
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        ${RAMP_GLSL}
+        uniform float uTime, uScale, uBoot; uniform vec3 uPointer;
+        attribute float aHeat, aSeed, aSpeed;
+        varying vec3 vColor; varying float vAlpha;
+        void main() {
+          float life = fract(uTime * aSpeed + aSeed);
+          vec3 p = position;
+          p.y += life * 0.75;
+          p.x += sin(uTime * 0.9 + aSeed * 31.0) * 0.06 * life + sin(life * 7.0 + aSeed * 10.0) * 0.015;
+          p.z += cos(uTime * 0.7 + aSeed * 17.0) * 0.06 * life;
+          vec3 dp = p - uPointer;
+          p += normalize(dp + 1e-5) * 0.16 * smoothstep(0.45, 0.0, length(dp));
+          float on = smoothstep(0.85, 1.0, uBoot);
+          vAlpha = aHeat * smoothstep(0.0, 0.08, life) * (1.0 - life) * on;
+          vColor = ramp(clamp(aHeat * 1.15 - life * 0.4, 0.0, 1.0));
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = 0.045 * uScale * (1.0 - life * 0.5) / -mv.z;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vColor; varying float vAlpha;
+        void main() {
+          float r = length(gl_PointCoord - 0.5);
+          float a = smoothstep(0.18, 0.0, r) + 0.4 * pow(smoothstep(0.5, 0.0, r), 3.0);
+          if (a * vAlpha < 0.004) discard;
+          gl_FragColor = vec4(vColor * a * vAlpha * 1.8, 1.0);
+        }`,
+    })
+    this.group.add(new THREE.Points(this.emberGeo, mat))
+  }
+
+  private buildSparks() {
+    const N = SPARKS
+    this.sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
+    this.sparkGeo.setAttribute('aVel', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
+    this.sparkGeo.setAttribute('aDelay', new THREE.BufferAttribute(new Float32Array(N).fill(99), 1))
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        ${RAMP_GLSL}
+        uniform float uIgnite, uScale; attribute vec3 aVel; attribute float aDelay;
+        varying vec3 vColor; varying float vAlpha;
+        void main() {
+          float t = uIgnite - aDelay;
+          float life = clamp(t / 1.7, 0.0, 1.0);
+          vec3 p = position + aVel * (t + 0.04) + vec3(0.0, -0.35, 0.0) * t * t;
+          vAlpha = step(0.0, t) * (1.0 - life);
+          vColor = ramp(1.0 - life * 0.55);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = 0.03 * uScale * (1.0 - life * 0.6) / -mv.z;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vColor; varying float vAlpha;
+        void main() {
+          float r = length(gl_PointCoord - 0.5);
+          float a = smoothstep(0.14, 0.0, r) + 0.3 * pow(smoothstep(0.5, 0.0, r), 3.0);
+          if (a * vAlpha < 0.004) discard;
+          gl_FragColor = vec4(vColor * a * vAlpha, 1.0);
+        }`,
+    })
+    mat.depthTest = false
+    this.group.add(new THREE.Points(this.sparkGeo, mat))
+  }
+
+  private fibreMaterial(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        attribute float aT; varying float vT;
+        void main() {
+          vT = aT;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${RAMP_GLSL}
+        uniform float uTime; varying float vT;
+        void main() {
+          float d = vT - fract(uTime * 0.45);
+          float pulse = exp(-d * d * 90.0);
+          gl_FragColor = vec4(ramp(0.62 + 0.38 * pulse) * (0.3 + 1.1 * pulse), 1.0);
+        }`,
+    })
+  }
+
+  /** Tissue and topic points share one shader; `aKind` picks the look (0 dust, 1 lit, 2 not started, 3 ready). */
+  private pointMaterial(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        ${RAMP_GLSL}
+        uniform float uTime, uBoot, uScale, uDpr; uniform vec3 uPointer, uGhost, uReady, uAsh;
+        attribute vec3 aStart, aNormal; attribute float aHeat, aSize, aKind, aSeed;
+        varying vec3 vColor; varying float vAlpha, vKind, vHeat, vSeed, vFlick;
+        void main() {
+          float b = clamp((uBoot - aSeed * 0.35) / 0.65, 0.0, 1.0);
+          b = 1.0 - pow(1.0 - b, 3.0);
+          vec3 p = mix(aStart, position, b);
+          // Rim light: tissue facing sideways to the camera brightens, outlining the brain.
+          vec3 n = normalize(normalMatrix * aNormal);
+          float rim = pow(1.0 - abs(n.z), 2.0);
+          vec3 dp = p - uPointer;
+          p += normalize(dp + 1e-5) * 0.035 * smoothstep(0.3, 0.0, length(dp)) * (aKind < 0.5 ? 1.0 : 0.0);
+          float h = aHeat;
+          float flick = h > 0.82 ? 0.8 + 0.2 * sin(uTime * (2.5 + aSeed * 4.0) + aSeed * 20.0) : 1.0;
+          vKind = aKind;
+          vHeat = h;
+          vSeed = aSeed;
+          vFlick = 1.0;
+          float grow = 1.0;
+          if (aKind > 2.5) {
+            vColor = uReady; // ready to start: a dim warm speck
+            vAlpha = 0.85;
+          } else if (aKind > 1.5) {
+            vColor = uGhost; // not started: a dark speck, no outline
+            vAlpha = 0.7;
+          } else if (aKind > 0.5) {
+            // An ember: each breathes on its own slow, uneven rhythm.
+            vFlick = 0.84 + 0.1 * sin(uTime * (1.1 + aSeed * 1.6) + aSeed * 40.0) + 0.06 * sin(uTime * (3.3 + aSeed * 2.1) + aSeed * 17.0);
+            vAlpha = 1.0;
+            grow = 1.0 + 0.5 * h;
+          } else {
+            // Dust is a faint bed under the embers: small, never swelling into a haze round them.
+            float warm = smoothstep(0.03, 0.2, h);
+            vColor = mix(uAsh * (1.0 + 0.4 * rim), ramp(h * 0.8) * (1.0 + 0.4 * rim), warm) * flick;
+            vAlpha = mix(0.5, 0.3 + 0.4 * h, warm);
+            grow = mix(0.55, 0.8, warm);
+          }
+          vAlpha *= b;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = aSize * uScale * grow / -mv.z;
+          // An ember stays an ember: never a speck from afar, never a coin up close.
+          if (aKind > 0.5 && aKind < 1.5) gl_PointSize = clamp(gl_PointSize, 14.0 * uDpr, 26.0 * uDpr);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${RAMP_GLSL}
+        varying vec3 vColor; varying float vAlpha, vKind, vHeat, vSeed, vFlick;
+        void main() {
+          vec2 c = gl_PointCoord - 0.5;
+          float r = length(c);
+          if (vKind > 0.5 && vKind < 1.5) {
+            // An ember: an uneven coal with a clean edge (so neighbours stay apart), white-hot to
+            // yellow at the core, orange-red at the rim, and a faint red glow round it.
+            float ang = atan(c.y, c.x);
+            float rr = r * (1.0 + 0.08 * sin(ang * 3.0 + vSeed * 30.0) + 0.05 * sin(ang * 5.0 + vSeed * 11.0));
+            float body = 1.0 - smoothstep(0.23, 0.28, rr);
+            float halo = 0.34 * pow(1.0 - smoothstep(0.0, 0.5, r), 3.0);
+            vec3 core = ramp(min(1.0, vHeat * 0.9 + 0.45));
+            vec3 rim = ramp(max(0.2, vHeat * 0.7));
+            vec3 col = mix(rim, core, smoothstep(0.22, 0.02, rr)) * body + ramp(max(0.15, vHeat * 0.5)) * halo;
+            if (body + halo < 0.01) discard;
+            gl_FragColor = vec4(col * 1.3 * vFlick * vAlpha, 1.0);
+            return;
+          }
+          float a = smoothstep(0.5, 0.12, r);
+          if (a * vAlpha < 0.004) discard;
+          gl_FragColor = vec4(vColor * a * vAlpha, 1.0);
+        }`,
+    })
+  }
+
+  // ------------------------------------------------------------------ state
+
+  /** Push the learner's heat into the buffers (tissue warms with its nearest topic and its lobe). */
+  applyHeat(override?: Map<string, number>, reseedEmbers = true) {
+    const heat = this.ids.map((id) => override?.get(id) ?? this.states.get(id)?.heat ?? 0)
+    const lobeSum = new Map<string, [number, number]>()
+    this.brain.placed.forEach((p, i) => {
+      const k = `${p.side}:${p.lobe}`
+      const [s, n] = lobeSum.get(k) ?? [0, 0]
+      lobeSum.set(k, [s + heat[i], n + 1])
+    })
+    const topicHeat = this.topicGeo.getAttribute('aHeat') as THREE.BufferAttribute
+    const kind = this.topicGeo.getAttribute('aKind') as THREE.BufferAttribute
+    const size = this.topicGeo.getAttribute('aSize') as THREE.BufferAttribute
+    this.ids.forEach((id, i) => {
+      const s = this.states.get(id)
+      const h = heat[i]
+      topicHeat.setX(i, h)
+      const lit = (s?.edge ?? 0) > 0 || s?.state === 'learning' || h > 0.01
+      kind.setX(i, lit ? 1 : s?.state === 'frontier' ? 3 : 2)
+      size.setX(i, lit ? 0.05 : s?.state === 'frontier' ? 0.03 : 0.022)
+    })
+    topicHeat.needsUpdate = kind.needsUpdate = size.needsUpdate = true
+
+    const tissue = this.tissueGeo.getAttribute('aHeat') as THREE.BufferAttribute
+    this.tissueLink.forEach((l, i) => {
+      if (l.topic < 0) return tissue.setX(i, 0)
+      const p = this.brain.placed[l.topic]
+      const [s, n] = lobeSum.get(`${p.side}:${p.lobe}`) ?? [0, 1]
+      tissue.setX(i, l.factor * (0.6 * heat[l.topic] + 0.6 * (s / n)))
+    })
+    tissue.needsUpdate = true
+
+
+    if (reseedEmbers) {
+      // Embers rise from what is hot: each particle picks a source weighted by heat.
+      const w = heat.map((h) => Math.max(0, h - 0.22) ** 1.5)
+      const total = w.reduce((a, b) => a + b, 0)
+      const ePos = this.emberGeo.getAttribute('position') as THREE.BufferAttribute
+      const eHeat = this.emberGeo.getAttribute('aHeat') as THREE.BufferAttribute
+      const rand = seeded(5)
+      for (let i = 0; i < ePos.count; i++) {
+        let pick = -1
+        if (total > 0) {
+          let r = rand() * total
+          for (let j = 0; j < w.length; j++)
+            if ((r -= w[j]) <= 0) {
+              pick = j
+              break
+            }
+        }
+        const src = pick >= 0 ? this.brain.placed[pick].pos : ([0, -9, 0] as Vec3)
+        ePos.setXYZ(i, src[0] + (rand() - 0.5) * 0.06, src[1] + (rand() - 0.5) * 0.04, src[2] + (rand() - 0.5) * 0.06)
+        eHeat.setX(i, pick >= 0 ? heat[pick] : 0)
+      }
+      ePos.needsUpdate = eHeat.needsUpdate = true
+    }
+    this.wake()
+  }
+
+  /** Draw the prerequisite chain under a topic as filaments, pulses running toward it. */
+  select(id: string | null) {
+    if (this.fibres) {
+      this.group.remove(this.fibres)
+      this.fibres.geometry.dispose()
+      this.fibres = null
+    }
+    if (!id) return this.wake()
+    const pre = new Map<string, string[]>()
+    for (const e of this.edges) pre.set(e.to, [...(pre.get(e.to) ?? []), e.from])
+    const chain = new Set<string>()
+    const walk = (x: string) => {
+      if (chain.has(x)) return
+      chain.add(x)
+      for (const p of pre.get(x) ?? []) walk(p)
+    }
+    walk(id)
+    const S = 12
+    const pos: number[] = []
+    const t: number[] = []
+    const a = new THREE.Vector3()
+    const b = new THREE.Vector3()
+    const c = new THREE.Vector3()
+    const curve = new THREE.QuadraticBezierCurve3(a, c, b)
+    for (const e of this.edges) {
+      const from = this.brain.byId.get(e.from)
+      const to = this.brain.byId.get(e.to)
+      if (!from || !to || !chain.has(e.to) || !chain.has(e.from)) continue
+      a.set(...from.pos)
+      b.set(...to.pos)
+      c.copy(a).add(b).multiplyScalar(0.5 * 0.55)
+      const pts = curve.getPoints(S - 1)
+      for (let i = 0; i < S - 1; i++) {
+        pos.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z)
+        t.push(i / (S - 1), (i + 1) / (S - 1))
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('aT', new THREE.Float32BufferAttribute(t, 1))
+    this.fibres = new THREE.LineSegments(geo, this.fibreMat)
+    this.fibres.renderOrder = 1
+    this.group.add(this.fibres)
+    this.wake()
+  }
+
+  /** The end-of-session moment: each topic flares white-hot in turn, throws sparks, then settles. */
+  ignite(ids: string[]) {
+    const pos = this.sparkGeo.getAttribute('position') as THREE.BufferAttribute
+    const vel = this.sparkGeo.getAttribute('aVel') as THREE.BufferAttribute
+    const delay = this.sparkGeo.getAttribute('aDelay') as THREE.BufferAttribute
+    const rand = seeded(31)
+    const per = Math.floor(pos.count / Math.max(1, ids.length))
+    ids.forEach((id, n) => {
+      const p = this.brain.byId.get(id)?.pos ?? [0, 0, 0]
+      for (let i = n * per; i < (n + 1) * per; i++) {
+        const d = sphereDir(rand)
+        const sp = 0.25 + 0.75 * rand()
+        pos.setXYZ(i, p[0], p[1], p[2])
+        vel.setXYZ(i, d[0] * sp, Math.abs(d[1]) * sp + 0.45, d[2] * sp)
+        delay.setX(i, n * 0.45 + rand() * 0.08)
+      }
+    })
+    pos.needsUpdate = vel.needsUpdate = delay.needsUpdate = true
+    this.uniforms.uIgnite.value = 0
+    const flare = new Map<string, number>()
+    ids.forEach((id) => flare.set(id, 0))
+    this.tween(
+      0,
+      1,
+      2200,
+      (t) => {
+        ids.forEach((id, n) => {
+          const settle = this.states.get(id)?.heat ?? 0.6
+          const local = Math.min(1, Math.max(0, (t * 2200 - n * 450) / 1300))
+          flare.set(id, local < 0.25 ? local * 4 : 1 - (1 - settle) * ease((local - 0.25) / 0.75))
+        })
+        this.applyHeat(flare, false)
+      },
+      () => this.applyHeat(),
+    )
+  }
+
+  private bootSet: ((v: number) => void) | null = null
+
+  /** The boot: points start scattered and converge into the brain, then embers come on. */
+  boot(ms = 1900, done?: () => void) {
+    this.uniforms.uBoot.value = 0
+    this.bootSet = (v) => (this.uniforms.uBoot.value = v)
+    this.tween(0, 1, ms, this.bootSet, done)
+  }
+
+  skipBoot() {
+    const t = this.tweens.find((x) => x.set === this.bootSet)
+    this.tweens = this.tweens.filter((x) => x !== t)
+    this.uniforms.uBoot.value = 1
+    t?.done?.()
+    this.wake()
+  }
+
+  // ------------------------------------------------------------------ camera
+
+  /** Camera distance: size follows window height, but the figure (head about 2.5 units wide, the brain
+   * with its cerebellum about 2.1, plus room for the cursor tilt) must also fit the width either side of where it is centred. */
+  private fit(f: Framing): number {
+    const width = 2.5
+    const room = 1.9 * Math.min(f.centreX, 1 - f.centreX) * (innerWidth / innerHeight)
+    return Math.max(f.distance, width / (0.573 * room))
+  }
+
+  setFraming(f: Framing, animate = true) {
+    this.framing = f
+    this.controls.enabled = f.mode === 'map'
+    f = { ...f, distance: this.fit(f) }
+    // The controls clamp the camera every frame, even when disabled: give Today the room it needs.
+    this.controls.maxDistance = f.mode === 'map' ? Math.max(9, f.distance * 1.6) : 100
+    if (f.mode === 'map') {
+      const dir = new THREE.Vector3(-1, 0.45, 0.5).normalize() // three-quarter, from the left and above
+      this.camera.clearViewOffset()
+      this.group.rotation.set(0, 0, 0)
+      this.controls.target.set(0, 0, 0)
+      const end = dir.clone().multiplyScalar(f.distance)
+      const startPos = dir.clone().multiplyScalar(f.distance * 2.4).add(new THREE.Vector3(0, 2.2, 0))
+      if (animate) this.flyCamera(startPos, end, new THREE.Vector3(), 1200)
+      else this.camera.position.copy(end)
+    } else {
+      // Side on, the way a brain is drawn, from a little above: the front faces right, toward the content.
+      const dir = new THREE.Vector3(-1, 0.32, 0.08).normalize()
+      const look = new THREE.Vector3(0, -0.12, 0.02)
+      const end = dir.clone().multiplyScalar(f.distance).add(look)
+      if (animate) this.flyCamera(this.camera.position.clone(), end, look, 900)
+      else {
+        this.camera.position.copy(end)
+        this.camera.lookAt(look)
+      }
+      this.controls.target.copy(look)
+    }
+    this.resize()
+  }
+
+  flyTo(id: string) {
+    const p = this.brain.byId.get(id)
+    if (!p) return
+    const world = new THREE.Vector3(...p.pos).applyMatrix4(this.group.matrixWorld)
+    const out = world.clone().normalize().multiplyScalar(0.9).add(new THREE.Vector3(0, 0.25, 0))
+    const end = world.clone().add(out.lengthSq() > 0 ? out.setLength(2.4) : new THREE.Vector3(0, 0.5, 2.3))
+    this.flyCamera(this.camera.position.clone(), end, world, 1100)
+  }
+
+  private flyCamera(from: THREE.Vector3, to: THREE.Vector3, look: THREE.Vector3, ms: number) {
+    const target0 = this.controls.target.clone()
+    this.tween(0, 1, ms, (t) => {
+      const e = ease(t)
+      this.camera.position.lerpVectors(from, to, e)
+      this.controls.target.lerpVectors(target0, look, e)
+      this.camera.lookAt(this.controls.target)
+    })
+  }
+
+  // ------------------------------------------------------------------ picking and projection
+
+  pick(clientX: number, clientY: number): string | null {
+    const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1)
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const hits = this.raycaster.intersectObject(this.topicPoints)
+    hits.sort((a, b) => (a.distanceToRay ?? 0) - (b.distanceToRay ?? 0))
+    const hit = hits[0]
+    return hit?.index !== undefined ? this.ids[hit.index] : null
+  }
+
+  /** Screen position (CSS px) of a point in brain space; `front` is false when it faces away. */
+  toScreen(p: Vec3, centre: Vec3 = [0, 0, 0]): { x: number; y: number; front: boolean } {
+    const v = new THREE.Vector3(...p).applyMatrix4(this.group.matrixWorld)
+    const c = new THREE.Vector3(...centre).applyMatrix4(this.group.matrixWorld)
+    const facing = v.clone().sub(c).normalize().dot(this.camera.position.clone().sub(v).normalize()) > 0.05
+    v.project(this.camera)
+    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, front: facing && v.z < 1 }
+  }
+
+  // ------------------------------------------------------------------ loop
+
+  private pointer(e: PointerEvent) {
+    this.wake()
+    const nx = (e.clientX / innerWidth) * 2 - 1
+    const ny = (e.clientY / innerHeight) * 2 - 1
+    this.tiltTarget.set(ny * 0.14, nx * 0.22)
+    const ndc = new THREE.Vector2(nx, -ny)
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const plane = new THREE.Plane(this.camera.getWorldDirection(new THREE.Vector3()).negate(), 0)
+    const hit = new THREE.Vector3()
+    if (this.raycaster.ray.intersectPlane(plane, hit)) this.uniforms.uPointer.value.copy(this.group.worldToLocal(hit))
+  }
+
+  private tween(from: number, to: number, ms: number, set: (v: number) => void, done?: () => void) {
+    this.tweens.push({ from, to, start: performance.now(), ms, set, done })
+    this.wake()
+  }
+
+  wake() {
+    this.lastInput = performance.now()
+    if (!this.running && !document.hidden) {
+      this.running = true
+      this.onIdle?.(false)
+      this.clock.getDelta()
+      requestAnimationFrame(this.frame)
+    }
+  }
+
+  stop() {
+    this.running = false
+  }
+
+  /** One frame: 60 fps while the camera or a tween is moving, 30 for drifting embers. */
+  render() {
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  private frame = (now: number) => {
+    if (!this.running) return
+    const busy = this.tweens.length > 0 || this.framing.mode === 'map'
+    if (this.live && now - this.lastDraw < 1000 / (busy ? 60 : 30) - 2) {
+      requestAnimationFrame(this.frame)
+      return
+    }
+    this.lastDraw = now
+    const dt = Math.min(0.05, this.clock.getDelta())
+    if (this.live) {
+      this.uniforms.uTime.value += dt
+      if (this.uniforms.uIgnite.value > -5) this.uniforms.uIgnite.value += dt
+    }
+    this.tweens = this.tweens.filter((t) => {
+      const k = Math.min(1, (performance.now() - t.start) / t.ms)
+      t.set(t.from + (t.to - t.from) * k)
+      if (k >= 1) t.done?.()
+      return k < 1
+    })
+    if (this.framing.mode === 'today') {
+      this.tilt.lerp(this.tiltTarget, this.live ? 0.08 : 1)
+      this.group.rotation.set(this.tilt.x + (this.framing.tilt ?? 0), this.tilt.y, 0)
+    }
+    this.controls.update()
+    this.render()
+    this.onFrame?.()
+    const idle = performance.now() - this.lastInput > 20000 && this.tweens.length === 0
+    if (!this.live || idle) {
+      this.running = false
+      this.onIdle?.(true)
+      return
+    }
+    requestAnimationFrame(this.frame)
+  }
+
+  resize() {
+    const dpr = Math.min(devicePixelRatio, 1.5)
+    const W = innerWidth
+    const H = innerHeight
+    this.renderer.setPixelRatio(dpr)
+    this.renderer.setSize(W, H, false)
+    this.camera.aspect = W / H
+    if (this.framing.mode === 'today' && this.tweens.length === 0) {
+      const off = this.camera.position.clone().sub(this.controls.target)
+      this.camera.position.copy(this.controls.target).add(off.setLength(this.fit(this.framing)))
+    }
+    if (this.framing.mode === 'today')
+      this.camera.setViewOffset(W, H, W / 2 - this.framing.centreX * W, H / 2 - (this.framing.centreY ?? 0.5) * H, W, H)
+    else this.camera.clearViewOffset()
+    this.camera.updateProjectionMatrix()
+    this.uniforms.uScale.value = (H * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)))
+    this.uniforms.uDpr.value = dpr
+    this.wake()
+  }
+}
+
+/** A point just outside a track's lobe, and its hemisphere's centre (for facing tests). */
+export const lobeAnchor = (brain: Brain, track: string): { pos: Vec3; centre: Vec3 } => {
+  const ps = brain.placed.filter((p) => p.topic.track === track)
+  const c = ps.reduce<Vec3>((a, p) => [a[0] + p.pos[0], a[1] + p.pos[1], a[2] + p.pos[2]], [0, 0, 0])
+  const n = Math.max(1, ps.length)
+  const side = ps[0]?.side ?? 1
+  const m: Vec3 = [c[0] / n, c[1] / n, c[2] / n]
+  const o: Vec3 = [side * HEMI_CENTRE, 0.05, 0]
+  const pos: Vec3 = [o[0] + (m[0] - o[0]) * 1.45, o[1] + (m[1] - o[1]) * 1.45, o[2] + (m[2] - o[2]) * 1.45]
+  return { pos, centre: o }
+}

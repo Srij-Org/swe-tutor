@@ -1,0 +1,97 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-C",
+        "frontend",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "api-check",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ANTHROPIC_API_KEY=",
+        "TUTOR_DATA_DIR=/private/tmp/claude-501/-Users-srijant--claude-spares-spare-krrdpW/78f41358-a787-4aa0-a05b-7a34cb2778f6/scratchpad/tutor-check",
+        "TUTOR_VAULT_DIR=/private/tmp/claude-501/-Users-srijant--claude-spares-spare-krrdpW/78f41358-a787-4aa0-a05b-7a34cb2778f6/scratchpad/tutor-check/vault",
+        "TUTOR_VAULT_GIT_DIR=/private/tmp/claude-501/-Users-srijant--claude-spares-spare-krrdpW/78f41358-a787-4aa0-a05b-7a34cb2778f6/scratchpad/tutor-check/vault-git",
+        "TUTOR_DATABASE_URL=sqlite:////private/tmp/claude-501/-Users-srijant--claude-spares-spare-krrdpW/78f41358-a787-4aa0-a05b-7a34cb2778f6/scratchpad/tutor-check/tutor.db",
+        "TUTOR_PORT=8799",
+        "SUPABASE_SESSION_URL=",
+        "uv",
+        "run",
+        "tutor",
+        "--no-browser"
+      ],
+      "port": 8799
+    },
+    {
+      "name": "frontend-check",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "TUTOR_API=http://127.0.0.1:8799",
+        "pnpm",
+        "-C",
+        "frontend",
+        "dev",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "phone-check",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_TUTOR_MODE=cloud",
+        "TUTOR_API=http://127.0.0.1:8799",
+        "pnpm",
+        "-C",
+        "frontend",
+        "dev",
+        "--port",
+        "5175",
+        "--strictPort"
+      ],
+      "port": 5175
+    },
+    {
+      "name": "interview-api",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ANTHROPIC_API_KEY=",
+        "TUTOR_DATA_DIR=/private/tmp/claude-501/-Users-srijant--claude-spares-spare-MsA1UM/57bdedb8-b46b-4d81-a9ff-7873f78e414a/scratchpad/tutor-iv",
+        "TUTOR_VAULT_DIR=/private/tmp/claude-501/-Users-srijant--claude-spares-spare-MsA1UM/57bdedb8-b46b-4d81-a9ff-7873f78e414a/scratchpad/tutor-iv/vault",
+        "TUTOR_VAULT_GIT_DIR=/private/tmp/claude-501/-Users-srijant--claude-spares-spare-MsA1UM/57bdedb8-b46b-4d81-a9ff-7873f78e414a/scratchpad/tutor-iv/vault-git",
+        "TUTOR_DATABASE_URL=sqlite:////private/tmp/claude-501/-Users-srijant--claude-spares-spare-MsA1UM/57bdedb8-b46b-4d81-a9ff-7873f78e414a/scratchpad/tutor-iv/tutor.db",
+        "TUTOR_PORT=8797",
+        "SUPABASE_SESSION_URL=",
+        "uv",
+        "run",
+        "tutor",
+        "--no-browser"
+      ],
+      "port": 8797
+    },
+    {
+      "name": "interview-ui",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "TUTOR_API=http://127.0.0.1:8797",
+        "pnpm",
+        "-C",
+        "frontend",
+        "dev",
+        "--port",
+        "5177",
+        "--strictPort"
+      ],
+      "port": 5177
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react'
+import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, type AddedTopic, type SettingsData, type StatusData } from '../api'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
+import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 
 const PURPOSES: [string, string][] = [
@@ -84,9 +84,11 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
-      <PageHeader icon={Settings} tone="slate" title="Settings" subtitle="Models, budget, study target, your vault and the curriculum." />
+      <PageHeader icon={Settings} tone="slate" title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
 
-      <Card>
+      <AboutYouCard profile={draft.learner_profile} strong={draft.strong_tracks} />
+
+      <Card className="mt-6">
         <SectionHeader
           icon={KeyRound}
           tone="slate"
@@ -271,6 +273,57 @@ export function SettingsPage() {
       <CurriculumResearch />
       <QuitCard />
     </div>
+  )
+}
+
+/** Who's learning: in your own words, and the tracks you already know well. Lessons, questions,
+ * grading and the tutor all read the first; the second has those tracks' lessons start with a try. */
+export function AboutYouCard({ profile, strong }: { profile: string; strong: string[] }) {
+  const qc = useQueryClient()
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const [text, setText] = useState(profile)
+  const [tracks, setTracks] = useState<string[]>(strong)
+  const changed = text !== profile || tracks.join() !== strong.join()
+  const save = useMutation({
+    mutationFn: () => api.put('/settings', { settings: { learner_profile: text.trim(), strong_tracks: tracks } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
+  })
+  const toggle = (id: string) => setTracks((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]))
+  return (
+    <Card>
+      <SectionHeader
+        icon={UserRound}
+        tone="slate"
+        title="About you"
+        subtitle="Your background and what you want from this, in your own words. Every lesson, question, grade and tutor reply is written with it in mind."
+      />
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={4}
+        maxLength={2000}
+        aria-label="About you"
+        placeholder="e.g. I studied maths (linear algebra, probability) and I'm new to programming. I want to become a well-rounded engineer, especially for AI products. About 20 hours a week."
+        className="field mt-4 w-full p-3 text-sm"
+      />
+      <p className="mt-1 text-xs text-muted">Left empty, the tutor assumes no particular background.</p>
+      <p className="mt-4 text-sm font-medium">Tracks you already know well</p>
+      <p className="text-xs text-muted">Their lessons have you try first, before the worked example, from level 2 up.</p>
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Tracks you already know well">
+        {(graph.data?.tracks ?? []).map((t) => (
+          <Chip key={t.id} active={tracks.includes(t.id)} onClick={() => toggle(t.id)}>
+            {t.name}
+          </Chip>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
+          Save about you
+        </Button>
+        {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
+        {save.error && <ErrorBox error={save.error} />}
+      </div>
+    </Card>
   )
 }
 

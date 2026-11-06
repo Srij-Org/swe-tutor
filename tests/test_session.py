@@ -252,13 +252,17 @@ def test_every_daily_session_has_a_coding_block(db, graph, fake_llm):
     assert step["context"] == "coding" and step["step"]["stage"] == "predict"
 
 
-def test_try_first_in_maths_worked_examples_first_in_programming(db, graph):
+def test_try_first_in_a_strong_track_worked_examples_first_elsewhere(db, graph):
+    from swe_tutor.db.settings_store import set_setting
+
     def direct(topic, level):
         for _ in range(2):
             mastery.record_direct(db, topic, level, mastery.attempt_evidence(1.0, confidence=3))
 
     direct("math-vectors", 1)
-    assert sess.choose_style(db, "math-vectors", 2) == "try_first"  # your strong subject
+    assert sess.choose_style(db, "math-vectors", 2) == "worked"  # no background assumed
+    set_setting(db, "strong_tracks", ["maths"])
+    assert sess.choose_style(db, "math-vectors", 2) == "try_first"  # a strong subject, from Settings
     direct("py-loops", 1)
     assert sess.choose_style(db, "py-loops", 2) == "worked"  # new to programming: examples first
     direct("py-loops", 2)

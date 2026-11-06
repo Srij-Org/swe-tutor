@@ -1,6 +1,6 @@
 """Checking a maths answer typed as a number or an expression.
 
-For a strong maths learner, writing out an explanation measures writing more than maths; a
+For a learner strong in maths, writing out an explanation measures writing more than maths; a
 number or expression is quick to give and checked exactly. Accepted: plain numbers (0.25, 1e-3,
 45%), fractions (3/4), constants and functions (pi, e, sqrt(2)/2, log(8, 2)), ^ for powers,
 implicit multiplication (2x) and simple LaTeX from the maths keyboard ($\\frac{1}{2}$,

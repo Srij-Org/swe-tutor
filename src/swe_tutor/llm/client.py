@@ -22,6 +22,7 @@ from swe_tutor.config import get_settings
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import LLMCall
 from swe_tutor.db.settings_store import get_setting
+from swe_tutor.llm import prompts
 
 log = logging.getLogger(__name__)
 
@@ -195,6 +196,15 @@ class LLM:
             fallbacks = bool(get_setting(db, "server_side_fallbacks"))
         return model, EFFORT.get(purpose, "medium"), fallbacks
 
+    @staticmethod
+    def _system(system: str) -> str:
+        """The system prompt with the learner's own description in it (the `learner_profile` setting)."""
+        if prompts.LEARNER_PROFILE not in system:
+            return system
+        with session_scope() as db:
+            profile = get_setting(db, "learner_profile") or ""
+        return prompts.with_learner(system, profile)
+
     def _check_budget(self, purpose: str) -> None:
         status = budget_status()
         if status["exceeded"] and purpose in NON_ESSENTIAL:
@@ -231,7 +241,7 @@ class LLM:
             "model": model,
             "max_tokens": max_tokens,
             # The system prompt is stable per purpose, so it is the cache prefix.
-            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            "system": [{"type": "text", "text": self._system(system), "cache_control": {"type": "ephemeral"}}],
             "output_config": {"effort": effort},
         }
         if fallbacks:
@@ -272,7 +282,7 @@ class LLM:
         return {
             "model": model,
             "max_tokens": max_tokens,
-            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            "system": [{"type": "text", "text": self._system(system), "cache_control": {"type": "ephemeral"}}],
             "messages": [{"role": "user", "content": prompt}],
             "output_config": {"effort": effort,
                               "format": {"type": "json_schema", "schema": anthropic.transform_schema(output)}},

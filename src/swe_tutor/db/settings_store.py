@@ -43,6 +43,12 @@ DEFAULTS: dict[str, Any] = {
         "grade_interview": OPUS,  # marking a whole exchange
         "interview_pair": SONNET,  # the AI pair in AI-assisted coding drills
     },
+    # Who's learning, in their own words: background, goals, how much they study. Every system
+    # prompt includes it (llm/prompts.py LEARNER). Empty: a learner with no particular background.
+    "learner_profile": "",
+    # Tracks where you already have a strong background: their lessons from L2 up have you try first
+    # (engine/session.py choose_style).
+    "strong_tracks": [],
     "monthly_budget_usd": 100.0,
     # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed
     # days, Lally et al., 2010). 420 is about an hour a day.

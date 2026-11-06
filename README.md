@@ -24,6 +24,10 @@ tutor creates it on first start). Optional, and set up for you once installed: t
 plugins **Extended Graph** (typed graph links and views) and **Iconic** (icons by note kind and
 status), and the **Minimal** theme (Appearance → Themes) with its **Minimal Theme Settings** plugin.
 
+Then open **Settings → About you** and describe your background and goals in a few sentences
+(and pick any tracks you already know well): every lesson, question and grade is written with it in
+mind. Left empty, the tutor assumes no particular background.
+
 ## Daily use
 
 ```bash

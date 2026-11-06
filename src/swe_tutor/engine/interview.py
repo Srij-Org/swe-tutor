@@ -247,8 +247,11 @@ def decide_proposals(db: Session, app: JobApplication, approve: list[str], dismi
     graph = load_graph(db)
     settings = get_settings()
     chosen = []
+    # Another application may have added the same skill already: it only needs this one's focus.
+    existing = [p["id"] for p in proposals if p.get("id") in approve and p.get("status") != "added"
+                and p["id"] in graph.topics]
     for p in proposals:
-        if p.get("id") in approve and p.get("status") != "added":
+        if p.get("id") in approve and p.get("status") != "added" and p["id"] not in existing:
             try:
                 chosen.append(TopicProposal.model_validate({**p, "rationale": p.get("rationale") or "Asked in interviews"}))
             except ValueError:
@@ -257,8 +260,8 @@ def decide_proposals(db: Session, app: JobApplication, approve: list[str], dismi
     fitted = curriculum_research.fit(graph, chosen, concept_ids)
     because = f"Interview prep: {app.company}, {app.role}"
     kept = catchup.add_topics(db, [curriculum_research.entry(t, because, date.today().isoformat()) for t in fitted])
-    added = [e["id"] for e in kept]
-    rounds = {p.get("id"): p.get("round") for p in proposals}
+    added = [e["id"] for e in kept] + existing
+    rounds ={p.get("id"): p.get("round") for p in proposals}
     for p in proposals:
         if p.get("id") in added:
             p["status"] = "added"

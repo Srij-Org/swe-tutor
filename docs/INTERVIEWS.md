@@ -13,7 +13,8 @@ button exists but costs credits.
 
 1. Drop each job description into `data/interviews/inbox/`, one `.md` or `.txt` file per job, with
    the company and role on the first lines. `data/` is gitignored, so this is your data, not the
-   repo's.
+   repo's. A PDF is fine too: the import reads text, so the writer saves a text copy beside it
+   (`<slug>.md`) and points `inbox_file` at that.
 2. In Claude Code, ask for the profiles to be written. For each inbox file the session:
    - reads the job description;
    - web-searches the company's **current** process: recent interview write-ups, the careers and
