@@ -261,7 +261,7 @@ def decide_proposals(db: Session, app: JobApplication, approve: list[str], dismi
     because = f"Interview prep: {app.company}, {app.role}"
     kept = catchup.add_topics(db, [curriculum_research.entry(t, because, date.today().isoformat()) for t in fitted])
     added = [e["id"] for e in kept] + existing
-    rounds ={p.get("id"): p.get("round") for p in proposals}
+    rounds = {p.get("id"): p.get("round") for p in proposals}
     for p in proposals:
         if p.get("id") in added:
             p["status"] = "added"
