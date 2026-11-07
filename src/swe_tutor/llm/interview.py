@@ -62,13 +62,19 @@ def _profile_context(app: JobApplication, rnd: str, exclusions: list[dict[str, A
 
 def write_request(db: Session, graph: Graph, edges: dict[str, int], app: JobApplication, slot: dict[str, Any],
                   exclusions: list[dict[str, Any]], cv: str, n: int) -> str:
+    from swe_tutor.engine import interview
+
     rnd, topic = slot["round"], graph.topics[slot["topic_id"]]
     existing = db.scalars(select(Item.prompt).where(Item.application_id == app.id, Item.topic_id == topic.id)
                           .order_by(Item.created_at.desc()).limit(MAX_AVOID)).all()
     avoid = "\n".join(f"- {' '.join(q.split())[:140]}" for q in existing) or "- (none yet)"
     kinds = slot.get("kinds") or ROUND_WRITE_KINDS[rnd]
     parts = [_profile_context(app, rnd, exclusions), "", generate._topic_context(graph, topic, slot["level"], edges)]
-    if slot.get("provenance") == "cv" and cv.strip():
+    if interview.is_experience(app):
+        parts += ["", f"This isn't a job application: it's the learner's own past work at {app.company} (described "
+                  "above). Ask the deep dives an interviewer runs on past work: how a product like this is built, why "
+                  "it's built that way, how it fails or scales, and how that's measured. Nothing about hiring."]
+    elif slot.get("provenance") == "cv" and cv.strip():
         parts += ["", "Ask about the learner's own work: a technical deep dive on a project in their CV (why they made "
                   f"a choice, how it would scale or fail). Their CV:\n{cv.strip()[:3000]}"]
     if slot.get("debrief"):

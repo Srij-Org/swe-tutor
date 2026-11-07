@@ -145,6 +145,8 @@ def fit_profile(graph: Graph, raw: dict[str, Any] | None) -> FitReport:
         "rounds": rounds, "focus": focus, "bar": bar, "reported": reported, "proposals": proposals,
         "exclusion_overrides": [o for o in overrides if o],
         "sources": sources,
+        # Your own past work rather than a job application (see `experience_steps`).
+        "experience": bool(raw.get("experience", False)),
     }, warnings)
 
 
@@ -183,6 +185,12 @@ def active(db: Session) -> list[JobApplication]:
             if a.reviewed_at is not None]
 
 
+def is_experience(app: JobApplication) -> bool:
+    """Your own past work rather than a job application: its questions are deep dives on what you
+    built, and they also come up in your applications' drills."""
+    return bool((app.profile or {}).get("experience"))
+
+
 def focus_topics(app: JobApplication) -> list[str]:
     return [f["topic_id"] for f in (app.profile or {}).get("focus", [])]
 
@@ -219,7 +227,7 @@ def steering(db: Session, graph: Graph, edges: dict[str, int], apps: list[JobApp
 def summary(app: JobApplication) -> dict[str, Any]:
     """An application as listed."""
     return {"id": app.id, "slug": app.slug, "company": app.company, "role": app.role, "status": app.status,
-            "source": app.source, "reviewed": app.reviewed_at is not None,
+            "source": app.source, "reviewed": app.reviewed_at is not None, "experience": is_experience(app),
             "rounds": [r["type"] for r in (app.profile or {}).get("rounds", [])],
             "focus_count": len((app.profile or {}).get("focus", [])),
             "created_at": app.created_at.isoformat() if app.created_at else None,
@@ -432,6 +440,11 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
         rnd = q["round"] if q.get("round") in ROUNDS else "knowledge"
         return [slot_step(db, graph, app, rnd, provenance="debrief", debrief=q["text"])]
 
+    # About every CV_EVERY-th question is about your own work: a past-work question first.
+    own_work_due = meta.get("since_cv", 0) >= CV_EVERY - 1
+    if own_work_due and (mixed := experience_steps(db, app, exclude)):
+        return mixed
+
     rounds = round_types(app)
     last = meta.get("last_round")
 
@@ -443,7 +456,7 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
     bank = [i for i in db.scalars(select(Item).where(Item.application_id == app.id, Item.retired.is_(False)))
             if i.id not in answered and i.id not in exclude]
     has_cv = bool(cv_text(db).strip())
-    cv_due = has_cv and meta.get("since_cv", 0) >= CV_EVERY - 1
+    cv_due = has_cv and own_work_due
     for rnd in sorted(rounds, key=weakness):
         options = [i for i in bank if (i.data.get("interview") or {}).get("round") == rnd
                    and ((i.data.get("interview") or {}).get("stage") in (None, 0))]
@@ -459,7 +472,47 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
             return _with_set(db, app, min(options, key=rank), exclude)
     # Nothing unseen: a slot for the weakest round, on its weakest focus topic, to be written.
     rnd = min(rounds, key=weakness)
-    return [slot_step(db, graph, app, rnd, provenance="cv" if cv_due else "style")]
+    return [slot_step(db, graph, app, rnd, provenance="cv" if cv_due or is_experience(app) else "style")]
+
+
+def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> list[dict[str, Any]]:
+    """A question about your past work for an application's drill: a due re-solve of one, else the
+    best unseen one (knowledge questions, and design sets when the application has a design round).
+    Each step belongs to its past-work entry, so it's marked against that profile and comes back in
+    its re-solves. Empty when there's none, or when the drill is itself a past-work one."""
+    from swe_tutor.db.models import Attempt, InterviewCard, Item
+
+    if is_experience(app):
+        return []
+    sources = {a.id: a for a in active(db) if a.id != app.id and is_experience(a)}
+    if not sources:
+        return []
+    rounds = {"knowledge"} | ({"design"} & set(round_types(app)))
+
+    def fits(item: "Item") -> bool:
+        meta = item.data.get("interview") or {}
+        return not item.retired and meta.get("round", "knowledge") in rounds and meta.get("stage") in (None, 0)
+
+    due = db.scalars(select(InterviewCard).where(InterviewCard.application_id.in_(list(sources)),
+                                                 InterviewCard.due <= datetime.now(UTC),
+                                                 InterviewCard.item_id.not_in(exclude or {-1}))
+                     .order_by(InterviewCard.due)).all()
+    for card in due:
+        item = db.get(Item, card.item_id)
+        if item is not None and fits(item):
+            return _with_set(db, sources[item.application_id], item, exclude, resolve=True, provenance="cv")
+    answered = set(db.scalars(select(Attempt.item_id).join(Item).where(Item.application_id.in_(list(sources)))))
+    bank = [i for i in db.scalars(select(Item).where(Item.application_id.in_(list(sources)), Item.retired.is_(False)))
+            if i.id not in answered and i.id not in exclude and fits(i)]
+    if not bank:
+        return []
+
+    def rank(i: "Item") -> tuple:
+        rnd = (i.data.get("interview") or {}).get("round", "knowledge")
+        return (_weakness(db, i.topic_id, i.level), abs(i.difficulty - round_stage(sources[i.application_id], rnd)), i.id)
+
+    item = min(bank, key=rank)
+    return _with_set(db, sources[item.application_id], item, exclude, provenance="cv")
 
 
 def _with_set(db: Session, app: JobApplication, item: "Item", exclude: set[int], **extra: Any) -> list[dict[str, Any]]:
@@ -596,7 +649,8 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
     stage = meta.get("stage") if meta.get("set") else None
     return {
         "round": rnd, "round_name": ROUND_NAMES.get(rnd, rnd), "company": app.company if app else "",
-        "provenance": meta.get("provenance", "style"), "source": meta.get("source") or {},
+        "provenance": "cv" if app and is_experience(app) else meta.get("provenance", "style"),
+        "source": meta.get("source") or {}, "experience": app.company if app and is_experience(app) else None,
         "minutes": meta.get("minutes") or info["minutes"], "round_minutes": info["minutes"],
         "can_run_code": info["can_run_code"], "ai_allowed": info["ai_allowed"],
         "has_examples": bool(meta.get("example_tests")), "primer": primer,
@@ -781,7 +835,8 @@ def _queue_teaching(db: Session, s: "StudySession", graph: Graph, app: JobApplic
     topic_id, level = weakest["topic_id"], weakest["level"]
     rnd = (item.data.get("interview") or {}).get("round", "knowledge")
     lesson = {"type": "lesson", "topic_id": topic_id, "level": level, "style": "worked", "interview": app.id}
-    similar = slot_step(db, graph, app, rnd, provenance="style", topic_id=item.topic_id, similar_to=item.prompt)
+    similar = slot_step(db, graph, app, rnd, provenance="cv" if is_experience(app) else "style",
+                        topic_id=item.topic_id, similar_to=item.prompt)
     similar["level"] = item.level
     state = study._state(s)
     state["queue"] = [lesson, similar] + state["queue"]

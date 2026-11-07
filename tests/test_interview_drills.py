@@ -575,3 +575,95 @@ def test_answering_again_returns_the_same_mark(db, app, marker):
     again = study.submit(db, s, {"choice": 1}, 3, 10_000)
     assert again["attempt_id"] == first["attempt_id"] and again["score"] == first["score"]
     assert len(db.scalars(select(Attempt)).all()) == 1
+
+
+# ---------------------------------------------------------------- past work
+
+
+PAST_WORK = """\
+company: Northwind Robotics
+role: "Past experience: warehouse robots"
+profile:
+  summary: My own past work.
+  experience: true
+  rounds:
+    - {type: knowledge, count: 1, minutes: 30}
+    - {type: coding, count: 1, minutes: 30}
+  focus:
+    - {topic_id: db-indexes, round: knowledge, why: Robots are looked up by aisle}
+questions:
+  - import_key: nw-k1
+    round: knowledge
+    topic_id: db-indexes
+    kind: short
+    prompt: How would you index robot positions so lookups by aisle stay fast?
+    reference_answer: A composite index on (aisle, updated_at).
+    interview:
+      points: [{point: A composite index on the lookup columns, dimension: accuracy, tier: 1}]
+  - import_key: nw-c1
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: linkout
+    prompt: Solve it there, then paste your solution here with its complexity.
+    interview:
+      linkout: {title: Two Sum, url: "https://leetcode.com/problems/two-sum/"}
+      points: [{point: A hash map from value to index, dimension: correctness, tier: 1}]
+"""
+
+
+@pytest.fixture
+def past_work(db, graph, tmp_path) -> tuple[JobApplication, JobApplication]:
+    """An application (Acme) and an entry for your own past work (Northwind)."""
+    profiles = tmp_path / "interviews" / "profiles"
+    profiles.mkdir(parents=True)
+    (profiles / "acme.yaml").write_text(PROFILE)
+    (profiles / "northwind.yaml").write_text(PAST_WORK)
+    interview_import.import_profiles(db, graph, profiles)
+    apps = {a.company: a for a in db.scalars(select(JobApplication))}
+    return apps["Acme AI"], apps["Northwind Robotics"]
+
+
+def _own_work_due(s):
+    s.state = {**s.state, "interview": {**s.state["interview"], "since_cv": interview.CV_EVERY - 1}}
+
+
+def test_past_work_comes_up_in_an_applications_drill(db, graph, past_work, marker):
+    acme, northwind = past_work
+    assert interview.summary(northwind)["experience"] and not interview.summary(acme)["experience"]
+    marker.follow_up = -1
+    s = interview.start_drill(db, acme)
+    _own_work_due(s)  # no CV is needed: the slot for your own work takes a past-work question
+    steps = interview.pick_next(db, graph, s, acme, set())
+    k1 = _item(db, "nw-k1")
+    assert [st["item_id"] for st in steps] == [k1.id]
+    assert steps[0]["application_id"] == northwind.id and steps[0]["provenance"] == "cv"
+
+    shown = _serve(db, s, "nw-k1")
+    assert shown["interview"]["provenance"] == "cv" and shown["interview"]["experience"] == "Northwind Robotics"
+    study.submit(db, s, {"text": "A composite index on aisle and time."}, 3, 20_000)
+    # Marked against the past work's own profile: its marks and its re-solves, not Acme's.
+    assert interview.round_state(northwind, "knowledge")["marks"] and not interview.round_state(acme, "knowledge")["marks"]
+    card = db.get(InterviewCard, k1.id)
+    assert card.application_id == northwind.id
+
+    card.due = datetime.now(UTC) - timedelta(minutes=1)
+    again = interview.experience_steps(db, acme, set())
+    assert [st["item_id"] for st in again] == [k1.id] and again[0]["resolve"]
+
+
+def test_past_work_stays_out_of_its_own_drill_coding_and_when_archived(db, past_work):
+    acme, northwind = past_work
+    k1 = _item(db, "nw-k1")
+    assert interview.experience_steps(db, northwind, set()) == []
+    assert interview.experience_steps(db, acme, {k1.id}) == []  # its coding problem stays in its own drills
+    northwind.status = "archived"
+    assert interview.experience_steps(db, acme, set()) == []
+
+
+def test_written_past_work_questions_are_about_what_you_built(db, graph, past_work, marker):
+    _, northwind = past_work
+    slot = interview.pick_next(db, graph, interview.start_drill(db, northwind), northwind, {_item(db, "nw-k1").id,
+                                                                                            _item(db, "nw-c1").id})[0]
+    assert slot["provenance"] == "cv" and "item_id" not in slot
+    interview.write_for_slot(db, graph, slot)
+    assert "own past work at Northwind Robotics" in marker.requests[-1]

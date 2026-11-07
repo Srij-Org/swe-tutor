@@ -1,7 +1,7 @@
 // Interview prep: the jobs you're applying for, your CV, and what today's interviews don't ask.
 // Each application's page (pages/Application.tsx) holds its profile and starts drills.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Briefcase, FileText, FolderInput, Plus, Trash2, X } from 'lucide-react'
+import { Briefcase, FileText, FolderInput, History, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList } from '../api'
@@ -24,7 +24,8 @@ export function InterviewsPage() {
   if (list.isLoading) return <Loading />
   if (list.error) return <ErrorBox error={list.error} onRetry={() => list.refetch()} />
   const { applications, has_cv, exclusions } = list.data!
-  const active = applications.filter((a) => a.status === 'active')
+  const active = applications.filter((a) => a.status === 'active' && !a.experience)
+  const pastWork = applications.filter((a) => a.status === 'active' && a.experience)
   const archived = applications.filter((a) => a.status === 'archived')
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -63,6 +64,18 @@ export function InterviewsPage() {
               </details>
             )}
           </section>
+          {pastWork.length > 0 && (
+            <section aria-label="Your past work" className="space-y-3">
+              <SectionHeader
+                icon={History}
+                title="Your past work"
+                subtitle="Deep dives on what you built. They come up in your applications' drills too, about one question in five."
+              />
+              {pastWork.map((a) => (
+                <ApplicationRow key={a.id} a={a} />
+              ))}
+            </section>
+          )}
           <NewApplication />
         </div>
         <div className="space-y-6">
@@ -85,6 +98,7 @@ function ApplicationRow({ a }: { a: ApplicationSummary }) {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {!a.reviewed && <Badge tone="warn">Profile to check</Badge>}
+            {a.experience && <Badge>Your experience</Badge>}
             <Badge>{SOURCE[a.source]}</Badge>
           </div>
         </div>

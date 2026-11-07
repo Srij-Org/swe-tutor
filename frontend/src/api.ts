@@ -404,6 +404,8 @@ export type InterviewInfo = {
   company: string
   provenance: 'reported' | 'style' | 'general' | 'cv' | 'debrief'
   source: { title?: string; url?: string; reported_on?: string }
+  /** The company of the past work this question is about (a past-work entry's question), else null. */
+  experience?: string | null
   /** The time budget for this question, and for the round. */
   minutes: number
   round_minutes: number
@@ -770,6 +772,8 @@ export type ApplicationSummary = {
   source: 'imported' | 'researched' | 'manual'
   /** Its profile has been checked, so it can be drilled and steers daily learning. */
   reviewed: boolean
+  /** Your own past work, not an application: its questions also come up in your applications' drills. */
+  experience: boolean
   rounds: InterviewRound[]
   focus_count: number
   created_at: string | null
@@ -811,6 +815,7 @@ export type InterviewProfile = {
   proposals?: { id: string; name: string; track_id: string; summary: string; status?: string; rationale?: string }[]
   exclusion_overrides?: string[]
   sources?: { title: string; url: string; accessed: string }[]
+  experience?: boolean
 }
 
 export type ApplicationDetail = ApplicationSummary & {

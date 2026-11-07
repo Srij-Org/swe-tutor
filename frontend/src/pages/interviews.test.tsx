@@ -22,9 +22,12 @@ beforeEach(() => {
   list = {
     applications: [
       { id: 1, slug: 'acme', company: 'Acme AI', role: 'Backend Engineer', status: 'active', source: 'imported', reviewed: true,
-        rounds: ['coding', 'design'], focus_count: 2, created_at: null, archived_at: null },
+        experience: false, rounds: ['coding', 'design'], focus_count: 2, created_at: null, archived_at: null },
       { id: 2, slug: null, company: 'Beta', role: 'ML Engineer', status: 'archived', source: 'manual', reviewed: false,
-        rounds: [], focus_count: 0, created_at: null, archived_at: '2026-11-01' },
+        experience: false, rounds: [], focus_count: 0, created_at: null, archived_at: '2026-11-01' },
+      { id: 3, slug: 'northwind', company: 'Northwind Robotics', role: 'Past experience: warehouse robots', status: 'active',
+        source: 'imported', reviewed: true, experience: true, rounds: ['knowledge'], focus_count: 1, created_at: null,
+        archived_at: null },
     ],
     has_cv: false,
     exclusions: [{ label: 'Shell and terminal commands', topic_ids: ['tool-shell'], unless: '' }],
@@ -100,12 +103,21 @@ describe('the Interviews page', () => {
   it('lists active applications, keeps archived ones folded, and imports profile files', async () => {
     show('/interviews')
     expect(await screen.findByText('Acme AI')).toBeTruthy()
-    expect(screen.getByText('Imported profile')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Applications' })).getAllByText('Imported profile').length).toBeGreaterThan(0)
     expect(screen.getByText('Archived (1)')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Import profiles/ }))
     const status = await screen.findByRole('status')
     expect(status.textContent).toContain('1 new, 0 updated, 4 questions added')
     expect(within(status).getByText(/failed the code checks/)).toBeTruthy()
+  })
+
+  it('lists your past work apart from the applications', async () => {
+    show('/interviews')
+    const past = await screen.findByRole('region', { name: 'Your past work' })
+    expect(within(past).getByText('Northwind Robotics')).toBeTruthy()
+    expect(within(past).getByText('Your experience')).toBeTruthy()
+    expect(within(past).queryByText('Acme AI')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Applications' })).getAllByText('Acme AI')).toHaveLength(1)
   })
 
   it('adds an application and opens it', async () => {
@@ -159,6 +171,16 @@ describe('an application', () => {
     expect(sent.rounds![0].format.ai_allowed).toBe(true)
     expect(sent.rounds![0].minutes).toBe(60)
     expect(await screen.findByText(/Edited here/)).toBeTruthy()
+  })
+
+  it('marks a profile as your own past work', async () => {
+    show('/interviews/1')
+    await screen.findByText('Two Sum')
+    fireEvent.click(screen.getByLabelText(/my own past work/))
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body?.profile)).toBe(true))
+    const sent = calls.find((c) => c.method === 'PATCH' && c.body?.profile)!.body!.profile as ApplicationDetail['profile']
+    expect(sent.experience).toBe(true)
   })
 
   it('adds a missing skill to the curriculum, and archives', async () => {

@@ -180,6 +180,7 @@ describe('the soft timer', () => {
 describe('provenance', () => {
   it('names each source', () => {
     expect(provenanceLabel(info({ provenance: 'cv' }))).toBe('From your CV')
+    expect(provenanceLabel(info({ provenance: 'cv', experience: 'Northwind Robotics' }))).toBe('About your work at Northwind Robotics')
     expect(provenanceLabel(info({ provenance: 'debrief' }))).toBe('From your debrief')
     expect(provenanceLabel(info({ provenance: 'general' }))).toBe('A common interview question')
   })

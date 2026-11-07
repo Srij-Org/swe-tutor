@@ -334,6 +334,12 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
       and the answer counts at half weight. Technique is marked once its round's primer has been
       shown. The model answer is always shown; a miss brings the lesson for its weakest topic,
       then a similar question, and the problem comes back later rather than now.
+    - **Your past work** is an entry whose profile has `experience: true`: deep dives on what you
+      built, labelled "About your work at …". Its knowledge questions, and its design sets when the
+      application has a design round, also come up in your applications' drills, in the slot for
+      your own work (about every fifth question, CV or not; `interview.experience_steps`). Each
+      such step belongs to the past-work entry, so it's marked against that profile and its
+      re-solves come back there.
     - **System design** runs as a set of five stages (requirements, estimates, API and data
       model, high-level design, a deep dive with the follow-ups), each marked on its own topic,
       with a Mermaid diagram previewed as you write. ML roles get ML stages.

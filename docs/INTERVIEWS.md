@@ -31,6 +31,19 @@ button exists but costs credits.
 The slug is the file name: keep it stable (`acme-ai-backend-engineer.yaml`). Re-importing the same
 file changes nothing.
 
+## Your past work
+
+A profile can be your own past work instead of a job application: set `experience: true` under
+`profile` (or tick "This is my own past work" on its page). Its questions are the deep dives an
+interviewer runs on what you built: how the product works, why it's built that way, how it fails
+and how that's measured. Write them all with `provenance: cv`; drills label them "About your work at
+<company>". Use the inbox file to describe the product (it becomes the entry's description), and
+put the company as `company` and something like "Past experience: <what it does>" as `role`.
+
+Its knowledge questions, and its design sets when an application has a design round, also come up
+in your applications' drills, about one question in five, marked against the past work's own
+profile. Its coding problems stay in its own drills.
+
 ## Rules for the writer
 
 - **Only what today's interviews ask.** Follow the research and the job description. Leave out the
@@ -78,6 +91,7 @@ inbox_file: acme-backend.md          # in data/interviews/inbox/: becomes the jo
 profile:
   summary: A coding screen, then two coding rounds and a system design round.
   level: graduate                    # intern | graduate | junior | mid
+  experience: false                  # true: your own past work, not an application (see above)
   rounds:                            # coding | design | knowledge
     - type: coding
       count: 2

@@ -157,6 +157,18 @@ function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p
         placeholder="A line or two on the process"
         onChange={(e) => set({ ...p, summary: e.target.value })}
       />
+      <label className="mt-3 flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={!!p.experience}
+          onChange={(e) => set({ ...p, experience: e.target.checked })}
+        />
+        <span>
+          This is my own past work, not an application
+          <span className="block text-muted">Its questions also come up in your applications' drills, about one in five.</span>
+        </span>
+      </label>
       {rounds.length === 0 ? (
         <p className="mt-4 text-sm text-muted">No rounds yet: import a profile file, or research it.</p>
       ) : (
