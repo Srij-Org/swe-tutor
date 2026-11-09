@@ -1,0 +1,201 @@
+"""Codebases you study (engine/codebase.py): their breakdowns, modes and sessions. Mac only: none
+of these routes are on the phone's allowlist, so a private repo's code never leaves the Mac's API."""
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swe_tutor.capabilities import need
+from swe_tutor.config import get_settings
+from swe_tutor.db.base import get_db
+from swe_tutor.db.models import Repo
+from swe_tutor.engine import codebase, mastery
+from swe_tutor.engine.graph import Graph, load_graph
+
+router = APIRouter()
+
+SKILL = "codebase-profile"
+MAX_FILE_LINES = 4000
+
+
+def commands(slug: str | None = None, gaps: list[str] | None = None) -> dict[str, str]:
+    """What to say to Claude Code (in this project) to add, update or top up a codebase. A top-up
+    names the topic levels that ran out (topic@level), since the run can't see this page."""
+    target = slug or "<a folder path or GitHub URL>"
+    return {"add": f"/{SKILL} {target}", "update": f"/{SKILL} update {slug or '<slug>'}",
+            "top_up": f"/{SKILL} top-up {slug or '<slug>'}" + (f" {' '.join(gaps)}" if gaps else "")}
+
+
+def _repo(db: Session, slug: str) -> Repo:
+    need("codebases", "Codebases")
+    repo = codebase.by_slug(db, slug)
+    if repo is None:
+        raise HTTPException(404, "Codebase not found")
+    return repo
+
+
+def write_note(db: Session, repo: Repo) -> None:
+    """Its note in the vault (Codebases/), after it changes; the vault never fails a request."""
+    from swe_tutor.vault import notes
+
+    try:
+        notes.write_codebase_note(db, load_graph(db), repo)
+    except OSError:
+        pass
+
+
+def _modes() -> list[dict[str, Any]]:
+    return [{"id": m, "name": codebase.MODE_NAMES[m], "blurb": codebase.MODE_BLURBS[m],
+             "target": codebase.MODE_TARGET.get(m), "live": m in codebase.LIVE_MODES} for m in codebase.MODES]
+
+
+@router.get("/codebases")
+def list_codebases(db: Session = Depends(get_db)) -> dict[str, Any]:
+    need("codebases", "Codebases")
+    graph = load_graph(db)
+    edges = mastery.topic_edges(db)
+    repos = list(db.scalars(select(Repo).order_by(Repo.status, Repo.created_at.desc())))
+    return {"codebases": [codebase.summary(db, graph, r, edges) for r in repos], "modes": _modes(),
+            "folder": str(get_settings().repos_dir), "commands": commands()}
+
+
+@router.post("/codebases/import")
+def import_codebases(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Import the folders in data/repos/ (no API calls): new codebases, changed ones, new questions."""
+    need("codebases", "Codebases")
+    from swe_tutor.engine import repo_import
+
+    settings = get_settings()
+    reports = repo_import.import_all(db, settings.repos_dir, settings.curriculum_dir, settings.added_topics_path)
+    for r in reports:
+        if (r.created or r.updated) and (repo := codebase.by_slug(db, r.slug)) is not None:
+            write_note(db, repo)
+    return {"reports": [r.as_dict() for r in reports], "folder": str(settings.repos_dir)}
+
+
+def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
+    from swe_tutor.engine.brain import topic_states
+
+    edges = mastery.topic_edges(db)
+    states = topic_states(db, graph, edges)
+    profile = repo.profile or {}
+    extras = {t["id"]: t for t in profile.get("topics", [])}
+
+    def topic(tid: str) -> dict[str, Any]:
+        t = graph.topics[tid]
+        return {"id": tid, "name": t.name, "summary": t.summary, "edge": edges.get(tid, 0),
+                "target": t.target_level, "state": states.get(tid, "locked"),
+                "kind": extras.get(tid, {}).get("kind"), "module": extras.get(tid, {}).get("module"),
+                "needs": [{"topic_id": e.prereq_id, "name": graph.topics[e.prereq_id].name, "level": e.required_level}
+                          for e in graph.prereqs.get(tid, []) if edges.get(e.prereq_id, 0) < e.required_level]}
+
+    stock = codebase.stock(db, graph, repo)
+    concept_why = {c["topic_id"]: c for c in profile.get("concepts", [])}
+    concepts = [{**topic(t), "why": concept_why.get(t, {}).get("why", ""), "where": concept_why.get(t, {}).get("where", [])}
+                for t in codebase.concept_topics(graph, repo)]
+    return {
+        **codebase.summary(db, graph, repo, edges),
+        "breakdown": {k: profile.get(k) for k in ("overview", "architecture", "flows", "decisions", "risks",
+                                                   "review_checklist")},
+        "proposals": profile.get("proposals", []),
+        "topics": [topic(t) for t in codebase.repo_topics(graph, repo)],
+        "concepts": concepts,
+        "stock": stock,
+        "modes_available": _modes(),
+        "commands": commands(repo.slug, [f"{s['topic_id']}@{s['level']}" for s in stock if s["needs_topup"]]),
+        "studies_topics": codebase.studies_topics(repo),
+    }
+
+
+@router.get("/codebases/{slug}")
+def get_codebase(slug: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    repo = _repo(db, slug)
+    return detail(db, load_graph(db), repo)
+
+
+class CodebasePatch(BaseModel):
+    modes: list[str] | None = None
+    private: bool | None = None
+    status: str | None = None
+
+
+@router.patch("/codebases/{slug}")
+def update_codebase(slug: str, body: CodebasePatch, db: Session = Depends(get_db)) -> dict[str, Any]:
+    repo = _repo(db, slug)
+    if body.modes is not None:
+        unknown = [m for m in body.modes if m not in codebase.MODES]
+        if unknown:
+            raise HTTPException(422, f"Unknown modes: {', '.join(unknown)}")
+        codebase.set_modes(db, repo, body.modes)
+    if body.private is not None and body.private != repo.private:
+        codebase.set_private(db, repo, body.private)
+    if body.status is not None:
+        codebase.set_status(db, repo, body.status)
+    db.flush()
+    write_note(db, repo)
+    return detail(db, load_graph(db), repo)
+
+
+class ProposalsBody(BaseModel):
+    approve: list[str] = []
+    dismiss: list[str] = []
+
+
+@router.post("/codebases/{slug}/proposals")
+def decide_proposals(slug: str, body: ProposalsBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Add approved concepts the curriculum lacks to your curriculum; dismiss others."""
+    repo = _repo(db, slug)
+    added = codebase.decide_proposals(db, repo, body.approve, body.dismiss)
+    return {**detail(db, load_graph(db), repo), "added": added}
+
+
+class StartBody(BaseModel):
+    minutes: int | None = None
+
+
+@router.post("/codebases/{slug}/session")
+def start_session(slug: str, body: StartBody, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A session on the codebase: its due reviews, then its next topics (or the concepts in the way)."""
+    from swe_tutor.engine import prepare
+
+    repo = _repo(db, slug)
+    s = codebase.start_session(db, repo, body.minutes if body.minutes in (15, 30, 45) else None)
+    if not s.state["queue"]:
+        db.rollback()
+        raise HTTPException(409, "Nothing to study here right now: every topic is at its depth, or its questions "
+                            "ran out (see Top-ups).")
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "steps": len(s.state["queue"])}
+
+
+@router.post("/codebases/{slug}/diagnostic")
+def start_diagnostic(slug: str, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A quick diagnostic over the curriculum concepts this codebase relies on."""
+    from swe_tutor.engine import prepare
+
+    repo = _repo(db, slug)
+    s = codebase.concept_diagnostic(db, repo)
+    db.commit()
+    if s.ended_at is None:
+        bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "ended": s.ended_at is not None}
+
+
+@router.get("/codebases/{slug}/file")
+def read_file(slug: str, path: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A file of the repo as it was at the analysed commit (git's copy, so only files the repo
+    tracks), for the code viewer."""
+    from swe_tutor.engine.repo_import import CodeAtCommit, _lang
+
+    repo = _repo(db, slug)
+    code = CodeAtCommit(Path(repo.path), repo.commit_sha)
+    lines = code.lines(path) if repo.commit_sha and Path(repo.path).is_dir() else None
+    if lines is None:
+        raise HTTPException(404, f"{path} isn't in {repo.name} at {repo.commit_sha[:10]}")
+    return {"path": path.removeprefix("./"), "commit": repo.commit_sha, "lang": _lang(path),
+            "lines": lines[:MAX_FILE_LINES], "truncated": len(lines) > MAX_FILE_LINES}

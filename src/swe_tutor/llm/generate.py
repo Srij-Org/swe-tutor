@@ -12,6 +12,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
@@ -42,6 +43,13 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         if track_id in MATHS_TRACKS:
             return ["mcq", "numeric", "two_tier"]
         return ["mcq", "short"]
+    if track_id.startswith(REPO_TRACK_PREFIX):
+        # A codebase you study (engine/codebase.py): where things are and the path a request takes
+        # through them, then why they're built that way, then trade-offs and changes. Its
+        # questions all come from its bank, written outside the app (engine/repo_import.py).
+        return {1: ["mcq", "locate", "two_tier", "short"], 2: ["two_tier", "trace", "locate", "short", "mcq"],
+                3: ["trace", "locate", "scenario", "two_tier", "short"],
+                4: ["scenario", "review_diff", "two_tier", "short"]}.get(level, ["design", "scenario"])
     if track_id in MATHS_TRACKS:
         # Maths is quizzed by doing: numbers and expressions to produce, and which-and-why choices
         # for interpretation, never prose explanations. Conceptual knowledge needn't be put into
@@ -86,7 +94,7 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
 # Kinds answered in a couple of minutes. Reviews check recall: practice tests beat restudying
 # whatever their format, and a mix of multiple choice and short answers works best (Adesope et
 # al., 2017); long scenario or design write-ups belong in practice, not in every review.
-QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier")
+QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier", "locate", "trace")
 
 
 def quick_kinds(kinds: list[str]) -> list[str]:
@@ -117,6 +125,8 @@ _INLINE_CODE = re.compile(r"`([^`]*)`")
 
 
 def phone_eligible(track_id: str, level: int) -> bool:
+    if track_id.startswith(REPO_TRACK_PREFIX):
+        return False  # codebases you study stay on the Mac (their code may be private)
     return level <= (2 if track_id in PHONE_SHALLOW_TRACKS else 4)
 
 
@@ -398,6 +408,8 @@ def source_files(topic: Topic) -> str:
     """The repo files a codebase-reading topic teaches from, as fenced blocks."""
     from swe_tutor.config import PROJECT_ROOT
 
+    if topic.track_id.startswith(REPO_TRACK_PREFIX):
+        return ""  # a codebase's files are in its own folder, and its questions come from its bank
     parts, total = [], 0
     for rel in topic.files or []:
         path = (PROJECT_ROOT / rel).resolve()
@@ -623,6 +635,10 @@ def select_item(
     Mac doesn't use up the phone's stock."""
     exclude = exclude or set()
     track_id = graph.topics[topic_id].track_id
+    if track_id.startswith(REPO_TRACK_PREFIX):
+        from swe_tutor.engine import codebase
+
+        return codebase.select_item(db, graph, topic_id, level, kinds, exclude, difficulty)  # never written here
     bank = load_bank(db, {(topic_id, level)})
     unseen = unseen_items(db, topic_id, level, kinds, exclude, bank, phone=phone, track_id=track_id)
     concept_rank = _concept_ranker(*bank[(topic_id, level)])
@@ -715,8 +731,13 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
 
 def select_retest(db: Session, graph: Graph, attempt_id: int, exclude: set[int]) -> Item | None:
     """A question re-testing an answer: one written ahead if there is one, else written now."""
+    attempt = db.get(Attempt, attempt_id)
+    if attempt is not None and attempt.item.repo_id is not None:
+        from swe_tutor.engine import codebase
+
+        return codebase.select_retest(db, graph, attempt_id, exclude)  # from its bank, never written here
     found = retest_items(db, attempt_id, exclude)
-    if not found and (attempt := db.get(Attempt, attempt_id)) is not None:
+    if not found and attempt is not None:
         found = [i for i in write_retest(db, graph, attempt) if i.id not in exclude]
     return _mark_used(found[0]) if found else None
 
@@ -879,7 +900,7 @@ def _mark_used(item: Item) -> Item:
 
 
 # Quick kinds for the questions inside a lesson: each is answered right after its worked example.
-CHECK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier")
+CHECK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier", "locate", "trace")
 
 
 def check_kinds(track_id: str, level: int) -> list[str]:
@@ -987,6 +1008,12 @@ def get_lesson(
         cached = cached_lesson(db, topic_id, level, since=since)
         if cached is not None:
             return cached
+    if graph.topics[topic_id].track_id.startswith(REPO_TRACK_PREFIX):
+        cached = cached_lesson(db, topic_id, level)
+        if cached is not None:
+            return cached  # a re-teach of a codebase topic is its own lesson again
+        raise LLMError(f"This codebase has no lesson for {graph.topics[topic_id].name} L{level} yet: ask Claude Code "
+                       "to top it up (its page says how).")
     prompt = lesson_request(db, graph, edges, topic_id, level, notes, since=since)
     content = llm.structured("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
     return store_lesson(db, topic_id, level, style, content, llm._config("lesson")[0])

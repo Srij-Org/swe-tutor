@@ -22,11 +22,19 @@ READY_TOLERANCE = 0.7
 READY_CANDIDATES = 5
 
 
-def new_state(graph: Graph, track_id: str, edges: dict[str, int], max_items: int = DEFAULT_MAX_ITEMS) -> dict[str, Any]:
-    probe_level = graph.tracks[track_id].diagnostic_level
-    known = [t for t in graph.track_topics(track_id) if edges.get(t, 0) >= probe_level]
+# A diagnostic over topics from several tracks (a codebase's concepts) probes at this level.
+SCOPE_PROBE_LEVEL = 2
+
+
+def new_state(graph: Graph, track_id: str | None, edges: dict[str, int], max_items: int = DEFAULT_MAX_ITEMS,
+              topics: list[str] | None = None) -> dict[str, Any]:
+    """A diagnostic over a track, or over `topics` from any tracks (in that order)."""
+    scope = [t for t in topics if t in graph.topics] if topics is not None else None
+    probe_level = SCOPE_PROBE_LEVEL if scope is not None else graph.tracks[track_id].diagnostic_level
+    known = [t for t in (scope if scope is not None else graph.track_topics(track_id)) if edges.get(t, 0) >= probe_level]
     return {
         "track_id": track_id,
+        **({"topics": scope} if scope is not None else {}),
         "probe_level": probe_level,
         "known": known,
         "unknown": [],
@@ -38,9 +46,16 @@ def new_state(graph: Graph, track_id: str, edges: dict[str, int], max_items: int
     }
 
 
+def scope(graph: Graph, state: dict[str, Any]) -> list[str]:
+    """The topics a diagnostic maps: its own set, or its track's."""
+    if state.get("topics") is not None:
+        return [t for t in state["topics"] if t in graph.topics]
+    return graph.track_topics(state["track_id"])
+
+
 def uncertain(graph: Graph, state: dict[str, Any]) -> list[str]:
     settled = set(state["known"]) | set(state["unknown"])
-    return [t for t in graph.track_topics(state["track_id"]) if t not in settled]
+    return [t for t in scope(graph, state) if t not in settled]
 
 
 def ranked(graph: Graph, state: dict[str, Any]) -> list[tuple[str, int]]:
@@ -129,11 +144,11 @@ def record_result(graph: Graph, state: dict[str, Any], topic_id: str, correct: b
                 known.add(t)
             inferred.append((t, min(probe, graph.topics[t].target_level)))
     else:
-        track_topics = set(graph.track_topics(state["track_id"]))
-        for t in ({topic_id} | graph.descendants(topic_id)) & track_topics:
+        in_scope = set(scope(graph, state))
+        for t in ({topic_id} | graph.descendants(topic_id)) & in_scope:
             if t not in known:
                 unknown.add(t)
-    order = {t: i for i, t in enumerate(graph.track_topics(state["track_id"]))}
+    order = {t: i for i, t in enumerate(scope(graph, state))}
     state["known"] = sorted(known, key=lambda t: order.get(t, 10_000))
     state["unknown"] = sorted(unknown, key=lambda t: order.get(t, 10_000))
     state["done"] = choose_next(graph, state) is None
@@ -145,7 +160,7 @@ def mark_unknown(graph: Graph, state: dict[str, Any], topic_id: str) -> None:
     a question about it (the learner said its ideas are new to them)."""
     if topic_id not in uncertain(graph, state):
         return
-    track_topics = graph.track_topics(state["track_id"])
+    track_topics = scope(graph, state)
     known = set(state["known"])
     unknown = set(state["unknown"]) | {t for t in ({topic_id} | graph.descendants(topic_id)) & set(track_topics)
                                        if t not in known}
@@ -155,10 +170,11 @@ def mark_unknown(graph: Graph, state: dict[str, Any], topic_id: str) -> None:
 
 
 def summary(graph: Graph, state: dict[str, Any]) -> dict[str, Any]:
-    track_topics = graph.track_topics(state["track_id"])
+    track_topics = scope(graph, state)
     known = [t for t in state["known"] if t in track_topics]
     return {
         "track_id": state["track_id"],
+        **({"label": state["label"]} if state.get("label") else {}),
         "questions": len(state["asked"]),
         "known": known,
         "unknown": [t for t in state["unknown"] if t in track_topics],

@@ -15,7 +15,7 @@ from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
 AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "prompt",
-              "delegate"}
+              "delegate", "locate", "trace"}
 
 log = logging.getLogger(__name__)
 
@@ -160,6 +160,50 @@ def grade_parsons(item: Item, response: dict) -> Outcome:
     return Outcome(score, "auto", {"verdict": _verdict(score), "correct_lines": correct, **_reveal(item)})
 
 
+def normalise_location(text: str) -> tuple[str, str]:
+    """A location answer as (path, symbol): backticks, quotes, a leading ./ and a line number
+    (path:42 or path#L42) are dropped; "path:symbol", "path::symbol" and "path symbol" all name a
+    symbol in a file."""
+    t = text.strip().strip("`'\"").strip()
+    t = t.removeprefix("./")
+    path, _, symbol = t.replace("::", ":").replace("#", ":").replace(" ", ":", 1).partition(":")
+    symbol = symbol.strip().strip("`").removesuffix("()")
+    if symbol.lstrip("L").isdigit():
+        symbol = ""
+    return path.strip().rstrip("/"), symbol.split(".")[-1] if symbol else ""
+
+
+# A right file with the wrong (or no) function is partly right: you know where to look.
+LOCATE_FILE_ONLY = 0.6
+
+
+def grade_locate(item: Item, response: dict) -> Outcome:
+    """Where in the codebase: marked against the accepted locations (codebase questions,
+    engine/repo_import.py checked they exist). A location without a symbol accepts any symbol in
+    that file."""
+    given_path, given_symbol = normalise_location(response.get("text", ""))
+    score = 0.0
+    for answer in item.data.get("answers", []):
+        path, symbol = normalise_location(answer)
+        if given_path != path:
+            continue
+        if not symbol or symbol == given_symbol:
+            score = 1.0
+            break
+        score = max(score, LOCATE_FILE_ONLY)
+    return Outcome(score, "auto", {"verdict": _verdict(score), "accepted": item.data.get("answers", []),
+                                   **_reveal(item)})
+
+
+def grade_trace(item: Item, response: dict) -> Outcome:
+    """The steps of a flow through the code, in order: right only in the code's own order (unlike a
+    Parsons program, no other order behaves the same); partly right by how much is in order."""
+    correct = item.data["lines"]
+    given = response.get("lines", [])
+    score = 1.0 if given == correct else round(0.6 * _lcs(given, correct) / max(1, len(correct)), 3)
+    return Outcome(score, "auto", {"verdict": _verdict(score), "correct_lines": correct, **_reveal(item)})
+
+
 def grade_code(item: Item, response: dict) -> Outcome:
     result = run_tests(response.get("code", ""), item.data["tests"])
     tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
@@ -290,7 +334,9 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
                                         if item.kind in ("predict_output", "numeric") else {}),
                                      **({"correct_choice": item.data["answer_index"]} if item.kind in ("mcq", "two_tier") else {}),
                                      **({"correct_reason": item.data["reason_index"]} if item.kind == "two_tier" else {}),
-                                     **({"correct_lines": item.data["lines"]} if item.kind == "parsons" else {})})
+                                     **({"correct_lines": item.data["lines"]} if item.kind in ("parsons", "trace")
+                                        else {}),
+                                     **({"accepted": item.data.get("answers", [])} if item.kind == "locate" else {})})
     if item.kind == "mcq":
         return grade_mcq(item, response)
     if item.kind == "two_tier":
@@ -303,6 +349,10 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_predict_output(item, response)
     if item.kind == "parsons":
         return grade_parsons(item, response)
+    if item.kind == "trace":
+        return grade_trace(item, response)
+    if item.kind == "locate":
+        return grade_locate(item, response)
     if item.kind in ("code", "modify", "fix"):
         return grade_code(item, response)
     if item.kind == "shell":

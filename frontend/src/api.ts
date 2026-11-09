@@ -150,6 +150,8 @@ export type Today = {
   resting: Resting[]
   /** Interview prep: a drill suggestion for each active application. */
   interviews?: { id: number; company: string; role: string; due: number; rounds: InterviewRound[]; weakest: InterviewRound; open_session_id: number | null }[]
+  /** Codebases you're studying (Mac only). */
+  codebases?: CodebaseSummary[]
 }
 
 export type Pace = { new_topics: number; levels: number; new_recently: boolean }
@@ -177,6 +179,9 @@ export type ItemPayload = {
     | 'delegate'
     /** Interview drills: a reported LeetCode problem, solved there and pasted back. */
     | 'linkout'
+    /** Codebases: where something is in the repo, and a flow through it in order. */
+    | 'locate'
+    | 'trace'
   prompt: string
   level: number
   difficulty: number
@@ -189,6 +194,9 @@ export type ItemPayload = {
 
   lines?: string[]
   starter_code?: string
+  /** Codebase questions: the repo, and the files and lines the question quotes (to open them). */
+  repo?: string
+  snippets?: { file: string; start: number; end: number }[]
 }
 
 export type WorkedExample = {
@@ -338,6 +346,8 @@ export type Feedback = {
   agent_code?: string
   expected_output?: string
   correct_lines?: string[]
+  /** Locate: the places that count as right. */
+  accepted?: string[]
   tests?: { name: string; passed: boolean; message: string }[]
   passed?: number
   total?: number
@@ -832,4 +842,104 @@ export type ApplicationDetail = ApplicationSummary & {
   history: { attempt_id: number; item_id: number; round: InterviewRound; prompt: string; score: number; at: string; provenance: string }[]
   due: { item_id: number; prompt: string; due: string | null; last_score: number | null }[]
   open_session_id: number | null
+}
+
+// ---------------------------------------------------------------- codebases
+
+export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'defend' | 'critique'
+
+export type CodebaseModeInfo = { id: CodebaseMode; name: string; blurb: string; target: number | null; live: boolean }
+
+/** A place in the code (checked at the analysed commit), or a commit or PR a reason rests on. */
+export type CodeEvidence = { file?: string; start?: number; end?: number; symbol?: string; commit?: string; pr?: string; url?: string; note?: string }
+
+export type CodebaseSummary = {
+  id: number
+  slug: string
+  name: string
+  source: 'path' | 'url'
+  location: string
+  commit: string
+  scope: string
+  owner: 'me' | 'others'
+  /** Its code (and anything quoting it) stays on this Mac. */
+  private: boolean
+  status: 'active' | 'archived'
+  modes: CodebaseMode[]
+  /** How deep its own topics go with these modes; null: none of them study its topics. */
+  target: number | null
+  headline: string
+  progress: { topics: { total: number; done: number }; concepts: { total: number; done: number } }
+  imported_at: string | null
+  created_at: string | null
+}
+
+export type CodebaseCommands = { add: string; update: string; top_up: string }
+
+export type CodebasesList = { codebases: CodebaseSummary[]; modes: CodebaseModeInfo[]; folder: string; commands: CodebaseCommands }
+
+export type Snippet = { file: string; start: number; end: number; text: string; lang: string }
+
+export type CodebaseModule = {
+  id: string
+  name: string
+  role: string
+  paths: string[]
+  depends_on: string[]
+  key_files: (CodeEvidence & { why: string })[]
+  deep_dive: string
+  snippets: Snippet[]
+}
+
+export type Provenance = 'documented' | 'history' | 'inferred'
+
+export type CodebaseBreakdown = {
+  overview: {
+    one_line: string
+    what_it_does: string
+    stack: { name: string; why: string; evidence: CodeEvidence[] }[]
+    glossary: { term: string; meaning: string }[]
+  } | null
+  architecture: {
+    summary: string
+    diagram: string
+    modules: CodebaseModule[]
+    reading_order: { module?: string; file?: string; start?: number; end?: number; why: string }[]
+  } | null
+  flows: { id: string; name: string; trigger: string; steps: (CodeEvidence & { what: string })[]; diagram: string }[] | null
+  decisions: {
+    id: string
+    title: string
+    decision: string
+    why: string
+    provenance: Provenance
+    evidence: CodeEvidence[]
+    alternatives: string[]
+    tradeoffs: string[]
+  }[] | null
+  risks: { title: string; severity: 'low' | 'medium' | 'high'; why: string; what_to_check: string; where: CodeEvidence[] }[] | null
+  review_checklist: string[] | null
+}
+
+export type CodebaseTopic = {
+  id: string
+  name: string
+  summary: string
+  edge: number
+  target: number
+  state: string
+  kind?: string | null
+  module?: string | null
+  needs: { topic_id: string; name: string; level: number }[]
+}
+
+export type CodebaseDetail = CodebaseSummary & {
+  breakdown: CodebaseBreakdown
+  proposals: { id: string; name: string; summary: string; status?: string; rationale?: string }[]
+  topics: CodebaseTopic[]
+  concepts: (CodebaseTopic & { why: string; where: CodeEvidence[] })[]
+  stock: { topic_id: string; level: number; questions: number; unseen: number; lesson: boolean; needs_topup: boolean }[]
+  modes_available: CodebaseModeInfo[]
+  commands: CodebaseCommands
+  studies_topics: boolean
 }

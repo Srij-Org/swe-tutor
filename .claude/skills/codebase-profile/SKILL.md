@@ -1,0 +1,65 @@
+---
+name: codebase-profile
+description: Read a repo and write its files for SWE Tutor's Codebases (breakdown, track, lessons and questions in data/repos/<slug>/), then check them. Use when asked to add, profile, analyse, update or top up a codebase for the tutor, or for "/codebase-profile <path or URL>", "/codebase-profile update <slug>", "/codebase-profile top-up <slug>".
+---
+
+# Profile a codebase for the tutor
+
+You write a repo's files for the tutor's Codebases page. The format and the rules are in
+`docs/CODEBASES.md`: read it first, every time, and follow it exactly. The app imports what you
+write with no model calls, and rejects anything that doesn't match the code.
+
+Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug> <topic@level>…`.
+
+## Never
+
+- Touch the app's database, `data/tutor.db`, `.env` or the vault. Write only inside
+  `data/repos/<slug>/`.
+- Run the repo's own code, tests or install scripts. Read it.
+- Paste code into prose. Quote it with snippets (they're checked; prose isn't).
+- Invent a curriculum topic id. Missing concepts go under `proposals`.
+
+## Add
+
+1. **Find the repo.** For a URL: `git clone --depth 50 <url> data/repos/<slug>/clone` (enough
+   history for the why). For a path: read it where it is. Pin the commit: `git -C <path> rev-parse HEAD`.
+   Pick a stable slug from the repo's name. Ask whether it's private if the user didn't say and it
+   looks like work code (a company's name, no public remote).
+2. **Size it.** `git ls-files | wc -l` and the line count. Over about 100k lines: ask which folder
+   or package to study and set `repo.scope`.
+3. **Read for the why**, not only the what: README, docs/, ADRs, CONTRIBUTING, comments that
+   explain choices, `git log --format='%h %s%n%b' -n 200`, and, when there's a GitHub remote and
+   `gh` works, the significant merged PRs (`gh pr list --state merged -L 30`, then
+   `gh pr view <n> --comments`). Note where each reason came from as you go: that's its provenance.
+4. **Read the code** in the order a newcomer should: entry points, then the main flows end to end,
+   then each module. Note the files, symbols and line ranges you'll cite.
+5. **Map the concepts.** List the curriculum's topics (`curriculum/tracks/*.yaml`,
+   `data/added-topics.yaml` if present) and pick the ones the repo really relies on.
+6. **Write `profile.yaml`** (the breakdown) first, then run the check: it reports any reference that
+   doesn't match the code. Fix and re-run until clean.
+7. **Write `track.yaml`**: 6-20 topics in reading order, named with the repo's name, each requiring
+   its concepts. For a private repo, plain descriptions only in names, summaries and concepts.
+8. **Write the bank** (`bank/<topic-or-area>.yaml`): for each topic and level up to its depth (L4
+   for Codebase mastery unless `max_level` is lower), one lesson and about three questions, kinds
+   climbing the ladder in docs/CODEBASES.md. Check after each file.
+9. **Check until clean**:
+   ```bash
+   uv run python -m swe_tutor.engine.repo_import --check data/repos/<slug>
+   ```
+   Errors leave things out; fix them all. Warnings are worth reading.
+10. Tell the user what you wrote (topics, questions, lessons, proposals), anything you couldn't
+    ground, and to press **Import** on the Codebases page.
+
+## Update
+
+Read `data/repos/<slug>/profile.yaml` for the old commit. Pull or re-read the repo, pin the new
+commit, and read `git diff <old>..<new> --stat` and the changed files. Rewrite the breakdown
+sections, topics, lessons and questions the change affects (a question whose quoted code changed
+gets a new prompt and the new lines). Set `repo.commit`, check until clean, tell the user to Import.
+
+## Top up
+
+The command names the topic levels that ran out (`rp-<slug>-…@2`, copied from the codebase's page;
+with none named, ask the user to copy it from there). For each: a lesson if it has none, and about
+three new questions (new `import_key`s) on key concepts its existing questions cover least. Change
+nothing else. Check until clean.

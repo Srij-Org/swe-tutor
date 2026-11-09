@@ -78,6 +78,9 @@ def init_engine(target: Path | str, migrate: bool = True, serverless: bool = Fal
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 
     from swe_tutor.db import models  # noqa: F401  (registers tables)
+    from swe_tutor.db.private import install
+
+    install()  # a private codebase's content never reaches the shared database
 
     if url == "sqlite://":
         Base.metadata.create_all(_engine)  # tests: no migration history needed

@@ -72,6 +72,13 @@ class Settings(BaseSettings):
         return self.data_dir / "interviews"
 
     @property
+    def repos_dir(self) -> Path:
+        """Codebases you study: one folder per repo with its profile, track and question bank
+        (written by a Claude Code run, imported on start: engine/repo_import.py), a clone when you
+        gave a URL, and a private repo's local store (engine/repo_store.py)."""
+        return self.data_dir / "repos"
+
+    @property
     def vault_name(self) -> str:
         return self.vault_name_override or self.vault_dir.name
 

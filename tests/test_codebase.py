@@ -1,0 +1,443 @@
+"""Codebases: importing a repo's files, the private store, and how its topics fit the app."""
+
+from pathlib import Path
+
+import pytest
+import yaml
+from repo_fixture import bank, make_repo, profile, track, write_files
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from swe_tutor.config import PROJECT_ROOT, get_settings
+from swe_tutor.curriculum.loader import load_curriculum
+from swe_tutor.db.models import Attempt, ChatMessage, Item, Lesson, Repo, ReviewUnit
+from swe_tutor.engine import codebase, mastery, repo_import, scheduler
+from swe_tutor.engine import session as sess
+from swe_tutor.engine.graph import load_graph
+
+CURRICULUM = PROJECT_ROOT / "curriculum"
+
+
+@pytest.fixture
+def code(tmp_path) -> tuple[Path, str, str]:
+    """A git repo with two commits: (path, first sha, second sha)."""
+    path = tmp_path / "tinyshop"
+    first, second = make_repo(path)
+    return path, first, second
+
+
+def additions() -> Path:
+    return get_settings().added_topics_path  # the test's own data folder (conftest), never yours
+
+
+def do_import(db: Session, folder: Path) -> repo_import.ImportReport:
+    return repo_import.import_repo(db, folder, CURRICULUM, additions())
+
+
+def imported(db: Session, code, private: bool = False, **overrides) -> tuple[Repo, repo_import.ImportReport]:
+    path, first, _ = code
+    folder = write_files(get_settings().data_dir, path, first, private=private, **overrides)
+    report = do_import(db, folder)
+    assert not report.errors, report.as_dict()
+    return codebase.by_slug(db, "tinyshop"), report
+
+
+# ---------------------------------------------------------------- importing
+
+
+def test_import_creates_the_repo_its_track_and_its_bank(db, code):
+    repo, report = imported(db, code)
+    assert report.created and report.topics == 2 and report.questions_added == 5 and report.lessons_added == 1
+    graph = load_graph(db)
+    assert graph.track_topics("repo-tinyshop") == ["rp-tinyshop-architecture", "rp-tinyshop-orders"]
+    # Targets follow the modes: Codebase mastery is L4, no deeper than a topic's own max_level.
+    assert graph.topics["rp-tinyshop-architecture"].target_level == 3
+    assert graph.topics["rp-tinyshop-orders"].target_level == 4
+    assert repo.commit_sha == code[1] and repo.owner == "me" and repo.modes == ["breakdown", "concepts", "mastery"]
+    profile_ = repo.profile
+    assert [m["id"] for m in profile_["architecture"]["modules"]] == ["api", "orders", "db"]
+    assert profile_["architecture"]["modules"][0]["snippets"][0]["text"].startswith("def handle_post_order")
+    assert [d["provenance"] for d in profile_["decisions"]] == ["documented", "inferred"]
+    assert codebase.concept_topics(graph, repo) == ["be-api-design", "be-persistence"]
+    # A snippet's code goes into the question, headed by where it's from.
+    t4 = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)) if i.data["import_key"] == "t4")
+    assert "`app/orders.py` lines 13-16" in t4.prompt and "def place_order" in t4.prompt
+    assert t4.data["rubric_topics"] == ["be-persistence"]
+    # An inferred reason is asked as a likely one.
+    t5 = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)) if i.data["import_key"] == "t5")
+    assert repo_import.INFERRED_NOTE in t5.prompt and t5.data["provenance"] == "inferred"
+    # The lesson and its check question come from the bank.
+    lesson = db.scalars(select(Lesson).where(Lesson.topic_id == "rp-tinyshop-architecture")).one()
+    check_id = lesson.content["parts"][0]["item_ids"][0]
+    assert db.get(Item, check_id).kind == "locate"
+
+
+def test_import_is_idempotent(db, code):
+    imported(db, code)
+    again = do_import(db, codebase.repo_dir("tinyshop"))
+    assert again.unchanged and again.questions_added == 0
+
+
+@pytest.mark.parametrize("breaks, message", [
+    (lambda b: b["questions"][1].update(answers=["app/nowhere.py"]), "isn't in the repo"),
+    (lambda b: b["questions"][1].update(answers=["app/db.py:delete"]), "'delete' isn't in 'app/db.py'"),
+    (lambda b: b["questions"][3]["snippets"][0].update(text="def place_order(sku):\n    pass"), "quote it exactly"),
+    (lambda b: b["questions"][3]["snippets"][0].update(end=99), "aren't inside"),
+    (lambda b: b["questions"][0].update(choices=["The storage module, the only one that opens a connection to "
+                                                 "SQLite and runs the INSERT", "HTTP", "Orders"]),
+     "failed the mcq checks"),
+    (lambda b: b["questions"][4].update(kind="mcq", choices=["a", "b"], answer_index=0), "is inferred"),
+    (lambda b: b["questions"][0].update(topic_id="be-api-design"), "isn't one of the repo's topics"),
+])
+def test_import_rejects_what_does_not_match_the_code(db, code, breaks, message):
+    path, first, _ = code
+    b = bank()
+    breaks(b)
+    folder = write_files(get_settings().data_dir, path, first, bank=b)
+    report = do_import(db, folder)
+    assert any(message in str(e) for e in report.errors), report.as_dict()["errors"]
+    assert report.questions_added == 4  # the rest still go in
+
+
+def test_import_rejects_a_commit_that_is_not_in_the_repo(db, code):
+    path, _, _ = code
+    folder = write_files(get_settings().data_dir, path, "0" * 40)
+    report = do_import(db, folder)
+    assert report.errors and "isn't in the repo" in str(report.errors[0])
+    assert codebase.by_slug(db, "tinyshop") is None
+
+
+def test_topic_ids_must_be_named_for_the_repo(db, code):
+    t = track()
+    t["topics"][0]["id"] = "architecture"
+    path, first, _ = code
+    report = do_import(db, write_files(get_settings().data_dir, path, first, track=t))
+    assert any("must start with 'rp-tinyshop-'" in str(e) for e in report.errors)
+
+
+def test_a_new_commit_retires_questions_whose_quoted_code_changed(db, code):
+    repo, _ = imported(db, code)
+    path, _, second = code
+    p = profile(path, second)
+    write_files(get_settings().data_dir, path, second, profile=p)
+    report = do_import(db, codebase.repo_dir("tinyshop"))
+    assert report.stale == ["t4"] and report.questions_retired == 1, report.as_dict()
+    live = {i.data["import_key"] for i in db.scalars(select(Item).where(Item.repo_id == repo.id, Item.retired.is_(False)))}
+    assert "t4" not in live and {"t1", "t2", "t3", "t5"} <= live
+    # Rewritten for the new code, it comes back.
+    b = bank()
+    b["questions"][3]["snippets"][0].update(start=13, end=18)
+    b["questions"][3]["prompt"] = "What does place_order return now?"
+    write_files(get_settings().data_dir, path, second, profile=p, bank=b)
+    report = do_import(db, codebase.repo_dir("tinyshop"))
+    assert report.questions_added == 1 and not report.errors
+
+
+def test_a_question_removed_from_the_bank_is_retired(db, code):
+    repo, _ = imported(db, code)
+    path, first, _ = code
+    b = bank()
+    b["questions"] = b["questions"][:2]
+    write_files(get_settings().data_dir, path, first, bank=b)
+    report = do_import(db, codebase.repo_dir("tinyshop"))
+    assert report.questions_retired == 3
+
+
+def test_check_writes_nothing(code, monkeypatch):
+    from swe_tutor.db.base import init_engine, session_scope
+
+    path, first, _ = code
+    folder = write_files(get_settings().data_dir, path, first)
+    report = repo_import.check(folder)
+    assert not report.errors and report.questions_added == 5
+    assert not (folder / "imported-track.yaml").exists()
+    init_engine(":memory:")
+    with session_scope() as db:
+        assert db.scalar(select(Repo.id)) is None
+
+
+def test_a_broken_imported_track_never_stops_the_app_starting(db, code, caplog):
+    imported(db, code)
+    folder = codebase.repo_dir("tinyshop")
+    data = yaml.safe_load((folder / "imported-track.yaml").read_text())
+    data["topics"][0]["prereqs"] = ["no-such-topic"]
+    (folder / "imported-track.yaml").write_text(yaml.safe_dump(data))
+    load_curriculum(db, CURRICULUM, additions())  # left out with a warning, not an error
+    assert "codebase tinyshop left out" in caplog.text
+    # Its topics stay (questions refer to them), so nothing you've done on it is lost.
+    assert "rp-tinyshop-architecture" in load_graph(db).topics
+
+
+# ---------------------------------------------------------------- private codebases
+
+
+def test_a_private_repo_keeps_its_code_out_of_the_shared_database(db, code):
+    repo, _ = imported(db, code, private=True)
+    assert repo.private
+    raw = db.execute(text("SELECT prompt, data FROM items WHERE repo_id = :r"), {"r": repo.id}).all()
+    assert raw and all(prompt == "" for prompt, _ in raw)
+    assert not any("place_order" in data or "handle_post_order" in data for _, data in raw)
+    profile_raw = db.execute(text("SELECT profile FROM repos")).scalar()
+    assert "SQLite" not in profile_raw and "private" in profile_raw
+    lesson_raw = db.execute(text("SELECT content FROM lessons WHERE topic_id LIKE 'rp-%'")).scalar()
+    assert "handle_post_order" not in lesson_raw
+    # ...and it's all there in the app, from the local store.
+    db.expire_all()
+    t4 = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)) if i.data.get("import_key") == "t4")
+    assert "def place_order" in t4.prompt
+    assert db.get(Repo, repo.id).profile["overview"]["stack"][0]["name"] == "SQLite"
+    assert (codebase.repo_dir("tinyshop") / "private.db").exists()
+
+
+def test_answers_and_chats_on_a_private_repo_stay_local(db, code):
+    repo, _ = imported(db, code, private=True)
+    item = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)) if i.data.get("import_key") == "t4")
+    db.add(Attempt(item_id=item.id, context="practice", response={"text": "It returns order with save(order)"},
+                   score=0.9, feedback={"verdict": "correct", "feedback": "Yes: `order.id = save(order)`"}))
+    db.add(ChatMessage(thread=f"item:{item.id}", role="user", content="what does save(order) do?"))
+    db.flush()
+    raw = db.execute(text("SELECT response, feedback FROM attempts")).one()
+    assert "save(order)" not in raw[0] + raw[1] and "correct" in raw[1]
+    assert "save(order)" not in db.execute(text("SELECT content FROM chat_messages")).scalar()
+    db.expire_all()
+    attempt = db.scalars(select(Attempt)).one()
+    assert attempt.response["text"].startswith("It returns order")
+    assert db.scalars(select(ChatMessage)).one().content == "what does save(order) do?"
+
+
+def test_making_a_repo_private_moves_what_is_already_stored(db, code):
+    repo, _ = imported(db, code)
+    item = db.scalars(select(Item).where(Item.repo_id == repo.id)).first()
+    db.add(Attempt(item_id=item.id, context="practice", response={"text": "my answer"}, score=1.0, feedback={}))
+    db.flush()
+    codebase.set_private(db, repo, True)
+    assert "my answer" not in db.execute(text("SELECT response FROM attempts")).scalar()
+    assert "SQLite" not in db.execute(text("SELECT profile FROM repos")).scalar()
+    db.expire_all()
+    assert db.scalars(select(Attempt)).one().response["text"] == "my answer"
+
+
+# ---------------------------------------------------------------- learning a codebase
+
+
+def test_modes_set_how_deep_its_topics_go(db, code):
+    repo, _ = imported(db, code)
+    codebase.set_modes(db, repo, ["breakdown", "defend"])
+    assert load_graph(db).topics["rp-tinyshop-orders"].target_level == 5
+    load_curriculum(db, CURRICULUM, additions())  # the next sync keeps it
+    assert load_graph(db).topics["rp-tinyshop-orders"].target_level == 5
+    assert load_graph(db).topics["rp-tinyshop-architecture"].target_level == 3  # its own max_level
+
+
+def test_daily_sessions_never_start_a_repo_topic_but_review_it(db, code):
+    repo, _ = imported(db, code)
+    graph = load_graph(db)
+    for t in ("be-api-design", "be-persistence"):
+        for lvl in (1, 2):
+            mastery.infer_known(db, t, lvl)
+    steps = sess.plan_daily(db, graph, consume_recall=False)
+    assert not any(st["topic_id"].startswith("rp-") for st in steps)
+    # Its concepts join your goals while it's active.
+    from swe_tutor.engine import interview
+
+    assert {"be-api-design", "be-persistence"} <= set(interview.steering(db, graph, mastery.topic_edges(db)).goals)
+    # A learned repo level's review comes up in a daily session.
+    mastery.infer_known(db, "rp-tinyshop-architecture", 1)
+    scheduler.ensure_unit(db, "rp-tinyshop-architecture", 1, when=scheduler.now_utc().replace(year=2000))
+    db.get(ReviewUnit, ("rp-tinyshop-architecture", 1)).due = scheduler.now_utc().replace(year=2001)
+    db.flush()
+    steps = sess.plan_daily(db, load_graph(db), consume_recall=False)
+    assert {"type": "review", "topic_id": "rp-tinyshop-architecture", "level": 1} in steps
+    # ...but never on the phone.
+    assert not any(u.topic_id.startswith("rp-") for u in sess.pocket_units(db, load_graph(db))[0])
+
+
+def test_a_repo_session_teaches_its_topics_from_the_bank_without_writing(db, code, fake_llm):
+    repo, _ = imported(db, code)
+    mastery.infer_known(db, "be-api-design", 1)
+    db.flush()
+    s = codebase.start_session(db, repo)
+    assert s.kind == "codebase"
+    assert [st["topic_id"] for st in s.state["queue"]][:2] == ["rp-tinyshop-architecture"] * 2
+    served = []
+    for _ in range(12):
+        cur = sess.current(db, s)
+        if cur["type"] == "complete":
+            break
+        served.append(cur["type"])
+        if cur["type"] == "lesson":
+            sess.advance(db, s)
+            continue
+        item = cur["item"]
+        if item["kind"] == "mcq":
+            response = {"choice": db.get(Item, item["id"]).data["answer_index"]}
+        elif item["kind"] == "locate":
+            response = {"text": db.get(Item, item["id"]).data["answers"][0]}
+        elif item["kind"] == "trace":
+            response = {"lines": db.get(Item, item["id"]).data["lines"]}
+        else:
+            response = {"text": "x"}
+        sess.submit(db, s, response, confidence=3, duration_ms=20_000)
+        sess.advance(db, s)
+    assert "lesson" in served and "item" in served
+    assert not [c for c in fake_llm if c[0] in ("items", "lesson", "retest")]  # nothing written
+    assert mastery.topic_edges(db).get("rp-tinyshop-architecture", 0) >= 1
+
+
+def test_with_nothing_of_its_own_open_a_repo_session_teaches_the_concepts_in_the_way(db, code):
+    repo, _ = imported(db, code)
+    steps = codebase.plan_session(db, load_graph(db), repo)
+    assert steps and {st["topic_id"] for st in steps} <= {"be-api-design", "be-persistence", "be-web-frameworks"} | \
+        set(load_graph(db).ancestors("be-api-design"))
+
+
+def test_an_empty_bank_writes_nothing_and_asks_for_a_top_up(db, code):
+    from swe_tutor.engine import prepare
+
+    b = bank()
+    b["questions"] = [q for q in b["questions"] if q["topic_id"] != "rp-tinyshop-orders"]
+    repo, _ = imported(db, code, bank=b)
+    graph = load_graph(db)
+    steps = [{"type": "practice", "topic_id": "rp-tinyshop-orders", "level": 1}]
+    assert prepare.needs(db, graph, steps, set()) == []
+    assert codebase.select_item(db, graph, "rp-tinyshop-orders", 1, ["short"]) is None
+    gaps = {(r["topic_id"], r["level"]) for r in codebase.stock(db, graph, repo) if r["needs_topup"]}
+    assert ("rp-tinyshop-orders", 1) in gaps
+
+
+def test_repo_answers_count_on_the_concepts_they_show(db, code):
+    repo, _ = imported(db, code)
+    graph = load_graph(db)
+    item = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)) if i.data["import_key"] == "t1")
+    attempt = Attempt(item_id=item.id, context="practice", response={"choice": 0}, score=1.0, feedback={})
+    db.add(attempt)
+    db.flush()
+    credited = codebase.concept_evidence(db, graph, item, attempt, mastery.Evidence(1.0, 1.0))
+    assert credited == ["be-persistence"]
+    assert db.get(mastery.Mastery, ("be-persistence", 1)).direct_attempts == 1
+
+
+def test_locate_and_trace_are_marked_mechanically(db, code):
+    from swe_tutor.llm import grade
+
+    repo, _ = imported(db, code)
+    items = {i.data["import_key"]: i for i in db.scalars(select(Item).where(Item.repo_id == repo.id))
+             if i.data.get("import_key")}
+    assert grade.grade(items["t2"], {"text": "`app/db.py::save()`"}).score == 1.0
+    assert grade.grade(items["t2"], {"text": "app/db.py"}).score == grade.LOCATE_FILE_ONLY
+    assert grade.grade(items["t2"], {"text": "app/api.py"}).score == 0.0
+    lines = items["t3"].data["lines"]
+    assert grade.grade(items["t3"], {"lines": lines}).score == 1.0
+    assert grade.grade(items["t3"], {"lines": lines[::-1]}).score < mastery.CORRECT_SCORE
+
+
+def test_concept_diagnostic_covers_the_repos_concepts(db, code):
+    repo, _ = imported(db, code)
+    s = codebase.concept_diagnostic(db, repo)
+    d = s.state["diagnostic"]
+    assert set(d["topics"]) == {"be-api-design", "be-persistence"} and d["label"] == "tinyshop"
+    assert d["track_id"] is None
+
+
+def test_approving_a_proposal_adds_the_topic_and_its_goal(db, code):
+    repo, _ = imported(db, code)
+    added = codebase.decide_proposals(db, repo, ["be-tinyshop-idempotency"], [])
+    assert added == ["be-tinyshop-idempotency"]
+    graph = load_graph(db)
+    assert "be-tinyshop-idempotency" in codebase.concept_topics(graph, repo)
+    # A re-import keeps it.
+    path, first, _ = code
+    write_files(get_settings().data_dir, path, first, bank={**bank(), "questions": bank()["questions"][:4]})
+    do_import(db, codebase.repo_dir("tinyshop"))
+    assert "be-tinyshop-idempotency" in codebase.concept_topics(load_graph(db), codebase.by_slug(db, "tinyshop"))
+
+
+# ---------------------------------------------------------------- the vault
+
+
+def test_the_vault_gets_the_breakdown_and_a_private_repo_keeps_its_code_out(db, code, tmp_path):
+    from swe_tutor.vault import notes
+    from swe_tutor.vault.writer import Vault
+
+    vault = Vault(tmp_path / "vault")
+    vault.ensure()
+    repo, _ = imported(db, code)
+    graph = load_graph(db)
+    notes.write_codebase_note(db, graph, repo, vault)
+    text_ = (tmp_path / "vault" / "Codebases" / "Tinyshop.md").read_text()
+    assert "## Decisions" in text_ and "(documented)" in text_ and "(inferred)" in text_
+    assert "[[Tinyshop architecture]]" in text_ and "## The ideas it uses" in text_
+
+    item = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)) if i.data["import_key"] == "t4")
+    db.add(Attempt(item_id=item.id, context="practice", response={"text": "it returns save(order)"}, score=0.2,
+                   feedback={"verdict": "incorrect"}))
+    db.flush()
+    notes.write_topic_note(db, graph, "rp-tinyshop-orders", vault)
+    topic_note = (tmp_path / "vault" / "Topics" / "Tinyshop order placement.md").read_text()
+    assert "def place_order" in topic_note  # a public codebase's questions are self-tests like any other
+
+    codebase.set_private(db, repo, True)
+    p = repo.profile
+    p["architecture"]["modules"][0]["deep_dive"] = "Look:\n```python\nsecret_function()\n```"
+    repo.profile = dict(p)
+    db.flush()
+    notes.write_codebase_note(db, graph, repo, vault)
+    notes.write_topic_note(db, graph, "rp-tinyshop-orders", vault)
+    notes.write_mistakes_note(db, graph, vault)
+    assert "secret_function" not in (tmp_path / "vault" / "Codebases" / "Tinyshop.md").read_text()
+    topic_note = (tmp_path / "vault" / "Topics" / "Tinyshop order placement.md").read_text()
+    assert "def place_order" not in topic_note and "save(order)" not in topic_note
+    assert "save(order)" not in (tmp_path / "vault" / "Mistakes.md").read_text()
+
+
+# ---------------------------------------------------------------- the API
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, code):
+    """The app started with a codebase's files in its data folder (imported on start)."""
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("TUTOR_FRONTEND_DIST", str(tmp_path / "no-dist"))
+    monkeypatch.setenv("TUTOR_VAULT_SYNC_ON_START", "false")
+    monkeypatch.setenv("TUTOR_BACKGROUND_WORKERS", "false")
+    get_settings.cache_clear()
+    path, first, _ = code
+    write_files(get_settings().data_dir, path, first)
+    from swe_tutor.api.app import create_app
+
+    with TestClient(create_app()) as c:
+        yield c
+    get_settings.cache_clear()
+
+
+def test_codebases_api(client, code):
+    listed = client.get("/api/codebases").json()
+    assert [c["slug"] for c in listed["codebases"]] == ["tinyshop"]  # imported on start
+    assert listed["commands"]["add"].startswith("/codebase-profile")
+    d = client.get("/api/codebases/tinyshop").json()
+    assert [t["id"] for t in d["topics"]] == ["rp-tinyshop-architecture", "rp-tinyshop-orders"]
+    assert d["breakdown"]["decisions"][1]["provenance"] == "inferred"
+    assert {c["id"] for c in d["concepts"]} == {"be-api-design", "be-persistence"}
+    f = client.get("/api/codebases/tinyshop/file", params={"path": "app/db.py"}).json()
+    assert f["lines"][5] == "def save(order):" and f["commit"] == code[1]
+    assert client.get("/api/codebases/tinyshop/file", params={"path": "nope.py"}).status_code == 404
+    d = client.patch("/api/codebases/tinyshop", json={"modes": ["breakdown", "navigate"]}).json()
+    assert d["target"] == 3 and d["modes"] == ["breakdown", "navigate"]
+    assert client.patch("/api/codebases/tinyshop", json={"modes": ["nope"]}).status_code == 422
+    r = client.post("/api/codebases/tinyshop/diagnostic").json()
+    assert r["session_id"]
+    assert client.get("/api/codebases/missing").status_code == 404
+    assert client.post("/api/sessions/diagnostic", json={"track_id": "repo-tinyshop"}).status_code == 400
+    # Today lists it, and never suggests its topics as new ones.
+    today = client.get("/api/today").json()
+    assert [c["slug"] for c in today["codebases"]] == ["tinyshop"]
+    assert not any(f["topic_id"].startswith("rp-") for f in today["frontier"])
+
+
+def test_codebase_routes_never_reach_the_phone():
+    from swe_tutor.capabilities import cloud_allows
+
+    for path in ("/api/codebases", "/api/codebases/x", "/api/codebases/x/file"):
+        assert not cloud_allows("GET", path)
+    assert not cloud_allows("POST", "/api/codebases/x/session")

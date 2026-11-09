@@ -8,6 +8,7 @@ export function item(kind: ItemPayload['kind'], extra: Partial<ItemPayload> = {}
   if (kind === 'mcq' || kind === 'two_tier') base.choices = ['It appends', 'It overwrites', 'It fails', 'Nothing']
   if (kind === 'two_tier') base.reasons = ['Because > truncates', 'Because >> appends', 'Because files lock', 'Because echo fails']
   if (kind === 'parsons') base.lines = ['a = 1', 'print(a)']
+  if (kind === 'trace') base.lines = ['Check the body (app/api.py)', 'Save it (app/db.py)']
   if (kind === 'prompt') Object.assign(base, { examples: [{ input: 'refund please', expected: 'billing' }], check: 'label' })
   if (kind === 'delegate' || kind === 'code' || kind === 'modify' || kind === 'fix') base.starter_code = 'def f(x): ...'
   return { ...base, ...extra }

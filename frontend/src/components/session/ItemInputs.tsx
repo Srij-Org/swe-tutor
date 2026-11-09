@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { Play, RotateCcw } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, type InputHTMLAttributes } from 'react'
 import { api, type ItemPayload, type PromptCaseResult } from '../../api'
 import { Markdown } from '../Markdown'
 import { AS_TYPED, Button } from '../ui'
@@ -20,7 +20,7 @@ export const CODE_KINDS = ['code', 'modify', 'fix']
 
 export function initialDraft(item: ItemPayload): Draft {
   if (CODE_KINDS.includes(item.kind)) return { code: item.starter_code ?? '' }
-  if (item.kind === 'parsons') return { lines: [] }
+  if (item.kind === 'parsons' || item.kind === 'trace') return { lines: [] }
   return {}
 }
 
@@ -33,6 +33,7 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
     case 'predict_output':
       return !!d.output?.trim()
     case 'parsons':
+    case 'trace':
       return (d.lines?.length ?? 0) === (item.lines?.length ?? 0) && (d.lines?.length ?? 0) > 0
     case 'code':
     case 'modify':
@@ -53,6 +54,7 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
     case 'predict_output':
       return { output: d.output ?? '' }
     case 'parsons':
+    case 'trace':
       return { lines: d.lines ?? [] }
     case 'code':
     case 'modify':
@@ -70,7 +72,7 @@ export function draftText(item: ItemPayload, d: Draft): string {
     const answer = d.choice !== undefined ? `Leaning towards: ${item.choices?.[d.choice]}` : ''
     return d.reason !== undefined ? `${answer}\nBecause: ${item.reasons?.[d.reason]}` : answer
   }
-  if (item.kind === 'parsons') return (d.lines ?? []).join('\n')
+  if (item.kind === 'parsons' || item.kind === 'trace') return (d.lines ?? []).join('\n')
   return d.output ?? d.code ?? d.text ?? ''
 }
 
@@ -92,6 +94,8 @@ const MARKED: Record<string, string> = {
   review_diff: 'Marked on the problems you find and why each matters.',
   prompt: 'Your prompt is run on hidden examples: marked on how many it gets right.',
   delegate: 'An agent implements your spec without seeing the tests: marked on the tests its code passes.',
+  locate: 'Only the place is marked: the file, or file:function. The right file alone is partly right.',
+  trace: 'Put the steps in the order the code runs them: only that order counts.',
 }
 
 export function markedFor(kind: string): string | undefined {
@@ -255,7 +259,23 @@ export function ItemInput({
         </div>
       )
     case 'parsons':
+    case 'trace':
       return <ParsonsInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'locate':
+      return (
+        <div>
+          <label className="mb-1 block text-sm font-medium text-muted">Where: a file, or file:function</label>
+          <input
+            {...(AS_TYPED as unknown as InputHTMLAttributes<HTMLInputElement>)}
+            aria-label="Where in the code"
+            value={draft.text ?? ''}
+            disabled={disabled}
+            onChange={(e) => setDraft({ text: e.target.value })}
+            placeholder="src/app/orders.py:place_order"
+            className="w-full rounded-lg border border-border bg-surface p-3 font-mono text-sm outline-none focus:border-accent"
+          />
+        </div>
+      )
     case 'code':
     case 'modify':
     case 'fix':

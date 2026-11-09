@@ -204,6 +204,10 @@ class Item(Base):
     # Set for interview questions written for one job application: they're asked only in its
     # drills, never in daily, focus or phone sessions (generate.load_bank leaves them out).
     application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"), nullable=True, index=True)
+    # Set for questions about a codebase you're studying (engine/codebase.py). Their topic is always
+    # one of that repo's own topics, so they never mix into a curriculum topic's bank.
+    repo_id: Mapped[int | None] = mapped_column(ForeignKey("repos.id", name="fk_items_repo_id_repos"), nullable=True,
+                                                index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
@@ -520,3 +524,41 @@ class InterviewCard(Base):
     lapses: Mapped[int] = mapped_column(Integer, default=0)
     last_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     last_attempt_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+# ---------------------------------------------------------------- codebases
+
+
+class Repo(Base):
+    """A codebase you're studying (engine/codebase.py, docs/CODEBASES.md): a repo folder or a
+    GitHub clone, pinned to one commit, with its breakdown, its own track of topics and a bank of
+    questions, all written by a Claude Code run and imported with no model calls.
+
+    source: path (read where it is) | url (shallow-cloned into data/repos/<slug>/clone). modes:
+    what you want from it (engine/codebase.py MODES). private: the code and anything quoting it stay
+    on this Mac (engine/repo_store.py): `profile` is then empty and the breakdown lives in the
+    repo's local store. state: the import's hash, topics whose questions ran out, and the like.
+    """
+
+    __tablename__ = "repos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String, unique=True)
+    name: Mapped[str]
+    source: Mapped[str] = mapped_column(String, default="path", server_default="path")
+    location: Mapped[str] = mapped_column(String, default="", server_default="")  # the path or URL you gave
+    path: Mapped[str] = mapped_column(String, default="", server_default="")  # where the code is read from
+    commit_sha: Mapped[str] = mapped_column(String, default="", server_default="")  # the analysed commit
+    scope: Mapped[str] = mapped_column(String, default="", server_default="")  # a folder, for big repos
+    owner: Mapped[str] = mapped_column(String, default="others", server_default="others")  # me | others
+    modes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    status: Mapped[str] = mapped_column(String, default="active", server_default="active")  # active | archived
+    profile: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Your own project, linked to an interview past-work entry (its Defend questions join those drills).
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", name="fk_repos_application_id_applications"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    imported_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

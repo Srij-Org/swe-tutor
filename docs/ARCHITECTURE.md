@@ -350,6 +350,40 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
       half the focus topics' depth), its history, debriefs, and its topics lit on the brain
       behind the page. The vault gets one note per application in `Interviews/`.
 
+21. **Codebases** (`engine/codebase.py`, `api/codebases.py`, the Codebases page, key 9;
+    [CODEBASES.md](CODEBASES.md) has the file format). Point the tutor at a repo, read why it's built
+    the way it is, and learn it like anything else: the concepts it uses, then the code itself.
+    - **Written outside the app.** A Claude Code run (the `codebase-profile` skill) reads the repo at
+      one commit and writes `data/repos/<slug>/`: the breakdown (overview, architecture with a reading
+      order, flows, a decision log, risks and a review checklist), its own track of topics, and a bank
+      of lessons and questions. The import (`engine/repo_import.py`) makes no model calls and checks
+      every reference to the code with `git show <commit>:<path>`: files, folders, line ranges, symbols,
+      and a quoted snippet's exact text (filled in from the file, so a quote can't drift). A new commit
+      retires questions whose quoted code changed. Only what passed reaches the curriculum
+      (`imported-track.yaml`, loaded with the learner's added topics).
+    - **Honest reasons.** Every decision says where its reason came from: documented (a doc or
+      comment), from history (a commit or PR) or inferred. An inferred one can't be multiple choice: it's
+      asked as "the most likely reason", marked on a plausible one.
+    - **Modes** (any mix): Breakdown, Concepts, Codebase mastery, and (questions to come) Navigate &
+      change, Code review, Defend the design, Critique & redesign. They set how deep its topics go (L3
+      to L5, `codebase.MODE_TARGET`), capped by a topic's `max_level`.
+    - **Learning it.** An active repo's concepts join your goals (`interview.steering`), so daily
+      sessions teach them. Its own topics require those concepts, sit on the Map and in the brain's
+      Codebases region (the `codebase` lobe, one cluster per repo: every lobe already has a track), and
+      are learned only in its sessions (kind `codebase`: due reviews, then its next open topics in
+      reading order, or the concepts in the way). Their reviews come up in daily sessions too; never on
+      the phone. Nothing is written in the app: an empty bank skips the step and the page asks for a
+      top-up. Two kinds are codebase-only and marked mechanically: **locate** (where: a file, or
+      file:function; the right file alone is partly right) and **trace** (a flow's steps in the code's
+      order). Answers also count, at full weight, on the curriculum topics their rubric points (or the
+      question) name (`codebase.concept_evidence`). A diagnostic over just its concepts skips what you
+      know (`diagnostic.new_state(topics=...)`).
+    - **Private repos** (`db/private.py`): the Mac's database is the shared Postgres, so a private
+      repo's breakdown, question and lesson text, answers, feedback, chats and notes are stripped from
+      every flush into `data/repos/<slug>/private.db` and filled back in on load (`set_committed_value`,
+      so filling in never counts as a change). The vault's `Codebases/<name>.md` and topic notes keep
+      structure and reasoning only.
+
 ## The shell sandbox
 
 `runner/shell_runner.py` runs shell answers in a fresh temporary folder with `HOME` pointed at

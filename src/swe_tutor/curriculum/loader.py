@@ -5,6 +5,7 @@ idempotent: tracks, topics and prerequisite edges are upserted, and learner data
 attempts) is never touched.
 """
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,6 +14,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import Prerequisite, Topic, Track
+
+log = logging.getLogger(__name__)
+
+# Codebases you study each add a track (engine/codebase.py): `repo-<slug>`, its topics `rp-<slug>-...`.
+REPO_TRACK_PREFIX = "repo-"
+REPO_TOPIC_PREFIX = "rp-"
+# The validated copy of a repo's track the import writes (engine/repo_import.py): only what passed
+# its checks reaches the graph, never a file still being written.
+IMPORTED_TRACK = "imported-track.yaml"
 
 GENERIC_LEVELS = {
     1: "Recall: define the key terms and facts about {name}.",
@@ -250,7 +260,8 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
 
     `additions` is always passed explicitly (never read from settings here), so tests can't
     pick up a learner's real data. Every caller that syncs the database must pass it, or the
-    learner's topics would lose their prerequisite edges.
+    learner's topics would lose their prerequisite edges. It also brings in the codebases you
+    study: each imported repo's track in the `repos/` folder beside it (repo_tracks).
     """
     files = sorted((curriculum_dir / "tracks").glob("*.yaml"))
     if not files:
@@ -264,7 +275,46 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
                 raise CurriculumError(f"{path.name}: {e}") from e
     merge_custom(tracks, read_custom_topics(curriculum_dir, additions) + (extra_custom or []))
     validate(tracks)
+    if additions is not None:
+        tracks += repo_tracks(additions.parent / "repos", tracks)
     return tracks
+
+
+def is_repo_track(track_id: str | None) -> bool:
+    return bool(track_id) and track_id.startswith(REPO_TRACK_PREFIX)
+
+
+def repo_track_id(slug: str) -> str:
+    return f"{REPO_TRACK_PREFIX}{slug}"
+
+
+def check_repo_track(track: TrackSpec, slug: str) -> None:
+    """A repo's track must be named for it, and so must its topics (so they can't clash with the
+    curriculum's or another repo's)."""
+    if track.id != repo_track_id(slug):
+        raise CurriculumError(f"the track id must be '{repo_track_id(slug)}'")
+    for t in track.topics:
+        if not t.id.startswith(f"{REPO_TOPIC_PREFIX}{slug}-"):
+            raise CurriculumError(f"topic '{t.id}' must start with '{REPO_TOPIC_PREFIX}{slug}-'")
+
+
+def repo_tracks(repos_dir: Path, base: list[TrackSpec]) -> list[TrackSpec]:
+    """Each imported repo's track. One that no longer fits the curriculum (say a topic it needs was
+    removed) is left out with a warning, rather than stopping the app from starting."""
+    out: list[TrackSpec] = []
+    if not repos_dir.is_dir():
+        return out
+    for path in sorted(repos_dir.glob(f"*/{IMPORTED_TRACK}")):
+        slug = path.parent.name
+        try:
+            track = parse_track(yaml.safe_load(path.read_text()) or {})
+            check_repo_track(track, slug)
+            validate(base + out + [track])
+        except (CurriculumError, yaml.YAMLError, KeyError, TypeError, ValueError) as e:
+            log.warning("codebase %s left out of the curriculum: %s", slug, e)
+            continue
+        out.append(track)
+    return out
 
 
 def _drop_unused_removed_topics(db: Session, current: set[str]) -> None:

@@ -1,0 +1,155 @@
+// Codebases' pages: the list (import, how to add one) and a codebase (its breakdown, modes, concepts
+// and topics, the code viewer).
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CodebaseDetail, CodebasesList, CodebaseSummary } from '../api'
+import { CodebasePage } from './Codebase'
+import { CodebasesPage } from './Codebases'
+
+let calls: { url: string; method: string; body?: Record<string, unknown> }[]
+let summary: CodebaseSummary
+let detail: CodebaseDetail
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+const MODES = [
+  { id: 'breakdown', name: 'Breakdown', blurb: 'Read it.', target: null, live: true },
+  { id: 'concepts', name: 'Concepts', blurb: 'Its ideas.', target: null, live: true },
+  { id: 'mastery', name: 'Codebase mastery', blurb: 'The code.', target: 4, live: true },
+  { id: 'defend', name: 'Defend the design', blurb: 'Grilled.', target: 5, live: false },
+] as CodebasesList['modes']
+
+beforeEach(() => {
+  calls = []
+  summary = {
+    id: 1, slug: 'tinyshop', name: 'Tinyshop', source: 'path', location: '/code/tinyshop', commit: 'abcdef1234567',
+    scope: '', owner: 'me', private: false, status: 'active', modes: ['breakdown', 'concepts', 'mastery'], target: 4,
+    headline: 'A small order API.', progress: { topics: { total: 2, done: 0 }, concepts: { total: 2, done: 1 } },
+    imported_at: null, created_at: null,
+  }
+  detail = {
+    ...summary,
+    breakdown: {
+      overview: { one_line: 'A small order API.', what_it_does: 'Takes orders over HTTP.', stack: [{ name: 'SQLite', why: 'One process.', evidence: [{ file: 'README.md', start: 5, end: 5 }] }], glossary: [] },
+      architecture: { summary: 'Three layers.', diagram: '', reading_order: [{ module: 'api', why: 'Requests start here.' }],
+        modules: [{ id: 'api', name: 'HTTP API', role: 'Parses requests.', paths: ['app/api.py'], depends_on: [], key_files: [], deep_dive: '', snippets: [] }] },
+      flows: [{ id: 'place', name: 'Placing an order', trigger: 'POST /orders', diagram: '',
+        steps: [{ file: 'app/api.py', symbol: 'handle_post_order', what: 'Check the body' }, { file: 'app/db.py', symbol: 'save', what: 'Insert the row' }] }],
+      decisions: [
+        { id: 'sqlite', title: 'SQLite for storage', decision: 'One connection.', why: 'One process serves everything.', provenance: 'documented', evidence: [{ file: 'README.md', start: 5, end: 5 }], alternatives: ['Postgres'], tradeoffs: [] },
+        { id: 'dc', title: 'Orders are dataclasses', decision: 'A dataclass.', why: 'Probably simplicity.', provenance: 'inferred', evidence: [], alternatives: [], tradeoffs: [] },
+      ],
+      risks: [{ title: 'No table creation', severity: 'high', why: 'save fails.', what_to_check: 'Migrations.', where: [] }],
+      review_checklist: ['Does a new endpoint validate its body?'],
+    },
+    proposals: [{ id: 'be-idem', name: 'Idempotent order creation', summary: 'Retries make one order.', status: 'proposed' }],
+    topics: [{ id: 'rp-tinyshop-architecture', name: 'Tinyshop architecture', summary: '', edge: 0, target: 3, state: 'locked', kind: 'architecture',
+      needs: [{ topic_id: 'be-api-design', name: 'API design', level: 1 }] }],
+    concepts: [{ id: 'be-api-design', name: 'API design', summary: '', edge: 1, target: 3, state: 'learning', needs: [], why: 'A REST endpoint.', where: [] }],
+    stock: [{ topic_id: 'rp-tinyshop-architecture', level: 2, questions: 0, unseen: 0, lesson: false, needs_topup: true }],
+    modes_available: MODES,
+    commands: { add: '/codebase-profile <path>', update: '/codebase-profile update tinyshop', top_up: '/codebase-profile top-up tinyshop' },
+    studies_topics: true,
+  }
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    calls.push({ url, method, body })
+    if (/\/codebases$/.test(url)) return json({ codebases: [summary], modes: MODES, folder: '/data/repos', commands: detail.commands })
+    if (/\/codebases\/import$/.test(url))
+      return json({ folder: '/data/repos', reports: [{ slug: 'tinyshop', created: true, updated: false, unchanged: false, topics: 2,
+        questions_added: 5, questions_retired: 0, stale: [], lessons_added: 1, errors: ["bank/q.yaml: questions[t9]: 'delete' isn't in 'app/db.py'"], warnings: [] }] })
+    if (/\/codebases\/tinyshop$/.test(url) && method === 'GET') return json(detail)
+    if (/\/codebases\/tinyshop$/.test(url) && method === 'PATCH') {
+      detail = { ...detail, ...(body.modes ? { modes: body.modes } : {}), ...(body.private !== undefined ? { private: body.private } : {}) }
+      return json(detail)
+    }
+    if (/\/codebases\/tinyshop\/file/.test(url))
+      return json({ path: 'README.md', commit: 'abcdef1234567', lang: 'markdown', truncated: false,
+        lines: ['# Tinyshop', '', 'An order API.', '', 'We use SQLite because one process serves everything.'] })
+    if (/\/codebases\/tinyshop\/session$/.test(url)) return json({ session_id: 42, steps: 6 })
+    if (/\/codebases\/tinyshop\/proposals$/.test(url)) return json({ ...detail, proposals: [], added: body.approve })
+    return json({ detail: 'unexpected ' + url }, 404)
+  }))
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+function show(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/codebases" element={<CodebasesPage />} />
+          <Route path="/codebases/:slug" element={<CodebasePage />} />
+          <Route path="/session/:id" element={<p>Session page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('the list', () => {
+  it('shows each codebase and how to add one', async () => {
+    show('/codebases')
+    expect(await screen.findByText('Tinyshop')).toBeTruthy()
+    expect(screen.getByText('A small order API.')).toBeTruthy()
+    expect(screen.getByText('/codebase-profile <path>')).toBeTruthy()
+  })
+  it('imports, and says what failed', async () => {
+    show('/codebases')
+    fireEvent.click(await screen.findByRole('button', { name: /Import/ }))
+    expect(await screen.findByText(/5 questions and 1 lessons added/)).toBeTruthy()
+    expect(screen.getByText(/'delete' isn't in 'app\/db.py'/)).toBeTruthy()
+  })
+})
+
+describe('a codebase', () => {
+  it('reads its decisions with where each reason came from', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Decisions' }))
+    expect(screen.getByText('SQLite for storage')).toBeTruthy()
+    expect(screen.getByText('Documented')).toBeTruthy()
+    expect(screen.getByText('Inferred')).toBeTruthy()
+  })
+  it('opens a quoted file at its lines', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('button', { name: /README.md:5/ }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText(/We use SQLite/)).toBeTruthy())
+    expect(dialog.querySelector('[data-marked]')?.textContent).toContain('We use SQLite')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+  it('traces a flow step by step', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Flows' }))
+    expect(screen.getByText('Placing an order')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /app\/db.py save/ })).toBeTruthy()
+  })
+  it('switches modes, and says which are still to come', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    expect(screen.getByText('questions coming later')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/Defend the design/))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && (c.body?.modes as string[])?.includes('defend'))).toBe(true))
+  })
+  it('lists its concepts, its topics, what they need, and the top-up to ask for', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    expect(screen.getByText('A REST endpoint.')).toBeTruthy()
+    expect(screen.getByText('Needs API design L1')).toBeTruthy()
+    expect(screen.getByText('/codebase-profile top-up tinyshop')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/proposals') && (c.body?.approve as string[])[0] === 'be-idem')).toBe(true))
+  })
+  it('starts a session on it', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('button', { name: /Study/ }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+  })
+})

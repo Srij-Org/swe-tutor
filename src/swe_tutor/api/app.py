@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from swe_tutor.api import content, interviews, learn, meta, pocket
+from swe_tutor.api import codebases, content, interviews, learn, meta, pocket
 from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
@@ -36,6 +36,13 @@ def startup() -> None:
                 interview_import.import_on_start(db, load_graph(db), settings.interviews_dir)
         except Exception:
             log.exception("importing interview profiles failed; nothing was changed")
+        try:
+            from swe_tutor.engine import repo_import
+
+            with session_scope() as db:
+                repo_import.import_on_start(db, settings.repos_dir, settings.curriculum_dir, settings.added_topics_path)
+        except Exception:
+            log.exception("importing codebases failed; nothing was changed")
     try:
         with session_scope() as db:
             from swe_tutor.engine import session as sess
@@ -154,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(learn.router, prefix="/api")
     app.include_router(content.router, prefix="/api")
     app.include_router(interviews.router, prefix="/api")
+    app.include_router(codebases.router, prefix="/api")
 
     @app.exception_handler(MacOnly)
     async def mac_only(_r: Request, e: MacOnly):

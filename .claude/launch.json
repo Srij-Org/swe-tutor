@@ -92,6 +92,39 @@
         "--strictPort"
       ],
       "port": 5177
+    },
+    {
+      "name": "codebases-api",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ANTHROPIC_API_KEY=",
+        "TUTOR_DATA_DIR=/private/tmp/claude-501/-Users-srijant-Code-swe-tutor/e4838d5a-7018-4b1b-8b9c-1ecaa13d9639/scratchpad/codebases/data",
+        "TUTOR_VAULT_DIR=/private/tmp/claude-501/-Users-srijant-Code-swe-tutor/e4838d5a-7018-4b1b-8b9c-1ecaa13d9639/scratchpad/codebases/vault",
+        "TUTOR_VAULT_GIT_DIR=/private/tmp/claude-501/-Users-srijant-Code-swe-tutor/e4838d5a-7018-4b1b-8b9c-1ecaa13d9639/scratchpad/codebases/vault-git",
+        "TUTOR_DATABASE_URL=sqlite:////private/tmp/claude-501/-Users-srijant-Code-swe-tutor/e4838d5a-7018-4b1b-8b9c-1ecaa13d9639/scratchpad/codebases/data/tutor.db",
+        "TUTOR_PORT=8796",
+        "SUPABASE_SESSION_URL=",
+        "uv",
+        "run",
+        "tutor",
+        "--no-browser"
+      ],
+      "port": 8796
+    },
+    {
+      "name": "codebases-ui",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "TUTOR_API=http://127.0.0.1:8796",
+        "pnpm",
+        "-C",
+        "frontend",
+        "dev",
+        "--port",
+        "5178",
+        "--strictPort"
+      ],
+      "port": 5178
     }
   ]
 }

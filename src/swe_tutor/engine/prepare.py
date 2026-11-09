@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.capabilities import cloud
+from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX, is_repo_track
 from swe_tutor.db import leases
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, Resource, StudySession
@@ -360,6 +361,8 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
     for pos, step in enumerate(steps):
         if step["topic_id"] not in graph.topics:
             continue
+        if is_repo_track(graph.topics[step["topic_id"]].track_id):
+            continue  # a codebase's questions and lessons all come from its bank, never written here
         if step.get("resource_id") and not step.get("item_id"):
             need = wanted.setdefault(resource_key(step["resource_id"]), Need(
                 "resource", step["topic_id"], step["level"], pos, want=1, resource_id=step["resource_id"]))
@@ -696,7 +699,10 @@ def _find_resources(topic_id: str) -> None:
 
 
 def find_resources_later(topic_id: str) -> None:
-    """When a new topic starts, find resources for it in the background (if enabled)."""
+    """When a new topic starts, find resources for it in the background (if enabled). Not for a
+    codebase's own topics: the web has nothing on them."""
+    if topic_id.startswith(REPO_TOPIC_PREFIX):
+        return
     with session_scope() as db:
         if not get_setting(db, "auto_find_resources"):
             return

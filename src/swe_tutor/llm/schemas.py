@@ -9,7 +9,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
-                   "scenario", "review_diff", "design", "two_tier", "prompt", "delegate"]
+                   "scenario", "review_diff", "design", "two_tier", "prompt", "delegate",
+                   # Codebase questions only (engine/repo_import.py): where something is, and a flow in order.
+                   "locate", "trace"]
 
 
 class QuestionConcept(BaseModel):

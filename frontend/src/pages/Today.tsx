@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
 import { SessionReadiness } from '../components/Preparation'
+import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
@@ -283,6 +284,7 @@ export function TodayPage() {
           </Frame>
 
           <DrillCard cards={t.interviews ?? []} />
+          <CodebaseCard codebases={t.codebases ?? []} />
 
           <section>
             <div className="mb-3 flex items-baseline justify-between gap-4">

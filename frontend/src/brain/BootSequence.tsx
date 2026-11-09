@@ -3,6 +3,7 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { BrainData, StatusData, Today } from '../api'
+import { isRepoTrack } from './regions'
 
 export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn' }
 
@@ -10,7 +11,7 @@ export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn'
 export function bootLines(b?: BrainData, t?: Today, s?: StatusData): BootLine[] {
   const lines: BootLine[] = []
   if (b) {
-    lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.length} regions`, tone: 'ok' })
+    lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.filter((t) => !isRepoTrack(t.id)).length} regions`, tone: 'ok' })
     lines.push({ key: 'wiring', text: `${b.edges.length} prerequisites`, tone: 'ok' })
     lines.push({ key: 'recall', text: `${b.summary.lit} topics lit`, tone: 'ok' })
     lines.push({

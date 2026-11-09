@@ -98,6 +98,10 @@ class StartDiagnostic(BaseModel):
 
 @router.post("/sessions/diagnostic")
 def start_diagnostic(body: StartDiagnostic, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.curriculum.loader import is_repo_track
+
+    if is_repo_track(body.track_id):
+        raise HTTPException(400, "A codebase's own topics start unknown: its page checks the concepts it uses instead.")
     s = sess.start_diagnostic(db, body.track_id, body.from_scratch)
     set_setting(db, "onboarded", True)
     db.commit()

@@ -89,6 +89,15 @@ def get_vault() -> Vault:
     return Vault(settings.vault_dir, settings.vault_git_dir) if caps()["vault"] else NullVault(settings.vault_dir)
 
 
+def private_topics(db: Session) -> set[str]:
+    """The topics of codebases marked private: the vault (synced to your phone through iCloud) keeps
+    their structure and reasoning, never their questions, answers, lessons or code."""
+    from swe_tutor.db.models import Repo
+
+    tracks = [f"repo-{slug}" for slug in db.scalars(select(Repo.slug).where(Repo.private.is_(True)))]
+    return set(db.scalars(select(Topic.id).where(Topic.track_id.in_(tracks)))) if tracks else set()
+
+
 # ---------------------------------------------------------------- names & links
 
 
@@ -450,6 +459,8 @@ def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
     if topic_id is not None:
         stmt = stmt.where(Item.topic_id == topic_id)
     attempts = list(db.scalars(stmt))
+    hidden = private_topics(db)  # a private codebase's answers stay in the app
+    attempts = [a for a in attempts if a.item.topic_id not in hidden] if hidden else attempts
     rights: dict[tuple[str, int], list[datetime]] = {}
     for a in attempts:
         if a.score >= RIGHT:
@@ -604,6 +615,7 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     vault = vault or get_vault()
     topic = graph.topics[topic_id]
     track = graph.tracks[topic.track_id]
+    private = topic.track_id.startswith("repo-") and topic_id in private_topics(db)
     levels = {m.level: m for m in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id))}
     status, edge = status_of(levels, topic.target_level)
     _, by_topic = _concepts()
@@ -624,6 +636,10 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     resources = list(db.scalars(select(Resource).where(Resource.topic_id == topic_id).order_by(Resource.created_at)))
     qa = _topic_qa(_chats(db, [f"topic:{topic_id}"]).get(f"topic:{topic_id}", []))
     started = status != "not-started" or bool(attempts)
+    scored_all = attempts
+    if private:
+        # A private codebase: where you are, never its questions, your answers or its lessons' code.
+        attempts, lessons, explanation, qa = [], [], None, ""
 
     out = [
         f"> {topic.summary}",
@@ -644,7 +660,9 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         f"**Key terms:** {' · '.join(topic.key_concepts) or '–'}",
     ]
 
-    fix_notes = learner_notes.notes_for(db, topic_id)
+    if private:
+        out += ["", "_A private codebase: its questions, your answers and its lessons stay in the app._"]
+    fix_notes = [] if private else learner_notes.notes_for(db, topic_id)
     if fix_notes:
         out += ["", "## 📝 My fix notes", "_In your own words, mostly written after a mistake. Edit them in the app._"]
         for lvl in sorted({n.level for n in fix_notes}):
@@ -662,7 +680,7 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
                     out += ["", meta]
 
     mistakes = find_mistakes(db, topic_id)
-    still, put_right = current_misconceptions(mistakes)
+    still, put_right = current_misconceptions(mistakes) if not private else ([], [])
     if still:
         out += ["", callout("warning", "Misconceptions to fix",
                             "\n".join(f"- {mc}" for mc, _ in still[:MISCONCEPTIONS_SHOWN]), folded=False)]
@@ -724,7 +742,7 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     if qa:
         out += ["", "## Questions you asked the tutor", qa]
 
-    scored = [a for a in attempts if a.context not in ("pretest", "diagnostic") and not a.feedback.get("unfamiliar")]
+    scored = [a for a in scored_all if a.context not in ("pretest", "diagnostic") and not a.feedback.get("unfamiliar")]
     due = [u.due for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))]
     meta = {
         "tutor_id": topic.id,
@@ -760,6 +778,8 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
                       studied: set[tuple[str, int]] | None = None) -> None:
     vault = vault or get_vault()
     topic = graph.topics[lesson.topic_id]
+    if topic.track_id.startswith("repo-") and topic.id in private_topics(db):
+        return  # a private codebase's lessons quote its code: they stay in the app
     c = lesson.content
     level = lesson.level
     studied = stats.studied_lessons(db) if studied is None else studied
@@ -1384,6 +1404,93 @@ def write_interview_note(db: Session, graph: Graph, app, vault: Vault | None = N
                      INTERVIEW_TEMPLATE, {"interview": "\n".join(out)})
 
 
+CODEBASE_TEMPLATE = "{{codebase}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+PROVENANCE_LABEL = {"documented": "documented", "history": "from history", "inferred": "inferred"}
+_FENCED = re.compile(r"```[\s\S]*?```")
+
+
+def codebase_rel(repo) -> str:
+    return f"Codebases/{safe_filename(repo.name)}.md"
+
+
+def _ref_text(r: dict[str, Any]) -> str:
+    if r.get("commit"):
+        return f"commit `{r['commit'][:10]}`"
+    if r.get("pr") or r.get("url"):
+        return f"[{r.get('note') or 'link'}]({r.get('pr') or r.get('url')})"
+    lines = f":{r['start']}-{r['end']}" if r.get("start") else ""
+    return f"`{r.get('file', '')}{lines}`" + (f" `{r['symbol']}`" if r.get("symbol") else "")
+
+
+def write_codebase_note(db: Session, graph: Graph, repo, vault: Vault | None = None) -> None:
+    """One note per codebase you study (Codebases/): its breakdown (architecture, flows, decisions
+    with where each reason came from, risks, the review checklist) linked to its concept and topic
+    notes. A private one keeps the structure and reasoning, never its code."""
+    from swe_tutor.engine import codebase
+
+    vault = vault or get_vault()
+    p = repo.profile or {}
+
+    def text(t: Any) -> str:
+        t = str(t or "").strip()
+        return _FENCED.sub("_(code left out: a private codebase)_", t) if repo.private else t
+
+    ov = p.get("overview") or {}
+    out = [f"**{repo.location}** at `{repo.commit_sha[:10]}`" + (" · private" if repo.private else ""), ""]
+    if ov.get("one_line"):
+        out += [f"> {ov['one_line']}", ""]
+    if ov.get("what_it_does"):
+        out += [text(ov["what_it_does"]), ""]
+    if ov.get("stack"):
+        out += ["## Built with"] + [f"- **{s['name']}**: {s.get('why', '')}" for s in ov["stack"]] + [""]
+    arch = p.get("architecture") or {}
+    if arch:
+        out += ["## Architecture", text(arch.get("summary")), ""]
+        if arch.get("diagram"):
+            out += ["```mermaid", arch["diagram"].strip(), "```", ""]
+        for m in arch.get("modules", []):
+            out += [f"### {m['name']}", f"_{' · '.join(m.get('paths', []))}_", "", text(m.get("role")), ""]
+            if m.get("deep_dive"):
+                out += [callout("abstract", "Inside it", text(m["deep_dive"])), ""]
+        if arch.get("reading_order"):
+            names = {m["id"]: m["name"] for m in arch.get("modules", [])}
+            out += ["**Where to start reading:**"] + [
+                f"{i}. {names.get(r['module'], '') if r.get('module') else _ref_text(r)}" + (f": {r['why']}" if r.get("why") else "")
+                for i, r in enumerate(arch["reading_order"], 1)] + [""]
+    if p.get("flows"):
+        out += ["## Flows"]
+        for f in p["flows"]:
+            out += [f"### {f['name']}", f"_{f.get('trigger', '')}_", ""] + [
+                f"{i}. {s.get('what', '')} ({_ref_text(s)})" for i, s in enumerate(f.get("steps", []), 1)] + [""]
+    if p.get("decisions"):
+        out += ["## Decisions", "_Each reason says where it came from: documented, from history, or inferred "
+                "(the code suggests it; no one wrote it down)._", ""]
+        for d in p["decisions"]:
+            out += [f"### {d['title']} ({PROVENANCE_LABEL.get(d.get('provenance'), 'inferred')})", text(d.get("decision")),
+                    "", f"**Why:** {text(d.get('why'))}"]
+            if d.get("alternatives"):
+                out.append(f"**Instead of:** {' · '.join(d['alternatives'])}")
+            if d.get("tradeoffs"):
+                out += [f"- {t}" for t in d["tradeoffs"]]
+            if d.get("evidence"):
+                out.append(f"_Evidence: {', '.join(_ref_text(e) for e in d['evidence'])}_")
+            out.append("")
+    if p.get("risks"):
+        out += ["## Risks"] + [f"- **{r['title']}** ({r.get('severity', 'medium')}): {r.get('why', '')}"
+                               + (f" Check: {r['what_to_check']}" if r.get("what_to_check") else "") for r in p["risks"]] + [""]
+    if p.get("review_checklist"):
+        out += ["## Reviewing a change to it"] + [f"- [ ] {c}" for c in p["review_checklist"]] + [""]
+    concepts = [graph.topics[t] for t in codebase.concept_topics(graph, repo)]
+    if concepts:
+        out += ["## The ideas it uses", " · ".join(link(t) for t in concepts), ""]
+    own = [graph.topics[t] for t in codebase.repo_topics(graph, repo)]
+    if own:
+        out += ["## Its topics", " · ".join(link(t) for t in own), ""]
+    vault.write_note(codebase_rel(repo), {"tags": ["swe-tutor", "codebase"], "commit": repo.commit_sha[:10],
+                                          "status": repo.status, "updated": now_iso(), "cssclasses": ["swe-codebase"]},
+                     CODEBASE_TEMPLATE, {"codebase": "\n".join(out).rstrip()})
+
+
 def write_resources_index(db: Session, graph: Graph, vault: Vault | None = None) -> None:
     vault = vault or get_vault()
     by_topic: dict[str, list[Resource]] = {}
@@ -1454,6 +1561,10 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
 
     for app in db.scalars(select(JobApplication)):
         write_interview_note(db, graph, app, vault)
+    from swe_tutor.db.models import Repo
+
+    for repo in db.scalars(select(Repo)):
+        write_codebase_note(db, graph, repo, vault)
     vault.mark_upgraded()
     if commit:
         vault.commit(f"tutor: sync {now_iso()}")

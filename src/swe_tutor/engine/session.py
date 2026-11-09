@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.capabilities import caps
+from swe_tutor.curriculum.loader import is_repo_track
 from swe_tutor.db import leases
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
@@ -50,7 +51,7 @@ REVIEW_CHUNK = 5
 
 EXPECTED_SECONDS = {"mcq": 60, "two_tier": 90, "prompt": 420, "delegate": 600, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
                     "code": 900, "modify": 600, "fix": 600, "shell": 420, "scenario": 600, "review_diff": 600,
-                    "design": 1200}
+                    "design": 1200, "locate": 90, "trace": 150}
 
 
 def _state(s: StudySession) -> dict[str, Any]:
@@ -291,6 +292,11 @@ def learned_levels(db: Session, graph: Graph) -> list[mastery.Mastery]:
             if m.direct_attempts > 0 and m.topic_id in graph.topics and mastery.is_mastered(m)]
 
 
+def _for_build(graph: Graph, topic_id: str) -> bool:
+    """Build tasks are small programs written from scratch: never on a codebase's own topics."""
+    return not is_repo_track(graph.topics[topic_id].track_id)
+
+
 def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
     from swe_tutor.db.settings_store import get_setting
 
@@ -301,7 +307,7 @@ def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
         return None
     recent: list[str] = []
     for m in sorted(learned, key=lambda m: scheduler._as_utc(m.updated_at), reverse=True):
-        if m.topic_id not in recent:
+        if m.topic_id not in recent and _for_build(graph, m.topic_id):
             recent.append(m.topic_id)
     topics = recent[:BUILD_TOPICS]
     primary = next((t for t in topics if graph.topics[t].track_id == graph.topics[BUILD_GATE[0]].track_id), None)
@@ -475,8 +481,10 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
+    # A codebase's own topics are started only in its sessions (engine/codebase.py); their reviews
+    # come up here like any other.
     frontier = [f for f in compute_frontier(graph, edges, _in_progress_topics(db), goals=steer.goals)
-                if f.in_progress or f.topic_id not in steer.held_back]
+                if (f.in_progress or f.topic_id not in steer.held_back) and not is_repo_track(f.track_id)]
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
     resting, reteach = pace.levels(db, edges)
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
@@ -715,10 +723,15 @@ def start_relearn(db: Session, topic_id: str) -> StudySession:
     return s
 
 
-def start_diagnostic(db: Session, track_id: str, from_scratch: bool = False) -> StudySession:
+def start_diagnostic(db: Session, track_id: str | None, from_scratch: bool = False, topics: list[str] | None = None,
+                     label: str | None = None) -> StudySession:
+    """A diagnostic over a track, or over a set of topics from any tracks (`topics`: e.g. the
+    concepts a codebase relies on; `label` says whose, as `codebase: <slug>`)."""
     graph = load_graph(db)
     edges = mastery.topic_edges(db)
-    state = diagnostic.new_state(graph, track_id, edges)
+    state = diagnostic.new_state(graph, track_id, edges, topics=topics)
+    if label:
+        state["label"] = label
     if from_scratch:
         state["done"] = True
     s = StudySession(kind="diagnostic", track_id=track_id,
@@ -763,8 +776,12 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["check"] = item.data.get("check", "label")
     if item.kind == "delegate" and item.data.get("starter_code"):  # the interface to specify
         p["starter_code"] = item.data["starter_code"]
-    if item.kind == "parsons":
+    if item.kind in ("parsons", "trace"):
         p["lines"] = shuffled_lines(item)
+    if item.repo_id is not None:
+        # Where the code it quotes is, so the page can open each file at those lines.
+        p["repo"] = item.data.get("repo")
+        p["snippets"] = [{k: s.get(k) for k in ("file", "start", "end")} for s in item.data.get("snippets", [])]
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
     return p
@@ -964,6 +981,14 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
 
     catchup_info = catchup.progress(db, s, step)
 
+    if step["type"] == "lesson" and is_repo_track(graph.topics[step["topic_id"]].track_id) \
+            and generate.cached_lesson(db, step["topic_id"], step["level"]) is None:
+        # Codebase lessons come only from its bank (engine/codebase.py stock shows the gap).
+        state = _state(s)
+        state["current"] = None
+        _save(s, state)
+        db.flush()
+        return current(db, s)
     if step["type"] == "lesson":
         edges = mastery.topic_edges(db)
         from swe_tutor.vault.notes import read_my_notes
@@ -1271,7 +1296,7 @@ def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
 
 
 # What answering shows that "New to me" holds back until the retry.
-REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines")
+REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines", "accepted")
 
 
 def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt,
@@ -1289,6 +1314,10 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
     row = mastery.record_direct(db, topic_id, level, ev)
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
+    if item.repo_id is not None and step["type"] != "diagnostic":
+        from swe_tutor.engine import codebase
+
+        codebase.concept_evidence(db, graph, item, attempt, ev)  # the curriculum topics it shows, at full weight
     after = mastery.is_mastered(row)
     if after != before and attempt.context != "diagnostic":
         mastery.record_event(db, topic_id, level, "learned" if after else "lost")
@@ -1625,6 +1654,11 @@ def end(db: Session, s: StudySession) -> StudySession:
 
             if (app := interview.application_of(db, s)) is not None:
                 notes.write_interview_note(db, graph, app, vault)
+        if s.kind == "codebase":
+            from swe_tutor.engine import codebase
+
+            if (repo := codebase.by_slug(db, s.state.get("repo", ""))) is not None:
+                notes.write_codebase_note(db, graph, repo, vault)
         from swe_tutor.db.settings_store import get_setting
 
         if get_setting(db, "vault_git_autocommit"):

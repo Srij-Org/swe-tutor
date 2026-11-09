@@ -63,3 +63,39 @@ describe('placing topics in the brain', () => {
     expect(half(-0.3)).toBeGreaterThan(half(0.6))
   })
 })
+
+describe('codebases in the brain', () => {
+  // The real tracks' shape: the codebase track among the curriculum's, then two repos.
+  const curriculum = Array.from({ length: 18 }, (_, i) => ({ id: i === 17 ? 'codebase' : `t${i}`, order: i }))
+  const repos = [{ id: 'repo-tinyshop', order: 1000 }, { id: 'repo-billing', order: 1000 }]
+  const mine = (track: string, n: number) => Array.from({ length: n }, (_, k) => ({ id: `${track}-${k}`, track_id: track }))
+  const all = [...curriculum.flatMap((t) => mine(t.id, 8)), ...mine('repo-tinyshop', 6), ...mine('repo-billing', 6)]
+  const b = place([...curriculum, ...repos], all, [])
+
+  it('share the Codebases region instead of landing on top of another track', () => {
+    const region = b.lobeOfTrack.get('codebase')
+    expect(b.lobeOfTrack.get('repo-tinyshop')).toEqual(region)
+    expect(b.lobeOfTrack.get('repo-billing')).toEqual(region)
+    const lobes = new Set(curriculum.map((t) => JSON.stringify(b.lobeOfTrack.get(t.id))))
+    expect(lobes.size).toBe(18) // every curriculum track keeps a lobe of its own
+    for (const p of b.placed.filter((p) => p.track.startsWith('repo-'))) expect(lobeOf(p.dir, p.side)).toBe(region!.lobe)
+  })
+
+  it('gather each repo round a spot of its own', () => {
+    const centre = (track: string) => {
+      const ps = b.placed.filter((p) => p.track === track)
+      return ps.reduce((c, p) => c.map((x, i) => x + p.dir[i] / ps.length) as Vec3, [0, 0, 0] as Vec3)
+    }
+    const spread = (track: string) => {
+      const c = centre(track)
+      return Math.max(...b.placed.filter((p) => p.track === track).map((p) => dist(p.dir, c)))
+    }
+    expect(dist(centre('repo-tinyshop'), centre('repo-billing'))).toBeGreaterThan(0.05)
+    expect(spread('repo-tinyshop')).toBeLessThan(0.45)
+  })
+
+  it('leave every curriculum topic where it was when a repo is added', () => {
+    const before = place(curriculum, all.filter((t) => !t.track_id.startsWith('repo-')), [])
+    for (const p of before.placed.filter((p) => p.track !== 'codebase')) expect(b.byId.get(p.id)?.pos).toEqual(p.pos)
+  })
+})

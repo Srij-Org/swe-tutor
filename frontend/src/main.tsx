@@ -13,6 +13,8 @@ import { IslandHost } from './components/Island'
 import { cancelOnInteraction, morphEveryNavigation } from './transitions'
 import './index.css'
 import { ApplicationPage } from './pages/Application'
+import { CodebasePage } from './pages/Codebase'
+import { CodebasesPage } from './pages/Codebases'
 import { InterviewsPage } from './pages/Interviews'
 import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
@@ -71,6 +73,8 @@ const MAC_ROUTES = (
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/interviews" element={<InterviewsPage />} />
       <Route path="/interviews/:id" element={<ApplicationPage />} />
+      <Route path="/codebases" element={<CodebasesPage />} />
+      <Route path="/codebases/:slug" element={<CodebasePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Route>
   </>

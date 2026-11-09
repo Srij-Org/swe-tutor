@@ -11,12 +11,13 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from swe_tutor.capabilities import caps
+from swe_tutor.capabilities import caps, cloud
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum.loader import is_repo_track
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
-from swe_tutor.engine import interview, leetcode, mastery, pace, prepare, project_path, stats
+from swe_tutor.engine import codebase, interview, leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
@@ -69,8 +70,10 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     steer = interview.steering(db, graph, edges, applications)
     resting, _ = pace.levels(db, edges, now)
     started = study._in_progress_topics(db) if steer.held_back else set()
+    # A codebase's own topics are started from its page, not suggested here.
     frontier = [f for f in compute_frontier(graph, edges, goals=steer.goals)
-                if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)][:6]
+                if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)
+                and not is_repo_track(f.track_id)][:6]
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
     open_session = db.scalars(
         select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
@@ -104,10 +107,13 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
                    "to_go": len(path_to(graph, edges, g))} for g in goals],
         # Interview prep: a drill suggestion per active application (engine/interview.py).
         "interviews": interview.today_cards(db, applications),
+        # Codebases you're studying, each with a Study button (engine/codebase.py).
+        "codebases": [codebase.summary(db, graph, r, edges) for r in codebase.active(db)] if not cloud() else [],
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
         if open_session else None,
         "diagnosed_tracks": diagnosed,
-        "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)],
+        "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)
+                   if not is_repo_track(t.id)],
         "leetcode_due": len(leetcode.due_resolves(db)),
         "leetcode_next": [leetcode.as_dict(p, edges) for p in leetcode.recommended(db, edges, 3)],
         "project": {"id": project.id, "title": project.title,

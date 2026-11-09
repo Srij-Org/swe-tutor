@@ -25,6 +25,15 @@ they know well. Never write one learner's background into prompts, code or tests
   Profiles in `data/interviews/profiles/` are imported with no model calls; check them with
   `uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles`.
 
+Codebases (docs/CODEBASES.md, `engine/codebase.py`, `engine/repo_import.py`): a repo's files are written by the
+`codebase-profile` skill and imported with no model calls. Its items have `repo_id` and their `topic_id` is always one of
+its own (`rp-<slug>-...`, track `repo-<slug>`), never a curriculum topic; nothing about a repo is written in the app
+(`prepare.needs` skips its topics; `generate.select_item`/`select_retest`/`get_lesson` defer to its bank). `additions=`
+also loads each repo's `imported-track.yaml` from `data/repos/`. Daily sessions never start a repo topic (reviews only)
+and the phone never sees one (`generate.phone_eligible`). A private repo's content is stripped from every flush by
+`db/private.py` (items, lessons, attempts, chats, notes, explanations, repos): change those tables through the ORM
+only, never bulk `update()`/`insert()`, or private code reaches the shared database.
+
 The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads only where `webglAvailable()` (never in
 jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) and tested on its own. Pages drive the
 brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a page test mocks

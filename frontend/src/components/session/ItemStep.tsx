@@ -11,6 +11,7 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { CONTEXT_LABEL } from './labels'
+import { SnippetLinks } from '../codebase/CodeViewer'
 import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
 import { CLOUD } from '../../mode'
@@ -38,7 +39,7 @@ const MAX_HINTS = 4
 
 // Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
 const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell',
-  'prompt', 'delegate', 'review_diff'])
+  'prompt', 'delegate', 'review_diff', 'locate'])
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target
@@ -324,6 +325,7 @@ export function ItemStep({
       <Markdown marks={marks} onMarkClick={toggleUnknown}>
         {item.prompt}
       </Markdown>
+      {item.repo && (item.snippets ?? []).length > 0 && <SnippetLinks repo={item.repo} snippets={item.snippets!} />}
 
       {quick && !result && (!CLOUD || longAnswer) && (
         <p className={clsx('text-xs', longAnswer ? 'rounded-lg bg-warn-soft p-2 text-warn' : 'text-muted')}>
@@ -710,6 +712,12 @@ export function FeedbackView({
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>
           <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.expected_output || '(nothing)'}</pre>
+        </div>
+      )}
+      {f.accepted && f.accepted.length > 0 && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">Where it is</p>
+          <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.accepted.join('\n')}</pre>
         </div>
       )}
       {f.correct_lines && (

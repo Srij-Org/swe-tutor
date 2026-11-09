@@ -24,6 +24,8 @@ BUDGETS = {
     "/api/brain/history": 4,
     "/api/interviews": 5,
     "/api/interviews/1": 14,
+    "/api/codebases": 10,
+    "/api/codebases/tinyshop": 20,
 }
 
 
@@ -75,6 +77,12 @@ def _seed(sessions: int) -> None:
                          "focus": [{"topic_id": "dsa-arrays-hashing", "round": "coding", "why": ""}]})
             db.add(app)
             db.flush()
+            # Answers on a codebase's questions.
+            from sqlalchemy import select
+
+            for item in db.scalars(select(Item).where(Item.repo_id.is_not(None))).all():
+                db.add(Attempt(item_id=item.id, session_id=s.id, context="practice", score=1.0, response={},
+                               feedback={"verdict": "correct"}, created_at=at))
             for k in range(2):
                 item = Item(topic_id="dsa-arrays-hashing", level=3, kind="short", prompt=f"Interview {n} {k}", model="t",
                             application_id=1, data={"interview": {"round": "coding"}})
@@ -97,7 +105,12 @@ def _queries(client: TestClient) -> dict[str, int]:
     return out
 
 
-def test_pages_make_a_fixed_number_of_queries(client):
+def test_pages_make_a_fixed_number_of_queries(client, tmp_path):
+    from repo_fixture import make_repo, write_files
+
+    first, _ = make_repo(tmp_path / "tinyshop")
+    write_files(get_settings().data_dir, tmp_path / "tinyshop", first)
+    assert client.post("/api/codebases/import").json()["reports"][0]["created"]
     _seed(4)
     small = _queries(client)
     _seed(8)  # three times the history

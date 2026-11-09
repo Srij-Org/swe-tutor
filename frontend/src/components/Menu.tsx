@@ -7,6 +7,7 @@ import clsx from 'clsx'
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { api, type GraphData, type StatusData, type Today } from '../api'
+import { isRepoTrack } from '../brain/regions'
 import { NAV } from './nav'
 import { Frame, ProgressBar, StreakFlame } from './ui'
 
@@ -33,6 +34,7 @@ export function warnings(s: StatusData | undefined): Warning[] {
 export function regions(g: GraphData | undefined) {
   if (!g) return []
   return [...g.tracks]
+    .filter((t) => !isRepoTrack(t.id)) // codebases you study have their own page (and share one lobe)
     .sort((a, b) => a.order - b.order)
     .map((t) => {
       const topics = g.topics.filter((x) => x.track_id === t.id)

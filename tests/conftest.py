@@ -36,6 +36,9 @@ def offline(request, monkeypatch, tmp_path):
     llm.reset()
     preparer.reset()
     yield
+    from swe_tutor.db import private
+
+    private.reset_stores()  # each test's private codebases live in its own data folder
     preparer.reset()  # queued jobs must never leak into another test's database
     get_settings.cache_clear()
     llm.reset()

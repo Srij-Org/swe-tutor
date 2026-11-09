@@ -12,7 +12,7 @@ from swe_tutor.config import get_settings
 
 # Everything the Mac can do that the phone's deployment can't.
 MAC_ONLY = ("runners", "vault", "workers", "lessons", "tutor", "projects", "library", "map", "curriculum",
-            "shutdown", "settings_edit", "interviews")
+            "shutdown", "settings_edit", "interviews", "codebases")
 
 
 class MacOnly(RuntimeError):

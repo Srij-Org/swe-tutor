@@ -207,10 +207,15 @@ class Steering:
 
 
 def steering(db: Session, graph: Graph, edges: dict[str, int], apps: list[JobApplication] | None = None) -> Steering:
-    """How active applications steer daily learning: their focus topics join your goals, and
+    """How active applications (and codebases you're studying) steer daily learning: their focus
+    topics (a codebase's concepts) join your goals, and
     excluded topics are held back, except ones on the way to a focus topic (or overridden by an
     application's profile). Callers only hold back topics you haven't started."""
-    own = [g for g in get_setting(db, "goals") or [] if g in graph.topics]
+    from swe_tutor.engine import codebase
+
+    # Codebases you're studying pull their concepts in too (engine/codebase.py).
+    own = list(dict.fromkeys([g for g in get_setting(db, "goals") or [] if g in graph.topics]
+                             + codebase.concept_goals(db, graph)))
     apps = active(db) if apps is None else apps
     if not apps:
         return Steering(own, set())

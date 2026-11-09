@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Briefcase, FolderKanban, Home, Map, Settings, TrendingUp } from 'lucide-react'
+import { BarChart3, BookOpen, Briefcase, FolderGit2, FolderKanban, Home, Map, Settings, TrendingUp } from 'lucide-react'
 import type { Tone } from './tones'
 
 /** The pages, in menu order (1-8 jump to them). Their tones now all resolve to the accent (index.css):
@@ -13,6 +13,7 @@ export const NAV: { to: string; label: string; icon: typeof Home; tone: Tone }[]
   { to: '/settings', label: 'Settings', icon: Settings, tone: 'slate' },
   // Last, so the keys you know keep their pages.
   { to: '/interviews', label: 'Interviews', icon: Briefcase, tone: 'amber' },
+  { to: '/codebases', label: 'Codebases', icon: FolderGit2, tone: 'teal' },
 ]
 
 export const PAGE = Object.fromEntries(NAV.map((n) => [n.label, n])) as Record<string, (typeof NAV)[number]>

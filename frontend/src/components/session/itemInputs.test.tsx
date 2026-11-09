@@ -5,7 +5,7 @@ import { item, TOPIC } from '../../test/fixtures'
 import { hasAnswer, initialDraft, ItemInput, markedFor, toResponse } from './ItemInputs'
 
 const KINDS: ItemPayload['kind'][] = ['mcq', 'short', 'predict_output', 'parsons', 'code', 'modify', 'fix', 'shell',
-  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate']
+  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate', 'locate', 'trace']
 const CODE = ['code', 'modify', 'fix'] // Monaco: not rendered in a simulated DOM
 
 describe('every kind of question', () => {
@@ -32,6 +32,11 @@ describe('answers sent', () => {
     expect(toResponse(item('numeric'), { text: '120' })).toEqual({ text: '120' })
     expect(toResponse(item('parsons'), { lines: ['x'] })).toEqual({ lines: ['x'] })
     expect(toResponse(item('code'), { code: 'def f(): ...' })).toEqual({ code: 'def f(): ...' })
+  })
+  it('a codebase question sends a place, or the steps in order', () => {
+    expect(toResponse(item('locate'), { text: 'app/db.py:save' })).toEqual({ text: 'app/db.py:save' })
+    expect(toResponse(item('trace'), { lines: ['b', 'a'] })).toEqual({ lines: ['b', 'a'] })
+    expect(hasAnswer(item('trace'), { lines: ['only one'] })).toBe(false)
   })
   it('a two-tier answer needs both the answer and the reason', () => {
     expect(hasAnswer(item('two_tier'), { choice: 1 })).toBe(false)
