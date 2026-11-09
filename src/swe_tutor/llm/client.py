@@ -113,11 +113,11 @@ def friendly_error(e: anthropic.APIError) -> LLMError:
     msg = _api_message(e)
     if "credit balance" in msg.lower():
         return NoCredits(
-            "Your Anthropic account has no API credits. Add credits at console.anthropic.com → Settings → "
+            "Your Anthropic account has no API credits. Add credits at platform.claude.com → Settings → "
             "Billing (API billing is separate from a Claude.ai subscription), then try again."
         )
     if isinstance(e, anthropic.AuthenticationError):
-        return NoAPIKey("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in .env, then Reload key.")
+        return NoAPIKey("The Anthropic API key was rejected. Paste a working key in Settings → Claude API.")
     if isinstance(e, anthropic.RateLimitError):
         return RateLimited("Rate limited by the Claude API. Wait a minute and try again.")
     if isinstance(e, anthropic.BadRequestError):
@@ -127,6 +127,19 @@ def friendly_error(e: anthropic.APIError) -> LLMError:
     if isinstance(e, anthropic.APIConnectionError):
         return LLMError("Couldn't reach the Claude API. Check your internet connection.")
     return LLMError(f"Claude API error: {msg}")
+
+
+def check_key(key: str) -> bool:
+    """Ask Anthropic whether `key` works, by listing models (free). True if it does, False if
+    Anthropic couldn't be reached to say; raises NoAPIKey if it turns the key down."""
+    try:
+        anthropic.Anthropic(api_key=key, max_retries=1, timeout=15.0).models.list(limit=1)
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
+        raise NoAPIKey("Anthropic didn't accept that key. Copy it again from the Claude Console (it starts with "
+                       "sk-ant-) and paste the whole thing.") from e
+    except anthropic.APIError:
+        return False
+    return True
 
 
 @dataclass
@@ -181,9 +194,7 @@ class LLM:
                 if get_settings().mode == "cloud":
                     raise NoAPIKey("The phone's deployment has no Anthropic API key: add ANTHROPIC_API_KEY to its "
                                    "environment variables in Vercel, then redeploy.")
-                raise NoAPIKey(
-                    "No Anthropic API key found. Add ANTHROPIC_API_KEY=... to ~/code/swe-tutor/.env, then press Reload key in Settings."
-                )
+                raise NoAPIKey("No Anthropic API key yet. Paste yours in Settings → Claude API.")
             self._client = anthropic.Anthropic(api_key=key, max_retries=3)
         return self._client
 

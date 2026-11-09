@@ -1,5 +1,7 @@
 """App-wide settings, read from environment variables and the project's .env file."""
 
+import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -7,6 +9,8 @@ from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Your API key and local overrides (gitignored). Tests point this at a temp file.
+ENV_FILE = PROJECT_ROOT / ".env"
 
 
 class Settings(BaseSettings):
@@ -74,8 +78,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    import os
-
     settings = Settings()
     if settings.anthropic_api_key is None:
         # ANTHROPIC_API_KEY from the shell wins, even when set to "" (that's how tests and demos
@@ -85,10 +87,34 @@ def get_settings() -> Settings:
         else:
             from dotenv import dotenv_values
 
-            settings.anthropic_api_key = dotenv_values(PROJECT_ROOT / ".env").get("ANTHROPIC_API_KEY") or None
+            settings.anthropic_api_key = dotenv_values(ENV_FILE).get("ANTHROPIC_API_KEY") or None
     if settings.cron_secret is None:
         settings.cron_secret = os.environ.get("CRON_SECRET") or None  # Vercel's name for it
     if settings.mode == "cloud" and "TUTOR_DATA_DIR" not in os.environ:
         settings.data_dir = Path("/tmp/tutor")  # the only place a serverless function can write
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return settings
+
+
+_KEY_LINE = re.compile(r"\s*(export\s+)?ANTHROPIC_API_KEY\s*=")
+
+
+def save_api_key(key: str) -> None:
+    """Put ANTHROPIC_API_KEY=key in .env, replacing any earlier one and keeping every other line.
+    The file is readable only by you."""
+    lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
+    out, placed = [], False
+    for line in lines:
+        if _KEY_LINE.match(line):
+            if not placed:
+                out.append(f"ANTHROPIC_API_KEY={key}")
+                placed = True
+            continue
+        out.append(line)
+    if not placed:
+        out.append(f"ANTHROPIC_API_KEY={key}")
+    tmp = ENV_FILE.with_name(".env.swe-tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, ENV_FILE)

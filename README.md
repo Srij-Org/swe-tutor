@@ -5,15 +5,25 @@ the edge of your understanding with adaptive diagnostics, teaches at your fronti
 reviews with FSRS, finds resources on the web, guides you through projects, and writes everything into
 an Obsidian vault.
 
+**New here, or not technical? Follow [START-HERE.md](START-HERE.md).** It sets everything up on a Mac
+with one installer and no terminal knowledge.
+
 ## Setup (once)
 
+The easy way, on a Mac with nothing installed: run `bash "Install SWE Tutor.command"`
+([scripts/install.sh](scripts/install.sh)). It downloads pinned, checksummed copies of uv (and so
+Python) and Node.js with pnpm into `.tools/` (or uses yours, if you have them), installs everything,
+builds the frontend, adds the launcher (below) and opens the app. Run it again to update.
+
+With uv and pnpm of your own:
+
 ```bash
-cd ~/code/swe-tutor
 make setup          # Python deps (uv), frontend deps (pnpm), frontend build
 ```
 
-Create an API key at <https://console.anthropic.com/settings/keys> (set a monthly spend limit
-there too), then put it in `~/code/swe-tutor/.env`:
+Create an API key at <https://platform.claude.com/settings/keys> (set a monthly spend limit
+there too), then paste it on the Welcome page (or in Settings → Claude API): it's checked with
+Anthropic and saved to `.env` in this folder. Or put it there yourself:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
@@ -24,9 +34,9 @@ tutor creates it on first start). Optional, and set up for you once installed: t
 plugins **Extended Graph** (typed graph links and views) and **Iconic** (icons by note kind and
 status), and the **Minimal** theme (Appearance → Themes) with its **Minimal Theme Settings** plugin.
 
-Then open **Settings → About you** and describe your background and goals in a few sentences
-(and pick any tracks you already know well): every lesson, question and grade is written with it in
-mind. Left empty, the tutor assumes no particular background.
+Then describe your background and goals in a few sentences in **About you** (on the Welcome page,
+later in Settings), and pick any tracks you already know well: every lesson, question and grade is
+written with it in mind. Left empty, the tutor assumes no particular background.
 
 ## Daily use
 

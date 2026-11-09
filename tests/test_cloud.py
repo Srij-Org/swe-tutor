@@ -106,6 +106,7 @@ def test_changes_must_come_from_the_site_itself(cloud):
     ("POST", "/api/code/run"), ("POST", "/api/shell/run"), ("POST", "/api/shutdown"), ("POST", "/api/vault/open"),
     ("POST", "/api/sessions/daily"), ("POST", "/api/tutor/chat"), ("POST", "/api/milestones/1/review"),
     ("GET", "/api/resources"), ("POST", "/api/curriculum/research"), ("POST", "/api/settings/reload-key"),
+    ("POST", "/api/settings/api-key"),
 ])
 def test_mac_only_routes_dont_exist_on_the_phone(cloud, method, path):
     _sign_in(cloud)

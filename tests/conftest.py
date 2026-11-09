@@ -24,6 +24,9 @@ def offline(request, monkeypatch, tmp_path):
     monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("TUTOR_VAULT_DIR", str(tmp_path / "SWE Brain"))
     monkeypatch.setenv("TUTOR_VAULT_GIT_DIR", str(tmp_path / "data" / "vault.git"))
+    from swe_tutor import config
+
+    monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")  # a pasted test key never reaches your .env
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "")
         from swe_tutor.llm import generate

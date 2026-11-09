@@ -1,5 +1,8 @@
 .PHONY: setup build run dev test test-live lint check stop launcher
 
+# The tools scripts/install.sh downloads, for anyone without their own uv, Node or pnpm.
+export PATH := $(PATH):$(CURDIR)/.tools/bin:$(CURDIR)/.tools/node/bin:$(CURDIR)/.tools/pnpm/node_modules/.bin
+
 setup:
 	uv sync
 	pnpm -C frontend install

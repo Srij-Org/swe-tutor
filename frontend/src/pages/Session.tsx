@@ -486,7 +486,7 @@ export function SessionPage() {
                 </p>
                 {error instanceof ApiError && error.code === 'billing' && (
                   <p className="text-sm">
-                    <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer" className="text-accent underline">
+                    <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer" className="text-accent underline">
                       Open Anthropic billing
                     </a>
                   </p>

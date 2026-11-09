@@ -30,6 +30,10 @@ jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) an
 brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a page test mocks
 `useBrainDrawable` to see its 3D view.
 
+Setup for non-technical people: START-HERE.md and `scripts/install.sh` (via `Install SWE Tutor.command`), which
+downloads pinned, checksummed uv and Node into `.tools/`. Keep its versions in step with `.python-version`, pnpm's
+`packageManager` and the Node engine range; the API key is pasted in the app (`POST /settings/api-key` writes `.env`).
+
 Commands: `make test` (pytest, then the frontend's vitest; must stay fast and offline), `make check`, `make build`.
 Frontend tests live beside the code (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic,
 and components driven like a user would (keys, clicks) against a faked `fetch`. A new page, step type or question

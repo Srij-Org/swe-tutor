@@ -270,13 +270,49 @@ def test_quit_needs_a_json_confirmation(client, monkeypatch):
 
     stopped = []
     monkeypatch.setattr(meta, "_stop_server", lambda: stopped.append(True))
-    # A cross-site form or text/plain POST (no CORS preflight) is rejected.
+    # A cross-site form or text/plain POST (no CORS preflight) is rejected, and so is a body with
+    # no Content-Type at all (another site can send one), which FastAPI would otherwise read as JSON.
     assert client.post("/api/shutdown", content="confirm=true",
-                       headers={"Content-Type": "text/plain"}).status_code == 422
+                       headers={"Content-Type": "text/plain"}).status_code == 415
+    assert client.post("/api/shutdown", content=b'{"confirm": true}').status_code == 415
     assert client.post("/api/shutdown", json={"confirm": False}).json() == {"stopping": False}
     assert stopped == []
     assert client.post("/api/shutdown", json={"confirm": True}).json() == {"stopping": True}
     assert stopped == [True]
+
+
+def test_pasting_the_api_key_saves_it_to_env(client, monkeypatch):
+    from swe_tutor import config
+    from swe_tutor.llm import client as llm_client
+
+    checked = []
+    monkeypatch.setattr(llm_client, "check_key", lambda key: checked.append(key) or True)
+    config.ENV_FILE.write_text("TUTOR_PORT=8800\nANTHROPIC_API_KEY=sk-ant-old\n")
+    assert client.get("/api/status").json()["api_key"] is False
+    r = client.post("/api/settings/api-key", json={"key": '  ANTHROPIC_API_KEY="sk-ant-api03-Abc_12-x"\n'})
+    assert r.status_code == 200 and r.json() == {"api_key": True, "checked": True}
+    assert checked == ["sk-ant-api03-Abc_12-x"]
+    # The old key is replaced, other lines kept, and only you can read the file.
+    assert config.ENV_FILE.read_text() == "TUTOR_PORT=8800\nANTHROPIC_API_KEY=sk-ant-api03-Abc_12-x\n"
+    assert config.ENV_FILE.stat().st_mode & 0o077 == 0
+    assert client.get("/api/status").json()["api_key"] is True
+
+
+def test_a_bad_api_key_is_not_saved(client, monkeypatch):
+    from swe_tutor import config
+    from swe_tutor.llm import client as llm_client
+
+    def rejected(key):
+        raise llm_client.NoAPIKey("Anthropic didn't accept that key.")
+
+    monkeypatch.setattr(llm_client, "check_key", rejected)
+    r = client.post("/api/settings/api-key", json={"key": "sk-ant-revoked"})
+    assert r.status_code == 400 and r.json()["code"] == "no_api_key"
+    r = client.post("/api/settings/api-key", json={"key": "my password"})
+    assert r.status_code == 400 and "sk-ant-" in r.json()["detail"]
+    assert client.post("/api/settings/api-key", content=b'{"key": "sk-ant-x"}').status_code == 415
+    assert not config.ENV_FILE.exists()
+    assert client.get("/api/status").json()["api_key"] is False
 
 
 def test_unknown_api_calls_explain_themselves(client):

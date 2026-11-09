@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
+import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 
 const PURPOSES: [string, string][] = [
   ['generate_items', 'Writing practice questions'],
@@ -48,6 +49,7 @@ export function SettingsPage() {
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
   const [draft, setDraft] = useState<SettingsData['settings'] | null>(null)
+  const [newKey, setNewKey] = useState(false)
   useEffect(() => {
     if (settings.data && !draft) setDraft(settings.data.settings)
   }, [settings.data, draft])
@@ -97,24 +99,23 @@ export function SettingsPage() {
             s && (s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>)
           }
         />
-        {s?.api_key ? (
-          <p className="mt-3 flex items-center gap-2 text-sm text-good">
-            <CheckCircle2 className="h-4 w-4" /> API key loaded from <code>.env</code>
-          </p>
-        ) : (
-          <div className="mt-2 space-y-2 text-sm">
-            <p>
-              Add <code>ANTHROPIC_API_KEY=sk-ant-...</code> to <code>~/code/swe-tutor/.env</code>, then reload. Get a key
-              at{' '}
-              <a className="text-accent underline" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-                console.anthropic.com
-              </a>
-              .
+        {s?.api_key && !newKey ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <p className="flex items-center gap-2 text-sm text-good">
+              <CheckCircle2 className="h-4 w-4" /> API key saved (in <code>.env</code>)
             </p>
+            <Button size="sm" variant="ghost" onClick={() => setNewKey(true)}>
+              Use a different key
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-3 space-y-4">
+            {!s?.api_key && <ApiKeySteps />}
+            <ApiKeyForm onSaved={() => setNewKey(false)} />
           </div>
         )}
         <Button size="sm" className="mt-3" onClick={() => reload.mutate()} loading={reload.isPending}>
-          <RefreshCw className="h-4 w-4" /> Reload key
+          <RefreshCw className="h-4 w-4" /> Reload key from .env
         </Button>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -278,7 +279,7 @@ export function SettingsPage() {
 
 /** Who's learning: in your own words, and the tracks you already know well. Lessons, questions,
  * grading and the tutor all read the first; the second has those tracks' lessons start with a try. */
-export function AboutYouCard({ profile, strong }: { profile: string; strong: string[] }) {
+export function AboutYouCard({ profile, strong, title = 'About you' }: { profile: string; strong: string[]; title?: string }) {
   const qc = useQueryClient()
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const [text, setText] = useState(profile)
@@ -294,7 +295,7 @@ export function AboutYouCard({ profile, strong }: { profile: string; strong: str
       <SectionHeader
         icon={UserRound}
         tone="slate"
-        title="About you"
+        title={title}
         subtitle="Your background and what you want from this, in your own words. Every lesson, question, grade and tutor reply is written with it in mind."
       />
       <textarea

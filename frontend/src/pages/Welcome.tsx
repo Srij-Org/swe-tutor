@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Compass, Hammer, KeyRound, Radar, Repeat, Sparkles, Waypoints } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, type StatusData } from '../api'
+import { api, type SettingsData, type StatusData } from '../api'
+import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { Button, Card, ErrorBox, IconTile, PageHeader, SectionHeader, Segmented, type Tone } from '../components/ui'
+import { AboutYouCard } from './Settings'
 
 const METHOD_LOOK: { icon: typeof Radar; tone: Tone }[] = [
   { icon: Radar, tone: 'violet' },
@@ -22,7 +24,7 @@ const METHOD = [
 ]
 
 const STARTS: { id: string; name: string; recommended: 'diagnose' | 'scratch'; note: string }[] = [
-  { id: 'maths', name: 'Maths for ML', recommended: 'diagnose', note: 'Your strength: the diagnostic should confirm it quickly.' },
+  { id: 'maths', name: 'Maths for ML', recommended: 'diagnose', note: 'Studied maths before? A short diagnostic finds your level. New to it? Start from scratch.' },
   { id: 'python', name: 'Programming foundations (Python)', recommended: 'scratch', note: 'New to programming? Start from the beginning; it moves fast when things are easy.' },
   { id: 'tooling', name: 'Developer tooling', recommended: 'scratch', note: 'Terminal, Git, testing. Learned alongside Python.' },
 ]
@@ -31,6 +33,7 @@ export function WelcomePage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
   const [choices, setChoices] = useState<Record<string, 'diagnose' | 'scratch'>>(
     Object.fromEntries(STARTS.map((s) => [s.id, s.recommended])),
   )
@@ -91,28 +94,36 @@ export function WelcomePage() {
             <CheckCircle2 className="h-4 w-4" /> API key found.
           </p>
         ) : (
-          <div className="mt-3 space-y-3 text-sm">
-            <p>
-              Create an API key at{' '}
-              <a className="text-accent underline" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-                console.anthropic.com
-              </a>{' '}
-              (also set a monthly spend limit there), then add this line to <code>~/code/swe-tutor/.env</code>:
+          <div className="mt-3 space-y-4 text-sm">
+            <p>The tutor writes your questions and lessons with Claude, so it needs an Anthropic API key:</p>
+            <ApiKeySteps />
+            <ApiKeyForm />
+            <p className="text-xs text-muted">
+              Added <code>ANTHROPIC_API_KEY</code> to the <code>.env</code> file yourself?{' '}
+              <button type="button" className="underline" onClick={() => reload.mutate()}>
+                Check again
+              </button>
+              {reload.data && !reload.data.api_key && <span className="text-bad"> Still not found.</span>}
             </p>
-            <pre className="rounded-lg bg-surface-2 p-3 font-mono text-xs">ANTHROPIC_API_KEY=sk-ant-...</pre>
-            <Button size="sm" onClick={() => reload.mutate()} loading={reload.isPending}>
-              I've added it
-            </Button>
-            {reload.data && !reload.data.api_key && <p className="text-bad">Still not found. Check the file name and line.</p>}
           </div>
         )}
       </Card>
+
+      {settings.data && (
+        <div className="mt-6">
+          <AboutYouCard
+            title="2. About you"
+            profile={settings.data.settings.learner_profile}
+            strong={settings.data.settings.strong_tracks}
+          />
+        </div>
+      )}
 
       <Card className="mt-6">
         <SectionHeader
           icon={Compass}
           tone="indigo"
-          title="2. Where to start"
+          title="3. Where to start"
           subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
         />
         <div className="mt-4 space-y-4">

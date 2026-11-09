@@ -1,11 +1,12 @@
 """Status, Today, settings, stats and vault endpoints."""
 
+import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -162,23 +163,69 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
     return {"settings": all_settings(db)}
 
 
-@router.post("/settings/reload-key")
-def reload_key() -> dict[str, bool]:
-    """Re-read .env after the user adds their API key, without restarting."""
+def _key_changed() -> None:
     get_settings.cache_clear()
     llm.reset()
-    prepare.preparer.unblock()
+    prepare.preparer.unblock()  # jobs waiting for a key can run now
+
+
+def json_only(request: Request) -> None:
+    """Only this app's own pages can call a route with this: they send JSON, and a browser won't
+    send JSON to another site without a CORS check this server never passes. (A page on another
+    site can still send a body with no Content-Type, which FastAPI would read as JSON.)"""
+    if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+        raise HTTPException(415, "Send JSON")
+
+
+@router.post("/settings/reload-key")
+def reload_key() -> dict[str, bool]:
+    """Re-read .env after the user adds their API key by hand, without restarting."""
+    _key_changed()
     return {"api_key": bool(get_settings().anthropic_api_key)}
+
+
+class ApiKey(BaseModel):
+    key: str
+
+
+def clean_key(raw: str) -> str:
+    """The key out of what was pasted: tolerates spaces, quotes and a leading ANTHROPIC_API_KEY=."""
+    key = raw.strip().removeprefix("ANTHROPIC_API_KEY=").strip().strip("'\"").strip()
+    if not key:
+        raise ValueError("Paste your API key first.")
+    if not key.startswith("sk-ant-") or not re.fullmatch(r"[A-Za-z0-9_\-]+", key):
+        raise ValueError("That doesn't look like an Anthropic API key: they start with sk-ant- and have no spaces. "
+                         "Copy it again from the Claude Console.")
+    return key
+
+
+@router.post("/settings/api-key", dependencies=[Depends(json_only)])
+def save_api_key(body: ApiKey) -> dict[str, bool]:
+    """Save the key pasted on the Welcome page or in Settings to .env, once Anthropic accepts it,
+    so nobody has to find and edit a hidden file. `checked` is false when Anthropic couldn't be
+    reached to check it (it's saved anyway)."""
+    from swe_tutor.capabilities import need
+    from swe_tutor.config import save_api_key as write_key
+    from swe_tutor.llm.client import check_key
+
+    need("settings_edit", "Changing the API key")
+    key = clean_key(body.key)
+    checked = check_key(key)
+    write_key(key)
+    _key_changed()
+    # The key now in .env applies at once, even if this server was started with ANTHROPIC_API_KEY set.
+    get_settings().anthropic_api_key = key
+    return {"api_key": True, "checked": checked}
 
 
 class Quit(BaseModel):
     confirm: bool
 
 
-@router.post("/shutdown")
+@router.post("/shutdown", dependencies=[Depends(json_only)])
 def shutdown(body: Quit, bg: BackgroundTasks) -> dict[str, bool]:
-    """Stop the local server; the Dock launcher starts it again. Takes a JSON body, so a page on
-    another site can't trigger it (browsers won't send cross-site JSON without a CORS check)."""
+    """Stop the local server; the Dock launcher starts it again. JSON only (`json_only`), so a page
+    on another site can't trigger it."""
     if body.confirm:
         bg.add_task(_stop_server)
     return {"stopping": body.confirm}

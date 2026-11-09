@@ -5,21 +5,31 @@
 # Safe to re-run.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-UV="$(command -v uv)"
+# The installer's own tools (scripts/install.sh) when there's no uv or pnpm of your own.
+export PATH="$PATH:$ROOT/.tools/bin:$ROOT/.tools/node/bin:$ROOT/.tools/pnpm/node_modules/.bin"
+UV="${UV:-$(command -v uv || true)}"
+[ -n "$UV" ] || { echo "uv isn't installed: run scripts/install.sh first."; exit 1; }
 APP="$HOME/Applications/SWE Tutor.app"
 mkdir -p "$HOME/Applications"
 test -f "$ROOT/frontend/dist/index.html" || pnpm -C "$ROOT/frontend" build
 
-# The vault (or its nearest existing parent): touching it at launch makes macOS ask once whether
-# SWE Tutor may use that folder (Documents is privacy-protected), while the app is in front.
-VAULT="$(cd "$ROOT" && "$UV" run --quiet python -c 'from swe_tutor.config import get_settings; print(get_settings().vault_dir)')"
+# The port (TUTOR_PORT, default 8765) and the vault (or its nearest existing parent): touching it at
+# launch makes macOS ask once whether SWE Tutor may use that folder (Documents is privacy-protected),
+# while the app is in front.
+SETTINGS="$(cd "$ROOT" && "$UV" run --quiet python -c 'from swe_tutor.config import get_settings
+s = get_settings()
+print(s.port)
+print(s.vault_dir)')"
+PORT="$(sed -n 1p <<< "$SETTINGS")"
+VAULT="$(sed -n 2p <<< "$SETTINGS")"
 PROBE="$VAULT"
 while [ ! -e "$PROBE" ] && [ "$PROBE" != "/" ]; do PROBE="$(dirname "$PROBE")"; done
 
 # A stay-open app: it sits in the Dock while the tutor runs, quitting it stops the tutor, and it
 # quits by itself when the tutor stops (e.g. Settings → Quit in the app).
-osacompile -o "$APP" <<OSA
-property tutorURL : "http://127.0.0.1:8765"
+SCRIPT="$(mktemp)"
+cat > "$SCRIPT" <<OSA
+property tutorURL : "http://127.0.0.1:$PORT"
 property startedHere : false
 property misses : 0
 
@@ -87,6 +97,9 @@ on quit
     continue quit
 end quit
 OSA
+# osacompile says "replacing existing signature" on every run: show what it says only if it fails.
+osacompile -o "$APP" "$SCRIPT" 2> "$SCRIPT.err" || { cat "$SCRIPT.err" >&2; exit 1; }
+rm -f "$SCRIPT" "$SCRIPT.err"
 
 # Give it the app's icon (rendered from scripts/icon.svg; the default script icon if that fails).
 ICONSET="$(mktemp -d)/SWETutor.iconset"
