@@ -238,30 +238,79 @@ export function TypingDots({ className }: { className?: string }) {
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={clsx('shimmer rounded-md', className)} aria-hidden />
+  return <div className={clsx('shimmer', className)} aria-hidden />
 }
 
-/** A page-shaped placeholder while a page's data loads. It waits a moment before showing: most loads
- * finish first, and a skeleton that flashes for 80ms reads as flicker. */
-export function Loading({ label = 'Loading…' }: { label?: string }) {
+/** A page's width and padding: most pages; the two with charts side by side; the ones you read down. */
+export const PAGE = 'mx-auto max-w-5xl px-6 py-8'
+export const PAGE_WIDE = 'mx-auto max-w-6xl px-6 py-8'
+export const PAGE_NARROW = 'mx-auto max-w-4xl px-6 py-8'
+
+/** A placeholder in the shape of what's loading, so nothing jumps when it arrives: a page (at that
+ * page's `width`), Today's `split` (the brain on the left, the plan on the right), the Map's `full`
+ * window, or a `section` inside a page that is already there. It waits a moment before showing: most
+ * loads finish first, and a skeleton that flashes for 80ms reads as flicker. */
+export function Loading({
+  label = 'Loading…',
+  shape = 'page',
+  width = PAGE,
+}: {
+  label?: string
+  shape?: 'page' | 'split' | 'full' | 'section'
+  width?: string
+}) {
   const shown = useAfter(180)
+  const fade = clsx('transition-opacity duration-200', !shown && 'opacity-0')
+  const rows = (
+    <div className="space-y-2">
+      <Skeleton className="h-12" />
+      <Skeleton className="h-12" />
+      <Skeleton className="h-12" />
+    </div>
+  )
+  if (shape === 'section')
+    return (
+      <div className={fade} role="status">
+        <span className="sr-only">{label}</span>
+        {rows}
+      </div>
+    )
+  if (shape === 'full')
+    return (
+      <div className={clsx('px-6 py-8', fade)} role="status">
+        <span className="sr-only">{label}</span>
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+      </div>
+    )
+  if (shape === 'split')
+    return (
+      <div className={clsx('grid min-h-[calc(100dvh-3.5rem)] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:px-10', fade)} role="status">
+        <span className="sr-only">{label}</span>
+        <div className="hidden lg:block" />
+        <div className="flex flex-col justify-center gap-6">
+          <div>
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="mt-3 h-10 w-72 max-w-full" />
+          </div>
+          <Skeleton className="h-52" />
+          {rows}
+        </div>
+      </div>
+    )
   return (
-    <div className={clsx('mx-auto max-w-5xl px-6 py-8 transition-opacity duration-200', !shown && 'opacity-0')} role="status">
+    <div className={clsx(width, fade)} role="status">
       <span className="sr-only">{label}</span>
       <Skeleton className="h-7 w-56" />
       <Skeleton className="mt-2 h-4 w-80 max-w-full" />
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
-        <Skeleton className="h-48 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-48 lg:col-span-2" />
         <div className="space-y-6">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
         </div>
       </div>
-      <div className="mt-8 space-y-2">
-        <Skeleton className="h-12 rounded-lg" />
-        <Skeleton className="h-12 rounded-lg" />
-        <Skeleton className="h-12 rounded-lg" />
-      </div>
+      <div className="mt-8">{rows}</div>
     </div>
   )
 }

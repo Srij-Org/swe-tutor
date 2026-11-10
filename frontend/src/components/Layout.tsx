@@ -2,14 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
 import { api, errorText, type StatusData, type Today } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
 import { Menu, warnings } from './Menu'
 import { NAV } from './nav'
 import { typing } from '../focus'
-import { canMorph } from '../transitions'
+import { useBaseTitle } from '../title'
+import { entersAlone } from '../transitions'
 import { BrainStage } from '../brain/BrainStage'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -29,7 +30,34 @@ export function Layout() {
   }, [])
   const menuButton = useRef<HTMLButtonElement>(null)
   const location = useLocation()
+  const arrivedBy = useNavigationType()
+  const main = useRef<HTMLElement>(null)
   const page = NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)))
+
+  useBaseTitle(page?.label)
+
+  // A new page opens at its top and takes the keyboard (Tab starts in it, not back at the frame); Back
+  // and Forward return to where you were on that page. `main` outlives the pages, so without this a
+  // page opened wherever the last one was scrolled to.
+  const scrolls = useRef(new Map<string, number>())
+  const last = useRef<string | null>(null)
+  useEffect(() => {
+    const el = main.current
+    if (!el) return
+    const key = location.key
+    const moved = last.current !== null && last.current !== location.pathname
+    if (moved) {
+      const top = arrivedBy === 'POP' ? (scrolls.current.get(key) ?? 0) : 0
+      el.scrollTop = top
+      // A page still laying out is too short to scroll yet: once more when it has.
+      if (top) requestAnimationFrame(() => (el.scrollTop = top))
+      el.focus({ preventScroll: true })
+    }
+    last.current = location.pathname
+    const save = () => scrolls.current.set(key, el.scrollTop)
+    el.addEventListener('scroll', save, { passive: true })
+    return () => el.removeEventListener('scroll', save)
+  }, [location.key, location.pathname, arrivedBy])
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false)
@@ -102,9 +130,9 @@ export function Layout() {
         </div>
       )}
       {/* While the menu is open the page behind it is out of reach (Tab stays in the frame and the menu). */}
-      <main id="content" tabIndex={-1} inert={menuOpen} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
-        {/* Where pages morph (transitions.ts), the transition is the entrance; elsewhere they rise in. */}
-        <div key={location.pathname} className={clsx('h-full', !canMorph() && 'animate-page-in')}>
+      <main ref={main} id="content" tabIndex={-1} inert={menuOpen} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
+        {/* Where a page was morphed in (transitions.ts), that is its entrance; otherwise it rises in. */}
+        <div key={location.pathname} className={clsx('h-full', entersAlone() && 'animate-page-in')}>
           <Outlet />
         </div>
       </main>

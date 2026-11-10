@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, Briefcase, Check, ExternalLink, Gauge, Globe, History, Lightbulb, ListChecks, MessageSquarePlus, Play, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useTitle } from '../title'
 import { api, CORRECT_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { useStartDrill } from '../components/today/DrillCard'
@@ -20,6 +21,7 @@ export function ApplicationPage() {
   const { id } = useParams()
   const qc = useQueryClient()
   const app = useQuery({ queryKey: ['interview', id], queryFn: () => api.get<ApplicationDetail>(`/interviews/${id}`) })
+  useTitle(app.data?.company)
   const patch = useMutation({
     meta: { inline: true },
     mutationFn: (body: Record<string, unknown>) => api.patch<ApplicationDetail>(`/interviews/${id}`, body),

@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useTitle } from '../title'
 import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
 import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
@@ -10,7 +11,7 @@ import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { CLOUD } from '../mode'
 import { MathsNotation } from '../components/math/notation'
-import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar, Ring, SectionHeader } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, PAGE_NARROW, ProgressBar, Ring, SectionHeader } from '../components/ui'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -25,6 +26,7 @@ export function TopicPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const topic = useQuery({ queryKey: ['topic', id], queryFn: () => api.get<TopicDetail>(`/topics/${id}`) })
+  useTitle(topic.data?.name)
   const [askOpen, setAskOpen] = useState(false)
   const tutor = useTutor(id && !CLOUD ? `topic:${id}` : null) // no tutor on the phone
   const study = useMutation({
@@ -50,7 +52,7 @@ export function TopicPage() {
     },
   })
 
-  if (topic.isLoading) return <Loading />
+  if (topic.isLoading) return <Loading width={PAGE_NARROW} />
   if (topic.error)
     return (
       <div className="space-y-3 p-8">

@@ -30,7 +30,7 @@ export function MapPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [drawable])
 
-  if (graph.isLoading) return <Loading />
+  if (graph.isLoading) return <Loading shape="full" label="Loading the map…" />
   if (graph.error) return <PageError error={graph.error} onRetry={() => graph.refetch()} />
   const g = graph.data!
   const view = drawable && (

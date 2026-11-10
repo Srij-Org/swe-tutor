@@ -150,7 +150,7 @@ export function TodayPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open, today.data?.onboarded, start, navigate])
 
-  if (today.isLoading) return <Loading />
+  if (today.isLoading) return <Loading shape="split" />
   if (today.error) return <PageError error={today.error} onRetry={() => today.refetch()} />
   const t = today.data!
   if (!t.onboarded) return <Navigate to="/welcome" replace />

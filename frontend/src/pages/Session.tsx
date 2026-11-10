@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useTitle } from '../title'
 import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step } from '../api'
 import { InterviewStep } from '../components/session/InterviewStep'
 import { ItemStep } from '../components/session/ItemStep'
@@ -216,6 +217,7 @@ export function SessionPage() {
   }, [])
 
   const step = current.data
+  useTitle(step && step.type !== 'complete' ? `${step.topic.name}: session` : 'Session')
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
   // A finished session has nothing left to answer: any drafts it left (drafts.ts) go.
   const complete = step?.type === 'complete'

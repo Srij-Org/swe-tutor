@@ -40,7 +40,7 @@ function Resources() {
   const res = useQuery({ queryKey: ['resources'], queryFn: () => api.get<Resource[]>('/resources') })
   const [kind, setKind] = useState('all')
   const [now, setNow] = useState(true)
-  if (res.isLoading) return <Loading />
+  if (res.isLoading) return <Loading shape="section" />
   if (res.error) return <ErrorBox error={res.error} onRetry={() => res.refetch()} />
   if (res.data!.length === 0)
     return (
@@ -164,7 +164,7 @@ type LeetData = { problems: LeetCodeProblem[]; recommended: string[]; due: strin
 function LeetCode() {
   const data = useQuery({ queryKey: ['leetcode'], queryFn: () => api.get<LeetData>('/leetcode') })
   const [open, setOpen] = useState<LeetCodeProblem | null>(null)
-  if (data.isLoading) return <Loading />
+  if (data.isLoading) return <Loading shape="section" />
   if (data.error) return <ErrorBox error={data.error} onRetry={() => data.refetch()} />
   const d = data.data!
   const bySlug = new Map(d.problems.map((p) => [p.slug, p]))

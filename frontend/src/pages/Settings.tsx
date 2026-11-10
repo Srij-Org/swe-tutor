@@ -4,7 +4,7 @@ import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshC
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
-import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 
@@ -82,7 +82,7 @@ export function SettingsPage() {
   const open = useMutation({ mutationFn: () => api.post('/vault/open', {}) })
 
   if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
-  if (settings.isLoading || !draft) return <Loading />
+  if (settings.isLoading || status.isLoading || !draft) return <Loading width={PAGE_NARROW} />
   const s = status.data
 
   return (

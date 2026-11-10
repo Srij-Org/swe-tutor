@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FolderGit2, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useTitle } from '../title'
 import { api, type CodebaseDetail, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
@@ -37,6 +38,7 @@ export function CodebasePage() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('overview')
   const repo = useQuery({ queryKey: ['codebase', slug], queryFn: () => api.get<CodebaseDetail>(`/codebases/${slug}`) })
+  useTitle(repo.data?.name)
   const patch = useMutation({
     meta: { inline: true },
     mutationFn: (body: Record<string, unknown>) => api.patch<CodebaseDetail>(`/codebases/${slug}`, body),

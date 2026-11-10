@@ -171,6 +171,22 @@ describe('the menu', () => {
   })
 })
 
+describe('moving between pages', () => {
+  it('names the page in the tab, opens it at the top and gives it the keyboard', async () => {
+    show()
+    const page = screen.getByRole('main')
+    await waitFor(() => expect(document.title).toBe('Today – SWE Tutor'))
+    page.scrollTop = 300
+    fireEvent.keyDown(window, { key: 'm' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    fireEvent.keyDown(window, { key: '2' })
+    expect(await screen.findByText('Map page')).toBeTruthy()
+    expect(page.scrollTop).toBe(0)
+    expect(document.title).toBe('Map – SWE Tutor')
+    expect(document.activeElement).toBe(page)
+  })
+})
+
 describe('warnings and regions', () => {
   it('lists what needs attention, worst first only when it is worst', () => {
     expect(warnings(undefined)).toEqual([])

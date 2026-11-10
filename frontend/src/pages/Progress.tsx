@@ -26,7 +26,7 @@ import { api, type ProgressData, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { axisTick, ChartTooltip, EndGlow, Fade, GRID, rampAt, shortDay } from '../components/charts'
 import { BrainReplay } from '../components/progress/BrainReplay'
-import { Button, Card, Loading, PageError, PageHeader, ProgressBar, SectionHeader, StatTile, TrackBar } from '../components/ui'
+import { Button, Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
 
@@ -49,7 +49,7 @@ function Change({ now, before, format }: { now: number | null; before: number | 
 export function ProgressPage() {
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
   const drawable = useBrainDrawable()
-  if (progress.isLoading) return <Loading />
+  if (progress.isLoading) return <Loading width={PAGE_WIDE} />
   if (progress.error) return <PageError error={progress.error} onRetry={() => progress.refetch()} />
   const p = progress.data!
   const h = p.hero
