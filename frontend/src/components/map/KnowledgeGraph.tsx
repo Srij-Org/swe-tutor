@@ -30,7 +30,7 @@ import { Maximize2, Search, Target } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { isNew, type GraphData, type GraphTopic } from '../../api'
-import { Button, LevelDots } from '../ui'
+import { Button, ErrorBox, LevelDots } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
 import { detailsOf, Glyph, STATE_LABEL, TopicDetails, topicLinks } from './TopicDetails'
 import { isLight } from '../../theme'
@@ -449,6 +449,11 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
       <div className="relative h-[calc(100vh-250px)] min-h-[480px] overflow-hidden rounded-2xl border border-border bg-bg shadow-card">
         <MapBackdrop />
         {layout.isLoading && <p className="absolute inset-0 grid place-items-center text-sm text-muted">Laying out the map…</p>}
+        {layout.error && (
+          <div className="absolute inset-0 z-10 grid place-items-center p-6">
+            <ErrorBox error={layout.error} onRetry={() => layout.refetch()} />
+          </div>
+        )}
         <ReactFlow
           nodes={nodes}
           edges={edges}

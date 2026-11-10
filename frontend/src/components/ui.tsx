@@ -1,11 +1,51 @@
 import clsx from 'clsx'
-import { Flame, Loader2 } from 'lucide-react'
-import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
+import { CircleAlert, Flame, Loader2 } from 'lucide-react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
+import { Link } from 'react-router'
 import type { Tone } from './tones'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ApiError, errorText, isUnreachable } from '../api'
+import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
+type Size = 'sm' | 'md' | 'lg'
+
+/** How a button looks, for the two things that look like one: `Button`, and a link that is the
+ * page's action (`LinkButton`). */
+function buttonClass(variant: Variant, size: Size, className?: string) {
+  return clsx(
+    'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
+    // Hover changes colour only (quick, and nothing moves); a press scales down a touch and back.
+    '[transition:color_120ms,background-color_120ms,border-color_120ms,opacity_120ms,transform_160ms_var(--ease-settle)]',
+    'enabled:active:scale-[0.97]',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+    'disabled:cursor-not-allowed disabled:opacity-50',
+    size === 'sm' && 'h-8 px-3 text-sm',
+    size === 'md' && 'h-10 px-4 text-sm',
+    size === 'lg' && 'h-12 px-6 text-base',
+    variant === 'primary' && 'bg-accent text-accent-fg enabled:hover:bg-[color-mix(in_oklab,var(--accent)_88%,white)]',
+    variant === 'secondary' && 'border border-border-strong bg-transparent text-text hover:border-muted hover:bg-surface',
+    variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
+    variant === 'danger' && 'bg-bad text-bg hover:opacity-90',
+    variant === 'good' && 'bg-good text-bg enabled:hover:brightness-110',
+    className,
+  )
+}
+
+/** A link drawn as a button: one element, so one tab stop (never a button inside a link). `to` goes
+ * through the router; `href` is a plain link (another site, or a fresh load of the app). */
+export function LinkButton({
+  variant = 'secondary',
+  size = 'md',
+  className,
+  to,
+  ...props
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant; size?: Size; to?: string }) {
+  // A link is never `:enabled`, so its hover and press states are unconditional.
+  const cls = buttonClass(variant, size, className).replaceAll('enabled:', '')
+  return to ? <Link {...props} to={to} className={cls} /> : <a {...props} className={cls} />
+}
 
 export function Button({
   variant = 'secondary',
@@ -14,28 +54,12 @@ export function Button({
   className,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; loading?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }) {
   return (
     <button
       {...props}
       disabled={props.disabled || loading}
-      className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
-        // Hover changes colour only (quick, and nothing moves); a press scales down a touch and back.
-        '[transition:color_120ms,background-color_120ms,border-color_120ms,opacity_120ms,transform_160ms_var(--ease-settle)]',
-        'enabled:active:scale-[0.97]',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' && 'h-8 px-3 text-sm',
-        size === 'md' && 'h-10 px-4 text-sm',
-        size === 'lg' && 'h-12 px-6 text-base',
-        variant === 'primary' && 'bg-accent text-accent-fg enabled:hover:bg-[color-mix(in_oklab,var(--accent)_88%,white)]',
-        variant === 'secondary' && 'border border-border-strong bg-transparent text-text hover:border-muted hover:bg-surface',
-        variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
-        variant === 'danger' && 'bg-bad text-bg hover:opacity-90',
-        variant === 'good' && 'bg-good text-bg enabled:hover:brightness-110',
-        className,
-      )}
+      className={buttonClass(variant, size, className)}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
@@ -354,15 +378,52 @@ export function Ring({
   )
 }
 
-export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const message = error instanceof Error ? error.message : String(error)
+/** Something failed: what, in plain words (api.errorText), and a way to try again where there is one. */
+export function ErrorBox({ error, onRetry, children }: { error: unknown; onRetry?: () => void; children?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-bad/30 bg-bad-soft p-4 text-sm text-bad">
-      <p>{message}</p>
+    <div role="alert" className="border border-bad/30 bg-bad-soft p-4 text-sm text-bad">
+      <p className="flex items-start gap-2">
+        <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span>{errorText(error)}</span>
+      </p>
+      {/* Where the fix is somewhere else, the way there. */}
+      {error instanceof ApiError && error.code === 'billing' && (
+        <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer" className="mt-2 block underline">
+          Open Anthropic billing
+        </a>
+      )}
+      {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
+        <a href="/settings" className="mt-2 block underline">
+          Add your API key in Settings
+        </a>
+      )}
+      {children}
       {onRetry && (
         <Button size="sm" className="mt-3" onClick={onRetry}>
           Try again
         </Button>
+      )}
+    </div>
+  )
+}
+
+/** A page whose data didn't load: the error where the page would be, with Try again. */
+export function PageError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  // On the Mac the top frame already says the app can't be reached (Layout): don't say it twice.
+  const said = !CLOUD && isUnreachable(error)
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-8">
+      {said ? (
+        <div className="text-sm text-muted">
+          <p>This page will load once SWE Tutor is running again.</p>
+          {onRetry && (
+            <Button size="sm" className="mt-3" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+      ) : (
+        <ErrorBox error={error} onRetry={onRetry} />
       )}
     </div>
   )

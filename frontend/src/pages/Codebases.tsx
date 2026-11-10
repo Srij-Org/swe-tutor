@@ -6,7 +6,7 @@ import { Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type CodebasesList, type CodebaseSummary } from '../api'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
 
 export type ImportReport = {
   slug: string
@@ -26,11 +26,12 @@ export function CodebasesPage() {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['codebases'], queryFn: () => api.get<CodebasesList>('/codebases') })
   const importer = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ reports: ImportReport[]; folder: string }>('/codebases/import'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['codebases'] }),
   })
   if (list.isLoading) return <Loading />
-  if (list.error) return <ErrorBox error={list.error} onRetry={() => list.refetch()} />
+  if (list.error) return <PageError error={list.error} onRetry={() => list.refetch()} />
   const { codebases, commands, folder } = list.data!
   const active = codebases.filter((c) => c.status === 'active')
   const archived = codebases.filter((c) => c.status === 'archived')

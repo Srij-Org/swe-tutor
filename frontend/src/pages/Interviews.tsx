@@ -5,7 +5,7 @@ import { Briefcase, FileText, FolderInput, History, Plus, Trash2, X } from 'luci
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList } from '../api'
-import { AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, SectionHeader } from '../components/ui'
+import { AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PageError, PageHeader, SectionHeader } from '../components/ui'
 
 const SOURCE: Record<ApplicationSummary['source'], string> = {
   imported: 'Imported profile',
@@ -18,11 +18,12 @@ export function InterviewsPage() {
   const list = useQuery({ queryKey: ['interviews'], queryFn: () => api.get<InterviewsList>('/interviews') })
   // The profile files in data/interviews/profiles/, written outside the app: no API calls.
   const importer = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<ImportResult>('/interviews/import'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['interviews'], exact: true }),
   })
   if (list.isLoading) return <Loading />
-  if (list.error) return <ErrorBox error={list.error} onRetry={() => list.refetch()} />
+  if (list.error) return <PageError error={list.error} onRetry={() => list.refetch()} />
   const { applications, has_cv, exclusions } = list.data!
   const active = applications.filter((a) => a.status === 'active' && !a.experience)
   const pastWork = applications.filter((a) => a.status === 'active' && a.experience)
@@ -119,6 +120,7 @@ function NewApplication() {
   const [role, setRole] = useState('')
   const [jd, setJd] = useState('')
   const create = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<ApplicationSummary>('/interviews', { company, role, job_description: jd }),
     onSuccess: (a) => {
       qc.invalidateQueries({ queryKey: ['interviews'] })

@@ -6,7 +6,7 @@ import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
+import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -79,7 +79,7 @@ export function ItemStep({
   const [submitting, setSubmitting] = useState(false)
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
   const twoStep = useTwoStep()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const activeMs = useActiveTime()
   const isDiagnostic = data.context === 'diagnostic'
   const paused = useContext(StepPaused)
@@ -152,7 +152,7 @@ export function ItemStep({
       onAnswered(r)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(e)
     } finally {
       setSubmitting(false)
     }
@@ -372,7 +372,7 @@ export function ItemStep({
         </div>
       )}
 
-      {error && <p className="text-sm text-bad">{error}</p>}
+      {error != null && <ErrorBox error={error} />}
 
       {!result && CLOUD ? (
         <PhoneAnswerBar

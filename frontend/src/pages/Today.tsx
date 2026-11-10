@@ -10,21 +10,7 @@ import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
-import {
-  ARMED,
-  Badge,
-  Button,
-  Card,
-  DecodeTitle,
-  ErrorBox,
-  Frame,
-  HEAT_RAMP,
-  LevelDots,
-  Loading,
-  ProgressBar,
-  SectionHeader,
-  useTwoStep,
-} from '../components/ui'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, LevelDots, Loading, PageError, ProgressBar, SectionHeader, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -120,10 +106,12 @@ export function TodayPage() {
   const week = progress.data?.hero.this_week
   const startOver = useTwoStep() // a new session ends the open one, so it takes two clicks
   const start = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const endOpen = useMutation({
+    meta: { inline: true },
     mutationFn: (id: number) => api.post(`/sessions/${id}/end`),
     onSuccess: () => today.refetch(),
   })
@@ -137,6 +125,7 @@ export function TodayPage() {
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const startPath = useMutation({
+    meta: { inline: true },
     mutationFn: (key: string) => api.post(`/projects/path/${key}/start`),
     onSuccess: () => today.refetch(),
   })
@@ -162,7 +151,7 @@ export function TodayPage() {
   }, [open, today.data?.onboarded, start, navigate])
 
   if (today.isLoading) return <Loading />
-  if (today.error) return <div className="p-8"><ErrorBox error={today.error} onRetry={() => today.refetch()} /></div>
+  if (today.error) return <PageError error={today.error} onRetry={() => today.refetch()} />
   const t = today.data!
   if (!t.onboarded) return <Navigate to="/welcome" replace />
 

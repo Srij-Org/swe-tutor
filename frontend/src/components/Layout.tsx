@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { api, type StatusData, type Today } from '../api'
+import { api, errorText, type StatusData, type Today } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
 import { Menu, warnings } from './Menu'
@@ -51,7 +51,7 @@ export function Layout() {
   useEffect(() => {
     if (warned || !status.data) return
     warned = true
-    for (const w of warnings(status.data)) island(w.text, 'info')
+    for (const w of warnings(status.data)) island(w.text, w.tone)
   }, [status.data])
 
   return (
@@ -88,6 +88,15 @@ export function Layout() {
           </button>
         </div>
       </header>
+      {/* The app behind this window isn't answering: say so on every page, until it does. */}
+      {status.isError && (
+        <div role="alert" className="relative z-30 flex shrink-0 items-center justify-between gap-4 border-b border-bad/30 bg-bad-soft px-6 py-2 text-sm text-bad">
+          <span>{errorText(status.error)}</span>
+          <button type="button" onClick={() => status.refetch()} className="shrink-0 underline">
+            Try again
+          </button>
+        </div>
+      )}
       <main className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto">
         {/* Where pages morph (transitions.ts), the transition is the entrance; elsewhere they rise in. */}
         <div key={location.pathname} className={clsx('h-full', !canMorph() && 'animate-page-in')}>

@@ -696,6 +696,28 @@ mark.concept-mark.is-active {
 }
 .island-learned .island-icon { color: var(--accent-2); }
 .island-saved .island-icon { color: var(--good); }
+.island-warn .island-icon { color: var(--warn); }
+.island-bad .island-icon { color: var(--bad); }
+/* A problem may need a sentence: let it wrap, on a squarer island. */
+.island-warn,
+.island-bad {
+  align-items: flex-start;
+  border-radius: 1.1rem;
+  white-space: normal;
+}
+.island-warn .island-icon,
+.island-bad .island-icon { margin-top: 0.15rem; }
+/* (The pill's entrance clips to a capsule, which would cut a wrapped message's corners.) */
+.island-warn,
+.island-bad { animation-name: island-in-plain; }
+.island-warn.island-leaving,
+.island-bad.island-leaving { animation-name: island-out-plain; }
+@keyframes island-in-plain {
+  from { transform: translateY(-6px); opacity: 0; }
+}
+@keyframes island-out-plain {
+  to { transform: translateY(-8px); opacity: 0; }
+}
 .island-leaving {
   animation: island-out 0.45s cubic-bezier(0.5, 0, 0.75, 0) both;
 }

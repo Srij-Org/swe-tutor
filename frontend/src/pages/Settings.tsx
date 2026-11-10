@@ -4,7 +4,7 @@ import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshC
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
-import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 
@@ -55,6 +55,7 @@ export function SettingsPage() {
   }, [settings.data, draft])
 
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: () =>
       api.put('/settings', {
         settings: {
@@ -80,8 +81,8 @@ export function SettingsPage() {
   const sync = useMutation({ mutationFn: () => api.post<{ topics: number; concepts: number }>('/vault/sync') })
   const open = useMutation({ mutationFn: () => api.post('/vault/open', {}) })
 
+  if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
   if (settings.isLoading || !draft) return <Loading />
-  if (settings.error) return <div className="p-8"><ErrorBox error={settings.error} /></div>
   const s = status.data
 
   return (
@@ -286,6 +287,7 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
   const [tracks, setTracks] = useState<string[]>(strong)
   const changed = text !== profile || tracks.join() !== strong.join()
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.put('/settings', { settings: { learner_profile: text.trim(), strong_tracks: tracks } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
   })
@@ -329,7 +331,8 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
 }
 
 function QuitCard() {
-  const quit = useMutation({ mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
+  const quit = useMutation({
+    meta: { inline: true }, mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
   return (
     <Card className="mt-6">
       <SectionHeader
@@ -360,10 +363,12 @@ function CurriculumResearch() {
   const [focus, setFocus] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const research = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<Proposal>('/curriculum/research', { focus }),
     onSuccess: (p) => setSelected(new Set(p.new_topics.map((t) => t.id))),
   })
   const approve = useMutation({
+    meta: { inline: true },
     mutationFn: () =>
       api.post('/curriculum/approve', { focus, topics: research.data!.new_topics.filter((t) => selected.has(t.id)) }),
     onSuccess: () => {
@@ -461,6 +466,7 @@ export function AddedTopics() {
   const qc = useQueryClient()
   const added = useQuery({ queryKey: ['added-topics'], queryFn: () => api.get<AddedTopic[]>('/curriculum/added') })
   const remove = useMutation({
+    meta: { inline: true },
     mutationFn: (id: string) => api.delete(`/curriculum/topics/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['added-topics'] })

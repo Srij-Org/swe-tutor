@@ -41,7 +41,7 @@ function Resources() {
   const [kind, setKind] = useState('all')
   const [now, setNow] = useState(true)
   if (res.isLoading) return <Loading />
-  if (res.error) return <ErrorBox error={res.error} />
+  if (res.error) return <ErrorBox error={res.error} onRetry={() => res.refetch()} />
   if (res.data!.length === 0)
     return (
       <Empty icon={BookOpen} title="No resources yet">
@@ -165,7 +165,7 @@ function LeetCode() {
   const data = useQuery({ queryKey: ['leetcode'], queryFn: () => api.get<LeetData>('/leetcode') })
   const [open, setOpen] = useState<LeetCodeProblem | null>(null)
   if (data.isLoading) return <Loading />
-  if (data.error) return <ErrorBox error={data.error} />
+  if (data.error) return <ErrorBox error={data.error} onRetry={() => data.refetch()} />
   const d = data.data!
   const bySlug = new Map(d.problems.map((p) => [p.slug, p]))
   const patterns = Array.from(new Set(d.problems.map((p) => p.pattern)))
@@ -254,6 +254,7 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
   const [minutes, setMinutes] = useState('')
   const [usedHelp, setUsedHelp] = useState(false)
   const submit = useMutation({
+    meta: { inline: true },
     mutationFn: () =>
       api.post<{ review: { score: number; feedback: string; verdict: string }; next_resolve: string }>(
         `/leetcode/${problem.slug}/submit`,

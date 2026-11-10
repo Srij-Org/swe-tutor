@@ -36,6 +36,7 @@ export function ApiKeyForm({ onSaved }: { onSaved?: () => void }) {
   const qc = useQueryClient()
   const [key, setKey] = useState('')
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ api_key: boolean; checked: boolean }>('/settings/api-key', { key }),
     onSuccess: () => {
       setKey('')

@@ -493,20 +493,6 @@ export function SessionPage() {
                     Back to Today
                   </Link>
                 </p>
-                {error instanceof ApiError && error.code === 'billing' && (
-                  <p className="text-sm">
-                    <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer" className="text-accent underline">
-                      Open Anthropic billing
-                    </a>
-                  </p>
-                )}
-                {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
-                  <p className="text-sm">
-                    <Link to="/settings" className="text-accent underline">
-                      Add your API key in Settings
-                    </Link>
-                  </p>
-                )}
               </div>
             )}
             {viewing !== null && !loading && !error && (

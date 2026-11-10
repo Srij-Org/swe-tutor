@@ -6,12 +6,13 @@ import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
 import { WriteItDown } from '../components/projects/WriteItDown'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageError, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<Project[]>('/projects') })
   const propose = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<Project[]>('/projects/propose'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
@@ -23,7 +24,7 @@ export function ProjectsPage() {
     },
   })
   if (projects.isLoading) return <Loading />
-  if (projects.error) return <div className="p-8"><ErrorBox error={projects.error} /></div>
+  if (projects.error) return <PageError error={projects.error} onRetry={() => projects.refetch()} />
   const all = projects.data!
   const active = all.filter((p) => p.status === 'active')
   const proposed = all.filter((p) => p.status === 'proposed')
@@ -112,6 +113,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
   const qc = useQueryClient()
   const path = useQuery({ queryKey: ['projects', 'path'], queryFn: () => api.get<PathProject[]>('/projects/path') })
   const start = useMutation({
+    meta: { inline: true },
     mutationFn: (key: string) => api.post(`/projects/path/${key}/start`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['projects'] })
@@ -274,6 +276,7 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
   const [repo, setRepo] = useState(defaultRepo || '~/code/')
   const [notes, setNotes] = useState(m.notes)
   const review = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post(`/milestones/${m.id}/review`, { repo_path: repo, notes }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })

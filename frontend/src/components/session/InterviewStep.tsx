@@ -4,15 +4,7 @@
 import clsx from 'clsx'
 import { CheckCircle2, CircleDot, Clock, ExternalLink, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import {
-  api,
-  CORRECT_SCORE,
-  ROUND_NAMES,
-  type AnswerResult,
-  type InterviewInfo,
-  type InterviewPointMark,
-  type Step,
-} from '../../api'
+import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
@@ -145,7 +137,7 @@ export function InterviewStep({
         signalAnswer(r.score, dontKnow ? null : conf)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorText(e))
     } finally {
       setSubmitting(false)
     }
@@ -398,7 +390,7 @@ function CodeAnswer({
     try {
       setResult(await api.post<RunResult>('/code/run', { code: answer.code ?? '', item_id: item.id }))
     } catch (e) {
-      setRunError(e instanceof Error ? e.message : String(e))
+      setRunError(errorText(e))
     } finally {
       setRunning(false)
     }

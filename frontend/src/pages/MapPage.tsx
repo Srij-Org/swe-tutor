@@ -6,7 +6,7 @@ import { api, type GraphData } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { BrainMap, typing } from '../components/map/BrainMap'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
-import { ErrorBox, Loading, PageHeader, Segmented } from '../components/ui'
+import { Loading, PageError, PageHeader, Segmented } from '../components/ui'
 
 /** The knowledge map: your brain in 3D where it can be drawn, and the flat prerequisite graph (T
  * switches; the graph is the only view without WebGL or in the light theme). `?track=` is a region
@@ -30,7 +30,7 @@ export function MapPage() {
   }, [drawable])
 
   if (graph.isLoading) return <Loading />
-  if (graph.error) return <div className="p-8"><ErrorBox error={graph.error} /></div>
+  if (graph.error) return <PageError error={graph.error} onRetry={() => graph.refetch()} />
   const g = graph.data!
   const view = drawable && (
     <span className="inline-flex items-center gap-2">

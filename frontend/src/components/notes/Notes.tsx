@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, CheckCircle2, NotebookPen, Pencil, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { api, type LearnerNote } from '../../api'
+import { api, errorText, type LearnerNote } from '../../api'
 import { Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
 import { island } from '../Island'
@@ -173,7 +173,7 @@ export function NoteComposer({
       island('Note saved: it goes into Obsidian too', 'saved')
       onSaved?.(note)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }

@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api, type Stats } from '../api'
 import { motionAllowed } from '../calm'
 import { axisTick, ChartTooltip, GRID, rampAt, shortDay } from '../components/charts'
-import { Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
+import { Card, Loading, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
   generate_items: 'Writing questions',
@@ -28,7 +28,7 @@ const PURPOSE_LABEL: Record<string, string> = {
 export function StatsPage() {
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
   if (stats.isLoading) return <Loading />
-  if (stats.error) return <div className="p-8"><ErrorBox error={stats.error} /></div>
+  if (stats.error) return <PageError error={stats.error} onRetry={() => stats.refetch()} />
   const s = stats.data!
   const q30 = s.activity.reduce((n, d) => n + d.questions, 0)
   const activity = s.activity.map((d) => ({ day: d.day, 'New learning': d.questions - d.reviews, Reviews: d.reviews }))

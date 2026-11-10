@@ -9,6 +9,7 @@ import { Button, ErrorBox, Frame } from '../ui'
 export function CodebaseCard({ codebases }: { codebases: CodebaseSummary[] }) {
   const navigate = useNavigate()
   const start = useMutation({
+    meta: { inline: true },
     mutationFn: (slug: string) => api.post<{ session_id: number }>(`/codebases/${slug}/session`),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })

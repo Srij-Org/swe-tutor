@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { BookOpen, CheckCircle2, Code2, ExternalLink, FileText, FlaskConical, GraduationCap, PlayCircle, Undo2 } from 'lucide-react'
 import { useState } from 'react'
-import { api, type Resource } from '../api'
+import { api, errorText, type Resource } from '../api'
 import { Badge, Button, IconTile, LIFT } from './ui'
 
 const KIND_ICON: Record<string, typeof FileText> = {
@@ -28,7 +28,7 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
       await api.patch(`/resources/${r.id}`, { status })
       onChange()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }

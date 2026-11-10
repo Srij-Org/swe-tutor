@@ -42,6 +42,7 @@ export function WelcomePage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['status'] }),
   })
   const begin = useMutation({
+    meta: { inline: true },
     mutationFn: async () => {
       // "Start from scratch" tracks are recorded now; the first diagnostic starts immediately and
       // any others stay listed on the Today page to take later.

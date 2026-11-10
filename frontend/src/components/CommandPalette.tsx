@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Today } from '../api'
 import { savedLength } from '../sessionLength'
+import { islandError } from './Island'
 import { NAV } from './nav'
 import { LevelDots } from './ui'
 
@@ -90,6 +91,8 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
                 const r = await api.post<{ session_id: number }>('/sessions/daily', { minutes: savedLength() })
                 setOpen(false)
                 navigate(`/session/${r.session_id}`)
+              } catch (e) {
+                islandError(e)
               } finally {
                 setStarting(false)
               }

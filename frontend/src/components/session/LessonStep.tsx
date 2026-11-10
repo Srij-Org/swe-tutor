@@ -3,19 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useContext, useEffect, useState, type ComponentType } from 'react'
 import { Link } from 'react-router'
-import {
-  api,
-  type GraphData,
-  type Lesson,
-  type LeetCodeProblem,
-  type LessonPart,
-  type LessonVideo,
-  type SessionSummary,
-  type Step,
-  type Today,
-  type TopicRef,
-  type WorkedExample,
-} from '../../api'
+import { api, errorText, type GraphData, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
@@ -214,7 +202,7 @@ export function LessonPanel({ topic, level, onClose }: { topic: TopicRef; level:
         </button>
       </div>
       {lesson.isPending && <p className="text-sm text-muted">Opening the lesson…</p>}
-      {lesson.error && <p className="text-sm text-bad">Couldn't open the lesson: {lesson.error.message}</p>}
+      {lesson.error && <p className="text-sm text-bad">Couldn't open the lesson: {errorText(lesson.error)}</p>}
       {lesson.data && <LessonBody lesson={lesson.data.lesson} topic={topic} />}
     </section>
   )
@@ -414,7 +402,7 @@ export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData
       setResult(await api.post(`/sessions/${sessionId}/answer`, { response: { text } }))
       clearText()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorText(e))
     } finally {
       setBusy(false)
     }

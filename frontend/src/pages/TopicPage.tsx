@@ -28,6 +28,7 @@ export function TopicPage() {
   const [askOpen, setAskOpen] = useState(false)
   const tutor = useTutor(id && !CLOUD ? `topic:${id}` : null) // no tutor on the phone
   const study = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/sessions/focus', { topic_id: id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
@@ -36,10 +37,12 @@ export function TopicPage() {
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const find = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post(`/topics/${id}/resources/find`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['topic', id] }),
   })
   const goal = useMutation({
+    meta: { inline: true },
     mutationFn: (on: boolean) => api.put(`/topics/${id}/goal`, { on }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['topic', id] })
@@ -51,7 +54,7 @@ export function TopicPage() {
   if (topic.error)
     return (
       <div className="space-y-3 p-8">
-        <ErrorBox error={topic.error} />
+        <ErrorBox error={topic.error} onRetry={() => topic.refetch()} />
         <Link to="/map" className="text-sm text-accent underline">
           Back to the map
         </Link>

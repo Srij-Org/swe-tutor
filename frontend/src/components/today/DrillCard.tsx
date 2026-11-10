@@ -11,6 +11,7 @@ type Card = NonNullable<Today['interviews']>[number]
 export function useStartDrill() {
   const navigate = useNavigate()
   return useMutation({
+    meta: { inline: true }, // drawn under the button that started it
     mutationFn: (appId: number) => api.post<{ session_id: number }>(`/interviews/${appId}/drill`),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })

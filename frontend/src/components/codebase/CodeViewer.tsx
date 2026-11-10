@@ -88,7 +88,7 @@ export function CodeViewer({ repo, r, onClose }: { repo: string; r: CodeRef; onC
         </div>
         <div className="min-h-0 flex-1 overflow-auto bg-[var(--code-bg)] py-2 font-mono text-[13px] leading-5 text-[var(--code-text)]">
           {file.isLoading && <div className="p-4"><Spinner label="Reading the file…" /></div>}
-          {file.error && <div className="p-4"><ErrorBox error={file.error} /></div>}
+          {file.error && <div className="p-4"><ErrorBox error={file.error} onRetry={() => file.refetch()} /></div>}
           {lines.map((line, i) => {
             const n = i + 1
             const marked = start > 0 && n >= start && n <= end

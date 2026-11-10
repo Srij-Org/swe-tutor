@@ -1,6 +1,6 @@
 import { Bot, Send, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, streamChat } from '../api'
+import { api, errorText, streamChat } from '../api'
 import { Markdown } from './Markdown'
 import { MathTextarea } from './math/MathTextarea'
 import { Button, TypingDots } from './ui'
@@ -48,7 +48,7 @@ export function useTutor(thread: string | null, openAtStart = false) {
           }),
         )
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        setError(errorText(e))
         setMessages((m) => (m[m.length - 1]?.content === '' ? m.slice(0, -1) : m))
       } finally {
         setBusy(false)

@@ -1,4 +1,5 @@
 // Typed client for the FastAPI backend.
+import { CLOUD } from './mode'
 
 export class ApiError extends Error {
   status: number
@@ -31,15 +32,43 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     let code: string | undefined
     try {
       const data = await res.json()
-      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+      detail = readable(data.detail) ?? detail
       code = data.code
     } catch {
-      /* not JSON */
+      // Not JSON: a proxy answering for an app that isn't there says "Bad Gateway"; say what it means.
+      if ([502, 503, 504].includes(res.status)) detail = UNREACHABLE
     }
     throw new ApiError(detail, res.status, code)
   }
   return res.json() as Promise<T>
 }
+
+/** FastAPI's `detail` as a sentence: its own text, or the first problem of a validation list
+ * ("budget: Input should be greater than 0"), never raw JSON. */
+function readable(detail: unknown): string | undefined {
+  if (typeof detail === 'string') return detail || undefined
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0] as { msg?: unknown; loc?: unknown[] }
+    if (typeof first?.msg !== 'string') return "The app didn't accept that."
+    const field = Array.isArray(first.loc) ? first.loc.filter((p) => p !== 'body' && p !== 'query').join('.') : ''
+    return field ? `${field}: ${first.msg}` : first.msg
+  }
+  return undefined
+}
+
+/** What to tell the learner about a failure. A request that never reached the app (the browser's
+ * "Failed to fetch", "Load failed") says so in plain words. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError) return error.message || 'Something went wrong.'
+  if (error instanceof TypeError && /fetch|load failed|network/i.test(error.message)) return UNREACHABLE
+  if (error instanceof Error) return error.message || 'Something went wrong.'
+  return typeof error === 'string' && error ? error : 'Something went wrong.'
+}
+
+/** The request never reached the app (it isn't running, or the connection is down). */
+export const isUnreachable = (error: unknown) => errorText(error) === UNREACHABLE
+
+const UNREACHABLE = CLOUD ? "Can't reach SWE Tutor. Check your connection, then try again." : "Can't reach SWE Tutor. Check it's running, then try again."
 
 /** A score at or above this counts as right everywhere (engine/mastery.py CORRECT_SCORE). */
 export const CORRECT_SCORE = 0.8
