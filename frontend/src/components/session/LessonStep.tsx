@@ -22,6 +22,7 @@ import { Markdown } from '../Markdown'
 import { CLOUD } from '../../mode'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
+import { stepScope, textKey, useDraft } from '../../drafts'
 import { StepPaused } from './paused'
 import { Badge, Button, LEVEL_NAMES, StreakFlame, useCountUp } from '../ui'
 
@@ -357,7 +358,8 @@ export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson
 }
 
 function FadedExampleView({ faded, topic }: { faded: NonNullable<Lesson['faded_example']>; topic: TopicRef }) {
-  const [attempt, setAttempt] = useState('')
+  // Kept until checked (drafts.ts): the same exercise wherever its lesson is open.
+  const [attempt, setAttempt, clearAttempt] = useDraft(`lesson:${topic.id}:faded:${textKey(faded.problem)}`, () => '')
   const [shown, setShown] = useState(false)
   return (
     <section className="rounded-xl border border-border p-5">
@@ -382,7 +384,15 @@ function FadedExampleView({ faded, topic }: { faded: NonNullable<Lesson['faded_e
           <Markdown>{faded.solution}</Markdown>
         </div>
       ) : (
-        <Button size="sm" className="mt-2" onClick={() => setShown(true)} disabled={!attempt.trim()}>
+        <Button
+          size="sm"
+          className="mt-2"
+          onClick={() => {
+            setShown(true)
+            clearAttempt()
+          }}
+          disabled={!attempt.trim()}
+        >
           Check against the solution
         </Button>
       )}
@@ -391,7 +401,8 @@ function FadedExampleView({ faded, topic }: { faded: NonNullable<Lesson['faded_e
 }
 
 export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData; sessionId: number; onContinue: () => void }) {
-  const [text, setText] = useState('')
+  // Kept if you click away before submitting (drafts.ts).
+  const [text, setText, clearText] = useDraft(`${stepScope(sessionId, data.progress)}explain:${data.topic.id}`, () => '')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ score: number; feedback: { feedback: string; missing: string[]; misconceptions: string[] } } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -401,6 +412,7 @@ export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData
     setError(null)
     try {
       setResult(await api.post(`/sessions/${sessionId}/answer`, { response: { text } }))
+      clearText()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

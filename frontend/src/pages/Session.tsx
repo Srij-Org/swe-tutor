@@ -20,6 +20,7 @@ import { TutorPanel, useTutor } from '../components/Tutor'
 import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
+import { clearDrafts, sessionScope, stepScope } from '../drafts'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -220,6 +221,11 @@ export function SessionPage() {
 
   const step = current.data
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
+  // A finished session has nothing left to answer: any drafts it left (drafts.ts) go.
+  const complete = step?.type === 'complete'
+  useEffect(() => {
+    if (complete) clearDrafts(sessionScope(sessionId))
+  }, [complete, sessionId])
   const pastCount = (step && step.type !== 'complete' && step.progress.past) || 0
   // An earlier step opens at its top; coming back puts you where you were on the step you're on.
   const scroller = useRef<HTMLDivElement>(null)
@@ -272,6 +278,8 @@ export function SessionPage() {
   }, [setTutorOpen])
 
   const go = async (path: 'next' | 'skip') => {
+    // A skipped step never comes back: its half-written answer goes with it.
+    const skipped = path === 'skip' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
     setViewing(null)
     setMoved(true)
     setAdvancing(true)
@@ -279,6 +287,7 @@ export function SessionPage() {
     qc.setQueryData(key, undefined)
     try {
       const next = await api.post<Step>(`/sessions/${sessionId}/${path}`)
+      if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)
       setDraft({ text: '', hintLevel: 0 })
       setAnswered(false)

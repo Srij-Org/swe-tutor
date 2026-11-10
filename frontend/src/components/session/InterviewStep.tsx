@@ -18,6 +18,7 @@ import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
 import { AS_TYPED, Badge, Button } from '../ui'
+import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
 
@@ -89,11 +90,24 @@ export function InterviewStep({
   const { item } = data
   const info = data.interview!
   const kind = item.kind
-  const [answer, setAnswer] = useState<Answer>(() => (CODE.includes(kind) ? { code: item.starter_code ?? '' } : {}))
+  const start = (): Answer => (CODE.includes(kind) ? { code: item.starter_code ?? '' } : {})
+  // Each turn of the exchange is kept if you click away before sending it (drafts.ts): the answer,
+  // until it's sent (a follow-up already asked means it was), then each follow-up's reply.
+  const [answer, setAnswer, clearAnswer] = useDraft<Answer>(
+    data.step.answered || info.follow_ups.length > 0 ? null : itemDraftKey(sessionId, data),
+    start,
+  )
   const [followUps, setFollowUps] = useState(info.follow_ups)
-  const [followText, setFollowText] = useState('')
-  const [confidence, setConfidence] = useState<number | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
+  const turn = followUps.length > 0 && !result && !data.step.answered ? followUps[followUps.length - 1].n : undefined
+  const [followText, setFollowText, clearFollowText] = useDraft<string>(
+    turn === undefined ? null : itemDraftKey(sessionId, data, turn),
+    () => '',
+  )
+  const [confidence, setConfidence] = useState<number | null>(null)
+  useEffect(() => {
+    if (!isBlank(answer, start())) onDraftChange(answer.code ?? answer.text ?? '', 0)
+  }, [])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
@@ -121,9 +135,10 @@ export function InterviewStep({
         hints_used: hints,
       })
       activeMs.current = 0
+      clearAnswer()
+      clearFollowText()
       if (r.followup) {
         setFollowUps((f) => [...f, { n: r.followup!.n, text: r.followup!.question }])
-        setFollowText('')
       } else {
         setResult(r)
         onAnswered(r)

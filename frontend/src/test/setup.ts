@@ -5,6 +5,7 @@ import { afterEach, vi } from 'vitest'
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  localStorage.clear() // drafts and settings kept by one test never reach the next
 })
 
 if (!window.matchMedia) {

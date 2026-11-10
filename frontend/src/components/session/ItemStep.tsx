@@ -16,6 +16,7 @@ import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
 import { CLOUD } from '../../mode'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
+import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -63,7 +64,15 @@ export function ItemStep({
   onDraftChange: (text: string, hintLevel: number) => void
 }) {
   const { item } = data
-  const [draft, setDraftState] = useState<Draft>(() => initialDraft(item))
+  // Kept if you click away before submitting (another step, page or tab, a reload): drafts.ts.
+  const [draft, setDraftState, clearKept] = useDraft<Draft>(
+    data.step.answered ? null : itemDraftKey(sessionId, data),
+    () => initialDraft(item),
+  )
+  // A restored draft: the tutor sees it as context, like one typed now.
+  useEffect(() => {
+    if (!isBlank(draft, initialDraft(item))) onDraftChange(draftText(item, draft), 0)
+  }, [])
   const [hints, setHints] = useState(0)
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
@@ -106,7 +115,7 @@ export function ItemStep({
       : undefined
 
   // Two-tier: letter keys pick the answer, then (once one is picked) the reason; Esc goes back.
-  const [pickingReason, setPickingReason] = useState(false)
+  const [pickingReason, setPickingReason] = useState(() => item.kind === 'two_tier' && draft.choice !== undefined)
   // ⌘↵ in an answer box leaves it, so the confidence keys work: their row is highlighted.
   const [leftBox, setLeftBox] = useState(false)
   useEffect(() => {
@@ -138,6 +147,7 @@ export function ItemStep({
         hints_used: hints,
       })
       setResult(r)
+      clearKept()
       if (unfamiliar) setNewToMe(true)
       onAnswered(r)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)

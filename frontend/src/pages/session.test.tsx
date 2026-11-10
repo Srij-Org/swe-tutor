@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastStep, Step } from '../api'
+import { readDraft, writeDraft } from '../drafts'
 import { item, itemStep, result } from '../test/fixtures'
 import { NotFoundPage } from './NotFound'
 import { SessionPage } from './Session'
@@ -146,6 +147,31 @@ describe('ending a session', () => {
       learned: [{ topic_id: 'tool-shell', level: 2 }], confirmed: [] } }))
     expect(await screen.findByText('1 level learned')).toBeTruthy()
     await waitFor(() => expect(screen.getByText(/Terminal and shell basics · L2/)).toBeTruthy())
+  })
+})
+
+describe('half-written answers', () => {
+  it('a skipped question takes its draft with it', async () => {
+    const next: Step = { ...itemStep(item('short', { id: 8, prompt: 'What does 2>&1 do?' })), progress: { done: 4, total: 10, minutes_left: 18 } }
+    routes.push([/\/current$/, () => itemStep(item('short'))], [/\/skip$/, () => next])
+    open()
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Not sure this question makes sense' } })
+    expect(readDraft('s1:3:item7')).toEqual({ text: 'Not sure this question makes sense' })
+    fireEvent.click(screen.getByText('Skip'))
+    fireEvent.click(screen.getByText('Click again to skip'))
+    expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
+    expect(readDraft('s1:3:item7')).toBeUndefined()
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it("a finished session's drafts go, and other sessions' stay", async () => {
+    writeDraft('s1:2:item5', { text: 'left behind' })
+    writeDraft('s2:0:item5', { text: 'another session' })
+    routes.push([/\/current$/, () => ({ type: 'complete', summary: { questions: 4, correct: 3, topics: [], minutes: 12 } })])
+    routes.push([/\/graph$/, () => ({ tracks: [], edges: [], topics: [] })])
+    open()
+    await waitFor(() => expect(readDraft('s1:2:item5')).toBeUndefined())
+    expect(readDraft('s2:0:item5')).toEqual({ text: 'another session' })
   })
 })
 

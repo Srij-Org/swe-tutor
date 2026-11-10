@@ -456,6 +456,10 @@ levels below it, and a topic is reviewed once per session, at its highest due le
 - When a note layout changes, bump `VAULT_VERSION` in `vault/writer.py`: the app re-syncs the
   vault on start, and each older note is rebuilt once from the new template, keeping everything
   you wrote in it (`writer.rebuild`).
+- **Half-written answers** stay in the browser (`frontend/src/drafts.ts`), never the database:
+  each belongs to one session step's question (and interview turn), is filled back in when you
+  return, and goes when you submit or skip it, when its session ends, or after 30 days untouched.
+  Each device keeps its own, and a private repo's answers never leave the machine.
 
 ## The vault
 
