@@ -60,6 +60,24 @@ describe('the session header', () => {
   })
 })
 
+describe('Enter after an answer', () => {
+  it('continues from the page, but on a button it presses that button', async () => {
+    const moved = vi.fn(() => step)
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)], [/\/next$/, moved])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    // On another control (here the shortcuts button), Enter is that control's own.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Keyboard shortcuts' }), { key: 'Enter' })
+    expect(moved).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    await waitFor(() => expect(moved).toHaveBeenCalled())
+  })
+})
+
 describe('going back a step', () => {
   // The question you're on, with two earlier steps to go back to.
   const now: Step = { ...itemStep(item('mcq', { id: 8, prompt: 'Which redirect appends?' })), progress: { done: 2, total: 6, minutes_left: 9, past: 2 } }

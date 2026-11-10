@@ -1,4 +1,5 @@
 import { Bot, Send, X } from 'lucide-react'
+import { useRestoreFocus } from '../focus'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorText, streamChat } from '../api'
 import { Markdown } from './Markdown'
@@ -68,6 +69,7 @@ export function TutorPanel({
   onClose,
   topic,
   note,
+  takeFocus,
 }: {
   tutor: TutorThread
   draft?: string
@@ -77,8 +79,23 @@ export function TutorPanel({
   topic?: { id: string; track_id: string }
   /** Shown above the input, e.g. what asking costs before you've answered. */
   note?: string
+  /** You opened it (rather than a coding step docking it): the input takes the keyboard. */
+  takeFocus?: boolean
 }) {
   const [input, setInput] = useState('')
+  const root = useRef<HTMLDivElement>(null)
+  useRestoreFocus(!!takeFocus)
+  useEffect(() => {
+    if (takeFocus) root.current?.querySelector('textarea')?.focus()
+  }, [takeFocus])
+  // Esc puts the tutor away, from anywhere in it.
+  const onEsc = (e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => {
+    if (e.key !== 'Escape' || !onClose) return false
+    e.preventDefault()
+    e.stopPropagation()
+    onClose()
+    return true
+  }
   const bottom = useRef<HTMLDivElement>(null)
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -92,7 +109,7 @@ export function TutorPanel({
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={root} className="flex h-full flex-col" onKeyDown={onEsc}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Bot className="h-4 w-4 text-accent" /> Tutor
@@ -133,6 +150,7 @@ export function TutorPanel({
             value={input}
             onChange={setInput}
             onKeyDown={(e) => {
+              if (onEsc(e)) return
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 submit()

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { CircleAlert, Flame, Loader2 } from 'lucide-react'
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 import { Link } from 'react-router'
 import type { Tone } from './tones'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -573,8 +573,17 @@ export function Segmented<T extends string | number | boolean | null>({
     const el = group.current?.children[index + 1] as HTMLElement | undefined // [0] is the marker
     setMarker(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
   }, [index, options.length])
+  // As a radio group does: one Tab stop (the chosen option), and the arrow keys choose the next.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!step || options.length === 0) return
+    e.preventDefault()
+    const next = (Math.max(0, index) + step + options.length) % options.length
+    onChange(options[next].value)
+    ;(group.current?.children[next + 1] as HTMLElement | undefined)?.focus()
+  }
   return (
-    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex border border-border p-0.5">
+    <div ref={group} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="relative inline-flex border border-border p-0.5">
       <span
         aria-hidden
         className={clsx(
@@ -584,12 +593,13 @@ export function Segmented<T extends string | number | boolean | null>({
         )}
         style={marker ?? undefined}
       />
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={String(o.value)}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          tabIndex={i === Math.max(0, index) ? 0 : -1}
           onClick={() => onChange(o.value)}
           className={clsx(
             'relative font-medium transition-colors duration-150',

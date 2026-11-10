@@ -20,6 +20,7 @@ import { TutorPanel, useTutor } from '../components/Tutor'
 import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
+import { typing } from '../focus'
 import { clearDrafts, sessionScope, stepScope } from '../drafts'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
@@ -95,11 +96,6 @@ function Tally({ right, learned }: { right: number; learned: number }) {
   )
 }
 
-function isTyping(e: KeyboardEvent) {
-  const el = e.target
-  if (!(el instanceof HTMLElement)) return false
-  return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
-}
 
 /** The phone's session header, clear of the Dynamic Island: leave, how far you are, and a menu for
  * skipping a question or ending the session (each a second tap to confirm). */
@@ -210,7 +206,7 @@ export function SessionPage() {
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === '?' && !isTyping(e)) {
+      if (e.key === '?' && !typing(e.target)) {
         e.preventDefault()
         setShowKeys(true)
       }
@@ -260,6 +256,8 @@ export function SessionPage() {
   // beside Obsidian), so it starts open only where it fits.
   const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
   const { setOpen: setTutorOpen } = tutor
+  // Whether you opened the tutor yourself (its input then takes the keyboard), not a coding step docking it.
+  const [tutorByHand, setTutorByHand] = useState(false)
   // Each step opens with the tutor where it belongs: docked beside a workspace (on a wide window),
   // put away for reading (it slides over when you ask). An earlier step you look back at is read.
   const working = stepLayout(step)
@@ -267,7 +265,22 @@ export function SessionPage() {
   const stepId = step && step.type !== 'complete' ? (step.type === 'item' ? `item:${step.item.id}` : `${step.type}:${step.topic.id}`) : null
   useEffect(() => {
     if (stepId && !CLOUD) setTutorOpen(working === 'workspace' && window.matchMedia(WIDE).matches)
+    setTutorByHand(false)
   }, [stepId, working, setTutorOpen])
+
+  // A new step takes the keyboard: its answer box if it has one (so you can type straight away),
+  // otherwise the step itself, so Tab starts there. Unless the step focused something of its own.
+  const stepBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = stepBox.current
+    if (CLOUD || !stepId || !box) return // on the phone a focused box would bring the keyboard up
+    const id = requestAnimationFrame(() => {
+      if (document.activeElement !== box && box.contains(document.activeElement)) return
+      const field = box.querySelector<HTMLElement>('textarea:not([disabled]):not(.inputarea), input[type="text"]:not([disabled])')
+      ;(field ?? box).focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [stepId])
   useEffect(() => {
     // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
     // leaving it over the question.
@@ -369,7 +382,7 @@ export function SessionPage() {
   // ← goes back a step and → forward again; Esc (or ↵) returns to the step you're on.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || !canBack) return
+      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || !canBack) return
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
         back()
@@ -453,7 +466,14 @@ export function SessionPage() {
             </Button>
           )}
           {!tutor.open && step && step.type !== 'complete' && (
-            <Button variant="ghost" size="sm" onClick={() => tutor.setOpen(true)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setTutorByHand(true)
+                tutor.setOpen(true)
+              }}
+            >
               <Bot className="h-4 w-4" /> Tutor
             </Button>
           )}
@@ -467,8 +487,10 @@ export function SessionPage() {
         {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
         <div ref={scroller} className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
           <div
+            ref={stepBox}
+            tabIndex={-1}
             data-layout={layout}
-            className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]')}
+            className={clsx('outline-none', CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]'))}
           >
             {step?.type !== 'complete' && (
               <div className="focus-dim">
@@ -578,6 +600,7 @@ export function SessionPage() {
             draft={draft.text}
             hintLevel={draft.hintLevel}
             onClose={() => tutor.setOpen(false)}
+            takeFocus={tutorByHand}
             topic={looked?.topic ?? step.topic}
             note={
               looked || step.type !== 'item' || answered || step.step.answered

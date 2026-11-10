@@ -50,6 +50,8 @@ export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; 
   useEffect(() => {
     // Caught first and kept: the key that skips the boot doesn't also start a session or open the menu.
     const skip = (e: Event) => {
+      // Not a key that means something else: Tab moves on, and ⌘K, ⌘R and the like still work.
+      if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || ['Tab', 'Shift', 'Meta', 'Control', 'Alt'].includes(e.key))) return
       e.preventDefault()
       e.stopPropagation()
       onSkip()

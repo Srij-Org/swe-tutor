@@ -15,6 +15,7 @@ import { SnippetLinks } from '../codebase/CodeViewer'
 import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
 import { CLOUD } from '../../mode'
+import { acting, typing } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
@@ -42,11 +43,6 @@ const MAX_HINTS = 4
 const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell',
   'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
-function isTyping(e: KeyboardEvent) {
-  const el = e.target
-  if (!(el instanceof HTMLElement)) return false
-  return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
-}
 
 export function ItemStep({
   data,
@@ -188,13 +184,14 @@ export function ItemStep({
       if (paused) return // looking back at an earlier step
       if (newToMe || plan) return // the panel and the plan have their own keys
       if (result) {
-        if (e.key === 'Enter' && (!isTyping(e) || mod)) {
+        // Not on a button, link or disclosure: there Enter is that control's own (Save note, Dispute grade).
+        if (e.key === 'Enter' && (!acting(e.target) || (mod && typing(e.target)))) {
           e.preventDefault()
           onContinue()
         }
         return
       }
-      if (isTyping(e)) {
+      if (typing(e.target)) {
         if (mod && e.key === 'Enter') {
           e.preventDefault()
           ;(e.target as HTMLElement).blur()

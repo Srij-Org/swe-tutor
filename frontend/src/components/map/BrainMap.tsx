@@ -7,6 +7,7 @@
 // pointer and frames itself whole, and drives it through the scene. Everything here is plain DOM
 // over the canvas, so it works without the brain too (in tests).
 import { useQuery } from '@tanstack/react-query'
+import { typing } from '../../focus'
 import clsx from 'clsx'
 import { Pause, Play, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -20,7 +21,6 @@ import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, ProgressBar } from '../ui'
 import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
 
 /** Keys typed into a field are text, not shortcuts. */
-export const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
 
 /** The topic card's width (w-96), and the gap kept between it and the brain. */
 const CARD_PX = 384

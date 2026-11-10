@@ -8,6 +8,7 @@ import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
 import { CLOUD } from '../../mode'
+import { acting } from '../../focus'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { stepScope, textKey, useDraft } from '../../drafts'
@@ -34,9 +35,8 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
   // Enter continues, as it does after a question (not while writing a note).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement
       if (paused || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
-      if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'BUTTON' || el.isContentEditable) return
+      if (acting(e.target)) return // Enter there is that control's own (a button, a link, a note)
       e.preventDefault()
       if (lookingBack !== null) setLookingBack(null)
       else onContinue()

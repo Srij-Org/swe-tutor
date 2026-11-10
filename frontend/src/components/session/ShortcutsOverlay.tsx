@@ -1,5 +1,6 @@
 import { Keyboard, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useFocusTrap, useRestoreFocus } from '../../focus'
 
 const GROUPS: { title: string; keys: { keys: string[]; label: string }[] }[] = [
   {
@@ -33,6 +34,10 @@ const GROUPS: { title: string; keys: { keys: string[]; label: string }[] }[] = [
 
 /** Every session key in one place. While it's open it takes the keyboard, so a stray press can't answer. */
 export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDivElement>(null)
+  useRestoreFocus()
+  useFocusTrap(dialog)
+  useEffect(() => dialog.current?.focus(), [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       e.stopImmediatePropagation()
@@ -51,7 +56,10 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
       onMouseDown={onClose}
     >
       <div
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label="Keyboard shortcuts"
         className="w-full max-w-2xl surface rounded-2xl border border-border p-6 shadow-lift"
         onMouseDown={(e) => e.stopPropagation()}

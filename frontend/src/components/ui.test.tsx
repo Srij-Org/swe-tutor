@@ -1,6 +1,7 @@
-import { act, render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { DecodeTitle, scramble, useTwoStep } from './ui'
+import { DecodeTitle, scramble, Segmented, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -56,5 +57,29 @@ describe('useTwoStep (submit, skip and end take two presses)', () => {
     act(() => result.current.press('c3', action))
     expect(action).not.toHaveBeenCalled() // the first press again, not the second
     vi.useRealTimers()
+  })
+})
+
+describe('Segmented (a radio group)', () => {
+  function Three() {
+    const [v, setV] = useState('week')
+    return <Segmented label="Range" value={v} onChange={setV} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'all', label: 'All' }]} />
+  }
+
+  it('is one Tab stop, on the chosen option', () => {
+    render(<Three />)
+    const stops = screen.getAllByRole('radio').map((r) => r.tabIndex)
+    expect(stops).toEqual([0, -1, -1])
+  })
+
+  it('chooses with the arrow keys, wrapping round, and moves focus with the choice', () => {
+    render(<Three />)
+    const group = screen.getByRole('radiogroup', { name: 'Range' })
+    fireEvent.keyDown(group, { key: 'ArrowRight' })
+    expect(screen.getByRole('radio', { name: 'Month' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Month' }))
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true')
   })
 })

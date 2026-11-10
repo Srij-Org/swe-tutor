@@ -111,6 +111,56 @@ describe('the menu', () => {
     field.remove()
   })
 
+  it('M closes it too, and hands focus back', async () => {
+    show()
+    fireEvent.keyDown(window, { key: 'm' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    fireEvent.keyDown(window, { key: 'm' })
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Menu/ }))
+  })
+
+  it('puts the page behind it out of reach while open', async () => {
+    show()
+    const page = screen.getByRole('main')
+    expect(page.hasAttribute('inert')).toBe(false)
+    fireEvent.keyDown(window, { key: 'm' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    expect(page.hasAttribute('inert')).toBe(true)
+  })
+
+  it('goes away when the palette opens, so a digit typed there is text and not a page jump', async () => {
+    show()
+    fireEvent.keyDown(window, { key: 'm' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    const palette = await screen.findByRole('dialog', { name: 'Jump to' })
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+    const box = palette.querySelector('input')!
+    fireEvent.keyDown(box, { key: '2' })
+    expect(screen.getByText('Today page')).toBeTruthy()
+    // Esc closes the palette and gives the keyboard back to where it was.
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Jump to' })).toBeNull()
+  })
+
+  it('ignores a digit typed into a field while it is open', async () => {
+    show()
+    fireEvent.keyDown(window, { key: 'm' })
+    await screen.findByRole('dialog', { name: 'Menu' })
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+    fireEvent.keyDown(field, { key: '2' })
+    expect(screen.getByText('Today page')).toBeTruthy()
+    field.remove()
+  })
+
+  it('has a way past the frame for the keyboard', () => {
+    show()
+    expect(screen.getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe('#content')
+    expect(screen.getByRole('main').id).toBe('content')
+  })
+
   it('raises warnings as island messages when the app opens, with the menu shut', async () => {
     vi.resetModules() // a fresh app: warnings go up once per open
     const fresh = await import('./Layout')
