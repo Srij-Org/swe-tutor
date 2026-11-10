@@ -364,9 +364,23 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     - **Honest reasons.** Every decision says where its reason came from: documented (a doc or
       comment), from history (a commit or PR) or inferred. An inferred one can't be multiple choice: it's
       asked as "the most likely reason", marked on a plausible one.
-    - **Modes** (any mix): Breakdown, Concepts, Codebase mastery, and (questions to come) Navigate &
-      change, Code review, Defend the design, Critique & redesign. They set how deep its topics go (L3
-      to L5, `codebase.MODE_TARGET`), capped by a topic's `max_level`.
+    - **Modes** (any mix): Breakdown, Concepts, Codebase mastery, Navigate & change, Code review,
+      Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
+      `codebase.MODE_TARGET`), capped by a topic's `max_level`, and which questions are served: each
+      question has a mode, and a non-mastery one comes only while its mode is on (`codebase.eligible`).
+    - **Navigate and review** have kinds of their own, built from the code at import: **impact** ("what
+      breaks if…", the files that name the symbol found with `git grep` and put in the model answer),
+      **planted_bug** (real lines with one changed: the line is mechanical and half the marks, what it
+      breaks the rest) and **review_diff** from a change to real lines, or the capstone: a real merged
+      PR's diff between two commits, marked against what its reviewers actually raised.
+    - **Defend and critique**: from L4 a written question with follow-ups becomes an interviewer
+      exchange in the repo's session (`codebase.as_exchange`, run by `engine/interview.py` with no
+      application). A repo of your own can be linked to an interview past-work entry, and its Defend
+      exchanges then come up in application drills (`interview.experience_steps`).
+    - **Folding in**: `repo.track` puts a repo's breakdown and bank on a curriculum track that already
+      exists, keeping its topics and your mastery. This app's own repo is folded into the `codebase`
+      track ("Reading this tutor's code"), so that track's questions now include ones checked against
+      its real code, and the app keeps writing the rest.
     - **Learning it.** An active repo's concepts join your goals (`interview.steering`), so daily
       sessions teach them. Its own topics require those concepts, sit on the Map and in the brain's
       Codebases region (the `codebase` lobe, one cluster per repo: every lobe already has a track), and

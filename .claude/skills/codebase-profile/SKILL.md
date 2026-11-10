@@ -24,7 +24,8 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
 1. **Find the repo.** For a URL: `git clone --depth 50 <url> data/repos/<slug>/clone` (enough
    history for the why). For a path: read it where it is. Pin the commit: `git -C <path> rev-parse HEAD`.
    Pick a stable slug from the repo's name. Ask whether it's private if the user didn't say and it
-   looks like work code (a company's name, no public remote).
+   looks like work code (a company's name, no public remote). To fold it into a curriculum track
+   that already exists (this app's own repo: `codebase`), set `repo.track` and skip writing topics.
 2. **Size it.** `git ls-files | wc -l` and the line count. Over about 100k lines: ask which folder
    or package to study and set `repo.scope`.
 3. **Read for the why**, not only the what: README, docs/, ADRs, CONTRIBUTING, comments that
@@ -41,7 +42,11 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
    its concepts. For a private repo, plain descriptions only in names, summaries and concepts.
 8. **Write the bank** (`bank/<topic-or-area>.yaml`): for each topic and level up to its depth (L4
    for Codebase mastery unless `max_level` is lower), one lesson and about three questions, kinds
-   climbing the ladder in docs/CODEBASES.md. Check after each file.
+   climbing the ladder in docs/CODEBASES.md. Give every mode its own questions (Navigate: impact;
+   Code review: planted bugs, diffs and, when the repo has reviewed merged PRs, a capstone whose
+   `raised` are the reviewers' real findings; Defend and Critique: L4-L5 questions with
+   follow-ups). A capstone's commits must be in the repo: `git fetch origin <sha>` in a shallow
+   clone. Check after each file.
 9. **Check until clean**:
    ```bash
    uv run python -m swe_tutor.engine.repo_import --check data/repos/<slug>

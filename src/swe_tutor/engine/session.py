@@ -51,7 +51,7 @@ REVIEW_CHUNK = 5
 
 EXPECTED_SECONDS = {"mcq": 60, "two_tier": 90, "prompt": 420, "delegate": 600, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
                     "code": 900, "modify": 600, "fix": 600, "shell": 420, "scenario": 600, "review_diff": 600,
-                    "design": 1200, "locate": 90, "trace": 150}
+                    "design": 1200, "locate": 90, "trace": 150, "impact": 300, "planted_bug": 300}
 
 
 def _state(s: StudySession) -> dict[str, Any]:
@@ -778,6 +778,9 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["starter_code"] = item.data["starter_code"]
     if item.kind in ("parsons", "trace"):
         p["lines"] = shuffled_lines(item)
+    if item.kind == "planted_bug":  # the code to read, in order, with its real line numbers
+        p["lines"] = item.data.get("lines", [])
+        p["first_line"] = item.data.get("start", 1)
     if item.repo_id is not None:
         # Where the code it quotes is, so the page can open each file at those lines.
         p["repo"] = item.data.get("repo")
@@ -1056,6 +1059,10 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             _save(s, state)
             db.flush()
             return current(db, s)
+        from swe_tutor.engine import codebase
+
+        if step["type"] in codebase.EXCHANGE_STEPS and codebase.is_exchange(item):
+            step = codebase.as_exchange(step, item)  # an L4+ codebase question with follow-ups
         step = {**step, "item_id": item.id, "served_at": datetime.now(UTC).isoformat()}
         state = _state(s)
         state["current"] = step
@@ -1296,7 +1303,8 @@ def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
 
 
 # What answering shows that "New to me" holds back until the retry.
-REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines", "accepted")
+REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines", "accepted",
+               "bug_line", "original")
 
 
 def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt,

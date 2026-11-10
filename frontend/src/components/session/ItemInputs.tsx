@@ -7,6 +7,8 @@ import { AS_TYPED, Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
 
 export type Draft = {
+  /** A planted bug: the line picked (1-based within the code shown). */
+  line?: number
   choice?: number
   reason?: number
   output?: string
@@ -35,6 +37,8 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
     case 'parsons':
     case 'trace':
       return (d.lines?.length ?? 0) === (item.lines?.length ?? 0) && (d.lines?.length ?? 0) > 0
+    case 'planted_bug':
+      return d.line !== undefined && !!d.text?.trim()
     case 'code':
     case 'modify':
     case 'fix':
@@ -56,6 +60,8 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
     case 'parsons':
     case 'trace':
       return { lines: d.lines ?? [] }
+    case 'planted_bug':
+      return { line: d.line, text: d.text ?? '' }
     case 'code':
     case 'modify':
     case 'fix':
@@ -73,6 +79,8 @@ export function draftText(item: ItemPayload, d: Draft): string {
     return d.reason !== undefined ? `${answer}\nBecause: ${item.reasons?.[d.reason]}` : answer
   }
   if (item.kind === 'parsons' || item.kind === 'trace') return (d.lines ?? []).join('\n')
+  if (item.kind === 'planted_bug' && d.line !== undefined)
+    return `Suspect line ${(item.first_line ?? 1) + d.line - 1}: ${item.lines?.[d.line - 1] ?? ''}\n${d.text ?? ''}`
   return d.output ?? d.code ?? d.text ?? ''
 }
 
@@ -96,6 +104,8 @@ const MARKED: Record<string, string> = {
   delegate: 'An agent implements your spec without seeing the tests: marked on the tests its code passes.',
   locate: 'Only the place is marked: the file, or file:function. The right file alone is partly right.',
   trace: 'Put the steps in the order the code runs them: only that order counts.',
+  impact: 'Marked on what breaks and why: the code that uses it, and how its behaviour changes.',
+  planted_bug: 'Pick the changed line (half the marks), then say what it breaks. The wrong line scores nothing.',
 }
 
 export function markedFor(kind: string): string | undefined {
@@ -261,6 +271,8 @@ export function ItemInput({
     case 'parsons':
     case 'trace':
       return <ParsonsInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'planted_bug':
+      return <PlantedBugInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'locate':
       return (
         <div>
@@ -342,6 +354,48 @@ export function ItemInput({
         </div>
       )
   }
+}
+
+/** A real function with one line changed: pick the line, then say what it breaks. */
+function PlantedBugInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const first = item.first_line ?? 1
+  return (
+    <div className="space-y-3">
+      <div role="radiogroup" aria-label="The changed line" className="overflow-x-auto rounded-lg bg-[var(--code-bg)] py-2 font-mono text-[13px] leading-6 text-[var(--code-text)]">
+        {(item.lines ?? []).map((line, i) => {
+          const picked = draft.line === i + 1
+          return (
+            <button
+              key={i}
+              type="button"
+              role="radio"
+              aria-checked={picked}
+              aria-label={`Line ${first + i}`}
+              disabled={disabled}
+              onClick={() => setDraft({ ...draft, line: i + 1 })}
+              className={clsx('flex w-full text-left whitespace-pre', picked ? 'bg-accent-soft' : !disabled && 'hover:bg-surface-2/60')}
+            >
+              <span className={clsx('w-12 shrink-0 pr-3 text-right select-none', picked ? 'text-accent' : 'text-faint')}>{first + i}</span>
+              <span className={clsx('pr-4', picked && 'border-l-2 border-accent pl-2')}>{line || ' '}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-muted">
+          {draft.line ? `What line ${first + draft.line - 1} breaks, and why` : 'Pick the changed line, then say what it breaks'}
+        </label>
+        <textarea
+          {...AS_TYPED}
+          value={draft.text ?? ''}
+          disabled={disabled}
+          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+          rows={4}
+          className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"
+        />
+      </div>
+    </div>
+  )
 }
 
 function ParsonsInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {

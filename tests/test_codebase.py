@@ -441,3 +441,191 @@ def test_codebase_routes_never_reach_the_phone():
     for path in ("/api/codebases", "/api/codebases/x", "/api/codebases/x/file"):
         assert not cloud_allows("GET", path)
     assert not cloud_allows("POST", "/api/codebases/x/session")
+
+
+# ---------------------------------------------------------------- the other modes
+
+
+@pytest.fixture
+def advanced(db, code):
+    """The repo with questions for every mode, and all modes on."""
+    from repo_fixture import advanced_bank
+
+    repo, _ = imported(db, code)
+    folder = codebase.repo_dir("tinyshop")
+    (folder / "bank" / "advanced.yaml").write_text(yaml.safe_dump(advanced_bank(code[1], code[2])))
+    report = do_import(db, folder)
+    assert not report.errors and report.questions_added == 5, report.as_dict()
+    items = {i.data["import_key"]: i for i in db.scalars(select(Item).where(Item.repo_id == repo.id))
+             if i.data.get("import_key")}
+    return repo, items
+
+
+class Marker:
+    """Claude, faked: every rubric point met, and the interviewer asks its first follow-up once."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.asked = False
+
+    def __call__(self, purpose, system, prompt, output, **_kw):
+        from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice, PointJudgement
+
+        self.calls.append(purpose)
+        if output is FollowUpChoice:
+            choice, self.asked = (-1 if self.asked else 0), True
+            return FollowUpChoice(choice=choice)
+        if output is AnswerGrade:
+            marker = "Points (numbered):\n" if "Points (numbered):\n" in prompt else "Rubric (key points):\n"
+            section = prompt.split(marker, 1)[1].split("\n\n", 1)[0]
+            n = sum(1 for line in section.splitlines() if line[:1].isdigit())
+            return AnswerGrade(points=[PointJudgement(met="yes", note="n") for _ in range(n)], misconceptions=[],
+                               feedback="Good.")
+        raise AssertionError(f"unexpected call {purpose} {output}")
+
+
+@pytest.fixture
+def marker(monkeypatch):
+    from swe_tutor.llm.client import llm
+
+    m = Marker()
+    monkeypatch.setattr(llm, "structured", m)
+    return m
+
+
+def test_the_other_modes_questions_are_built_from_the_real_code(advanced, code):
+    _, items = advanced
+    impact = items["n1"]
+    assert impact.data["callers"] == ["app/db.py", "app/orders.py"] and impact.data["mode"] == "navigate"
+    assert "`app/orders.py`" in impact.data["reference_answer"]
+    bug = items["b1"]
+    assert bug.data["lines"][2] == "    order.id = 0" and bug.data["bug_line"] == 3
+    assert bug.data["original"] == "    order.id = save(order)" and "order.id = 0" not in bug.prompt  # shown as lines
+    diff = items["r1"]
+    assert "```diff" in diff.prompt and "@@ -7,2 +7,2 @@" in diff.prompt and diff.data["mode"] == "review"
+    pr = items["pr1"]
+    assert pr.data["capstone"] and "+    if qty < 1:" in pr.prompt
+    assert "The ValueError isn't caught: the handler returns a 500 (raised in the PR's review)" in pr.data["rubric"]
+    defend = items["d1"]
+    assert defend.data["interview"]["follow_ups"][0]["question"] == "What if save fails halfway?"
+    assert defend.data["interview"]["points"][0]["topic_id"] == "be-persistence"
+    assert repo_import.INFERRED_NOTE in defend.prompt  # its decision is inferred
+
+
+@pytest.mark.parametrize("q, message", [
+    ({"kind": "planted_bug", "bug": {"file": "app/orders.py", "start": 13, "end": 16, "line": 15,
+                                     "replace": "    order.id = save(order)"}, "rubric": ["x"]}, "must change the line"),
+    ({"kind": "planted_bug", "bug": {"file": "app/orders.py", "start": 13, "end": 16, "line": 2, "replace": "x"},
+      "rubric": ["x"]}, "must be inside lines"),
+    ({"kind": "impact", "target": {"file": "app/db.py"}, "rubric": ["x"]}, "needs target"),
+    ({"kind": "review_diff", "pr": {"url": "https://github.com/a/b/pull/1", "base": "f" * 40, "head": "e" * 40},
+      "rubric": ["x"]}, "isn't in the repo"),
+    ({"kind": "review_diff", "prompt": "```diff\n-a\n+b\n```", "rubric": ["x"]}, "built from the code"),
+    ({"kind": "mcq", "mode": "gossip", "choices": ["a", "b"], "answer_index": 0}, "mode must be one of"),
+])
+def test_questions_for_the_other_modes_must_match_the_code(db, code, q, message):
+    path, first, _ = code
+    b = bank()
+    b["questions"].append({"import_key": "x1", "topic_id": "rp-tinyshop-orders", "level": 3, "prompt": "Q?", **q})
+    report = do_import(db, write_files(get_settings().data_dir, path, first, bank=b))
+    assert any(message in str(e) for e in report.errors), report.as_dict()["errors"]
+
+
+def test_a_mode_s_questions_come_only_while_it_is_on(db, advanced):
+    repo, items = advanced
+    graph = load_graph(db)
+    served = codebase.select_item(db, graph, "rp-tinyshop-orders", 3, ["impact", "planted_bug"])
+    assert served is None  # Navigate and Code review are off
+    codebase.set_modes(db, repo, [*repo.modes, "navigate"])
+    served = codebase.select_item(db, graph, "rp-tinyshop-orders", 3, ["impact", "planted_bug"])
+    assert served.id == items["n1"].id
+    assert codebase.questions_by_mode(db, repo)["review"] == 3
+
+
+def test_a_planted_bug_is_the_line_then_what_it_breaks(db, advanced, marker):
+    from swe_tutor.llm import grade
+
+    bug = advanced[1]["b1"]
+    assert grade.grade(bug, {"line": 1, "text": "it's wrong"}).score == 0.0
+    right = grade.grade(bug, {"line": 3, "text": "The order is never saved"})
+    assert right.score == 1.0 and right.feedback["original"] == "    order.id = save(order)"
+
+
+def test_an_l4_question_with_follow_ups_is_an_interviewer_exchange(db, advanced, marker):
+    repo, items = advanced
+    codebase.set_modes(db, repo, ["breakdown", "concepts", "mastery", "defend"])
+    for t, lvl in (("be-api-design", 2), ("be-persistence", 2), ("rp-tinyshop-architecture", 3)):
+        mastery.infer_known(db, t, lvl)
+    for lvl in (1, 2, 3):
+        mastery.infer_known(db, "rp-tinyshop-orders", lvl)
+    s = codebase.start_session(db, repo)
+    state = sess._state(s)
+    state["queue"] = [{"type": "practice", "topic_id": "rp-tinyshop-orders", "level": 4, "repo": "tinyshop"}]
+    sess._save(s, state)
+    db.flush()
+    # Only the scenario with follow-ups is unseen at L4 among the modes on (review is off).
+    cur = sess.current(db, s)
+    assert cur["context"] == "interview" and cur["item"]["id"] == items["d1"].id
+    assert cur["interview"]["provenance"] == "codebase" and cur["interview"]["codebase"] == "Tinyshop"
+    first = sess.submit(db, s, {"text": "Plain data keeps logic testable."}, confidence=3, duration_ms=60_000)
+    assert first["followup"]["question"] == "What if save fails halfway?"
+    done = sess.submit(db, s, {"text": "It exists with id 0."}, confidence=3, duration_ms=60_000)
+    assert done["score"] == 1.0
+    # A codebase exchange counts on the concepts it shows at full weight.
+    ev = {e["topic_id"]: e for e in db.get(Attempt, done["attempt_id"]).feedback["evidence"]}
+    assert "be-persistence" in ev
+    assert mastery.topic_edges(db).get("rp-tinyshop-orders", 0) >= 3
+
+
+def test_linked_past_work_brings_its_defend_questions_into_drills(db, advanced):
+    from swe_tutor.db.models import JobApplication
+    from swe_tutor.engine import interview
+
+    repo, items = advanced
+    past = JobApplication(company="Tinyshop", role="Past experience: an order API", profile={"experience": True},
+                          state={}, debriefs=[], reviewed_at=scheduler.now_utc())
+    job = JobApplication(company="Acme", role="Backend", state={}, debriefs=[], reviewed_at=scheduler.now_utc(),
+                         profile={"rounds": [{"type": "knowledge", "minutes": 30, "format": {}}]})
+    db.add_all([past, job])
+    db.flush()
+    with pytest.raises(ValueError):
+        codebase.link_past_work(db, repo, job.id)  # only past work
+    codebase.link_past_work(db, repo, past.id)
+    steps = interview.experience_steps(db, job, set())
+    assert [st["item_id"] for st in steps] == [items["d1"].id] and steps[0]["application_id"] == past.id
+
+
+def test_a_repo_can_fold_into_a_curriculum_track_keeping_its_mastery(db, code):
+    path, first, _ = code
+    mastery.infer_known(db, "cb-architecture", 1)
+    p = profile(path, first)
+    p["repo"].update(track="codebase", name="SWE Tutor")
+    b = {"questions": [{"import_key": "f1", "topic_id": "cb-architecture", "level": 2, "kind": "locate",
+                        "prompt": "Where is an order saved?", "answers": ["app/db.py:save"], "key_concept": "x"}]}
+    folder = write_files(get_settings().data_dir, path, first, bank=b, slug="swe-tutor", profile=p)
+    (folder / "track.yaml").unlink()  # its topics are the track's
+    report = do_import(db, folder)
+    assert not report.errors, report.as_dict()
+    repo = codebase.by_slug(db, "swe-tutor")
+    graph = load_graph(db)
+    assert codebase.track_id(repo) == "codebase" and not (folder / "imported-track.yaml").exists()
+    assert codebase.repo_topics(graph, repo) == graph.track_topics("codebase")
+    assert mastery.topic_edges(db)["cb-architecture"] == 1  # your mastery is where it was
+    item = db.scalars(select(Item).where(Item.repo_id == repo.id)).one()
+    assert item.topic_id == "cb-architecture"
+    assert codebase.for_topic(db, graph, "cb-architecture").id == repo.id
+    # Still a curriculum track: daily sessions may start it, and its questions are written as before.
+    assert not codebase.is_repo_topic(graph, "cb-architecture")
+    # A private repo can't fold in.
+    p["repo"]["private"] = True
+    write_files(get_settings().data_dir, path, first, bank=b, slug="swe-tutor", profile=p)
+    (folder / "track.yaml").unlink()
+    assert any("private repo can't fold" in str(e) for e in do_import(db, folder).errors)
+
+
+def test_an_unreadable_bank_file_retires_nothing(db, code):
+    repo, _ = imported(db, code)
+    (codebase.repo_dir("tinyshop") / "bank" / "questions.yaml").write_text("questions:\n  - prompt: a: b: c\n")
+    report = do_import(db, codebase.repo_dir("tinyshop"))
+    assert report.errors and report.questions_retired == 0
+    assert db.scalar(select(Item.id).where(Item.repo_id == repo.id, Item.retired.is_(True))) is None

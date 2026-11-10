@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field
 
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
                    "scenario", "review_diff", "design", "two_tier", "prompt", "delegate",
-                   # Codebase questions only (engine/repo_import.py): where something is, and a flow in order.
-                   "locate", "trace"]
+                   # Codebase questions only (engine/repo_import.py): where something is, a flow in order, what
+                   # a change breaks, and a real function with one line changed.
+                   "locate", "trace", "impact", "planted_bug"]
 
 
 class QuestionConcept(BaseModel):

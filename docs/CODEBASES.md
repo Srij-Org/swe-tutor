@@ -40,8 +40,28 @@ Switches on the repo's page, any mix. They set how deep its own topics go; the d
 | Defend the design | Grilled on its decisions, with follow-ups | L5 |
 | Critique & redesign | Its weaknesses, and a justified redesign | L5 |
 
-Breakdown, Concepts and Codebase mastery have questions now; the other four can be switched on
-but their question kinds come later.
+Every question has a `mode` (mastery by default). A mastery question is served whenever the
+repo's topics are studied; a Navigate, Code review, Defend or Critique question only while its mode
+is on. The page shows how many questions each mode has.
+
+From L4, a written question with `follow_ups` is an **interviewer exchange** (it runs through
+interview drills' machinery, `engine/interview.py`): your answer, up to three follow-ups the
+interviewer picks, then one mark for all of it. Defend and Critique questions are usually these.
+
+## This app's own code, and folding into a track
+
+`repo.track: codebase` folds a repo into a curriculum track that already exists: its topics,
+targets and your mastery stay as they are, and the repo adds its breakdown, concepts and a bank
+of questions on those topics. `track.yaml` then only adds the page's extras (`kind`, `module`) for
+the track's topics. A folded track is still a curriculum track: daily sessions may start it, and
+the app keeps writing its lessons and questions as before. This app's own repo is folded into
+"Reading this tutor's code" (`data/repos/swe-tutor/`). A private repo can't fold in.
+
+## Your past work
+
+On one of your own repos (`owner: me`), the Learn tab can link it to an interview past-work entry.
+Its Defend the design exchanges then also come up in your applications' drills, in the slot for
+your own work, marked against that entry.
 
 ## Privacy
 
@@ -82,6 +102,7 @@ give it, must be exactly those lines). At most 80 lines. Evidence for a reason m
 ```yaml
 repo:
   name: Tinyshop
+  track: ""                            # optional: fold into an existing curriculum track (see above)
   location: /Users/me/code/tinyshop    # or https://github.com/owner/repo (cloned into clone/)
   commit: 3f2a9c1e…                    # the full sha the run read
   scope: ""                            # a folder, for a big repo
@@ -177,6 +198,9 @@ questions:
     topic_id: rp-tinyshop-architecture
     level: 1                          # 1-5
     kind: mcq                         # mcq | two_tier | short | scenario | design | review_diff | locate | trace
+                                      # | impact | planted_bug
+    mode: mastery                     # mastery | navigate | review | defend | critique (default: mastery;
+                                      # impact navigate, planted_bug and review_diff review)
     difficulty: 2                     # 1-3
     prompt: Which module talks to the database?
     snippets: []                      # quoted under the prompt
@@ -185,6 +209,17 @@ questions:
     rubric: []                        # written kinds: points, each optionally {point, topic_id: be-x@2}
     answers: []                       # locate: [file] or [file:symbol]
     steps: []                         # trace: [{file, symbol, what}] in the order the code runs
+    target: {}                        # impact: {file, symbol}, the thing that changes; the import lists
+                                      # every file that names it and puts them in the model answer
+    bug: {}                           # planted_bug: {file, start, end, line, replace}: those real lines with
+                                      # `line` replaced by `replace`; you pick the line, then say what breaks
+    diff: {}                          # review_diff: {file, start, end, after}: a change to the real lines
+    pr: {}                            # review_diff, the capstone: {url, title, base, head, files, raised}: a
+                                      # real merged PR's diff between two commits in the repo (narrow it
+                                      # with files, 400 lines at most) and what its reviewers raised
+    follow_ups: []                    # from L4, written kinds: [{question, answer, points}], asked by the
+                                      # interviewer one at a time
+    minutes: 6                        # an exchange's soft time budget
     reference_answer: …
     explanation: …
     key_concept: layers               # one of its topic's concepts, copied exactly
@@ -210,9 +245,17 @@ questions:
 - **Topics are what's worth knowing**, 6-20 for a whole repo: the architecture, each significant
   module, the key flows, and decisions that shape everything. Give small ones a `max_level`.
 - **Questions climb the ladder.** L1: what's where (mcq, locate). L2: how it works (two_tier,
-  trace, short). L3: tracing and changing it (trace, locate for a change, scenario). L4: trade-offs
-  and failure (scenario, review_diff, two_tier). L5: design (design, scenario). About three
-  questions per topic and level up to its depth, so re-tests have stock, plus a lesson per level.
+  trace, short). L3: tracing and changing it (trace, locate for a change, impact, planted_bug,
+  scenario). L4: trade-offs and failure (scenario, review_diff, impact, two_tier). L5: design
+  (design, scenario). About three questions per topic and level up to its depth, so re-tests have
+  stock, plus a lesson per level (a folded track may skip lessons: the app writes them).
+- **Every mode gets its own questions.** Navigate: `impact`, `locate` for a change, `trace`.
+  Code review: `planted_bug`, `review_diff` from `diff`, and a PR capstone or two when the repo has
+  merged PRs with review comments (`gh pr view <n> --comments`, `gh api
+  repos/<owner>/<repo>/pulls/<n>/comments`): its `raised` are what the reviewers found, never
+  invented. Defend and Critique: L4-L5 `scenario`/`design` with 1-3 `follow_ups`.
+- **A review diff is built from the code**, never typed into the prompt: `diff` for a planted
+  change, `pr` for a real one. A planted bug changes one line so it still reads plausibly.
 - **Rubric points are marked one by one.** Point a rubric point at the curriculum topic it shows
   (`topic_id: be-x@2`) when it does: the answer counts there too, at full weight.
 - **Multiple choice gives nothing away**: options of similar length, the right one never the
@@ -223,16 +266,12 @@ questions:
 - **Top up** (`/codebase-profile top-up <slug>`): add questions (new `import_key`s) and missing
   lessons for the topic levels the page lists; leave the rest alone.
 
-## Still to come
+## How marking works
 
-Phase 1 (this) is Breakdown, Concepts and Codebase mastery. Next:
-
-2. **Navigate & change and Code review**: `impact` ("what breaks if…", marked against the callers
-   the import finds) and `planted_bug` (a real function with one change; find the line and say why)
-   kinds; `review_diff` on the repo's real code; the capstone, a real merged PR's diff (pulled by the
-   skill with `gh`), marked against a rubric plus what its reviewers actually raised.
-3. **Defend the design and Critique & redesign**: L5 targets; interviewer exchanges from L4 (your
-   answer, up to three follow-ups, one mark: `llm/interview.pick_followup`, `grade_interview`);
-   design and critique questions; linking one of your own repos to an interview past-work entry
-   (`Repo.application_id`) so its Defend questions come up in application drills.
-4. **This app's own code**: fold the `17-codebase` track into a codebase entry, keeping its mastery.
+- `locate` and `trace`: mechanical (the right file alone is partly right; a trace only in the
+  code's order).
+- `planted_bug`: the line is mechanical and half the marks; what it breaks is marked against the
+  rubric. The wrong line scores nothing.
+- `impact`, `review_diff`, `short`, `scenario`, `design`: point by point against the rubric (the
+  PR capstone's rubric includes what its reviewers raised).
+- Exchanges: the whole exchange once, as in interview drills.

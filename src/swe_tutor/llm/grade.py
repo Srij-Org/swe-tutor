@@ -16,6 +16,8 @@ from swe_tutor.runner.code_runner import run_python, run_tests
 
 AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "prompt",
               "delegate", "locate", "trace"}
+# A planted bug: finding the changed line is half the marks, saying what it breaks the other half.
+BUG_LINE_SHARE = 0.5
 
 log = logging.getLogger(__name__)
 
@@ -204,6 +206,32 @@ def grade_trace(item: Item, response: dict) -> Outcome:
     return Outcome(score, "auto", {"verdict": _verdict(score), "correct_lines": correct, **_reveal(item)})
 
 
+def bug_code(item: Item) -> str:
+    """A planted bug's code with its real line numbers (the marker, the tutor and the vault read it)."""
+    first = item.data.get("start", 1)
+    body = "\n".join(f"{first + i:>4}  {line}" for i, line in enumerate(item.data.get("lines", [])))
+    return f"```\n{body}\n```"
+
+
+def grade_planted_bug(item: Item, response: dict) -> Outcome:
+    """A real function with one line changed: the line (mechanical), then what it breaks (the
+    rubric, marked by Claude). The wrong line scores nothing: an explanation of a line that's fine
+    can't be right."""
+    found = response.get("line") == item.data.get("bug_line")
+    reveal = {"bug_line": item.data.get("bug_line"), "original": item.data.get("original", ""), **_reveal(item)}
+    if not found:
+        return Outcome(0.0, "auto", {"verdict": "incorrect", **reveal})
+    text = str(response.get("text") or "").strip()
+    if not item.data.get("rubric"):
+        return Outcome(1.0, "auto", {"verdict": "correct", **reveal})
+    found_at = item.data.get("start", 1) + item.data.get("bug_line", 1) - 1
+    why = grade_with_claude(item, {"text": text}, deep=True,
+                            context=f"The code (line {found_at} was changed; it really says "
+                                    f"`{item.data.get('original', '').strip()}`):\n{bug_code(item)}")
+    score = round(BUG_LINE_SHARE + (1 - BUG_LINE_SHARE) * why.score, 3)
+    return Outcome(score, why.graded_by, {**why.feedback, "verdict": _verdict(score), **reveal})
+
+
 def grade_code(item: Item, response: dict) -> Outcome:
     result = run_tests(response.get("code", ""), item.data["tests"])
     tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
@@ -269,14 +297,15 @@ def _settle_contradiction(item: Item, given: str, stored: str) -> tuple[bool, st
     return False, ""
 
 
-def grade_with_claude(item: Item, response: dict, deep: bool) -> Outcome:
+def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "") -> Outcome:
     answer = response.get("text", "").strip()
     if not answer:
         return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": "No answer given.", **_reveal(item)})
     rubric = item.data.get("rubric", [])
     prompt = (
         f"Question (depth L{item.level}, kind {item.kind}):\n{item.prompt}\n\n"
-        f"Rubric (key points):\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rubric)) +
+        + (f"{context}\n\n" if context else "")
+        + "Rubric (key points):\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rubric)) +
         f"\n\nReference answer:\n{item.data.get('reference_answer', '')}\n\n"
         f"Learner's answer:\n{answer}"
     )
@@ -336,7 +365,9 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
                                      **({"correct_reason": item.data["reason_index"]} if item.kind == "two_tier" else {}),
                                      **({"correct_lines": item.data["lines"]} if item.kind in ("parsons", "trace")
                                         else {}),
-                                     **({"accepted": item.data.get("answers", [])} if item.kind == "locate" else {})})
+                                     **({"accepted": item.data.get("answers", [])} if item.kind == "locate" else {}),
+                                     **({"bug_line": item.data.get("bug_line"), "original": item.data.get("original", "")}
+                                        if item.kind == "planted_bug" else {})})
     if item.kind == "mcq":
         return grade_mcq(item, response)
     if item.kind == "two_tier":
@@ -353,13 +384,15 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_trace(item, response)
     if item.kind == "locate":
         return grade_locate(item, response)
+    if item.kind == "planted_bug":
+        return grade_planted_bug(item, response)
     if item.kind in ("code", "modify", "fix"):
         return grade_code(item, response)
     if item.kind == "shell":
         return grade_shell(item, response)
     if item.kind == "numeric":
         return grade_numeric(item, response)
-    deep = item.level >= 3 or item.kind in ("scenario", "design", "review_diff")
+    deep = item.level >= 3 or item.kind in ("scenario", "design", "review_diff", "impact")
     return grade_with_claude(item, response, deep)
 
 

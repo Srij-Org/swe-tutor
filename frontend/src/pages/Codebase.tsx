@@ -67,6 +67,7 @@ export function CodebasePage() {
           <>
             {r.headline}
             <span className="mt-1 block font-mono text-xs text-faint">
+              {r.folded_into && `the ${r.folded_into} track · `}
               {r.location} · {r.commit.slice(0, 10)}
               {r.scope && ` · ${r.scope}`}
             </span>
@@ -106,6 +107,7 @@ export function CodebasePage() {
           r={r}
           onModes={(modes) => patch.mutate({ modes })}
           onPrivate={(p) => patch.mutate({ private: p })}
+          onLink={(id) => patch.mutate({ application_id: id })}
           onDiagnose={() => diagnose.mutate()}
           diagnosing={diagnose.isPending}
         />
@@ -373,12 +375,14 @@ function Learn({
   r,
   onModes,
   onPrivate,
+  onLink,
   onDiagnose,
   diagnosing,
 }: {
   r: CodebaseDetail
   onModes: (m: CodebaseMode[]) => void
   onPrivate: (p: boolean) => void
+  onLink: (applicationId: number) => void
   onDiagnose: () => void
   diagnosing: boolean
 }) {
@@ -479,13 +483,36 @@ function Learn({
                   <>
                     {m.name}
                     {m.target && <span className="ml-2 font-mono text-xs text-faint">L{m.target}</span>}
-                    {!m.live && <span className="ml-2 text-xs font-normal text-faint">questions coming later</span>}
+                    {m.id in r.questions_by_mode && (
+                      <span className="ml-2 font-mono text-xs font-normal text-faint">{r.questions_by_mode[m.id]} questions</span>
+                    )}
                   </>
                 }
                 description={m.blurb}
               />
             ))}
           </div>
+          {r.owner === 'me' && r.past_work.length > 0 && (
+            <div className="mt-3 border-t border-border pt-3 text-sm">
+              <label className="block font-medium" htmlFor="past-work">
+                Your past work
+              </label>
+              <p className="text-xs text-muted">Its Defend the design questions also come up in your applications' drills.</p>
+              <select
+                id="past-work"
+                className="field mt-2 w-full px-2 py-1.5 text-sm"
+                value={r.application_id ?? 0}
+                onChange={(e) => onLink(Number(e.target.value))}
+              >
+                <option value={0}>Not linked</option>
+                {r.past_work.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.company}: {a.role}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="mt-3 border-t border-border pt-3">
             <Toggle
               checked={r.private}

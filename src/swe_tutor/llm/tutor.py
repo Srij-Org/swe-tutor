@@ -35,6 +35,10 @@ def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
             f"Current question: L{item.level} {item.kind} on '{topic.name}'.",
             f"Question:\n{item.prompt}",
         ]
+        if item.kind == "planted_bug":
+            from swe_tutor.llm.grade import bug_code
+
+            lines.append(f"The code shown, one line changed (never say which):\n{bug_code(item)}")
         if item.kind in ("mcq", "two_tier"):
             # Lettered as the learner sees them in the app.
             lines.append("Options: " + " | ".join(f"{chr(65 + i)}. {c}" for i, c in enumerate(item.data.get("choices", []))))

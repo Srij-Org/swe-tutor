@@ -301,6 +301,10 @@ def _question_parts(item: Item) -> str:
         parts.append("_Put these lines in order:_\n" + _fence("\n".join(lines)))
     elif item.kind in ("code", "modify", "fix", "delegate") and item.data.get("starter_code"):
         parts.append(_fence(item.data["starter_code"]))
+    elif item.kind == "planted_bug":
+        from swe_tutor.llm.grade import bug_code
+
+        parts.append("_Which line was changed?_\n" + bug_code(item))
     elif item.kind == "prompt":
         examples = [c for c in item.data.get("cases", []) if c.get("visible")]
         if examples:

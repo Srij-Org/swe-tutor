@@ -48,8 +48,9 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         # through them, then why they're built that way, then trade-offs and changes. Its
         # questions all come from its bank, written outside the app (engine/repo_import.py).
         return {1: ["mcq", "locate", "two_tier", "short"], 2: ["two_tier", "trace", "locate", "short", "mcq"],
-                3: ["trace", "locate", "scenario", "two_tier", "short"],
-                4: ["scenario", "review_diff", "two_tier", "short"]}.get(level, ["design", "scenario"])
+                3: ["trace", "locate", "impact", "planted_bug", "scenario", "two_tier", "short"],
+                4: ["scenario", "review_diff", "impact", "planted_bug", "two_tier", "short"]}.get(
+            level, ["design", "scenario", "review_diff"])
     if track_id in MATHS_TRACKS:
         # Maths is quizzed by doing: numbers and expressions to produce, and which-and-why choices
         # for interpretation, never prose explanations. Conceptual knowledge needn't be put into

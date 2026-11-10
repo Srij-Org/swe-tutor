@@ -34,7 +34,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 REPO_TRACK_PREFIX = "repo-"
 # Fields of a private question's data that stay in the shared database: ids the app queries by,
 # never text that could quote the code (not even its key concept, which may name a function).
-ITEM_KEEP = ("private", "ref", "import_key", "lesson_id", "part", "retest_of", "sha")
+ITEM_KEEP = ("private", "ref", "import_key", "lesson_id", "part", "retest_of", "sha", "mode")
 _TEXT_MARK = re.compile(r"^\[private:([a-z0-9-]+):([A-Za-z0-9:_.-]+)\]$")
 
 

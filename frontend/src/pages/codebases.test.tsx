@@ -16,10 +16,10 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 const MODES = [
-  { id: 'breakdown', name: 'Breakdown', blurb: 'Read it.', target: null, live: true },
-  { id: 'concepts', name: 'Concepts', blurb: 'Its ideas.', target: null, live: true },
-  { id: 'mastery', name: 'Codebase mastery', blurb: 'The code.', target: 4, live: true },
-  { id: 'defend', name: 'Defend the design', blurb: 'Grilled.', target: 5, live: false },
+  { id: 'breakdown', name: 'Breakdown', blurb: 'Read it.', target: null },
+  { id: 'concepts', name: 'Concepts', blurb: 'Its ideas.', target: null },
+  { id: 'mastery', name: 'Codebase mastery', blurb: 'The code.', target: 4 },
+  { id: 'defend', name: 'Defend the design', blurb: 'Grilled.', target: 5 },
 ] as CodebasesList['modes']
 
 beforeEach(() => {
@@ -45,6 +45,8 @@ beforeEach(() => {
       risks: [{ title: 'No table creation', severity: 'high', why: 'save fails.', what_to_check: 'Migrations.', where: [] }],
       review_checklist: ['Does a new endpoint validate its body?'],
     },
+    past_work: [{ id: 9, company: 'Tinyshop', role: 'Past experience: an order API' }],
+    questions_by_mode: { mastery: 5, defend: 2 },
     proposals: [{ id: 'be-idem', name: 'Idempotent order creation', summary: 'Retries make one order.', status: 'proposed' }],
     topics: [{ id: 'rp-tinyshop-architecture', name: 'Tinyshop architecture', summary: '', edge: 0, target: 3, state: 'locked', kind: 'architecture',
       needs: [{ topic_id: 'be-api-design', name: 'API design', level: 1 }] }],
@@ -131,12 +133,18 @@ describe('a codebase', () => {
     expect(screen.getByText('Placing an order')).toBeTruthy()
     expect(screen.getByRole('button', { name: /app\/db.py save/ })).toBeTruthy()
   })
-  it('switches modes, and says which are still to come', async () => {
+  it('switches modes, each with how many questions it has', async () => {
     show('/codebases/tinyshop')
     fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
-    expect(screen.getByText('questions coming later')).toBeTruthy()
+    expect(screen.getByText('2 questions')).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/Defend the design/))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && (c.body?.modes as string[])?.includes('defend'))).toBe(true))
+  })
+  it('links your own codebase to your past work', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    fireEvent.change(screen.getByLabelText('Your past work'), { target: { value: '9' } })
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body?.application_id === 9)).toBe(true))
   })
   it('lists its concepts, its topics, what they need, and the top-up to ask for', async () => {
     show('/codebases/tinyshop')

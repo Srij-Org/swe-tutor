@@ -26,6 +26,7 @@ Anything that fails is reported and left out; the rest is imported:
     uv run python -m swe_tutor.engine.repo_import --check data/repos/<slug>
 """
 
+import difflib
 import hashlib
 import json
 import logging
@@ -58,10 +59,18 @@ from swe_tutor.llm.schemas import GeneratedItem, LessonContent
 
 log = logging.getLogger(__name__)
 
-KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace"}
+KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace", "impact", "planted_bug"}
 # Kinds a lesson part's check questions may be (quick ones, as for any lesson).
 CHECK_KINDS = {"mcq", "two_tier", "short", "locate", "trace"}
-WRITTEN_KINDS = {"short", "scenario", "design", "review_diff"}
+WRITTEN_KINDS = {"short", "scenario", "design", "review_diff", "impact"}
+# A question's mode when it doesn't say: what kind of thing it practises.
+KIND_MODE = {"impact": "navigate", "planted_bug": "review", "review_diff": "review"}
+# Interviewer exchanges: the round they're marked as, and their default time.
+EXCHANGE_MINUTES = {"knowledge": 6, "design": 15}
+# A real PR's diff, as a review question, stays readable: narrow it with pr.files when it's longer.
+MAX_DIFF_LINES = 400
+# Where an impact question's symbol is used, as listed in its model answer.
+MAX_CALLERS = 30
 PROVENANCE = ("documented", "history", "inferred")
 TOPIC_KINDS = ("architecture", "module", "flow", "decision", "concept")
 SEVERITIES = ("low", "medium", "high")
@@ -80,6 +89,8 @@ CHECKS = {
     "design": "it needs a rubric",
     "review_diff": "it needs a rubric and a ```diff block in the prompt",
 }
+POINT_DIMENSIONS = {"accuracy", "depth", "tradeoffs", "requirements", "architecture", "scaling", "reliability",
+                    "communication", "approach", "edge_cases", "data_model", "api"}
 
 
 @dataclass
@@ -161,6 +172,20 @@ class CodeAtCommit:
     def files(self) -> list[str]:
         out = self._git("ls-tree", "-r", "--name-only", self.commit)
         return out.stdout.splitlines() if out.returncode == 0 else []
+
+    def users_of(self, symbol: str) -> list[str]:
+        """Files that name a symbol (as a whole word) at the commit: who calls or uses it."""
+        name = symbol.strip().removesuffix("()").split(".")[-1].split("::")[-1]
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", name):
+            return []
+        out = self._git("grep", "-l", "-w", "-F", "-e", name, self.commit, "--")
+        if out.returncode not in (0, 1):
+            return []
+        return sorted(line.split(":", 1)[1] for line in out.stdout.splitlines() if ":" in line)
+
+    def diff(self, base: str, head: str, paths: list[str]) -> str | None:
+        out = self._git("diff", "--no-color", f"{base}..{head}", "--", *paths)
+        return out.stdout if out.returncode == 0 else None
 
 
 def _has_symbol(lines: list[str], symbol: str) -> bool:
@@ -300,6 +325,9 @@ class RepoFiles:
     track: dict[str, Any]
     lessons: list[tuple[str, dict[str, Any]]]
     questions: list[tuple[str, dict[str, Any]]]
+    # Bank files that couldn't be read: while any can't, nothing is retired for being missing (its
+    # questions may only be unreadable, not gone).
+    unreadable: list[str] = field(default_factory=list)
 
 
 def read_files(folder: Path, report: ImportReport) -> RepoFiles | None:
@@ -314,6 +342,9 @@ def read_files(folder: Path, report: ImportReport) -> RepoFiles | None:
     for name in ("profile.yaml", "track.yaml"):
         path = folder / name
         if not path.exists():
+            if name == "track.yaml" and ((parts.get("profile.yaml") or {}).get("repo") or {}).get("track"):
+                parts[name] = {}  # folded into an existing track: it may only add the page's extras
+                continue
             report.errors.append(Problem(slug, name, "missing"))
             return None
         raw = path.read_bytes()
@@ -323,7 +354,7 @@ def read_files(folder: Path, report: ImportReport) -> RepoFiles | None:
         except yaml.YAMLError as e:
             report.errors.append(Problem(slug, name, f"not valid YAML: {e}"))
             return None
-    lessons, questions = [], []
+    lessons, questions, unreadable = [], [], []
     for path in sorted((folder / "bank").glob("*.y*ml")):
         raw = path.read_bytes()
         digest.update(path.name.encode() + raw)
@@ -331,11 +362,12 @@ def read_files(folder: Path, report: ImportReport) -> RepoFiles | None:
             data = yaml.safe_load(raw) or {}
         except yaml.YAMLError as e:
             report.errors.append(Problem(f"bank/{path.name}", "file", f"not valid YAML: {e}"))
+            unreadable.append(path.name)
             continue
         lessons += [(f"bank/{path.name}", lesson) for lesson in data.get("lessons") or []]
         questions += [(f"bank/{path.name}", q) for q in data.get("questions") or []]
     return RepoFiles(folder, slug, digest.hexdigest()[:16], parts["profile.yaml"], parts["track.yaml"], lessons,
-                     questions)
+                     questions, unreadable)
 
 
 def resolve_path(files: RepoFiles) -> tuple[str, str, Path]:
@@ -526,10 +558,131 @@ def _rubric(raw: Any, graph_topics: set[str], file: str, where: str,
     return points, topics
 
 
+def _bug(ground: Grounding, raw: Any, where: str) -> dict[str, Any] | None:
+    """A planted bug: a real stretch of code with one line changed. Checked: the lines are in the
+    file, the changed line is inside them, and the change really changes it."""
+    if not isinstance(raw, dict):
+        ground.error(where, "a planted_bug needs bug: {file, start, end, line, replace}")
+        return None
+    ref = ground.ref({k: raw.get(k) for k in ("file", "start", "end")}, where, need_lines=True)
+    if ref is None:
+        return None
+    try:
+        line = int(raw.get("line"))
+    except (TypeError, ValueError):
+        line = 0
+    if not ref["start"] <= line <= ref["end"]:
+        ground.error(where, f"bug.line must be inside lines {ref['start']}-{ref['end']}")
+        return None
+    if ref["end"] - ref["start"] + 1 > MAX_SNIPPET_LINES:
+        ground.error(where, f"a planted bug's code is at most {MAX_SNIPPET_LINES} lines")
+        return None
+    real = ground.code.lines(ref["file"])[ref["start"] - 1:ref["end"]]
+    original = real[line - ref["start"]]
+    replace = str(raw.get("replace") if raw.get("replace") is not None else "")
+    if replace.strip() == original.strip():
+        ground.error(where, "bug.replace must change the line")
+        return None
+    buggy = list(real)
+    buggy[line - ref["start"]] = replace
+    text = "\n".join(real)
+    return {**ref, "line": line, "original": original, "lines": buggy, "lang": _lang(ref["file"]),
+            "sha": hashlib.sha1(text.encode()).hexdigest()[:12]}
+
+
+def _excerpt_diff(ground: Grounding, raw: Any, where: str) -> dict[str, Any] | None:
+    """A change to real code for review: its lines as they are, and `after`, as a unified diff with
+    the file's own line numbers."""
+    if not isinstance(raw, dict) or raw.get("after") is None:
+        ground.error(where, "diff needs {file, start, end, after}")
+        return None
+    ref = ground.ref({k: raw.get(k) for k in ("file", "start", "end")}, where, need_lines=True)
+    if ref is None:
+        return None
+    before = ground.code.lines(ref["file"])[ref["start"] - 1:ref["end"]]
+    after = str(raw["after"]).rstrip("\n").split("\n")
+    if [b.rstrip() for b in before] == [a.rstrip() for a in after]:
+        ground.error(where, "diff.after is the same as the code")
+        return None
+    out = []
+    for line in difflib.unified_diff(before, after, f"a/{ref['file']}", f"b/{ref['file']}", lineterm=""):
+        m = re.match(r"^@@ -(\d+)(,\d+)? \+(\d+)(,\d+)? @@(.*)$", line)
+        if m:  # difflib counts from the excerpt: shift to the file's own lines
+            off = ref["start"] - 1
+            line = f"@@ -{int(m[1]) + off}{m[2] or ''} +{int(m[3]) + off}{m[4] or ''} @@{m[5]}"
+        out.append(line)
+    text = "\n".join(before)
+    return {**ref, "diff": "\n".join(out), "sha": hashlib.sha1(text.encode()).hexdigest()[:12]}
+
+
+def _pr(ground: Grounding, raw: Any, where: str) -> dict[str, Any] | None:
+    """A real merged PR as a review: its diff between two commits in the repo, and what its
+    reviewers raised (the run reads them with gh)."""
+    if not isinstance(raw, dict):
+        return None
+    url = str(raw.get("url") or "")
+    if not re.fullmatch(r"https://github\.com/[^/]+/[^/]+/pull/\d+/?", url):
+        ground.error(where, "pr.url must be a GitHub pull request URL")
+        return None
+    base, head = _clean(raw.get("base")), _clean(raw.get("head"))
+    for name, sha in (("base", base), ("head", head)):
+        if not ground.code.has_commit(sha):
+            ground.error(where, f"pr.{name} {sha or '(none)'} isn't in the repo: fetch it (git fetch origin {sha})")
+            return None
+    paths = [str(f).strip() for f in raw.get("files") or [] if str(f).strip()]
+    diff = ground.code.diff(base, head, paths)
+    if not diff or not diff.strip():
+        ground.error(where, "the PR's diff is empty" + (" for those files" if paths else ""))
+        return None
+    if diff.count("\n") > MAX_DIFF_LINES:
+        ground.error(where, f"the PR's diff is {diff.count(chr(10))} lines: narrow it with pr.files (at most "
+                     f"{MAX_DIFF_LINES})")
+        return None
+    raised = [_clean(r) for r in raw.get("raised") or [] if _clean(r)]
+    return {"url": url, "title": _clean(raw.get("title")), "base": base, "head": head, "files": paths,
+            "raised": raised, "diff": diff.rstrip("\n"), "sha": hashlib.sha1(diff.encode()).hexdigest()[:12]}
+
+
+def code_shas(ground: Grounding, q: dict[str, Any], where: str) -> list[str] | None:
+    """The fingerprints of all the real code a question shows (snippets, a planted bug's lines, a
+    diff's lines): when any changes at a new commit, the question is stale. None if one no longer checks out."""
+    shas = []
+    for i, raw in enumerate(q.get("snippets") or []):
+        s = ground.snippet(raw, f"{where}.snippets[{i}]")
+        if s is None:
+            return None
+        shas.append(s["sha"])
+    for key, fn in (("bug", _bug), ("diff", _excerpt_diff), ("pr", _pr)):
+        if q.get(key):
+            got = fn(ground, q[key], f"{where}.{key}")
+            if got is None:
+                return None
+            shas.append(got["sha"])
+    return shas
+
+
+def _points(raw: Any, graph_topics: set[str], file: str, where: str, report: ImportReport) -> list[dict[str, Any]]:
+    """Interviewer-exchange points ({point, dimension, topic_id, tier}), as interview drills mark them."""
+    points = []
+    for i, p in enumerate(raw or []):
+        p = {"point": p} if isinstance(p, str) else p
+        if not isinstance(p, dict) or not _clean(p.get("point")):
+            continue
+        topic = str(p.get("topic_id") or "").partition("@")[0] or None
+        if topic is not None and topic not in graph_topics:
+            report.warnings.append(Problem(file, f"{where}[{i}]", f"unknown topic '{topic}': counts for the question's own"))
+            topic = None
+        dim = _clean(p.get("dimension")).lower() or "accuracy"
+        points.append({"point": _clean(p["point"])[:500], "dimension": dim if dim in POINT_DIMENSIONS else "accuracy",
+                       "topic_id": topic, "tier": max(1, min(3, int(p.get("tier") or 1)))})
+    return points
+
+
 def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: str, ground: Grounding,
                topics: dict[str, int], graph_topics: set[str], decisions: dict[str, dict[str, Any]],
                check_only_kinds: set[str] | None = None, need_key: bool = True) -> Item | None:
-    """One question, checked: its references to the code, its kind's checks, its topic and level."""
+    """One question, checked: its references to the code, its kind's checks, its topic and level,
+    its mode, and (from L4) the interviewer's follow-ups."""
     report = ground.report
     key = _clean(q.get("import_key"))
     where = f"questions[{key or '?'}]"
@@ -553,6 +706,10 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
         return None
     if level > topics[topic_id]:
         report.warnings.append(Problem(file, where, f"L{level} is deeper than its topic goes (max L{topics[topic_id]})"))
+    mode = _clean(q.get("mode")).lower() or KIND_MODE.get(kind, "mastery")
+    if mode not in codebase.QUESTION_MODES:
+        ground.error(where, f"mode must be one of {', '.join(codebase.QUESTION_MODES)}")
+        return None
     snippets = [s for i, raw in enumerate(q.get("snippets") or [])
                 if (s := ground.snippet(raw, f"{where}.snippets[{i}]"))]
     if len(snippets) != len(q.get("snippets") or []):
@@ -571,7 +728,9 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
     if snippets:
         prompt = prompt + "\n\n" + "\n\n".join(render_snippet(s) for s in snippets)
     rubric, rubric_topics = _rubric(q.get("rubric"), graph_topics, file, where, report)
+    reference = _text(q.get("reference_answer"))
     data_extra: dict[str, Any] = {}
+    shas = [s["sha"] for s in snippets]
     lines: list[str] = []
     if kind == "locate":
         answers = []
@@ -597,12 +756,75 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
         if len(lines) < 3 or len(set(lines)) != len(lines):
             ground.error(where, "a trace needs at least 3 distinct steps")
             return None
+    if kind == "impact":
+        target = ground.ref(q.get("target"), f"{where}.target")
+        if target is None:
+            return None
+        if not target.get("symbol"):
+            ground.error(where, "an impact question needs target: {file, symbol}: the thing that changes")
+            return None
+        users = ground.code.users_of(target["symbol"])
+        data_extra["target"] = target
+        data_extra["callers"] = users[:MAX_CALLERS]
+        found = ", ".join(f"`{u}`" for u in users[:MAX_CALLERS]) + (" and more" if len(users) > MAX_CALLERS else "")
+        reference += f"\n\nAt this commit, `{target['symbol']}` is named in: {found or 'only its own file'}."
+    if kind == "planted_bug":
+        bug = _bug(ground, q.get("bug"), f"{where}.bug")
+        if bug is None:
+            return None
+        shas.append(bug["sha"])
+        # The code is shown by the app as lines to pick from (item_payload), so not in the prompt too.
+        prompt += f"\n\n`{bug['file']}` lines {bug['start']}-{bug['end']}, with one line changed."
+        data_extra.update(lines=bug["lines"], start=bug["start"], bug_line=bug["line"] - bug["start"] + 1,
+                          original=bug["original"], file=bug["file"])
+        reference = (f"Line {bug['line']} was `{bug['lines'][bug['line'] - bug['start']].strip()}`; the code has "
+                     f"`{bug['original'].strip()}`.\n\n{reference}").strip()
+    if kind == "review_diff":
+        if q.get("pr"):
+            pr = _pr(ground, q["pr"], f"{where}.pr")
+            if pr is None:
+                return None
+            shas.append(pr["sha"])
+            title = pr["title"] or "this pull request"
+            prompt += f"\n\n[{title}]({pr['url']}):\n\n```diff\n{pr['diff']}\n```"
+            rubric += [f"{r} (raised in the PR's review)" for r in pr["raised"]]
+            rubric_topics += [None] * len(pr["raised"])
+            data_extra["pr"] = {k: pr[k] for k in ("url", "title", "base", "head", "files", "raised")}
+            data_extra["capstone"] = True
+        elif q.get("diff"):
+            d = _excerpt_diff(ground, q["diff"], f"{where}.diff")
+            if d is None:
+                return None
+            shas.append(d["sha"])
+            prompt += f"\n\n```diff\n{d['diff']}\n```"
+        else:
+            ground.error(where, "a review_diff here is built from the code: give diff: {file, start, end, after} or "
+                         "pr: {url, base, head, raised}")
+            return None
+    if kind in ("impact", "planted_bug") and not rubric:
+        ground.error(where, f"a {kind} question needs a rubric: what a right explanation says")
+        return None
+    if q.get("follow_ups"):
+        if kind not in WRITTEN_KINDS:
+            ground.error(where, "follow-ups need a written kind (short, scenario, design, impact, review_diff)")
+            return None
+        if level < codebase.EXCHANGE_FROM:
+            report.warnings.append(Problem(file, where, f"follow-ups are asked from L{codebase.EXCHANGE_FROM}: below "
+                                           "that it's a normal question"))
+        rnd = "design" if kind == "design" else "knowledge"
+        points = _points([{"point": r, "topic_id": t} for r, t in zip(rubric, rubric_topics, strict=True)],
+                         graph_topics, file, f"{where}.rubric", report)
+        follow_ups = [{"question": _text(f.get("question")), "answer": _text(f.get("answer")),
+                       "points": _points(f.get("points"), graph_topics, file, f"{where}.follow_ups[{i}]", report)}
+                      for i, f in enumerate(q["follow_ups"][:4]) if isinstance(f, dict) and _text(f.get("question"))]
+        data_extra["interview"] = {"round": rnd, "points": points, "follow_ups": follow_ups,
+                                   "provenance": "codebase", "minutes": int(q.get("minutes") or EXCHANGE_MINUTES[rnd])}
     fields = {
         "kind": kind, "difficulty": q.get("difficulty", 2), "prompt": prompt,
         "choices": q.get("choices") or [], "answer_index": q.get("answer_index", -1),
         "reasons": q.get("reasons") or [], "reason_index": q.get("reason_index", -1),
         "expected_output": "", "parsons_lines": lines, "starter_code": "", "tests": "",
-        "reference_answer": _text(q.get("reference_answer")), "rubric": rubric,
+        "reference_answer": reference, "rubric": rubric,
         "explanation": _text(q.get("explanation")), "concepts": q.get("concepts") or [],
         "key_concept": _clean(q.get("key_concept")),
     }
@@ -611,13 +833,15 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
     except ValidationError as e:
         ground.error(where, f"doesn't fit the question format: {e.errors()[0]['msg']}")
         return None
-    if kind in WRITTEN_KINDS or kind in ("mcq", "two_tier"):
+    if kind in ("short", "scenario", "design", "review_diff", "mcq", "two_tier"):
         checked = generate.validate_item(g, offline=True)
         if checked is None:
             ground.error(where, f"failed the {kind} checks: {CHECKS[kind]}")
             return None
         g = checked
     row = generate._to_row(topic_id, level, g, "claude-code")
+    if kind == "planted_bug":
+        row.data["lines"] = data_extra["lines"]  # in order: it's the code to read, not lines to arrange
     concept_topics = []
     for ref in q.get("concept_topics") or []:
         topic = str(ref).partition("@")[0]
@@ -627,8 +851,8 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
             report.warnings.append(Problem(file, where, f"concept topic '{ref}' unknown: left out"))
     row.repo_id = repo_id
     row.data = {**row.data, **data_extra, **({"import_key": key} if key else {}), "repo": files.slug,
-                "snippets": snippets, "rubric_topics": rubric_topics, "concept_topics": concept_topics,
-                "source_hash": _hash(q), "sha": _hash([s["sha"] for s in snippets]),
+                "mode": mode, "snippets": snippets, "rubric_topics": rubric_topics, "concept_topics": concept_topics,
+                "source_hash": _hash(q), "sha": _hash(shas),
                 **({"decision": decision["id"], "provenance": decision["provenance"]} if decision else {})}
     return row
 
@@ -721,13 +945,33 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
     breakdown = build_breakdown(files, ground, graph_topics)
     modes = [m for m in (repo.modes if repo is not None else meta.get("modes") or codebase.DEFAULT_MODES)
              if m in codebase.MODES]
-    built = build_track(files, report, base, modes, breakdown)
-    if built is None:
-        return report
-    track_data, track = built
+    private = bool(meta.get("private")) or bool(repo and repo.private)
+    fold = _clean(meta.get("track"))
+    if fold:
+        # Folded into a track the curriculum already has (this app's own `codebase` track): its
+        # topics, targets and your mastery stay as they are; the repo adds the breakdown and a bank.
+        track = next((t for t in base if t.id == fold and not t.id.startswith("repo-")), None)
+        if track is None:
+            report.errors.append(Problem("profile.yaml", "repo.track", f"'{fold}' isn't a curriculum track"))
+            return report
+        if private:
+            report.errors.append(Problem("profile.yaml", "repo.track", "a private repo can't fold into a curriculum "
+                                         "track (its topics would reach the phone)"))
+            return report
+        own = {t.id for t in track.topics}
+        extras = {t.get("id"): t for t in (files.track.get("topics") or []) if isinstance(t, dict)}
+        track_data = {"topics": [{"id": t.id, **{k: extras.get(t.id, {}).get(k) for k in ("kind", "module")},
+                                  "max_level": t.target_level} for t in track.topics]}
+        unknown = sorted(set(extras) - own)
+        if unknown:
+            report.warnings.append(Problem("track.yaml", "topics", f"not in track '{fold}': {', '.join(unknown)}"))
+    else:
+        built = build_track(files, report, base, modes, breakdown)
+        if built is None:
+            return report
+        track_data, track = built
     breakdown["topics"] = [{k: t.get(k) for k in ("id", "kind", "module", "max_level") if t.get(k) is not None}
                            for t in track_data["topics"]]
-    private = bool(meta.get("private")) or bool(repo and repo.private)
     if repo is None:
         repo = Repo(slug=files.slug, name=track.name, modes=modes, state={}, profile={})
         db.add(repo)
@@ -739,7 +983,8 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
     for p in breakdown["proposals"]:
         if status.get(p["id"]) == "dismissed" and p["status"] != "added":
             p["status"] = "dismissed"
-    repo.name, repo.source, repo.location, repo.path = track.name, source, location, str(path)
+    repo.name = _clean(meta.get("name")) or track.name
+    repo.source, repo.location, repo.path = source, location, str(path)
     repo.commit_sha, repo.scope = code.commit, _clean(meta.get("scope"))
     repo.owner = "me" if _clean(meta.get("owner")).lower() == "me" else "others"
     repo.private = private and write_files
@@ -747,7 +992,9 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
     db.flush()
 
     # The track, then the curriculum sync (so its topics exist before questions name them).
-    if write_files:
+    if fold:
+        pass  # its track is already the curriculum's
+    elif write_files:
         (folder / IMPORTED_TRACK).write_text(yaml.safe_dump(track_data, sort_keys=False, allow_unicode=True))
         load_curriculum(db, curriculum_dir, additions)
     else:
@@ -759,7 +1006,8 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
     report.topics = len(topics)
     decisions = {d["id"]: d for d in breakdown["decisions"]}
     _import_bank(db, repo, files, code, report, caps, graph_topics, decisions, graph)
-    repo.state = {**(repo.state or {}), "import_hash": files.digest}
+    repo.state = {**{k: v for k, v in (repo.state or {}).items() if k != "track"}, "import_hash": files.digest,
+                  **({"track": fold} if fold else {})}
     repo.imported_at = datetime.now(UTC)
     db.flush()
     return report
@@ -781,8 +1029,8 @@ def _import_bank(db: Session, repo: Repo, files: RepoFiles, code: CodeAtCommit, 
         old = existing.get(key)
         if old is not None and old.data.get("source_hash") == _hash(q):
             # The question is as it was: still right only if the code it quotes is too.
-            fresh = [ground.snippet(s, f"questions[{key}].snippets[{i}]") for i, s in enumerate(q.get("snippets") or [])]
-            if all(fresh) and _hash([s["sha"] for s in fresh]) == old.data.get("sha"):
+            fresh = code_shas(ground, q, f"questions[{key}]")
+            if fresh is not None and _hash(fresh) == old.data.get("sha"):
                 continue
             report.errors = [e for e in report.errors if f"questions[{key}]" not in e.where]
             old.retired = True
@@ -799,7 +1047,7 @@ def _import_bank(db: Session, repo: Repo, files: RepoFiles, code: CodeAtCommit, 
         db.add(row)
         report.questions_added += 1
     for key, old in existing.items():
-        if key and key not in seen and not key.startswith("lesson:"):
+        if key and key not in seen and not key.startswith("lesson:") and not files.unreadable:
             old.retired = True
             report.questions_retired += 1
     have = {(lesson.topic_id, lesson.level): lesson.content.get("source_hash") for lesson in db.scalars(

@@ -45,6 +45,8 @@ export function provenanceLabel(info: InterviewInfo): string {
       return info.experience ? `About your work at ${info.experience}` : 'From your CV'
     case 'debrief':
       return 'From your debrief'
+    case 'codebase':
+      return `About ${info.codebase ?? 'this codebase'}`
     case 'general':
       return 'A common interview question'
     default:

@@ -5,7 +5,7 @@ import { item, TOPIC } from '../../test/fixtures'
 import { hasAnswer, initialDraft, ItemInput, markedFor, toResponse } from './ItemInputs'
 
 const KINDS: ItemPayload['kind'][] = ['mcq', 'short', 'predict_output', 'parsons', 'code', 'modify', 'fix', 'shell',
-  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate', 'locate', 'trace']
+  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate', 'locate', 'trace', 'impact', 'planted_bug']
 const CODE = ['code', 'modify', 'fix'] // Monaco: not rendered in a simulated DOM
 
 describe('every kind of question', () => {
@@ -37,6 +37,16 @@ describe('answers sent', () => {
     expect(toResponse(item('locate'), { text: 'app/db.py:save' })).toEqual({ text: 'app/db.py:save' })
     expect(toResponse(item('trace'), { lines: ['b', 'a'] })).toEqual({ lines: ['b', 'a'] })
     expect(hasAnswer(item('trace'), { lines: ['only one'] })).toBe(false)
+  })
+  it('a planted bug sends the line picked and what it breaks', () => {
+    expect(hasAnswer(item('planted_bug'), { line: 2 })).toBe(false)
+    expect(toResponse(item('planted_bug'), { line: 2, text: 'adds 2' })).toEqual({ line: 2, text: 'adds 2' })
+  })
+  it('a planted bug is picked by clicking its line, numbered as in the file', () => {
+    const setDraft = vi.fn()
+    render(<ItemInput item={item('planted_bug')} draft={{}} setDraft={setDraft} disabled={false} topic={TOPIC} />)
+    screen.getByRole('radio', { name: 'Line 11' }).click()
+    expect(setDraft).toHaveBeenCalledWith({ line: 2 })
   })
   it('a two-tier answer needs both the answer and the reason', () => {
     expect(hasAnswer(item('two_tier'), { choice: 1 })).toBe(false)

@@ -182,6 +182,8 @@ export type ItemPayload = {
     /** Codebases: where something is in the repo, and a flow through it in order. */
     | 'locate'
     | 'trace'
+    | 'impact'
+    | 'planted_bug'
   prompt: string
   level: number
   difficulty: number
@@ -197,6 +199,8 @@ export type ItemPayload = {
   /** Codebase questions: the repo, and the files and lines the question quotes (to open them). */
   repo?: string
   snippets?: { file: string; start: number; end: number }[]
+  /** A planted bug: the code's first line number (its lines are in `lines`, in order). */
+  first_line?: number
 }
 
 export type WorkedExample = {
@@ -348,6 +352,9 @@ export type Feedback = {
   correct_lines?: string[]
   /** Locate: the places that count as right. */
   accepted?: string[]
+  /** A planted bug: the changed line (1-based within the code shown), and what it really says. */
+  bug_line?: number
+  original?: string
   tests?: { name: string; passed: boolean; message: string }[]
   passed?: number
   total?: number
@@ -412,8 +419,10 @@ export type InterviewInfo = {
   round: InterviewRound
   round_name: string
   company: string
-  provenance: 'reported' | 'style' | 'general' | 'cv' | 'debrief'
+  provenance: 'reported' | 'style' | 'general' | 'cv' | 'debrief' | 'codebase'
   source: { title?: string; url?: string; reported_on?: string }
+  /** An exchange in a codebase's session: the codebase it's about. */
+  codebase?: string | null
   /** The company of the past work this question is about (a past-work entry's question), else null. */
   experience?: string | null
   /** The time budget for this question, and for the round. */
@@ -848,7 +857,7 @@ export type ApplicationDetail = ApplicationSummary & {
 
 export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'defend' | 'critique'
 
-export type CodebaseModeInfo = { id: CodebaseMode; name: string; blurb: string; target: number | null; live: boolean }
+export type CodebaseModeInfo = { id: CodebaseMode; name: string; blurb: string; target: number | null }
 
 /** A place in the code (checked at the analysed commit), or a commit or PR a reason rests on. */
 export type CodeEvidence = { file?: string; start?: number; end?: number; symbol?: string; commit?: string; pr?: string; url?: string; note?: string }
@@ -870,6 +879,10 @@ export type CodebaseSummary = {
   target: number | null
   headline: string
   progress: { topics: { total: number; done: number }; concepts: { total: number; done: number } }
+  /** The curriculum track it's folded into (this app's own code), else null. */
+  folded_into?: string | null
+  /** The interview past-work entry it's linked to. */
+  application_id?: number | null
   imported_at: string | null
   created_at: string | null
 }
@@ -935,6 +948,8 @@ export type CodebaseTopic = {
 
 export type CodebaseDetail = CodebaseSummary & {
   breakdown: CodebaseBreakdown
+  past_work: { id: number; company: string; role: string }[]
+  questions_by_mode: Partial<Record<CodebaseMode, number>>
   proposals: { id: string; name: string; summary: string; status?: string; rationale?: string }[]
   topics: CodebaseTopic[]
   concepts: (CodebaseTopic & { why: string; where: CodeEvidence[] })[]

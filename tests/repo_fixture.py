@@ -189,3 +189,36 @@ def write_files(data_dir: Path, repo_path: Path, commit: str, private: bool = Fa
     (folder / "track.yaml").write_text(yaml.safe_dump(overrides.get("track") or track()))
     (folder / "bank" / "questions.yaml").write_text(yaml.safe_dump(overrides.get("bank") or bank()))
     return folder
+
+
+def advanced_bank(first: str, second: str) -> dict[str, Any]:
+    """Questions for the other modes: what a change breaks, a planted bug, a review of a change to
+    the real code, the PR capstone (the second commit as a PR), and a Defend exchange."""
+    return {"questions": [
+        {"import_key": "n1", "topic_id": "rp-tinyshop-orders", "level": 3, "kind": "impact",
+         "prompt": "If save started raising on a duplicate SKU, what breaks?",
+         "target": {"file": "app/db.py", "symbol": "save"},
+         "rubric": [{"point": "place_order raises, so the handler returns a 500", "topic_id": "be-persistence"}],
+         "reference_answer": "place_order lets it escape; nothing catches it.", "key_concept": "place_order"},
+        {"import_key": "b1", "topic_id": "rp-tinyshop-orders", "level": 3, "kind": "planted_bug",
+         "prompt": "One line of place_order was changed. Which, and what does it break?",
+         "bug": {"file": "app/orders.py", "start": 13, "end": 16, "line": 15, "replace": "    order.id = 0"},
+         "rubric": ["The order is never saved, and every id is 0"], "key_concept": "place_order"},
+        {"import_key": "r1", "topic_id": "rp-tinyshop-orders", "level": 4, "kind": "review_diff",
+         "prompt": "Review this change to the handler.",
+         "diff": {"file": "app/api.py", "start": 7, "end": 8,
+                  "after": '    if "sku" not in body or body["qty"] < 0:\n        return {"status": 400}'},
+         "rubric": ["body['qty'] raises KeyError when qty is missing", "qty of 0 is still accepted"],
+         "key_concept": "place_order"},
+        {"import_key": "pr1", "topic_id": "rp-tinyshop-orders", "level": 4, "kind": "review_diff",
+         "prompt": "Review this PR as if it were yours to approve.",
+         "pr": {"url": "https://github.com/acme/tinyshop/pull/7", "title": "Validate qty", "base": first,
+                "head": second, "raised": ["The ValueError isn't caught: the handler returns a 500"]},
+         "rubric": ["Notices qty is validated after the SKU but before saving"], "key_concept": "place_order"},
+        {"import_key": "d1", "topic_id": "rp-tinyshop-orders", "level": 4, "kind": "scenario", "mode": "defend",
+         "decision": "dataclass", "prompt": "Defend orders being plain dataclasses whose id is set after saving.",
+         "rubric": [{"point": "Plain data keeps the logic testable without a database", "topic_id": "be-persistence"}],
+         "reference_answer": "Simple data, persistence at the edge.", "key_concept": "place_order",
+         "follow_ups": [{"question": "What if save fails halfway?", "answer": "The order has id 0 but exists.",
+                         "points": ["Notices the half-made order"]}]},
+    ]}

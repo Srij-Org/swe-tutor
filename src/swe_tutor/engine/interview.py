@@ -399,6 +399,11 @@ def start_drill(db: Session, app: JobApplication) -> "StudySession":
     return s
 
 
+def _app_of(db: Session, step: dict[str, Any]) -> JobApplication | None:
+    """The application a drill step belongs to; None for a codebase's exchange (engine/codebase.py)."""
+    return db.get(JobApplication, step["application_id"]) if step.get("application_id") else None
+
+
 def application_of(db: Session, s: "StudySession") -> JobApplication | None:
     app_id = (s.state.get("interview") or {}).get("application_id")
     return db.get(JobApplication, app_id) if app_id else None
@@ -485,7 +490,9 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> lis
     best unseen one (knowledge questions, and design sets when the application has a design round).
     Each step belongs to its past-work entry, so it's marked against that profile and comes back in
     its re-solves. Empty when there's none, or when the drill is itself a past-work one."""
-    from swe_tutor.db.models import Attempt, InterviewCard, Item
+    from sqlalchemy import or_
+
+    from swe_tutor.db.models import Attempt, InterviewCard, Item, Repo
 
     if is_experience(app):
         return []
@@ -493,11 +500,20 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> lis
     if not sources:
         return []
     rounds = {"knowledge"} | ({"design"} & set(round_types(app)))
+    # A codebase of your own linked to past work brings its Defend the design exchanges too.
+    linked = {r.id: sources[r.application_id] for r in db.scalars(select(Repo).where(
+        Repo.application_id.in_(list(sources)), Repo.status == "active"))}
+
+    def owner(item: "Item") -> JobApplication:
+        return sources[item.application_id] if item.application_id in sources else linked[item.repo_id]
 
     def fits(item: "Item") -> bool:
         meta = item.data.get("interview") or {}
+        if item.repo_id is not None and (item.data.get("mode") != "defend" or not meta.get("follow_ups")):
+            return False
         return not item.retired and meta.get("round", "knowledge") in rounds and meta.get("stage") in (None, 0)
 
+    mine = or_(Item.application_id.in_(list(sources)), Item.repo_id.in_(list(linked) or [-1]))
     due = db.scalars(select(InterviewCard).where(InterviewCard.application_id.in_(list(sources)),
                                                  InterviewCard.due <= datetime.now(UTC),
                                                  InterviewCard.item_id.not_in(exclude or {-1}))
@@ -505,19 +521,19 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> lis
     for card in due:
         item = db.get(Item, card.item_id)
         if item is not None and fits(item):
-            return _with_set(db, sources[item.application_id], item, exclude, resolve=True, provenance="cv")
-    answered = set(db.scalars(select(Attempt.item_id).join(Item).where(Item.application_id.in_(list(sources)))))
-    bank = [i for i in db.scalars(select(Item).where(Item.application_id.in_(list(sources)), Item.retired.is_(False)))
+            return _with_set(db, sources[card.application_id], item, exclude, resolve=True, provenance="cv")
+    answered = set(db.scalars(select(Attempt.item_id).join(Item).where(mine)))
+    bank = [i for i in db.scalars(select(Item).where(mine, Item.retired.is_(False)))
             if i.id not in answered and i.id not in exclude and fits(i)]
     if not bank:
         return []
 
     def rank(i: "Item") -> tuple:
         rnd = (i.data.get("interview") or {}).get("round", "knowledge")
-        return (_weakness(db, i.topic_id, i.level), abs(i.difficulty - round_stage(sources[i.application_id], rnd)), i.id)
+        return (_weakness(db, i.topic_id, i.level), abs(i.difficulty - round_stage(owner(i), rnd)), i.id)
 
     item = min(bank, key=rank)
-    return _with_set(db, sources[item.application_id], item, exclude, provenance="cv")
+    return _with_set(db, owner(item), item, exclude, provenance="cv")
 
 
 def _with_set(db: Session, app: JobApplication, item: "Item", exclude: set[int], **extra: Any) -> list[dict[str, Any]]:
@@ -606,7 +622,7 @@ def write_for_slot(db: Session, graph: Graph, step: dict[str, Any]) -> list["Ite
     """Write questions for a slot (the API's interview writer)."""
     from swe_tutor.llm import interview as writer
 
-    app = db.get(JobApplication, step["application_id"])
+    app = _app_of(db, step)
     if app is None:
         return []
     slot = {**step}
@@ -626,7 +642,7 @@ def resolve(db: Session, graph: Graph, s: "StudySession", step: dict[str, Any], 
     if not options:
         return None
     item = options[0]
-    app = db.get(JobApplication, step["application_id"])
+    app = _app_of(db, step)
     later = [st for st in _with_set(db, app, item, exclude | {item.id})] if app else []
     if later:
         state = study._state(s)
@@ -641,7 +657,7 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
     which stage it is."""
     from swe_tutor.db.settings_store import set_setting
 
-    app = db.get(JobApplication, step["application_id"])
+    app = _app_of(db, step)
     meta = item.data.get("interview") or {}
     rnd = meta.get("round", step.get("round", "knowledge"))
     info = round_info(app, rnd) if app else {"minutes": DEFAULT_MINUTES[rnd], "can_run_code": True, "ai_allowed": False}
@@ -652,9 +668,16 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
         set_setting(db, "interview_primers_seen", seen + [rnd])
     exchange = [t for t in step.get("exchange", []) if t["by"] == "interviewer"]
     stage = meta.get("stage") if meta.get("set") else None
+    repo_name = None
+    if step.get("repo") and app is None:  # an exchange in a codebase's session
+        from swe_tutor.engine import codebase
+
+        found = codebase.by_slug(db, step["repo"])
+        repo_name = found.name if found else step["repo"]
     return {
-        "round": rnd, "round_name": ROUND_NAMES.get(rnd, rnd), "company": app.company if app else "",
-        "provenance": "cv" if app and is_experience(app) else meta.get("provenance", "style"),
+        "round": rnd, "round_name": ROUND_NAMES.get(rnd, rnd), "company": app.company if app else repo_name or "",
+        "provenance": "codebase" if repo_name else "cv" if app and is_experience(app) else meta.get("provenance", "style"),
+        "codebase": repo_name,
         "source": meta.get("source") or {}, "experience": app.company if app and is_experience(app) else None,
         "minutes": meta.get("minutes") or info["minutes"], "round_minutes": info["minutes"],
         "can_run_code": info["can_run_code"], "ai_allowed": info["ai_allowed"],
@@ -680,7 +703,7 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     from swe_tutor.llm import interview as marker
 
     item = db.get(Item, step["item_id"])
-    app = db.get(JobApplication, step["application_id"])
+    app = _app_of(db, step)
     if step.get("answered") and (done := db.get(Attempt, step.get("attempt_id"))) is not None:
         # Already marked (a reload, a double click): the same mark again, never a second attempt.
         return {"attempt_id": done.id, "item_id": item.id, "score": done.score, "feedback": done.feedback,
@@ -774,7 +797,9 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
     for e in evs:
         ev = mastery.attempt_evidence(e["score"], confidence=attempt.confidence, hints_used=attempt.hints_used,
                                       assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice")
-        if not e["primary"] or paired:
+        if (not e["primary"] and not step.get("repo")) or paired:
+            # (A codebase's own exchange counts on the concepts it shows at full weight, as its other
+            # questions do: engine/codebase.py concept_evidence.)
             ev = mastery.Evidence(ev.score, ev.weight * 0.5, can_unlearn=False)
         before = mastery.is_mastered(db.get(mastery.Mastery, (e["topic_id"], e["level"])))
         row = mastery.record_direct(db, e["topic_id"], e["level"], ev)
@@ -796,7 +821,7 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
             learned.append({"topic_id": e["topic_id"], "level": e["level"], "name": graph.topics[e["topic_id"]].name})
     effects["learned"] = learned
 
-    app = db.get(JobApplication, step["application_id"])
+    app = _app_of(db, step)
     rnd = (item.data.get("interview") or {}).get("round", "knowledge")
     if app is not None:
         effects["interview"] = {**record_mark(app, rnd, attempt.score), "round": rnd,

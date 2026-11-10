@@ -27,7 +27,8 @@ they know well. Never write one learner's background into prompts, code or tests
 
 Codebases (docs/CODEBASES.md, `engine/codebase.py`, `engine/repo_import.py`): a repo's files are written by the
 `codebase-profile` skill and imported with no model calls. Its items have `repo_id` and their `topic_id` is always one of
-its own (`rp-<slug>-...`, track `repo-<slug>`), never a curriculum topic; nothing about a repo is written in the app
+its own track's (`rp-<slug>-...`, track `repo-<slug>`; or, for a repo folded into a curriculum track with `repo.track`,
+that track's, e.g. this app's `codebase` track). For a `repo-` track nothing is written in the app
 (`prepare.needs` skips its topics; `generate.select_item`/`select_retest`/`get_lesson` defer to its bank). `additions=`
 also loads each repo's `imported-track.yaml` from `data/repos/`. Daily sessions never start a repo topic (reviews only)
 and the phone never sees one (`generate.phone_eligible`). A private repo's content is stripped from every flush by

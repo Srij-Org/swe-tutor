@@ -39,7 +39,7 @@ const MAX_HINTS = 4
 
 // Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
 const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell',
-  'prompt', 'delegate', 'review_diff', 'locate'])
+  'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target
@@ -712,6 +712,12 @@ export function FeedbackView({
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>
           <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.expected_output || '(nothing)'}</pre>
+        </div>
+      )}
+      {f.bug_line !== undefined && f.original !== undefined && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">The changed line ({f.bug_line} of the code shown) really says</p>
+          <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.original}</pre>
         </div>
       )}
       {f.accepted && f.accepted.length > 0 && (

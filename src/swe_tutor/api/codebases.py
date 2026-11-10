@@ -50,7 +50,7 @@ def write_note(db: Session, repo: Repo) -> None:
 
 def _modes() -> list[dict[str, Any]]:
     return [{"id": m, "name": codebase.MODE_NAMES[m], "blurb": codebase.MODE_BLURBS[m],
-             "target": codebase.MODE_TARGET.get(m), "live": m in codebase.LIVE_MODES} for m in codebase.MODES]
+             "target": codebase.MODE_TARGET.get(m)} for m in codebase.MODES]
 
 
 @router.get("/codebases")
@@ -97,8 +97,14 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
     concept_why = {c["topic_id"]: c for c in profile.get("concepts", [])}
     concepts = [{**topic(t), "why": concept_why.get(t, {}).get("why", ""), "where": concept_why.get(t, {}).get("where", [])}
                 for t in codebase.concept_topics(graph, repo)]
+    from swe_tutor.engine import interview
+
+    past_work = [{"id": a.id, "company": a.company, "role": a.role} for a in interview.active(db)
+                 if interview.is_experience(a)]
     return {
         **codebase.summary(db, graph, repo, edges),
+        "past_work": past_work,
+        "questions_by_mode": codebase.questions_by_mode(db, repo),
         "breakdown": {k: profile.get(k) for k in ("overview", "architecture", "flows", "decisions", "risks",
                                                    "review_checklist")},
         "proposals": profile.get("proposals", []),
@@ -121,6 +127,8 @@ class CodebasePatch(BaseModel):
     modes: list[str] | None = None
     private: bool | None = None
     status: str | None = None
+    # Link to an interview past-work entry (0: unlink): its Defend questions join application drills.
+    application_id: int | None = None
 
 
 @router.patch("/codebases/{slug}")
@@ -135,6 +143,8 @@ def update_codebase(slug: str, body: CodebasePatch, db: Session = Depends(get_db
         codebase.set_private(db, repo, body.private)
     if body.status is not None:
         codebase.set_status(db, repo, body.status)
+    if body.application_id is not None:
+        codebase.link_past_work(db, repo, body.application_id or None)
     db.flush()
     write_note(db, repo)
     return detail(db, load_graph(db), repo)

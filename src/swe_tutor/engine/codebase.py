@@ -63,8 +63,12 @@ MODE_BLURBS = {
 # How deep a repo's own topics go for each mode: tracing and changing it (L3), reviewing it (L4),
 # defending or redesigning it (L5). Breakdown and Concepts study none of its own topics.
 MODE_TARGET = {"navigate": 3, "mastery": 4, "review": 4, "defend": 5, "critique": 5}
-# The modes served so far; the others can be switched on but have no questions yet.
-LIVE_MODES = ("breakdown", "concepts", "mastery")
+# The modes a question can belong to (Breakdown and Concepts have none of their own). A mastery
+# question is served whenever the repo's topics are studied; the others only while their mode is on.
+QUESTION_MODES = ("mastery", "navigate", "review", "defend", "critique")
+# From this level a written question with follow-ups is an interviewer exchange (engine/interview.py):
+# your answer, up to three follow-ups, one mark for it all.
+EXCHANGE_FROM = 4
 DEFAULT_MODES = ["breakdown", "concepts", "mastery"]
 STATUSES = ("active", "archived")
 # A question you've answered comes back only once it's been this long (reviews of a repo topic
@@ -86,7 +90,7 @@ def target_for(modes: list[str]) -> int | None:
 
 
 def studies_topics(repo: Repo) -> bool:
-    return target_for(repo.modes or []) is not None
+    return is_folded(repo) or target_for(repo.modes or []) is not None
 
 
 def is_repo_topic(graph: Graph, topic_id: str) -> bool:
@@ -95,7 +99,22 @@ def is_repo_topic(graph: Graph, topic_id: str) -> bool:
 
 
 def track_id(repo: Repo) -> str:
-    return repo_track_id(repo.slug)
+    """Its own track (`repo-<slug>`), or the curriculum track it's folded into (`repo.track` in its
+    profile: this app's own `codebase` track keeps its topics and your mastery of them)."""
+    return (repo.state or {}).get("track") or repo_track_id(repo.slug)
+
+
+def is_folded(repo: Repo) -> bool:
+    return bool((repo.state or {}).get("track"))
+
+
+def eligible(item: Item, repo: Repo | None) -> bool:
+    """Whether a codebase question is served with the repo's modes now: a mastery one whenever its
+    topics are studied, any other only while its own mode is on."""
+    if repo is None:
+        return True
+    mode = (item.data or {}).get("mode") or "mastery"
+    return mode in (repo.modes or []) or (mode == "mastery" and (studies_topics(repo) or is_folded(repo)))
 
 
 def repo_dir(repo: Repo | str) -> Path:
@@ -110,9 +129,11 @@ def by_slug(db: Session, slug: str) -> Repo | None:
 
 def for_topic(db: Session, graph: Graph, topic_id: str) -> Repo | None:
     topic = graph.topics.get(topic_id)
-    if topic is None or not is_repo_track(topic.track_id):
+    if topic is None:
         return None
-    return by_slug(db, topic.track_id.removeprefix("repo-"))
+    if is_repo_track(topic.track_id):
+        return by_slug(db, topic.track_id.removeprefix("repo-"))
+    return next((r for r in db.scalars(select(Repo)) if (r.state or {}).get("track") == topic.track_id), None)
 
 
 def active(db: Session) -> list[Repo]:
@@ -283,6 +304,30 @@ def set_private(db: Session, repo: Repo, private: bool) -> None:
     db.flush()
 
 
+def link_past_work(db: Session, repo: Repo, application_id: int | None) -> None:
+    """Link the repo to an interview past-work entry (None unlinks): its Defend the design
+    exchanges then come up in your applications' drills, in the slot for your own work
+    (engine/interview.py experience_steps), marked against that entry."""
+    from swe_tutor.db.models import JobApplication
+    from swe_tutor.engine import interview
+
+    if application_id is not None:
+        app = db.get(JobApplication, application_id)
+        if app is None or not interview.is_experience(app):
+            raise ValueError("Link it to a past-work entry (Interviews: \"This is my own past work\").")
+    repo.application_id = application_id
+    db.flush()
+
+
+def questions_by_mode(db: Session, repo: Repo) -> dict[str, int]:
+    """How many live questions the bank has for each mode (one query)."""
+    out: dict[str, int] = dict.fromkeys(QUESTION_MODES, 0)
+    for mode in db.scalars(select(Item.data["mode"].as_string()).where(Item.repo_id == repo.id,
+                                                                       Item.retired.is_(False))):
+        out[mode or "mastery"] = out.get(mode or "mastery", 0) + 1
+    return out
+
+
 def set_status(db: Session, repo: Repo, status: str) -> None:
     if status not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)}")
@@ -300,8 +345,9 @@ def select_item(db: Session, graph: Graph, topic_id: str, level: int, kinds: lis
     one, else any), else one you last answered over REUSE_AFTER_DAYS ago. Never writes one."""
     from swe_tutor.llm import generate
 
-    exclude = exclude or set()
+    repo = for_topic(db, graph, topic_id)
     bank = generate.load_bank(db, {(topic_id, level)})
+    exclude = (exclude or set()) | {i.id for i in bank[(topic_id, level)][0] if not eligible(i, repo)}
     every = list(dict.fromkeys([*kinds, *(i.kind for i in bank[(topic_id, level)][0])]))
     unseen = generate.unseen_items(db, topic_id, level, kinds, exclude, bank) or \
         generate.unseen_items(db, topic_id, level, every, exclude, bank)
@@ -329,9 +375,11 @@ def select_retest(db: Session, graph: Graph, attempt_id: int, exclude: set[int])
     if attempt is None:
         return None
     item = attempt.item
+    repo = for_topic(db, graph, item.topic_id)
     bank = generate.load_bank(db, {(item.topic_id, item.level)})
     kinds = list({i.kind for i in bank[(item.topic_id, item.level)][0]})
-    unseen = generate.unseen_items(db, item.topic_id, item.level, kinds, exclude | {item.id}, bank)
+    off = {i.id for i in bank[(item.topic_id, item.level)][0] if not eligible(i, repo)}
+    unseen = generate.unseen_items(db, item.topic_id, item.level, kinds, exclude | off | {item.id}, bank)
     concept = (item.data or {}).get("key_concept")
     same = [i for i in unseen if concept and (i.data or {}).get("key_concept") == concept]
     found = same or unseen
@@ -345,17 +393,38 @@ def stock(db: Session, graph: Graph, repo: Repo) -> list[dict[str, Any]]:
     from swe_tutor.llm import generate
 
     topics = repo_topics(graph, repo)
-    target = target_for(repo.modes or []) or 0
+    target = 5 if is_folded(repo) else target_for(repo.modes or []) or 0
     pairs = {(t, lvl) for t in topics for lvl in range(1, min(target, graph.topics[t].target_level) + 1)}
     bank = generate.load_bank(db, pairs)
     lessons = {(lt, ll) for lt, ll in db.execute(select(Lesson.topic_id, Lesson.level).where(Lesson.topic_id.in_(topics)))}
     out = []
     for t, lvl in sorted(pairs, key=lambda p: (topics.index(p[0]), p[1])):
         items, attempted = bank[(t, lvl)]
+        items = [i for i in items if i.repo_id == repo.id and eligible(i, repo)]
         unseen = sum(1 for i in items if i.id not in attempted)
         out.append({"topic_id": t, "level": lvl, "questions": len(items), "unseen": unseen,
                     "lesson": (t, lvl) in lessons, "needs_topup": unseen == 0 or (t, lvl) not in lessons})
     return out
+
+
+# ---------------------------------------------------------------- interviewer exchanges
+
+# The steps where a question with follow-ups becomes an exchange (not reviews or quick checks, which
+# test recall).
+EXCHANGE_STEPS = ("practice", "try_first", "remediation", "retest")
+
+
+def is_exchange(item: Item) -> bool:
+    meta = (item.data or {}).get("interview") or {}
+    return item.repo_id is not None and item.level >= EXCHANGE_FROM and bool(meta.get("follow_ups"))
+
+
+def as_exchange(step: dict[str, Any], item: Item) -> dict[str, Any]:
+    """A step served a question with follow-ups, as an interviewer exchange (engine/interview.py):
+    your answer, up to three follow-ups, one mark for it all."""
+    meta = item.data.get("interview") or {}
+    return {**step, "type": "interview", "context": step["type"], "application_id": None,
+            "round": meta.get("round", "knowledge"), "repo": item.data.get("repo"), "exchange": []}
 
 
 # ---------------------------------------------------------------- sessions
@@ -433,7 +502,8 @@ def summary(db: Session, graph: Graph, repo: Repo, edges: dict[str, int] | None 
     edges = mastery.topic_edges(db) if edges is None else edges
     own = repo_topics(graph, repo)
     concepts = concept_topics(graph, repo)
-    target = target_for(repo.modes or [])
+    target = (max((graph.topics[t].target_level for t in own), default=None) if is_folded(repo)
+              else target_for(repo.modes or []))
     profile = repo.profile or {}
     return {
         "id": repo.id, "slug": repo.slug, "name": repo.name, "source": repo.source, "location": repo.location,
@@ -447,6 +517,8 @@ def summary(db: Session, graph: Graph, repo: Repo, edges: dict[str, int] | None 
             "concepts": {"total": len(concepts),
                          "done": sum(1 for t in concepts if edges.get(t, 0) >= graph.topics[t].target_level)},
         },
+        "folded_into": graph.tracks[track_id(repo)].name if is_folded(repo) and track_id(repo) in graph.tracks else None,
+        "application_id": repo.application_id,
         "imported_at": repo.imported_at.isoformat() if repo.imported_at else None,
         "created_at": repo.created_at.isoformat() if repo.created_at else None,
     }
