@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
+import { island } from '../components/Island'
+import { clearDraft, readDraft, writeDraft } from '../drafts'
+import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 
 const PURPOSES: [string, string][] = [
@@ -44,15 +47,40 @@ type Proposal = {
   }[]
 }
 
+/** Settings edits not yet saved are kept under this draft key. */
+const UNSAVED = 'settings'
+/** The settings Save sends (About you saves itself; appearance is this browser's own). */
+const SAVED_KEYS = ['models', 'monthly_budget_usd', 'weekly_target_minutes', 'server_side_fallbacks', 'vault_git_autocommit', 'auto_find_resources', 'overnight_batches', 'generation_concurrency'] as const
+
+/** What differs between the form and what's saved (models count once, however many changed). */
+function unsaved(draft: SettingsData['settings'], saved: SettingsData['settings']): Partial<SettingsData['settings']> {
+  const out: Record<string, unknown> = {}
+  for (const k of SAVED_KEYS) if (JSON.stringify(draft[k]) !== JSON.stringify(saved[k])) out[k] = draft[k]
+  return out as Partial<SettingsData['settings']>
+}
+
 export function SettingsPage() {
   const qc = useQueryClient()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
-  const [draft, setDraft] = useState<SettingsData['settings'] | null>(null)
+  const [draft, setDraftState] = useState<SettingsData['settings'] | null>(null)
   const [newKey, setNewKey] = useState(false)
+  // Edits you haven't saved are kept if you leave the page (drafts.ts, as answers are): they're here
+  // when you come back, with the bar that says so.
   useEffect(() => {
-    if (settings.data && !draft) setDraft(settings.data.settings)
+    if (settings.data && !draft) setDraftState({ ...settings.data.settings, ...(readDraft<Partial<SettingsData['settings']>>(UNSAVED) ?? {}) })
   }, [settings.data, draft])
+  const saved = settings.data?.settings
+  const changes = draft && saved ? unsaved(draft, saved) : {}
+  const dirty = Object.keys(changes).length > 0
+  const setDraft = (next: SettingsData['settings']) => {
+    setDraftState(next)
+    if (saved) writeDraft(UNSAVED, unsaved(next, saved))
+  }
+  const discard = () => {
+    clearDraft(UNSAVED)
+    if (saved) setDraftState(saved)
+  }
 
   const save = useMutation({
     meta: { inline: true },
@@ -70,8 +98,12 @@ export function SettingsPage() {
         },
       }),
     onSuccess: () => {
+      clearDraft(UNSAVED)
+      // What's shown is now what's saved (at once: the refetch only confirms it).
+      qc.setQueryData<SettingsData>(['settings'], (d) => (d && draft ? { ...d, settings: { ...d.settings, ...draft } } : d))
       qc.invalidateQueries({ queryKey: ['settings'] })
       qc.invalidateQueries({ queryKey: ['status'] })
+      island('Settings saved', 'saved')
     },
   })
   const reload = useMutation({
@@ -117,9 +149,12 @@ export function SettingsPage() {
         <Button size="sm" className="mt-3" onClick={() => reload.mutate()} loading={reload.isPending}>
           <RefreshCw className="h-4 w-4" /> Reload key from .env
         </Button>
+      </Card>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <label className="rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
+      <Card className="mt-6">
+        <SectionHeader icon={Wallet} title="Budget and study target" subtitle="What you'll spend on Claude each month at most, and how much you aim to study each week." />
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="border border-border p-4 text-sm">
             <span className="font-medium">Monthly budget (USD)</span>
             <input
               type="number"
@@ -140,7 +175,7 @@ export function SettingsPage() {
               studying keeps working.
             </span>
           </label>
-          <label className="rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
+          <label className="border border-border p-4 text-sm">
             <span className="font-medium">Weekly study target (minutes)</span>
             <input
               type="number"
@@ -156,11 +191,15 @@ export function SettingsPage() {
           </label>
         </div>
 
+      </Card>
+
+      <Card className="mt-6">
+        <SectionHeader icon={SlidersHorizontal} title="How the tutor works" subtitle="Which model does what, and what it does by itself." />
         {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
-        <details className="group mt-6 rounded-xl border border-border p-4 open:bg-surface-2/30">
+        <details className="group mt-4 border border-border p-4">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
             <Cpu className="h-4 w-4 text-muted" /> Model per task (advanced)
-            <span className="ml-auto text-xs text-muted transition-transform group-open:rotate-90">›</span>
+            <ChevronRight className="ml-auto h-4 w-4 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
           </summary>
           <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
           <div className="mt-3 grid gap-2">
@@ -183,8 +222,7 @@ export function SettingsPage() {
           </div>
         </details>
 
-        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} as="h3" title="Behaviour" />
-        <div className="grid gap-1 sm:grid-cols-2">
+        <div className="mt-4 grid gap-1 sm:grid-cols-2">
           <Toggle
             checked={draft.server_side_fallbacks}
             onChange={(v) => setDraft({ ...draft, server_side_fallbacks: v })}
@@ -228,17 +266,6 @@ export function SettingsPage() {
           </span>
         </label>
 
-        <div className="mt-6 flex items-center gap-3 border-t border-border pt-5">
-          <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending}>
-            Save settings
-          </Button>
-          {save.isSuccess && (
-            <span className="flex animate-pop items-center gap-1 text-sm text-good">
-              <CheckCircle2 className="h-4 w-4" /> Saved
-            </span>
-          )}
-          {save.error && <ErrorBox error={save.error} />}
-        </div>
       </Card>
 
       <Card className="mt-6">
@@ -272,6 +299,28 @@ export function SettingsPage() {
 
       <CurriculumResearch />
       <QuitCard />
+      {/* Only when something is different from what's saved: what it will save is everything above. */}
+      {(dirty || save.isPending || save.error != null) && (
+        <div role="region" aria-label="Unsaved changes" className="sticky bottom-0 z-20 -mx-6 mt-6 border-t border-accent/50 bg-bg/95 px-6 py-3 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="mr-auto text-sm">
+              <span className="font-medium">Unsaved changes</span>
+              <span className="text-muted"> to {plural(Object.keys(changes).length || 1, 'setting')}</span>
+            </p>
+            <Button variant="ghost" onClick={discard} disabled={save.isPending || !dirty}>
+              Discard
+            </Button>
+            <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!dirty}>
+              Save settings
+            </Button>
+          </div>
+          {save.error != null && (
+            <div className="mt-3">
+              <ErrorBox error={save.error} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -328,6 +377,7 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
 }
 
 function QuitCard() {
+  const confirm = useTwoStep()
   const quit = useMutation({
     meta: { inline: true }, mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
   return (
@@ -345,8 +395,15 @@ function QuitCard() {
       {quit.isSuccess ? (
         <p className="mt-3 text-sm text-good">Stopped. You can close this tab.</p>
       ) : (
-        <Button size="sm" className="mt-3" onClick={() => quit.mutate()} loading={quit.isPending}>
-          <Power className="h-4 w-4" /> Quit SWE Tutor
+        <Button
+          size="sm"
+          variant={confirm.armed ? 'danger' : 'secondary'}
+          className={clsx('mt-3', confirm.armed && ARMED)}
+          aria-pressed={confirm.armed === 'quit'}
+          onClick={() => confirm.press('quit', () => quit.mutate())}
+          loading={quit.isPending}
+        >
+          <Power className="h-4 w-4" /> {confirm.armed ? 'Click again to quit' : 'Quit SWE Tutor'}
         </Button>
       )}
       {quit.error != null && <div className="mt-3"><ErrorBox error={quit.error} /></div>}

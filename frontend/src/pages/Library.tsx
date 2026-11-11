@@ -3,10 +3,11 @@ import clsx from 'clsx'
 import { BookOpen, CalendarClock, Check, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useDraft } from '../drafts'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
-import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
+import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
@@ -246,7 +247,8 @@ function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen
 
 function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose: () => void }) {
   const qc = useQueryClient()
-  const [code, setCode] = useState('')
+  // Kept if the dialog closes (a stray click, Esc, another page): it's there when you open it again.
+  const [code, setCode, forget] = useDraft<string>(`leetcode:${problem.slug}`, () => '')
   const [minutes, setMinutes] = useState('')
   const [usedHelp, setUsedHelp] = useState(false)
   const submit = useMutation({
@@ -256,11 +258,13 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
         `/leetcode/${problem.slug}/submit`,
         { code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp },
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['leetcode'] }),
+    onSuccess: () => {
+      forget()
+      qc.invalidateQueries({ queryKey: ['leetcode'] })
+    },
   })
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-2xl animate-pop overflow-y-auto surface rounded-xl border border-border p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+    <Dialog label={`Submit ${problem.title}`} onClose={onClose} className="max-w-2xl p-6">
         <h2 className="text-lg font-semibold">{problem.title}</h2>
         <p className="text-sm text-muted">
           {problem.pattern} · {problem.difficulty}
@@ -272,6 +276,7 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
               onChange={(e) => setCode(e.target.value)}
               rows={14}
               spellCheck={false}
+              autoFocus
               placeholder="Paste your accepted solution…"
               className="field w-full p-3 font-mono text-sm"
             />
@@ -311,7 +316,6 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
             </Button>
           </div>
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }

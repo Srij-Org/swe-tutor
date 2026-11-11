@@ -144,7 +144,7 @@ export function TodayPage() {
       if (document.getElementById('menu') || !today.data?.onboarded || start.isPending) return
       e.preventDefault()
       if (open) navigate(`/session/${open.id}`)
-      else start.mutate()
+      else if (today.data.api_key) start.mutate() // without a key there's nothing to start (the page says so)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -249,7 +249,8 @@ export function TodayPage() {
                 <button
                   type="button"
                   onClick={() => start.mutate()}
-                  disabled={start.isPending}
+                  disabled={start.isPending || !t.api_key}
+                  title={t.api_key ? undefined : 'Add your Anthropic API key in Settings first'}
                   className="group flex w-full items-center justify-between gap-4 text-left disabled:opacity-60"
                 >
                   <span className="font-display text-2xl font-medium">{start.isPending ? 'Planning…' : 'Start session'}</span>

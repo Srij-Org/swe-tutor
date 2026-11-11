@@ -1,12 +1,14 @@
 import clsx from 'clsx'
 import { ArrowLeft, CircleAlert, Flame, Loader2 } from 'lucide-react'
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import type { Tone } from './tones'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorText, isUnreachable } from '../api'
 import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
+import { useFocusTrap, useRestoreFocus } from '../focus'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
 type Size = 'sm' | 'md' | 'lg'
@@ -101,6 +103,43 @@ export function Frame({
     >
       {children}
     </div>
+  )
+}
+
+/** A layer over the page for one job (submit a solution, read a file). It takes the keyboard and holds
+ * Tab while it's open, Esc or a click outside closes it, and focus goes back to where it was. */
+export function Dialog({ label, onClose, className, children }: { label: string; onClose: () => void; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useRestoreFocus()
+  useFocusTrap(box)
+  useEffect(() => {
+    if (!box.current?.contains(document.activeElement)) box.current?.focus()
+  }, [])
+  useEffect(() => {
+    // Caught first: Esc here closes this, not whatever the page under it does with Esc.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+  return createPortal(
+    // (mousedown, so a drag that starts in a field and ends outside doesn't close it)
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className={clsx('max-h-[90vh] w-full overflow-y-auto border border-border-strong bg-bg outline-none', className)}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
   )
 }
 

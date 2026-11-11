@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
 import { api, CORRECT_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
+import { useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { useStartDrill } from '../components/today/DrillCard'
 import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
@@ -94,7 +95,7 @@ export function ApplicationPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {a.reviewed && <Readiness a={a} />}
-          <ProfileEditor a={a} onSave={(profile) => patch.mutate({ profile })} saving={patch.isPending} />
+          <ProfileEditor a={a} onSave={(profile, saved) => patch.mutate({ profile }, { onSuccess: saved })} saving={patch.isPending} />
           <Recent a={a} />
           <Reported a={a} />
           <Debrief a={a} />
@@ -117,8 +118,9 @@ export function ApplicationPage() {
   )
 }
 
-function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p: InterviewProfile) => void; saving: boolean }) {
-  const [draft, setDraft] = useState<InterviewProfile | null>(null)
+function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p: InterviewProfile, saved: () => void) => void; saving: boolean }) {
+  // Edits are kept if you leave before saving (drafts.ts), and until the save has gone through.
+  const [draft, setDraft] = useDraft<InterviewProfile | null>(`profile:${a.id}`, () => null)
   const p = draft ?? a.profile
   const rounds = p.rounds ?? []
   const set = (next: InterviewProfile) => setDraft(next)
@@ -140,10 +142,7 @@ function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p
                 size="sm"
                 variant="primary"
                 loading={saving}
-                onClick={() => {
-                  onSave(draft)
-                  setDraft(null)
-                }}
+                onClick={() => onSave(draft, () => setDraft(null))}
               >
                 Save profile
               </Button>

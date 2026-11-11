@@ -5,7 +5,8 @@ import { Briefcase, FileText, FolderInput, History, Plus, Trash2, X } from 'luci
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList } from '../api'
-import { AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader } from '../components/ui'
+import clsx from 'clsx'
+import { ARMED, AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
 
 const SOURCE: Record<ApplicationSummary['source'], string> = {
   imported: 'Imported profile',
@@ -200,6 +201,7 @@ function CV({ hasCv }: { hasCv: boolean }) {
 function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
   const qc = useQueryClient()
   const [label, setLabel] = useState('')
+  const confirm = useTwoStep()
   const save = useMutation({
     mutationFn: (next: Exclusion[]) => api.put<{ exclusions: Exclusion[] }>('/interviews/exclusions', { exclusions: next }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['interviews'] }),
@@ -221,9 +223,11 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
             </div>
             <button
               type="button"
-              aria-label={`Remove ${e.label}`}
-              className="text-faint hover:text-text"
-              onClick={() => save.mutate(exclusions.filter((_, j) => j !== i))}
+              aria-label={confirm.armed === e.label ? `Click again to remove ${e.label}` : `Remove ${e.label}`}
+              title={confirm.armed === e.label ? 'Click again to remove' : 'Remove (two clicks)'}
+              aria-pressed={confirm.armed === e.label}
+              className={clsx('p-0.5', confirm.armed === e.label ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
+              onClick={() => confirm.press(e.label, () => save.mutate(exclusions.filter((_, j) => j !== i)))}
             >
               <Trash2 className="h-4 w-4" />
             </button>
