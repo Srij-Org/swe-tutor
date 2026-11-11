@@ -81,6 +81,22 @@ describe('Today', () => {
   })
 })
 
+describe('Today without an API key', () => {
+  it('holds Start back (the button and Enter) and points at Settings', async () => {
+    const usual = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).endsWith('/today') && init?.method !== 'POST' ? json({ ...TODAY, api_key: false }) : usual(url, init),
+    )
+    show()
+    const start = (await screen.findByText('Start session')).closest('button')!
+    expect(start.disabled).toBe(true)
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings')
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(posted).toEqual([])
+  })
+})
+
 describe("Today's frontier", () => {
   it('opens a topic from anywhere on its row, with Study and Test out still their own', async () => {
     show()

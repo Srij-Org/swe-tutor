@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import { DecodeTitle, LinkButton, scramble, Segmented, useTwoStep } from './ui'
+import { DecodeTitle, Dialog, LinkButton, scramble, Segmented, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -96,5 +96,47 @@ describe('LinkButton (a link that is the action)', () => {
     expect(screen.getByRole('link', { name: 'The map' }).getAttribute('href')).toBe('/map')
     expect(screen.getByRole('link', { name: 'Obsidian' }).getAttribute('href')).toBe('obsidian://open?file=x')
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('Dialog (a layer over the page for one job)', () => {
+  function Opener() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Submit a solution
+        </button>
+        {open && (
+          <Dialog label="Submit Two Sum" onClose={() => setOpen(false)}>
+            <textarea aria-label="Your solution" />
+            <button type="button">Get review</button>
+          </Dialog>
+        )}
+      </>
+    )
+  }
+
+  it('takes the keyboard, closes on Esc and gives focus back', async () => {
+    render(<Opener />)
+    const opener = screen.getByRole('button', { name: 'Submit a solution' })
+    opener.focus()
+    fireEvent.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Submit Two Sum' })
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => {}) // focus goes back a moment later, once the layer is gone
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('closes on a click outside it, not inside', () => {
+    render(<Opener />)
+    fireEvent.click(screen.getByRole('button', { name: 'Submit a solution' }))
+    fireEvent.mouseDown(screen.getByLabelText('Your solution'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole('dialog').parentElement!)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
