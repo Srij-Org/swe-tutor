@@ -85,11 +85,13 @@ export const api = {
 export async function streamChat(
   body: { thread: string; message: string; draft?: string; hint_level?: number },
   onText: (chunk: string) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch('/api/tutor/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
   if (!res.ok || !res.body) throw new ApiError('The tutor is unavailable right now.', res.status)
   const reader = res.body.getReader()

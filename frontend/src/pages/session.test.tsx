@@ -168,6 +168,55 @@ describe('ending a session', () => {
   })
 })
 
+describe('when something fails', () => {
+  it('Try again after a failed End ends the session, rather than moving to the next question', async () => {
+    let ends = 0
+    const next = vi.fn(() => step)
+    routes.push([/\/current$/, () => step], [/\/next$/, next])
+    routes.push([/\/end$/, () => (++ends === 1 ? json({ detail: 'The database is busy.' }, 503) : { summary: { questions: 1, correct: 1, topics: [], minutes: 3 } })])
+    routes.push([/\/graph$/, () => ({ tracks: [], edges: [], topics: [] })])
+    open()
+    fireEvent.click(await screen.findByText('End session'))
+    fireEvent.click(screen.getByText('Click again to end'))
+    expect(await screen.findByText('The database is busy.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(ends).toBe(2))
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  it('a hint asked for while the tutor is still replying is not counted against the answer', async () => {
+    let sent: { hints_used?: number } = {}
+    routes.push([/\/current$/, () => step], [/\/tutor\/chat$/, () => new Promise<Response>(() => {})]) // a reply that never ends
+    routes.push([/\/answer$/, (_url, init) => ((sent = JSON.parse(String(init?.body))), result(1))])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    expect(sent.hints_used).toBe(1)
+  })
+})
+
+describe('while an answer is marked', () => {
+  it('says so, and only the button you pressed shows it', async () => {
+    let finish!: (r: Response) => void
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => new Promise<Response>((r) => (finish = r))])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    expect(await screen.findByText('Marking your answer…')).toBeTruthy()
+    expect(document.querySelectorAll('.animate-spin')).toHaveLength(1)
+    finish(json(result(1)))
+    await screen.findByText('Correct')
+  })
+})
+
 describe('half-written answers', () => {
   it('a skipped question takes its draft with it', async () => {
     const next: Step = { ...itemStep(item('short', { id: 8, prompt: 'What does 2>&1 do?' })), progress: { done: 4, total: 10, minutes_left: 18 } }

@@ -187,6 +187,8 @@ export function SessionPage() {
   const [advancing, setAdvancing] = useState(false)
   const [ending, setEnding] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
+  /** What was being done when `advanceError` happened, so Try again does that (not always "next"). */
+  const [failed, setFailed] = useState<'next' | 'skip' | 'end' | null>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
   const [loadedOnce, setLoadedOnce] = useState(false)
@@ -299,16 +301,18 @@ export function SessionPage() {
     setMoved(true)
     setAdvancing(true)
     setAdvanceError(null)
-    qc.setQueryData(key, undefined)
+    setFailed(null)
     try {
       const next = await api.post<Step>(`/sessions/${sessionId}/${path}`)
       if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)
       setDraft({ text: '', hintLevel: 0 })
       setAnswered(false)
-      window.scrollTo({ top: 0 })
+      const scrolls = scrollEl() // the new step opens at its top (the page scrolls inside this, not the window)
+      if (scrolls) scrolls.scrollTop = 0
     } catch (e) {
       setAdvanceError(e)
+      setFailed(path)
     } finally {
       setAdvancing(false)
       qc.invalidateQueries({ queryKey: ['today'] })
@@ -329,11 +333,13 @@ export function SessionPage() {
     setEnding(true)
     setAdvancing(true)
     setAdvanceError(null)
+    setFailed(null)
     try {
       const r = await api.post<{ summary: SessionSummary }>(`/sessions/${sessionId}/end`)
       qc.setQueryData(key, { type: 'complete', summary: r.summary })
     } catch (e) {
       setAdvanceError(e)
+      setFailed('end')
     } finally {
       setEnding(false)
       setAdvancing(false)
@@ -510,7 +516,11 @@ export function SessionPage() {
               <div className="space-y-3">
                 <ErrorBox
                   error={error}
-                  onRetry={error instanceof ApiError && error.status === 404 ? undefined : () => (advanceError ? go('next') : current.refetch())}
+                  onRetry={
+                    error instanceof ApiError && error.status === 404
+                      ? undefined
+                      : () => (failed === 'end' ? endSession() : failed ? go(failed) : current.refetch())
+                  }
                 />
                 <p className="text-sm">
                   <Link to="/" className="text-accent underline">

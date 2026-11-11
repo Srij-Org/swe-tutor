@@ -53,11 +53,19 @@ export function Button({
   loading,
   className,
   children,
+  autoFocus,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }) {
+  // `autoFocus` takes the keyboard without scrolling to the button: Continue sits under the feedback,
+  // and the browser's own autofocus would open a long explanation at its bottom.
+  const own = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (autoFocus) own.current?.focus({ preventScroll: true })
+  }, [])
   return (
     <button
       {...props}
+      ref={own}
       disabled={props.disabled || loading}
       className={buttonClass(variant, size, className)}
     >

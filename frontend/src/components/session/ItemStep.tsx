@@ -1,7 +1,8 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { islandError } from '../Island'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
@@ -73,6 +74,8 @@ export function ItemStep({
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  /** The button that sent the answer being marked (`c3`, `dk`, `new`): only it shows the spinner. */
+  const [sentWith, setSentWith] = useState<string | null>(null)
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
   const twoStep = useTwoStep()
   const [error, setError] = useState<unknown>(null)
@@ -132,6 +135,7 @@ export function ItemStep({
     if (submitting || result) return
     if (!dontKnow && !unfamiliar && !hasAnswer(item, draft)) return
     setSubmitting(true)
+    setSentWith(dontKnow ? 'dk' : unfamiliar ? 'new' : `c${confidence}`)
     setError(null)
     try {
       const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
@@ -157,12 +161,14 @@ export function ItemStep({
   const hint = () => {
     if (hints >= MAX_HINTS || result || isDiagnostic) return
     const next = hints + 1
-    setHints(next)
-    onDraftChange(draftText(item, draft), next)
-    tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
+    // Asked first: a hint the tutor didn't take (it's still replying) isn't counted against the answer.
+    const taken = tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
       draft: draftText(item, draft),
       hintLevel: next,
     })
+    if (!taken) return
+    setHints(next)
+    onDraftChange(draftText(item, draft), next)
   }
 
   // "Just show me the answer": back to the plain "I don't know" view, with the answer.
@@ -382,7 +388,9 @@ export function ItemStep({
       ) : !result ? (
         <div className="space-y-3 border-t border-border pt-4">
           <p className="text-sm text-muted" aria-live="polite">
-            {twoStep.armed ? (
+            {submitting ? (
+              <span className="font-medium text-text">Marking your answer…</span>
+            ) : twoStep.armed ? (
               <span className="font-medium text-accent">
                 {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm, or choose another.
               </span>
@@ -406,8 +414,8 @@ export function ItemStep({
               <Button
                 key={c.value}
                 onClick={() => twoStep.press(`c${c.value}`, () => submit(c.value))}
-                disabled={!hasAnswer(item, draft)}
-                loading={submitting}
+                disabled={!hasAnswer(item, draft) || submitting}
+                loading={submitting && sentWith === `c${c.value}`}
                 variant={c.value >= 3 ? 'primary' : 'secondary'}
                 className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
                 aria-pressed={twoStep.armed === `c${c.value}`}
@@ -637,13 +645,25 @@ export function FeedbackView({
 
   const dispute = async () => {
     if (!result.attempt_id || !reason.trim()) return
-    const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
-    setDisputeResult(r)
-    setDisputing(false)
+    try {
+      const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
+      setDisputeResult(r)
+      setDisputing(false)
+    } catch (e) {
+      islandError(e)
+    }
   }
 
+  // The feedback opens at its verdict: if that landed low on the screen (a long question above it),
+  // bring it up, rather than opening at the Continue button below the explanation.
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = top.current
+    if (el && !past && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' })
+  }, [])
+
   return (
-    <div className="animate-step-in space-y-4 border-t border-border pt-4">
+    <div ref={top} className="animate-step-in scroll-mt-24 space-y-4 border-t border-border pt-4">
       <div
         className={clsx(
           'flex flex-wrap items-center gap-3 rounded-lg border p-3',

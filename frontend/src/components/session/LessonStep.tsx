@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
-import { useContext, useEffect, useState, type ComponentType } from 'react'
+import { useCallback, useContext, useEffect, useState, type ComponentType } from 'react'
 import { Link } from 'react-router'
 import { api, errorText, type GraphData, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
@@ -494,12 +494,14 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   const confirmed = summary.confirmed ?? []
   // The end of a session is the brain's moment: what you learned ignites in it, above the recap (on
   // the Mac, where the brain is drawn; elsewhere a mark of done stands in).
-  const brain = !CLOUD && drawable
+  const [noBrain, setNoBrain] = useState(false) // it couldn't be drawn after all: the done mark stands in
+  const brainFailed = useCallback(() => setNoBrain(true), [])
+  const brain = !CLOUD && drawable && !noBrain
   const ignite = [...new Set(learned.length ? learned.map((l) => l.topicId) : summary.topics)]
 
   return (
     <div className="space-y-8 text-center">
-      {brain && <IgniteBrain ids={ignite} />}
+      {brain && <IgniteBrain ids={ignite} onFail={brainFailed} />}
       <div className="flex flex-col items-center">
         {brain ? (
           <div className="h-[38vh]" aria-hidden />
@@ -594,7 +596,8 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
           </p>
         </div>
       )}
-      <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>
+      {/* The phone never writes the vault (the Mac does, the next time it runs). */}
+      {!CLOUD && <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>}
       <div className="flex justify-center gap-3">
         <Link to="/">
           <Button variant="primary">Back to Today</Button>
