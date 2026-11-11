@@ -1,7 +1,8 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { DecodeTitle, scramble, Segmented, useTwoStep } from './ui'
+import { MemoryRouter } from 'react-router'
+import { DecodeTitle, LinkButton, scramble, Segmented, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -81,5 +82,19 @@ describe('Segmented (a radio group)', () => {
     fireEvent.keyDown(group, { key: 'ArrowLeft' })
     fireEvent.keyDown(group, { key: 'ArrowLeft' })
     expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true')
+  })
+})
+
+describe('LinkButton (a link that is the action)', () => {
+  it('is one element: a link that looks like a button, never a button inside a link', () => {
+    render(
+      <MemoryRouter>
+        <LinkButton to="/map">The map</LinkButton>
+        <LinkButton href="obsidian://open?file=x">Obsidian</LinkButton>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: 'The map' }).getAttribute('href')).toBe('/map')
+    expect(screen.getByRole('link', { name: 'Obsidian' }).getAttribute('href')).toBe('obsidian://open?file=x')
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

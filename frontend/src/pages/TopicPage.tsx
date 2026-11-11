@@ -11,7 +11,7 @@ import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { CLOUD } from '../mode'
 import { MathsNotation } from '../components/math/notation'
-import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
+import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -131,11 +131,9 @@ export function TopicPage() {
                   <Bot className="h-4 w-4" /> Ask
                 </Button>
               )}
-              <a href={t.obsidian_uri}>
-                <Button>
-                  <BookMarked className="h-4 w-4" /> Obsidian
-                </Button>
-              </a>
+              <LinkButton href={t.obsidian_uri}>
+                <BookMarked className="h-4 w-4" /> Obsidian
+              </LinkButton>
             </div>
           </div>
           {blocked.length > 0 && <InTheWay t={t} />}

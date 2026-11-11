@@ -104,6 +104,13 @@ export function Frame({
   )
 }
 
+/** A row that opens something: the whole row is the target (its main link, `ROW_LINK`, is stretched
+ * over it) and it answers the pointer, while the other controls in it (`ROW_ABOVE`) stay their own.
+ * Only for rows where a click goes somewhere: nothing else should light up under the pointer. */
+export const ROW = 'group/row relative transition-colors duration-150 hover:bg-surface'
+export const ROW_LINK = "font-medium transition-colors duration-150 group-hover/row:text-accent after:absolute after:inset-0 after:content-['']"
+export const ROW_ABOVE = 'relative z-10'
+
 /** A panel. Every card in the app is a HUD frame now. */
 export const Card = Frame
 

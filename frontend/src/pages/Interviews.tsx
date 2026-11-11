@@ -90,7 +90,7 @@ export function InterviewsPage() {
 function ApplicationRow({ a }: { a: ApplicationSummary }) {
   return (
     <Link to={`/interviews/${a.id}`} className="block">
-      <Card className="p-4">
+      <Card interactive className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">{a.company}</p>

@@ -78,7 +78,7 @@ export function CodebasesPage() {
 function CodebaseRow({ c }: { c: CodebaseSummary }) {
   return (
     <Link to={`/codebases/${c.slug}`} className="block">
-      <Card className="p-4">
+      <Card interactive className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">{c.name}</p>

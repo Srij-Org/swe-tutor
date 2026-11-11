@@ -1,7 +1,7 @@
 // Today, beside the brain: the launch block says what today's session holds, Enter starts it when
 // nothing else has the keyboard, and the counter under the brain says how much of it is lit.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, Today } from '../api'
@@ -78,6 +78,20 @@ describe('Today', () => {
     fireEvent.keyDown(chip, { key: 'Enter' })
     await waitFor(() => expect(screen.getByRole('button', { name: /Start session/ })).toBeTruthy())
     expect(posted).toEqual([])
+  })
+})
+
+describe("Today's frontier", () => {
+  it('opens a topic from anywhere on its row, with Study and Test out still their own', async () => {
+    show()
+    const topic = await screen.findByRole('link', { name: 'Generators' })
+    expect(topic.getAttribute('href')).toBe('/topic/py-gen')
+    const row = topic.closest('li')!
+    expect(row.className).toContain('relative') // the link is stretched over the row…
+    expect(topic.className).toContain('after:inset-0')
+    const study = within(row).getByRole('button', { name: /Study/ })
+    expect(study.parentElement!.className).toContain('z-10') // …and the buttons sit above it
+    expect(within(row).getByRole('button', { name: /Test out/ })).toBeTruthy()
   })
 })
 

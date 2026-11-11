@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
-import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PAGE, PageHeader, ProgressBar, Ring, SectionHeader, Segmented } from '../components/ui'
+import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
@@ -220,13 +220,13 @@ function LeetCode() {
 
 function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen: (p: LeetCodeProblem) => void }) {
   return (
-    <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+    <ul className="mt-3 divide-y divide-border border border-border">
       {problems.map((p) => (
-        <li key={p.slug} className={clsx('flex items-center justify-between gap-3 px-3 py-2 text-sm transition-colors hover:bg-surface-2/50', !p.unlocked && 'opacity-50')}>
-          <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 hover:text-accent">
+        <li key={p.slug} className={clsx(ROW, 'flex items-center justify-between gap-3 px-3 py-2 text-sm', !p.unlocked && 'opacity-50')}>
+          <a href={p.url} target="_blank" rel="noreferrer" className={clsx(ROW_LINK, 'inline-flex min-w-0 items-center gap-1 font-normal!')}>
             <span className="truncate">{p.title}</span> <ExternalLink className="h-3 w-3 shrink-0" />
           </a>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-2')}>
             {p.premium && <Badge>premium</Badge>}
             <Badge tone="neutral">{p.difficulty}</Badge>
             {p.status === 'solved' && (

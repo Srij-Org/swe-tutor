@@ -10,7 +10,7 @@ import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
-import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -304,9 +304,9 @@ export function TodayPage() {
               <Frame className="!p-0">
                 <ul>
                   {t.frontier.map((f) => (
-                    <li key={f.topic_id} className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0">
+                    <li key={f.topic_id} className={clsx(ROW, 'flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0')}>
                       <div className="min-w-0">
-                        <Link to={`/topic/${f.topic_id}`} className="font-medium hover:text-accent">
+                        <Link to={`/topic/${f.topic_id}`} className={ROW_LINK}>
                           {f.name}
                         </Link>
                         <p className="flex items-center gap-1.5 font-mono text-xs text-muted">
@@ -319,7 +319,7 @@ export function TodayPage() {
                           )}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-1.5')}>
                         <LevelDots edge={f.level - 1} target={f.target} />
                         <Button
                           size="sm"
@@ -333,7 +333,6 @@ export function TodayPage() {
                         </Button>
                         <Button
                           size="sm"
-                          variant="ghost"
                           className="whitespace-nowrap"
                           onClick={() => focus.mutate(f.topic_id)}
                           loading={focus.isPending && focus.variables === f.topic_id}

@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
 import { WriteItDown } from '../components/projects/WriteItDown'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, PAGE, PageError, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
@@ -58,7 +58,7 @@ export function ProjectsPage() {
           <SectionHeader className="mb-4" icon={Lightbulb} title="Proposals" subtitle="Designed around your current frontier." />
           <div className="stagger grid gap-4 lg:grid-cols-3">
             {proposed.map((p, i) => (
-              <Card key={p.id} interactive className="relative flex flex-col overflow-hidden" style={{ '--i': i } as React.CSSProperties}>
+              <Card key={p.id} className="relative flex flex-col overflow-hidden" style={{ '--i': i } as React.CSSProperties}>
                 <div className="absolute inset-x-0 top-0 h-0.5 bg-accent/70" aria-hidden />
                 <h3 className="font-semibold">{p.title}</h3>
                 <p className="mt-1 text-xs text-muted">
@@ -133,7 +133,6 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
         {path.data.map((p, i) => (
           <li key={p.key}>
             <Card
-              interactive={p.state !== 'locked'}
               className={clsx('flex h-full flex-col', p.state === 'locked' && 'border-dashed bg-surface/60 shadow-none', p.state === 'active' && 'border-accent/50')}
             >
               <div className="flex items-center gap-2.5">
@@ -212,11 +211,9 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
             </div>
           </div>
         <div className="flex gap-2">
-          <a href={p.obsidian_uri}>
-            <Button size="sm">
-              <BookMarked className="h-4 w-4" /> Project note
-            </Button>
-          </a>
+          <LinkButton size="sm" href={p.obsidian_uri}>
+            <BookMarked className="h-4 w-4" /> Project note
+          </LinkButton>
           <Button
             size="sm"
             variant="ghost"

@@ -13,7 +13,7 @@ import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { stepScope, textKey, useDraft } from '../../drafts'
 import { StepPaused } from './paused'
-import { Badge, Button, LEVEL_NAMES, StreakFlame, useCountUp } from '../ui'
+import { Badge, Button, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
 export type MasteredLevel = { topic: string; topicId: string; level: number }
@@ -599,12 +599,10 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       {/* The phone never writes the vault (the Mac does, the next time it runs). */}
       {!CLOUD && <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>}
       <div className="flex justify-center gap-3">
-        <Link to="/">
-          <Button variant="primary">Back to Today</Button>
-        </Link>
-        <Link to="/map">
-          <Button>See your map</Button>
-        </Link>
+        <LinkButton variant="primary" to="/">
+          Back to Today
+        </LinkButton>
+        <LinkButton to="/map">See your map</LinkButton>
       </div>
     </div>
   )
