@@ -245,9 +245,10 @@ export function BrainMap({
         </p>
       </div>
 
-      <nav ref={regionsNav} aria-label="Regions" className="pointer-events-auto absolute top-28 left-6 w-56 max-lg:hidden">
-        <p className="eyebrow mb-2 text-faint">regions</p>
-        <ul>
+      {/* Bounded above the legend: on a short window (or with many tracks) the list scrolls rather than running into it. */}
+      <nav ref={regionsNav} aria-label="Regions" className="pointer-events-auto absolute top-28 bottom-36 left-6 flex w-56 flex-col max-lg:hidden">
+        <p className="eyebrow mb-2 text-muted">regions</p>
+        <ul className="min-h-0 overflow-y-auto">
           {regions.map((r) => (
             <li key={r.id}>
               <button

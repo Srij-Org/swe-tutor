@@ -210,7 +210,9 @@ function LeetCode() {
             <div className="mb-2 flex items-center gap-3">
               <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
               <h2 className="font-semibold">{pattern}</h2>
-              <ProgressBar value={done / ps.length} className="w-20" />
+              <div className="w-20 shrink-0">
+                <ProgressBar value={done / ps.length} />
+              </div>
               <span className="text-xs text-muted tabular-nums">
                 {done}/{ps.length}
               </span>

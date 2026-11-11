@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useBaseTitle } from '../../title'
 import clsx from 'clsx'
 import { Home, ListTree, MoreHorizontal, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router'
@@ -19,6 +20,7 @@ export const PHONE_TABS: { to: string; label: string; icon: typeof Home }[] = [
 export function PhoneLayout() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: 120_000 })
   const location = useLocation()
+  useBaseTitle(PHONE_TABS.find((t) => (t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to)))?.label)
   const budget = status.data?.budget
   return (
     <div className="page-backdrop min-h-dvh">
