@@ -6,7 +6,7 @@ import { Archive, ArchiveRestore, Briefcase, Check, ExternalLink, Gauge, Globe, 
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, CORRECT_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
+import { api, CORRECT_SCORE, PARTLY_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
 import { useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { useStartDrill } from '../components/today/DrillCard'
@@ -401,7 +401,7 @@ function Recent({ a }: { a: ApplicationDetail }) {
             <li key={h.attempt_id} className="flex items-baseline gap-3">
               <span className="w-24 shrink-0 font-mono text-xs text-faint">{ROUND_NAMES[h.round]}</span>
               <span className="min-w-0 flex-1 truncate">{h.prompt}</span>
-              <Badge tone={h.score >= CORRECT_SCORE ? 'good' : h.score >= 0.4 ? 'warn' : 'bad'}>{Math.round(h.score * 100)}%</Badge>
+              <Badge tone={h.score >= CORRECT_SCORE ? 'good' : h.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(h.score * 100)}%</Badge>
             </li>
           ))}
         </ul>

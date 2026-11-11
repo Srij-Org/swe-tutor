@@ -143,7 +143,7 @@ export function WelcomePage() {
           ))}
         </div>
         <Button variant="primary" size="lg" className="mt-6" onClick={() => begin.mutate()} loading={begin.isPending} disabled={!hasKey}>
-          Begin
+          Start learning
         </Button>
         {!hasKey && <p className="mt-2 text-xs text-muted">Connect Claude first: questions are generated for you.</p>}
         {begin.error && <div className="mt-3"><ErrorBox error={begin.error} /></div>}

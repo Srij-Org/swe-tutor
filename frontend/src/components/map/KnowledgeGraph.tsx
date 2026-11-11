@@ -494,8 +494,8 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
         )}
       </div>
       <p className="mt-2 text-xs text-muted">
-        Click a topic to light up what it needs and what it unlocks. <kbd>/</kbd> find · <kbd>F</kbd> frontier ·{' '}
-        <kbd>0</kbd> whole map · <kbd>Esc</kbd> clear
+        Click a topic to light up what it needs and what it unlocks; double-click to open it. <kbd>/</kbd> find ·{' '}
+        <kbd>F</kbd> frontier · <kbd>0</kbd> whole map · <kbd>Esc</kbd> clear
       </p>
     </div>
   )

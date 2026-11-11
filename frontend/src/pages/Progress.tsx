@@ -22,6 +22,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { kindLabel } from '../labels'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { axisTick, ChartTooltip, EndGlow, Fade, GRID, rampAt, shortDay } from '../components/charts'
@@ -111,12 +112,6 @@ export function ProgressPage() {
   )
 }
 
-const KIND_LABEL: Record<string, string> = {
-  mcq: 'Multiple choice', short: 'Short answer', predict_output: 'Predict the output', parsons: 'Put lines in order',
-  numeric: 'Number or expression', code: 'Write code', modify: 'Change code', fix: 'Fix a bug', shell: 'Shell task',
-  scenario: 'Scenario', review_diff: 'Code review', design: 'Design writing',
-}
-
 /** Typical minutes per answer for each kind of question: slow formats with low scores stand out. */
 function TimeByKind({ p }: { p: ProgressData }) {
   const rows = p.time_by_kind
@@ -128,7 +123,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
       <ul className="mt-4 space-y-2.5">
         {rows.map((r) => (
           <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
-            <span className="truncate">{KIND_LABEL[r.kind] ?? r.kind}</span>
+            <span className="truncate">{kindLabel(r.kind)}</span>
             <ProgressBar value={r.median_minutes / longest} className="h-1.5" />
             <span className="text-xs text-muted tabular-nums max-sm:col-span-2">
               {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}
@@ -139,7 +134,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
       <DataTable
         caption="Time per answer by kind of question"
         head={['Kind', 'Typical minutes', 'Right', 'Answers']}
-        rows={rows.map((r) => [KIND_LABEL[r.kind] ?? r.kind, r.median_minutes, pct(r.right), r.answers])}
+        rows={rows.map((r) => [kindLabel(r.kind), r.median_minutes, pct(r.right), r.answers])}
       />
     </Card>
   )
@@ -219,7 +214,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
       <SectionHeader
         icon={Target}
         title="Right first time, by week"
-        subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}–85% is the sweet spot: hard enough to be learning.`}
+        subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}% or a little above is the sweet spot: hard enough to be learning.`}
       />
       <div className="mt-4 h-56">
         <ResponsiveContainer>
@@ -297,7 +292,7 @@ function Consistency({ p }: { p: ProgressData }) {
           ))}
           More
         </span>
-        <span>0 · up to 15 min · 30 · 60 · 2 h · more</span>
+        <span>minutes studied in a day: none, up to 15, 30, 60, 2 hours, more</span>
       </div>
       {bw.minutes > 0 && (
         <p className="mt-4 flex items-center gap-2 border-l border-heat-4 bg-surface-2/60 px-3 py-2 text-sm">

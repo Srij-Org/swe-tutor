@@ -119,9 +119,21 @@ describe('the Map', () => {
     expect(screen.getByTestId('where').textContent).toBe('/map?track=maths')
   })
 
+  it('search takes the arrow keys: Down moves through what was found, Enter opens that one', async () => {
+    show()
+    const search = await screen.findByRole('combobox', { name: 'Find a topic in the brain' })
+    fireEvent.change(search, { target: { value: 'o' } }) // GPUs and accelerators, The roofline model, An older addition, Vectors
+    const found = within(screen.getByRole('listbox', { name: 'Topics found' })).getAllByRole('option')
+    expect(found[0].getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(search, { key: 'ArrowDown' })
+    expect(found[1].getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(await screen.findByRole('heading', { name: 'The roofline model' })).toBeTruthy()
+  })
+
   it('finds a topic and shows its card, with its recall; Esc closes it', async () => {
     show()
-    const search = await screen.findByRole('searchbox', { name: 'Find a topic in the brain' })
+    const search = await screen.findByRole('combobox', { name: 'Find a topic in the brain' })
     fireEvent.keyDown(window, { key: '/' })
     expect(document.activeElement).toBe(search)
     fireEvent.change(search, { target: { value: 'gpu' } })

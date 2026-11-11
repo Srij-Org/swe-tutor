@@ -408,7 +408,7 @@ function Learn({
             subtitle="Curriculum topics this codebase relies on. While it's active they join your goals, so daily sessions cover them too."
             action={
               <Button size="sm" onClick={onDiagnose} loading={diagnosing} title="A few questions to skip what you already know">
-                <Stethoscope className="h-4 w-4" /> Check what I know
+                <Stethoscope className="h-4 w-4" /> Map what I already know
               </Button>
             }
           />

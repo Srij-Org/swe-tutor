@@ -4,7 +4,8 @@ import { BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, Fol
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
+import { kindLabel } from '../labels'
+import { api, CORRECT_SCORE, PARTLY_SCORE, type LearnerNote, type TopicDetail } from '../api'
 import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
@@ -171,7 +172,7 @@ export function TopicPage() {
                         <ProgressBar value={l.p} tone={l.status === 'mastered' ? 'good' : 'accent'} />
                         <p className="mt-1 text-xs text-muted">
                           {l.status !== 'mastered'
-                            ? l.status
+                            ? l.status.replace(/_/g, ' ')
                             : l.confirmed
                               ? 'mastered, confirmed by a review'
                               : l.inferred
@@ -300,8 +301,8 @@ export function TopicPage() {
                   <li key={a.id} className="flex items-center justify-between gap-4 py-2">
                     <span className="truncate text-muted">{a.prompt.replace(/[`#*]/g, '')}</span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
-                      L{a.level} {a.kind}
-                      <Badge tone={a.score >= CORRECT_SCORE ? 'good' : a.score >= 0.4 ? 'warn' : 'bad'}>{Math.round(a.score * 100)}%</Badge>
+                      L{a.level} · {kindLabel(a.kind).toLowerCase()}
+                      <Badge tone={a.score >= CORRECT_SCORE ? 'good' : a.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(a.score * 100)}%</Badge>
                     </span>
                   </li>
                 ))}

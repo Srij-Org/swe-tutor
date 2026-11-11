@@ -386,16 +386,18 @@ export function BrainMap({
 
       {brain.data && history.data && <WeekScrub brain={brain.data} history={history.data} />}
 
-      <dl className="absolute right-6 bottom-6 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 font-mono text-xs text-faint max-lg:hidden">
+      <dl className="absolute right-6 bottom-6 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 font-mono text-xs text-muted max-lg:hidden">
         {[
           ['drag', 'turn'],
           ['scroll', 'zoom'],
+          ['click', 'topic card'],
+          ['double-click', 'open topic'],
           ['/', 'find'],
           ['t', 'flat graph'],
           ['esc', 'back out'],
         ].map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-right text-muted">{k}</dt>
+            <dt className="text-right text-text/80">{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
@@ -419,6 +421,9 @@ function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // The result the arrow keys are on (Enter flies to it); back to the first whenever what you typed changes.
+  const [at, setAt] = useState(0)
+  useEffect(() => setAt(0), [q])
   const choose = (id: string) => {
     setQ('')
     input.current?.blur()
@@ -433,7 +438,11 @@ function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && matches[0]) choose(matches[0].id)
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            if (matches.length) setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length)
+          }
+          if (e.key === 'Enter' && matches.length) choose((matches[at] ?? matches[0]).id)
           if (e.key === 'Escape') {
             setQ('')
             e.currentTarget.blur()
@@ -441,17 +450,23 @@ function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }
         }}
         placeholder="Find a topic"
         aria-label="Find a topic in the brain"
+        role="combobox"
+        aria-expanded={matches.length > 0}
+        aria-controls="map-search-results"
+        aria-activedescendant={matches[at] ? `map-search-${matches[at].id}` : undefined}
         className="field h-8 w-56 bg-bg/85 pr-7 pl-8 text-sm"
       />
       <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">/</kbd>
       {matches.length > 0 && (
-        <ul className="absolute right-0 z-30 mt-1 w-72 border border-border bg-surface">
-          {matches.map((t) => (
-            <li key={t.id}>
+        <ul id="map-search-results" role="listbox" aria-label="Topics found" className="absolute right-0 z-30 mt-1 w-72 border border-border bg-surface">
+          {matches.map((t, i) => (
+            <li key={t.id} id={`map-search-${t.id}`} role="option" aria-selected={i === at}>
               <button
                 type="button"
+                tabIndex={-1}
                 onClick={() => choose(t.id)}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-2"
+                onMouseEnter={() => setAt(i)}
+                className={clsx('flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm', i === at && 'bg-surface-2')}
               >
                 <Glyph state={t.state} className="h-3.5 w-3.5" /> <span className="truncate">{t.name}</span>
               </button>
@@ -483,8 +498,8 @@ export function WeekScrub({ brain, history }: { brain: BrainData; history: Brain
       <div className="flex items-baseline justify-between gap-4 font-mono text-xs text-muted">
         <span>since last week</span>
         <span>
-          <span className="text-text">+{Math.max(0, week.levels)}</span> levels, <span className="text-text">{week.lit.length}</span> newly
-          lit
+          <span className="text-text">+{Math.max(0, week.levels)}</span> {week.levels === 1 ? 'level' : 'levels'},{' '}
+          <span className="text-text">{week.lit.length}</span> newly lit
         </span>
       </div>
       <div className="mt-2 flex items-center gap-3">
@@ -512,7 +527,7 @@ export function WeekScrub({ brain, history }: { brain: BrainData; history: Brain
             }
             className="scrub w-full"
           />
-          <div className="flex justify-between font-mono text-[10px] text-faint">
+          <div className="flex justify-between font-mono text-[11px] text-muted">
             {days.map((d, i) => (
               <span key={d} className={clsx('w-6 text-center', i === at && 'text-text')}>
                 {label(i)}

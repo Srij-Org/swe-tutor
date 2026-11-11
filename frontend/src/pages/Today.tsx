@@ -42,7 +42,7 @@ function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose:
             minutes === l.minutes ? 'border-accent bg-accent-soft text-text' : 'border-border-strong text-muted hover:border-muted hover:text-text',
           )}
         >
-          {l.minutes ?? 'Full'}
+          {l.minutes ? `${l.minutes} min` : 'Full'}
         </button>
       ))}
     </div>
@@ -347,7 +347,12 @@ export function TodayPage() {
                 </ul>
               </Frame>
             ) : (
-              <p className="text-sm text-muted">Nothing on your frontier right now.</p>
+              <p className="text-sm text-muted">
+                Nothing new is ready to learn right now: reviews keep what you know.{' '}
+                <Link to="/map" className="text-accent underline">
+                  See what's next on the map
+                </Link>
+              </p>
             )}
           </section>
         </div>

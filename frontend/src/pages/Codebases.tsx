@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { plural } from '../text'
 import { api, type CodebasesList, type CodebaseSummary } from '../api'
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
 
@@ -53,7 +54,7 @@ export function CodebasesPage() {
         <section aria-label="Your codebases" className="space-y-3 lg:col-span-2">
           {active.length === 0 ? (
             <Empty icon={FolderGit2} title="No codebases yet">
-              Have Claude Code read one (right), then press Import.
+              Have Claude Code read a repository (the steps are under "Add a codebase"), then press Import.
             </Empty>
           ) : (
             active.map((c) => <CodebaseRow key={c.slug} c={c} />)
@@ -195,7 +196,7 @@ export function ImportReports({ reports, folder }: { reports: ImportReport[]; fo
           )}
           {r.warnings.length > 0 && (
             <details className="mt-2 text-muted">
-              <summary className="cursor-pointer">{r.warnings.length} things left out</summary>
+              <summary className="cursor-pointer">{plural(r.warnings.length, 'thing')} left out</summary>
               <ul className="mt-1 list-disc pl-5">
                 {r.warnings.map((w) => (
                   <li key={w}>{w}</li>

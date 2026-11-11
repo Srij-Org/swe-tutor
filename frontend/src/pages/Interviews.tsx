@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Briefcase, FileText, FolderInput, History, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { plural } from '../text'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList } from '../api'
 import clsx from 'clsx'
 import { ARMED, AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
@@ -48,8 +49,8 @@ export function InterviewsPage() {
           <section aria-label="Applications" className="space-y-3">
             {active.length === 0 ? (
               <Empty icon={Briefcase} title="No applications yet">
-                Add one below, or drop job descriptions into <code>data/interviews/inbox/</code> and have their
-                profiles written for you to import.
+                Add one below. To add several at once, put their job descriptions in the app's interviews inbox folder,
+                have their profiles written, then press Import.
               </Empty>
             ) : (
               active.map((a) => <ApplicationRow key={a.id} a={a} />)
@@ -288,7 +289,7 @@ function ImportReport({ result }: { result: ImportResult }) {
       )}
       {result.warnings.length > 0 && (
         <details className="mt-2 text-muted">
-          <summary className="cursor-pointer">{result.warnings.length} things left out</summary>
+          <summary className="cursor-pointer">{plural(result.warnings.length, 'thing')} left out</summary>
           <ul className="mt-1 list-disc pl-5">
             {result.warnings.map((w) => (
               <li key={w}>{w}</li>

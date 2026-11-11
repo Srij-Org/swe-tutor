@@ -291,7 +291,7 @@ export function SettingsPage() {
           </Button>
           {sync.data && (
             <span className="self-center text-sm text-good">
-              Updated {sync.data.topics} topic and {sync.data.concepts} concept notes
+              Updated {plural(sync.data.topics, 'topic note')} and {plural(sync.data.concepts, 'concept note')}
             </span>
           )}
         </div>
@@ -352,7 +352,7 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
         rows={4}
         maxLength={2000}
         aria-label="About you"
-        placeholder="e.g. I studied maths (linear algebra, probability) and I'm new to programming. I want to become a well-rounded engineer, especially for AI products. About 20 hours a week."
+        placeholder="e.g. what you've studied or worked on, what you want to get better at, and how many hours a week you have."
         className="field mt-4 w-full p-3 text-sm"
       />
       <p className="mt-1 text-xs text-muted">Left empty, the tutor assumes no particular background.</p>

@@ -7,7 +7,7 @@ import { useDraft } from '../drafts'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
-import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
+import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
@@ -45,8 +45,13 @@ function Resources() {
   if (res.data!.length === 0)
     return (
       <Empty icon={BookOpen} title="No resources yet">
-        Open a topic on your frontier and press <strong>Find resources</strong>: the tutor searches the web for short
+        Open a topic you're learning and press <strong>Find resources</strong>: the tutor searches the web for short
         videos and articles at your level and checks every link.
+        <p className="mt-3">
+          <LinkButton size="sm" to="/map">
+            Choose a topic on the map
+          </LinkButton>
+        </p>
       </Empty>
     )
   // "Studying now": what you're learning this fortnight, at most 3 open per topic (a short list
