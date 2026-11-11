@@ -40,6 +40,13 @@ jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) an
 brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a page test mocks
 `useBrainDrawable` to see its 3D view.
 
+Frontend conventions (docs/ARCHITECTURE.md §18): a `useMutation` whose error is drawn beside its button sets
+`meta: { inline: true }` (otherwise a failure raises an island message); page-level query errors use `PageError` with
+`onRetry`; overlays use `Dialog` (`ui.tsx`) and shortcut handlers use `typing()`/`acting()` (`focus.ts`); pages use
+`PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a link styled as a button is a
+`LinkButton`; counts go through `plural()` (`text.ts`) and question kinds through `kindLabel()` (`labels.ts`). Tones are
+`accent | muted | good | warn | bad` only: green, amber and red mean status.
+
 Setup for non-technical people: START-HERE.md and `scripts/install.sh` (via `Install SWE Tutor.command`), which
 downloads pinned, checksummed uv and Node into `.tools/`. Keep its versions in step with `.python-version`, pnpm's
 `packageManager` and the Node engine range; the API key is pasted in the app (`POST /settings/api-key` writes `.env`).
