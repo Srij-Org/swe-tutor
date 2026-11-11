@@ -9,7 +9,7 @@ import { useTitle } from '../title'
 import { api, CORRECT_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { useStartDrill } from '../components/today/DrillCard'
-import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
+import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
 
 const PROVENANCE_SOURCE: Record<ApplicationDetail['source'], string> = {
   imported: 'Profile imported from a file',
@@ -38,11 +38,10 @@ export function ApplicationPage() {
   const a = app.data!
   const archived = a.status === 'archived'
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={Briefcase}
-        tone="amber"
-        eyebrow={<Link to="/interviews">interviews</Link>}
+        back={{ to: '/interviews', label: 'interviews' }}
         title={a.company}
         subtitle={`${a.role} · ${PROVENANCE_SOURCE[a.source]}`}
         actions={

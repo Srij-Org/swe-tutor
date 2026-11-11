@@ -1,21 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, CalendarClock, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
+import { BookOpen, CalendarClock, Check, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
-import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PageHeader, Ring, SectionHeader, Segmented, type Tone } from '../components/ui'
+import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PAGE, PageHeader, ProgressBar, Ring, SectionHeader, Segmented } from '../components/ui'
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'leetcode' ? 'leetcode' : 'resources'
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={Library}
-        tone="violet"
         title="Library"
         subtitle="Resources found for your frontier topics, and LeetCode practice mapped to the patterns you've learned."
         actions={
@@ -93,7 +92,6 @@ function Resources() {
       )}
       <Shelf
         icon={Zap}
-        tone="violet"
         title="Quick: 15 minutes or less"
         subtitle="Short videos and articles you can finish in one sitting."
         items={all.filter(isShortResource)}
@@ -102,7 +100,6 @@ function Resources() {
       />
       <Shelf
         icon={BookOpen}
-        tone="violet"
         title="Deep dives"
         subtitle="Longer reads, long videos and courses, for when you want to go further."
         items={all.filter((r) => !isShortResource(r))}
@@ -115,7 +112,6 @@ function Resources() {
 
 function Shelf({
   icon,
-  tone,
   title,
   subtitle,
   items,
@@ -123,7 +119,6 @@ function Shelf({
   onChange,
 }: {
   icon: typeof Zap
-  tone: Tone
   title: string
   subtitle: string
   items: Resource[]
@@ -138,11 +133,10 @@ function Shelf({
       <SectionHeader
         className="mb-3"
         icon={icon}
-        tone={tone}
         title={<span className="text-lg">{title}</span>}
         subtitle={subtitle}
         action={
-          <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted tabular-nums">
+          <span className="bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted tabular-nums">
             {open.length} to do · {done.length} done
           </span>
         }
@@ -189,13 +183,13 @@ function LeetCode() {
         <div className="grid gap-4 md:grid-cols-2">
           {d.due.length > 0 && (
             <Card>
-              <SectionHeader as="h3" icon={CalendarClock} tone="violet" title="Re-solve from scratch" />
+              <SectionHeader as="h3" icon={CalendarClock} title="Re-solve from scratch" />
               <ProblemList problems={d.due.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
           {d.recommended.length > 0 && (
             <Card>
-              <SectionHeader as="h3" icon={Sparkles} tone="violet" title="Recommended next" />
+              <SectionHeader as="h3" icon={Sparkles} title="Recommended next" />
               <ProblemList problems={d.recommended.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
@@ -208,11 +202,9 @@ function LeetCode() {
         return (
           <section key={pattern}>
             <div className="mb-2 flex items-center gap-3">
-              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? 'violet' : 'slate'} />
+              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
               <h2 className="font-semibold">{pattern}</h2>
-              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-good transition-[width] duration-700" style={{ width: `${(done / ps.length) * 100}%` }} />
-              </div>
+              <ProgressBar value={done / ps.length} className="w-20" />
               <span className="text-xs text-muted tabular-nums">
                 {done}/{ps.length}
               </span>
@@ -236,8 +228,12 @@ function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen
           </a>
           <div className="flex shrink-0 items-center gap-2">
             {p.premium && <Badge>premium</Badge>}
-            <Badge tone={p.difficulty === 'Easy' ? 'good' : p.difficulty === 'Medium' ? 'warn' : 'bad'}>{p.difficulty}</Badge>
-            {p.status === 'solved' && <Badge tone="accent">✓ {Math.round((p.review.score ?? 0) * 100)}%</Badge>}
+            <Badge tone="neutral">{p.difficulty}</Badge>
+            {p.status === 'solved' && (
+              <Badge tone="accent">
+                <Check className="h-3 w-3" aria-label="Solved" /> {Math.round((p.review.score ?? 0) * 100)}%
+              </Badge>
+            )}
             <Button size="sm" variant="ghost" onClick={() => onOpen(p)} disabled={!p.unlocked}>
               {p.status === 'solved' ? 'Re-submit' : 'Submit'}
             </Button>

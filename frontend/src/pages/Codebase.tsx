@@ -12,7 +12,7 @@ import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
-import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
 import { CopyLine } from './Codebases'
 
 type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'risks' | 'learn'
@@ -62,19 +62,17 @@ export function CodebasePage() {
   const r = repo.data!
   const archived = r.status === 'archived'
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={FolderGit2}
-        eyebrow={<Link to="/codebases">codebases</Link>}
+        back={{ to: '/codebases', label: 'codebases' }}
         title={r.name}
-        subtitle={
+        subtitle={r.headline}
+        telemetry={
           <>
-            {r.headline}
-            <span className="mt-1 block font-mono text-xs text-faint">
-              {r.folded_into && `the ${r.folded_into} track · `}
-              {r.location} · {r.commit.slice(0, 10)}
-              {r.scope && ` · ${r.scope}`}
-            </span>
+            {r.folded_into && `the ${r.folded_into} track · `}
+            {r.location} · {r.commit.slice(0, 10)}
+            {r.scope && ` · ${r.scope}`}
           </>
         }
         actions={

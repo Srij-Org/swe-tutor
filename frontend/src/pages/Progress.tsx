@@ -56,12 +56,11 @@ export function ProgressPage() {
   const replay = !CLOUD && drawable
   const tiles = (
     <div className={clsx('stagger grid grid-cols-2 gap-4', !replay && 'md:grid-cols-4')}>
-      <StatTile icon={GraduationCap} tone="sky" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
-      <StatTile icon={Clock} tone="sky" label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
-      <StatTile icon={CalendarCheck} tone="sky" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
+      <StatTile icon={GraduationCap} label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
+      <StatTile icon={Clock} label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
+      <StatTile icon={CalendarCheck} label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
       <StatTile
         icon={Target}
-        tone="sky"
         label="Right, last 7 days"
         value={pct(h.right_7d)}
         note={
@@ -73,10 +72,10 @@ export function ProgressPage() {
   return (
     <div>
       {replay && <BrainReplay milestones={p.milestones}>{tiles}</BrainReplay>}
-      <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8 max-sm:px-4'}>
+      <div className={CLOUD ? 'py-4' : PAGE_WIDE}>
         {!replay && (
           <>
-            <PageHeader icon={TrendingUp} tone="sky" title="Progress" subtitle="How far you've come, compared only with your own past." />
+            <PageHeader icon={TrendingUp} title="Progress" subtitle="How far you've come, compared only with your own past." />
             {tiles}
           </>
         )}
@@ -95,7 +94,7 @@ export function ProgressPage() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <SectionHeader icon={Mountain} tone="sky" title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
+            <SectionHeader icon={Mountain} title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
             <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
               {p.tracks.map((t) => (
                 <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
@@ -125,7 +124,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
   const longest = Math.max(...rows.map((r) => r.median_minutes), 1)
   return (
     <Card className="mt-6">
-      <SectionHeader icon={Timer} tone="sky" title="Time per answer" subtitle="Typical minutes per answer for each kind of question, last 30 days." />
+      <SectionHeader icon={Timer} title="Time per answer" subtitle="Typical minutes per answer for each kind of question, last 30 days." />
       <ul className="mt-4 space-y-2.5">
         {rows.map((r) => (
           <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
@@ -154,7 +153,6 @@ function GrowthChart({ p }: { p: ProgressData }) {
     <Card className="mt-6">
       <SectionHeader
         icon={GraduationCap}
-        tone="sky"
         title="Levels learned"
         subtitle={
           <>
@@ -220,7 +218,6 @@ function AccuracyChart({ p }: { p: ProgressData }) {
     <Card>
       <SectionHeader
         icon={Target}
-        tone="sky"
         title="Right first time, by week"
         subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}–85% is the sweet spot: hard enough to be learning.`}
       />
@@ -270,7 +267,7 @@ function Consistency({ p }: { p: ProgressData }) {
   const bw = p.best_week
   return (
     <Card>
-      <SectionHeader icon={CalendarCheck} tone="sky" title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
+      <SectionHeader icon={CalendarCheck} title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
       <div className="mt-4 flex gap-3 overflow-x-auto">
         <div className="grid grid-rows-7 gap-[2px] pt-0 text-[10px] leading-3 text-muted" aria-hidden>
           {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => (
@@ -325,7 +322,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
   })
   return (
     <Card>
-      <SectionHeader icon={icon} tone={action ? 'rose' : 'emerald'} title={title} subtitle={subtitle} />
+      <SectionHeader icon={icon} tone={action ? 'bad' : 'good'} title={title} subtitle={subtitle} />
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-muted">{action ? 'Nothing stands out: no topic has several recent misses.' : 'Learn a level to see it here.'}</p>
       ) : (
@@ -378,7 +375,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
 function Milestones({ p }: { p: ProgressData }) {
   return (
     <Card>
-      <SectionHeader icon={Flag} tone="sky" title="Milestones" subtitle="Real steps forward, as they happened." />
+      <SectionHeader icon={Flag} title="Milestones" subtitle="Real steps forward, as they happened." />
       {p.milestones.length === 0 ? (
         <p className="mt-4 text-sm text-muted">Your first one comes with your first learned level.</p>
       ) : (

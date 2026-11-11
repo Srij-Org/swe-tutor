@@ -5,21 +5,14 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 import { api, type StatusData } from '../../api'
 import { Ambience } from '../Ambience'
 import { canMorph } from '../../transitions'
-import type { Tone } from '../tones'
 
 /** The phone's tabs: four, so each is a wide target (at least 44pt) on a 393pt-wide screen. */
-export const PHONE_TABS: { to: string; label: string; icon: typeof Home; tone: Tone }[] = [
-  { to: '/', label: 'Today', icon: Home, tone: 'indigo' },
-  { to: '/progress', label: 'Progress', icon: TrendingUp, tone: 'sky' },
-  { to: '/topics', label: 'Topics', icon: ListTree, tone: 'violet' },
-  { to: '/more', label: 'More', icon: MoreHorizontal, tone: 'slate' },
+export const PHONE_TABS: { to: string; label: string; icon: typeof Home }[] = [
+  { to: '/', label: 'Today', icon: Home },
+  { to: '/progress', label: 'Progress', icon: TrendingUp },
+  { to: '/topics', label: 'Topics', icon: ListTree },
+  { to: '/more', label: 'More', icon: MoreHorizontal },
 ]
-
-function phoneTone(path: string): Tone {
-  if (path.startsWith('/topic/')) return 'violet'
-  if (path.startsWith('/stats')) return 'slate'
-  return PHONE_TABS.find((t) => (t.to === '/' ? path === '/' : path.startsWith(t.to)))?.tone ?? 'indigo'
-}
 
 /** The phone's app shell: the page scrolls the document itself (so tapping the status bar goes to
  * the top), with the tab bar pinned above the home indicator. */
@@ -29,7 +22,7 @@ export function PhoneLayout() {
   const budget = status.data?.budget
   return (
     <div className="page-backdrop min-h-dvh">
-      <Ambience tone={phoneTone(location.pathname)} />
+      <Ambience />
       <main className="vt-page with-tab-bar pt-safe mx-auto max-w-xl px-4">
         {budget?.exceeded && (
           <p className="mt-2 rounded-lg bg-bad-soft p-3 text-sm text-bad">

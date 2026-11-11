@@ -519,7 +519,7 @@ export function RunOutput({ result }: { result: RunResult }) {
     return (
       <pre className="max-h-60 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">
         {result.stdout}
-        {result.stderr && <span className="text-red-300">{result.stderr}</span>}
+        {result.stderr && <span className="text-bad">{result.stderr}</span>}
         {!result.stdout && !result.stderr && <span className="text-[var(--code-muted)]">(no output)</span>}
       </pre>
     )

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, BookMarked, Check, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
+import { Archive, BookMarked, Check, Circle, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
 import { WriteItDown } from '../components/projects/WriteItDown'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PageError, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
 export function ProjectsPage() {
   const qc = useQueryClient()
@@ -31,10 +31,9 @@ export function ProjectsPage() {
   const past = all.filter((p) => p.status === 'done' || p.status === 'dropped')
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={FolderKanban}
-        tone="fuchsia"
         title="Projects"
         subtitle="Build real things with what you're learning. Proposals are matched to your frontier and grow with you."
         actions={
@@ -56,7 +55,7 @@ export function ProjectsPage() {
 
       {proposed.length > 0 && (
         <section className="mt-10">
-          <SectionHeader className="mb-4" icon={Lightbulb} tone="fuchsia" title="Proposals" subtitle="Designed around your current frontier." />
+          <SectionHeader className="mb-4" icon={Lightbulb} title="Proposals" subtitle="Designed around your current frontier." />
           <div className="stagger grid gap-4 lg:grid-cols-3">
             {proposed.map((p, i) => (
               <Card key={p.id} interactive className="relative flex flex-col overflow-hidden" style={{ '--i': i } as React.CSSProperties}>
@@ -94,10 +93,10 @@ export function ProjectsPage() {
 
       {past.length > 0 && (
         <section className="mt-10">
-          <SectionHeader className="mb-3" icon={Archive} tone="fuchsia" title="Past projects" />
+          <SectionHeader className="mb-3" icon={Archive} title="Past projects" />
           <ul className="flex flex-wrap gap-2 text-sm">
             {past.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pr-3 pl-1 shadow-card">
+              <li key={p.id} className="flex items-center gap-2 border border-border py-1 pr-3 pl-1">
                 <Badge tone={p.status === 'done' ? 'good' : 'neutral'}>{p.status}</Badge> {p.title}
               </li>
             ))}
@@ -126,7 +125,6 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
       <SectionHeader
         className="mb-4"
         icon={Route}
-        tone="fuchsia"
         title="The project path"
         subtitle="Builds toward an AI product, plus a lab for your own AI-native workflow. Each opens when you've learned what it needs."
       />
@@ -144,7 +142,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
                     'grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',
                     p.state === 'done' && 'bg-good text-bg',
                     p.state === 'active' && 'bg-accent text-accent-fg shadow-accent',
-                    p.state === 'available' && 'tone-rose bg-tone-soft text-tone ring-1 ring-tone/30',
+                    p.state === 'available' && 'bg-tone-soft text-tone ring-1 ring-tone/30',
                     p.state === 'locked' && 'bg-surface-2 text-muted',
                   )}
                 >
@@ -196,7 +194,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
   const done = p.milestones.filter((m) => m.status === 'done').length
   const drop = useTwoStep()
   return (
-    <Card className="tone-rose relative isolate mb-6 overflow-hidden p-0!">
+    <Card className="relative isolate mb-6 overflow-hidden p-0!">
       <div className="border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
@@ -206,7 +204,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
               </span>
             </Ring>
             <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wider text-tone uppercase">Active project</p>
+              <p className="eyebrow text-accent">active project</p>
               <h2 className="text-xl font-semibold tracking-tight">{p.title}</h2>
               <p className="text-sm text-muted">
                 {done}/{p.milestones.length} milestones · ~{p.est_hours}h · {p.stack.join(', ')}
@@ -252,13 +250,12 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
           <SectionHeader
             as="h3"
             icon={TrendingUp}
-            tone="fuchsia"
             title="Scale challenges"
             subtitle="Once it works: what breaks at 100x, and what would you change?"
           />
           <ul className="mt-3 space-y-1.5 pl-12 text-sm">
             {p.scale_challenges.map((c) => (
-              <li key={c} className="relative before:absolute before:top-2 before:-left-3 before:h-1.5 before:w-1.5 before:rounded-full before:bg-hue-violet">
+              <li key={c} className="relative before:absolute before:top-2 before:-left-3 before:h-1.5 before:w-1.5 before:rounded-full before:bg-accent">
                 {c}
               </li>
             ))}
@@ -308,7 +305,12 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
             <ul className="mt-1 space-y-1 text-sm">
               {m.acceptance.map((a, i) => (
                 <li key={a} className="flex gap-2">
-                  <span className={r.acceptance_met?.[i] ? 'text-good' : 'text-muted'}>{r.acceptance_met?.[i] ? '✓' : '○'}</span> {a}
+                  {r.acceptance_met?.[i] ? (
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-label="Met" />
+                  ) : (
+                    <Circle className="mt-0.5 h-4 w-4 shrink-0 text-faint" aria-label="Not yet met" />
+                  )}{' '}
+                  {a}
                 </li>
               ))}
             </ul>
@@ -442,7 +444,6 @@ function CodeLadder() {
     <Card className="mb-8">
       <SectionHeader
         icon={TrendingUp}
-        tone="fuchsia"
         title="How your code gets harder"
         subtitle="Three stages, from questions in a session to real tools you build. The first two come to you; projects you start when you're ready."
       />
@@ -450,7 +451,7 @@ function CodeLadder() {
         {steps.map((s, i) => (
           <li key={s.title} className="flex flex-col rounded-lg border border-border bg-surface-2/40 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold">
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-tone-soft text-xs text-tone tone-fuchsia">{i + 1}</span>
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-tone-soft text-xs text-tone">{i + 1}</span>
               <s.icon className="h-4 w-4 text-muted" /> {s.title}
             </p>
             <p className="mt-0.5 text-xs font-medium text-muted">{s.where}</p>

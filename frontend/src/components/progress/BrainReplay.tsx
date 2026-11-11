@@ -8,7 +8,7 @@ import { useMemo, type ReactNode } from 'react'
 import { api, type BrainData, type ProgressData } from '../../api'
 import { daysBefore, edgesOn, type BrainHistory } from '../../brain/replay'
 import { useReplay } from '../../brain/useReplay'
-import { DecodeTitle, Frame } from '../ui'
+import { DecodeTitle, Frame, HERO_TITLE } from '../ui'
 
 /** Every day from `from` to `to` (ISO days), in order. */
 export function dayRange(from: string, to: string): string[] {
@@ -75,7 +75,7 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
       </div>
       <div className="flex flex-col justify-center gap-6">
         <header>
-          <h1 className="font-display text-4xl leading-tight font-medium">
+          <h1 className={HERO_TITLE}>
             <DecodeTitle text="Progress" />
           </h1>
           <p className="mt-2 text-sm text-muted">How far you've come, compared only with your own past.</p>

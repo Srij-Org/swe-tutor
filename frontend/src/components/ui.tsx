@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { CircleAlert, Flame, Loader2 } from 'lucide-react'
+import { ArrowLeft, CircleAlert, Flame, Loader2 } from 'lucide-react'
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 import { Link } from 'react-router'
 import type { Tone } from './tones'
@@ -531,13 +531,32 @@ export function IconTile({ icon: Icon, tone, size = 'md', solid, className }: { 
   )
 }
 
+/** A page's title: one size and face everywhere… */
+export const PAGE_TITLE = 'font-display text-[1.75rem] leading-tight font-medium'
+/** …but for the two screens where the brain is forward and the title greets you (Today, Progress's replay). */
+export const HERO_TITLE = 'font-display text-4xl leading-tight font-medium'
+
+/** The way back up from a page about one thing (a topic to the map, an application to the list). */
+export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="eyebrow group inline-flex items-center gap-1.5 text-muted hover:text-text">
+      <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" aria-hidden />
+      {children}
+    </Link>
+  )
+}
+
+/** The top of a page: where it sits (`back`, or an `eyebrow`), its title, a line on what it's for,
+ * a quiet line of facts (`telemetry`), and its actions on the right. */
 export function PageHeader({
   title,
   subtitle,
   actions,
   icon,
-  tone = 'indigo',
+  tone = 'accent',
   eyebrow,
+  back,
+  telemetry,
 }: {
   title: string
   subtitle?: ReactNode
@@ -545,17 +564,25 @@ export function PageHeader({
   icon?: IconType
   tone?: Tone
   eyebrow?: ReactNode
+  back?: { to: string; label: string }
+  telemetry?: ReactNode
 }) {
   return (
     <div className={clsx('mb-8 flex flex-wrap items-end justify-between gap-4', `tone-${tone}`)}>
       <div className="flex min-w-0 items-center gap-3.5">
         {icon && <IconTile icon={icon} size="lg" />}
         <div className="min-w-0">
+          {back && (
+            <p className="mb-1.5">
+              <BackLink to={back.to}>{back.label}</BackLink>
+            </p>
+          )}
           {eyebrow && <p className="eyebrow mb-1.5 text-muted">{eyebrow}</p>}
-          <h1 className="font-display text-[1.75rem] leading-tight font-medium">
+          <h1 className={PAGE_TITLE}>
             <DecodeTitle text={title} />
           </h1>
           {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-muted">{subtitle}</p>}
+          {telemetry && <p className="mt-1.5 font-mono text-xs text-muted">{telemetry}</p>}
         </div>
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
@@ -594,7 +621,7 @@ export function SectionHeader({
 }
 
 /** A headline number with its label and an icon: a readout in a frame. */
-export function StatTile({ icon, tone = 'indigo', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
+export function StatTile({ icon, tone = 'accent', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
   return (
     <div className={clsx('frame bg-bg/85 p-4', `tone-${tone}`)}>
       <div className="flex items-center justify-between gap-2">
@@ -717,7 +744,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
 
 export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: IconType }) {
   return (
-    <div className="flex flex-col items-center border border-dashed border-border-strong p-10 text-center">
+    <div className="flex flex-col items-center border border-border p-10 text-center">
       {icon && <IconTile icon={icon} size="lg" className="mb-3" />}
       <p className="font-medium">{title}</p>
       {children && <div className="mt-2 max-w-md text-sm text-muted">{children}</div>}

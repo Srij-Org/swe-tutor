@@ -42,7 +42,7 @@ export function LoginPage() {
 
   return (
     <div className="page-backdrop pt-safe pb-safe flex min-h-dvh items-center justify-center px-4">
-      <Ambience tone="indigo" />
+      <Ambience />
       <form onSubmit={submit} method="post" className="frame w-full max-w-sm animate-pop space-y-5 bg-bg/85 p-6">
         <div className="flex items-center gap-3">
           <Logo size={48} />

@@ -4,16 +4,10 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData } from '../api'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
-import { Button, Card, ErrorBox, IconTile, PageHeader, SectionHeader, Segmented, type Tone } from '../components/ui'
+import { Button, Card, ErrorBox, IconTile, PAGE_NARROW, PageHeader, SectionHeader, Segmented } from '../components/ui'
 import { AboutYouCard } from './Settings'
 
-const METHOD_LOOK: { icon: typeof Radar; tone: Tone }[] = [
-  { icon: Radar, tone: 'violet' },
-  { icon: Compass, tone: 'teal' },
-  { icon: Repeat, tone: 'emerald' },
-  { icon: Waypoints, tone: 'amber' },
-  { icon: Hammer, tone: 'rose' },
-]
+const METHOD_ICON = [Radar, Compass, Repeat, Waypoints, Hammer]
 
 const METHOD = [
   ['Find your edge', 'Short adaptive diagnostics map what you already know, topic by topic and depth by depth.'],
@@ -66,10 +60,9 @@ export function WelcomePage() {
 
   const hasKey = status.data?.api_key
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10">
+    <div className={PAGE_NARROW}>
       <PageHeader
         icon={Sparkles}
-        tone="indigo"
         title="Welcome to your SWE tutor"
         subtitle="A personal tutor that finds the edge of your understanding and moves it forward, toward being a better software engineer. Here's how it works:"
       />
@@ -80,7 +73,7 @@ export function WelcomePage() {
             style={{ '--i': i } as React.CSSProperties}
             className="flex gap-3 surface rounded-xl border border-border p-4 shadow-card last:sm:col-span-2"
           >
-            <IconTile icon={METHOD_LOOK[i].icon} tone={METHOD_LOOK[i].tone} />
+            <IconTile icon={METHOD_ICON[i]} />
             <p className="text-sm">
               <strong className="block">{title}</strong> <span className="text-muted">{body}</span>
             </p>
@@ -89,7 +82,7 @@ export function WelcomePage() {
       </ol>
 
       <Card className="mt-8">
-        <SectionHeader icon={KeyRound} tone="indigo" title="1. Connect Claude" />
+        <SectionHeader icon={KeyRound} title="1. Connect Claude" />
         {hasKey ? (
           <p className="mt-3 flex items-center gap-2 text-sm text-good">
             <CheckCircle2 className="h-4 w-4" /> API key found.
@@ -123,7 +116,6 @@ export function WelcomePage() {
       <Card className="mt-6">
         <SectionHeader
           icon={Compass}
-          tone="indigo"
           title="3. Where to start"
           subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
         />

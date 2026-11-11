@@ -133,7 +133,7 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
       </div>
       {tier === 'near' && (
         <div className="flex items-center justify-between gap-2 pl-6">
-          <span className="truncate text-[10px] font-medium tracking-wide text-muted uppercase">{track}</span>
+          <span className="truncate font-mono text-[10px] text-muted">{track.toLowerCase()}</span>
           <LevelDots edge={t.edge} target={t.target} />
         </div>
       )}
@@ -184,7 +184,7 @@ const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Edge<EdgeDat
         <EdgeLabelRenderer>
           <span
             className={clsx(
-              'pointer-events-none absolute rounded-full border bg-surface px-1.5 text-[10px] font-semibold',
+              'pointer-events-none absolute border bg-surface px-1.5 text-[10px] font-semibold',
               tone === 'unmet' ? 'border-warn/50 text-warn' : 'border-border text-muted',
             )}
             style={{ transform: `translate(-100%, -50%) translate(${end.x - 6}px, ${end.y - 12}px)` }}
@@ -428,7 +428,7 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
               onClick={() => toggleState(s)}
               aria-pressed={onlyStates.has(s)}
               className={clsx(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
+                'inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs',
                 onlyStates.has(s) ? 'border-accent bg-accent-soft text-text' : 'border-border text-muted hover:text-text',
               )}
             >

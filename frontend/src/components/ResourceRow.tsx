@@ -49,7 +49,7 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
           <CheckCircle2 className="h-5 w-5" />
         </span>
       ) : (
-        <IconTile icon={Icon} tone="slate" />
+        <IconTile icon={Icon} tone="muted" />
       )}
       <div className="min-w-0 flex-1">
         <a

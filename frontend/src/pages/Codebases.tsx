@@ -6,7 +6,7 @@ import { Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type CodebasesList, type CodebaseSummary } from '../api'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
 
 export type ImportReport = {
   slug: string
@@ -36,7 +36,7 @@ export function CodebasesPage() {
   const active = codebases.filter((c) => c.status === 'active')
   const archived = codebases.filter((c) => c.status === 'archived')
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={FolderGit2}
         title="Codebases"

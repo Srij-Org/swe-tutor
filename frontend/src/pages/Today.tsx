@@ -10,7 +10,7 @@ import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
-import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, LevelDots, Loading, PageError, ProgressBar, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, SectionHeader, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -174,7 +174,7 @@ export function TodayPage() {
         <div className="flex flex-col justify-center gap-6">
           <header>
             <p className="eyebrow text-muted">{todayLabel()}</p>
-            <h1 className="mt-2 font-display text-4xl leading-tight font-medium">
+            <h1 className={clsx('mt-2', HERO_TITLE)}>
               <DecodeTitle text={greeting()} />
             </h1>
             {week && (

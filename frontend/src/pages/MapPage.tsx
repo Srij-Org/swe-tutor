@@ -52,7 +52,7 @@ export function MapPage() {
   return (
     <div className="px-6 py-8">
       <PageHeader
-        title="Knowledge map"
+        title="Map"
         subtitle="Every topic in your curriculum and what it needs. Click a topic for details."
         actions={view || undefined}
       />

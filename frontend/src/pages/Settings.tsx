@@ -86,15 +86,14 @@ export function SettingsPage() {
   const s = status.data
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-8">
-      <PageHeader icon={Settings} tone="slate" title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
+    <div className={PAGE_NARROW}>
+      <PageHeader icon={Settings} title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
 
       <AboutYouCard profile={draft.learner_profile} strong={draft.strong_tracks} />
 
       <Card className="mt-6">
         <SectionHeader
           icon={KeyRound}
-          tone="slate"
           title="Claude API"
           action={
             s && (s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>)
@@ -184,7 +183,7 @@ export function SettingsPage() {
           </div>
         </details>
 
-        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} tone="slate" as="h3" title="Behaviour" />
+        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} as="h3" title="Behaviour" />
         <div className="grid gap-1 sm:grid-cols-2">
           <Toggle
             checked={draft.server_side_fallbacks}
@@ -245,7 +244,6 @@ export function SettingsPage() {
       <Card className="mt-6">
         <SectionHeader
           icon={NotebookPen}
-          tone="slate"
           title="Obsidian vault"
           subtitle={<code className="text-xs">{s?.vault_dir}</code>}
           action={s && (s.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>)}
@@ -296,7 +294,6 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
     <Card>
       <SectionHeader
         icon={UserRound}
-        tone="slate"
         title={title}
         subtitle="Your background and what you want from this, in your own words. Every lesson, question, grade and tutor reply is written with it in mind."
       />
@@ -337,7 +334,6 @@ function QuitCard() {
     <Card className="mt-6">
       <SectionHeader
         icon={Power}
-        tone="slate"
         title="Quit"
         subtitle={
           <>
@@ -383,7 +379,6 @@ function CurriculumResearch() {
     <Card className="mt-6">
       <SectionHeader
         icon={FlaskConical}
-        tone="slate"
         title="Curriculum research"
         subtitle="Claude searches engineering blogs, documentation and roadmaps for skills your curriculum is missing. Nothing is added until you approve it; what you add is woven into the map, with what it builds on and what builds on it."
       />

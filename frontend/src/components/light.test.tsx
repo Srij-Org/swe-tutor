@@ -53,7 +53,7 @@ describe('the session light answers to verdicts', () => {
 
 describe("the phone's light", () => {
   it('is a still gradient, with nothing drawn on a canvas', () => {
-    const { container } = render(<Ambience tone="sky" />)
+    const { container } = render(<Ambience />)
     expect(container.querySelector('.ambience-still')).not.toBeNull()
     expect(container.querySelector('canvas')).toBeNull()
   })

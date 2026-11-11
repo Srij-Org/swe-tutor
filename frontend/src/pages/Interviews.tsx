@@ -5,7 +5,7 @@ import { Briefcase, FileText, FolderInput, History, Plus, Trash2, X } from 'luci
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList } from '../api'
-import { AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PageError, PageHeader, SectionHeader } from '../components/ui'
+import { AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader } from '../components/ui'
 
 const SOURCE: Record<ApplicationSummary['source'], string> = {
   imported: 'Imported profile',
@@ -29,10 +29,9 @@ export function InterviewsPage() {
   const pastWork = applications.filter((a) => a.status === 'active' && a.experience)
   const archived = applications.filter((a) => a.status === 'archived')
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={Briefcase}
-        tone="amber"
         title="Interviews"
         subtitle="Practise for the jobs you're applying to: questions in each company's current style, marked and taught like the rest of your learning, counting toward the same topics."
         actions={

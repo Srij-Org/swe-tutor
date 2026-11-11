@@ -17,7 +17,7 @@ import { ORBIT } from '../../brain/framing'
 import { daysBefore, since, type BrainHistory } from '../../brain/replay'
 import { claimBrain, useBrainScene } from '../../brain/stage'
 import { useReplay } from '../../brain/useReplay'
-import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, ProgressBar } from '../ui'
+import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, PAGE_TITLE, ProgressBar } from '../ui'
 import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
 
 /** Keys typed into a field are text, not shortcuts. */
@@ -237,8 +237,8 @@ export function BrainMap({
       <div aria-hidden className="absolute inset-y-0 left-0 w-80 bg-gradient-to-r from-bg/80 to-transparent max-lg:hidden" />
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-bg/80 to-transparent" />
       <div className="pointer-events-auto absolute top-6 left-6">
-        <h1 className="font-display text-2xl font-medium">
-          <DecodeTitle text="Knowledge map" />
+        <h1 className={PAGE_TITLE}>
+          <DecodeTitle text="Map" />
         </h1>
         <p className="mt-1.5 font-mono text-xs text-muted">
           <span className="text-text">{lit}</span> of {g.topics.length} topics lit, in {g.tracks.length} regions
