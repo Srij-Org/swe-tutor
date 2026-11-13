@@ -15,7 +15,7 @@ import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
 import { BOOT, FORWARD, framingFor, WIDE } from './framing'
-import { isRepoTrack } from './regions'
+import { sharedRegion } from './regions'
 import type { BrainScene } from './scene'
 import { heatsOf, publishScene, useBrainClaim, useBrainDrawable, useLightTheme } from './stage'
 
@@ -208,7 +208,7 @@ export function BrainStage() {
         className={clsx('fixed inset-0 h-full w-full transition-opacity duration-700', claim ? 'cursor-grab' : 'pointer-events-none')}
       />
       <div ref={labels} aria-hidden className="pointer-events-none fixed inset-0 z-[1] opacity-0 transition-opacity duration-300">
-        {brain.data?.tracks.filter((t) => !isRepoTrack(t.id)).map((t) => (
+        {brain.data?.tracks.filter((t) => !sharedRegion(t.id)).map((t) => (
           <span key={t.id} data-track={t.id} className="absolute top-0 left-0 font-mono text-xs whitespace-nowrap text-muted transition-opacity duration-200">
             <span className="inline-block max-w-44 truncate align-bottom">{t.name.toLowerCase()}</span> <span className="text-text">{t.lit}</span>/{t.total}
           </span>

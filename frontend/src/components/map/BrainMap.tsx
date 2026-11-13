@@ -14,6 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useNavigate } from 'react-router'
 import { api, isNew, type BrainData, type GraphData } from '../../api'
 import { ORBIT } from '../../brain/framing'
+import { sharedRegion } from '../../brain/regions'
 import { daysBefore, since, type BrainHistory } from '../../brain/replay'
 import { claimBrain, useBrainScene } from '../../brain/stage'
 import { useReplay } from '../../brain/useReplay'
@@ -241,7 +242,8 @@ export function BrainMap({
           <DecodeTitle text="Map" />
         </h1>
         <p className="mt-1.5 font-mono text-xs text-muted">
-          <span className="text-text">{lit}</span> of {g.topics.length} topics lit, in {g.tracks.length} regions
+          {/* (Regions are the brain's lobes: a track sharing one, such as interview technique, isn't another.) */}
+          <span className="text-text">{lit}</span> of {g.topics.length} topics lit, in {g.tracks.filter((t) => !sharedRegion(t.id)).length} regions
         </p>
       </div>
 

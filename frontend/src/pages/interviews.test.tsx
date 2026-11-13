@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ApplicationDetail, InterviewsList } from '../api'
+import type { ApplicationDetail, InterviewsList, LadderSummary, OwnList } from '../api'
 import { publishScene } from '../brain/stage'
 import type { BrainScene } from '../brain/scene'
 import { ApplicationPage } from './Application'
@@ -13,12 +13,26 @@ import { InterviewsPage } from './Interviews'
 let calls: { url: string; method: string; body?: Record<string, unknown> }[]
 let list: InterviewsList
 let app: ApplicationDetail
+let ladder: LadderSummary
+let own: OwnList
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 beforeEach(() => {
   calls = []
+  localStorage.clear()
+  own = { application_id: null, questions: [], pending: [], open_session_id: null, due: 0 }
+  const rungs = (names: string[]) => names.map((name, i) => ({ rung: i + 1, name }))
+  ladder = {
+    design: { rung: 1, name: 'One section at a time', good: 0, poor: 0, up_after: 2, down_after: 2, marks: [0.9],
+      rungs: rungs(['One section at a time', 'A few sections together', 'Whole question, with a checklist', 'Whole question, timed, no help']),
+      sections: ['Requirements', 'Estimates', 'API and data model', 'High-level design', 'Deep dive']
+        .map((name, i) => ({ name, score: i === 0 ? 0.9 : null, good: i === 0 })) },
+    coding: { rung: 2, name: 'Easy problems, guided', good: 1, poor: 0, up_after: 2, down_after: 2, marks: [0.85],
+      rungs: rungs(['Plan only, no code', 'Easy problems, guided', 'Medium problems in full', 'Interview difficulty, timed, no help']) },
+    taught: [],
+  }
   list = {
     applications: [
       { id: 1, slug: 'acme', company: 'Acme AI', role: 'Backend Engineer', status: 'active', source: 'imported', reviewed: true,
@@ -57,11 +71,28 @@ beforeEach(() => {
     calls.push({ url, method, body })
     if (/\/interviews$/.test(url) && method === 'GET') return json(list)
     if (/\/interviews$/.test(url) && method === 'POST') return json({ ...list.applications[0], id: 7, company: body.company })
+    if (/\/interviews\/ladder$/.test(url)) return json({ ladder })
+    if (/\/interviews\/ladder\/coding$/.test(url)) {
+      ladder = { ...ladder, coding: { ...ladder.coding, rung: body.rung, name: ladder.coding.rungs[body.rung - 1].name, good: 0 } }
+      return json({ ladder })
+    }
     if (/\/interviews\/import$/.test(url))
       return json({ created: ['acme'], updated: [], unchanged: [], conflicts: [], questions_added: 4,
         errors: ['acme.yaml: questions[x]: failed the code checks'], warnings: [], folder: '/data/interviews' })
     if (/\/interviews\/cv$/.test(url)) return json(method === 'PUT' ? { text: body.text, updated_at: 'now' } : { text: '', updated_at: null })
     if (/\/interviews\/exclusions$/.test(url)) return json({ exclusions: body.exclusions })
+    if (/\/interviews\/own\/split$/.test(url))
+      return json({ questions: [{ original: 'Design Twitter', round: 'design', context: '' }, { original: 'What is a mutex?', round: 'knowledge', context: 'Asked at a fintech' }] })
+    if (/\/interviews\/own$/.test(url) && method === 'POST') {
+      own = { ...own, application_id: 9, pending: body.questions.map((q: Record<string, string>, i: number) => ({ ...q, id: `p${i}`, status: body.mode === 'now' ? 'writing' : 'saved', error: '', added: '2026-11-13' })) }
+      return json(own)
+    }
+    if (/\/interviews\/own$/.test(url)) return json(own)
+    if (/\/interviews\/own\/3\/full$/.test(url)) return json({ session_id: 77 })
+    if (/\/interviews\/own\/pending\/p1\/retry$/.test(url)) {
+      own = { ...own, pending: own.pending.map((p) => ({ ...p, status: 'writing', error: '' })) }
+      return json(own)
+    }
     if (/\/interviews\/1$/.test(url) && method === 'GET') return json(app)
     if (/\/interviews\/1$/.test(url) && method === 'PATCH') {
       app = { ...app, ...(body.reviewed ? { reviewed: true } : {}), ...(body.status ? { status: body.status } : {}),
@@ -109,6 +140,8 @@ describe('the Interviews page', () => {
     const status = await screen.findByRole('status')
     expect(status.textContent).toContain('1 new, 0 updated, 4 questions added')
     expect(within(status).getByText(/failed the code checks/)).toBeTruthy()
+    // My questions is looked at again too: the import may have brought the ones Claude Code prepared.
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.url.endsWith('/interviews/own'))).toHaveLength(2))
   })
 
   it('lists your past work apart from the applications', async () => {
@@ -146,6 +179,82 @@ describe('the Interviews page', () => {
       ...list.exclusions,
       { label: 'Regex syntax', topic_ids: [], unless: '' },
     ])
+  })
+})
+
+describe('the interview ladder', () => {
+  it('shows each ladder with what moves you on, and a rung chosen by hand', async () => {
+    show('/interviews')
+    const card = within(await screen.findByRole('region', { name: 'Interview ladder' }))
+    expect(card.getByText('One section at a time')).toBeTruthy()
+    expect(card.getByLabelText('done').closest('li')!.textContent).toBe('Requirements')
+    expect(card.getAllByLabelText('to do')).toHaveLength(4)
+    expect(card.getByText('1 more good result in a row to move up; 2 poor in a row moves you back.')).toBeTruthy()
+    fireEvent.click(card.getAllByText('Choose a rung')[1])
+    fireEvent.click(card.getByRole('button', { name: '4. Interview difficulty, timed, no help' }))
+    await waitFor(() => expect(card.getByText('The top rung: whole questions, timed, as in the interview.')).toBeTruthy())
+    expect(calls.find((c) => c.method === 'PUT' && c.url.endsWith('/interviews/ladder/coding'))!.body).toEqual({ rung: 4 })
+  })
+})
+
+describe('my questions', () => {
+  it('pastes questions, checks the split, and saves them for Claude Code', async () => {
+    show('/interviews')
+    const section = within(await screen.findByRole('region', { name: 'My questions' }))
+    fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Add your questions' }))
+    fireEvent.change(dialog.getByLabelText('Your questions'), { target: { value: '1. Design Twitter\n2. What is a mutex?' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Next: check the list' }))
+    expect(((await dialog.findByLabelText('Question 1')) as HTMLTextAreaElement).value).toBe('Design Twitter')
+    expect((dialog.getByLabelText('Note for question 2') as HTMLInputElement).value).toBe('Asked at a fintech')
+    // Fix the split: the second line is a coding question after all, with its own wording.
+    fireEvent.change(dialog.getByLabelText('Round for question 2'), { target: { value: 'coding' } })
+    fireEvent.change(dialog.getByLabelText('Question 2'), { target: { value: 'Implement a mutex with a spin lock' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Save for Claude Code' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/interviews/own'))!.body).toEqual({
+      mode: 'file',
+      questions: [
+        { original: 'Design Twitter', round: 'design', context: '' },
+        { original: 'Implement a mutex with a spin lock', round: 'coding', context: 'Asked at a fintech' },
+      ],
+    })
+    expect(section.getAllByText('Waiting for Claude Code')).toHaveLength(2)
+  })
+
+  it('joins a line onto the question above, and keeps what you typed if the dialog closes', async () => {
+    show('/interviews')
+    const section = within(await screen.findByRole('region', { name: 'My questions' }))
+    fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
+    let dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText('Your questions'), { target: { value: 'two lines' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Next: check the list' }))
+    fireEvent.click(await dialog.findByRole('button', { name: /Join with above/ }))
+    expect((dialog.getByLabelText('Question 1') as HTMLTextAreaElement).value).toBe('Design Twitter\nWhat is a mutex?')
+    expect(dialog.queryByLabelText('Question 2')).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+    fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
+    dialog = within(screen.getByRole('dialog'))
+    expect((dialog.getByLabelText('Question 1') as HTMLTextAreaElement).value).toBe('Design Twitter\nWhat is a mutex?')
+  })
+
+  it('lists ready questions, retries one that needs attention, and does one in full', async () => {
+    own = {
+      application_id: 9, open_session_id: null, due: 1,
+      questions: [{ item_id: 3, round: 'design', kind: 'short', prompt: 'Design a URL shortener: requirements', original: 'design a url shortner', context: 'Bitly onsite', sections: 5, answered: 2, last_score: 0.6, prepared_by: 'the app' }],
+      pending: [{ id: 'p1', original: 'Tell me about a conflict', round: 'knowledge', context: '', status: 'failed', error: 'That reads as a behavioural question.', added: '2026-11-13' }],
+    }
+    show('/interviews')
+    const section = within(await screen.findByRole('region', { name: 'My questions' }))
+    expect(section.getByText('design a url shortner')).toBeTruthy()
+    expect(section.getByText('In 5 sections')).toBeTruthy()
+    expect(section.getByText(/Answered 2 times · last 60% · Bitly onsite/)).toBeTruthy()
+    expect(section.getByText('1 question ready · 1 re-solve due')).toBeTruthy()
+    expect(section.getByText('That reads as a behavioural question.')).toBeTruthy()
+    fireEvent.click(section.getByRole('button', { name: /Retry/ }))
+    await waitFor(() => expect(section.getByText('Preparing')).toBeTruthy())
+    fireEvent.click(section.getByRole('button', { name: /Do it in full now/ }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
   })
 })
 

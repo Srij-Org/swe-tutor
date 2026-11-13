@@ -1,0 +1,698 @@
+# Coding problems for the ladder: difficulty 1 (easy: rungs 1-2) and 2 (medium: rungs 1 and 3).
+# Rung 1 asks only for the plan (approach and complexity); rung 2 adds the code with the plan
+# boxes guided; rung 3 asks for it in full. Statements are written for this app, not copied.
+questions:
+  # ---------------------------------------------------------------- easy
+  - import_key: pc-first-repeat
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: code
+    difficulty: 1
+    prompt: >-
+      A log lists user IDs in the order they logged in. Write `first_repeat(ids)` returning the
+      first ID that appears for a second time (the one whose second appearance comes earliest), or
+      `None` if no ID repeats.
+    starter_code: |
+      def first_repeat(ids):
+          pass
+    reference_answer: |
+      def first_repeat(ids):
+          seen = set()
+          for i in ids:
+              if i in seen:
+                  return i
+              seen.add(i)
+          return None
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert first_repeat([3, 1, 4, 1, 3]) == 1
+
+      def test_none():
+          assert first_repeat([1, 2, 3]) is None
+
+      def test_empty():
+          assert first_repeat([]) is None
+
+      def test_strings_and_immediate():
+          assert first_repeat(["a", "a", "b", "b"]) == "a"
+
+      def test_large():
+          assert first_repeat(list(range(100000)) + [5]) == 5
+    explanation: One pass with a set of IDs seen so far; the first ID already in the set is the answer.
+    interview:
+      minutes: 15
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert first_repeat([3, 1, 4, 1, 3]) == 1
+      points:
+        - {point: "Brute force (compare each pair) then a set of seen IDs", dimension: approach, tier: 1}
+        - {point: "O(n) time and O(n) space, stated", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Handles no repeat and an empty list", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-brackets
+    round: coding
+    topic_id: dsa-stack
+    kind: code
+    difficulty: 1
+    prompt: >-
+      A template language uses `()`, `[]` and `{}`. Write `balanced(s)` returning `True` if every
+      bracket in the string closes in the right order (other characters are ignored), else `False`.
+    starter_code: |
+      def balanced(s):
+          pass
+    reference_answer: |
+      def balanced(s):
+          pairs = {")": "(", "]": "[", "}": "{"}
+          stack = []
+          for ch in s:
+              if ch in "([{":
+                  stack.append(ch)
+              elif ch in pairs:
+                  if not stack or stack.pop() != pairs[ch]:
+                      return False
+          return not stack
+    tests: |
+      from solution import *
+
+      def test_nested():
+          assert balanced("{a[b(c)]}")
+
+      def test_wrong_order():
+          assert not balanced("(]")
+
+      def test_unclosed():
+          assert not balanced("((x)")
+
+      def test_extra_close():
+          assert not balanced("x)")
+
+      def test_empty_and_text():
+          assert balanced("") and balanced("no brackets")
+    explanation: A stack of open brackets; each close must match the top. Leftovers mean unbalanced.
+    interview:
+      minutes: 15
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert balanced("{a[b(c)]}") and not balanced("(]")
+      points:
+        - {point: "A stack of open brackets, matched on each close", dimension: approach, tier: 1}
+        - {point: "O(n) time, O(n) space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Handles a close with an empty stack and leftovers at the end", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-merge-sorted
+    round: coding
+    topic_id: dsa-two-pointers
+    kind: code
+    difficulty: 1
+    prompt: >-
+      Two services each return a list of timestamps sorted ascending. Write `merge_sorted(a, b)`
+      returning one sorted list of all of them, without calling `sorted` or `sort`.
+    starter_code: |
+      def merge_sorted(a, b):
+          pass
+    reference_answer: |
+      def merge_sorted(a, b):
+          i = j = 0
+          out = []
+          while i < len(a) and j < len(b):
+              if a[i] <= b[j]:
+                  out.append(a[i])
+                  i += 1
+              else:
+                  out.append(b[j])
+                  j += 1
+          out.extend(a[i:])
+          out.extend(b[j:])
+          return out
+    tests: |
+      from solution import *
+
+      def test_interleaved():
+          assert merge_sorted([1, 4, 9], [2, 3, 10]) == [1, 2, 3, 4, 9, 10]
+
+      def test_empty():
+          assert merge_sorted([], [1, 2]) == [1, 2] and merge_sorted([], []) == []
+
+      def test_duplicates():
+          assert merge_sorted([1, 1], [1]) == [1, 1, 1]
+
+      def test_tail():
+          assert merge_sorted([1, 2], [5, 6, 7]) == [1, 2, 5, 6, 7]
+    explanation: Two pointers, always taking the smaller head, then the leftover tail.
+    interview:
+      minutes: 15
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert merge_sorted([1, 4, 9], [2, 3, 10]) == [1, 2, 3, 4, 9, 10]
+      points:
+        - {point: "Two pointers taking the smaller head each time", dimension: approach, tier: 1}
+        - {point: "O(n + m) time and output space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Appends the leftover tail; handles empty lists", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-window-sum
+    round: coding
+    topic_id: dsa-sliding-window
+    kind: code
+    difficulty: 1
+    prompt: >-
+      `requests` holds a server's request count for each minute. Write `busiest_window(requests, k)`
+      returning the largest total over any `k` consecutive minutes. Assume `1 <= k <= len(requests)`.
+    starter_code: |
+      def busiest_window(requests, k):
+          pass
+    reference_answer: |
+      def busiest_window(requests, k):
+          window = sum(requests[:k])
+          best = window
+          for i in range(k, len(requests)):
+              window += requests[i] - requests[i - k]
+              best = max(best, window)
+          return best
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert busiest_window([1, 3, 2, 6, 1], 2) == 8
+
+      def test_whole():
+          assert busiest_window([4, 5], 2) == 9
+
+      def test_k_one():
+          assert busiest_window([2, 9, 3], 1) == 9
+
+      def test_zeros():
+          assert busiest_window([0, 0, 0], 2) == 0
+
+      def test_large():
+          data = list(range(100000))
+          assert busiest_window(data, 3) == 99997 + 99998 + 99999
+    explanation: Keep a running window sum; add the new minute and subtract the one leaving.
+    interview:
+      minutes: 15
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert busiest_window([1, 3, 2, 6, 1], 2) == 8
+      points:
+        - {point: "Brute force sums each window (O(nk)); a sliding window updates in O(1)", dimension: approach, tier: 1}
+        - {point: "O(n) time and O(1) extra space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Handles k equal to the length and k of 1", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-dedupe
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: code
+    difficulty: 1
+    prompt: >-
+      Write `dedupe(items)` returning the items with repeats removed, keeping the first occurrence
+      of each and the original order. Items are hashable.
+    starter_code: |
+      def dedupe(items):
+          pass
+    reference_answer: |
+      def dedupe(items):
+          seen = set()
+          out = []
+          for x in items:
+              if x not in seen:
+                  seen.add(x)
+                  out.append(x)
+          return out
+    tests: |
+      from solution import *
+
+      def test_order_kept():
+          assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]
+
+      def test_empty():
+          assert dedupe([]) == []
+
+      def test_all_same():
+          assert dedupe(["x", "x", "x"]) == ["x"]
+
+      def test_large():
+          assert dedupe(list(range(50000)) * 2) == list(range(50000))
+    explanation: A set for membership and a list for order; checking `x in out` on the list would be O(n²).
+    interview:
+      minutes: 10
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]
+      points:
+        - {point: "A set for what's been seen, a list for the order", dimension: approach, tier: 1}
+        - {point: "O(n) time; notes that list membership would make it O(n²)", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Handles empty input and all-equal items", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-longest-streak
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: code
+    difficulty: 1
+    prompt: >-
+      `days` lists whether a user practised each day, as booleans. Write `longest_streak(days)`
+      returning the length of the longest run of consecutive `True` days.
+    starter_code: |
+      def longest_streak(days):
+          pass
+    reference_answer: |
+      def longest_streak(days):
+          best = run = 0
+          for practised in days:
+              run = run + 1 if practised else 0
+              best = max(best, run)
+          return best
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert longest_streak([True, True, False, True, True, True, False]) == 3
+
+      def test_run_at_end():
+          assert longest_streak([False, True, True]) == 2
+
+      def test_none():
+          assert longest_streak([False, False]) == 0 and longest_streak([]) == 0
+
+      def test_all():
+          assert longest_streak([True] * 5) == 5
+    explanation: Track the current run and the best; updating the best on every step catches a run at the end.
+    interview:
+      minutes: 10
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert longest_streak([True, True, False, True, True, True, False]) == 3
+      points:
+        - {point: "One pass tracking the current run and the best", dimension: approach, tier: 1}
+        - {point: "O(n) time, O(1) space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "A run ending at the last day, and empty input", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-pairs-diff
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: code
+    difficulty: 1
+    prompt: >-
+      Write `count_pairs(prices, d)` returning how many unordered pairs of different positions in
+      `prices` have values exactly `d` apart (`d > 0`). Values may repeat.
+    starter_code: |
+      def count_pairs(prices, d):
+          pass
+    reference_answer: |
+      from collections import Counter
+
+      def count_pairs(prices, d):
+          counts = Counter(prices)
+          return sum(n * counts.get(v + d, 0) for v, n in counts.items())
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert count_pairs([1, 5, 3, 4, 2], 2) == 3
+
+      def test_repeats():
+          assert count_pairs([1, 1, 3], 2) == 2
+
+      def test_none():
+          assert count_pairs([10, 20], 5) == 0
+
+      def test_empty():
+          assert count_pairs([], 1) == 0
+
+      def test_large():
+          assert count_pairs(list(range(100000)), 1) == 99999
+    explanation: Count each value; each value v pairs with every copy of v + d.
+    interview:
+      minutes: 15
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert count_pairs([1, 5, 3, 4, 2], 2) == 3
+      points:
+        - {point: "Brute force over pairs, then counting values in a hash map", dimension: approach, tier: 1}
+        - {point: "O(n) time and space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Repeated values counted correctly", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-first-failing
+    round: coding
+    topic_id: dsa-binary-search
+    kind: code
+    difficulty: 1
+    prompt: >-
+      `builds` is a list of booleans: every build passed (`False` = not failing) until some point,
+      after which every build fails (`True`). Write `first_failing(builds)` returning the index of
+      the first failing build, or `-1` if none failed. Do it in O(log n).
+    starter_code: |
+      def first_failing(builds):
+          pass
+    reference_answer: |
+      def first_failing(builds):
+          lo, hi = 0, len(builds)
+          while lo < hi:
+              mid = (lo + hi) // 2
+              if builds[mid]:
+                  hi = mid
+              else:
+                  lo = mid + 1
+          return lo if lo < len(builds) else -1
+    tests: |
+      from solution import *
+
+      def test_middle():
+          assert first_failing([False, False, True, True]) == 2
+
+      def test_all_fail():
+          assert first_failing([True, True]) == 0
+
+      def test_none_fail():
+          assert first_failing([False, False]) == -1 and first_failing([]) == -1
+
+      def test_large():
+          builds = [False] * 700000 + [True] * 300000
+          assert first_failing(builds) == 700000
+    explanation: Binary search for the boundary, keeping lo..hi around the first True.
+    interview:
+      minutes: 15
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert first_failing([False, False, True, True]) == 2
+      points:
+        - {point: "Binary search on the pass-to-fail boundary", dimension: approach, tier: 1}
+        - {point: "O(log n) time, O(1) space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "No failures, all failures, empty list", dimension: edge_cases, tier: 2}
+
+  # ---------------------------------------------------------------- medium
+  - import_key: pc-merge-bookings
+    round: coding
+    topic_id: dsa-intervals
+    kind: code
+    difficulty: 2
+    prompt: >-
+      A room's bookings are `(start, end)` pairs in minutes, in any order. Write
+      `merge_bookings(bookings)` returning the busy periods: overlapping or touching bookings
+      merged, sorted by start.
+    starter_code: |
+      def merge_bookings(bookings):
+          pass
+    reference_answer: |
+      def merge_bookings(bookings):
+          out = []
+          for start, end in sorted(bookings):
+              if out and start <= out[-1][1]:
+                  out[-1] = (out[-1][0], max(out[-1][1], end))
+              else:
+                  out.append((start, end))
+          return out
+    tests: |
+      from solution import *
+
+      def test_overlap():
+          assert merge_bookings([(9, 10), (1, 3), (2, 6)]) == [(1, 6), (9, 10)]
+
+      def test_touching():
+          assert merge_bookings([(1, 2), (2, 4)]) == [(1, 4)]
+
+      def test_contained():
+          assert merge_bookings([(1, 10), (2, 3)]) == [(1, 10)]
+
+      def test_empty():
+          assert merge_bookings([]) == []
+    explanation: Sort by start; extend the last period while the next one starts before it ends.
+    interview:
+      minutes: 20
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert merge_bookings([(9, 10), (1, 3), (2, 6)]) == [(1, 6), (9, 10)]
+      points:
+        - {point: "Sort by start, then merge with the last period", dimension: approach, tier: 1}
+        - {point: "O(n log n) time from the sort", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Contained and touching bookings handled (max of the ends)", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-top-errors
+    round: coding
+    topic_id: dsa-heaps
+    kind: code
+    difficulty: 2
+    prompt: >-
+      Write `top_errors(codes, k)` returning the `k` most frequent error codes, most frequent
+      first; ties broken by the smaller code first. Fewer than `k` distinct codes: return them all.
+    starter_code: |
+      def top_errors(codes, k):
+          pass
+    reference_answer: |
+      import heapq
+      from collections import Counter
+
+      def top_errors(codes, k):
+          counts = Counter(codes)
+          return [c for c, _ in heapq.nsmallest(k, counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert top_errors([500, 404, 500, 503, 404, 500], 2) == [500, 404]
+
+      def test_ties():
+          assert top_errors([2, 1, 2, 1, 3], 2) == [1, 2]
+
+      def test_fewer_than_k():
+          assert top_errors([7, 7], 5) == [7]
+
+      def test_empty():
+          assert top_errors([], 3) == []
+    explanation: Count, then take the k best by (count descending, code ascending) with a heap or a sort.
+    interview:
+      minutes: 20
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert top_errors([500, 404, 500, 503, 404, 500], 2) == [500, 404]
+      points:
+        - {point: "Count with a hash map, then a heap (or sort) for the top k", dimension: approach, tier: 1}
+        - {point: "O(n + m log k) with a heap, or O(n + m log m) sorting m distinct codes", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Tie-break and fewer-than-k handled", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-unique-run
+    round: coding
+    topic_id: dsa-sliding-window
+    kind: code
+    difficulty: 2
+    prompt: >-
+      Write `longest_unique(s)` returning the length of the longest stretch of `s` in which no
+      character appears twice.
+    starter_code: |
+      def longest_unique(s):
+          pass
+    reference_answer: |
+      def longest_unique(s):
+          last = {}
+          start = best = 0
+          for i, ch in enumerate(s):
+              if ch in last and last[ch] >= start:
+                  start = last[ch] + 1
+              last[ch] = i
+              best = max(best, i - start + 1)
+          return best
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert longest_unique("abcabcbb") == 3
+
+      def test_all_same():
+          assert longest_unique("bbbb") == 1
+
+      def test_jump_back():
+          assert longest_unique("abba") == 2
+
+      def test_empty():
+          assert longest_unique("") == 0
+
+      def test_whole():
+          assert longest_unique("python") == 6
+    explanation: A window with the last index of each character; on a repeat inside the window, move its start past the earlier copy.
+    interview:
+      minutes: 20
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert longest_unique("abcabcbb") == 3
+      points:
+        - {point: "A sliding window that moves its start past a repeat", dimension: approach, tier: 1}
+        - {point: "O(n) time, O(alphabet) space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "A repeat from before the window doesn't move the start back", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-rooms
+    round: coding
+    topic_id: dsa-heaps
+    kind: code
+    difficulty: 2
+    prompt: >-
+      Meetings are `(start, end)` pairs; a meeting ending at time t frees its room for one starting
+      at t. Write `rooms_needed(meetings)` returning the fewest rooms that hold them all.
+    starter_code: |
+      def rooms_needed(meetings):
+          pass
+    reference_answer: |
+      import heapq
+
+      def rooms_needed(meetings):
+          ends = []
+          for start, end in sorted(meetings):
+              if ends and ends[0] <= start:
+                  heapq.heapreplace(ends, end)
+              else:
+                  heapq.heappush(ends, end)
+          return len(ends)
+    tests: |
+      from solution import *
+
+      def test_overlap():
+          assert rooms_needed([(0, 30), (5, 10), (15, 20)]) == 2
+
+      def test_back_to_back():
+          assert rooms_needed([(1, 2), (2, 3)]) == 1
+
+      def test_all_overlap():
+          assert rooms_needed([(1, 5), (2, 6), (3, 7)]) == 3
+
+      def test_empty():
+          assert rooms_needed([]) == 0
+    explanation: Sort by start; a min-heap of end times; reuse the room that frees earliest if it's free.
+    interview:
+      minutes: 20
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert rooms_needed([(0, 30), (5, 10), (15, 20)]) == 2
+      points:
+        - {point: "Sort by start and keep a min-heap of end times (or sweep start and end events)", dimension: approach, tier: 1}
+        - {point: "O(n log n) time, O(n) space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Back-to-back meetings share a room", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-grid-path
+    round: coding
+    topic_id: dsa-graphs
+    kind: code
+    difficulty: 2
+    prompt: >-
+      A warehouse floor is a grid of strings: `"."` is open, `"#"` is a shelf. Write
+      `shortest_route(grid)` returning the fewest moves (up, down, left, right) from the top-left
+      cell to the bottom-right cell, or `-1` if there's no route or either corner is a shelf.
+    starter_code: |
+      def shortest_route(grid):
+          pass
+    reference_answer: |
+      from collections import deque
+
+      def shortest_route(grid):
+          if not grid or grid[0][0] == "#" or grid[-1][-1] == "#":
+              return -1
+          rows, cols = len(grid), len(grid[0])
+          seen = {(0, 0)}
+          queue = deque([(0, 0, 0)])
+          while queue:
+              r, c, d = queue.popleft()
+              if (r, c) == (rows - 1, cols - 1):
+                  return d
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == "." and (nr, nc) not in seen:
+                      seen.add((nr, nc))
+                      queue.append((nr, nc, d + 1))
+          return -1
+    tests: |
+      from solution import *
+
+      def test_route():
+          grid = ["..#", "#..", "..."]
+          assert shortest_route(grid) == 4
+
+      def test_blocked():
+          assert shortest_route([".#", "#."]) == -1
+
+      def test_single():
+          assert shortest_route(["."]) == 0
+
+      def test_corner_shelf():
+          assert shortest_route(["#."]) == -1 and shortest_route([".#"]) == -1
+    explanation: Breadth-first search from the start; the first time the target is reached is the shortest route.
+    interview:
+      minutes: 25
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert shortest_route(["..#", "#..", "..."]) == 4
+      points:
+        - {point: "BFS from the start, marking cells as seen when queued", dimension: approach, tier: 1}
+        - {point: "O(rows x cols) time and space", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Blocked corners, no route and a one-cell grid handled", dimension: edge_cases, tier: 2}
+
+  - import_key: pc-subarray-target
+    round: coding
+    topic_id: dsa-arrays-hashing
+    kind: code
+    difficulty: 2
+    prompt: >-
+      `changes` holds daily balance changes (which can be negative). Write
+      `count_spans(changes, target)` returning how many runs of consecutive days have changes
+      summing exactly to `target`.
+    starter_code: |
+      def count_spans(changes, target):
+          pass
+    reference_answer: |
+      def count_spans(changes, target):
+          seen = {0: 1}
+          total = count = 0
+          for c in changes:
+              total += c
+              count += seen.get(total - target, 0)
+              seen[total] = seen.get(total, 0) + 1
+          return count
+    tests: |
+      from solution import *
+
+      def test_basic():
+          assert count_spans([1, 1, 1], 2) == 2
+
+      def test_negatives():
+          assert count_spans([3, -1, 1, 2], 3) == 3
+
+      def test_zero_target():
+          assert count_spans([0, 0], 0) == 3
+
+      def test_none():
+          assert count_spans([5], 3) == 0 and count_spans([], 1) == 0
+    explanation: Prefix sums with a count of each seen; a span ending here sums to target when an earlier prefix equals total minus target.
+    interview:
+      minutes: 25
+      example_tests: |
+        from solution import *
+
+        def test_example():
+            assert count_spans([1, 1, 1], 2) == 2
+      points:
+        - {point: "Prefix sums with a hash map of how often each was seen", dimension: approach, tier: 1}
+        - {point: "O(n) time and space (the brute force over all spans is O(n²))", dimension: complexity, topic_id: dsa-complexity, tier: 1}
+        - {point: "Negative changes and a zero target handled (a sliding window would fail)", dimension: edge_cases, tier: 2}

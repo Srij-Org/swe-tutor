@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.capabilities import cloud
-from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX, is_repo_track
+from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX, is_drill_topic, is_repo_track
 from swe_tutor.db import leases
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, Resource, StudySession
@@ -109,6 +109,11 @@ class Preparer:
             heapq.heappush(self._heap, job)
             self._cv.notify()
             return True
+
+    def pending(self, key: tuple) -> bool:
+        """Whether a job for `key` is queued or running."""
+        with self._cv:
+            return key in self._queued or key in self._running
 
     def _pop(self) -> Job | None:
         """The most urgent live job, now marked running. The caller holds the lock."""
@@ -585,7 +590,7 @@ def _cloud_spend_ok() -> bool:
     with session_scope() as db:
         cap = float(get_setting(db, "cloud_daily_generation_usd") or 0)
         spent = db.scalar(select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(
-            LLMCall.created_at >= start, LLMCall.purpose.in_(("generate_items", "check_key", "batch"))))
+            LLMCall.created_at >= start, LLMCall.purpose.in_(("generate_items", "check_key", "check_key_confirm", "batch"))))
     if spent >= cap:
         log.warning("not writing questions on the phone: $%.2f spent on questions today (cap $%.2f)", spent, cap)
         return False
@@ -647,15 +652,21 @@ def planned_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
     return plan_daily(db, graph, consume_recall=False)
 
 
+# Today's warm-up writes this many of the planned session's steps live (full price), so Start is
+# instant; the rest is written once you start (prepare_session), or by tonight's batch at half
+# price if you don't.
+WARM_STEPS = 5
+
+
 def prepare_planned() -> int:
-    """Warm up the session that Start would create, so starting is instant."""
+    """Warm up the start of the session that Start would create, so starting is instant."""
     from swe_tutor.llm import batch
 
     with session_scope() as db:
         if batch.pending(db, "phone" if cloud() else "mac"):
             return 0  # an overnight batch is already writing these at half price
         graph = load_graph(db)
-        queued = enqueue(needs(db, graph, planned_steps(db, graph), set()), set(),
+        queued = enqueue(needs(db, graph, planned_steps(db, graph)[:WARM_STEPS], set()), set(),
                          lambda n: PRIORITY_PLANNED + n.position)
     return _run_in_cloud(queued)
 
@@ -701,7 +712,7 @@ def _find_resources(topic_id: str) -> None:
 def find_resources_later(topic_id: str) -> None:
     """When a new topic starts, find resources for it in the background (if enabled). Not for a
     codebase's own topics: the web has nothing on them."""
-    if topic_id.startswith(REPO_TOPIC_PREFIX):
+    if topic_id.startswith(REPO_TOPIC_PREFIX) or is_drill_topic(topic_id):
         return
     with session_scope() as db:
         if not get_setting(db, "auto_find_resources"):

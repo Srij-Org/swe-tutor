@@ -1,0 +1,126 @@
+lessons:
+  - topic_id: iv-design-api-data
+    level: 2
+    title: API and data model in a design interview
+    hook: >-
+      The API says what the system promises; the data model says what it has to remember. Both
+      come straight from the requirements, and the way data is read decides where it's stored.
+    parts:
+      - skill: One call per core flow
+        explanation_md: |
+          Write one API call for each core flow from the requirements, no more. For each: the
+          method and path (or an RPC name), the inputs, and the output.
+
+          Small details interviewers notice:
+
+          - **Lists are paged**: `GET /feed?cursor=...&limit=20` returns items and the next cursor.
+          - **Retries are safe**: a "create" call that a client may retry takes an idempotency key,
+            so a retry doesn't create two of the thing.
+          - **IDs**: say what makes them unique (a random ID, a sequence, or a hash).
+        worked_example:
+          problem: Write the API for a URL shortener with two core flows, create and redirect.
+          steps:
+            - subgoal: Create
+              step: "POST /links {long_url, custom_alias?} -> {code, short_url}. Takes an Idempotency-Key header."
+              why_prompt: Why the idempotency key?
+              why_answer: A client that times out and retries would otherwise get two different short links for one request.
+            - subgoal: Redirect
+              step: "GET /{code} -> 301 or 302 redirect to the long URL; 404 if unknown."
+              why_prompt: Why is this a plain GET on the code rather than /links/{code}?
+              why_answer: It's the URL people click, so it must be as short as possible; the API path style matters less here than the product.
+            - subgoal: Stop there
+              step: Analytics and deletion are out of scope, so no calls for them.
+              why_prompt: Why not add a few more calls to look thorough?
+              why_answer: Calls without a core flow behind them use time the deep dive needs, and the interviewer marks fit, not count.
+          final_answer: "POST /links (idempotent) returning a code; GET /{code} redirecting. Nothing else."
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: A "list my orders" call could return thousands of orders. What should its API include?
+            choices:
+              - A cursor or page token, and a limit
+              - A flag to return every order at once
+              - The total size of the orders in bytes
+              - A field naming the database it reads
+            answer_index: 0
+            reference_answer: Paging with a cursor and a limit keeps each response small and fast.
+            explanation: Any list that can grow without bound is paged in the API.
+          - kind: short
+            difficulty: 2
+            prompt: Write the API calls for the core flows of a simple ride-sharing app (request a ride, accept a ride, see the driver's location).
+            rubric:
+              - A call to request a ride with pickup and destination, returning a ride ID
+              - A call for a driver to accept a ride
+              - A way to get the driver's location (a polling GET or a push channel such as a WebSocket)
+              - Request bodies and responses are named, not only paths
+            reference_answer: >-
+              POST /rides {pickup, destination} -> {ride_id, status}; POST /rides/{id}/accept (driver)
+              -> {status}; GET /rides/{id}/driver-location -> {lat, lng, updated_at}, or a WebSocket
+              that pushes location updates.
+            explanation: Three flows, three calls. A push channel is a good choice for frequent location updates.
+      - skill: Entities, access patterns, the store
+        explanation_md: |
+          List the **entities** and their **keys**, then the **access patterns**: how each core call
+          reads or writes them. Choose the store last, from those patterns:
+
+          - Lookups by one key, huge scale: a **key-value** store.
+          - Relationships, transactions, ad-hoc queries: a **relational** database.
+          - Large files: a **blob** store (and keep only the file's URL in the database).
+          - Time-ordered reads per user: a store with a partition key and a sort key.
+
+          "I'd use Postgres because I know it" is a weak answer; "lookups are by code only, at
+          15,000 a second, so a key-value store fits" is a strong one.
+        worked_example:
+          problem: Model the data for the URL shortener and choose a store.
+          steps:
+            - subgoal: Entities and keys
+              step: "Link: code (key), long_url, created_at, owner_id."
+              why_prompt: Why is the code the key, not an auto-increment ID?
+              why_answer: Every redirect looks a link up by its code, so the code should be what the store finds things by.
+            - subgoal: Access patterns
+              step: "Redirect: get by code (15,000/s). Create: put a new code (300/s). Nothing queries by long_url."
+              why_prompt: What does "nothing queries by long_url" tell you?
+              why_answer: No secondary index is needed, so a simple key-value lookup covers every read.
+            - subgoal: The store
+              step: "A key-value store (e.g. DynamoDB or Cassandra) partitioned by code; a cache in front for hot links."
+              why_prompt: Why would a relational database be a weaker fit here?
+              why_answer: It would work, but there are no joins or transactions to use, and key lookups at scale are what key-value stores do best.
+          final_answer: Link(code, long_url, created_at, owner_id) in a key-value store keyed by code, with a cache for hot codes.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: A system stores user-uploaded videos and their titles and owners. Where should the video files go?
+            choices:
+              - A blob store, with the file's URL in the database
+              - The relational database, in a binary column
+              - The cache, so they load faster
+            answer_index: 0
+            reasons:
+              - Large files belong in storage built for them; the database keeps the small metadata
+              - Keeping everything in one database makes transactions easier for large files
+              - Caches are durable enough to be the only copy of user data
+            reason_index: 0
+            reference_answer: Video files go in a blob store (S3 or similar); the database row keeps the URL, title and owner.
+            explanation: Databases are poor at multi-gigabyte values, and caches lose data. Blob storage plus a CDN is the standard pattern.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A chat app shows a conversation's messages newest first, 50 at a time. Name the message
+              entity's key fields and a store that suits this access pattern.
+            rubric:
+              - A partition key that groups a conversation's messages (conversation_id)
+              - A sort key that orders them by time (timestamp or a time-ordered message ID)
+              - A store suited to partition plus sorted range reads (e.g. Cassandra, DynamoDB, or a relational table with an index on both)
+            reference_answer: >-
+              Message(conversation_id, message_id time-ordered, sender_id, text). Partition by
+              conversation_id, sort by message_id; read the newest 50 with a range query. Cassandra or
+              DynamoDB fit; Postgres with an index on (conversation_id, message_id) works at smaller scale.
+            explanation: The read pattern - one conversation, newest first, paged - picks the keys, and the keys pick the store.
+    key_takeaways:
+      - One API call per core flow, with inputs and outputs
+      - Page lists; make retried creates idempotent
+      - Entities and keys, then access patterns, then the store
+    common_mistakes:
+      - A dozen endpoints for flows nobody asked about
+      - Picking a database before saying how data is read
+      - Large files in the database

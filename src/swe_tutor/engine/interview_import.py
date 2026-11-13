@@ -178,10 +178,11 @@ def _points(graph: Graph, raw: Any, file: str, where: str, report: ImportReport)
 
 
 def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, report: ImportReport,
-               offline: bool = True, model: str = "claude-code") -> Item | None:
+               offline: bool = True, model: str = "claude-code", run_code: bool = True) -> Item | None:
     """One question as a bank item for the application, checked mechanically; None (and an error
     in the report) if it doesn't pass. From a profile file: offline (no model calls), and it needs
-    an import_key. Written in the app (llm/interview.py): offline=False, no key."""
+    an import_key. Written in the app (llm/interview.py): offline=False, no key. run_code=False:
+    code isn't run against its tests (content that ships with the app, checked by its own test)."""
     key = _clean(q.get("import_key"))
     where = f"questions[{key or '?'}]"
     if not key and offline:
@@ -204,7 +205,15 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
             report.errors.append(Problem(file, where, "a design stage needs stage 0-4 "
                                          f"({', '.join(DESIGN_STAGES)})"))
             return None
-    base = STAGE_LEVEL[stage] if rnd == "design" and stage in STAGE_LEVEL else interview.ROUND_LEVEL[rnd]
+    # A one-section design question (engine/ladder.py rung 1): just that section, the rest given.
+    section = meta.get("section")
+    if section is not None and (rnd != "design" or q.get("set") or section not in STAGE_LEVEL):
+        report.errors.append(Problem(file, where, "interview.section (0-4) is for a design question outside a set"))
+        return None
+    if section is not None:
+        stage = None
+    base = (STAGE_LEVEL[stage] if rnd == "design" and stage in STAGE_LEVEL
+            else STAGE_LEVEL[section] if section is not None else interview.ROUND_LEVEL[rnd])
     level = interview.evidence_level(graph, topic_id, int(q.get("level") or base))
     provenance = meta.get("provenance") or "style"
     source = meta.get("source") or {}
@@ -251,14 +260,14 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
     except ValidationError as e:
         report.errors.append(Problem(file, where, f"doesn't fit the question format: {e.errors()[0]['msg']}"))
         return None
-    if linkout is None:
+    if linkout is None and (run_code or kind not in ("code", "modify", "fix")):
         checked = generate.validate_item(g, offline=offline)
         if checked is None:
             report.errors.append(Problem(file, where, f"failed the {kind} checks: {CHECKS.get(kind, CHECKS['short'])}"))
             return None
         g = checked
     example_tests = str(meta.get("example_tests") or "")
-    if example_tests.strip() and kind in ("code", "modify", "fix"):
+    if example_tests.strip() and kind in ("code", "modify", "fix") and run_code:
         from swe_tutor.runner.code_runner import run_tests
 
         result = run_tests(g.reference_answer, example_tests)
@@ -273,7 +282,9 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
         "round": rnd, "style": meta.get("style") or ("staged" if q.get("set") else
                                                       "quick" if kind in ("mcq", "two_tier") else "explain"),
         "stage": stage if q.get("set") else None, "set": _clean(q.get("set")) or None,
-        **{k: meta[k] for k in ("slot_topic", "debrief_text") if meta.get(k)},
+        **{k: meta[k] for k in ("slot_topic", "debrief_text", "givens", "ml", "original", "context", "own_id")
+           if meta.get(k)},
+        **({"section": int(section)} if section is not None else {}),
         "provenance": provenance, "source": source if isinstance(source, dict) else {},
         "points": points, "follow_ups": follow_ups, "example_tests": example_tests,
         "minutes": int(meta.get("minutes") or interview.DEFAULT_MINUTES[rnd]), "linkout": linkout,
@@ -295,6 +306,9 @@ def import_profiles(db: Session, graph: Graph, profiles_dir: Path, inbox_dir: Pa
     keys = _imported_keys(db, [a.id for a in apps.values()])
     now = datetime.now(UTC)
     for f in files:
+        if f.slug == interview.OWN_SLUG:
+            _import_own(db, graph, f, keys, report)
+            continue
         app = apps.get(f.slug)
         state = dict(app.state or {}) if app else {}
         if app is None:
@@ -328,6 +342,31 @@ def import_profiles(db: Session, graph: Graph, profiles_dir: Path, inbox_dir: Pa
         keys[app.id] = seen
     db.flush()
     return report
+
+
+def _import_own(db: Session, graph: Graph, f: ProfileFile, keys: dict[int, set[str]], report: ImportReport) -> None:
+    """data/interviews/profiles/my-questions.yaml (the my-questions skill): its questions join "My
+    questions" (engine/own_questions.py), which keeps its own profile; the ones you saved for Claude
+    Code stop waiting."""
+    from swe_tutor.engine import own_questions
+
+    app = own_questions.ensure_own(db)
+    seen = keys.get(app.id, set())
+    added: set[str] = set()
+    for q in f.questions:
+        key = _clean(q.get("import_key"))
+        if key and key in seen:
+            continue
+        q = {**q, "interview": {"provenance": "own", **(q.get("interview") or {})}}
+        row = build_item(graph, app.id, q, f.path.name, report)
+        if row is not None:
+            db.add(row)
+            seen.add(key)
+            report.questions_added += 1
+            added.add(str(row.data["interview"].get("own_id") or ""))
+    keys[app.id] = seen
+    own_questions.imported(app, added - {""})
+    (report.updated if added else report.unchanged).append(f.slug)
 
 
 def _imported_keys(db: Session, app_ids: list[int]) -> dict[int, set[str]]:
@@ -380,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR   {e}")
     for w in report.warnings:
         print(f"warning {w}")
-    print(f"{len(report.created)} profiles, {report.questions_added} questions pass; {len(report.errors)} errors, "
+    print(f"{len(report.created) + len(report.updated)} profiles, {report.questions_added} questions pass; {len(report.errors)} errors, "
           f"{len(report.warnings)} warnings")
     return 1 if report.errors else 0
 

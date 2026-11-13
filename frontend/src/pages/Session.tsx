@@ -373,6 +373,8 @@ export function SessionPage() {
           : 'complete'
 
   const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
+  // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
+  const noTutor = step?.type === 'item' && step.interview?.ladder?.tutor === false && !step.step.answered && !answered
   const canEnd = !!step && step.type !== 'complete' && !ending
   const canBack = pastCount > 0 && !loading && !error && step?.type !== 'complete'
   // Focus mode: a few quiet seconds on an unanswered question and what's around it fades.
@@ -430,7 +432,7 @@ export function SessionPage() {
           <div className="flex-1">
             {progress && inDrill(step) ? (
               <p className="text-xs text-muted">
-                Interview drill · question {progress.done + 1} · end it whenever you like
+                Interview drill · question {(progress.questions ?? progress.done) + 1} · end it whenever you like
               </p>
             ) : progress && (
               <>
@@ -473,7 +475,7 @@ export function SessionPage() {
               <Flag className="h-4 w-4" /> {endConfirm.armed ? 'Click again to end' : 'End session'}
             </Button>
           )}
-          {!tutor.open && step && step.type !== 'complete' && (
+          {!tutor.open && step && step.type !== 'complete' && !noTutor && (
             <Button
               variant="ghost"
               size="sm"
@@ -598,7 +600,7 @@ export function SessionPage() {
           </div>
         </div>
       </div>
-      {!CLOUD && tutor.open && step && step.type !== 'complete' && (
+      {!CLOUD && tutor.open && step && step.type !== 'complete' && !noTutor && (
         <aside
           className={clsx(
             'focus-dim border-l border-border bg-surface',

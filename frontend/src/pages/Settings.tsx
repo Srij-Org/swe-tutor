@@ -18,7 +18,8 @@ const PURPOSES: [string, string][] = [
   ['tutor', 'Tutor chat and hints'],
   ['grade', 'Grading short answers (L1-L2)'],
   ['grade_deep', 'Grading L3+, design answers and explanations'],
-  ['resources', 'Finding resources'],
+  ['resources', 'Finding resources (the web search)'],
+  ['resources_extract', 'Listing the resources a search found'],
   ['projects', 'Project proposals'],
   ['code_review', 'Code reviews'],
   ['curriculum_research', 'Curriculum research'],
@@ -26,8 +27,10 @@ const PURPOSES: [string, string][] = [
   ['catchup_plan', 'Planning catch-ups and new topics'],
   ['note_check', 'Checking your notes for accuracy'],
   ['check_key', 'Checking answer keys (answering new questions blind)'],
+  ['check_key_confirm', 'Confirming a key the first check disagreed with'],
   ['run_learner_prompt', 'Running your prompts (prompt problems)'],
   ['delegate_impl', 'The agent that implements your specs'],
+  ['interview_own', 'Preparing interview questions you add (Prepare now)'],
 ]
 
 type Proposal = {
@@ -233,7 +236,7 @@ export function SettingsPage() {
             checked={draft.auto_find_resources}
             onChange={(v) => setDraft({ ...draft, auto_find_resources: v })}
             label="Find resources automatically"
-            description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic)."
+            description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic). Off: use Find resources on a topic's page when you want them."
           />
           <Toggle
             checked={draft.overnight_batches}

@@ -1,0 +1,380 @@
+lessons:
+  - topic_id: iv-code-plan
+    level: 2
+    title: Planning a coding interview answer
+    hook: >-
+      Most coding interviews are lost before the first line of code: by misreading the problem, or
+      jumping to a clever idea that doesn't work. A two-minute plan said out loud prevents both.
+    parts:
+      - skill: Clarify, then brute force
+        explanation_md: |
+          Before any idea, **clarify**: how big is the input? Can it be empty? Are there duplicates
+          or negatives? What exactly should be returned when there's no answer? Write the answers
+          down as assumptions.
+
+          Then say a **brute force**: the obvious, slow way, and its complexity. It shows you can
+          solve the problem at all, gives you something to fall back on, and the better idea is often
+          "the brute force, minus the repeated work".
+        worked_example:
+          problem: '"Given a list of numbers and a target, return the indices of two numbers that add up to the target."'
+          steps:
+            - subgoal: Clarify
+              step: '"Exactly one answer, or possibly none? Can I use the same element twice? How long can the list be?" Assume: exactly one answer, no reuse, up to 10⁵ numbers.'
+              why_prompt: Why does the length of the list matter before you've thought of a solution?
+              why_answer: At 10⁵ elements an O(n²) solution does about 10¹⁰ steps, which is too slow; it tells you what complexity to aim for.
+            - subgoal: Brute force
+              step: '"Try every pair: two nested loops, O(n²) time, O(1) space."'
+              why_prompt: Why say the brute force when you know it's too slow?
+              why_answer: It proves you understand the problem, and its repeated work (re-scanning for each number's partner) points at the better idea.
+          final_answer: Assumptions written down; brute force is every pair, O(n²) time and O(1) space.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: You've just read a coding problem in an interview. What should you do first?
+            choices:
+              - Ask about input size and edge cases
+              - Start writing the most efficient solution
+              - Write tests for the function you'll write
+              - Explain which data structures you know
+            answer_index: 0
+            reference_answer: Clarifying first prevents solving the wrong problem and tells you what complexity to aim for.
+            explanation: Interviewers expect a minute of questions; skipping them is a common reason for failing.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              "Return the first character in a string that appears only once." Write two clarifying
+              questions and a brute force with its complexity.
+            rubric:
+              - Two clarifying questions that matter (e.g. character set or case, what to return if none, string length)
+              - A brute force (e.g. for each character, count its occurrences by scanning the string)
+              - Its complexity stated correctly (O(n²) time, O(1) extra space)
+            reference_answer: >-
+              "Is it case-sensitive, and ASCII or Unicode? What should I return if every character
+              repeats?" Brute force: for each character, scan the string to count it; return the
+              first with count 1. O(n²) time, O(1) space.
+            explanation: The questions change the answer (case, the no-answer return); the brute force sets a baseline.
+      - skill: The better idea, named
+        explanation_md: |
+          Find the repeated work in the brute force, and the **pattern** that removes it. Most
+          interview problems use one of a handful:
+
+          - **Hash map / set**: "have I seen this before?" in O(1).
+          - **Two pointers**: sorted input, or pairs from both ends.
+          - **Sliding window**: the best contiguous run.
+          - **Heap**: the top k, or the next smallest.
+          - **Binary search**: sorted data, or "the smallest x that works".
+          - **BFS / DFS**: grids, graphs, trees.
+
+          Say it in a sentence or two **before coding**, with its complexity, and check it on the
+          example. Then code.
+        worked_example:
+          problem: The better idea for two-sum (every pair was O(n²)).
+          steps:
+            - subgoal: Find the repeated work
+              step: "For each number, the inner loop searches the whole list for target - number."
+              why_prompt: What question is the inner loop really asking?
+              why_answer: '"Have I seen the number I need?" That''s a lookup question, which a hash map answers in O(1).'
+            - subgoal: Name the pattern
+              step: '"One pass with a hash map from value to index: for each number, check whether target - number is in the map; if not, add this number."'
+              why_prompt: Why add the number to the map after checking, not before?
+              why_answer: Checking first stops a number pairing with itself (the same element used twice).
+            - subgoal: Complexity, then check
+              step: '"O(n) time, O(n) space. On [2, 7, 11] with target 9: 2 isn''t matched, store it; 7 needs 2, found at index 0."'
+              why_prompt: Why walk the example before coding?
+              why_answer: It catches a wrong idea in seconds instead of after ten minutes of code.
+          final_answer: One pass with a value-to-index hash map; O(n) time and space; checked on the example.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: Which pattern fits "find the length of the longest substring with no repeated characters"?
+            choices:
+              - A sliding window with a set of characters
+              - A heap of character counts
+              - Binary search on the answer's length
+            answer_index: 0
+            reasons:
+              - The answer is a contiguous run that grows and shrinks as repeats appear
+              - The most frequent characters always form the longest substring
+              - Any problem asking for a length should search over possible lengths
+            reason_index: 0
+            reference_answer: Grow the window right; when a character repeats, shrink from the left until it doesn't. O(n).
+            explanation: '"Longest contiguous run with a property" is the sliding window''s signature.'
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              "Given a list of meeting times as (start, end), decide if a person can attend all of
+              them." Give the better idea in a sentence or two, with its time complexity.
+            rubric:
+              - Sort the meetings by start time
+              - Check each meeting starts at or after the previous one ends (any overlap means no)
+              - Time complexity O(n log n), from the sort
+            reference_answer: >-
+              Sort by start time, then check that each meeting starts no earlier than the previous one
+              ends; any overlap means they can't attend all. O(n log n) time for the sort, O(1) extra
+              (or O(n) for the sort's copy).
+            explanation: Sorting turns "any two overlap" (O(n²) pairs) into checking neighbours.
+    key_takeaways:
+      - Clarify input sizes and edge cases; write assumptions down
+      - Say a brute force and its complexity
+      - Find the repeated work, name the pattern, check it on the example, then code
+    common_mistakes:
+      - Coding before saying the plan
+      - Skipping the brute force and getting stuck on the clever idea
+      - Not checking the idea on the example first
+
+  - topic_id: iv-code-complexity
+    level: 2
+    title: Stating complexity aloud
+    hook: >-
+      "What's the complexity?" comes in every coding interview. A precise answer, with what n is and
+      where the cost comes from, is quick marks; a vague one costs them.
+    parts:
+      - skill: Time, with the dominant term
+        explanation_md: |
+          Say **what n is** ("n is the length of the list"), then the time complexity of the whole
+          solution, built from its parts:
+
+          - A loop over n doing O(1) work: O(n). Nested loops over n: O(n²).
+          - Sorting: O(n log n). A heap push or pop: O(log n). A hash map lookup: O(1) on average.
+          - **Hidden costs**: slicing a list or string copies it (O(k)); `x in some_list` scans it
+            (O(n)); string concatenation in a loop can be O(n²).
+
+          Keep the **dominant term**: sort then one pass is O(n log n + n) = O(n log n). With two
+          inputs, keep both: O(n + m), O(n log m).
+        worked_example:
+          problem: "Complexity of: sort the list, then for each element binary-search the sorted list for its pair."
+          steps:
+            - subgoal: Name n
+              step: '"n is the number of elements."'
+              why_prompt: Why say what n is?
+              why_answer: Many problems have two sizes (a string and a pattern, nodes and edges); naming n avoids ambiguity.
+            - subgoal: Add the parts
+              step: '"Sort: O(n log n). n binary searches at O(log n) each: O(n log n). Total O(n log n)."'
+              why_prompt: Why isn't the total O(n log n + n log n) written out?
+              why_answer: Constant factors drop; two O(n log n) parts are still O(n log n).
+            - subgoal: Compare
+              step: '"Better than the O(n²) brute force; a hash map would make it O(n)."'
+              why_prompt: Why mention the alternative?
+              why_answer: It shows you know where this solution sits and invites the interviewer's preference.
+          final_answer: O(n log n) time, from the sort and the n binary searches.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: >-
+              A function loops over a list of n words and, for each word, checks `if word in seen`
+              where `seen` is a Python list it appends to. What is its time complexity?
+            choices:
+              - O(n²)
+              - O(n)
+              - O(n log n)
+              - O(1)
+            answer_index: 0
+            reference_answer: Membership in a list scans it, O(n), inside a loop over n words.
+            explanation: A set would make each check O(1) on average and the whole function O(n).
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A solution reads a string of length n, and for each index i builds the substring
+              `s[:i]` and checks whether it's a palindrome. State the time complexity and where it
+              comes from.
+            rubric:
+              - Building s[:i] copies i characters, O(i) per index
+              - Checking a palindrome of length i is O(i)
+              - Summed over all i, O(n²) time
+            reference_answer: Each step copies and checks up to n characters, so the sum 1 + 2 + ... + n gives O(n²).
+            explanation: Slices hide a copy; summing O(i) over i is O(n²).
+      - skill: Space, and the brute force's cost
+        explanation_md: |
+          **Space** is the extra memory beyond the input: a hash map of n entries is O(n); a few
+          variables are O(1); recursion uses the call stack (O(depth)). Say whether the output
+          counts ("O(1) extra, not counting the output").
+
+          State the complexity of **both** the brute force and your solution: the comparison is the
+          point. "Brute force O(n²) time, O(1) space; hash map O(n) time, O(n) space: we trade
+          memory for time."
+        worked_example:
+          problem: State the space complexity of a recursive DFS that counts nodes in a balanced binary tree of n nodes, and of the same on a tree that's a single long chain.
+          steps:
+            - subgoal: Balanced tree
+              step: '"Recursion depth is the tree''s height, log n, so O(log n) stack space."'
+              why_prompt: Where does the memory go in a recursive DFS?
+              why_answer: Each pending call keeps a stack frame; the most at once is the depth of the deepest path.
+            - subgoal: A chain
+              step: '"Height is n, so O(n) stack, and Python''s recursion limit (about 1,000) would fail first."'
+              why_prompt: Why mention the recursion limit?
+              why_answer: It's a practical failure an interviewer may probe; an explicit stack avoids it.
+          final_answer: O(log n) space when balanced, O(n) when it's a chain (and an explicit stack avoids Python's recursion limit).
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: A solution stores every element of an n-element list in a set, then loops once. What extra space does it use?
+            choices:
+              - O(n)
+              - O(1)
+              - O(log n)
+            answer_index: 0
+            reasons:
+              - The set can hold up to n elements at once
+              - Sets store only hashes, which take constant space overall
+              - Hash tables halve their size as elements are added
+            reason_index: 0
+            reference_answer: Up to n entries in the set, so O(n) extra space.
+            explanation: Memory used by a data structure grows with what's in it.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              For "find duplicates in a list of n numbers", give a brute force and a faster solution,
+              each with time and space complexity, and the trade-off between them.
+            rubric:
+              - A brute force (compare every pair, or sort then compare neighbours) with its complexity (O(n²) time and O(1) space, or O(n log n) time)
+              - A faster solution (a set of seen numbers) with O(n) time and O(n) space
+              - The trade-off stated (memory for time)
+            reference_answer: >-
+              Brute force: compare every pair, O(n²) time, O(1) space. Faster: one pass with a set of
+              seen numbers, O(n) time, O(n) space. We trade memory for time; sorting is a middle way
+              at O(n log n) time and O(1) extra space if sorting in place is allowed.
+            explanation: The comparison of the two is what interviewers want to hear.
+    key_takeaways:
+      - Say what n is, then build the total from the parts; keep the dominant term
+      - Watch hidden costs - slices, list membership, string building
+      - Give space too, and compare with the brute force
+    common_mistakes:
+      - '"O(n)" without saying what n is'
+      - Missing the cost of a sort or a slice
+      - Forgetting the recursion stack in space
+
+  - topic_id: iv-code-test
+    level: 2
+    title: Testing your code aloud
+    hook: >-
+      "Are you done?" is a trap if you haven't traced your code. Walking an example and the edge
+      cases through it finds the bug before the interviewer does.
+    parts:
+      - skill: Trace the example
+        explanation_md: |
+          When the code is written, **trace it by hand** on the given example, line by line, with
+          the variables' values: "i is 0, seen is empty, need is 7..."
+
+          Don't read what you *meant* to write; read what's there. Off-by-one errors, a variable not
+          updated, a return in the wrong place - tracing finds them.
+
+          If you find a bug, say so and fix it: "here `right` should be `len(nums) - 1`". Interviewers
+          mark finding and fixing your own bug well.
+        worked_example:
+          problem: |
+            Trace this on nums = [1, 3, 5], target 8:
+            ```python
+            def two_sum(nums, target):
+                seen = {}
+                for i, n in enumerate(nums):
+                    if target - n in seen:
+                        return [seen[target - n], i]
+                    seen[n] = i
+            ```
+          steps:
+            - subgoal: First element
+              step: "i=0, n=1: need 7, not in {}; seen = {1: 0}."
+              why_prompt: Why write down the map's contents at each step?
+              why_answer: The bug, if any, shows up as a value that's wrong at a particular step.
+            - subgoal: Second element
+              step: "i=1, n=3: need 5, not in {1: 0}; seen = {1: 0, 3: 1}."
+              why_prompt: What would go wrong if `seen[n] = i` came before the check?
+              why_answer: With target 6 and n=3, it would find itself and return [1, 1], using one element twice.
+            - subgoal: Third element
+              step: "i=2, n=5: need 3, found at index 1; return [1, 2]. 3 + 5 = 8."
+              why_prompt: Why check the returned answer against the target at the end?
+              why_answer: It confirms the result is right, not just that the code ran.
+          final_answer: Returns [1, 2]; the order of check-then-store is what keeps an element from pairing with itself.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: You've finished writing your solution in an interview. What's the best next step?
+            choices:
+              - Trace the example through it, line by line
+              - Tell the interviewer you are finished
+              - Rewrite it in a shorter form
+              - Explain how you'd deploy it
+            answer_index: 0
+            reference_answer: Tracing finds bugs before the interviewer does and shows careful work.
+            explanation: Interviewers expect you to test your own code before saying it's done.
+          - kind: short
+            difficulty: 2
+            prompt: |
+              Trace this function on `[3, 1, 2]` and say what it returns and whether it's right for "return the largest number":
+              ```python
+              def largest(nums):
+                  best = 0
+                  for n in nums:
+                      if n > best:
+                          best = n
+                  return best
+              ```
+              Then name an input where it's wrong.
+            rubric:
+              - The trace gives 3 for [3, 1, 2] (best becomes 3, then stays)
+              - Names an input where it's wrong, such as all negative numbers ([-5, -2] returns 0)
+              - Suggests the fix (start best at nums[0] or negative infinity)
+            reference_answer: >-
+              best goes 0 -> 3, then 1 and 2 aren't bigger: returns 3, right. But [-5, -2] returns 0,
+              which isn't in the list. Start best at nums[0] (after checking the list isn't empty).
+            explanation: The example passes; the edge case finds the bug. That's why both are traced.
+      - skill: Edge cases on purpose
+        explanation_md: |
+          After the example, run through the **edge cases** a checklist gives you:
+
+          - **Empty** input, and **one** element.
+          - **Duplicates**, and **all the same** value.
+          - **Negatives and zero**, where the problem has numbers.
+          - The **largest** input: does the complexity hold? Any recursion too deep?
+          - **No answer**: what does your code return?
+
+          Say which ones you checked and what the code does for each. Put them in the edge-cases box
+          beside your code too: they're marked.
+        worked_example:
+          problem: Edge cases for "return the length of the longest run of equal adjacent elements".
+          steps:
+            - subgoal: Empty and single
+              step: "[] should return 0; [7] should return 1. Check the code initialises the run length to handle both."
+              why_prompt: Why are empty and single inputs worth a separate check?
+              why_answer: Loops that compare neighbours often start at index 1 and never run, so the initial values decide the answer.
+            - subgoal: All the same, and the run at the end
+              step: "[4, 4, 4] should return 3; [1, 2, 2] should return 2 - the longest run ends the list."
+              why_prompt: Why test a run that ends at the last element?
+              why_answer: A common bug updates the best length only when a run breaks, so a run at the end is never counted.
+          final_answer: Checked [], [7], [4, 4, 4] and [1, 2, 2]; the last catches the "run at the end" bug.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: A function finds the maximum sum of a contiguous subarray. Which edge case is most likely to break a typical first attempt?
+            choices:
+              - Every number is negative
+              - Every number is positive
+              - The list is already sorted
+            answer_index: 0
+            reasons:
+              - Starting the best sum at 0 returns 0, which isn't any subarray's sum
+              - Large positive totals overflow the integers Python uses for sums
+              - Sorted input means the best subarray is no longer contiguous
+            reason_index: 0
+            reference_answer: With all negatives, the answer is the largest single number; starting at 0 wrongly returns 0.
+            explanation: Initial values are where edge cases bite.
+          - kind: short
+            difficulty: 2
+            prompt: List four edge cases you'd check for "merge two sorted lists into one sorted list", and what the right output is for each.
+            rubric:
+              - Both lists empty (empty result)
+              - One list empty (the other list unchanged)
+              - Duplicates across the lists (both copies kept, in order)
+              - One list entirely smaller than the other, or lists of very different lengths (the rest appended correctly)
+            reference_answer: >-
+              [] and [] -> []; [] and [1, 2] -> [1, 2]; [1, 3] and [1, 2] -> [1, 1, 2, 3]; [1, 2] and
+              [5, 6, 7] -> [1, 2, 5, 6, 7] (the leftover tail is appended).
+            explanation: Empty inputs, duplicates and leftover tails are where merge code usually goes wrong.
+    key_takeaways:
+      - Trace the example line by line, reading what's written
+      - Check empty, single, duplicates, negatives, the largest input and no answer
+      - Say what you checked; find and fix your own bugs out loud
+    common_mistakes:
+      - Saying "done" without tracing
+      - Testing only the example given
+      - Hiding a bug instead of naming and fixing it

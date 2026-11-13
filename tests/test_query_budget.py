@@ -23,7 +23,7 @@ BUDGETS = {
     "/api/brain": 10,
     "/api/brain/history": 4,
     "/api/interviews": 5,
-    "/api/interviews/1": 14,
+    "/api/interviews/100": 14,  # (an id clear of the built-in practice entry made at start-up)
     "/api/codebases": 10,
     "/api/codebases/tinyshop": 20,
 }
@@ -71,8 +71,8 @@ def _seed(sessions: int) -> None:
                 mastery.record_direct(db, topic, level, mastery.Evidence(1.0, mastery.DIRECT_WEIGHT))
                 scheduler.ensure_unit(db, topic, level, when=at)
             # An interview drill's answers, with their re-solve schedules.
-            app = db.get(JobApplication, 1) or JobApplication(
-                id=1, company="Acme", role="SWE", reviewed_at=at, state={}, debriefs=[],
+            app = db.get(JobApplication, 100) or JobApplication(
+                id=100, company="Acme", role="SWE", reviewed_at=at, state={}, debriefs=[],
                 profile={"rounds": [{"type": "coding", "minutes": 45, "format": {}}],
                          "focus": [{"topic_id": "dsa-arrays-hashing", "round": "coding", "why": ""}]})
             db.add(app)
@@ -85,14 +85,14 @@ def _seed(sessions: int) -> None:
                                feedback={"verdict": "correct"}, created_at=at))
             for k in range(2):
                 item = Item(topic_id="dsa-arrays-hashing", level=3, kind="short", prompt=f"Interview {n} {k}", model="t",
-                            application_id=1, data={"interview": {"round": "coding"}})
+                            application_id=100, data={"interview": {"round": "coding"}})
                 db.add(item)
                 db.flush()
                 a = Attempt(item_id=item.id, session_id=s.id, context="interview", score=0.5, response={},
                             feedback={"verdict": "partially_correct"}, created_at=at)
                 db.add(a)
                 db.flush()
-                db.add(InterviewCard(item_id=item.id, application_id=1, due=at, reps=1, lapses=0, last_score=0.5,
+                db.add(InterviewCard(item_id=item.id, application_id=100, due=at, reps=1, lapses=0, last_score=0.5,
                                      last_attempt_id=a.id))
 
 

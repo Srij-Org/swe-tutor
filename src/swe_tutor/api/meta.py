@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.capabilities import caps, cloud
 from swe_tutor.config import get_settings
-from swe_tutor.curriculum.loader import is_repo_track
+from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
@@ -113,7 +113,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         if open_session else None,
         "diagnosed_tracks": diagnosed,
         "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)
-                   if not is_repo_track(t.id)],
+                   if not is_repo_track(t.id) and not is_drill_track(t.id)],
         "leetcode_due": len(leetcode.due_resolves(db)),
         "leetcode_next": [leetcode.as_dict(p, edges) for p in leetcode.recommended(db, edges, 3)],
         "project": {"id": project.id, "title": project.title,

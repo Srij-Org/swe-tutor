@@ -1,0 +1,820 @@
+# One-section system design questions: the ladder's first rung (engine/ladder.py). Each asks for
+# a single section of a design answer; `givens` holds what's already settled in the sections
+# before it. Format: docs/INTERVIEWS.md (questions), plus interview.section (0-4) and givens.
+questions:
+  # ---------------------------------------------------------------- 0 requirements
+  - import_key: pr-s0-pastebin
+    round: design
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Design a pastebin: people paste text and get a link to share it. Just the requirements
+      section: functional and non-functional, what matters most, and what's out of scope.
+    reference_answer: >-
+      Functional: create a paste (text, optional expiry), read a paste by its link. Non-functional:
+      about 1M new pastes a day, reads 10x writes, a paste loads in under 200 ms, pastes are never
+      lost before expiry, highly available for reads. Most important: fast, available reads. Out of
+      scope: accounts, editing, syntax highlighting.
+    explanation: Two core flows, numbers on the qualities, one priority, and a clear out-of-scope list.
+    interview:
+      section: 0
+      minutes: 5
+      points:
+        - {point: "Core flows as verbs (create a paste, read it by link)", dimension: requirements, tier: 1}
+        - {point: "Non-functional needs with numbers or stated assumptions (scale, latency, durability)", dimension: requirements, tier: 1}
+        - {point: "Names the requirement that matters most and why", dimension: requirements, tier: 2}
+        - {point: "Something explicitly out of scope", dimension: requirements, tier: 2}
+      follow_ups:
+        - question: Should pastes ever expire? How does your answer change the design?
+          answer: >-
+            Yes, optionally: expiry bounds storage growth, but needs a cleanup job (or TTLs in the
+            store) and a read path that treats an expired paste as missing.
+          points: [{point: "Connects expiry to storage growth and a cleanup mechanism", dimension: requirements, tier: 2}]
+
+  - import_key: pr-s0-ratelimiter
+    round: design
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 2
+    prompt: >-
+      Design a rate limiter for a public API. Just the requirements section: what it must do, how
+      well, what matters most, and one clarifying question you'd ask.
+    reference_answer: >-
+      Functional: limit each client (by API key) to N requests per window, reject extras with 429
+      and a retry-after hint, allow limits per endpoint. Non-functional: adds under 5 ms per
+      request, works across many API servers, keeps working if the limiter store is slow (fail open
+      or closed - decide). Most important: low added latency and correctness across servers.
+      Clarifying question: "Are limits per user, per API key, or per IP, and do bursts count?"
+    explanation: A rate limiter's requirements are mostly non-functional; the fail-open question is a strong one.
+    interview:
+      section: 0
+      minutes: 5
+      points:
+        - {point: "Functional: limit per client per window, reject with 429 (and retry information)", dimension: requirements, tier: 1}
+        - {point: "Non-functional: low added latency and correct across many servers", dimension: requirements, tier: 1}
+        - {point: "A clarifying question that changes the design (per user, key or IP; bursts; global or per endpoint)", dimension: requirements, tier: 2}
+        - {point: "Says what happens when the limiter itself fails (fail open or closed)", dimension: reliability, tier: 3}
+      follow_ups:
+        - question: If the limiter's store goes down, should requests be allowed or rejected?
+          answer: >-
+            Usually fail open (allow) for a general API, since rejecting everything is an outage;
+            fail closed where abuse is costly, such as login attempts or payments.
+          points: [{point: "Chooses fail open or closed with a reason tied to the use case", dimension: tradeoffs, tier: 2}]
+
+  - import_key: pr-s0-notifications
+    round: design
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 2
+    prompt: >-
+      Design a notification service that sends push, email and SMS for other services in a
+      company. Just the requirements section.
+    reference_answer: >-
+      Functional: other services send a notification request (user, channel, template, data); the
+      service delivers it on the chosen channels; users can opt out per channel. Non-functional:
+      millions a day with bursts (a marketing send), delivery within seconds for urgent ones, no
+      duplicates and no loss for important ones (e.g. password resets), third-party providers can
+      fail. Most important: reliable delivery without duplicates. Out of scope: building the email
+      or SMS provider itself, marketing campaign tools.
+    explanation: Naming bursts, provider failures and duplicates up front sets up the deep dive.
+    interview:
+      section: 0
+      minutes: 5
+      points:
+        - {point: "Core flows (accept a send request, deliver on channels, honour opt-outs)", dimension: requirements, tier: 1}
+        - {point: "Scale with bursts and a latency need", dimension: requirements, tier: 1}
+        - {point: "Reliability needs named (no loss, no duplicates, provider failures)", dimension: reliability, tier: 2}
+        - {point: "Out of scope stated", dimension: requirements, tier: 2}
+      follow_ups:
+        - question: Do all notifications need the same delivery guarantees?
+          answer: >-
+            No: a password reset must arrive and arrive once, quickly; a marketing email can be
+            delayed or even dropped. Separate priorities (and queues) let each get the right treatment.
+          points: [{point: "Distinguishes priorities or guarantees by notification type", dimension: requirements, tier: 2}]
+
+  - import_key: pr-s0-ticketing
+    round: design
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 3
+    prompt: >-
+      Design a concert ticket booking system for very popular shows that sell out in minutes. Just
+      the requirements section, including what matters most.
+    reference_answer: >-
+      Functional: browse events and seats, hold seats briefly while paying, confirm a booking after
+      payment, release holds that time out. Non-functional: huge spikes at sale start (100x normal
+      traffic), a seat is never sold twice (strong consistency on seats), holds expire in about 10
+      minutes, the site stays up under the spike (queueing users is acceptable). Most important:
+      never double-selling a seat, then surviving the spike. Out of scope: reselling, pricing.
+    explanation: The tension between the spike and strict consistency on each seat is the heart of this question.
+    interview:
+      section: 0
+      minutes: 6
+      points:
+        - {point: "Core flows including a temporary hold, not just buy", dimension: requirements, tier: 1}
+        - {point: "Seat consistency (never double-sold) named as a requirement", dimension: requirements, tier: 1}
+        - {point: "The traffic spike at sale start named with a rough multiple", dimension: requirements, tier: 2}
+        - {point: "Prioritises correctness of seats over everything else, with a reason", dimension: tradeoffs, tier: 2}
+      follow_ups:
+        - question: Is it acceptable to make users wait in a queue when the sale opens?
+          answer: >-
+            Yes - a virtual waiting room protects the system and is fairer than random failures; it
+            trades user wait time for stability.
+          points: [{point: "Accepts a waiting room as a requirement trade-off", dimension: tradeoffs, tier: 2}]
+
+  # ---------------------------------------------------------------- 1 estimates
+  - import_key: pr-s1-pastebin
+    round: design
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Pastebin: estimate requests per second (average and peak) and storage for 5 years, then say
+      what the numbers mean for the design.
+    reference_answer: >-
+      1M pastes/day = about 10 writes/s; reads 10x = about 100/s; at 3x peak, 30 and 300 per
+      second. Average paste 10 KB: 10 GB a day, about 20 TB over 5 years (2,000 days). Meaning: the
+      request rate is small for one database, but 20 TB of text is better in a blob store with only
+      metadata in the database; a cache helps popular pastes.
+    explanation: Low request rate but steadily growing storage is the conclusion that shapes the design.
+    interview:
+      section: 1
+      givens: >-
+        Requirements: create a paste and read it by link; about 1M new pastes a day; reads are 10x
+        writes; pastes are kept for 5 years; fast, available reads.
+      minutes: 5
+      points:
+        - {point: "Writes and reads per second from the daily numbers (about 10 and 100)", dimension: estimates, tier: 1}
+        - {point: "A stated peak factor applied", dimension: estimates, tier: 1}
+        - {point: "Storage from an assumed paste size over 5 years (tens of TB)", dimension: estimates, tier: 1}
+        - {point: "A conclusion about the design (e.g. blob store for content, one database is fine for the rate)", dimension: estimates, tier: 2}
+      follow_ups:
+        - question: Which number surprised you most, and what does it change?
+          answer: >-
+            Storage: the request rate is tiny but 20 TB accumulates, so content goes in a blob store
+            and expiry or compression become worth discussing.
+          points: [{point: "Picks the number that drives a design decision and names the decision", dimension: estimates, tier: 2}]
+
+  - import_key: pr-s1-chat
+    round: design
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 2
+    prompt: >-
+      A chat app: estimate messages per second (average and peak), storage per year, and the number
+      of open connections at peak. Say what each number decides.
+    reference_answer: >-
+      100M daily users x 50 messages = 5B messages a day, about 50,000/s; at 3x, 150,000/s. Each
+      message about 200 bytes: 1 TB a day, about 400 TB a year. Peak concurrent users maybe 20M
+      open connections. Decides: messages need a partitioned store; 20M connections need many
+      connection servers (each holds tens of thousands) and a way to route to them.
+    explanation: Connections are the estimate people forget, and they drive the gateway design.
+    interview:
+      section: 1
+      givens: >-
+        Requirements: 1:1 and group chat, delivered in real time when online, history kept forever;
+        100M daily users sending about 50 messages each a day.
+      minutes: 6
+      points:
+        - {point: "Messages per second from the daily volume, with a peak factor", dimension: estimates, tier: 1}
+        - {point: "Storage per year from an assumed message size", dimension: estimates, tier: 1}
+        - {point: "An estimate of concurrent open connections", dimension: estimates, tier: 2}
+        - {point: "What the numbers decide (partitioned storage, many connection servers)", dimension: estimates, tier: 2}
+      follow_ups:
+        - question: How many connections can one server hold, and what does that give you?
+          answer: >-
+            Tens of thousands to a few hundred thousand idle WebSockets, depending on memory; at 20M
+            connections that's roughly 100-1,000 gateway servers.
+          points: [{point: "A plausible per-server number turned into a server count", dimension: estimates, tier: 2}]
+
+  - import_key: pr-s1-crawler
+    round: design
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 2
+    prompt: >-
+      A web crawler must fetch 1 billion pages a month. Estimate pages per second, bandwidth, and
+      storage per month, and say what they mean.
+    reference_answer: >-
+      1B / 30 days = about 33M a day, about 400 pages/s. At 500 KB a page: 200 MB/s, about 1.6
+      Gbit/s of bandwidth. Storage: 500 TB a month raw (less compressed). Meaning: many fetcher
+      machines working in parallel, compressed blob storage, and the bandwidth must be spread
+      across sites politely.
+    explanation: Turn a monthly target into per-second numbers, then bandwidth and storage.
+    interview:
+      section: 1
+      givens: "Requirements: crawl 1 billion pages a month, store their HTML, respect each site's crawl limits."
+      minutes: 5
+      points:
+        - {point: "Pages per second from the monthly target (about 400)", dimension: estimates, tier: 1}
+        - {point: "Bandwidth from an assumed page size", dimension: estimates, tier: 1}
+        - {point: "Storage per month", dimension: estimates, tier: 1}
+        - {point: "A conclusion (parallel fetchers, compression, blob storage)", dimension: estimates, tier: 2}
+      follow_ups:
+        - question: How would deduplicating identical pages change your storage estimate?
+          answer: >-
+            Many pages are duplicates or near-duplicates (mirrors, URL parameters); hashing content
+            and storing each once might cut storage by a quarter or more.
+          points: [{point: "Recognises duplicate content and estimates its effect", dimension: estimates, tier: 3}]
+
+  - import_key: pr-s1-leaderboard
+    round: design
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: >-
+      A game leaderboard: estimate score updates per second at peak and the memory to keep every
+      player's score, and say whether it fits on one machine.
+    reference_answer: >-
+      10M daily players x 10 games = 100M updates a day, about 1,000/s; at 5x peak, 5,000/s. 50M
+      players x (8-byte ID + 8-byte score + overhead, say 50 bytes) = about 2.5 GB. Both fit one
+      in-memory store (e.g. a Redis sorted set), with a replica for failover.
+    explanation: Estimates can argue for the simple design; here one sorted set is enough.
+    interview:
+      section: 1
+      givens: "Requirements: global ranking of 50M players, each finishing about 10 games a day; 10M daily players; show top 100 and a player's own rank."
+      minutes: 4
+      points:
+        - {point: "Updates per second with a peak factor", dimension: estimates, tier: 1}
+        - {point: "Memory for all scores from a per-entry size", dimension: estimates, tier: 1}
+        - {point: "Concludes it fits on one in-memory store (with a replica)", dimension: estimates, tier: 2}
+      follow_ups:
+        - question: What would make one machine not enough?
+          answer: >-
+            Far more players or per-region boards with heavy reads; then partition (by region or
+            score range) and merge, or keep exact ranks only for the top.
+          points: [{point: "Names what would break the single-machine design", dimension: scaling, tier: 3}]
+
+  # ---------------------------------------------------------------- 2 API and data model
+  - import_key: pr-s2-pastebin
+    round: design
+    topic_id: be-api-design
+    kind: short
+    difficulty: 1
+    prompt: Pastebin - the API and data model section. Give the calls, the entities with keys, the access patterns, and where each kind of data is stored.
+    reference_answer: >-
+      POST /pastes {content, expires_in?} -> {id, url} (idempotency key); GET /pastes/{id} -> the
+      content or 404. Paste(id key, blob_key, created_at, expires_at, size). Access: create by id,
+      read by id. Metadata in a key-value store or a relational table keyed by id; the text in a
+      blob store under blob_key.
+    explanation: Content and metadata split between a blob store and a small table.
+    interview:
+      section: 2
+      givens: "Requirements: create and read pastes; 10 writes/s and 100 reads/s; 20 TB over 5 years; pastes are 10 KB on average."
+      minutes: 6
+      points:
+        - {point: "A create call and a read call with inputs and outputs", dimension: api, tier: 1}
+        - {point: "An entity with its key and the fields that matter", dimension: data_model, tier: 1}
+        - {point: "Content in a blob store with metadata in a database", dimension: data_model, tier: 2}
+        - {point: "How IDs are generated or made unique", dimension: api, tier: 2}
+      follow_ups:
+        - question: How do you make paste IDs short but hard to guess?
+          answer: >-
+            Random base62 strings of about 8 characters (62^8 is 2x10^14), checking for collisions
+            on insert; or encode a counter and shuffle it.
+          points: [{point: "A concrete ID scheme with uniqueness handled", dimension: api, tier: 2}]
+
+  - import_key: pr-s2-booking
+    round: design
+    topic_id: be-api-design
+    kind: short
+    difficulty: 2
+    prompt: Ticket booking - the API and data model section. Show how a seat hold and a booking are represented so a seat is never sold twice.
+    reference_answer: >-
+      GET /events/{id}/seats; POST /holds {event_id, seat_ids} -> {hold_id, expires_at};
+      POST /bookings {hold_id, payment_token} -> {booking_id} (idempotent). Seat(event_id,
+      seat_id, status: free|held|booked, hold_id, hold_expires_at, version). Holding is a
+      conditional update - set held only where status is free (or the hold expired) - in a
+      relational database with transactions.
+    explanation: A conditional update on the seat row is what prevents double booking.
+    interview:
+      section: 2
+      givens: "Requirements: browse seats, hold seats for 10 minutes, book after payment, never double-sell; 100x traffic spikes at sale start."
+      minutes: 7
+      points:
+        - {point: "Calls for seats, holds and bookings with inputs and outputs", dimension: api, tier: 1}
+        - {point: "A seat entity with a status and hold information", dimension: data_model, tier: 1}
+        - {point: "A conditional or transactional update so a seat is held by one client only", dimension: data_model, tier: 2}
+        - {point: "Booking is idempotent so a payment retry doesn't book twice", dimension: api, tier: 2}
+      follow_ups:
+        - question: Why a relational database here rather than a key-value store?
+          answer: >-
+            Holds and bookings need transactions or conditional updates across seats and payments;
+            relational databases do this natively. A key-value store with conditional writes can
+            work per seat, but multi-seat holds get harder.
+          points: [{point: "Ties the store choice to the need for transactions or conditional writes", dimension: data_model, tier: 2}]
+
+  - import_key: pr-s2-notifications
+    round: design
+    topic_id: be-api-design
+    kind: short
+    difficulty: 2
+    prompt: Notification service - the API and data model section, including how a retried request avoids sending twice.
+    reference_answer: >-
+      POST /notifications {idempotency_key, user_id, channels, template_id, data, priority} ->
+      202 {notification_id}. Notification(id, idempotency_key unique, user_id, status per channel,
+      created_at); UserPreferences(user_id, channel opt-outs, device tokens, email, phone).
+      The unique idempotency key means a retried request returns the first notification, not a
+      new one. Store: a relational or key-value store keyed by id with a unique index on the key.
+    explanation: 202 Accepted plus a unique idempotency key is the standard shape for async sends.
+    interview:
+      section: 2
+      givens: "Requirements: other services request notifications on push, email and SMS; users opt out per channel; millions a day; no duplicates for important ones."
+      minutes: 6
+      points:
+        - {point: "A send call that is asynchronous (accepted, then delivered)", dimension: api, tier: 1}
+        - {point: "An idempotency key that is unique in storage", dimension: api, tier: 1}
+        - {point: "Entities for notifications (with status per channel) and user preferences", dimension: data_model, tier: 2}
+      follow_ups:
+        - question: Where are device tokens stored, and what happens when one becomes invalid?
+          answer: >-
+            In the user's preferences (or a devices table); when a push provider reports a token
+            invalid, mark or delete it so it isn't retried.
+          points: [{point: "Stores tokens per user and handles invalid ones", dimension: data_model, tier: 3}]
+
+  - import_key: pr-s2-feed
+    round: design
+    topic_id: be-api-design
+    kind: short
+    difficulty: 3
+    prompt: News feed - the API and data model section. Show the calls, the entities, and the access pattern that dominates.
+    reference_answer: >-
+      POST /posts {text, media_ids} -> {post_id}; GET /feed?cursor=&limit=20 -> {posts, next_cursor};
+      POST /follows {user_id}. Post(post_id time-ordered, author_id, text, created_at);
+      Follow(follower_id, followee_id); FeedEntry(user_id partition, post_id sort) if feeds are
+      precomputed. Dominant pattern: read a user's feed newest first, paged - so feeds keyed by user
+      with posts sorted by time in a wide-column or key-value store.
+    explanation: The feed read decides the keys - partition by user, sort by time.
+    interview:
+      section: 2
+      givens: "Requirements: post, follow, read a time-ordered feed; 50M daily users; 100 feed reads per post; some accounts have millions of followers."
+      minutes: 7
+      points:
+        - {point: "Post, follow and paged feed calls", dimension: api, tier: 1}
+        - {point: "Post and follow entities with keys", dimension: data_model, tier: 1}
+        - {point: "Identifies the feed read (by user, newest first, paged) as the dominant access pattern", dimension: data_model, tier: 2}
+        - {point: "Keys or store chosen to serve that pattern", dimension: data_model, tier: 2}
+      follow_ups:
+        - question: Why page with a cursor rather than a page number?
+          answer: >-
+            New posts arrive while you scroll; offsets shift and repeat or skip posts, while a
+            cursor (the last post ID seen) continues exactly where you left off.
+          points: [{point: "Explains offset shifting with new items", dimension: api, tier: 2}]
+
+  # ---------------------------------------------------------------- 3 high-level design
+  - import_key: pr-s3-pastebin
+    round: design
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 1
+    prompt: Pastebin - the high-level design section. Walk a create and a read through your components (a Mermaid diagram is welcome).
+    reference_answer: >-
+      Client -> load balancer -> stateless API servers. Create: generate an ID, write the text to
+      the blob store, write metadata to the database, return the URL. Read: check the cache by ID;
+      on a miss read metadata and the blob, fill the cache, return. A CDN can serve popular pastes.
+      A cleanup job deletes expired pastes. State lives in the database and blob store; API servers
+      are stateless.
+    explanation: Walk both flows; justify the cache from the read ratio.
+    interview:
+      section: 3
+      givens: >-
+        Requirements: create and read pastes, 100 reads/s and 10 writes/s, 20 TB over 5 years.
+        API: POST /pastes, GET /pastes/{id}. Data: metadata in a database keyed by id, text in a
+        blob store.
+      minutes: 8
+      points:
+        - {point: "Components named: load balancer, stateless servers, database, blob store", dimension: architecture, tier: 1}
+        - {point: "Create and read flows walked through the components", dimension: architecture, tier: 1}
+        - {point: "A cache or CDN for reads, with a reason", dimension: scaling, tier: 2}
+        - {point: "Expiry handled (a cleanup job or TTLs)", dimension: architecture, tier: 2}
+      follow_ups:
+        - question: What does the cache hold, and when is an entry removed?
+          answer: >-
+            Hot pastes by ID (metadata and text up to a size limit); entries expire with a TTL and
+            are evicted when the paste expires or memory is full (LRU).
+          points: [{point: "Cache contents and eviction stated", dimension: scaling, tier: 2}]
+
+  - import_key: pr-s3-ratelimiter
+    round: design
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 2
+    prompt: Rate limiter - the high-level design section. Where does the limiter sit, where are counters kept, and how does one request flow?
+    reference_answer: >-
+      As middleware in the API gateway (or each API server). Counters live in a shared fast store
+      (Redis), keyed by client and window. A request: the gateway increments the client's counter
+      atomically (INCR with expiry, or a token-bucket script); under the limit, forward; over it,
+      return 429 with Retry-After. Rules come from a config service, cached locally. If Redis is
+      unreachable, fail open (or closed, per endpoint).
+    explanation: A shared atomic counter is what makes limits correct across many servers.
+    interview:
+      section: 3
+      givens: >-
+        Requirements: limit each API key to N requests per minute across about 50 API servers;
+        adds under 5 ms; 429 with retry information.
+      minutes: 7
+      points:
+        - {point: "The limiter sits in the request path (gateway or middleware)", dimension: architecture, tier: 1}
+        - {point: "Counters in a shared fast store so limits hold across servers", dimension: architecture, tier: 1}
+        - {point: "One request walked through, including the atomic increment and the 429", dimension: architecture, tier: 2}
+        - {point: "Behaviour when the store is unreachable", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: Why must the increment be atomic?
+          answer: >-
+            Two servers reading then writing the counter at the same time would both see room and
+            both allow, letting clients exceed the limit; INCR or a Lua script makes it one step.
+          points: [{point: "Explains the race between concurrent read-modify-write", dimension: architecture, tier: 2}]
+
+  - import_key: pr-s3-chat
+    round: design
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 2
+    prompt: Chat - the high-level design section. Show how a message from user A reaches user B when both are online and when B is offline.
+    reference_answer: >-
+      Clients hold WebSockets to connection (gateway) servers behind a load balancer. A sends a
+      message: its gateway hands it to a chat service, which writes it to the message store
+      (partitioned by conversation) and looks up which gateway B is connected to (a presence
+      registry in Redis). If online, publish to that gateway (pub/sub) which pushes it to B. If
+      offline, a push notification is queued; B fetches history when it reconnects.
+    explanation: Store first, then route by presence; offline users catch up from the store.
+    interview:
+      section: 3
+      givens: >-
+        Requirements: real-time 1:1 and group chat, history forever, 150,000 messages/s at peak,
+        20M open connections. Data: messages partitioned by conversation_id, sorted by time.
+      minutes: 8
+      points:
+        - {point: "Persistent connections to gateway servers", dimension: architecture, tier: 1}
+        - {point: "Message written to the store before delivery", dimension: architecture, tier: 1}
+        - {point: "A way to find B's gateway (presence registry) and deliver (pub/sub)", dimension: architecture, tier: 2}
+        - {point: "The offline path (push notification, fetch on reconnect)", dimension: architecture, tier: 2}
+      follow_ups:
+        - question: What happens if B's gateway crashes just as the message is pushed?
+          answer: >-
+            The message is already stored; B reconnects to another gateway and fetches everything
+            after the last message it acknowledged, so nothing is lost.
+          points: [{point: "Uses the stored history and acknowledgements to recover", dimension: reliability, tier: 2}]
+
+  - import_key: pr-s3-crawler
+    round: design
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 3
+    prompt: Web crawler - the high-level design section. Show the components and how one URL moves through them.
+    reference_answer: >-
+      URL frontier (a queue, partitioned by host so one host's URLs go to one worker) -> fetcher
+      workers (check robots.txt and per-host politeness delay, download) -> store raw HTML in a
+      blob store -> parser extracts links -> dedup (seen-URL set, e.g. a Bloom filter or key-value
+      store) -> new URLs back into the frontier. Content hashes dedupe identical pages. Metadata
+      (URL, fetch time, status) in a database for recrawl scheduling.
+    explanation: The frontier, partitioned by host for politeness, is the crawler's backbone.
+    interview:
+      section: 3
+      givens: "Requirements: 1B pages a month (about 400/s), respect robots.txt and per-site limits, store HTML. Estimates: 1.6 Gbit/s, 500 TB a month raw."
+      minutes: 8
+      points:
+        - {point: "A frontier queue feeding fetcher workers", dimension: architecture, tier: 1}
+        - {point: "Parse, dedupe and feed new URLs back", dimension: architecture, tier: 1}
+        - {point: "Politeness per host (partitioning by host, delays, robots.txt)", dimension: architecture, tier: 2}
+        - {point: "Where pages and metadata are stored", dimension: architecture, tier: 2}
+      follow_ups:
+        - question: How do you avoid crawling the same URL twice?
+          answer: >-
+            Normalise URLs, then check a seen set before enqueueing: a Bloom filter saves memory at
+            the cost of rare false positives (a URL wrongly skipped), backed by a key-value store if
+            exactness matters.
+          points: [{point: "URL normalisation and a seen set, with the Bloom filter trade-off", dimension: scaling, tier: 2}]
+
+  # ---------------------------------------------------------------- 4 deep dive
+  - import_key: pr-s4-urlcodes
+    round: design
+    topic_id: ds-consistency
+    kind: design
+    difficulty: 2
+    prompt: >-
+      URL shortener - the deep dive section: how are short codes generated so they're unique
+      across many servers? Compare options, choose, and say what it costs.
+    reference_answer: >-
+      Options: (a) hash the URL and take 7 characters - simple, but collisions need a check and
+      retry; (b) one global counter in base62 - no collisions, but a bottleneck and single point of
+      failure; (c) servers lease blocks of counter values (e.g. 1,000 at a time) from a coordinator
+      - no collisions, no per-request coordination. Choose (c). Costs: a crashed server wastes the
+      rest of its block, and sequential codes are guessable (shuffle the encoding if that matters).
+      The coordinator is replicated and never re-issues a block.
+    explanation: Three options, a choice, and its costs - plus how it fails.
+    interview:
+      section: 4
+      givens: >-
+        Requirements: 300 creates/s and 15,000 redirects/s at peak, short codes, never two links
+        with one code. Design: load balancer, stateless API servers, a cache, a key-value store
+        keyed by code.
+      minutes: 10
+      points:
+        - {point: "At least two generation options compared with strengths and weaknesses", dimension: tradeoffs, tier: 1}
+        - {point: "A choice made, with its cost stated", dimension: tradeoffs, tier: 1}
+        - {point: "Uniqueness under concurrency is explained", dimension: architecture, tier: 2}
+        - {point: "Failure of the generator covered", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: How would you stop people guessing other users' links?
+          answer: >-
+            Use random codes (with a collision check) instead of sequential ones, or apply a
+            reversible shuffle to the counter before encoding; longer codes help too.
+          points: [{point: "Random or shuffled codes against guessing", dimension: tradeoffs, tier: 2}]
+
+  - import_key: pr-s4-feedfanout
+    round: design
+    topic_id: ds-caching
+    kind: design
+    difficulty: 3
+    prompt: "News feed - the deep dive section: feeds for accounts with millions of followers. Compare options, choose, and cover failure."
+    reference_answer: >-
+      Fan-out on write: each post is copied into every follower's feed list - feed reads are one
+      lookup, but a 10M-follower post is 10M writes and delays everyone. Fan-out on read: build
+      the feed at read time by merging followees' posts - cheap writes, slow reads. Hybrid: push
+      for normal accounts, pull for accounts above a follower threshold and merge them in at read.
+      Cost: two code paths and a merge on read. Failure: fan-out runs from a queue; if workers lag,
+      feeds are a little stale but reads still work; monitor queue lag and feed latency.
+    explanation: The hybrid is standard; the marks are for the comparison, the stated cost and the failure story.
+    interview:
+      section: 4
+      givens: >-
+        Requirements: 50M daily users, 100 feed reads per post, some accounts with millions of
+        followers. Design: post service, follow graph, feed lists per user in a key-value store,
+        a cache for hot feeds.
+      minutes: 10
+      points:
+        - {point: "Fan-out on write and on read compared", dimension: tradeoffs, tier: 1}
+        - {point: "A choice (ideally the hybrid) with its cost", dimension: tradeoffs, tier: 1}
+        - {point: "Fan-out done asynchronously (a queue and workers)", dimension: architecture, tier: 2}
+        - {point: "Failure and monitoring covered (lag, staleness)", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: Where would you set the follower threshold for switching to pull?
+          answer: >-
+            Where the write cost of pushing outweighs the read cost of merging - measured, but
+            typically tens of thousands to a million followers; make it a config value.
+          points: [{point: "Ties the threshold to cost and makes it tunable", dimension: tradeoffs, tier: 3}]
+
+  - import_key: pr-s4-bookingrace
+    round: design
+    topic_id: db-transactions
+    kind: design
+    difficulty: 3
+    prompt: "Ticket booking - the deep dive section: thousands of people click the same seat at once. How do you guarantee one wins, and keep the system up?"
+    reference_answer: >-
+      Correctness: hold with a conditional update ("UPDATE seat SET status='held', hold_id=? WHERE
+      id=? AND (status='free' OR hold_expires_at < now())"); one row update succeeds, the rest see
+      zero rows and are told the seat's gone. Alternatives: pessimistic row locks (simple, but
+      waits pile up) or a distributed lock in Redis (fast, but another system to keep correct).
+      Load: a virtual waiting room admits users at a rate the database can take; seat maps served
+      from a cache that can be slightly stale. Cost: users wait, and a stale map shows seats that
+      fail to hold. Holds expire, so abandoned holds free up.
+    explanation: Correctness from the database, survival from admission control.
+    interview:
+      section: 4
+      givens: >-
+        Requirements: never double-sell, 10-minute holds, 100x spikes. Data: Seat(event_id,
+        seat_id, status, hold_id, hold_expires_at) in a relational database. Design: API servers,
+        the database, a cache for seat maps.
+      minutes: 10
+      points:
+        - {point: "A mechanism where only one hold can succeed (conditional update, lock, or transaction)", dimension: architecture, tier: 1}
+        - {point: "Alternatives compared and one chosen with its cost", dimension: tradeoffs, tier: 1}
+        - {point: "Load handling at sale start (waiting room, rate limiting, caching)", dimension: scaling, tier: 2}
+        - {point: "Expired holds are released", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: What if payment succeeds but the booking write fails?
+          answer: >-
+            Make booking idempotent on the hold and payment ID and retry the write; if the hold
+            expired meanwhile, refund automatically. A reconciliation job compares payments with
+            bookings.
+          points: [{point: "Retry with idempotency plus reconciliation or refund", dimension: reliability, tier: 2}]
+
+  - import_key: pr-s4-notifyretry
+    round: design
+    topic_id: ds-delivery-guarantees
+    kind: design
+    difficulty: 2
+    prompt: "Notification service - the deep dive section: an SMS provider starts timing out. What happens to messages, and how do you avoid both losing and duplicating them?"
+    reference_answer: >-
+      Sends run from a queue per channel; a worker only acknowledges a message after the provider
+      accepts it. Timeouts: retry with exponential backoff and jitter; after N tries, move to a
+      dead-letter queue and alert. Duplicates: a timeout doesn't mean failure, so pass our
+      notification ID as the provider's idempotency key (if supported) and record sent IDs; a
+      retry of an already-sent ID is skipped. A circuit breaker stops hammering a failing
+      provider and can switch to a backup provider. Cost: at-least-once delivery means rare
+      duplicates where the provider has no idempotency; urgent messages are delayed while it's down.
+    explanation: Queue plus ack after success, backoff, dead-letter, idempotency key, circuit breaker.
+    interview:
+      section: 4
+      givens: >-
+        Requirements: millions of notifications a day, important ones never lost or duplicated.
+        Design: an API that accepts requests and writes them to per-channel queues; workers call
+        third-party providers.
+      minutes: 9
+      points:
+        - {point: "Messages stay queued until the provider accepts them (no loss)", dimension: reliability, tier: 1}
+        - {point: "Retries with backoff and a dead-letter queue", dimension: reliability, tier: 1}
+        - {point: "Duplicates handled with an idempotency key or a record of sent IDs", dimension: reliability, tier: 2}
+        - {point: "A circuit breaker or fallback provider, with the trade-off said", dimension: tradeoffs, tier: 2}
+      follow_ups:
+        - question: Why add jitter to retry delays?
+          answer: >-
+            Without it, every worker retries at the same moments, hitting the recovering provider
+            in synchronised waves; random jitter spreads the load.
+          points: [{point: "Explains synchronised retries (thundering herd)", dimension: reliability, tier: 2}]
+
+  # ---------------------------------------------------------------- ML design sections (API and data, high-level)
+  - import_key: pr-ml2-recs
+    round: design
+    topic_id: ml-features
+    kind: short
+    difficulty: 2
+    prompt: Video recommendations - the data and features section. Where do labels come from, which features matter, and how are training and serving kept consistent?
+    reference_answer: >-
+      Labels: watch events (watched over 30 s = positive, impressions not watched = negative),
+      available within minutes. Features: user (history embedding, recent topics, country),
+      video (embedding, age, popularity, length), context (time, device), cross (user-topic
+      affinity). A feature store computes them once and serves the same values to training
+      (point-in-time correct) and serving. Log every impression with its features and position.
+    explanation: Labels, feature groups, a feature store, and logged impressions.
+    interview:
+      section: 2
+      ml: true
+      givens: "Requirements: rank videos for a user's home page to maximise watch time; 100M daily users; under 200 ms per request."
+      minutes: 7
+      points:
+        - {point: "Label source and definition (with negatives)", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "Feature groups with sources", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "Training and serving use the same feature computation (feature store or shared code)", dimension: data_model, topic_id: ml-features, tier: 2}
+        - {point: "Impressions logged with features and position for later training", dimension: data_model, topic_id: ml-features, tier: 2}
+      follow_ups:
+        - question: What does "point-in-time correct" mean for training data?
+          answer: >-
+            Each training example uses feature values as they were when the prediction was made,
+            not today's; otherwise the model learns from information it won't have at serving.
+          points: [{point: "Explains leakage from future feature values", dimension: data_model, topic_id: ml-features, tier: 3}]
+
+  - import_key: pr-ml2-fraud
+    round: design
+    topic_id: ml-features
+    kind: short
+    difficulty: 2
+    prompt: Card fraud detection - the data and features section, including how delayed labels affect training.
+    reference_answer: >-
+      Labels: chargebacks and confirmed fraud reports, arriving days to weeks later; recent
+      transactions are unlabelled, so train on data old enough to have settled labels. Features:
+      transaction (amount, merchant category, time), card history aggregates (spend in the last
+      hour or day, new merchant, new country), device and IP signals. Aggregates come from a
+      streaming feature pipeline so serving sees up-to-the-second values, with the same
+      definitions used offline.
+    explanation: Delayed labels and velocity features are what make fraud distinctive.
+    interview:
+      section: 2
+      ml: true
+      givens: "Requirements: score every card payment for fraud in under 100 ms; 5,000 payments/s; minimise losses without declining too many good payments."
+      minutes: 7
+      points:
+        - {point: "Label sources and their delay", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "Velocity or history aggregate features", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "A training window chosen because of label delay", dimension: data_model, topic_id: ml-features, tier: 2}
+        - {point: "Fresh aggregates at serving with the same definitions offline", dimension: data_model, topic_id: ml-features, tier: 2}
+      follow_ups:
+        - question: Fraud is 0.1% of payments. What does that do to training?
+          answer: >-
+            Heavy class imbalance: downsample negatives (and reweight) or weight positives, and
+            judge with precision and recall or PR-AUC, not accuracy.
+          points: [{point: "Handles imbalance in training and evaluation", dimension: data_model, topic_id: ml-evaluation, tier: 2}]
+
+  - import_key: pr-ml2-search
+    round: design
+    topic_id: ml-features
+    kind: short
+    difficulty: 3
+    prompt: Semantic search over a company's documents with an LLM answering questions (RAG) - the data and indexing section.
+    reference_answer: >-
+      Ingest documents, split into chunks (a few hundred tokens with overlap, keeping headings),
+      embed each chunk, store vectors with metadata (doc ID, permissions, updated_at) in a vector
+      index; keep a keyword index too for exact terms. Re-embed when documents change (a change
+      feed). Permissions are stored per chunk and filtered at query time. Evaluation data: a set
+      of questions with known source passages.
+    explanation: Chunking, embeddings, metadata for permissions, updates, and an eval set.
+    interview:
+      section: 2
+      ml: true
+      givens: "Requirements: employees ask questions about internal documents and get answers with sources; 10M document chunks; must respect document permissions."
+      minutes: 7
+      points:
+        - {point: "Chunking strategy and embedding of chunks", dimension: data_model, topic_id: ai-rag, tier: 1}
+        - {point: "A vector index with metadata (and ideally keyword search too)", dimension: data_model, topic_id: ai-vector-search, tier: 1}
+        - {point: "Permissions enforced at retrieval", dimension: data_model, topic_id: ai-rag, tier: 2}
+        - {point: "Keeping the index fresh as documents change", dimension: data_model, topic_id: ai-rag, tier: 2}
+      follow_ups:
+        - question: Why keep a keyword index alongside vectors?
+          answer: >-
+            Embeddings blur exact terms (product codes, names, error messages); hybrid search with
+            keywords catches them.
+          points: [{point: "Explains where embeddings miss exact matches", dimension: data_model, topic_id: ai-vector-search, tier: 2}]
+
+  - import_key: pr-ml3-recs
+    round: design
+    topic_id: ml-serving
+    kind: design
+    difficulty: 2
+    prompt: Video recommendations - the training and serving section. Show the serving path within 200 ms and the training pipeline.
+    reference_answer: >-
+      Serving: candidate generation (approximate nearest neighbours over user and video
+      embeddings, plus popular and fresh videos) gives about 1,000 in 30 ms; a ranking model scores
+      them with features from the feature store in about 80 ms; business rules and diversity
+      re-rank; return the top 50. Training: daily jobs build examples from logged impressions,
+      train the two-tower candidate model and the ranker, evaluate offline, register, then shadow
+      and A/B test before ramping.
+    explanation: Two stages within the latency budget, and a pipeline that ends in an online test.
+    interview:
+      section: 3
+      ml: true
+      givens: >-
+        Requirements: maximise watch time, 200 ms per request, 100M daily users. Data: watch labels,
+        user, video and context features in a feature store, impressions logged.
+      minutes: 9
+      points:
+        - {point: "A candidate stage then a ranking stage, with latency per stage", dimension: architecture, topic_id: ml-serving, tier: 1}
+        - {point: "The training pipeline from logged data to a registered model", dimension: architecture, topic_id: ml-training-pipelines, tier: 1}
+        - {point: "Rollout through shadow and A/B testing", dimension: architecture, topic_id: ml-serving, tier: 2}
+        - {point: "Fresh content gets a path into candidates", dimension: architecture, topic_id: ml-serving, tier: 2}
+      follow_ups:
+        - question: How do brand-new videos ever get recommended?
+          answer: >-
+            Cold start: add a fresh-content candidate source and a little exploration, and use
+            content features (title, creator, embedding of the video) so the model can score
+            videos with no watch history.
+          points: [{point: "Exploration or content-based features for cold start", dimension: architecture, topic_id: ml-serving, tier: 2}]
+
+  - import_key: pr-ml3-fraud
+    round: design
+    topic_id: ml-serving
+    kind: design
+    difficulty: 3
+    prompt: Card fraud detection - the training and serving section, within 100 ms per payment.
+    reference_answer: >-
+      Serving: the payment service calls a scoring service synchronously; it reads streaming
+      aggregates (velocity features) from a low-latency store, runs a gradient-boosted model (a
+      few ms), and combines the score with rules (block lists, limits) to approve, decline or
+      send to review. Fallback if scoring is slow: rules only. Training: weekly on labelled data
+      older than the chargeback window; evaluate precision and recall at the chosen threshold;
+      shadow then ramp. Feedback: review outcomes become labels quickly.
+    explanation: Synchronous scoring with a fallback, rules alongside the model, and delayed-label training.
+    interview:
+      section: 3
+      ml: true
+      givens: >-
+        Requirements: score every payment in under 100 ms, 5,000/s, balance losses against false
+        declines. Data: chargeback labels (weeks late), velocity aggregates from a stream.
+      minutes: 9
+      points:
+        - {point: "The synchronous scoring path with fresh features", dimension: architecture, topic_id: ml-serving, tier: 1}
+        - {point: "Rules combined with the model, and a decision (approve, decline, review)", dimension: architecture, topic_id: ml-serving, tier: 1}
+        - {point: "A fallback when scoring is slow or down", dimension: reliability, topic_id: ml-serving, tier: 2}
+        - {point: "Training on settled labels with a chosen threshold", dimension: architecture, topic_id: ml-training-pipelines, tier: 2}
+      follow_ups:
+        - question: How do you choose the decline threshold?
+          answer: >-
+            From the cost of each error: a missed fraud costs its amount, a false decline costs a
+            sale and goodwill; pick the threshold that minimises total cost on recent data, and
+            revisit it as fraud patterns shift.
+          points: [{point: "Threshold from the costs of each error", dimension: tradeoffs, topic_id: ml-evaluation, tier: 2}]
+
+  - import_key: pr-ml3-rag
+    round: design
+    topic_id: ml-serving
+    kind: design
+    difficulty: 3
+    prompt: Document Q&A with RAG - the high-level design section. Walk one question from the user to an answer with sources.
+    reference_answer: >-
+      The user asks; the service rewrites the query if needed, embeds it, retrieves the top
+      chunks (vector plus keyword, filtered by the user's permissions), re-ranks to the best few,
+      and builds a prompt with them; the LLM answers citing chunk IDs; the response shows linked
+      sources. Caching of frequent questions, streaming the answer, and logging question, chunks
+      and feedback for evaluation. Limits: token budget per request, timeouts with a fallback to
+      showing the retrieved passages.
+    explanation: Retrieve with permissions, re-rank, generate with citations, log for evaluation.
+    interview:
+      section: 3
+      ml: true
+      givens: >-
+        Requirements: answers with sources, respect permissions, under 5 s to the first words.
+        Data: chunks embedded in a vector index with permission metadata, plus a keyword index.
+      minutes: 9
+      points:
+        - {point: "Retrieval with permission filtering, then generation from retrieved chunks", dimension: architecture, topic_id: ai-rag, tier: 1}
+        - {point: "Citations or sources returned with the answer", dimension: architecture, topic_id: ai-rag, tier: 1}
+        - {point: "Re-ranking or hybrid retrieval to improve what reaches the model", dimension: architecture, topic_id: ai-vector-search, tier: 2}
+        - {point: "Logging and evaluation of answers", dimension: architecture, topic_id: ai-evals, tier: 2}
+      follow_ups:
+        - question: How would you measure whether the system's answers are good?
+          answer: >-
+            An evaluation set of questions with known sources: measure retrieval recall (did the
+            right chunk come back?) and answer faithfulness (is the answer supported by the
+            chunks?), with LLM graders checked against human labels; plus user feedback in production.
+          points: [{point: "Separates retrieval quality from answer quality", dimension: architecture, topic_id: ai-evals, tier: 2}]

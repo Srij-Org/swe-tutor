@@ -23,6 +23,11 @@ REPO_TOPIC_PREFIX = "rp-"
 # The validated copy of a repo's track the import writes (engine/repo_import.py): only what passed
 # its checks reaches the graph, never a file still being written.
 IMPORTED_TRACK = "imported-track.yaml"
+# Tracks taught only inside interview drills (engine/ladder.py): how to answer, section by section.
+# Their topics (`iv-...`) are never started or reviewed in daily sessions and never reach the phone,
+# and nothing outside the track may depend on them. Questions and lessons can still be written.
+DRILL_TRACKS = frozenset({"interviewing"})
+DRILL_TOPIC_PREFIX = "iv-"
 
 GENERIC_LEVELS = {
     1: "Recall: define the key terms and facts about {name}.",
@@ -81,11 +86,15 @@ def _parse_prereq(raw: str | dict, default_level: int) -> PrereqSpec:
     return PrereqSpec(raw.strip(), default_level, 0.5)
 
 
-def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, default_required: int) -> TopicSpec:
+def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, default_required: int,
+                 default_levels: dict | None = None) -> TopicSpec:
     for key in ("id", "name"):
         if key not in t:
             raise CurriculumError(f"topic in track '{track_id}' is missing '{key}'")
     levels = {str(k): str(v) for k, v in (t.get("levels") or {}).items()}
+    # A track's own wording for its levels (default_levels), else the generic ladder.
+    for lvl, template in (default_levels or {}).items():
+        levels.setdefault(str(lvl), str(template).format(name=t["name"]))
     for lvl, template in GENERIC_LEVELS.items():
         levels.setdefault(str(lvl), template.format(name=t["name"]))
     return TopicSpec(
@@ -110,7 +119,9 @@ def parse_track(data: dict) -> TrackSpec:
             raise CurriculumError(f"track is missing '{key}'")
     default_target = int(data.get("default_target_level", 3))
     default_required = int(data.get("default_required_level", 2))
-    topics = [_parse_topic(t, data["id"], i, default_target, default_required) for i, t in enumerate(data["topics"])]
+    default_levels = data.get("default_levels") or None
+    topics = [_parse_topic(t, data["id"], i, default_target, default_required, default_levels)
+              for i, t in enumerate(data["topics"])]
     return TrackSpec(
         id=data["id"],
         name=data["name"],
@@ -219,11 +230,16 @@ def validate(tracks: list[TrackSpec]) -> None:
             topics[topic.id] = topic
 
     for topic in topics.values():
+        if is_drill_topic(topic.id) != is_drill_track(topic.track_id):
+            raise CurriculumError(f"{topic.id}: only topics of a drill-only track start with '{DRILL_TOPIC_PREFIX}'")
         for p in topic.prereqs:
             if p.prereq_id not in topics:
                 raise CurriculumError(f"{topic.id}: unknown prerequisite '{p.prereq_id}'")
             if p.prereq_id == topic.id:
                 raise CurriculumError(f"{topic.id}: topic lists itself as a prerequisite")
+            if is_drill_topic(p.prereq_id) and not is_drill_topic(topic.id):
+                # It could never be unlocked: drill-only topics aren't taught in daily sessions.
+                raise CurriculumError(f"{topic.id}: can't depend on '{p.prereq_id}', which is taught only in drills")
             if not 1 <= p.required_level <= 5:
                 raise CurriculumError(f"{topic.id}: required level for {p.prereq_id} must be 1-5")
 
@@ -282,6 +298,15 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
 
 def is_repo_track(track_id: str | None) -> bool:
     return bool(track_id) and track_id.startswith(REPO_TRACK_PREFIX)
+
+
+def is_drill_track(track_id: str | None) -> bool:
+    return track_id in DRILL_TRACKS
+
+
+def is_drill_topic(topic_id: str | None) -> bool:
+    """A topic taught only inside interview drills (by its id, so no graph is needed)."""
+    return bool(topic_id) and topic_id.startswith(DRILL_TOPIC_PREFIX)
 
 
 def repo_track_id(slug: str) -> str:

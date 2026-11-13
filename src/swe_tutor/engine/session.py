@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.capabilities import caps
-from swe_tutor.curriculum.loader import is_repo_track
+from swe_tutor.curriculum.loader import is_drill_topic, is_drill_track, is_repo_track
 from swe_tutor.db import leases
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
@@ -293,8 +293,10 @@ def learned_levels(db: Session, graph: Graph) -> list[mastery.Mastery]:
 
 
 def _for_build(graph: Graph, topic_id: str) -> bool:
-    """Build tasks are small programs written from scratch: never on a codebase's own topics."""
-    return not is_repo_track(graph.topics[topic_id].track_id)
+    """Build tasks are small programs written from scratch: never on a codebase's own topics, nor
+    on interview technique."""
+    track_id = graph.topics[topic_id].track_id
+    return not is_repo_track(track_id) and not is_drill_track(track_id)
 
 
 def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
@@ -993,6 +995,10 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         db.flush()
         return current(db, s)
     if step["type"] == "lesson":
+        if step.get("interview") and is_drill_topic(step["topic_id"]):
+            from swe_tutor.engine import interview
+
+            interview.taught(db, step["topic_id"])
         edges = mastery.topic_edges(db)
         from swe_tutor.vault.notes import read_my_notes
 
@@ -1144,7 +1150,11 @@ def _progress(s: StudySession) -> dict[str, int]:
         return {"done": len(d["asked"]), "total": d["max_items"], "minutes_left": minutes_left(s), "past": len(_past(s))}
     done = len(s.state.get("history", []))
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
-    return {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s))}
+    out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s))}
+    if s.kind == "interview":
+        # A drill counts its questions, not the technique lessons (and their checks) in between.
+        out["questions"] = sum(1 for h in s.state.get("history", []) if h.get("type") == "interview")
+    return out
 
 
 # ---------------------------------------------------------------- looking back

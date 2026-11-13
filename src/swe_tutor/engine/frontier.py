@@ -9,6 +9,7 @@ the topics on the path to one come first.
 
 from dataclasses import dataclass
 
+from swe_tutor.curriculum.loader import is_drill_track
 from swe_tutor.engine.graph import Graph
 
 
@@ -82,6 +83,8 @@ def compute_frontier(
     for topic in graph.topics.values():
         if track_filter and topic.track_id != track_filter:
             continue
+        if is_drill_track(topic.track_id):
+            continue  # taught only inside interview drills (engine/ladder.py)
         edge = edges.get(topic.id, 0)
         if edge >= topic.target_level or not is_unlocked(graph, edges, topic.id):
             continue

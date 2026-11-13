@@ -283,3 +283,38 @@ describe('the layout follows the step', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Tutor$/ })).toBeNull()) // open beside the question
   })
 })
+
+describe('an interview drill', () => {
+  const drill = (ladder: Record<string, unknown> | null): Step => ({
+    ...itemStep(item('short'), 'interview'),
+    progress: { done: 8, total: 10, minutes_left: 20, questions: 2 },
+    interview: {
+      round: 'design', round_name: 'System design', company: 'Acme AI', provenance: 'general', source: {}, minutes: 45,
+      round_minutes: 45, can_run_code: false, ai_allowed: false, has_examples: false, primer: null, follow_ups: [],
+      max_follow_ups: 0, stage: 0, stage_name: 'Requirements', linkout: null, strictness: 1, resolve: false,
+      ladder: ladder as never,
+    },
+  })
+
+  it('counts its questions, not the technique lessons in between', async () => {
+    routes.push([/\/current$/, () => drill(null)])
+    open()
+    expect(await screen.findByText(/Interview drill · question 3/)).toBeTruthy()
+  })
+
+  it('has no tutor at the top rung until the question is answered', async () => {
+    const top = { kind: 'design', rung: 4, name: 'Whole question, timed, no help', timed: true, pausable: false, tutor: false,
+      full: false, help: null, guide: null, checklist: [], context: [], givens: '', section: 0, section_name: 'Requirements',
+      mode: null, sitting: { started_at: new Date().toISOString(), minutes: 45 } }
+    routes.push([/\/current$/, () => drill(top)])
+    open()
+    await screen.findByText(/Rung 4 of 4/)
+    expect(screen.queryByRole('button', { name: /Tutor/ })).toBeNull()
+  })
+
+  it('keeps the tutor on the lower rungs', async () => {
+    routes.push([/\/current$/, () => drill(null)])
+    open()
+    expect(await screen.findByRole('button', { name: /Tutor/ })).toBeTruthy()
+  })
+})

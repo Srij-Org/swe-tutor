@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from swe_tutor.curriculum.loader import is_drill_track
 from swe_tutor.db.models import JobApplication
 from swe_tutor.engine import interview
 from swe_tutor.engine.graph import Graph
@@ -27,6 +28,8 @@ SEARCH_TOOL = {**WEB_SEARCH_TOOL, "max_uses": 8}
 def research_request(graph: Graph, app: JobApplication, cv: str, exclusions: list[dict[str, Any]]) -> str:
     outline = []
     for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
+        if is_drill_track(track.id):
+            continue  # taught only in interview drills
         outline.append(f"{track.name}: " + ", ".join(f"{t} ({graph.topics[t].name})" for t in graph.track_topics(track.id)))
     leave_out = "; ".join(e["label"] for e in exclusions)
     parts = [f"Company: {app.company}", f"Role: {app.role}"]

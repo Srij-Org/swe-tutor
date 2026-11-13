@@ -71,7 +71,7 @@ def find_resources(db: Session, graph: Graph, topic_id: str, level: int) -> list
     _collect_urls([b.model_dump() for b in result.message.content if b.type != "text"], seen)
     if not result.text.strip():
         raise LLMError("The search didn't return any resources. Try again.")
-    parsed = llm.structured("resources", prompts.RESOURCE_EXTRACTOR, result.text, ResourceList, max_tokens=8000)
+    parsed = llm.structured("resources_extract", prompts.RESOURCE_EXTRACTOR, result.text, ResourceList, max_tokens=8000)
 
     rows = []
     with httpx.Client(timeout=8.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:

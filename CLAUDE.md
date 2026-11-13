@@ -25,6 +25,17 @@ they know well. Never write one learner's background into prompts, code or tests
   Profiles in `data/interviews/profiles/` are imported with no model calls; check them with
   `uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles`.
 
+Interview ladder (docs/INTERVIEWS.md "The ladder", `engine/ladder.py` pure rules, `engine/interview.py` picks): design
+and coding questions are asked at your rung, built up from one section to whole timed questions. Technique topics
+(`iv-...`, track `interviewing`) are drill-only: `loader.is_drill_track`/`is_drill_topic` keep them out of the
+frontier, review units (`scheduler.ensure_unit` returns None), goals and focus sessions, and the phone; the Map puts
+them in the distributed lobe (`brain/regions.ts sharedRegion`). Their lessons, guides and practice questions ship in
+`curriculum/interview/` (owned by the built-in `interview-practice` application, status `builtin`, never listed);
+check with `uv run python -m swe_tutor.engine.method_import --check curriculum/interview`.
+"My questions" (`engine/own_questions.py`, slug `my-questions`, profile `own: true`) holds questions you paste in:
+never listed with applications and never steering daily learning; prepared with the API (`interview_own`) or by the
+`my-questions` skill, its items keep `interview.original`. Waiting ones live in its `state["own_pending"]`.
+
 Codebases (docs/CODEBASES.md, `engine/codebase.py`, `engine/repo_import.py`): a repo's files are written by the
 `codebase-profile` skill and imported with no model calls. Its items have `repo_id` and their `topic_id` is always one of
 its own track's (`rp-<slug>-...`, track `repo-<slug>`; or, for a repo folded into a curriculum track with `repo.track`,

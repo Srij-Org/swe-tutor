@@ -206,3 +206,11 @@ def test_concepts_are_valid_and_cover_every_topic():
     track_of = {t.id: track.id for track in tracks for t in track.topics}
     cross_track = [c for c in concepts if len({track_of[t] for t in c.topics}) >= 2]
     assert len(cross_track) >= 0.6 * len(concepts)
+
+
+def test_a_track_can_word_its_own_levels():
+    track = parse_track({"id": "t", "name": "T", "default_levels": {1: "Recall {name}", 3: "Do it"},
+                         "topics": [{"id": "a", "name": "Alpha", "levels": {3: "own"}}]})
+    levels = track.topics[0].levels
+    assert (levels["1"], levels["3"]) == ("Recall Alpha", "own")  # a topic's own wording wins
+    assert levels["2"].startswith("Explain") and "Alpha" in levels["2"]  # the generic ladder fills the rest

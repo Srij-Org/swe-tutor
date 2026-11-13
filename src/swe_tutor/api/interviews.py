@@ -14,7 +14,7 @@ from swe_tutor.capabilities import need
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import set_setting
-from swe_tutor.engine import interview, mastery
+from swe_tutor.engine import interview, ladder, mastery
 from swe_tutor.engine.graph import load_graph
 
 router = APIRouter()
@@ -25,7 +25,7 @@ MAX_TEXT = 60_000
 def _app(db: Session, app_id: int) -> JobApplication:
     need("interviews", "Interview prep")
     app = db.get(JobApplication, app_id)
-    if app is None:
+    if app is None or app.status == interview.BUILTIN:
         raise HTTPException(404, "Application not found")
     return app
 
@@ -33,7 +33,9 @@ def _app(db: Session, app_id: int) -> JobApplication:
 @router.get("/interviews")
 def list_applications(db: Session = Depends(get_db)) -> dict[str, Any]:
     need("interviews", "Interview prep")
-    apps = list(db.scalars(select(JobApplication).order_by(JobApplication.status, JobApplication.created_at.desc())))
+    apps = list(db.scalars(select(JobApplication).where(JobApplication.status != interview.BUILTIN,
+                                                        JobApplication.slug.is_distinct_from(interview.OWN_SLUG))
+                           .order_by(JobApplication.status, JobApplication.created_at.desc())))
     return {"applications": [interview.summary(a) for a in apps],
             "has_cv": bool(interview.cv_text(db).strip()),
             "exclusions": interview.exclusions(db)}
@@ -114,6 +116,132 @@ def detail(db: Session, app: JobApplication) -> dict[str, Any]:
             "due": interview.due_resolves(db, app),
             "open_session_id": drill.id if drill and (drill.state.get("interview") or {}).get("application_id") == app.id
             else None}
+
+
+@router.get("/interviews/ladder")
+def read_ladder(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Where you are on the interview ladders (engine/ladder.py)."""
+    need("interviews", "Interview prep")
+    return {"ladder": ladder.summary(interview.ladder_state(db))}
+
+
+class LadderJump(BaseModel):
+    rung: int
+
+
+@router.put("/interviews/ladder/{kind}")
+def jump_ladder(kind: str, body: LadderJump, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Choose a rung by hand."""
+    need("interviews", "Interview prep")
+    try:
+        state = ladder.jump(interview.ladder_state(db), kind, body.rung)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    interview.save_ladder(db, state)
+    return {"ladder": ladder.summary(state)}
+
+
+# ---------------------------------------------------------------- your own questions (engine/own_questions.py)
+# (Declared before /interviews/{app_id}.)
+
+
+class SplitBody(BaseModel):
+    text: str
+
+
+@router.post("/interviews/own/split")
+def split_own(body: SplitBody) -> dict[str, Any]:
+    """A paste as a review list, one row per question (local: no API calls)."""
+    from swe_tutor.engine import own_questions
+
+    need("interviews", "Interview prep")
+    return {"questions": own_questions.split(body.text[:MAX_TEXT])}
+
+
+class OwnBody(BaseModel):
+    questions: list[dict[str, Any]]
+    mode: str  # "now": prepared with the API; "file": saved for Claude Code
+
+
+@router.post("/interviews/own")
+def add_own(body: OwnBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Add reviewed questions to "My questions": prepared now (uses credits) or saved for Claude Code."""
+    from swe_tutor.engine import own_questions
+
+    need("interviews", "Interview prep")
+    try:
+        entries = own_questions.add(db, body.questions, body.mode)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    db.commit()  # (the preparer's jobs read them from their own sessions)
+    if body.mode == "now":
+        own_questions.start_preparing(db, entries)
+    return own_questions.listing(db)
+
+
+@router.get("/interviews/own")
+def read_own(db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.engine import own_questions
+
+    need("interviews", "Interview prep")
+    return own_questions.listing(db)
+
+
+@router.post("/interviews/own/pending/{entry_id}/retry")
+def retry_own(entry_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Prepare a question that couldn't be prepared, again (uses credits)."""
+    from swe_tutor.engine import own_questions
+
+    need("interviews", "Interview prep")
+    try:
+        entry = own_questions.retry(db, entry_id)
+    except KeyError as e:
+        raise HTTPException(404, "That question isn't waiting any more.") from e
+    db.commit()
+    own_questions.start_preparing(db, [entry])
+    return own_questions.listing(db)
+
+
+@router.delete("/interviews/own/pending/{entry_id}")
+def remove_own_pending(entry_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.engine import own_questions
+
+    need("interviews", "Interview prep")
+    try:
+        own_questions.remove_pending(db, entry_id)
+    except KeyError as e:
+        raise HTTPException(404, "That question isn't waiting any more.") from e
+    return own_questions.listing(db)
+
+
+@router.post("/interviews/own/{item_id}/full")
+def do_own_in_full(item_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A drill that opens with this question whole: timed, no help, and the ladder doesn't move."""
+    from swe_tutor.engine import own_questions, prepare
+
+    need("interviews", "Interview prep")
+    try:
+        s = own_questions.do_in_full(db, item_id)
+    except KeyError as e:
+        raise HTTPException(404, "Question not found") from e
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id}
+
+
+@router.delete("/interviews/own/{item_id}")
+def remove_own(item_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Take a question out of "My questions" (your answers to it stay in your history)."""
+    from swe_tutor.engine import own_questions
+
+    need("interviews", "Interview prep")
+    try:
+        own_questions.remove(db, item_id)
+    except KeyError as e:
+        raise HTTPException(404, "Question not found") from e
+    return own_questions.listing(db)
 
 
 @router.get("/interviews/{app_id}")

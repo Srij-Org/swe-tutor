@@ -106,6 +106,20 @@ describe('the Map', () => {
     expect(screen.queryByRole('navigation', { name: 'Regions' })).toBeNull()
   })
 
+  it('lists interview technique as a region but counts only the brain’s lobes', async () => {
+    G.tracks.push({ id: 'interviewing', name: 'Interview technique', description: '', weight: 0.1, order: 19 })
+    G.topics.push(topic('iv-design-estimates', 'Estimates in a design interview', 'interviewing'))
+    try {
+      show()
+      const regions = await screen.findByRole('navigation', { name: 'Regions' })
+      expect(within(regions).getByRole('button', { name: /Interview technique\s*0\/1/ })).toBeTruthy()
+      expect(screen.getByText(/topics lit, in 2 regions/)).toBeTruthy()
+    } finally {
+      G.tracks.pop()
+      G.topics.pop()
+    }
+  })
+
   it('lists a region’s topics, and choosing it again leaves it', async () => {
     show('/map?track=systems')
     const regions = await screen.findByRole('navigation', { name: 'Regions' })

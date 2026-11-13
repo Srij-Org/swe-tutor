@@ -4,3 +4,9 @@
 export const REPO_TRACK_PREFIX = 'repo-'
 export const CODEBASE_REGION = 'codebase'
 export const isRepoTrack = (id: string) => id.startsWith(REPO_TRACK_PREFIX)
+/** Tracks taught only inside interview drills (curriculum/tracks/18-interviewing.yaml) share the lobe
+ * of the track they build on, as codebases share one: every lobe already has a curriculum track. */
+export const DRILL_TRACKS: Record<string, string> = { interviewing: 'distributed' }
+export const isDrillTrack = (id: string) => id in DRILL_TRACKS
+/** The track whose lobe this one shares, or undefined when it has a lobe of its own. */
+export const sharedRegion = (id: string): string | undefined => (isRepoTrack(id) ? CODEBASE_REGION : DRILL_TRACKS[id])

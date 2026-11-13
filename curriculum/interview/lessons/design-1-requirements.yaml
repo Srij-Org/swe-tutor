@@ -1,0 +1,131 @@
+lessons:
+  - topic_id: iv-design-requirements
+    level: 2
+    title: Scoping a design question
+    hook: >-
+      "Design a URL shortener" has a hundred right answers. The requirements pick one, and every
+      later choice in the interview should point back to them.
+    parts:
+      - skill: Functional versus non-functional
+        explanation_md: |
+          Requirements come in two kinds, and interviewers listen for both, kept apart:
+
+          - **Functional**: what the system *does*, as verbs. "Create a short link", "redirect to the
+            long URL", "see click counts". Keep it to the 2-4 core flows.
+          - **Non-functional**: how *well* it does it. Scale (how many users and requests), latency,
+            availability, consistency, durability. Give numbers or say your assumption.
+
+          Then say which non-functional need matters **most**: that one decides the hardest part of
+          the design. A URL shortener is read-heavy and must redirect fast; a payments ledger must
+          never lose or double-count money.
+        worked_example:
+          problem: '"Design a URL shortener." Write the requirements.'
+          steps:
+            - subgoal: List the core flows
+              step: "Functional: create a short link for a long URL; redirect a short link to its long URL; optionally, a custom alias."
+              why_prompt: Why stop at three flows instead of listing analytics, accounts and expiry too?
+              why_answer: The core flows carry the design; extras dilute a 45-minute answer. Name extras as out of scope.
+            - subgoal: Give the qualities numbers
+              step: "Non-functional: 100M new links a month, about 100 reads per write, redirects under 50 ms, highly available, links never lost."
+              why_prompt: Why put numbers on scale and latency now?
+              why_answer: The estimates section turns them into requests per second and storage, and they decide whether one database is enough.
+            - subgoal: Say what matters most
+              step: "Most important: fast, available redirects. A slightly stale click count is fine."
+              why_prompt: What does naming the most important need buy you later?
+              why_answer: It tells you where to spend the deep dive (the read path) and which trade-off to accept (stale analytics over slow redirects).
+          final_answer: >-
+            Functional: shorten, redirect, custom alias. Non-functional: 100M links a month, read-heavy
+            (100:1), under 50 ms redirects, highly available, durable. Redirect speed matters most.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: Which of these is a **non-functional** requirement for a chat app?
+            choices:
+              - Users can send a message to a group
+              - Messages arrive within 200 ms for most users
+              - Users can see who has read a message
+              - Users can search their message history
+            answer_index: 1
+            reference_answer: Delivery within 200 ms is about how well the system works, not what it does.
+            explanation: The others are things the app does (functional). Latency, scale, availability and durability are non-functional.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              "Design a ride-sharing app." Write two functional and two non-functional requirements,
+              and say which one you think matters most.
+            rubric:
+              - Two functional requirements written as things the system does (e.g. request a ride, match a driver)
+              - Two non-functional requirements with a quality or a number (e.g. match within seconds, high availability)
+              - Names one requirement as most important, with a reason
+            reference_answer: >-
+              Functional: a rider requests a ride; the system matches a nearby driver and shows their
+              location. Non-functional: a match within about 10 seconds; available at peak in every
+              city. Most important: fast matching, because a slow match loses the ride.
+            explanation: Keeping the two kinds apart, and picking what matters most, is what the section is marked on.
+      - skill: Clarifying and scoping out
+        explanation_md: |
+          You won't be told everything. Two habits fill the gaps:
+
+          - **Ask, or assume out loud.** "Is this global or one country?" If the interviewer says
+            "you decide", state the assumption and move on: "I'll assume one region to start."
+          - **Say what's out of scope.** "I won't design accounts or billing." It shows judgement and
+            keeps the time for the parts that matter.
+
+          A good requirements section takes about five minutes of a 45-minute interview. Longer, and
+          you won't reach the deep dive.
+        worked_example:
+          problem: '"Design a news feed." The interviewer gives no numbers. Clarify and scope it.'
+          steps:
+            - subgoal: Ask what changes the design
+              step: '"Is the feed ranked or in time order? Roughly how many users?" Answer: "Time order is fine; say 50M daily users."'
+              why_prompt: Why ask about ranking before anything else?
+              why_answer: A ranked feed needs a model and features; a time-ordered one doesn't. It changes the whole design.
+            - subgoal: Assume what wasn't answered
+              step: '"I''ll assume users follow up to 1,000 accounts, and a few celebrities have millions of followers."'
+              why_prompt: Why mention celebrities at all?
+              why_answer: Accounts with millions of followers make "write each post into every follower's feed" too expensive. Naming it early sets up the deep dive.
+            - subgoal: Scope out
+              step: '"Out of scope: ads, notifications, and media upload."'
+              why_prompt: Why say this explicitly instead of just not designing them?
+              why_answer: It shows the interviewer you saw them and chose not to spend time there, rather than forgot them.
+          final_answer: >-
+            Time-ordered feed, 50M daily users, up to 1,000 follows each, some accounts with millions of
+            followers. Out of scope: ads, notifications, media upload.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: >-
+              The interviewer says "you decide" when you ask how many users a photo-sharing app has.
+              What should you do?
+            choices:
+              - State a number as an assumption and carry on
+              - Leave scale out and design for any number of users
+              - Keep asking until the interviewer gives a number
+            answer_index: 0
+            reasons:
+              - The numbers decide the design, so you need one even if you have to pick it
+              - A good design works the same at every scale, so the number never matters
+              - The interviewer is testing whether you can get them to commit to details
+            reason_index: 0
+            reference_answer: Assume a number out loud, because the estimates and the design depend on it.
+            explanation: Designs differ at 10 thousand users and at 100 million. Saying your assumption keeps the answer concrete and lets the interviewer correct you.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              "Design an online code judge (like LeetCode's submission system)." Ask one clarifying
+              question that would change the design, and name two things you'd put out of scope.
+            rubric:
+              - A clarifying question whose answer would change the design (e.g. which languages, how many submissions at peak, time limits)
+              - Two things explicitly out of scope (e.g. the problem editor, discussions, contests, accounts)
+            reference_answer: >-
+              "How many submissions at peak, say during a contest?" (it decides how many sandboxes run
+              at once). Out of scope: discussion forums and user accounts.
+            explanation: A clarifying question earns its place when the answer changes what you'd build.
+    key_takeaways:
+      - Functional requirements are verbs; non-functional ones are qualities with numbers
+      - Name the one requirement that matters most; it picks your deep dive
+      - Ask, or assume out loud, then say what's out of scope
+    common_mistakes:
+      - Designing before the requirements are settled
+      - Listing every possible feature instead of the core flows
+      - Spending fifteen minutes on requirements and running out of time

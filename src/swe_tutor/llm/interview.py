@@ -19,12 +19,24 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import generate, grade, prompts
 from swe_tutor.llm.client import LLMError, llm
-from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice, InterviewBatch, RubricGrade, RubricPoint
+from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice, InterviewBatch, OwnQuestion, RubricGrade, RubricPoint
 from swe_tutor.runner.code_runner import run_tests
 
 log = logging.getLogger(__name__)
 
 QUICK_KINDS = {"mcq", "two_tier"}
+# A plan-only coding answer (the ladder's first coding rung) is marked on these, with these as the
+# least it's marked on.
+PLAN_DIMENSIONS = ("approach", "complexity")
+PLAN_POINTS = (
+    {"point": "Says a brute force and its cost before the better idea", "dimension": "approach", "tier": 1},
+    {"point": "Names the better idea (the pattern) and why it works on this problem", "dimension": "approach",
+     "tier": 1},
+    {"point": "States the time and space complexity of the better idea", "dimension": "complexity", "tier": 1},
+)
+DIFFICULTY_WORDS = {1: "easy (one idea, a short function, an interview warm-up)",
+                    2: "medium (a standard pattern to spot and apply, as most interview problems are)",
+                    3: "hard (two ideas combined, or a subtle edge case, as the hardest interview rounds ask)"}
 CODE_KINDS = {"code", "modify", "fix"}
 # Code that fails any hidden test isn't right, however well it's explained.
 TESTS_FAIL_CAP = 0.7
@@ -38,6 +50,14 @@ ROUND_WRITE_KINDS = {"knowledge": ["short", "mcq", "scenario", "two_tier"], "cod
 def _profile_context(app: JobApplication, rnd: str, exclusions: list[dict[str, Any]]) -> str:
     p = app.profile or {}
     rounds = [r for r in p.get("rounds", []) if r["type"] == rnd]
+    if p.get("own"):
+        # "My questions": the learner's own collection, not one company's interviews.
+        lines = ["The learner's own collection of interview questions, not one company's: write in the general "
+                 "style of today's software engineering interviews, at the depth of the questions they've added."]
+        leave_out = [e["label"] + (f" (unless {e['unless']})" if e.get("unless") else "") for e in exclusions]
+        if leave_out:
+            lines.append("Never ask about: " + "; ".join(leave_out))
+        return "\n".join(lines)
     lines = [f"Company: {app.company}", f"Role: {app.role}", f"Level: {p.get('level') or 'not stated'}",
              f"Their process: {p.get('summary') or 'not known'}"]
     for r in rounds:
@@ -84,7 +104,16 @@ def write_request(db: Session, graph: Graph, edges: dict[str, int], app: JobAppl
     if slot.get("similar_to"):
         parts += ["", f"They just missed this question; write a fresh one on the same idea, not a reworded copy:\n"
                   f"{slot['similar_to'][:1500]}"]
-    if rnd == "design":
+    if rnd == "design" and slot.get("section") is not None:
+        from swe_tutor.engine.ladder import SECTION_NAMES
+
+        parts += ["", "Write ONE practice question for a single section of a system design interview: the "
+                  f"{SECTION_NAMES[slot['section']].lower()} section only (kind short or design). Name the system in a "
+                  "line or two and ask for just this section. Put what's already settled in the earlier sections "
+                  "(the requirements, numbers or API to take as given) in `givens`, briefly. Its points mark only "
+                  "this section; 1-2 follow-ups, also on this section. The diagram, if any, is Mermaid text."]
+        n = 1
+    elif rnd == "design":
         parts += ["", "Write ONE system design question as 5 stages, in order, each its own item (kind short or design): "
                   "0 requirements, 1 back-of-the-envelope estimates, 2 API and data model, 3 high-level design, 4 a deep "
                   "dive on the hardest part. Each stage's prompt restates the problem in a line, then asks for that stage. "
@@ -95,6 +124,8 @@ def write_request(db: Session, graph: Graph, edges: dict[str, int], app: JobAppl
         if rnd == "coding":
             parts.append("Coding: a function to write, with hidden pytest `tests`, 1-2 visible `example_tests`, the "
                          "reference solution, and points for approach, complexity, code quality and edge cases.")
+            if slot.get("difficulty") in DIFFICULTY_WORDS:
+                parts.append(f"Every problem {DIFFICULTY_WORDS[slot['difficulty']]}: difficulty {slot['difficulty']}.")
             if any(r["type"] == "coding" and r.get("format", {}).get("ai_allowed") for r in (app.profile or {}).get("rounds", [])):
                 parts.append("This company allows an AI assistant in coding interviews: add 1-2 points with dimension "
                              "ai_use (a clear spec to the AI, checking its code against edge cases, fixing what it got "
@@ -115,17 +146,19 @@ def write_questions(db: Session, graph: Graph, app: JobApplication, slot: dict[s
     db.commit()  # never hold a write lock during a Claude call
     batch = llm.structured("interview_write", prompts.INTERVIEW_WRITER, request, InterviewBatch, max_tokens=16000)
     report = ImportReport()
-    set_id = f"w{app.id}-{uuid.uuid4().hex[:8]}" if slot["round"] == "design" else None
+    set_id = f"w{app.id}-{uuid.uuid4().hex[:8]}" if slot["round"] == "design" and slot.get("section") is None else None
     model = llm._config("interview_write")[0]
     rows = []
     for i, g in enumerate(batch.items):
-        q = {**g.model_dump(exclude={"points", "follow_ups", "example_tests", "minutes"}),
+        q = {**g.model_dump(exclude={"points", "follow_ups", "example_tests", "minutes", "givens"}),
              "round": slot["round"], "topic_id": slot["topic_id"] if not set_id else slot.get("stage_topics", {}).get(
                  i, slot["topic_id"]), "level": None if set_id else slot["level"],
              "set": set_id, "stage": i if set_id else None,
              "interview": {"provenance": slot.get("provenance") or "style", "minutes": g.minutes,
                            **({"slot_topic": slot["topic_id"]} if set_id else {}),
                            **({"debrief_text": slot["debrief"]} if slot.get("debrief") else {}),
+                           **({"section": slot["section"], "givens": g.givens} if slot.get("section") is not None
+                              else {}),
                            "points": [p.model_dump() for p in g.points],
                            "follow_ups": [f.model_dump() for f in g.follow_ups] if not set_id or i == 4 else [],
                            "example_tests": g.example_tests}}
@@ -141,6 +174,104 @@ def write_questions(db: Session, graph: Graph, app: JobApplication, slot: dict[s
     db.flush()
     for e in report.errors:
         log.info("interview question dropped: %s", e)
+    return rows
+
+
+# ---------------------------------------------------------------- your own questions
+
+# Tidied wording sharing less than this of the original's words has been rewritten, not tidied:
+# the original is used instead (generate.similarity, word overlap).
+OWN_SIMILAR = 0.4
+
+
+class OwnNotPrepared(LLMError):
+    """A pasted question that couldn't be prepared: shown on it, with Retry."""
+
+
+class OwnDeclined(OwnNotPrepared):
+    """A pasted question interview prep doesn't cover (a behavioural one)."""
+
+
+def own_request(graph: Graph, original: str, rnd: str, context: str, exclusions: list[dict[str, Any]]) -> str:
+    """What the writer is given for a question you pasted in: it, its round, your context, the outline."""
+    from swe_tutor.curriculum.loader import is_drill_track
+
+    outline = [f"{track.name}: " + ", ".join(f"{t} ({graph.topics[t].name})" for t in graph.track_topics(track.id))
+               for track in sorted(graph.tracks.values(), key=lambda t: t.order_index) if not is_drill_track(track.id)]
+    parts = [f"The learner's question, exactly as they wrote it:\n{original}"]
+    if context.strip():
+        parts.append(f"What they said about it: {context.strip()}")
+    if rnd == "coding":
+        parts.append("It's a coding question. Write one item of kind code: its prompt is the tidied question, then the "
+                     "function to write (name, inputs, output) in its terms. Hidden pytest `tests`, 1-2 visible "
+                     "`example_tests`, the reference solution, and points for approach, complexity, code quality and "
+                     "edge cases. Difficulty as the question really is (1 easy, 2 medium, 3 hard).")
+    elif rnd == "design":
+        parts.append("It's a system design question. Write it as 5 stages, in order, each its own item (kind short or "
+                     "design): 0 requirements, 1 back-of-the-envelope estimates, 2 API and data model, 3 high-level "
+                     "design, 4 a deep dive on the hardest part. Each stage's prompt states the tidied question in a "
+                     "line, then asks for that stage. Only the deep dive has follow-ups (2-3). The diagram, if any, is "
+                     "Mermaid text.")
+    else:
+        parts.append("It's a role-knowledge question. Write one item (kind short or scenario) whose prompt is the "
+                     "tidied question, with its points and 2-3 follow-ups.")
+    leave_out = "; ".join(e["label"] for e in exclusions)
+    if leave_out:
+        parts.append(f"Not asked in today's interviews (keep follow-ups off these): {leave_out}")
+    parts.append("Curriculum outline (track: topic ids with names):\n" + "\n".join(outline))
+    return "\n\n".join(parts)
+
+
+def write_own(db: Session, graph: Graph, app: JobApplication, entry: dict[str, Any]) -> list[Item]:
+    """Prepare a question you pasted in ("Prepare now"): tidied only, checked like any written
+    question (code run against its tests), stored in "My questions". A design question becomes a
+    five-section one, so the ladder can ask it a section at a time. Raises OwnNotPrepared."""
+    from swe_tutor.curriculum.loader import is_drill_topic
+    from swe_tutor.engine import interview
+    from swe_tutor.engine.interview_import import ImportReport, build_item
+
+    original, rnd = str(entry["original"]), entry["round"]
+    request = own_request(graph, original, rnd, str(entry.get("context") or ""), interview.exclusions(db))
+    db.commit()  # never hold a write lock during a Claude call
+    out = llm.structured("interview_own", prompts.OWN_QUESTION_WRITER, request, OwnQuestion, max_tokens=16000)
+    if out.behavioural:
+        raise OwnDeclined("That reads as a behavioural question: interview prep covers coding, system design and "
+                             "role knowledge.")
+    tidied = out.tidied.strip()
+    if generate.similarity(generate._words(tidied), generate._words(original)) < OWN_SIMILAR:
+        tidied = original.strip()  # rewritten, not tidied: keep yours
+    topic = out.topic_id if out.topic_id in graph.topics and not is_drill_topic(out.topic_id) else None
+    topic = topic or interview.DEFAULT_TOPIC[rnd]
+    stages = interview.ML_STAGE_TOPICS if out.ml else interview.STAGE_TOPICS
+    set_id = f"own-{entry['id']}" if rnd == "design" else None
+    want = 5 if set_id else 1
+    if len(out.items) < want:
+        raise OwnNotPrepared(f"The writer returned {len(out.items)} parts of the {want} needed. Try again.")
+    report = ImportReport()
+    model = llm._config("interview_own")[0]
+    rows = []
+    for i, g in enumerate(out.items[:want]):
+        q = {**g.model_dump(exclude={"points", "follow_ups", "example_tests", "minutes", "givens"}),
+             "round": rnd, "set": set_id, "stage": i if set_id else None,
+             "topic_id": (stages.get(i, topic) if stages.get(i, topic) in graph.topics else topic) if set_id else topic,
+             "interview": {"provenance": "own", "minutes": g.minutes, "original": original,
+                           "context": str(entry.get("context") or ""), "own_id": entry["id"],
+                           **({"ml": True} if set_id and out.ml else {}),
+                           "points": [p.model_dump() for p in g.points],
+                           "follow_ups": [f.model_dump() for f in g.follow_ups] if not set_id or i == 4 else [],
+                           "example_tests": g.example_tests}}
+        if rnd == "knowledge" and q["kind"] in ("short", "scenario"):
+            q["prompt"] = tidied
+        row = build_item(graph, app.id, q, "your question", report, offline=False, model=model)
+        if row is None:
+            break
+        rows.append(row)
+    if len(rows) != want:
+        why = report.errors[0].message if report.errors else "it didn't pass its checks"
+        raise OwnNotPrepared(f"Couldn't prepare it: {why}.")
+    for row in rows:
+        db.add(row)
+    db.flush()
     return rows
 
 
@@ -228,17 +359,27 @@ def _final_response(exchange: list[dict[str, Any]]) -> dict[str, Any]:
     return (first or {}).get("response") or {}
 
 
+def plan_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What a plan-only answer is marked on: the question's approach and complexity points, and the
+    standard ones for whichever of the two it lacks."""
+    own = [p for p in points if p.get("dimension") in PLAN_DIMENSIONS and p.get("under") is None]
+    have = {p["dimension"] for p in own}
+    return own + [{**p, "topic_id": None, "under": None} for p in PLAN_POINTS if p["dimension"] not in have]
+
+
 def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, technique: bool = True,
                     budget_minutes: float | None = None, elapsed_ms: int | None = None,
-                    dont_know: bool = False, pair: list[dict[str, str]] | None = None) -> grade.Outcome:
+                    dont_know: bool = False, pair: list[dict[str, str]] | None = None,
+                    plan_only: bool = False) -> grade.Outcome:
     """Mark a whole exchange. The score you see counts the points up to `stage`; the feedback's
-    `evidence_points` (tiers 1-2, no technique) are what mastery counts."""
+    `evidence_points` (tiers 1-2, no technique) are what mastery counts. plan_only: a coding
+    answer that's only the plan (no code): marked on approach and complexity, no tests run."""
     meta = item.data.get("interview") or {}
     response = _final_response(exchange)
     over = None
     if budget_minutes and elapsed_ms and elapsed_ms / 60000 > budget_minutes:
         over = {"minutes": round(elapsed_ms / 60000, 1), "budget": budget_minutes}
-    extra = {"stage": stage, "over_time": over, "round": meta.get("round"), "pair_used": bool(pair),
+    extra = {"stage": stage, "over_time": over, "round": meta.get("round"), "pair_used": bool(pair), "plan_only": plan_only,
              "follow_up_answers": [{"question": f["question"], "answer": f.get("answer", "")}
                                    for i, f in enumerate(follow_ups(item))
                                    if any(t["by"] == "interviewer" and t["n"] == i for t in exchange)]}
@@ -252,9 +393,11 @@ def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, tech
         return out
 
     points = marking_points(item, exchange)
+    if plan_only:
+        points = plan_points(points)
     tests: dict[str, Any] = {}
     tests_ok = None
-    if item.kind in CODE_KINDS and item.data.get("tests"):
+    if item.kind in CODE_KINDS and item.data.get("tests") and not plan_only:
         result = run_tests(response.get("code", ""), item.data["tests"])
         tests = {"tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
                  "passed": result.passed, "total": result.total,
@@ -273,7 +416,9 @@ def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, tech
         f"{i + 1}. {'[tests: ' + p['tests'] + '] ' if p.get('tests') else ''}{p['point']}"
         + (f"  (under follow-up {p['under'] + 1})" if p.get("under") is not None else "")
         for i, p in enumerate(points))
-    prompt = (f"Kind: {item.kind}, round: {meta.get('round', '')}\n\n{transcript(item, exchange)}\n\n"
+    prompt = (f"Kind: {item.kind}, round: {meta.get('round', '')}"
+              + (" (asked for the plan only: no code is expected, judge the plan)" if plan_only else "")
+              + f"\n\n{transcript(item, exchange)}\n\n"
               f"Points (numbered):\n{numbered}\n\nModel answer:\n{item.data.get('reference_answer', '')}"
               + "".join(f"\n\nModel answer to follow-up {i + 1}:\n{f.get('answer', '')}"
                         for i, f in enumerate(follow_ups(item))

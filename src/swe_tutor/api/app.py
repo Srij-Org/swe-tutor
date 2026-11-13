@@ -29,6 +29,15 @@ def startup() -> None:
         scheduler.load_parameters(db)
     if not cloud():
         try:
+            from swe_tutor.engine import method_import
+            from swe_tutor.engine.graph import load_graph
+
+            # The interview ladder's lessons and practice questions (curriculum/interview/).
+            with session_scope() as db:
+                method_import.import_on_start(db, load_graph(db), settings.curriculum_dir / "interview")
+        except Exception:
+            log.exception("importing the interview ladder's content failed; nothing was changed")
+        try:
             from swe_tutor.engine import interview_import
             from swe_tutor.engine.graph import load_graph
 
@@ -96,6 +105,12 @@ def startup() -> None:
 
         # Notes for what changed on the phone: now, then every 10 minutes.
         prepare.preparer.every(600, ("vault-catch-up",), catchup_sync.run_now)
+        if not cloud():
+            from swe_tutor.engine import own_questions
+
+            # Your own interview questions that were being prepared when the app last stopped.
+            with session_scope() as db:
+                own_questions.resume(db)
 
 
 def _fit_scheduler() -> None:

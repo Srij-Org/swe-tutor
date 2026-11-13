@@ -1,9 +1,9 @@
 """Overnight stock-up: the next session's questions and lessons, written at half price.
 
 The Message Batches API runs requests asynchronously (usually within an hour) at 50% of the
-normal price. When a session ends, `submit_stockup` sends one batch with what the next session
-is likely to need: questions for reviews due within a day, and lessons and questions for the
-next few frontier topics. `collect_batches` (on start, then every 10 minutes) stores the
+normal price. When a session ends, `submit_stockup` sends one batch with what the next sessions
+are likely to need: questions for reviews due within REVIEW_HORIZON, and lessons and questions for
+the next STOCKUP_NEW_TOPICS frontier topics. `collect_batches` (on start, then every 10 minutes) stores the
 results through the same validation as live generation.
 
 Batches don't take betas or server-side fallbacks, so these requests use plain structured
@@ -32,11 +32,16 @@ from swe_tutor.llm.schemas import ItemBatch, LessonContent
 
 log = logging.getLogger(__name__)
 
-MAX_REQUESTS = 40
-STOCKUP_NEW_TOPICS = 4
-REVIEW_HORIZON = timedelta(days=1)
+# Half price, so it writes further ahead than the next session: about two sessions' new topics and
+# the reviews due over the next few days (what's written stays in the bank until it's asked).
+MAX_REQUESTS = 80
+STOCKUP_NEW_TOPICS = 8
+REVIEW_HORIZON = timedelta(days=3)
 BATCH_PRICE = 0.5
 PENDING_FOR = timedelta(hours=24)  # batches expire after a day
+# A batch whose collecting breaks this many times (not the API: something storing it) is given up:
+# what it would have written is written live when it's needed.
+MAX_BAD_PASSES = 5
 
 
 # Phone review questions are written ahead for reviews due within this long.
@@ -68,7 +73,7 @@ def recently_collected(db: Session) -> dict[str, Any] | None:
 
 
 def stockup_steps(db: Session, graph: Graph, scope: str = "mac") -> list[dict[str, Any]]:
-    """mac: the next session's likely steps, plus reviews that fall due within a day. phone:
+    """mac: the next sessions' likely steps, plus reviews that fall due within REVIEW_HORIZON. phone:
     phone-format reviews for what falls due within PHONE_HORIZON."""
     from swe_tutor.engine.session import phone_step, plan_daily
 
@@ -181,13 +186,32 @@ def collect_batches(scope: str | None = None, budget_s: float | None = None) -> 
             raise friendly_error(e) from e
         if remote.processing_status != "ended":
             continue
-        collected += _collect(row_id, batch_id, deadline)
+        try:
+            collected += _collect(row_id, batch_id, deadline)
+        except anthropic.APIError as e:
+            raise friendly_error(e) from e
+        except Exception as e:
+            log.exception("collecting stock-up batch %s failed", batch_id)
+            _bad_pass(row_id, str(e))
     return collected
 
 
+def _bad_pass(row_id: int, error: str) -> None:
+    """A pass that broke: counted, and after MAX_BAD_PASSES the batch is given up."""
+    with session_scope() as db:
+        row = db.get(LLMBatch, row_id)
+        progress = dict(row.result or {})
+        progress["bad_passes"] = progress.get("bad_passes", 0) + 1
+        row.result = progress
+        bad = progress["bad_passes"]
+    if bad >= MAX_BAD_PASSES:
+        _finish(row_id, "failed", {**progress, "error": error[:500]})
+
+
 def _collect(row_id: int, batch_id: str, deadline: float | None = None) -> bool:
-    """Store a finished batch's results; True when all are stored. Out of time part-way, what's
-    done so far is saved (result["done"]) and the rest is stored next time."""
+    """Store a finished batch's results; True when all are stored. Each result is stored, its cost
+    logged and it's marked done (result["done"]) in one transaction, so a pass that stops part-way
+    (out of time, or broken) never stores or logs a result twice: the next pass carries on."""
     with session_scope() as db:
         row = db.get(LLMBatch, row_id)
         meta = dict(row.requests)
@@ -200,34 +224,29 @@ def _collect(row_id: int, batch_id: str, deadline: float | None = None) -> bool:
             if result.custom_id in done:
                 continue
             if deadline is not None and time.monotonic() > deadline:
-                _save_progress(row_id, {**counts, "done": sorted(done)})
-                return False
+                return False  # (what's done is saved: the rest is stored next time)
             done.add(result.custom_id)
             info = meta.get(result.custom_id)
             if info is None or result.result.type != "succeeded":
                 counts["errored"] += 1
-                continue
-            message = result.result.message
-            llm._log("batch", message.model, message, price_factor=BATCH_PRICE)
-            counts["cost_usd"] += _price(message.model, message.usage) * BATCH_PRICE
-            try:
-                stored = _store(db, info, message)
-                db.commit()  # keep write locks short: other threads write too
-            except ValueError as e:  # bad JSON, schema mismatch, cut off
-                db.rollback()
-                log.info("unusable batch result %s: %s", result.custom_id, e)
-                counts["errored"] += 1
-                continue
-            counts["lessons" if info["kind"] == "lesson" else "items"] += stored
+            else:
+                message = result.result.message
+                try:
+                    stored = _store(db, info, message)
+                    counts["lessons" if info["kind"] == "lesson" else "items"] += stored
+                except Exception as e:  # bad JSON, schema mismatch, cut off, or a check that broke
+                    db.rollback()
+                    log.info("unusable batch result %s: %s", result.custom_id, e)
+                    counts["errored"] += 1
+                # Paid for either way: logged with what it stored and its place in the batch.
+                llm._log("batch", message.model, message, price_factor=BATCH_PRICE, db=db)
+                counts["cost_usd"] += _price(message.model, message.usage) * BATCH_PRICE
+            db.get(LLMBatch, row_id).result = {**counts, "cost_usd": round(counts["cost_usd"], 4), "done": sorted(done)}
+            db.commit()  # keep write locks short: other threads write too
     counts["cost_usd"] = round(counts["cost_usd"], 4)
     _finish(row_id, "collected", counts)
     log.info("collected stock-up batch %s: %s", batch_id, counts)
     return True
-
-
-def _save_progress(row_id: int, progress: dict[str, Any]) -> None:
-    with session_scope() as db:
-        db.get(LLMBatch, row_id).result = progress
 
 
 def _store(db: Session, info: dict[str, Any], message: Any) -> int:

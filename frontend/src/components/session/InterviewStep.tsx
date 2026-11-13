@@ -1,10 +1,12 @@
 // A question in an interview drill (engine/interview.py): where it comes from, a soft timer
 // against the company's time, the interviewer for clarifying questions (free: not a hint), your
 // answer, the interviewer's follow-ups, then one mark for the whole exchange and the model answer.
+// Design and coding questions climb the interview ladder (engine/ladder.py): on the lower rungs a
+// guide or checklist sits beside the question, and the top rung is one timed sitting with no help.
 import clsx from 'clsx'
 import { CheckCircle2, CircleDot, Clock, ExternalLink, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type Step } from '../../api'
+import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
@@ -28,6 +30,9 @@ const CODE = ['code', 'modify', 'fix', 'linkout']
 const QUICK = ['mcq', 'two_tier']
 const TIER = { 1: 'core', 2: 'solid', 3: "the role's bar" } as Record<number, string>
 
+/** Text with its spacing evened out, to compare wording. */
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
+
 /** Where a question comes from, in a few words. */
 export function provenanceLabel(info: InterviewInfo): string {
   const when = info.source?.reported_on ? `, ${info.source.reported_on}` : ''
@@ -38,6 +43,8 @@ export function provenanceLabel(info: InterviewInfo): string {
       return info.experience ? `About your work at ${info.experience}` : 'From your CV'
     case 'debrief':
       return 'From your debrief'
+    case 'own':
+      return 'Your question'
     case 'codebase':
       return `About ${info.codebase ?? 'this codebase'}`
     case 'general':
@@ -49,16 +56,21 @@ export function provenanceLabel(info: InterviewInfo): string {
 
 type Answer = Draft & { approach?: string; complexity?: string; edge_cases?: string; diagram?: string }
 
-function answerReady(kind: string, a: Answer): boolean {
+/** A coding question asked for the plan only (the ladder's first coding rung): no code. */
+const planOnly = (info: InterviewInfo) => info.ladder?.mode === 'plan'
+
+function answerReady(kind: string, a: Answer, plan = false): boolean {
   if (kind === 'mcq') return a.choice !== undefined
   if (kind === 'two_tier') return a.choice !== undefined && a.reason !== undefined
+  if (plan) return !!a.approach?.trim() && !!a.complexity?.trim()
   if (CODE.includes(kind)) return !!a.code?.trim()
   return !!a.text?.trim()
 }
 
-function toResponse(kind: string, a: Answer): Record<string, unknown> {
+function toResponse(kind: string, a: Answer, plan = false): Record<string, unknown> {
   if (kind === 'mcq') return { choice: a.choice }
   if (kind === 'two_tier') return { choice: a.choice, reason: a.reason }
+  if (plan) return { approach: a.approach ?? '', complexity: a.complexity ?? '' }
   const extra = { approach: a.approach ?? '', complexity: a.complexity ?? '', edge_cases: a.edge_cases ?? '' }
   if (CODE.includes(kind)) return { code: a.code ?? '', ...extra }
   return { text: a.text ?? '', ...(a.diagram?.trim() ? { diagram: a.diagram } : {}) }
@@ -82,7 +94,8 @@ export function InterviewStep({
   const { item } = data
   const info = data.interview!
   const kind = item.kind
-  const start = (): Answer => (CODE.includes(kind) ? { code: item.starter_code ?? '' } : {})
+  const plan = planOnly(info)
+  const start = (): Answer => (CODE.includes(kind) && !plan ? { code: item.starter_code ?? '' } : {})
   // Each turn of the exchange is kept if you click away before sending it (drafts.ts): the answer,
   // until it's sent (a follow-up already asked means it was), then each follow-up's reply.
   const [answer, setAnswer, clearAnswer] = useDraft<Answer>(
@@ -144,9 +157,9 @@ export function InterviewStep({
   }
 
   const submitMain = (conf: number) => {
-    if (!answerReady(kind, answer)) return
+    if (!answerReady(kind, answer, plan)) return
     setConfidence(conf)
-    send(toResponse(kind, answer), conf)
+    send(toResponse(kind, answer, plan), conf)
   }
 
   const hint = () => {
@@ -163,6 +176,11 @@ export function InterviewStep({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Badge tone="accent">{info.round_name}</Badge>
+        {info.ladder && (
+          <Badge>
+            {info.ladder.full ? 'In full' : `Rung ${info.ladder.rung} of 4`} · {info.ladder.name}
+          </Badge>
+        )}
         {info.stage_name && (
           <Badge>
             Stage {(info.stage ?? 0) + 1} of 5 · {info.stage_name}
@@ -178,7 +196,7 @@ export function InterviewStep({
           )}
         </span>
         {info.resolve && <Badge tone="warn">Re-solve from scratch</Badge>}
-        <SoftTimer elapsedMs={elapsed} minutes={info.minutes} />
+        {info.ladder?.sitting ? <SittingClock sitting={info.ladder.sitting} running={!result} /> : <SoftTimer elapsedMs={elapsed} minutes={info.minutes} />}
       </div>
 
       {info.primer && (
@@ -190,7 +208,15 @@ export function InterviewStep({
         </details>
       )}
 
+      {info.ladder && <LadderHelp ladder={info.ladder} answered={!!result} />}
+
       <Markdown>{item.prompt}</Markdown>
+      {info.original && squash(info.original) !== squash(item.prompt) && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted">As you wrote it</summary>
+          <p className="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap text-muted">{info.original}</p>
+        </details>
+      )}
       {info.linkout && (
         <a href={info.linkout.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-border px-3 py-2 text-sm hover:border-border-strong">
           <ExternalLink className="h-4 w-4" /> Open {info.linkout.title} on LeetCode
@@ -202,9 +228,11 @@ export function InterviewStep({
           <Button size="sm" variant="ghost" onClick={() => setAskOpen((o) => !o)} aria-expanded={askOpen}>
             <MessageCircleQuestion className="h-4 w-4" /> Ask the interviewer
           </Button>
-          <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
-            Hint{hints > 0 && ` (${hints})`}
-          </Button>
+          {info.ladder?.tutor !== false && (
+            <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
+              Hint{hints > 0 && ` (${hints})`}
+            </Button>
+          )}
         </div>
       )}
       {askOpen && (
@@ -263,7 +291,7 @@ export function InterviewStep({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted">Submit as</span>
           {CONFIDENCE.map((c) => (
-            <Button key={c.value} size="sm" disabled={!answerReady(kind, answer)} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
+            <Button key={c.value} size="sm" disabled={!answerReady(kind, answer, plan)} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
               {c.label}
             </Button>
           ))}
@@ -274,8 +302,112 @@ export function InterviewStep({
       )}
       {submitting && !result && <p className="text-sm text-muted">The interviewer is thinking…</p>}
       {error && <p className="text-sm text-bad">{error}</p>}
-      {result && <InterviewMarks result={result} info={info} kind={kind} onContinue={onContinue} />}
+      {result && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}
     </div>
+  )
+}
+
+/** What the ladder shows beside a question: what's settled in earlier sections, then the guide to
+ * this one (lower rungs) or only its checklist (rung 3). Folded away once you've answered. */
+export function LadderHelp({ ladder, answered }: { ladder: LadderInfo; answered: boolean }) {
+  const { guide, checklist, context, givens } = ladder
+  if (!guide && !checklist.length && !context.length && !givens) return null
+  return (
+    <div className="space-y-3">
+      {givens && (
+        <div className="border-l-2 border-border pl-3 text-sm">
+          <p className="eyebrow mb-1 text-muted">already settled</p>
+          <Markdown className="prose-sm!">{givens}</Markdown>
+        </div>
+      )}
+      {context.length > 0 && (
+        <details className="border border-border p-3 text-sm" open={!ladder.timed && !answered}>
+          <summary className="cursor-pointer font-medium">
+            Earlier sections {context[0].yours ? '(your answers)' : '(given: take these as settled)'}
+          </summary>
+          {context.map((c) => (
+            <div key={c.name} className="mt-2">
+              <p className="eyebrow text-muted">{c.name}</p>
+              <Markdown className="prose-sm!">{c.text}</Markdown>
+            </div>
+          ))}
+        </details>
+      )}
+      {guide ? (
+        <details className="border border-border bg-surface p-4 text-sm" open={!answered}>
+          <summary className="cursor-pointer font-medium">Guide: {guide.name}</summary>
+          <div className="mt-2 space-y-3">
+            {guide.goal && <p>{guide.goal}</p>}
+            {guide.skeleton.length > 0 && (
+              <div>
+                <p className="eyebrow mb-1 text-muted">an outline of a good answer</p>
+                <ol className="list-decimal space-y-1 pl-5">
+                  {guide.skeleton.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            <Checklist items={guide.checklist} />
+            {guide.pitfalls.length > 0 && (
+              <div>
+                <p className="eyebrow mb-1 text-muted">common mistakes</p>
+                <ul className="list-disc space-y-1 pl-5 text-muted">
+                  {guide.pitfalls.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </details>
+      ) : (
+        checklist.length > 0 && (
+          <details className="border border-border p-3 text-sm" open={!answered}>
+            <summary className="cursor-pointer font-medium">Checklist</summary>
+            <div className="mt-2">
+              <Checklist items={checklist} />
+            </div>
+          </details>
+        )
+      )}
+    </div>
+  )
+}
+
+function Checklist({ items }: { items: string[] }) {
+  if (!items.length) return null
+  return (
+    <div>
+      <p className="eyebrow mb-1 text-muted">check before you submit</p>
+      <ul className="space-y-1">
+        {items.map((c) => (
+          <li key={c} className="flex gap-2">
+            <CircleDot className="mt-0.5 h-3.5 w-3.5 shrink-0 text-faint" aria-hidden />
+            {c}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The top rung's clock: one for the whole sitting (a design question's five sections share it).
+ * Like the soft timer, it never cuts you off. */
+export function SittingClock({ sitting, running }: { sitting: { started_at: string; minutes: number }; running: boolean }) {
+  const started = new Date(sitting.started_at).getTime()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const t = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(t)
+  }, [running])
+  const m = Math.max(0, Math.floor((now - started) / 60_000))
+  const over = m >= sitting.minutes
+  return (
+    <span className={clsx('ml-auto inline-flex items-center gap-1 font-mono', over ? 'text-warn' : 'text-faint')} title="The whole sitting, against the interview's time">
+      <Clock className="h-3.5 w-3.5" /> {m} / {sitting.minutes} min, whole question
+    </span>
   )
 }
 
@@ -410,6 +542,14 @@ function CodeAnswer({
       />
     </label>
   )
+  if (planOnly(info))
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-muted">The plan only, no code: say how you'd solve it, as you would first in the interview.</p>
+        {field('approach', 'Approach', 'Clarify the input, then the brute force and its cost, then the better idea and why it works', 5)}
+        {field('complexity', 'Complexity', 'Time and space of the better idea, saying what n is')}
+      </div>
+    )
   return (
     <div className="space-y-3">
       {field('approach', 'Approach', 'The brute force, then the better idea, before you code', 3)}
@@ -447,7 +587,20 @@ function CodeAnswer({
 /** The mark for the whole exchange: the verdict, each point (grouped under the follow-up it was
  * asked in; points above the current strictness shown but not counted), the tests, the model
  * answer (always), and what comes next. */
-export function InterviewMarks({ result, info, kind, onContinue }: { result: AnswerResult; info: InterviewInfo; kind: string; onContinue: () => void }) {
+export function InterviewMarks({
+  result,
+  info,
+  kind,
+  midway = false,
+  onContinue,
+}: {
+  result: AnswerResult
+  info: InterviewInfo
+  kind: string
+  /** More sections of this question follow (a ladder unit under way). */
+  midway?: boolean
+  onContinue: () => void
+}) {
   const f = result.feedback
   const score = result.score ?? 0
   const right = score >= CORRECT_SCORE
@@ -511,6 +664,17 @@ export function InterviewMarks({ result, info, kind, onContinue }: { result: Ans
         </div>
       )}
       <div className="space-y-1 text-sm text-muted">
+        {result.ladder?.moved === 'up' && (
+          <p className="text-good">
+            Up a rung: {result.ladder.name.toLowerCase()} from now on (rung {result.ladder.rung} of 4).
+          </p>
+        )}
+        {result.ladder?.moved === 'down' && (
+          <p>
+            Back a rung to {result.ladder.name.toLowerCase()} (rung {result.ladder.rung} of 4), to firm it up before going on.
+          </p>
+        )}
+        {midway && info.ladder?.pausable && <p>More sections of this question come next. If you end the drill here, it picks up from the next section.</p>}
         {result.interview?.raised && (
           <p>Marking for {ROUND_NAMES[info.round].toLowerCase()} gets stricter now: your answers have been consistently right.</p>
         )}

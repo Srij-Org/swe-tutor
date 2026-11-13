@@ -180,7 +180,7 @@ describe('an interview exchange', () => {
   const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
     round: 'knowledge', round_name: 'Role knowledge', company: 'Acme AI', provenance: 'style', source: {}, minutes: 5,
     round_minutes: 5, can_run_code: true, ai_allowed: false, has_examples: false, primer: null, follow_ups: [],
-    max_follow_ups: 1, stage: null, stage_name: null, linkout: null, strictness: 1, resolve: false, ...extra,
+    max_follow_ups: 1, stage: null, stage_name: null, linkout: null, strictness: 1, resolve: false, ladder: null, ...extra,
   })
   const showDrill = (it: ItemPayload, i: InterviewInfo) =>
     wrap(<InterviewStep data={{ ...itemStep(it, 'interview'), interview: i }} sessionId={1} tutor={tutor} onAnswered={vi.fn()}

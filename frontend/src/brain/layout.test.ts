@@ -99,3 +99,23 @@ describe('codebases in the brain', () => {
     for (const p of before.placed.filter((p) => p.track !== 'codebase')) expect(b.byId.get(p.id)?.pos).toEqual(p.pos)
   })
 })
+
+describe('interview technique in the brain', () => {
+  // The real shape: the distributed systems track among the curriculum's, then interview technique.
+  const curriculum = Array.from({ length: 18 }, (_, i) => ({ id: i === 10 ? 'distributed' : `t${i}`, order: i }))
+  const mine = (track: string, n: number) => Array.from({ length: n }, (_, k) => ({ id: `${track}-${k}`, track_id: track }))
+  const base = curriculum.flatMap((t) => mine(t.id, 8))
+  const b = place([...curriculum, { id: 'interviewing', order: 19 }], [...base, ...mine('interviewing', 9)], [])
+
+  it('shares the system design lobe instead of taking one of its own', () => {
+    const region = b.lobeOfTrack.get('distributed')
+    expect(b.lobeOfTrack.get('interviewing')).toEqual(region)
+    for (const p of b.placed.filter((p) => p.track === 'interviewing')) expect(lobeOf(p.dir, p.side)).toBe(region!.lobe)
+  })
+
+  it('leaves every other track where it was', () => {
+    const before = place(curriculum, base, [])
+    for (const t of curriculum) expect(b.lobeOfTrack.get(t.id)).toEqual(before.lobeOfTrack.get(t.id))
+    for (const p of before.placed.filter((p) => p.track !== 'distributed')) expect(b.byId.get(p.id)?.pos).toEqual(p.pos)
+  })
+})

@@ -107,3 +107,22 @@ describe('a locked topic', () => {
     expect(screen.getByText(/Your goal: daily sessions take these first/)).toBeTruthy()
   })
 })
+
+describe('an interview technique topic', () => {
+  it('is taught in interview drills: no start, test-out or goal here', async () => {
+    routes.push([/\/topics\/iv-design-estimates$/, () => detail({
+      id: 'iv-design-estimates', name: 'Estimates in a design interview', track_id: 'interviewing', track: 'Interview technique',
+      prereqs: [{ id: 'iv-design-requirements', name: 'Scoping a design question', required: 2, edge: 0 }],
+      path: [{ id: 'iv-design-requirements', name: 'Scoping a design question', track: 'Interview technique', edge: 0, needed: 2,
+        ready: true }],
+      added_on: null, added_from: null,
+    })])
+    show(<TopicPage />, '/topic/iv-design-estimates')
+    const link = await screen.findByRole('link', { name: /Taught in interview drills/ })
+    expect(link.getAttribute('href')).toBe('/interviews')
+    expect(screen.queryByRole('button', { name: /Start learning/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Test out/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Make it a goal/ })).toBeNull()
+    expect(screen.queryByText(/in the way/)).toBeNull() // its prerequisites are taught in drills too
+  })
+})

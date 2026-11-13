@@ -1,7 +1,7 @@
 // The ember brain's geometry: one cerebrum, its two hemispheres pressed together across a narrow
 // fissure, one lobe per track, and every topic placed just under the surface of its track's lobe, so
 // the topics together trace the brain. Pure (no three.js), so it is tested on its own.
-import { CODEBASE_REGION, isRepoTrack } from './regions'
+import { sharedRegion } from './regions'
 
 export type BrainTrackRef = { id: string; order: number }
 export type BrainTopicRef = { id: string; track_id: string }
@@ -231,7 +231,7 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 function home(id: string, side: number, lobe: number, cluster?: string): Vec3 {
   const rand = seeded(Math.floor(hash(id, 5) * 2 ** 31))
   if (cluster) {
-    // A codebase's topics gather round a spot of its own in the shared region.
+    // A track sharing a lobe (a codebase, interview technique) gathers round a spot of its own in it.
     const anchor = lobeDirection(lobe, 0.15 + 0.7 * hash(cluster, 1), hash(cluster, 2), side)
     for (let tries = 0; tries < 200; tries++) {
       const r = sphereDir(rand)
@@ -258,13 +258,16 @@ const PUSH_ROUNDS = 24
 export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: BrainEdgeRef[]): Brain {
   const order = [...tracks].sort((a, b) => a.order - b.order)
   const lobeOfTrack = new Map<string, { side: number; lobe: number }>()
-  order.filter((t) => !isRepoTrack(t.id)).forEach((t, i) => {
+  order.filter((t) => !sharedRegion(t.id)).forEach((t, i) => {
     // Alternate sides: neighbouring tracks face each other across the fissure, and learning
     // spreads over both halves instead of lighting one.
     lobeOfTrack.set(t.id, { side: i % 2 ? 1 : -1, lobe: Math.floor(i / 2) % LOBES_PER_SIDE })
   })
-  const region = lobeOfTrack.get(CODEBASE_REGION) ?? { side: 1, lobe: LOBES_PER_SIDE - 1 }
-  for (const t of order) if (isRepoTrack(t.id)) lobeOfTrack.set(t.id, region)
+  // Codebases you study, and interview technique, share the lobe of the track they belong with.
+  for (const t of order) {
+    const shared = sharedRegion(t.id)
+    if (shared) lobeOfTrack.set(t.id, lobeOfTrack.get(shared) ?? { side: 1, lobe: LOBES_PER_SIDE - 1 })
+  }
   const layer = layers(topics, edges)
   const span = new Map<string, [number, number]>()
   for (const t of topics) {
@@ -272,7 +275,7 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
     const [lo, hi] = span.get(t.track_id) ?? [Infinity, -Infinity]
     span.set(t.track_id, [Math.min(lo, l), Math.max(hi, l)])
   }
-  // Topics that share a lobe push apart together (only the Codebases region holds more than one track).
+  // Topics that share a lobe push apart together (only shared regions hold more than one track).
   const byLobe = new Map<string, BrainTopicRef[]>()
   for (const t of topics) {
     const { side, lobe } = lobeOfTrack.get(t.track_id) ?? { side: 1, lobe: 0 }
@@ -283,7 +286,7 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
   for (const list of byLobe.values()) {
     const { side, lobe } = lobeOfTrack.get(list[0].track_id) ?? { side: 1, lobe: 0 }
     const sorted = [...list].sort((a, b) => (a.id < b.id ? -1 : 1))
-    const dirs = sorted.map((t) => home(t.id, side, lobe, isRepoTrack(t.track_id) ? t.track_id : undefined))
+    const dirs = sorted.map((t) => home(t.id, side, lobe, sharedRegion(t.track_id) ? t.track_id : undefined))
     for (let round = 0; round < PUSH_ROUNDS; round++)
       dirs.forEach((d, i) => {
         const push: Vec3 = [0, 0, 0]

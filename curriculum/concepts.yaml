@@ -29,7 +29,7 @@ concepts:
   - id: abstraction
     name: Abstraction and interfaces
     definition: "Hiding how something works behind a simpler contract, so the parts of a system can change independently."
-    topics: [py-functions, py-classes, py-oop-design, py-typing, be-api-design, net-rest, eng-design-docs, cb-architecture]
+    topics: [py-functions, py-classes, py-oop-design, py-typing, be-api-design, net-rest, eng-design-docs, cb-architecture, iv-design-api-data]
   - id: modularity
     name: Modularity and packages
     definition: "Splitting code into modules and packages with clear boundaries and dependencies between them."
@@ -53,13 +53,13 @@ concepts:
   - id: testing
     name: Testing and verification
     definition: "Checking automatically that software does what it should, from unit tests to evals of model output."
-    topics: [tool-pytest, tool-test-design, be-testing-apis, ai-evals, de-data-quality, inf-ci-cd, cb-tests, cb-code-runner]
+    topics: [tool-pytest, tool-test-design, be-testing-apis, ai-evals, de-data-quality, inf-ci-cd, cb-tests, cb-code-runner, iv-code-test]
 
   # ---------------------------------------------------------------- algorithms & data structures
   - id: complexity
     name: Algorithmic complexity
     definition: "How an algorithm's time and memory grow with input size, and why that decides what scales."
-    topics: [dsa-complexity, dsa-sorting, dsa-binary-search, py-dicts-sets, db-query-planning, sys-performance, ds-estimation, cb-diagnostic]
+    topics: [dsa-complexity, dsa-sorting, dsa-binary-search, py-dicts-sets, db-query-planning, sys-performance, ds-estimation, cb-diagnostic, iv-code-complexity, iv-code-plan]
   - id: recursion
     name: Recursion and divide-and-conquer
     definition: "Solving a problem by solving smaller instances of the same problem and combining the results."
@@ -155,7 +155,7 @@ concepts:
   - id: inference-serving
     name: Inference and serving
     definition: "Running trained models for real users - batching, latency, hardware and cost."
-    topics: [ml-serving, ai-cost-latency, ai-llm-apis, sys-gpus, ml-model-registry]
+    topics: [ml-serving, ai-cost-latency, ai-llm-apis, sys-gpus, ml-model-registry, iv-design-ml]
   - id: learner-modelling
     name: Spaced repetition and learner modelling
     definition: "How this tutor estimates what you know and schedules reviews - probability applied to your own memory."
@@ -197,7 +197,7 @@ concepts:
   - id: estimation
     name: Estimation and sizing
     definition: "Rough numbers for requests, storage, bandwidth and cost, to decide what a design must handle."
-    topics: [ds-estimation, ds-design-process, db-scale-capstone, inf-cost, ai-cost-latency]
+    topics: [ds-estimation, ds-design-process, db-scale-capstone, inf-cost, ai-cost-latency, iv-design-estimates]
   - id: batching
     name: Batch and stream processing
     definition: "Processing data in large chunks later versus continuously as it arrives."
@@ -239,7 +239,7 @@ concepts:
   - id: scalability
     name: Scalability
     definition: "Handling 10x or 1000x more load - scaling up a machine versus scaling out across many."
-    topics: [ds-scalability, db-partitioning, db-replication, inf-kubernetes, ml-serving, db-scale-capstone, ds-case-studies]
+    topics: [ds-scalability, db-partitioning, db-replication, inf-kubernetes, ml-serving, db-scale-capstone, ds-case-studies, iv-design-high-level]
   - id: distributed-systems
     name: Distributed systems
     definition: "Many machines cooperating over an unreliable network - partial failures, clocks and agreement."
@@ -347,7 +347,7 @@ concepts:
   - id: tradeoffs
     name: System design tradeoffs
     definition: "There is no best design, only one that fits the constraints - knowing what you give up for what you get."
-    topics: [ds-design-process, ds-case-studies, eng-design-docs, eng-build-vs-buy, db-scale-capstone, db-storage-engines, db-nosql]
+    topics: [ds-design-process, ds-case-studies, eng-design-docs, eng-build-vs-buy, db-scale-capstone, db-storage-engines, db-nosql, iv-design-requirements, iv-design-deep-dive]
   - id: scoping
     name: Scoping and prioritisation
     definition: "Choosing the smallest valuable thing to build next and deliberately not building the rest."

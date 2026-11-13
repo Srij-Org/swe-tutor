@@ -28,7 +28,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.concepts import read_concepts
-from swe_tutor.curriculum.loader import CurriculumError, read_tracks, sync_to_db
+from swe_tutor.curriculum.loader import CurriculumError, is_drill_track, read_tracks, sync_to_db
 from swe_tutor.db.models import Attempt, Catchup, Item, StudySession
 from swe_tutor.engine import diagnostic, mastery
 from swe_tutor.engine.graph import Graph, load_graph
@@ -62,6 +62,8 @@ def plan(graph: Graph, item: Item, unfamiliar: list[dict[str, str]]) -> list[Cat
     topic = graph.topics[item.topic_id]
     outline = []
     for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
+        if is_drill_track(track.id):
+            continue  # taught only in interview drills
         outline.append(f"## {track.id}: {track.name}\n" + "\n".join(
             f"- {t}: {graph.topics[t].name}" for t in graph.track_topics(track.id)))
     concept_names = ", ".join(c.name for c in read_concepts(get_settings().curriculum_dir))

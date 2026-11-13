@@ -11,6 +11,7 @@ import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { CLOUD } from '../mode'
+import { isDrillTrack } from '../brain/regions'
 import { MathsNotation } from '../components/math/notation'
 import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
 
@@ -94,7 +95,14 @@ export function TopicPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {CLOUD ? null : complete && t.can_go_deeper ? (
+              {isDrillTrack(t.track_id) ? (
+                // Interview technique is taught inside interview drills, section by section (engine/ladder.py).
+                !CLOUD && (
+                  <LinkButton variant="primary" to="/interviews" title="Taught as you climb the interview ladder, before the questions that need it">
+                    <Play className="h-4 w-4" /> Taught in interview drills
+                  </LinkButton>
+                )
+              ) : CLOUD ? null : complete && t.can_go_deeper ? (
                 <Button
                   onClick={() => study.mutate()}
                   loading={study.isPending}
@@ -107,7 +115,7 @@ export function TopicPage() {
                   <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
                 </Button>
               )}
-              {!CLOUD && !complete && blocked.length === 0 && (
+              {!CLOUD && !complete && blocked.length === 0 && !isDrillTrack(t.track_id) && (
                 <Button
                   onClick={() => testOut.mutate()}
                   loading={testOut.isPending}
@@ -116,7 +124,7 @@ export function TopicPage() {
                   <FastForward className="h-4 w-4" /> Test out
                 </Button>
               )}
-              {!CLOUD && !complete && (
+              {!CLOUD && !complete && !isDrillTrack(t.track_id) && (
                 <Button
                   onClick={() => goal.mutate(!t.goal)}
                   loading={goal.isPending}
@@ -137,7 +145,7 @@ export function TopicPage() {
               </LinkButton>
             </div>
           </div>
-          {blocked.length > 0 && <InTheWay t={t} />}
+          {blocked.length > 0 && !isDrillTrack(t.track_id) && <InTheWay t={t} />}
           {(study.error || goal.error) && <div className="mt-3"><ErrorBox error={study.error ?? goal.error} /></div>}
           {complete && !CLOUD && <WhatsNext t={t} />}
 

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.api.meta import obsidian_uri
 from swe_tutor.config import get_settings
-from swe_tutor.curriculum.loader import CurriculumError
+from swe_tutor.curriculum.loader import CurriculumError, is_drill_topic
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import (
     Attempt,
@@ -129,6 +129,8 @@ def set_goal(topic_id: str, body: GoalBody, db: Session = Depends(get_db)) -> di
     """Work toward a topic: daily sessions take the topics on the way to it first."""
     if topic_id not in load_graph(db).topics:
         raise HTTPException(404, "Topic not found")
+    if body.on and is_drill_topic(topic_id):
+        raise HTTPException(409, "This is taught inside interview drills, not daily sessions.")
     goals = [g for g in get_setting(db, "goals") or [] if g != topic_id] + ([topic_id] if body.on else [])
     set_setting(db, "goals", goals)
     return {"goals": goals}

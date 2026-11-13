@@ -31,6 +31,42 @@ button exists but costs credits.
 The slug is the file name: keep it stable (`acme-ai-backend-engineer.yaml`). Re-importing the same
 file changes nothing.
 
+## The ladder: building up to full-length questions
+
+Design and coding questions aren't asked at full size straight away. Each climbs a ladder of four
+rungs (`engine/ladder.py`), one ladder per kind (system design, ML design included; coding), shared
+by every application:
+
+| Rung | System design | Coding |
+| --- | --- | --- |
+| 1 | One section on its own, with a guide | The plan only, no code |
+| 2 | A few linked sections, with a guide | An easy problem, plan boxes guided |
+| 3 | All five sections, with a checklist | A medium problem in full |
+| 4 | All five, timed, no help, one sitting | The role's difficulty, timed, no help |
+
+You start where your existing marks place you (never above rung 3), move up after two good results
+in a row (`CORRECT_SCORE`), and back a rung after two poor ones (below half marks). At rung 1 of
+design, each section needs one good answer. A result is a coding problem, or a unit of design: a
+section, a few sections, or a whole question. You can choose a rung on the Interviews page. Rungs
+1-3 can be left part-way: the question picks up from the next section in a later drill. Role
+knowledge questions are short already and aren't on the ladder.
+
+The first time a unit needs a technique you haven't been taught, its lesson comes first. Those
+topics are a curriculum track of their own (`curriculum/tracks/18-interviewing.yaml`, ids `iv-...`)
+taught only in drills: they show on the Map, but daily sessions never start or review them and the
+phone never sees them. Their lessons, the guides shown beside questions (`guides.yaml`) and a
+starter stock of practice questions ship with the app in `curriculum/interview/`, written ahead
+and imported at start-up with no model calls (`engine/method_import.py`); the API writes more only
+when a rung runs out. Check that folder after editing it:
+
+```bash
+uv run python -m swe_tutor.engine.method_import --check curriculum/interview
+```
+
+A practice question asking for one section of a design answer is a design question outside a set
+with `interview.section` (0-4) and `interview.givens` (what the earlier sections settled). Built-in
+ML design questions carry `interview.ml: true`.
+
 ## Your past work
 
 A profile can be your own past work instead of a job application: set `experience: true` under
@@ -43,6 +79,34 @@ put the company as `company` and something like "Past experience: <what it does>
 Its knowledge questions, and its design sets when an application has a design round, also come up
 in your applications' drills, about one question in five, marked against the past work's own
 profile. Its coding problems stay in its own drills.
+
+## My questions
+
+Questions you collect yourself (from an interview you sat, a friend, a list) go in "My questions" on
+the Interviews page (`engine/own_questions.py`): paste one, one with a note about it, or several at
+once. The paste is split into a review list on your Mac (no API calls), where you fix the split, each
+question's round and its note. Then, for the whole paste:
+
+- **Prepare now** (uses credits, about 1-3 cents a question on Sonnet; purpose `interview_own`,
+  stopped by the monthly budget): each question is written in the background. Its wording is tidied
+  only; if the tidied text shares too little of yours, yours is used. A coding question's reference
+  solution must pass its own tests (one retry, then it shows "needs attention" with Retry). A
+  behavioural question is declined.
+- **Save for Claude Code**: the questions go into
+  `data/interviews/my-questions/inbox/<date>.yaml` and wait there. Run the `my-questions` skill in
+  Claude Code: it writes them into `data/interviews/profiles/my-questions.yaml` in the format below,
+  and Import (or the next start) adds them, free.
+
+Either way the question you pasted is kept as `interview.original` and shown under the prompt.
+A design question is written as a five-section set, so the ladder asks it a section at a time like
+any other; "Do it in full now" asks one question whole, timed and unaided, without moving the
+ladder. The collection has its own drill and never mixes in past work.
+
+In `my-questions.yaml`, `company: My questions` and `role: Questions you've added` are required but
+the profile is ignored. Each question carries the inbox entry's id as `interview.own_id` (so it stops
+waiting), `interview.original` (verbatim), `interview.context` (the note, if any) and
+`provenance: own`. Use the id as the `import_key` (a design set's stages: `<id>-s0` to `<id>-s4`,
+with `set: own-<id>`).
 
 ## Rules for the writer
 
@@ -59,6 +123,7 @@ profile. Its coding problems stay in its own drills.
   - `general`: a common interview question.
   - `cv`: about the learner's own projects.
   - `debrief`: from a debrief.
+  - `own`: one you added to "My questions".
 - **LeetCode problems are pointers, never copies.** Use `kind: linkout` with the title and the
   `https://leetcode.com/problems/<slug>/` URL. The prompt is at most a line about what to do (400
   characters). Never paste the problem statement.
@@ -74,8 +139,8 @@ profile. Its coding problems stay in its own drills.
     Technique points never count as topic evidence.
   - a `tier`: 1 is core, 2 is solid, 3 is the role's real bar.
 
-  Marking starts at tiers 1-2 and adds tier 3 as your marks improve. Mastery only ever counts tiers
-  1-2.
+  Marking starts with tier 1, adding tier 2 and then tier 3 as your marks improve. Mastery only ever
+  counts tiers 1-2.
 - **A starter bank** per application: about 6 knowledge questions (a mix of `mcq`/`two_tier` and
   explain-style `short`/`scenario`), 3 coding problems (`code`, or `linkout` for reported LeetCode
   problems; `delegate` if the company allows AI in interviews), and 1 system design set (5 stages;
@@ -135,7 +200,7 @@ questions:
     reference_answer: The model answer, shown after marking.
     explanation: Why, and the common traps.
     interview:
-      provenance: style              # reported | style | general | cv | debrief
+      provenance: style              # reported | style | general | cv | debrief | own
       source: {title: …, url: "https://…", reported_on: 2026-09}
       minutes: 4
       points:

@@ -109,13 +109,17 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    concurrency*, default 3) takes jobs from a priority queue and writes questions and lessons
    before they're needed: the whole of an active session (nearest steps first), the next three
    answers' worth of a diagnostic (both outcomes of each), and, while the Today page is open,
-   the session Start would create. Jobs are keyed by what they make, so nothing is written
+   the first `WARM_STEPS` steps of the session Start would create (the rest once you start, or
+   by tonight's batch at half price if you don't). Jobs are keyed by what they make, so nothing is written
    twice. If the next step still isn't ready, `session.current()` serves a ready review or
    another topic's block first, and a diagnostic asks a near-best topic (split ≥ 70% of the
    best) whose question is already written.
-7. **Overnight stock-up** (`llm/batch.py`): when a session ends, the next session's questions
-   and lessons go to the Message Batches API at half price; results are collected on start
-   and every 10 minutes, through the same validation as live questions.
+7. **Overnight stock-up** (`llm/batch.py`): when a session ends, the next sessions' questions
+   and lessons (about two sessions' new topics, and reviews due within three days) go to the
+   Message Batches API at half price; results are collected on start and every 10 minutes,
+   through the same validation as live questions. Each result is stored, its cost logged and it's
+   marked done in one transaction, so a pass that stops part-way never repeats one; a batch whose
+   collecting breaks five times is given up (what it held is written live when needed).
 
 8. **Catch-ups** (`engine/catchup.py`): "New to me" on a question you can't even start. The
    question's ideas (written with it by the question writer, or worked out on demand) are shown
@@ -201,7 +205,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     that agrees with you, you're right and the question is corrected, otherwise it's retired. A
     question retired after being queued is replaced with a fresh one when its turn comes. Every new
     multiple-choice and which-and-why question is answered blind by a second model before it's
-    kept (`generate.check_key`, purpose `check_key`) and dropped if that disagrees with its key
+    kept (`generate.check_key`: purpose `check_key`, Haiku by default; when it disagrees,
+    `check_key_confirm`, Sonnet, answers too) and dropped if that disagrees with its key
     (it caught `cd ../..` keyed as the wrong folder); code, shell and output questions are checked
     by running them. Checker schemas ask for the answer only: asking the model to write its
     reasoning into structured output gets the request refused. Answer

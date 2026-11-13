@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AnswerResult, InterviewInfo, ItemPayload } from '../../api'
+import type { AnswerResult, InterviewInfo, ItemPayload, LadderInfo, StepInfo } from '../../api'
 import { item, itemStep, result } from '../../test/fixtures'
 import type { TutorThread } from '../Tutor'
 import { InterviewStep, provenanceLabel } from './InterviewStep'
@@ -46,16 +46,17 @@ const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: 
 const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
   round: 'knowledge', round_name: 'Role knowledge', company: 'Acme AI', provenance: 'style', source: {}, minutes: 5,
   round_minutes: 5, can_run_code: true, ai_allowed: false, has_examples: false, primer: null, follow_ups: [],
-  max_follow_ups: 1, stage: null, stage_name: null, linkout: null, strictness: 1, resolve: false, ...extra,
+  max_follow_ups: 1, stage: null, stage_name: null, linkout: null, strictness: 1, resolve: false, ladder: null, ...extra,
 })
 
-function show(it: ItemPayload, i: InterviewInfo) {
+function show(it: ItemPayload, i: InterviewInfo, step: Partial<StepInfo> = {}) {
   const onAnswered = vi.fn()
   const onContinue = vi.fn()
+  const data = itemStep(it, 'interview')
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <InterviewStep data={{ ...itemStep(it, 'interview'), interview: i }} sessionId={1} tutor={tutor} onAnswered={onAnswered}
+        <InterviewStep data={{ ...data, step: { ...data.step, ...step }, interview: i }} sessionId={1} tutor={tutor} onAnswered={onAnswered}
           onContinue={onContinue} onDraftChange={vi.fn()} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -177,6 +178,77 @@ describe('the soft timer', () => {
   })
 })
 
+describe('the interview ladder', () => {
+  const guide = {
+    name: 'Estimates', goal: 'Rough numbers that decide the design.', skeleton: ['Assumptions', 'Requests per second'],
+    checklist: ['Every number starts from an assumption'], pitfalls: ['Precise arithmetic'],
+  }
+  const ladder = (extra: Partial<LadderInfo> = {}): LadderInfo => ({
+    kind: 'design', rung: 1, name: 'One section at a time', timed: false, pausable: true, tutor: true, full: false,
+    help: 'guide', guide, checklist: guide.checklist, context: [], givens: '', section: 1, section_name: 'Estimates',
+    mode: null, sitting: null, ...extra,
+  })
+  const design = (l: LadderInfo) => info({ round: 'design', round_name: 'System design', minutes: 6, ladder: l })
+
+  it('puts the guide to the section beside a one-section question, with what is already settled', () => {
+    show(item('short'), design(ladder({ givens: 'Requirements: 1M pastes a day.' })))
+    expect(screen.getByText('Rung 1 of 4 · One section at a time')).toBeTruthy()
+    expect(screen.getByText('already settled')).toBeTruthy()
+    expect(screen.getByText('Requirements: 1M pastes a day.')).toBeTruthy()
+    expect(screen.getByText('Guide: Estimates')).toBeTruthy()
+    expect(screen.getByText('Requests per second')).toBeTruthy()
+    expect(screen.getByText('Every number starts from an assumption')).toBeTruthy()
+    expect(screen.getByText('Precise arithmetic')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Hint/ })).toBeTruthy()
+  })
+
+  it('gives the earlier sections as settled at the guided rungs, and only a checklist at rung 3', () => {
+    show(item('short'), design(ladder({
+      rung: 3, name: 'Whole question, with a checklist', help: 'checklist', guide: null,
+      context: [{ name: 'Requirements', text: 'Your requirements answer', yours: true }],
+    })))
+    expect(screen.getByText('Checklist')).toBeTruthy()
+    expect(screen.queryByText(/Guide:/)).toBeNull()
+    expect(screen.getByText('Earlier sections (your answers)')).toBeTruthy()
+  })
+
+  it('is one sitting on one clock at the top rung, with no hints', () => {
+    const started = new Date(Date.now() - 12 * 60_000).toISOString()
+    show(item('short'), design(ladder({
+      rung: 4, name: 'Whole question, timed, no help', timed: true, pausable: false, tutor: false, help: null, guide: null,
+      checklist: [], sitting: { started_at: started, minutes: 45 },
+    })))
+    expect(screen.getByText('12 / 45 min, whole question')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Hint/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Ask the interviewer/ })).toBeTruthy() // clarifying is still allowed
+  })
+
+  it('asks a coding question for the plan only: no code, and both boxes before submitting', async () => {
+    replies = [result(0.9, { feedback: { verdict: 'correct', points: [], plan_only: true } })]
+    const plan = ladder({ kind: 'coding', name: 'Plan only, no code', section: null, section_name: null, mode: 'plan',
+      guide: { ...guide, name: 'Plan only' } })
+    show(item('code', { starter_code: 'def f():\n    pass\n' }), info({ round: 'coding', round_name: 'Coding', ladder: plan }))
+    expect(screen.queryByLabelText('Code')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Run/ })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Approach'), { target: { value: 'Brute force, then a hash map' } })
+    expect((screen.getByRole('button', { name: 'Fairly sure' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Complexity'), { target: { value: 'O(n)' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    await screen.findByText('A strong answer')
+    expect(sent[0].response).toEqual({ approach: 'Brute force, then a hash map', complexity: 'O(n)' })
+  })
+
+  it('says when you move up a rung, and that a question left part-way picks up later', async () => {
+    replies = [result(0.9, { feedback: { verdict: 'correct', points: [] },
+      ladder: { kind: 'design', result: 0.9, moved: 'up', rung: 2, name: 'A few sections together' } })]
+    show(item('short'), design(ladder()), { unit_end: false })
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '100 writes a second' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    expect(await screen.findByText(/Up a rung: a few sections together from now on \(rung 2 of 4\)/)).toBeTruthy()
+    expect(screen.getByText(/picks up from the next section/)).toBeTruthy()
+  })
+})
+
 describe('provenance', () => {
   it('names each source', () => {
     expect(provenanceLabel(info({ provenance: 'cv' }))).toBe('From your CV')
@@ -184,5 +256,19 @@ describe('provenance', () => {
     expect(provenanceLabel(info({ provenance: 'debrief' }))).toBe('From your debrief')
     expect(provenanceLabel(info({ provenance: 'general' }))).toBe('A common interview question')
     expect(provenanceLabel(info({ provenance: 'codebase', codebase: 'Tinyshop' }))).toBe('About Tinyshop')
+    expect(provenanceLabel(info({ provenance: 'own' }))).toBe('Your question')
+  })
+
+  it('keeps your own wording of a question you added, when the prompt words it differently', () => {
+    show({ ...item('short'), prompt: 'Design a URL shortener. Start with the requirements.' },
+      info({ provenance: 'own', original: 'desing a url shortner' }))
+    expect(screen.getByText('Your question')).toBeTruthy()
+    fireEvent.click(screen.getByText('As you wrote it'))
+    expect(screen.getByText('desing a url shortner')).toBeTruthy()
+  })
+
+  it("doesn't repeat your wording when the prompt is it", () => {
+    show({ ...item('short'), prompt: 'What is a mutex?' }, info({ provenance: 'own', original: 'What is  a mutex?\n' }))
+    expect(screen.queryByText('As you wrote it')).toBeNull()
   })
 })

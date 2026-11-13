@@ -20,14 +20,18 @@ DEFAULTS: dict[str, Any] = {
         # Grading decides what counts as learned, so it gets the strongest model (cost so far is cents).
         "grade": OPUS,
         "grade_deep": OPUS,  # L3+ free response, design answers, explanations, disputes
-        "resources": SONNET,
+        "resources": SONNET,  # searching the web for a topic's resources
+        "resources_extract": HAIKU,  # turning that search into a list (mechanical)
         "projects": OPUS,
         "code_review": OPUS,
         "curriculum_research": OPUS,
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
         "note_check": SONNET,  # is a note in your own words accurate?
-        "check_key": SONNET,  # answering each new multiple-choice question blind, to check its key
+        # Answering each new multiple-choice question blind, to check its key: a fast model, and when it
+        # disagrees with the key, a stronger one before the question is dropped (llm/generate.py).
+        "check_key": HAIKU,
+        "check_key_confirm": SONNET,
         # Prompt problems run your prompt as written, on a fast cheap model: what you'd use for
         # classification and extraction at volume (llm/prompt_runner.py).
         "run_learner_prompt": HAIKU,
@@ -38,6 +42,7 @@ DEFAULTS: dict[str, Any] = {
         "interview_research": OPUS,  # searching the web for a company's current interviews
         "interview_structure": SONNET,  # turning that research into a profile
         "interview_write": SONNET,  # interview questions, once an application's bank runs out
+        "interview_own": SONNET,  # preparing a question you pasted in ("Prepare now")
         "interview_followup": SONNET,  # choosing the interviewer's next follow-up
         "interviewer": SONNET,  # answering your clarifying questions, in character
         "grade_interview": OPUS,  # marking a whole exchange
@@ -55,8 +60,9 @@ DEFAULTS: dict[str, Any] = {
     "weekly_target_minutes": 420,
     "server_side_fallbacks": True,
     "vault_git_autocommit": True,
-    # Search for resources in the background when a new topic's lesson starts.
-    "auto_find_resources": True,
+    # Search for resources in the background when a new topic's lesson starts. Off by default: the
+    # topic page's Find resources button searches when you want them (each search is $0.05-0.10).
+    "auto_find_resources": False,
     # How many questions/lessons are written in parallel ahead of time.
     "generation_concurrency": 3,
     # After a session, write the next session's questions with the Message Batches API (half price).
@@ -96,6 +102,8 @@ DEFAULTS: dict[str, Any] = {
     ],
     # Round types whose technique primer you've read (engine/interview.py PRIMERS).
     "interview_primers_seen": [],
+    # Where you are on the interview ladders, and the technique lessons you've had (engine/ladder.py).
+    "interview_ladder": {},
 }
 
 

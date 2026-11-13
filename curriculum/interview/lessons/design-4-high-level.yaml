@@ -1,0 +1,129 @@
+lessons:
+  - topic_id: iv-design-high-level
+    level: 2
+    title: Drawing the high-level design
+    hook: >-
+      A diagram full of boxes says little. Walking one request from the client to the data and back,
+      then adding only what the numbers force, says a lot.
+    parts:
+      - skill: Simplest version, one flow walked
+        explanation_md: |
+          Start with the simplest design that works - client, a service, a store - and **walk one
+          core flow through it**, out loud: "the client calls POST /links, the service makes a code,
+          writes the row, returns the short URL."
+
+          Only then ask: what do my estimates break here? Each answer adds one component, with its
+          reason:
+
+          - Too many reads for the store: a **cache**.
+          - More traffic than one server: **more service instances** behind a **load balancer**
+            (keep the service stateless so any instance can serve any request).
+          - Slow work the user shouldn't wait for: a **queue** and **workers**.
+          - Static or large content far from users: a **CDN**.
+        worked_example:
+          problem: Draw the high-level design for the URL shortener (15,000 redirects/s at peak, 300 creates/s).
+          steps:
+            - subgoal: Simplest version
+              step: "Client -> API service -> key-value store. Create writes a row; redirect reads by code."
+              why_prompt: Why start this small?
+              why_answer: It shows the design works end to end before scaling it, and every later box has a reason.
+            - subgoal: What the numbers break
+              step: "15,000 reads/s on a few hot codes: add a cache in front of the store. More traffic than one server: several stateless service instances behind a load balancer."
+              why_prompt: Why does it matter that the service is stateless?
+              why_answer: Any instance can handle any request, so you scale by adding instances and lose nothing when one dies.
+            - subgoal: Walk the flow again
+              step: "Redirect: load balancer -> service -> cache hit returns the URL; on a miss read the store, fill the cache, redirect."
+              why_prompt: Why walk the flow a second time?
+              why_answer: It checks the new components actually sit on the path and shows the interviewer how a request moves.
+          final_answer: Load balancer -> stateless service instances -> cache -> key-value store; create writes through to the store.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: Why should application servers behind a load balancer usually be stateless?
+            choices:
+              - So any server can handle any request
+              - So each server can keep its own users
+              - So the database can be smaller
+              - So requests never need a network call
+            answer_index: 0
+            reference_answer: Statelessness lets the load balancer send any request anywhere, and lets you add or lose servers freely.
+            explanation: State lives in the database or cache; servers can then scale out and fail without losing data.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A photo app's simplest design is client -> API -> database. Uploads are 500 KB each and
+              views are 50x uploads. Name two components you'd add and the reason for each.
+            rubric:
+              - A blob store (and/or CDN) for the image files, because large files don't belong in the database or should be served near users
+              - A cache or read replicas for metadata, because reads far outnumber writes
+              - Each component is tied to a number or requirement, not just named
+            reference_answer: >-
+              A blob store for the photos, served through a CDN, because 500 KB files at 50x views
+              would swamp the database and the network. A cache for photo metadata, because reads are
+              50 times writes.
+            explanation: Every component should answer "what breaks without it?"
+      - skill: Where state lives
+        explanation_md: |
+          After the walk-through, say **where each piece of state lives** and who writes it:
+          the database holds the truth, the cache holds copies, the queue holds work not done yet.
+
+          This is where interviewers probe: "What if the cache has an old value?" "What if a worker
+          dies mid-job?" Knowing where state lives lets you answer: the database is the truth, so a
+          stale cache entry expires or is invalidated on write; a job stays on the queue until a
+          worker acknowledges it.
+
+          A diagram helps: boxes for components, arrows for requests, labelled with what flows.
+          Mermaid text is fine: `Client --> LB --> API --> Cache --> DB`.
+        worked_example:
+          problem: In a design where uploads go to a queue and workers make thumbnails, say where state lives.
+          steps:
+            - subgoal: The truth
+              step: "Photo metadata: the database. Original files: the blob store."
+              why_prompt: Why name a single place as the truth?
+              why_answer: When copies disagree, you need to know which one wins; everything else is rebuilt from it.
+            - subgoal: Copies and work in flight
+              step: "Thumbnails: the blob store, made from the original. Pending thumbnail jobs: the queue. Hot metadata: the cache."
+              why_prompt: What happens if a worker dies halfway through a job?
+              why_answer: It never acknowledged the message, so the queue hands the job to another worker; the original is untouched.
+            - subgoal: Stateless parts
+              step: "API servers and workers hold nothing between requests, so they scale by adding more."
+              why_prompt: Why say which parts are stateless?
+              why_answer: It shows which parts are easy to scale and which (the stores) need the careful thought.
+          final_answer: Database and blob store are the truth; cache and thumbnails are copies; the queue holds pending work; servers and workers are stateless.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: In a design with a cache in front of a database, an interviewer asks what happens when a value changes. What's the best answer?
+            choices:
+              - Write to the database, then invalidate or update the cache entry
+              - Write only to the cache, and copy it to the database once a day
+              - Leave the cache alone and wait for every server to restart
+            answer_index: 0
+            reasons:
+              - The database is the source of truth, and the cache must not keep serving an old copy for long
+              - The cache is faster, so it should be the main copy of the data
+              - Restarting servers is the only way to clear a cache safely
+            reason_index: 0
+            reference_answer: Update the database (the truth), then invalidate or update the cached copy; a TTL bounds any staleness left.
+            explanation: Saying which store is the truth makes cache questions easy to answer.
+          - kind: short
+            difficulty: 2
+            prompt: Sketch (in text or Mermaid) the components for a simple chat app where users send messages to a group, and say where messages are stored.
+            rubric:
+              - Clients connect to a chat service (e.g. over WebSockets) behind a load balancer
+              - Messages are written to a durable store (the source of truth) partitioned by conversation
+              - A way to deliver new messages to other members who are connected (pub/sub or a fan-out service)
+              - The path of one message is clear from send to delivery
+            reference_answer: >-
+              Client --WebSocket--> LB --> chat service --> message store (partitioned by
+              conversation_id); the service publishes the message on a pub/sub channel per
+              conversation; members' connected chat servers push it to their clients.
+            explanation: A message flows send -> store -> fan-out -> push; the store is the truth for history.
+    key_takeaways:
+      - Simplest working design first, then add what the numbers break
+      - Walk one core flow through the components, out loud
+      - Say where state lives; keep servers stateless
+    common_mistakes:
+      - A box for every technology with no request path through them
+      - Components with no reason behind them
+      - Not knowing which store is the source of truth

@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import get_setting
+from swe_tutor.engine import ladder
 from swe_tutor.engine.frontier import path_to
 from swe_tutor.engine.graph import Graph
 
@@ -39,9 +40,19 @@ ROUND_NAMES = {"coding": "Coding", "design": "System design", "knowledge": "Role
 # (L3); design stages are set per stage (engine/interview.py design sets), L3 to L4. Always
 # clamped to the topic's own target depth, and at least L2.
 ROUND_LEVEL = {"knowledge": 2, "coding": 3, "design": 4}
-PROVENANCE = ("reported", "style", "general", "cv", "debrief")
+PROVENANCE = ("reported", "style", "general", "cv", "debrief", "own")
 DEFAULT_MINUTES = {"coding": 25, "design": 40, "knowledge": 5}
 STATUSES = ("active", "archived")
+# The app's own practice questions (curriculum/interview/, engine/method_import.py) belong to a
+# built-in entry with this slug and status: never listed or drilled on its own, its questions come
+# up in every drill at your rung of the ladder (engine/ladder.py).
+PRACTICE_SLUG = "interview-practice"
+BUILTIN = "builtin"
+# The depth a lesson on interview technique is taught at (its questions count at L2-L3).
+LESSON_LEVEL = 2
+# Questions you paste in yourself (engine/own_questions.py) belong to one entry with this slug, with
+# its own drill and its own section on the Interviews page (never listed as an application).
+OWN_SLUG = "my-questions"
 
 
 def slugify(text: str) -> str:
@@ -147,6 +158,8 @@ def fit_profile(graph: Graph, raw: dict[str, Any] | None) -> FitReport:
         "sources": sources,
         # Your own past work rather than a job application (see `experience_steps`).
         "experience": bool(raw.get("experience", False)),
+        # Your own collection of questions ("My questions", engine/own_questions.py).
+        "own": bool(raw.get("own", False)),
     }, warnings)
 
 
@@ -191,6 +204,11 @@ def is_experience(app: JobApplication) -> bool:
     return bool((app.profile or {}).get("experience"))
 
 
+def is_own(app: JobApplication) -> bool:
+    """Your own collection of questions ("My questions"): drilled on its own, never mixed with past work."""
+    return app.slug == OWN_SLUG or bool((app.profile or {}).get("own"))
+
+
 def focus_topics(app: JobApplication) -> list[str]:
     return [f["topic_id"] for f in (app.profile or {}).get("focus", [])]
 
@@ -216,7 +234,8 @@ def steering(db: Session, graph: Graph, edges: dict[str, int], apps: list[JobApp
     # Codebases you're studying pull their concepts in too (engine/codebase.py).
     own = list(dict.fromkeys([g for g in get_setting(db, "goals") or [] if g in graph.topics]
                              + codebase.concept_goals(db, graph)))
-    apps = active(db) if apps is None else apps
+    # ("My questions" is your own collection, not an application: it doesn't steer.)
+    apps = [a for a in (active(db) if apps is None else apps) if not is_own(a)]
     if not apps:
         return Steering(own, set())
     focus = [t for a in apps for t in focus_topics(a) if t in graph.topics]
@@ -308,7 +327,7 @@ STAGE_UP = 3
 RECENT_MARKS = 8
 # Roughly every CV_EVERY-th question is about your own projects, when there's a CV.
 CV_EVERY = 5
-PROVENANCE_ORDER = {"debrief": 0, "reported": 1, "cv": 2, "style": 3, "general": 4}
+PROVENANCE_ORDER = {"debrief": 0, "own": 0, "reported": 1, "cv": 2, "style": 3, "general": 4}
 DEFAULT_TOPIC = {"knowledge": "be-api-design", "coding": "dsa-arrays-hashing", "design": "ds-design-process"}
 # A design set's stages, each on the topic it's evidence for (the deep dive takes the set's own).
 STAGE_TOPICS = {0: "ds-design-process", 1: "ds-estimation", 2: "be-api-design", 3: "ds-scalability"}
@@ -404,6 +423,13 @@ def _app_of(db: Session, step: dict[str, Any]) -> JobApplication | None:
     return db.get(JobApplication, step["application_id"]) if step.get("application_id") else None
 
 
+def _drill_app(db: Session, step: dict[str, Any]) -> JobApplication | None:
+    """The application a step is marked for: its own, or (a built-in practice question) the drill's."""
+    if step.get("for_app"):
+        return db.get(JobApplication, step["for_app"])
+    return _app_of(db, step)
+
+
 def application_of(db: Session, s: "StudySession") -> JobApplication | None:
     app_id = (s.state.get("interview") or {}).get("application_id")
     return db.get(JobApplication, app_id) if app_id else None
@@ -436,12 +462,17 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
 
     meta = s.state.get("interview") or {}
     now = datetime.now(UTC)
+    state = ladder_state(db)
+    queued = queued_lessons(s)
     if meta.get("since_resolve", 9) >= 1:
-        due = db.scalars(select(InterviewCard).where(InterviewCard.application_id == app.id, InterviewCard.due <= now,
-                                                     InterviewCard.item_id.not_in(exclude or {-1}))
-                         .order_by(InterviewCard.due)).first()
-        if due is not None and (item := db.get(Item, due.item_id)) is not None and not item.retired:
-            return _with_set(db, app, item, exclude, resolve=True)
+        for due in db.scalars(select(InterviewCard).where(InterviewCard.application_id == app.id,
+                                                          InterviewCard.due <= now,
+                                                          InterviewCard.item_id.not_in(exclude or {-1}))
+                              .order_by(InterviewCard.due)):
+            item = db.get(Item, due.item_id)
+            if item is None or item.retired or not resolve_due_now(item, state):
+                continue
+            return unit_steps(db, graph, app, item, exclude, state, queued, resolve=True)
 
     waiting = list((app.state or {}).get("debrief_queue", []))
     if waiting:
@@ -450,9 +481,13 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
         rnd = q["round"] if q.get("round") in ROUNDS else "knowledge"
         return [slot_step(db, graph, app, rnd, provenance="debrief", debrief=q["text"])]
 
+    # A question left part-way (rungs 1-3) is picked up where you left it.
+    if resumed := open_set_steps(db, graph, app, exclude, state, queued):
+        return resumed
+
     # About every CV_EVERY-th question is about your own work: a past-work question first.
-    own_work_due = meta.get("since_cv", 0) >= CV_EVERY - 1
-    if own_work_due and (mixed := experience_steps(db, app, exclude)):
+    own_work_due = meta.get("since_cv", 0) >= CV_EVERY - 1 and not is_own(app)
+    if own_work_due and (mixed := experience_steps(db, app, exclude, graph, state, queued)):
         return mixed
 
     rounds = round_types(app)
@@ -468,6 +503,13 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
     has_cv = bool(cv_text(db).strip())
     cv_due = has_cv and own_work_due
     for rnd in sorted(rounds, key=weakness):
+        if ladder.kind_of(rnd) is not None:
+            # Design and coding climb the ladder: the question the rung asks, from this application's
+            # bank or the built-in practice questions.
+            picked = ladder_pick(db, app, rnd, bank + practice_bank(db, app, exclude), state, cv_due)
+            if picked is not None:
+                return unit_steps(db, graph, app, picked, exclude, state, queued)
+            continue
         options = [i for i in bank if (i.data.get("interview") or {}).get("round") == rnd
                    and ((i.data.get("interview") or {}).get("stage") in (None, 0))]
 
@@ -479,13 +521,14 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
             return (order, _weakness(db, i.topic_id, i.level), abs(i.difficulty - stage), i.id)
 
         if options:
-            return _with_set(db, app, min(options, key=rank), exclude)
+            return unit_steps(db, graph, app, min(options, key=rank), exclude, state, queued)
     # Nothing unseen: a slot for the weakest round, on its weakest focus topic, to be written.
     rnd = min(rounds, key=weakness)
-    return [slot_step(db, graph, app, rnd, provenance="cv" if cv_due or is_experience(app) else "style")]
+    return slot_unit(db, graph, app, rnd, state, queued, provenance="cv" if cv_due or is_experience(app) else "style")
 
 
-def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> list[dict[str, Any]]:
+def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph: Graph | None = None,
+                     state: dict[str, Any] | None = None, queued: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
     """A question about your past work for an application's drill: a due re-solve of one, else the
     best unseen one (knowledge questions, and design sets when the application has a design round).
     Each step belongs to its past-work entry, so it's marked against that profile and comes back in
@@ -518,10 +561,12 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> lis
                                                  InterviewCard.due <= datetime.now(UTC),
                                                  InterviewCard.item_id.not_in(exclude or {-1}))
                      .order_by(InterviewCard.due)).all()
+    state = state if state is not None else ladder_state(db)
     for card in due:
         item = db.get(Item, card.item_id)
-        if item is not None and fits(item):
-            return _with_set(db, sources[card.application_id], item, exclude, resolve=True, provenance="cv")
+        if item is not None and fits(item) and resolve_due_now(item, state):
+            return unit_steps(db, graph, app, item, exclude, state, queued, owner=sources[card.application_id],
+                              resolve=True, provenance="cv")
     answered = set(db.scalars(select(Attempt.item_id).join(Item).where(mine)))
     bank = [i for i in db.scalars(select(Item).where(mine, Item.retired.is_(False)))
             if i.id not in answered and i.id not in exclude and fits(i)]
@@ -533,20 +578,251 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int]) -> lis
         return (_weakness(db, i.topic_id, i.level), abs(i.difficulty - round_stage(owner(i), rnd)), i.id)
 
     item = min(bank, key=rank)
-    return _with_set(db, owner(item), item, exclude, provenance="cv")
+    return unit_steps(db, graph, app, item, exclude, state, queued, owner=owner(item), provenance="cv")
 
 
-def _with_set(db: Session, app: JobApplication, item: "Item", exclude: set[int], **extra: Any) -> list[dict[str, Any]]:
-    """The item's step, or a design set's stages in order (each a step with its question preset)."""
+def set_items(db: Session, item: "Item", retired: bool = False) -> dict[int, "Item"]:
+    """A design set's questions by stage (just the item, at its own stage, when it isn't in a set).
+    retired: include stages taken out of use (skipped as broken): still part of the question."""
     from swe_tutor.db.models import Item
 
-    set_id = (item.data.get("interview") or {}).get("set")
-    if not set_id:
-        return [_step(app, item, **extra)]
-    stages = [i for i in db.scalars(select(Item).where(Item.application_id == app.id, Item.retired.is_(False)))
-              if (i.data.get("interview") or {}).get("set") == set_id]
-    stages.sort(key=lambda i: (i.data.get("interview") or {}).get("stage") or 0)
-    return [_step(app, i, **extra) for i in stages if i.id not in exclude]
+    meta = item.data.get("interview") or {}
+    if not meta.get("set"):
+        return {meta.get("stage") or 0: item}
+    owner = Item.application_id == item.application_id if item.application_id else Item.repo_id == item.repo_id
+    query = select(Item).where(owner) if retired else select(Item).where(owner, Item.retired.is_(False))
+    return {(i.data.get("interview") or {}).get("stage") or 0: i
+            for i in db.scalars(query) if (i.data.get("interview") or {}).get("set") == meta["set"]}
+
+
+# ---------------------------------------------------------------- the ladder (engine/ladder.py)
+
+
+def practice_app(db: Session) -> JobApplication | None:
+    """The owner of the built-in practice questions: never listed or drilled on its own."""
+    return db.scalars(select(JobApplication).where(JobApplication.slug == PRACTICE_SLUG)).first()
+
+
+def section_of(item: "Item") -> int | None:
+    """The system design section a question asks for: a set's stage, or a one-section question's."""
+    meta = item.data.get("interview") or {}
+    if meta.get("section") is not None:
+        return int(meta["section"])
+    return meta.get("stage") if meta.get("set") else None
+
+
+def ladder_state(db: Session) -> dict[str, Any]:
+    """Your place on the ladders: placed from the marks you already have, the first time."""
+    stored = get_setting(db, "interview_ladder") or {}
+    if stored.get("placed"):
+        return ladder.normal(stored)
+    state = _place(db)
+    state["taught"] = list(stored.get("taught") or [])
+    save_ladder(db, state)
+    return state
+
+
+def save_ladder(db: Session, state: dict[str, Any]) -> None:
+    from swe_tutor.db.settings_store import set_setting
+
+    set_setting(db, "interview_ladder", ladder.normal(state))
+
+
+def _place(db: Session) -> dict[str, Any]:
+    """Where you start: from each design section's marks, whole design questions', and coding's."""
+    from swe_tutor.db.models import Attempt, Item
+
+    rows = db.execute(select(Attempt.score, Attempt.session_id, Item).join(Item, Attempt.item_id == Item.id)
+                      .where(Item.application_id.is_not(None), Attempt.context == "interview")
+                      .order_by(Attempt.created_at, Attempt.id)).all()
+    sections: list[list[float]] = [[] for _ in range(ladder.SECTIONS)]
+    sets: dict[tuple, list[float]] = {}
+    coding: list[float] = []
+    for score, session_id, item in rows:
+        meta = item.data.get("interview") or {}
+        if meta.get("round") == "design" and (sec := section_of(item)) is not None and 0 <= sec < ladder.SECTIONS:
+            sections[sec].append(float(score))
+            if meta.get("set"):
+                sets.setdefault((meta["set"], session_id), []).append(float(score))
+        elif meta.get("round") == "coding":
+            coding.append(float(score))
+    whole = [sum(v) / len(v) for v in sets.values() if len(v) == ladder.SECTIONS]
+    return ladder.place(sections, whole, coding)
+
+
+def taught(db: Session, topic_id: str) -> None:
+    """A lesson on interview technique has been shown: it isn't put first again."""
+    save_ladder(db, ladder.mark_taught(ladder_state(db), topic_id))
+
+
+def queued_lessons(s: "StudySession") -> frozenset[str]:
+    """Technique lessons already waiting in this drill, so a second unit doesn't queue them again."""
+    steps = list(s.state.get("queue", [])) + [s.state.get("current") or {}]
+    return frozenset(st["topic_id"] for st in steps if st.get("type") == "lesson" and st.get("topic_id"))
+
+
+def resolve_due_now(item: "Item", state: dict[str, Any]) -> bool:
+    """Re-solving a whole design question from scratch waits until you're answering whole ones."""
+    return not (item.data.get("interview") or {}).get("set") or state["design"]["rung"] >= 3
+
+
+def _is_ml(db: Session, app: JobApplication | None) -> bool:
+    return bool(app is not None and "design" in round_types(app) and round_info(app, "design")["ml"])
+
+
+def practice_bank(db: Session, app: JobApplication, exclude: set[int]) -> list["Item"]:
+    """The built-in practice questions you haven't answered, for a drill's ladder picks."""
+    from swe_tutor.db.models import Item
+
+    practice = practice_app(db)
+    if practice is None or practice.id == app.id:
+        return []
+    answered = _answered_ids(db, practice.id)
+    return [i for i in db.scalars(select(Item).where(Item.application_id == practice.id, Item.retired.is_(False)))
+            if i.id not in answered and i.id not in exclude]
+
+
+def ladder_pick(db: Session, app: JobApplication, rnd: str, pool: list["Item"], state: dict[str, Any],
+                cv_due: bool) -> "Item | None":
+    """The question the rung asks for a design or coding round, or None (one is written). Coding:
+    a problem near the rung's difficulty. Design: at rung 1 a one-section question on the section
+    you need; above it, the first section of a whole question (the rung decides how much of it)."""
+    shape = ladder.shape(state, rnd)
+    ml = _is_ml(db, app)
+
+    def meta(i: "Item") -> dict[str, Any]:
+        return i.data.get("interview") or {}
+
+    def provenance(i: "Item") -> int:
+        prov = meta(i).get("provenance", "style")
+        return 5 if prov == "cv" and not cv_due else PROVENANCE_ORDER.get(prov, 4)
+
+    def own(i: "Item") -> int:
+        return 0 if i.application_id == app.id else 1
+
+    def fits_ml(i: "Item") -> bool:
+        # Built-in practice questions say whether they're ML design; an application's own always fit.
+        return own(i) == 0 or not meta(i).get("ml") or ml
+
+    def pasted(i: "Item") -> bool:
+        # A question you pasted in yourself is asked whatever its size: the rung decides how.
+        return meta(i).get("provenance") == "own"
+
+    options = [i for i in pool if meta(i).get("round") == rnd and fits_ml(i)]
+    if rnd == "coding":
+        target = shape["difficulty"]
+        options = [i for i in options if abs(i.difficulty - target) <= 1 or pasted(i)]
+        # (A question you pasted in comes first, whatever its size: the rung's mode is the ramp.)
+        rank = lambda i: (not pasted(i), abs(i.difficulty - target), own(i), provenance(i),  # noqa: E731
+                          _weakness(db, i.topic_id, i.level), i.id)
+    else:
+        if shape["rung"] == 1:
+            # One section: a one-section question on it, or that section of a whole question of your own.
+            options = [i for i in options if section_of(i) == shape["section"]
+                       and (not meta(i).get("set") or pasted(i))]
+        else:
+            options = [i for i in options if meta(i).get("set") and meta(i).get("stage") == 0]
+        rank = lambda i: (own(i), 0 if bool(meta(i).get("ml")) == ml else 1, provenance(i),  # noqa: E731
+                          _weakness(db, i.topic_id, i.level), i.id)
+    return min(options, key=rank) if options else None
+
+
+def unit_steps(db: Session, graph: Graph | None, drill: JobApplication, item: "Item", exclude: set[int],
+               state: dict[str, Any], queued: frozenset[str] = frozenset(), owner: JobApplication | None = None,
+               pointer: int | None = None, **extra: Any) -> list[dict[str, Any]]:
+    """The steps for one unit of the ladder from a question: a coding problem in the rung's mode,
+    a one-section design question, or the sections of a whole design question the rung asks for
+    (from `pointer`), each step saying whether it opens or closes the unit. A knowledge question is
+    just its step. Lessons on the technique come first, the first time a unit needs them."""
+    if owner is None:
+        owner = db.get(JobApplication, item.application_id) if item.application_id else drill
+    if owner is not None and owner.status == BUILTIN and owner.id != drill.id:
+        extra = {**extra, "for_app": drill.id}  # marked as part of this drill (strictness, re-solves)
+    meta = item.data.get("interview") or {}
+    if pointer is None:  # (from the section the question is at: a set's first, or the one rung 1 asks)
+        pointer = int(meta.get("stage") or 0) if meta.get("set") else 0
+    kind = ladder.kind_of(meta.get("round", "knowledge"))
+    if kind is None:
+        return [_step(owner, item, **extra)]
+    shape = ladder.shape(state, kind)
+    rung = shape["rung"]
+    if kind == "coding":
+        steps = [_step(owner, item, rung=rung, mode=shape["mode"], unit_start=True, unit_end=True, **extra)]
+        lessons = ladder.lessons_for(state, "coding")
+    else:
+        if meta.get("set"):
+            by_stage = set_items(db, item)
+            chosen = [by_stage[s] for s in ladder.design_stages(rung, pointer) if s in by_stage
+                      and by_stage[s].id not in exclude]
+        else:
+            chosen = [item]
+        steps = [_step(owner, i, rung=rung, section=section_of(i), unit_start=n == 0, unit_end=n == len(chosen) - 1,
+                       **extra) for n, i in enumerate(chosen)]
+        lessons = ladder.lessons_for(state, "design", [section_of(i) for i in chosen if section_of(i) is not None],
+                                     ml=_is_ml(db, drill))
+    teach = [{"type": "lesson", "topic_id": t, "level": LESSON_LEVEL, "style": "worked", "interview": drill.id}
+             for t in lessons if t not in queued and (graph is None or t in graph.topics)]
+    return teach + steps if steps else []
+
+
+def open_set_steps(db: Session, graph: Graph, app: JobApplication, exclude: set[int], state: dict[str, Any],
+                   queued: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+    """A design question you left part-way, from the section after your last answer (at rung 1 only
+    when that's the section you need; at the top rung it starts again: it's one sitting)."""
+    from swe_tutor.db.models import Item
+
+    if "design" not in round_types(app):
+        return []
+    practice = practice_app(db)
+    for owner in [app] + ([practice] if practice is not None and practice.id != app.id else []):
+        for set_id, pointer in sorted(((owner.state or {}).get("open_sets") or {}).items()):
+            if state["design"]["rung"] == 1 and pointer != ladder.needed_section(state):
+                continue
+            item = next((i for i in db.scalars(select(Item).where(Item.application_id == owner.id,
+                                                                  Item.retired.is_(False)))
+                         if (i.data.get("interview") or {}).get("set") == set_id), None)
+            if item is None:
+                continue
+            at = set_items(db, item).get(pointer)
+            if at is None or at.id in exclude:
+                continue
+            steps = unit_steps(db, graph, app, at, exclude, state, queued, owner=owner, pointer=pointer)
+            if any(st["type"] == "interview" for st in steps):
+                return steps
+    return []
+
+
+def slot_unit(db: Session, graph: Graph, app: JobApplication, rnd: str, state: dict[str, Any],
+              queued: frozenset[str] = frozenset(), provenance: str = "style") -> list[dict[str, Any]]:
+    """A question to be written for a round, shaped by the rung: a coding problem at its difficulty,
+    a one-section design question at rung 1, else a whole design question (resolve lays it out)."""
+    from swe_tutor.engine.interview_import import STAGE_LEVEL
+
+    kind = ladder.kind_of(rnd)
+    if kind is None:
+        return [slot_step(db, graph, app, rnd, provenance=provenance)]
+    shape = ladder.shape(state, kind)
+    ml = _is_ml(db, app)
+    if kind == "coding":
+        step = slot_step(db, graph, app, rnd, provenance=provenance)
+        step.update(rung=shape["rung"], mode=shape["mode"], difficulty=shape["difficulty"], unit_start=True,
+                    unit_end=True)
+        lessons = ladder.lessons_for(state, "coding")
+    elif shape["rung"] == 1:
+        sec = shape["section"]
+        topics = ML_STAGE_TOPICS if ml else STAGE_TOPICS
+        topic = topics.get(sec) if topics.get(sec) in graph.topics else None
+        step = slot_step(db, graph, app, rnd, provenance=provenance, topic_id=topic)
+        step.update(level=evidence_level(graph, step["topic_id"], STAGE_LEVEL[sec]), rung=1, section=sec,
+                    unit_start=True, unit_end=True)
+        lessons = ladder.lessons_for(state, "design", [sec], ml=ml)
+    else:
+        step = slot_step(db, graph, app, rnd, provenance=provenance)
+        step["rung"] = shape["rung"]
+        lessons = ladder.lessons_for(state, "design", ladder.design_stages(shape["rung"]), ml=ml)
+    teach = [{"type": "lesson", "topic_id": t, "level": LESSON_LEVEL, "style": "worked", "interview": app.id}
+             for t in lessons if t not in queued and t in graph.topics]
+    return teach + [step]
 
 
 def slot_step(db: Session, graph: Graph, app: JobApplication, rnd: str, provenance: str = "style",
@@ -575,6 +851,7 @@ def refill(db: Session, graph: Graph, s: "StudySession") -> None:
     if app is None or s.ended_at is not None:
         return
     state = study._state(s)
+    state["queue"] = fresh_units(state, ladder_state(db))
     for _ in range(4):
         if len([st for st in state["queue"] if st["type"] == "interview"]) >= QUEUE_AHEAD:
             break
@@ -584,18 +861,52 @@ def refill(db: Session, graph: Graph, s: "StudySession") -> None:
         if not steps:
             break
         state["queue"] = state["queue"] + steps
-        # Counted as queued, so the next pick alternates rounds and spaces re-solves.
+        # Counted as queued, so the next pick alternates rounds and spaces re-solves. (A unit may open
+        # with technique lessons: it's counted by its first question.)
+        first = next((st for st in steps if st["type"] == "interview"), None)
+        if first is None:
+            break
         meta = state.setdefault("interview", {})
-        meta["last_round"] = steps[0]["round"]
-        meta["since_resolve"] = 0 if steps[0].get("resolve") else meta.get("since_resolve", 9) + 1
-        meta["since_cv"] = 0 if steps[0].get("provenance") == "cv" else meta.get("since_cv", 0) + 1
+        meta["last_round"] = first["round"]
+        meta["since_resolve"] = 0 if first.get("resolve") else meta.get("since_resolve", 9) + 1
+        meta["since_cv"] = 0 if first.get("provenance") == "cv" else meta.get("since_cv", 0) + 1
     study._save(s, state)
     db.flush()
 
 
+def _stale(step: dict[str, Any], state: dict[str, Any]) -> bool:
+    """A queued ladder unit that no longer fits where you are: a different rung, or at rung 1 of
+    design a section you no longer need (re-solves and "do it in full" questions always fit)."""
+    if step.get("type") != "interview" or step.get("rung") is None or step.get("full") or step.get("resolve"):
+        return False
+    kind = ladder.kind_of(step.get("round", ""))
+    if kind is None:
+        return False
+    if step["rung"] != state[kind]["rung"]:
+        return True
+    return kind == "design" and step["rung"] == 1 and step.get("section") != ladder.needed_section(state)
+
+
+def fresh_units(session_state: dict[str, Any], state: dict[str, Any]) -> list[dict[str, Any]]:
+    """The drill's queue without units queued ahead that an answer since has made stale (you moved
+    up a rung, or on to the next section). The rest of a unit already under way always stays."""
+    history = session_state.get("history") or []
+    last = history[-1] if history else {}
+    finishing = last.get("type") == "interview" and last.get("rung") is not None and not last.get("unit_end", True)
+    out = []
+    for st in session_state.get("queue", []):
+        if finishing:
+            out.append(st)
+            finishing = not (st.get("type") == "interview" and st.get("unit_end", True))
+        elif not _stale(st, state):
+            out.append(st)
+    return out
+
+
 def slot_key(step: dict[str, Any]) -> tuple:
     return ("interview", step["application_id"], step["round"], step["topic_id"], step["level"],
-            step.get("provenance", "style"), bool(step.get("similar_to")), step.get("debrief", "")[:80])
+            step.get("provenance", "style"), bool(step.get("similar_to")), step.get("debrief", "")[:80],
+            step.get("section"), step.get("difficulty"))
 
 
 def unseen_for_slot(db: Session, step: dict[str, Any], exclude: set[int]) -> list["Item"]:
@@ -608,7 +919,12 @@ def unseen_for_slot(db: Session, step: dict[str, Any], exclude: set[int]) -> lis
     out = [i for i in rows if i.id not in answered and i.id not in exclude
            and (i.data.get("interview") or {}).get("round") == step["round"]
            and (i.data.get("interview") or {}).get("stage") in (None, 0)
-           and (i.data.get("interview") or {}).get("debrief_text", "") == step.get("debrief", "")]
+           and (i.data.get("interview") or {}).get("debrief_text", "") == step.get("debrief", "")
+           # A one-section design question fits only a slot for that section, and only it does.
+           and (i.data.get("interview") or {}).get("section") == step.get("section")
+           and (not step.get("difficulty") or abs(i.difficulty - step["difficulty"]) <= 1)]
+    if step.get("section") is not None:
+        return sorted(out, key=lambda i: i.id)
     if step["round"] == "design":
         # A written set opens on the design-process topic: it's found by the slot it was written for.
         sets = db.scalars(select(Item).where(Item.application_id == step["application_id"], Item.retired.is_(False),
@@ -643,10 +959,20 @@ def resolve(db: Session, graph: Graph, s: "StudySession", step: dict[str, Any], 
         return None
     item = options[0]
     app = _app_of(db, step)
-    later = [st for st in _with_set(db, app, item, exclude | {item.id})] if app else []
-    if later:
+    meta = item.data.get("interview") or {}
+    if app is None or not meta.get("set"):
+        return item
+    # A whole design question: this step is its first section; the rung decides how many follow.
+    rung = step.get("rung") or ladder_state(db)["design"]["rung"]
+    stages = ladder.design_stages(rung, 0)
+    by_stage = set_items(db, item)
+    later = [by_stage[st] for st in stages[1:] if st in by_stage and by_stage[st].id not in exclude]
+    step.update(rung=rung, section=0, unit_start=True, unit_end=not later)  # (session.current keeps these)
+    queued = [_step(app, i, rung=rung, section=section_of(i), unit_start=False, unit_end=n == len(later) - 1)
+              for n, i in enumerate(later)]
+    if queued:
         state = study._state(s)
-        state["queue"] = later + state["queue"]
+        state["queue"] = queued + state["queue"]
         study._save(s, state)
     return item
 
@@ -657,13 +983,14 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
     which stage it is."""
     from swe_tutor.db.settings_store import set_setting
 
-    app = _app_of(db, step)
+    app = _drill_app(db, step)
     meta = item.data.get("interview") or {}
     rnd = meta.get("round", step.get("round", "knowledge"))
     info = round_info(app, rnd) if app else {"minutes": DEFAULT_MINUTES[rnd], "can_run_code": True, "ai_allowed": False}
     seen = list(get_setting(db, "interview_primers_seen") or [])
     primer = None
-    if rnd not in seen:
+    climbing = ladder_payload(db, s, step, item, app)
+    if rnd not in seen and climbing is None:  # (on the ladder, the technique is taught in lessons)
         primer = PRIMERS.get(rnd)
         set_setting(db, "interview_primers_seen", seen + [rnd])
     exchange = [t for t in step.get("exchange", []) if t["by"] == "interviewer"]
@@ -686,8 +1013,85 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
         "max_follow_ups": min(MAX_FOLLOW_UPS, len(meta.get("follow_ups") or [])),
         "stage": stage, "stage_name": STAGE_NAMES[stage] if stage is not None and 0 <= stage < 5 else None,
         "linkout": meta.get("linkout"), "strictness": round_stage(app, rnd) if app else 1,
-        "resolve": bool(step.get("resolve")),
+        "resolve": bool(step.get("resolve")), "ladder": climbing,
+        # A question you pasted in: your own words, kept as you wrote them.
+        "original": str(meta.get("original") or "") or None,
     }
+
+
+def ladder_payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item",
+                   app: JobApplication | None) -> dict[str, Any] | None:
+    """What a step on the ladder adds: its rung, the help it gives (a guide to the section, or a
+    checklist), the earlier sections of the question, and at the top rung the sitting's clock."""
+    from swe_tutor.engine import guides
+    from swe_tutor.engine import session as study
+
+    meta = item.data.get("interview") or {}
+    kind = ladder.kind_of(meta.get("round", step.get("round", "")))
+    if kind is None or step.get("rung") is None:
+        return None
+    rung = ladder.TOP if step.get("full") else int(step["rung"])
+    out: dict[str, Any] = {"kind": kind, "rung": rung, "name": ladder.RUNG_NAMES[kind][rung],
+                           "timed": rung == ladder.TOP, "pausable": rung < ladder.TOP, "tutor": rung < ladder.TOP,
+                           "full": bool(step.get("full")), "help": None, "guide": None, "checklist": [],
+                           "context": [], "givens": "", "section": None, "section_name": None, "mode": None,
+                           "sitting": None}
+    if kind == "design":
+        sec = section_of(item)
+        entry = guides.section(sec, _is_ml(db, app)) if sec is not None else None
+        help_kind = ladder.DESIGN_HELP[rung]
+        if entry and help_kind == "guide":
+            out.update(help="guide", guide=entry, checklist=entry["checklist"])
+        elif entry and help_kind == "checklist":
+            out.update(help="checklist", checklist=entry["checklist"])
+        out.update(section=sec, section_name=ladder.SECTION_NAMES[sec] if sec is not None else None,
+                   context=_earlier(db, item, own=rung >= 3), givens=str(meta.get("givens") or ""))
+    else:
+        mode = "timed" if step.get("full") else step.get("mode") or ladder.CODING_MODES[rung]
+        entry = guides.coding(mode)
+        out.update(mode=mode, help="guide" if entry and rung <= 2 else None, guide=entry if rung <= 2 else None,
+                   checklist=(entry or {}).get("checklist", []) if rung <= 2 else [])
+    if rung == ladder.TOP:
+        # One clock for the whole sitting: a design question's five sections share it.
+        state = study._state(s)
+        imeta = state.setdefault("interview", {})
+        key = meta.get("set") or f"item:{item.id}"
+        sitting = imeta.get("sitting") or {}
+        if sitting.get("key") != key:
+            sitting = {"key": key, "started_at": step.get("served_at") or datetime.now(UTC).isoformat()}
+            imeta["sitting"] = sitting
+            study._save(s, state)
+        minutes = (round_info(app, kind)["minutes"] if app and kind in round_types(app) else DEFAULT_MINUTES[kind])
+        out["sitting"] = {"started_at": sitting["started_at"], "minutes": minutes}
+    return out
+
+
+def _earlier(db: Session, item: "Item", own: bool) -> list[dict[str, Any]]:
+    """The sections of the same design question before this one: their model answers (given, while
+    you're answering a section or a few at a time), or your own latest answers (whole questions)."""
+    from swe_tutor.db.models import Attempt
+    from swe_tutor.llm import interview as marker
+
+    meta = item.data.get("interview") or {}
+    if not meta.get("set") or not meta.get("stage"):
+        return []
+    by_stage = set_items(db, item, retired=True)
+    out = []
+    for stage in range(int(meta["stage"])):
+        earlier = by_stage.get(stage)
+        if earlier is None:
+            continue
+        if own:
+            attempt = db.scalars(select(Attempt).where(Attempt.item_id == earlier.id)
+                                 .order_by(Attempt.created_at.desc()).limit(1)).first()
+            exchange = ((attempt.response or {}).get("exchange") or []) if attempt else []
+            first = next((t.get("response") or {} for t in exchange if t.get("by") == "learner"), {})
+            text = marker.answer_text(earlier, first).strip() if first else ""
+            if text:
+                out.append({"name": ladder.SECTION_NAMES[stage], "text": text[:4000], "yours": True})
+        elif str(earlier.data.get("reference_answer") or "").strip():
+            out.append({"name": ladder.SECTION_NAMES[stage], "text": earlier.data["reference_answer"], "yours": False})
+    return out
 
 
 # ---------------------------------------------------------------- answering
@@ -703,7 +1107,8 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     from swe_tutor.llm import interview as marker
 
     item = db.get(Item, step["item_id"])
-    app = _app_of(db, step)
+    app = _drill_app(db, step)
+    plan_only = step.get("mode") == "plan"
     if step.get("answered") and (done := db.get(Attempt, step.get("attempt_id"))) is not None:
         # Already marked (a reload, a double click): the same mark again, never a second attempt.
         return {"attempt_id": done.id, "item_id": item.id, "score": done.score, "feedback": done.feedback,
@@ -712,7 +1117,7 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     exchange = list(step.get("exchange", [])) + [{"by": "learner", "response": response, "ms": duration_ms}]
     asked = sum(1 for t in exchange if t["by"] == "interviewer")
     rnd = (item.data.get("interview") or {}).get("round", step.get("round", "knowledge"))
-    if not dont_know and item.kind not in marker.QUICK_KINDS and asked < MAX_FOLLOW_UPS:
+    if not dont_know and not plan_only and item.kind not in marker.QUICK_KINDS and asked < MAX_FOLLOW_UPS:
         db.commit()  # never hold a write lock during a Claude call
         n = marker.pick_followup(item, exchange)
         if n is not None:
@@ -735,9 +1140,10 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     info = round_info(app, rnd) if app else {"minutes": DEFAULT_MINUTES[rnd]}
     pair = pair_chat(db, item.id, step.get("served_at"))
     db.commit()
-    outcome = marker.grade_interview(item, exchange, stage, technique=rnd in seen,
+    # Technique points count once you've been taught it: by the primer, or on the ladder by its lessons.
+    outcome = marker.grade_interview(item, exchange, stage, technique=rnd in seen or step.get("rung") is not None,
                                      budget_minutes=(item.data.get("interview") or {}).get("minutes") or info["minutes"],
-                                     elapsed_ms=elapsed, dont_know=dont_know, pair=pair)
+                                     elapsed_ms=elapsed, dont_know=dont_know, pair=pair, plan_only=plan_only)
     attempt = Attempt(item_id=item.id, session_id=s.id, context="interview", response={"exchange": exchange},
                       dont_know=dont_know, confidence=confidence, duration_ms=elapsed, score=outcome.score,
                       feedback=outcome.feedback, hints_used=hints_used, assisted=bool(step.get("assisted")),
@@ -755,6 +1161,34 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     return {"attempt_id": attempt.id, "item_id": item.id, "score": outcome.score, "feedback": attempt.feedback,
             "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, "tutor_help": asked_tutor,
             "your_note": None, "note_prompts": [], **effects}
+
+
+# On the ladder, coding answers count on the technique topic of each part of how you work.
+CODING_TECHNIQUE = {"approach": "iv-code-plan", "complexity": "iv-code-complexity", "edge_cases": "iv-code-test"}
+
+
+def technique_evidence(graph: Graph, item: "Item", attempt: "Attempt", step: dict[str, Any]) -> list[dict[str, Any]]:
+    """What an answer on the ladder counts for on interview technique (curriculum track
+    `interviewing`): a design section on that section's topic, a coding answer's approach,
+    complexity and testing points on theirs. At L2 while guided (rungs 1-2), L3 above."""
+    from swe_tutor.llm import interview as marker
+
+    meta = item.data.get("interview") or {}
+    kind = ladder.kind_of(meta.get("round", ""))
+    if kind is None or step.get("rung") is None:
+        return []
+    level = 2 if int(step["rung"]) <= 2 else 3
+    if kind == "design":
+        sec = section_of(item)
+        scored = [(ladder.SECTION_TOPICS[sec], float(attempt.score))] if sec is not None else []
+    else:
+        points = (attempt.feedback or {}).get("points") or []
+        scored = [(topic, marker.points_score(judged)) for dim, topic in CODING_TECHNIQUE.items()
+                  if (judged := [p for p in points if p.get("dimension") == dim and p.get("counted", True)])]
+        if attempt.dont_know:
+            scored = [(t, 0.0) for t in CODING_TECHNIQUE.values()]
+    return [{"topic_id": t, "level": evidence_level(graph, t, level), "score": round(score, 3), "primary": False,
+             "technique": True} for t, score in scored if t in graph.topics]
 
 
 def evidence(graph: Graph, item: "Item", attempt: "Attempt") -> list[dict[str, Any]]:
@@ -789,15 +1223,20 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
     from swe_tutor.engine import mastery, scheduler
 
     effects: dict[str, Any] = {"mastery": None, "newly_mastered": False, "knocked_out": []}
-    evs = evidence(graph, item, attempt)
+    content = evidence(graph, item, attempt)
+    evs = content + technique_evidence(graph, item, attempt, step)
     attempt.feedback = {**(attempt.feedback or {}), "evidence": evs}
     learned = []
-    # Code written with the AI pair (AI-allowed rounds) says less about what you can do by hand.
+    # Code written with the AI pair (AI-allowed rounds) says less about what you can do by hand, and so
+    # does an answer with a guide beside it (the ladder's lower rungs): there the material counts half.
     paired = bool((attempt.feedback or {}).get("pair_used"))
+    guided = step.get("rung") is not None and int(step["rung"]) <= 2 and not step.get("full")
     for e in evs:
         ev = mastery.attempt_evidence(e["score"], confidence=attempt.confidence, hints_used=attempt.hints_used,
                                       assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice")
-        if (not e["primary"] and not step.get("repo")) or paired:
+        if e.get("technique"):
+            pass  # what the ladder teaches: counted in full
+        elif (not e["primary"] and not step.get("repo")) or paired or guided:
             # (A codebase's own exchange counts on the concepts it shows at full weight, as its other
             # questions do: engine/codebase.py concept_evidence.)
             ev = mastery.Evidence(ev.score, ev.weight * 0.5, can_unlearn=False)
@@ -821,14 +1260,35 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
             learned.append({"topic_id": e["topic_id"], "level": e["level"], "name": graph.topics[e["topic_id"]].name})
     effects["learned"] = learned
 
-    app = _app_of(db, step)
-    rnd = (item.data.get("interview") or {}).get("round", "knowledge")
+    app = _drill_app(db, step)
+    meta = item.data.get("interview") or {}
+    rnd = meta.get("round", "knowledge")
     if app is not None:
         effects["interview"] = {**record_mark(app, rnd, attempt.score), "round": rnd,
                                 "next_resolve": review_card(db, app, item, attempt)}
-    if attempt.score < mastery.FORGOTTEN_BELOW and app is not None:
-        weakest = min(evs, key=lambda e: e["score"])
-        effects["teaching"] = _queue_teaching(db, s, graph, app, item, weakest)
+    kind = ladder.kind_of(rnd)
+    if kind is not None and step.get("rung") is not None and not step.get("full"):
+        # "Do it in full now" (a question of your own, asked whole) doesn't move the ladder.
+        state, moved = ladder.record(ladder_state(db), kind, attempt.score,
+                                     section=section_of(item) if kind == "design" else None,
+                                     start=step.get("unit_start", True), end=step.get("unit_end", True))
+        save_ladder(db, state)
+        if moved is not None:
+            effects["ladder"] = {**moved, "kind": kind}
+    owner = _app_of(db, step)
+    if meta.get("set") and owner is not None:
+        # Where to pick a question up if you leave it part-way (engine/ladder.py: rungs 1-3).
+        opened = dict((owner.state or {}).get("open_sets") or {})
+        after = int(meta.get("stage") or 0) + 1
+        if after >= ladder.SECTIONS:
+            opened.pop(meta["set"], None)
+        else:
+            opened[meta["set"]] = after
+        owner.state = {**(owner.state or {}), "open_sets": opened}
+    if attempt.score < mastery.FORGOTTEN_BELOW and app is not None and step.get("unit_end", True):
+        # (Never part-way through a question: the teaching waits for the end of the unit.)
+        weakest = min(content, key=lambda e: e["score"])
+        effects["teaching"] = _queue_teaching(db, s, graph, app, item, weakest, step)
     db.flush()
     return effects
 
@@ -858,18 +1318,31 @@ def review_card(db: Session, app: JobApplication, item: "Item", attempt: "Attemp
 
 
 def _queue_teaching(db: Session, s: "StudySession", graph: Graph, app: JobApplication, item: "Item",
-                    weakest: dict[str, Any]) -> dict[str, Any]:
-    """After a miss: that topic's lesson at the level missed, then a fresh question on the same idea."""
+                    weakest: dict[str, Any], step: dict[str, Any] | None = None) -> dict[str, Any]:
+    """After a miss: that topic's lesson at the level missed, then a fresh question on the same idea
+    (on the ladder: a coding problem in the rung's mode, or the same section at rung 1; never
+    another whole design question, which the ladder brings when you're ready)."""
     from swe_tutor.engine import session as study
 
+    step = step or {}
     topic_id, level = weakest["topic_id"], weakest["level"]
     rnd = (item.data.get("interview") or {}).get("round", "knowledge")
     lesson = {"type": "lesson", "topic_id": topic_id, "level": level, "style": "worked", "interview": app.id}
-    similar = slot_step(db, graph, app, rnd, provenance="cv" if is_experience(app) else "style",
-                        topic_id=item.topic_id, similar_to=item.prompt)
+    similar: dict[str, Any] | None = slot_step(db, graph, app, rnd, provenance="cv" if is_experience(app) else "style",
+                                               topic_id=item.topic_id, similar_to=item.prompt)
     similar["level"] = item.level
+    if step.get("rung") is not None and ladder.kind_of(rnd) == "coding":
+        shape = ladder.shape(ladder_state(db), "coding")
+        similar.update(rung=shape["rung"], mode=shape["mode"], difficulty=shape["difficulty"], unit_start=True,
+                       unit_end=True)
+    elif step.get("rung") is not None and rnd == "design":
+        sec = section_of(item)
+        if int(step["rung"]) == 1 and sec is not None:
+            similar.update(rung=1, section=sec, unit_start=True, unit_end=True)
+        else:
+            similar = None
     state = study._state(s)
-    state["queue"] = [lesson, similar] + state["queue"]
+    state["queue"] = [lesson] + ([similar] if similar else []) + state["queue"]
     study._save(s, state)
     return {"topic_id": topic_id, "level": level, "name": graph.topics[topic_id].name}
 
@@ -889,11 +1362,15 @@ def answered_now(db: Session, item: "Item") -> bool:
 
 def today_cards(db: Session, apps: list[JobApplication]) -> list[dict[str, Any]]:
     """Today's drill suggestions: each active application with its re-solves due and any open
-    drill. Two queries, however many applications."""
+    drill. Two queries, however many applications (a third when there's "My questions", which is
+    suggested once it has a question ready)."""
     from sqlalchemy import func
 
-    from swe_tutor.db.models import InterviewCard, StudySession
+    from swe_tutor.db.models import InterviewCard, Item, StudySession
 
+    own = [a for a in apps if is_own(a)]
+    if own and not db.scalar(select(Item.id).where(Item.application_id == own[0].id, Item.retired.is_(False)).limit(1)):
+        apps = [a for a in apps if not is_own(a)]
     if not apps:
         return []
     ids = [a.id for a in apps]
@@ -903,7 +1380,7 @@ def today_cards(db: Session, apps: list[JobApplication]) -> list[dict[str, Any]]
     open_drill = db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
                                                        StudySession.kind == "interview")).first()
     open_app = (open_drill.state.get("interview") or {}).get("application_id") if open_drill else None
-    return [{"id": a.id, "company": a.company, "role": a.role, "due": due.get(a.id, 0),
+    return [{"id": a.id, "company": a.company, "role": a.role, "due": due.get(a.id, 0), "own": is_own(a),
              "rounds": round_types(a), "weakest": weakest_round(a),
              "open_session_id": open_drill.id if open_drill and open_app == a.id else None} for a in apps]
 
