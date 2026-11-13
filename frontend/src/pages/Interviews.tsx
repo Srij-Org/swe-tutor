@@ -1,11 +1,14 @@
-// Interview prep: the jobs you're applying for, your CV, and what today's interviews don't ask.
+// Interview prep: the jobs you're applying for, your own questions, your CV, and what today's interviews don't ask.
 // Each application's page (pages/Application.tsx) holds its profile and starts drills.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Briefcase, FileText, FolderInput, History, Plus, Trash2, X } from 'lucide-react'
+import { Briefcase, CheckCircle2, CircleDashed, FileText, FolderInput, History, Plus, Trash2, TrendingUp, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList } from '../api'
-import { AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, SectionHeader } from '../components/ui'
+import { plural } from '../text'
+import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
+import clsx from 'clsx'
+import { MyQuestions } from '../components/interviews/MyQuestions'
+import { ARMED, AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
 
 const SOURCE: Record<ApplicationSummary['source'], string> = {
   imported: 'Imported profile',
@@ -18,20 +21,23 @@ export function InterviewsPage() {
   const list = useQuery({ queryKey: ['interviews'], queryFn: () => api.get<InterviewsList>('/interviews') })
   // The profile files in data/interviews/profiles/, written outside the app: no API calls.
   const importer = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<ImportResult>('/interviews/import'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['interviews'], exact: true }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['interviews'], exact: true })
+      qc.invalidateQueries({ queryKey: ['interviews', 'own'] }) // (Claude Code's my-questions file)
+    },
   })
   if (list.isLoading) return <Loading />
-  if (list.error) return <ErrorBox error={list.error} onRetry={() => list.refetch()} />
+  if (list.error) return <PageError error={list.error} onRetry={() => list.refetch()} />
   const { applications, has_cv, exclusions } = list.data!
   const active = applications.filter((a) => a.status === 'active' && !a.experience)
   const pastWork = applications.filter((a) => a.status === 'active' && a.experience)
   const archived = applications.filter((a) => a.status === 'archived')
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={Briefcase}
-        tone="amber"
         title="Interviews"
         subtitle="Practise for the jobs you're applying to: questions in each company's current style, marked and taught like the rest of your learning, counting toward the same topics."
         actions={
@@ -44,11 +50,13 @@ export function InterviewsPage() {
       {importer.data && <ImportReport result={importer.data} />}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <Ladder />
+          <MyQuestions />
           <section aria-label="Applications" className="space-y-3">
             {active.length === 0 ? (
               <Empty icon={Briefcase} title="No applications yet">
-                Add one below, or drop job descriptions into <code>data/interviews/inbox/</code> and have their
-                profiles written for you to import.
+                Add one below. To add several at once, put their job descriptions in the app's interviews inbox folder,
+                have their profiles written, then press Import.
               </Empty>
             ) : (
               active.map((a) => <ApplicationRow key={a.id} a={a} />)
@@ -87,10 +95,89 @@ export function InterviewsPage() {
   )
 }
 
+const LADDER_NAMES: Record<LadderKind, string> = { design: 'System design', coding: 'Coding' }
+
+/** Where you are on the interview ladders (engine/ladder.py): each kind's rung, what moves you on,
+ * design's five sections, and a rung chosen by hand. Shared by every application. */
+function Ladder() {
+  const qc = useQueryClient()
+  const ladder = useQuery({ queryKey: ['interviews', 'ladder'], queryFn: () => api.get<{ ladder: LadderSummary }>('/interviews/ladder') })
+  const jump = useMutation({
+    meta: { inline: true },
+    mutationFn: ({ kind, rung }: { kind: LadderKind; rung: number }) => api.put<{ ladder: LadderSummary }>(`/interviews/ladder/${kind}`, { rung }),
+    onSuccess: (r) => qc.setQueryData(['interviews', 'ladder'], r),
+  })
+  if (ladder.isLoading || ladder.error) return null // (the rest of the page still works)
+  const l = ladder.data!.ladder
+  return (
+    <section aria-label="Interview ladder" className="space-y-3">
+      <SectionHeader
+        icon={TrendingUp}
+        title="Your interview ladder"
+        subtitle="Long questions are built up to: one section at a time with a guide, then a few together, then whole ones, and last whole ones timed with no help. Drills ask at your rung, for every application."
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(['design', 'coding'] as const).map((kind) => {
+          const k = l[kind]
+          const toGo = k.rung === 1 && kind === 'design' ? null : k.up_after - k.good
+          return (
+            <Card key={kind} className="space-y-3 p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-medium">{LADDER_NAMES[kind]}</p>
+                <span className="font-mono text-xs text-muted">rung {k.rung} of 4</span>
+              </div>
+              <p className="text-sm">{k.name}</p>
+              {kind === 'design' && k.rung === 1 && k.sections ? (
+                <ul className="space-y-1 text-sm" aria-label="Sections">
+                  {k.sections.map((s) => (
+                    <li key={s.name} className={clsx('flex items-center gap-2', !s.good && 'text-muted')}>
+                      {s.good ? <CheckCircle2 className="h-3.5 w-3.5 text-good" aria-label="done" /> : <CircleDashed className="h-3.5 w-3.5" aria-label="to do" />}
+                      {s.name}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">
+                  {k.rung < 4 && toGo !== null
+                    ? `${plural(Math.max(1, toGo), 'more good result')} in a row to move up; ${k.down_after} poor in a row moves you back.`
+                    : 'The top rung: whole questions, timed, as in the interview.'}
+                </p>
+              )}
+              {k.marks.length > 0 && (
+                <p className="font-mono text-xs text-faint" title="Your latest results here, oldest first">
+                  {k.marks.map((m) => `${Math.round(m * 100)}%`).join(' · ')}
+                </p>
+              )}
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted">Choose a rung</summary>
+                <div className="mt-2 space-y-1">
+                  {k.rungs.map((r) => (
+                    <button
+                      key={r.rung}
+                      type="button"
+                      disabled={r.rung === k.rung || jump.isPending}
+                      onClick={() => jump.mutate({ kind, rung: r.rung })}
+                      className={clsx('block w-full px-2 py-1 text-left hover:bg-surface-2 disabled:cursor-default', r.rung === k.rung && 'text-accent')}
+                      aria-current={r.rung === k.rung ? 'step' : undefined}
+                    >
+                      {r.rung}. {r.name}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            </Card>
+          )
+        })}
+      </div>
+      {jump.error && <ErrorBox error={jump.error} />}
+    </section>
+  )
+}
+
 function ApplicationRow({ a }: { a: ApplicationSummary }) {
   return (
     <Link to={`/interviews/${a.id}`} className="block">
-      <Card className="p-4">
+      <Card interactive className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">{a.company}</p>
@@ -119,6 +206,7 @@ function NewApplication() {
   const [role, setRole] = useState('')
   const [jd, setJd] = useState('')
   const create = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<ApplicationSummary>('/interviews', { company, role, job_description: jd }),
     onSuccess: (a) => {
       qc.invalidateQueries({ queryKey: ['interviews'] })
@@ -199,6 +287,7 @@ function CV({ hasCv }: { hasCv: boolean }) {
 function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
   const qc = useQueryClient()
   const [label, setLabel] = useState('')
+  const confirm = useTwoStep()
   const save = useMutation({
     mutationFn: (next: Exclusion[]) => api.put<{ exclusions: Exclusion[] }>('/interviews/exclusions', { exclusions: next }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['interviews'] }),
@@ -220,9 +309,11 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
             </div>
             <button
               type="button"
-              aria-label={`Remove ${e.label}`}
-              className="text-faint hover:text-text"
-              onClick={() => save.mutate(exclusions.filter((_, j) => j !== i))}
+              aria-label={confirm.armed === e.label ? `Click again to remove ${e.label}` : `Remove ${e.label}`}
+              title={confirm.armed === e.label ? 'Click again to remove' : 'Remove (two clicks)'}
+              aria-pressed={confirm.armed === e.label}
+              className={clsx('p-0.5', confirm.armed === e.label ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
+              onClick={() => confirm.press(e.label, () => save.mutate(exclusions.filter((_, j) => j !== i)))}
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -283,7 +374,7 @@ function ImportReport({ result }: { result: ImportResult }) {
       )}
       {result.warnings.length > 0 && (
         <details className="mt-2 text-muted">
-          <summary className="cursor-pointer">{result.warnings.length} things left out</summary>
+          <summary className="cursor-pointer">{plural(result.warnings.length, 'thing')} left out</summary>
           <ul className="mt-1 list-disc pl-5">
             {result.warnings.map((w) => (
               <li key={w}>{w}</li>

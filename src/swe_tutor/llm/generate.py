@@ -12,7 +12,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX
+from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
@@ -51,6 +51,10 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
                 3: ["trace", "locate", "impact", "planted_bug", "scenario", "two_tier", "short"],
                 4: ["scenario", "review_diff", "impact", "planted_bug", "two_tier", "short"]}.get(
             level, ["design", "scenario", "review_diff"])
+    if is_drill_track(track_id):
+        # Interview technique (engine/ladder.py): what a section of an answer is for and what a good
+        # one holds, then doing one on a small case. Always in words, never code to run.
+        return {1: ["mcq", "two_tier", "short"], 2: ["two_tier", "short", "mcq"]}.get(level, ["short", "scenario"])
     if track_id in MATHS_TRACKS:
         # Maths is quizzed by doing: numbers and expressions to produce, and which-and-why choices
         # for interpretation, never prose explanations. Conceptual knowledge needn't be put into
@@ -128,6 +132,8 @@ _INLINE_CODE = re.compile(r"`([^`]*)`")
 def phone_eligible(track_id: str, level: int) -> bool:
     if track_id.startswith(REPO_TRACK_PREFIX):
         return False  # codebases you study stay on the Mac (their code may be private)
+    if is_drill_track(track_id):
+        return False  # interview technique is taught only in drills, which stay on the Mac
     return level <= (2 if track_id in PHONE_SHALLOW_TRACKS else 4)
 
 
@@ -250,14 +256,28 @@ def check_key(g: GeneratedItem) -> bool:
     text = [g.prompt, "", "Options:", *(f"{letters[i]}. {c}" for i, c in enumerate(g.choices))]
     if g.kind == "two_tier":
         text += ["", "Reasons:", *(f"{letters[i]}. {r}" for i, r in enumerate(g.reasons))]
+
+    def agrees(got: KeyCheck) -> bool:
+        right = got.answer.strip().upper()[:1] == letters[g.answer_index]
+        if g.kind == "two_tier":
+            right = right and got.reason.strip().upper()[:1] == letters[g.reason_index]
+        return right
+
     try:
         got = llm.structured("check_key", prompts.KEY_CHECKER, "\n".join(text), KeyCheck, max_tokens=4000)
     except LLMError as e:
         log.warning("couldn't check a question's answer key (%s); keeping it", e)
         return True
-    right = got.answer.strip().upper()[:1] == letters[g.answer_index]
-    if g.kind == "two_tier":
-        right = right and got.reason.strip().upper()[:1] == letters[g.reason_index]
+    right = agrees(got)
+    if not right and llm._config("check_key_confirm")[0] != llm._config("check_key")[0]:
+        # The fast checker disagrees: a stronger model answers it blind too before the question goes
+        # (if that can't run, the fast one's answer stands).
+        try:
+            got = llm.structured("check_key_confirm", prompts.KEY_CHECKER, "\n".join(text), KeyCheck,
+                                 max_tokens=4000)
+            right = agrees(got)
+        except LLMError as e:
+            log.warning("couldn't confirm a question's answer key (%s)", e)
     if not right:
         log.info("dropping %s: answered blind as %s/%s, keyed %s", g.kind, got.answer, got.reason, letters[g.answer_index])
     return right

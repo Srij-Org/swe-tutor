@@ -6,12 +6,13 @@ import clsx from 'clsx'
 import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FolderGit2, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useTitle } from '../title'
 import { api, type CodebaseDetail, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
-import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
 import { CopyLine } from './Codebases'
 
 type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'risks' | 'learn'
@@ -37,7 +38,9 @@ export function CodebasePage() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('overview')
   const repo = useQuery({ queryKey: ['codebase', slug], queryFn: () => api.get<CodebaseDetail>(`/codebases/${slug}`) })
+  useTitle(repo.data?.name)
   const patch = useMutation({
+    meta: { inline: true },
     mutationFn: (body: Record<string, unknown>) => api.patch<CodebaseDetail>(`/codebases/${slug}`, body),
     onSuccess: (d) => {
       qc.setQueryData(['codebase', slug], d)
@@ -45,6 +48,7 @@ export function CodebasePage() {
     },
   })
   const study = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>(`/codebases/${slug}/session`),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
@@ -54,23 +58,21 @@ export function CodebasePage() {
   })
   useLightTopics(repo.data ? [...repo.data.topics.map((t) => t.id), ...repo.data.concepts.map((c) => c.id)] : [])
   if (repo.isLoading) return <Loading />
-  if (repo.error) return <ErrorBox error={repo.error} onRetry={() => repo.refetch()} />
+  if (repo.error) return <PageError error={repo.error} onRetry={() => repo.refetch()} />
   const r = repo.data!
   const archived = r.status === 'archived'
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={FolderGit2}
-        eyebrow={<Link to="/codebases">codebases</Link>}
+        back={{ to: '/codebases', label: 'codebases' }}
         title={r.name}
-        subtitle={
+        subtitle={r.headline}
+        telemetry={
           <>
-            {r.headline}
-            <span className="mt-1 block font-mono text-xs text-faint">
-              {r.folded_into && `the ${r.folded_into} track · `}
-              {r.location} · {r.commit.slice(0, 10)}
-              {r.scope && ` · ${r.scope}`}
-            </span>
+            {r.folded_into && `the ${r.folded_into} track · `}
+            {r.location} · {r.commit.slice(0, 10)}
+            {r.scope && ` · ${r.scope}`}
           </>
         }
         actions={
@@ -388,6 +390,7 @@ function Learn({
 }) {
   const qc = useQueryClient()
   const proposals = useMutation({
+    meta: { inline: true },
     mutationFn: (body: { approve?: string[]; dismiss?: string[] }) => api.post<CodebaseDetail>(`/codebases/${r.slug}/proposals`, body),
     onSuccess: (d) => qc.setQueryData(['codebase', r.slug], d),
   })
@@ -405,7 +408,7 @@ function Learn({
             subtitle="Curriculum topics this codebase relies on. While it's active they join your goals, so daily sessions cover them too."
             action={
               <Button size="sm" onClick={onDiagnose} loading={diagnosing} title="A few questions to skip what you already know">
-                <Stethoscope className="h-4 w-4" /> Check what I know
+                <Stethoscope className="h-4 w-4" /> Map what I already know
               </Button>
             }
           />

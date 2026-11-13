@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from swe_tutor.curriculum.loader import is_repo_track
+from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.models import Milestone, Project
 from swe_tutor.engine import mastery
 from swe_tutor.engine.frontier import compute_frontier
@@ -29,8 +29,8 @@ WRITING_TOPIC = "tool-writing-code"
 
 def propose(db: Session, graph: Graph, hours_per_week: int = 20) -> list[Project]:
     edges = mastery.topic_edges(db)
-    # A codebase's own topics aren't project material.
-    own = {t for t, topic in graph.topics.items() if is_repo_track(topic.track_id)}
+    # A codebase's own topics aren't project material, nor is interview technique.
+    own = {t for t, topic in graph.topics.items() if is_repo_track(topic.track_id) or is_drill_track(topic.track_id)}
     known = sorted((tid for tid, e in edges.items() if e >= 2 and tid in graph.topics and tid not in own),
                    key=lambda t: graph.topics[t].order_index)
     frontier = [f.topic_id for f in compute_frontier(graph, edges) if f.topic_id not in own][:25]

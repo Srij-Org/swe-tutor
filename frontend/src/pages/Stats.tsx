@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api, type Stats } from '../api'
 import { motionAllowed } from '../calm'
 import { axisTick, ChartTooltip, GRID, rampAt, shortDay } from '../components/charts'
-import { Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
+import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
   generate_items: 'Writing questions',
@@ -27,8 +27,8 @@ const PURPOSE_LABEL: Record<string, string> = {
 
 export function StatsPage() {
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
-  if (stats.isLoading) return <Loading />
-  if (stats.error) return <div className="p-8"><ErrorBox error={stats.error} /></div>
+  if (stats.isLoading) return <Loading width={PAGE_WIDE} />
+  if (stats.error) return <PageError error={stats.error} onRetry={() => stats.refetch()} />
   const s = stats.data!
   const q30 = s.activity.reduce((n, d) => n + d.questions, 0)
   const activity = s.activity.map((d) => ({ day: d.day, 'New learning': d.questions - d.reviews, Reviews: d.reviews }))
@@ -37,10 +37,9 @@ export function StatsPage() {
   const maxSpend = Math.max(1e-9, ...Object.values(s.spend.by_purpose))
 
   return (
-    <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8'}>
+    <div className={CLOUD ? 'py-4' : PAGE_WIDE}>
       <PageHeader
         icon={BarChart3}
-        tone="slate"
         title="Stats"
         subtitle={
           <>
@@ -51,14 +50,14 @@ export function StatsPage() {
       />
 
       <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatTile icon={ListChecks} tone="slate" label="Questions, last 30 days" value={q30.toLocaleString()} />
-        <StatTile icon={Repeat} tone="slate" label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
-        <StatTile icon={Brain} tone="slate" label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
-        <StatTile icon={Wallet} tone="slate" label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
+        <StatTile icon={ListChecks} label="Questions, last 30 days" value={q30.toLocaleString()} />
+        <StatTile icon={Repeat} label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
+        <StatTile icon={Brain} label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
+        <StatTile icon={Wallet} label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
       </div>
 
       <Card className="mt-6">
-        <SectionHeader icon={ListChecks} tone="slate" title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
+        <SectionHeader icon={ListChecks} title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
         <div className="mt-4 h-64">
           <ResponsiveContainer>
             <BarChart data={activity} barCategoryGap={2}>
@@ -79,7 +78,6 @@ export function StatsPage() {
         <Card>
           <SectionHeader
             icon={Gauge}
-            tone="slate"
             title="Confidence calibration"
             subtitle="Your accuracy at each confidence level. The dashed mark is where a well-calibrated learner would be. Bars short of the mark mean overconfidence."
           />
@@ -111,7 +109,7 @@ export function StatsPage() {
         </Card>
 
         <Card>
-          <SectionHeader icon={TrendingDown} tone="slate" title="Weak spots" subtitle="Topics with the most recent mistakes (confident mistakes count double)." />
+          <SectionHeader icon={TrendingDown} title="Weak spots" subtitle="Topics with the most recent mistakes (confident mistakes count double)." />
           <ul className="mt-4 space-y-2.5 text-sm">
             {s.weak_spots.map((w) => (
               <li key={w.topic_id}>
@@ -136,7 +134,7 @@ export function StatsPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <SectionHeader icon={Coins} tone="slate" title="API spend per day" subtitle="Last 30 days, in US dollars." />
+          <SectionHeader icon={Coins} title="API spend per day" subtitle="Last 30 days, in US dollars." />
           <div className="mt-4 h-48">
             <ResponsiveContainer>
               <BarChart data={s.spend.by_day} barCategoryGap={2}>
@@ -150,7 +148,7 @@ export function StatsPage() {
           </div>
         </Card>
         <Card>
-          <SectionHeader icon={Receipt} tone="slate" title="This month by feature" />
+          <SectionHeader icon={Receipt} title="This month by feature" />
           <table className="mt-3 w-full text-sm">
             <tbody>
               {Object.entries(s.spend.by_purpose)

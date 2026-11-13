@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastStep, Step } from '../api'
+import { readDraft, writeDraft } from '../drafts'
 import { item, itemStep, result } from '../test/fixtures'
 import { NotFoundPage } from './NotFound'
 import { SessionPage } from './Session'
@@ -56,6 +57,24 @@ describe('the session header', () => {
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
     expect(screen.queryByText('Skip')).toBeNull()
+  })
+})
+
+describe('Enter after an answer', () => {
+  it('continues from the page, but on a button it presses that button', async () => {
+    const moved = vi.fn(() => step)
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)], [/\/next$/, moved])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    // On another control (here the shortcuts button), Enter is that control's own.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Keyboard shortcuts' }), { key: 'Enter' })
+    expect(moved).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    await waitFor(() => expect(moved).toHaveBeenCalled())
   })
 })
 
@@ -149,6 +168,80 @@ describe('ending a session', () => {
   })
 })
 
+describe('when something fails', () => {
+  it('Try again after a failed End ends the session, rather than moving to the next question', async () => {
+    let ends = 0
+    const next = vi.fn(() => step)
+    routes.push([/\/current$/, () => step], [/\/next$/, next])
+    routes.push([/\/end$/, () => (++ends === 1 ? json({ detail: 'The database is busy.' }, 503) : { summary: { questions: 1, correct: 1, topics: [], minutes: 3 } })])
+    routes.push([/\/graph$/, () => ({ tracks: [], edges: [], topics: [] })])
+    open()
+    fireEvent.click(await screen.findByText('End session'))
+    fireEvent.click(screen.getByText('Click again to end'))
+    expect(await screen.findByText('The database is busy.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(ends).toBe(2))
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  it('a hint asked for while the tutor is still replying is not counted against the answer', async () => {
+    let sent: { hints_used?: number } = {}
+    routes.push([/\/current$/, () => step], [/\/tutor\/chat$/, () => new Promise<Response>(() => {})]) // a reply that never ends
+    routes.push([/\/answer$/, (_url, init) => ((sent = JSON.parse(String(init?.body))), result(1))])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    expect(sent.hints_used).toBe(1)
+  })
+})
+
+describe('while an answer is marked', () => {
+  it('says so, and only the button you pressed shows it', async () => {
+    let finish!: (r: Response) => void
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => new Promise<Response>((r) => (finish = r))])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    expect(await screen.findByText('Marking your answer…')).toBeTruthy()
+    expect(document.querySelectorAll('.animate-spin')).toHaveLength(1)
+    finish(json(result(1)))
+    await screen.findByText('Correct')
+  })
+})
+
+describe('half-written answers', () => {
+  it('a skipped question takes its draft with it', async () => {
+    const next: Step = { ...itemStep(item('short', { id: 8, prompt: 'What does 2>&1 do?' })), progress: { done: 4, total: 10, minutes_left: 18 } }
+    routes.push([/\/current$/, () => itemStep(item('short'))], [/\/skip$/, () => next])
+    open()
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Not sure this question makes sense' } })
+    expect(readDraft('s1:3:item7')).toEqual({ text: 'Not sure this question makes sense' })
+    fireEvent.click(screen.getByText('Skip'))
+    fireEvent.click(screen.getByText('Click again to skip'))
+    expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
+    expect(readDraft('s1:3:item7')).toBeUndefined()
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it("a finished session's drafts go, and other sessions' stay", async () => {
+    writeDraft('s1:2:item5', { text: 'left behind' })
+    writeDraft('s2:0:item5', { text: 'another session' })
+    routes.push([/\/current$/, () => ({ type: 'complete', summary: { questions: 4, correct: 3, topics: [], minutes: 12 } })])
+    routes.push([/\/graph$/, () => ({ tracks: [], edges: [], topics: [] })])
+    open()
+    await waitFor(() => expect(readDraft('s1:2:item5')).toBeUndefined())
+    expect(readDraft('s2:0:item5')).toEqual({ text: 'another session' })
+  })
+})
+
 describe("a session that doesn't exist", () => {
   it('says so and offers the way back, not a retry that can never work', async () => {
     routes.push([/\/current$/, () => json({ detail: 'Session not found' }, 404)])
@@ -188,5 +281,40 @@ describe('the layout follows the step', () => {
     await screen.findByText(/Step 4 of ~10/)
     expect(document.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('workspace')
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Tutor$/ })).toBeNull()) // open beside the question
+  })
+})
+
+describe('an interview drill', () => {
+  const drill = (ladder: Record<string, unknown> | null): Step => ({
+    ...itemStep(item('short'), 'interview'),
+    progress: { done: 8, total: 10, minutes_left: 20, questions: 2 },
+    interview: {
+      round: 'design', round_name: 'System design', company: 'Acme AI', provenance: 'general', source: {}, minutes: 45,
+      round_minutes: 45, can_run_code: false, ai_allowed: false, has_examples: false, primer: null, follow_ups: [],
+      max_follow_ups: 0, stage: 0, stage_name: 'Requirements', linkout: null, strictness: 1, resolve: false,
+      ladder: ladder as never,
+    },
+  })
+
+  it('counts its questions, not the technique lessons in between', async () => {
+    routes.push([/\/current$/, () => drill(null)])
+    open()
+    expect(await screen.findByText(/Interview drill · question 3/)).toBeTruthy()
+  })
+
+  it('has no tutor at the top rung until the question is answered', async () => {
+    const top = { kind: 'design', rung: 4, name: 'Whole question, timed, no help', timed: true, pausable: false, tutor: false,
+      full: false, help: null, guide: null, checklist: [], context: [], givens: '', section: 0, section_name: 'Requirements',
+      mode: null, sitting: { started_at: new Date().toISOString(), minutes: 45 } }
+    routes.push([/\/current$/, () => drill(top)])
+    open()
+    await screen.findByText(/Rung 4 of 4/)
+    expect(screen.queryByRole('button', { name: /Tutor/ })).toBeNull()
+  })
+
+  it('keeps the tutor on the lower rungs', async () => {
+    routes.push([/\/current$/, () => drill(null)])
+    open()
+    expect(await screen.findByRole('button', { name: /Tutor/ })).toBeTruthy()
   })
 })

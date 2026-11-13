@@ -1,0 +1,133 @@
+lessons:
+  - topic_id: iv-design-ml
+    level: 2
+    title: ML system design answers
+    hook: >-
+      An ML system design interview uses the same five sections, but the middle ones change: the
+      data and features replace most of the API talk, and serving a model has its own shape.
+    parts:
+      - skill: Framing, data and features
+        explanation_md: |
+          **Requirements** start with the prediction: what goes in, what comes out, and who acts on
+          it. Then two metrics: the **business** one (watch time, fraud losses) and an **offline**
+          one you can compute on held-out data (precision at k, AUC). Say how they relate, and that
+          an online A/B test decides in the end.
+
+          **Data and features** replace the API section:
+
+          - **Labels**: where they come from (clicks, purchases, human review), how delayed and how
+            noisy they are.
+          - **Features**: a few strong groups (user, item, context), each with its source.
+          - **Training-serving skew**: the same feature must be computed the same way in training
+            and at prediction time; a feature store or shared code prevents silent mismatch.
+          - **Logging**: what's recorded at prediction time to train the next model.
+        worked_example:
+          problem: '"Design a system that recommends videos on a home page." Frame it and cover data and features.'
+          steps:
+            - subgoal: Frame the prediction
+              step: "Given a user and context, rank candidate videos by the chance the user watches more than 30 seconds. Business metric: watch time per user. Offline: recall at 100 for candidates, NDCG for ranking."
+              why_prompt: Why a 30-second watch rather than a click as the label?
+              why_answer: Clicks reward clickbait; a watch better matches the business metric of watch time.
+            - subgoal: Labels and features
+              step: "Labels from watch logs (available within minutes). Features: user history embeddings, video metadata and popularity, context (time, device)."
+              why_prompt: Why group the features rather than list fifty?
+              why_answer: Groups show you know where signal comes from; a long list hides the reasoning.
+            - subgoal: Avoid skew, log for later
+              step: "A feature store serves the same features to training and serving; each recommendation logs the features and position shown."
+              why_prompt: Why log the position a video was shown at?
+              why_answer: Top positions get watched more regardless of quality; recording position lets training correct for that bias.
+          final_answer: A ranking task with watch-based labels, offline recall and NDCG, user/video/context features from a feature store, and logged impressions.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: What is training-serving skew?
+            choices:
+              - Features computed differently in training and at prediction time
+              - A model that is trained on more data than it serves
+              - Training jobs that take longer than serving requests
+              - A dataset where one label is much rarer than others
+            answer_index: 0
+            reference_answer: When a feature's value at prediction time differs from how it was computed for training, the model sees inputs it wasn't trained on.
+            explanation: It's a silent failure; shared feature code or a feature store prevents it.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              "Design a system that flags fraudulent card payments." Give the prediction task, a
+              business metric, an offline metric, and where labels come from.
+            rubric:
+              - The prediction stated (given a payment and context, the probability it's fraud)
+              - A business metric (e.g. fraud losses prevented, or false declines of good customers)
+              - An offline metric suited to rare positives (e.g. precision and recall at a threshold, PR-AUC)
+              - The label source and its delay (e.g. chargebacks, weeks later)
+            reference_answer: >-
+              Predict the probability a payment is fraud from the payment, card and merchant
+              history. Business: fraud losses minus the cost of declining good payments. Offline:
+              recall at a fixed precision, or PR-AUC (fraud is rare). Labels: chargebacks and
+              confirmed reports, arriving weeks later.
+            explanation: Rare positives make accuracy useless; delayed labels shape how often you can retrain.
+      - skill: Serving, rollout and drift
+        explanation_md: |
+          **Serving** often has stages, because the best model is too slow to run on everything:
+          a cheap **candidate** stage narrows millions of items to hundreds, then a stronger
+          **ranking** model scores those within the latency budget.
+
+          **Rollout**: shadow a new model (run it without using its output), then an A/B test on a
+          slice of traffic, then ramp up. Keep the old model ready to roll back to.
+
+          **The ML deep dive** is usually about what fails silently: data **drift**, **feedback
+          loops** (the model only learns from what it showed), **cold start** for new users or items.
+          Monitor input feature distributions, the prediction distribution, and the business metric.
+        worked_example:
+          problem: Serving and rollout for the video recommender, with a 200 ms budget.
+          steps:
+            - subgoal: Stages
+              step: "Candidates: nearest-neighbour search over video embeddings, about 1,000 in 30 ms. Ranking: a model scores those 1,000 in about 80 ms. Then filters and diversity rules."
+              why_prompt: Why not run the ranking model over every video?
+              why_answer: Millions of videos at 80 ms per thousand would take minutes; the cheap stage keeps the expensive one within budget.
+            - subgoal: Rollout
+              step: "Shadow the new ranker for a day, then an A/B test on 5% of users measuring watch time; ramp if it wins, roll back if not."
+              why_prompt: What does shadowing catch that offline evaluation doesn't?
+              why_answer: Real latency, real feature values from live traffic, and errors under production load.
+            - subgoal: Silent failure
+              step: "Feedback loop: the model only sees reactions to what it recommended. Mitigate with a little exploration (random candidates) and position-aware training."
+              why_prompt: What happens to a feedback loop with no exploration?
+              why_answer: Recommendations narrow over time; new or niche videos never get shown, so the model never learns they're good.
+          final_answer: Candidates then ranking within 200 ms; shadow, A/B test, ramp; exploration against feedback loops; monitor drift and watch time.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: A new recommendation model beats the old one offline. What should happen next?
+            choices:
+              - Shadow it, then A/B test it on a slice of users
+              - Replace the old model for all users at once
+              - Keep evaluating offline until it's perfect
+            answer_index: 0
+            reasons:
+              - Offline gains don't always hold on live traffic, so test there safely first
+              - An offline win guarantees the same win for every real user
+              - A model should never go live until its offline metric is maximised
+            reason_index: 0
+            reference_answer: Shadow for safety, then an online A/B test on the business metric, then ramp up with a rollback ready.
+            explanation: The online test on the business metric is what decides.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A spam filter's precision drops slowly over three months with no errors in the logs.
+              Name a likely cause and two things you'd monitor to catch it sooner.
+            rubric:
+              - A plausible cause such as data drift (spammers change tactics) or stale training data
+              - Monitoring of input or feature distributions over time
+              - Monitoring of the prediction distribution or of labelled outcomes (e.g. user spam reports, sampled precision)
+            reference_answer: >-
+              Drift: spammers changed their messages, so old features no longer separate spam. Monitor
+              feature distributions against training data, the share of messages flagged, and
+              precision on a regularly labelled sample; retrain on fresh data.
+            explanation: Models fail without errors; monitoring inputs and outcomes is the only way to see it.
+    key_takeaways:
+      - Frame the prediction, with a business metric and an offline metric
+      - Labels, feature groups, and the same features in training and serving
+      - Candidates then ranking; shadow then A/B test; watch for drift and feedback loops
+    common_mistakes:
+      - Jumping to the model architecture before framing the problem
+      - Accuracy as the metric for a rare event
+      - No plan for how a new model goes live or how it's monitored

@@ -30,7 +30,7 @@ import { Maximize2, Search, Target } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { isNew, type GraphData, type GraphTopic } from '../../api'
-import { Button, LevelDots } from '../ui'
+import { Button, ErrorBox, LevelDots } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
 import { detailsOf, Glyph, STATE_LABEL, TopicDetails, topicLinks } from './TopicDetails'
 import { isLight } from '../../theme'
@@ -133,7 +133,7 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
       </div>
       {tier === 'near' && (
         <div className="flex items-center justify-between gap-2 pl-6">
-          <span className="truncate text-[10px] font-medium tracking-wide text-muted uppercase">{track}</span>
+          <span className="truncate font-mono text-[10px] text-muted">{track.toLowerCase()}</span>
           <LevelDots edge={t.edge} target={t.target} />
         </div>
       )}
@@ -184,7 +184,7 @@ const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Edge<EdgeDat
         <EdgeLabelRenderer>
           <span
             className={clsx(
-              'pointer-events-none absolute rounded-full border bg-surface px-1.5 text-[10px] font-semibold',
+              'pointer-events-none absolute border bg-surface px-1.5 text-[10px] font-semibold',
               tone === 'unmet' ? 'border-warn/50 text-warn' : 'border-border text-muted',
             )}
             style={{ transform: `translate(-100%, -50%) translate(${end.x - 6}px, ${end.y - 12}px)` }}
@@ -428,7 +428,7 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
               onClick={() => toggleState(s)}
               aria-pressed={onlyStates.has(s)}
               className={clsx(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
+                'inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs',
                 onlyStates.has(s) ? 'border-accent bg-accent-soft text-text' : 'border-border text-muted hover:text-text',
               )}
             >
@@ -449,6 +449,11 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
       <div className="relative h-[calc(100vh-250px)] min-h-[480px] overflow-hidden rounded-2xl border border-border bg-bg shadow-card">
         <MapBackdrop />
         {layout.isLoading && <p className="absolute inset-0 grid place-items-center text-sm text-muted">Laying out the map…</p>}
+        {layout.error && (
+          <div className="absolute inset-0 z-10 grid place-items-center p-6">
+            <ErrorBox error={layout.error} onRetry={() => layout.refetch()} />
+          </div>
+        )}
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -489,8 +494,8 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
         )}
       </div>
       <p className="mt-2 text-xs text-muted">
-        Click a topic to light up what it needs and what it unlocks. <kbd>/</kbd> find · <kbd>F</kbd> frontier ·{' '}
-        <kbd>0</kbd> whole map · <kbd>Esc</kbd> clear
+        Click a topic to light up what it needs and what it unlocks; double-click to open it. <kbd>/</kbd> find ·{' '}
+        <kbd>F</kbd> frontier · <kbd>0</kbd> whole map · <kbd>Esc</kbd> clear
       </p>
     </div>
   )

@@ -1,0 +1,688 @@
+# Whole system design questions, five sections each (a set: stages 0-4). The ladder asks a few
+# sections at a time at rung 2, all five with a checklist at rung 3, and all five timed with no
+# help at rung 4. ML design sets carry interview.ml: true.
+questions:
+  # ---------------------------------------------------------------- URL shortener
+  - import_key: ps-url-0
+    round: design
+    set: ps-url
+    stage: 0
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 1
+    prompt: "Design a URL shortener (like bit.ly). First: what are the requirements?"
+    reference_answer: >-
+      Functional: shorten a long URL (optionally a custom alias), redirect a short link. Non-
+      functional: 100M new links a month, reads 100x writes, redirects under 50 ms, highly
+      available, links never lost. Redirect speed matters most. Out of scope: analytics, accounts.
+    explanation: Read-heavy and latency-sensitive; name it.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Core flows: shorten and redirect", dimension: requirements, tier: 1}
+        - {point: "Non-functional needs with numbers (scale, read ratio, latency)", dimension: requirements, tier: 1}
+        - {point: "Names fast, available redirects as most important", dimension: requirements, tier: 2}
+  - import_key: ps-url-1
+    round: design
+    set: ps-url
+    stage: 1
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: "URL shortener: estimate requests per second, storage over 5 years, and what the numbers decide."
+    reference_answer: >-
+      100M/month = about 3M/day, about 40 writes/s; reads 100x = 4,000/s; at 3x peak about 120 and
+      12,000. 500 bytes per link x 6B links in 5 years = 3 TB. Decides: reads need a cache; 3 TB
+      fits a few machines but a partitioned key-value store keeps it simple to grow.
+    explanation: Read rate drives caching; storage is modest.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Writes and reads per second with a peak factor", dimension: estimates, tier: 1}
+        - {point: "Storage over 5 years from a per-link size", dimension: estimates, tier: 1}
+        - {point: "A conclusion (cache for reads, store choice)", dimension: estimates, tier: 2}
+  - import_key: ps-url-2
+    round: design
+    set: ps-url
+    stage: 2
+    topic_id: be-api-design
+    kind: short
+    difficulty: 1
+    prompt: "URL shortener: the API and the data model."
+    reference_answer: >-
+      POST /links {long_url, alias?} -> {code, short_url} (idempotency key); GET /{code} -> 301/302
+      redirect or 404. Link(code key, long_url, created_at, owner_id). Access: get by code; put a
+      new code. A key-value store keyed by code.
+    explanation: One call per flow; the redirect lookup decides the key.
+    interview:
+      minutes: 6
+      points:
+        - {point: "Create and redirect calls with inputs and outputs", dimension: api, tier: 1}
+        - {point: "A link entity keyed by code", dimension: data_model, tier: 1}
+        - {point: "Store chosen from the access pattern (lookup by code)", dimension: data_model, tier: 2}
+  - import_key: ps-url-3
+    round: design
+    set: ps-url
+    stage: 3
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 2
+    prompt: "URL shortener: the high-level design. Walk a redirect through it."
+    reference_answer: >-
+      Load balancer -> stateless API servers -> cache (hot codes) -> key-value store. Redirect:
+      cache hit returns the URL; on a miss read the store and fill the cache. Create writes the
+      store (and optionally the cache). A CDN or edge cache can serve the most popular redirects.
+    explanation: The cache sits on the hot path because of the 100:1 read ratio.
+    interview:
+      minutes: 8
+      points:
+        - {point: "Components with stateless servers and a cache in front of the store", dimension: architecture, tier: 1}
+        - {point: "A redirect walked end to end, including a cache miss", dimension: architecture, tier: 1}
+        - {point: "Each component justified by a requirement or number", dimension: scaling, tier: 2}
+  - import_key: ps-url-4
+    round: design
+    set: ps-url
+    stage: 4
+    topic_id: ds-consistency
+    kind: design
+    difficulty: 2
+    prompt: "URL shortener: deep dive on generating unique short codes across many servers."
+    reference_answer: >-
+      Options: hash and truncate (collisions to check), a single counter (bottleneck), or leased
+      counter ranges per server in base62 (no collisions, no per-request coordination). Choose
+      leased ranges; costs are wasted IDs when a server dies and guessable order. The range service
+      is replicated and never re-issues a block.
+    explanation: Compare, choose, state the cost, cover failure.
+    interview:
+      minutes: 10
+      points:
+        - {point: "Two or more generation options compared", dimension: tradeoffs, tier: 1}
+        - {point: "A choice with its cost", dimension: tradeoffs, tier: 1}
+        - {point: "Failure of the generator covered", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: "A celebrity tweets a short link and it gets 50,000 clicks a second. What happens?"
+          answer: >-
+            The cache absorbs it, but one key on one cache node is a hot spot: replicate hot keys
+            across nodes or cache at the edge (CDN) so no single node takes it all.
+          points: [{point: "Recognises a hot key and spreads it (replication or edge caching)", dimension: scaling, tier: 2}]
+        - question: "301 or 302 for the redirect, and why?"
+          answer: >-
+            301 lets browsers cache the redirect (less load, but you lose click counts and can't
+            change the target); 302 sends every click through you. Choose by whether analytics matter.
+          points: [{point: "Explains the caching versus analytics trade-off", dimension: tradeoffs, tier: 2}]
+
+  # ---------------------------------------------------------------- typeahead
+  - import_key: ps-typeahead-0
+    round: design
+    set: ps-typeahead
+    stage: 0
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 2
+    prompt: "Design search-box autocomplete (typeahead) for a large site. First: the requirements."
+    reference_answer: >-
+      Functional: as the user types, show the top 5-10 suggestions for the prefix, ranked by
+      popularity; update popularity from searches. Non-functional: under 100 ms per keystroke, very
+      high read volume, suggestions may be minutes or hours stale. Latency matters most. Out of
+      scope: spelling correction, personalisation.
+    explanation: Latency per keystroke and acceptable staleness define the design.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Prefix suggestions ranked by popularity", dimension: requirements, tier: 1}
+        - {point: "Latency per keystroke and read volume stated", dimension: requirements, tier: 1}
+        - {point: "Accepts stale popularity explicitly", dimension: tradeoffs, tier: 2}
+  - import_key: ps-typeahead-1
+    round: design
+    set: ps-typeahead
+    stage: 1
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 2
+    prompt: "Typeahead: estimate suggestion requests per second and the size of the data behind them."
+    reference_answer: >-
+      50M daily users x 10 searches x 5 keystrokes = 2.5B requests a day, about 25,000/s, 75,000/s
+      at peak. 10M distinct popular queries x 30 bytes = 300 MB of strings; with top-k lists per
+      prefix maybe a few GB - fits in memory, replicated for the read load.
+    explanation: Each keystroke is a request; the data fits in memory.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Requests per second counting keystrokes, with a peak", dimension: estimates, tier: 1}
+        - {point: "Data size from the number of queries", dimension: estimates, tier: 1}
+        - {point: "Concludes it fits in memory and needs replicas for reads", dimension: estimates, tier: 2}
+  - import_key: ps-typeahead-2
+    round: design
+    set: ps-typeahead
+    stage: 2
+    topic_id: be-api-design
+    kind: short
+    difficulty: 2
+    prompt: "Typeahead: the API and the data structure behind it."
+    reference_answer: >-
+      GET /suggest?prefix=pyt&limit=8 -> [{text, score}]. A trie of queries where each node stores
+      its top-k completions precomputed, so a lookup is O(length of prefix). Built offline from
+      search logs; served from memory. Alternatively a key-value map from prefix to top-k list.
+    explanation: Precomputed top-k per prefix makes reads cheap.
+    interview:
+      minutes: 6
+      points:
+        - {point: "A suggest call with the prefix and a limit", dimension: api, tier: 1}
+        - {point: "A trie or prefix map as the structure", dimension: data_model, tier: 1}
+        - {point: "Top-k precomputed per prefix rather than searched at read time", dimension: data_model, tier: 2}
+  - import_key: ps-typeahead-3
+    round: design
+    set: ps-typeahead
+    stage: 3
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 2
+    prompt: "Typeahead: the high-level design, including how popularity updates reach users."
+    reference_answer: >-
+      Read path: client (debounced) -> load balancer -> suggestion servers holding the trie in
+      memory (replicated; sharded by prefix range if too big); browser and CDN caching for short
+      prefixes. Write path: search logs -> stream or batch job aggregates counts -> builds a new
+      trie hourly -> servers load it and swap atomically.
+    explanation: Separate fast read path from offline rebuilds.
+    interview:
+      minutes: 8
+      points:
+        - {point: "In-memory suggestion servers on the read path", dimension: architecture, tier: 1}
+        - {point: "Offline aggregation and periodic rebuild of the trie", dimension: architecture, tier: 1}
+        - {point: "Caching or debouncing to cut request volume", dimension: scaling, tier: 2}
+  - import_key: ps-typeahead-4
+    round: design
+    set: ps-typeahead
+    stage: 4
+    topic_id: ds-caching
+    kind: design
+    difficulty: 3
+    prompt: "Typeahead: deep dive on keeping suggestions fresh when something suddenly trends."
+    reference_answer: >-
+      Hourly rebuilds miss a breaking news query. Options: rebuild more often (cost grows), or a
+      small real-time layer: a streaming job counts recent queries in a sliding window and serves a
+      "trending" top-k that's merged with the trie's results at read time. Choose the merge; cost
+      is a second system and merge logic. Failure: if the stream lags, fall back to the trie alone.
+    explanation: A fast path for recency merged with a slow, complete path.
+    interview:
+      minutes: 10
+      points:
+        - {point: "Names why periodic rebuilds miss trends", dimension: tradeoffs, tier: 1}
+        - {point: "A real-time layer or faster rebuild compared, with a choice", dimension: tradeoffs, tier: 1}
+        - {point: "Failure behaviour of the fresh path", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: "How would you keep offensive suggestions out?"
+          answer: >-
+            A block list applied when building and when merging trending results, plus human
+            review for new trending terms before they show.
+          points: [{point: "Filtering at build and merge time", dimension: requirements, tier: 2}]
+        - question: "The trie no longer fits on one machine. How do you split it?"
+          answer: >-
+            Shard by prefix range (a-f, g-m, ...), balancing by traffic rather than letters; the
+            router sends each prefix to its shard.
+          points: [{point: "Shards by prefix, balanced by load", dimension: scaling, tier: 2}]
+
+  # ---------------------------------------------------------------- job scheduler
+  - import_key: ps-jobs-0
+    round: design
+    set: ps-jobs
+    stage: 0
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 2
+    prompt: "Design a distributed job scheduler (run jobs at a time or on a schedule, like cron for a whole company). First: the requirements."
+    reference_answer: >-
+      Functional: submit a job (one-off or cron), run it at its time on a worker, retry on failure,
+      see status and logs. Non-functional: millions of scheduled runs a day, start within seconds
+      of the due time, no job silently lost, a job runs once per schedule (at least once with
+      idempotent jobs is acceptable). Most important: not losing or double-running jobs.
+    explanation: Delivery guarantees are the heart of a scheduler.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Submit, run on time, retry, and status flows", dimension: requirements, tier: 1}
+        - {point: "Scale and timing precision stated", dimension: requirements, tier: 1}
+        - {point: "Run-once versus at-least-once named as the key decision", dimension: reliability, tier: 2}
+  - import_key: ps-jobs-1
+    round: design
+    set: ps-jobs
+    stage: 1
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 2
+    prompt: "Job scheduler: estimate job starts per second (average and the worst minute) and storage for job history."
+    reference_answer: >-
+      5M runs a day = about 50/s on average, but cron jobs bunch on the hour: maybe 100,000 due at
+      00:00, so thousands per second in that minute. History: 5M runs x 1 KB = 5 GB a day, about 2
+      TB a year (logs separately in a blob store). Decides: plan for the on-the-hour spike, not the
+      average.
+    explanation: Schedules cluster, so the peak is far above average.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Average starts per second", dimension: estimates, tier: 1}
+        - {point: "Recognises clustering at round times and sizes the spike", dimension: estimates, tier: 2}
+        - {point: "Storage for run history", dimension: estimates, tier: 1}
+  - import_key: ps-jobs-2
+    round: design
+    set: ps-jobs
+    stage: 2
+    topic_id: be-api-design
+    kind: short
+    difficulty: 2
+    prompt: "Job scheduler: the API and the data model."
+    reference_answer: >-
+      POST /jobs {name, schedule (cron or time), payload, retries, timeout} -> {job_id};
+      GET /jobs/{id}/runs. Job(job_id, schedule, next_run_at, payload, owner). Run(run_id, job_id,
+      scheduled_for, status, attempt, worker, started_at, finished_at). Access: "jobs with
+      next_run_at <= now" - an index on next_run_at, partitioned by time bucket at scale.
+    explanation: The due-jobs query shapes the index.
+    interview:
+      minutes: 6
+      points:
+        - {point: "Create a job and list its runs", dimension: api, tier: 1}
+        - {point: "Job and run entities with status and times", dimension: data_model, tier: 1}
+        - {point: "The due-jobs access pattern and its index", dimension: data_model, tier: 2}
+  - import_key: ps-jobs-3
+    round: design
+    set: ps-jobs
+    stage: 3
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 3
+    prompt: "Job scheduler: the high-level design. Follow one job from being due to finished."
+    reference_answer: >-
+      Scheduler nodes each own a partition of time buckets; every second each polls its due jobs,
+      enqueues a run on a queue, and advances next_run_at in the same transaction. Workers pull
+      runs, heartbeat while running, and report status. A run whose worker stops heartbeating is
+      re-queued. Results and logs go to the database and blob store.
+    explanation: Poll by partition, enqueue, lease to workers with heartbeats.
+    interview:
+      minutes: 8
+      points:
+        - {point: "Due jobs found and enqueued by partitioned schedulers", dimension: architecture, tier: 1}
+        - {point: "Workers pull from a queue and report status", dimension: architecture, tier: 1}
+        - {point: "Heartbeats or leases to detect dead workers", dimension: reliability, tier: 2}
+  - import_key: ps-jobs-4
+    round: design
+    set: ps-jobs
+    stage: 4
+    topic_id: ds-delivery-guarantees
+    kind: design
+    difficulty: 3
+    prompt: "Job scheduler: deep dive on making sure each scheduled run happens once, even when schedulers and workers crash."
+    reference_answer: >-
+      Exactly-once execution isn't achievable across failures; aim for at-least-once with
+      idempotency. Enqueue the run and advance next_run_at atomically (one transaction, or an
+      outbox) so a scheduler crash can't skip or double-enqueue. Each run has a unique run_id
+      (job + scheduled time); workers take a lease; a re-queued run reuses the same run_id so
+      jobs can dedupe. Cost: job authors must make work idempotent.
+    explanation: At-least-once plus idempotency keys; atomic enqueue-and-advance.
+    interview:
+      minutes: 10
+      points:
+        - {point: "States exactly-once is not achievable and picks at-least-once with idempotency", dimension: reliability, tier: 1}
+        - {point: "Atomic enqueue and schedule advance (transaction or outbox)", dimension: reliability, tier: 2}
+        - {point: "A stable run ID that lets jobs dedupe", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: "A worker is still running a job but its lease expires and another worker starts it. How do you stop the old one's results counting?"
+          answer: >-
+            Fencing tokens: each lease carries an increasing number, and the result store rejects
+            writes with an older token than the latest.
+          points: [{point: "Fencing tokens or lease versions checked on write", dimension: reliability, tier: 3}]
+        - question: "How do you handle the 100,000 jobs due at midnight?"
+          answer: >-
+            Spread them across scheduler partitions and workers, add jitter where exact timing
+            isn't needed, and autoscale workers ahead of known peaks.
+          points: [{point: "Spreads or smooths the spike", dimension: scaling, tier: 2}]
+
+  # ---------------------------------------------------------------- photo sharing
+  - import_key: ps-photos-0
+    round: design
+    set: ps-photos
+    stage: 0
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 1
+    prompt: "Design a photo-sharing app (upload photos, follow people, see their photos). First: the requirements."
+    reference_answer: >-
+      Functional: upload a photo with a caption, follow users, view a feed of followees' photos.
+      Non-functional: 10M daily users, uploads 1 per user a day, views 50x uploads, feed loads in
+      under 300 ms, photos never lost. Most important: fast photo loading; feeds may be slightly
+      stale. Out of scope: comments, messaging, video.
+    explanation: Heavy reads of large files.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Upload, follow and feed flows", dimension: requirements, tier: 1}
+        - {point: "Read-heavy scale and latency stated", dimension: requirements, tier: 1}
+        - {point: "Durability of photos and acceptable feed staleness", dimension: requirements, tier: 2}
+  - import_key: ps-photos-1
+    round: design
+    set: ps-photos
+    stage: 1
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: "Photo sharing: estimate uploads and views per second, storage per year, and bandwidth for views."
+    reference_answer: >-
+      Uploads 10M/day = about 100/s (300 at peak); views 500M/day = 5,000/s (15,000 at peak). 500
+      KB per photo = 5 TB a day, about 2 PB a year (more with resized copies). Views 15,000/s x
+      200 KB thumbnails = 3 GB/s at peak. Decides: blob storage plus a CDN; the database holds
+      only metadata.
+    explanation: Bandwidth and storage, not request rate, dominate.
+    interview:
+      minutes: 5
+      points:
+        - {point: "Uploads and views per second with a peak", dimension: estimates, tier: 1}
+        - {point: "Storage per year", dimension: estimates, tier: 1}
+        - {point: "View bandwidth and the conclusion (CDN, blob store)", dimension: estimates, tier: 2}
+  - import_key: ps-photos-2
+    round: design
+    set: ps-photos
+    stage: 2
+    topic_id: be-api-design
+    kind: short
+    difficulty: 2
+    prompt: "Photo sharing: the API and the data model, including how a large upload works."
+    reference_answer: >-
+      POST /photos/upload-url -> a pre-signed URL; the client uploads straight to the blob store;
+      POST /photos {blob_key, caption} -> {photo_id}; GET /feed?cursor=. Photo(photo_id, owner_id,
+      blob_key, caption, created_at); Follow(follower_id, followee_id). Metadata in a database;
+      files and resized copies in a blob store.
+    explanation: Pre-signed uploads keep large files off the API servers.
+    interview:
+      minutes: 6
+      points:
+        - {point: "Upload, create and feed calls", dimension: api, tier: 1}
+        - {point: "Photo and follow entities", dimension: data_model, tier: 1}
+        - {point: "Direct-to-blob upload (pre-signed URL) for large files", dimension: api, tier: 2}
+  - import_key: ps-photos-3
+    round: design
+    set: ps-photos
+    stage: 3
+    topic_id: ds-scalability
+    kind: design
+    difficulty: 2
+    prompt: "Photo sharing: the high-level design. Walk an upload and a feed load."
+    reference_answer: >-
+      Upload: client gets a pre-signed URL, uploads to the blob store, then creates the photo
+      record; an event triggers a worker to make thumbnails and push the photo ID into followers'
+      feeds (fan-out). Feed: API reads the user's feed list (cache, then store), gets photo
+      metadata, and returns CDN URLs; images load from the CDN.
+    explanation: Uploads go direct to storage; async workers handle thumbnails and fan-out.
+    interview:
+      minutes: 8
+      points:
+        - {point: "Upload walked through blob store, record, and async processing", dimension: architecture, tier: 1}
+        - {point: "Feed load walked through cache, metadata and CDN", dimension: architecture, tier: 1}
+        - {point: "Work the user shouldn't wait for is done by queue-driven workers", dimension: scaling, tier: 2}
+  - import_key: ps-photos-4
+    round: design
+    set: ps-photos
+    stage: 4
+    topic_id: be-object-storage
+    kind: design
+    difficulty: 2
+    prompt: "Photo sharing: deep dive on serving images fast worldwide and never losing an uploaded photo."
+    reference_answer: >-
+      Speed: resize to a few standard sizes at upload; serve through a CDN with long cache lifetimes
+      (immutable URLs with the photo ID); the client picks the size for its screen. Durability:
+      the blob store replicates across zones (and regions for disaster recovery); the photo record
+      is created only after the upload is confirmed; a background job finds orphaned or missing
+      blobs. Cost: storage for several sizes and cross-region replication.
+    explanation: CDN with immutable URLs; replicated blob storage; reconcile records and files.
+    interview:
+      minutes: 9
+      points:
+        - {point: "Precomputed sizes served through a CDN", dimension: scaling, tier: 1}
+        - {point: "Replicated storage for durability", dimension: reliability, tier: 1}
+        - {point: "Consistency between records and files (orphans, missing blobs)", dimension: reliability, tier: 2}
+      follow_ups:
+        - question: "A user deletes a photo. How do you make sure the CDN stops serving it?"
+          answer: >-
+            Delete the record and the blobs, then purge the CDN URLs (or use signed URLs that
+            expire, so cached copies stop working).
+          points: [{point: "CDN purge or expiring signed URLs", dimension: architecture, tier: 2}]
+        - question: "Why make image URLs immutable?"
+          answer: >-
+            A URL that never changes content can be cached forever at the CDN and in browsers; an
+            edit gets a new URL instead of invalidating caches.
+          points: [{point: "Immutable URLs allow long caching", dimension: scaling, tier: 2}]
+
+  # ---------------------------------------------------------------- ML: product search ranking
+  - import_key: ps-mlsearch-0
+    round: design
+    set: ps-mlsearch
+    stage: 0
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 2
+    prompt: "Design the ranking for an online shop's product search. First: frame the problem and the requirements."
+    reference_answer: >-
+      Given a query and user, rank matching products so the user buys. Business metric: revenue or
+      conversion per search; offline: NDCG on purchases and clicks. 10M searches a day, results
+      under 300 ms, new products appear daily. Out of scope: query spelling, ads.
+    explanation: The prediction, both metrics, latency, and freshness.
+    interview:
+      ml: true
+      minutes: 5
+      points:
+        - {point: "The ranking task stated", dimension: requirements, topic_id: ml-fundamentals, tier: 1}
+        - {point: "A business metric and an offline metric", dimension: requirements, topic_id: ml-evaluation, tier: 1}
+        - {point: "Latency and freshness needs", dimension: requirements, tier: 2}
+  - import_key: ps-mlsearch-1
+    round: design
+    set: ps-mlsearch
+    stage: 1
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 2
+    prompt: "Product search ranking: estimate the serving load and the training data size."
+    reference_answer: >-
+      10M searches/day = about 100/s, 300/s at peak; each ranks about 500 matching products, so
+      150,000 product scorings a second at peak. Training: 10M searches x 20 impressions = 200M
+      examples a day; 30 days = 6B examples. Decides: a light ranking model or two stages; training
+      on a sample.
+    explanation: Scorings per second, not searches, size the ranker.
+    interview:
+      ml: true
+      minutes: 5
+      points:
+        - {point: "Searches per second and scorings per second", dimension: estimates, tier: 1}
+        - {point: "Training examples over a window", dimension: estimates, tier: 1}
+        - {point: "What the numbers decide for the model", dimension: estimates, tier: 2}
+  - import_key: ps-mlsearch-2
+    round: design
+    set: ps-mlsearch
+    stage: 2
+    topic_id: ml-features
+    kind: short
+    difficulty: 2
+    prompt: "Product search ranking: labels and features."
+    reference_answer: >-
+      Labels: purchase (strong), add to cart, click (weak); unclicked impressions above a click as
+      negatives. Features: query-product text match (BM25, embedding similarity), product
+      (price, rating, sales, stock), user (past categories, price range), context. Position is
+      logged and corrected for (clicks favour the top). Same features offline and online.
+    explanation: Graded labels, position bias, and query-product features.
+    interview:
+      ml: true
+      minutes: 6
+      points:
+        - {point: "Labels from purchases and clicks, with negatives", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "Query-product, product and user feature groups", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "Position bias recognised", dimension: data_model, topic_id: ml-features, tier: 2}
+  - import_key: ps-mlsearch-3
+    round: design
+    set: ps-mlsearch
+    stage: 3
+    topic_id: ml-serving
+    kind: design
+    difficulty: 2
+    prompt: "Product search ranking: training and serving."
+    reference_answer: >-
+      Serving: the search index retrieves about 500 matches; a gradient-boosted ranker scores them
+      with features from a feature store; business rules (stock, diversity) re-rank; top 50
+      returned in under 300 ms. Training: daily from logged impressions; evaluate NDCG offline;
+      A/B test conversion before ramping.
+    explanation: Retrieval then a ranker, then an online test.
+    interview:
+      ml: true
+      minutes: 8
+      points:
+        - {point: "Retrieval then ranking on the request path", dimension: architecture, topic_id: ml-serving, tier: 1}
+        - {point: "A training pipeline from logs with offline evaluation", dimension: architecture, topic_id: ml-training-pipelines, tier: 1}
+        - {point: "An A/B test on the business metric before rollout", dimension: architecture, topic_id: ml-serving, tier: 2}
+  - import_key: ps-mlsearch-4
+    round: design
+    set: ps-mlsearch
+    stage: 4
+    topic_id: ml-monitoring
+    kind: design
+    difficulty: 3
+    prompt: "Product search ranking: deep dive on new products, which have no clicks or sales yet."
+    reference_answer: >-
+      Cold start: a ranker trained on engagement scores new products low, so they never get the
+      engagement to rise. Options: content features (text, category, price, seller quality) so
+      the model scores them without history; an exploration slot that shows some new products;
+      a boost that decays over days. Choose content features plus a small exploration budget; cost
+      is some lost conversion on explored slots. Monitor new-product impression share.
+    explanation: Name the feedback loop; content features plus exploration.
+    interview:
+      ml: true
+      minutes: 10
+      points:
+        - {point: "Explains why new products get stuck (feedback loop)", dimension: tradeoffs, topic_id: ml-monitoring, tier: 1}
+        - {point: "Options compared and one chosen with its cost", dimension: tradeoffs, tier: 1}
+        - {point: "Something monitored to show it works", dimension: reliability, topic_id: ml-monitoring, tier: 2}
+      follow_ups:
+        - question: "Conversion drops 5% a week after a new model ships, though offline NDCG improved. What do you check?"
+          answer: >-
+            Training-serving skew (features differing online), data drift since training, and
+            whether the offline labels still match purchases; compare predictions online versus
+            offline on the same requests.
+          points: [{point: "Checks skew, drift and offline-online mismatch", dimension: reliability, topic_id: ml-monitoring, tier: 2}]
+        - question: "How would you stop the ranker from favouring only cheap products?"
+          answer: >-
+            Optimise for revenue or margin, not just clicks; add business constraints or a
+            diversity re-rank.
+          points: [{point: "Aligns the objective or adds constraints", dimension: tradeoffs, tier: 2}]
+
+  # ---------------------------------------------------------------- ML: comment spam detection
+  - import_key: ps-mlspam-0
+    round: design
+    set: ps-mlspam
+    stage: 0
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 2
+    prompt: "Design spam detection for comments on a large site. First: frame the problem and the requirements."
+    reference_answer: >-
+      Classify each new comment as spam or not before or just after it's shown. Business: spam
+      seen per user and good comments wrongly hidden; offline: precision and recall at the
+      threshold (spam is a few percent). 1M comments a day, decision in under 200 ms, spammers adapt.
+      Out of scope: account bans, image spam.
+    explanation: Both error types cost something; spammers adapt.
+    interview:
+      ml: true
+      minutes: 5
+      points:
+        - {point: "The classification task and when it runs", dimension: requirements, topic_id: ml-fundamentals, tier: 1}
+        - {point: "Metrics for both kinds of error", dimension: requirements, topic_id: ml-evaluation, tier: 1}
+        - {point: "Adversarial drift named", dimension: requirements, tier: 2}
+  - import_key: ps-mlspam-1
+    round: design
+    set: ps-mlspam
+    stage: 1
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: "Comment spam detection: estimate the scoring load and the labelling workload."
+    reference_answer: >-
+      1M comments/day = about 10/s, 50/s at peak - easy for one model server. Labels: user reports
+      plus moderator review; reviewing 1% of comments is 10,000 a day, about 20 moderator-days, so
+      sample smartly (uncertain scores first).
+    explanation: Serving is cheap; labelling is the bottleneck.
+    interview:
+      ml: true
+      minutes: 4
+      points:
+        - {point: "Scoring rate per second", dimension: estimates, tier: 1}
+        - {point: "Labelling volume and its cost", dimension: estimates, tier: 2}
+        - {point: "Concludes labelling, not serving, is the constraint", dimension: estimates, tier: 2}
+  - import_key: ps-mlspam-2
+    round: design
+    set: ps-mlspam
+    stage: 2
+    topic_id: ml-features
+    kind: short
+    difficulty: 2
+    prompt: "Comment spam detection: labels and features."
+    reference_answer: >-
+      Labels: moderator decisions (clean), user reports (noisy), deleted-by-author signals.
+      Features: text (embedding, links, repeated characters), account (age, past removals, posting
+      rate), behaviour (same text across many posts, burst rate), context (thread, time). Velocity
+      features computed in a stream; the same definitions used for training.
+    explanation: Account and behaviour features are harder for spammers to fake than text.
+    interview:
+      ml: true
+      minutes: 6
+      points:
+        - {point: "Label sources and their quality", dimension: data_model, topic_id: ml-data-labelling, tier: 1}
+        - {point: "Text, account and behaviour features", dimension: data_model, topic_id: ml-features, tier: 1}
+        - {point: "Behaviour or velocity features computed fresh", dimension: data_model, topic_id: ml-features, tier: 2}
+  - import_key: ps-mlspam-3
+    round: design
+    set: ps-mlspam
+    stage: 3
+    topic_id: ml-serving
+    kind: design
+    difficulty: 2
+    prompt: "Comment spam detection: training and serving, including what happens to borderline comments."
+    reference_answer: >-
+      On post, the comment service calls the classifier; high scores are hidden, low ones shown,
+      the uncertain middle shown but queued for moderator review. Rules catch known patterns
+      instantly. Training weekly (and on demand) from moderator labels; new models shadowed then
+      ramped. Moderator decisions flow back as labels.
+    explanation: Three bands with human review in the middle; labels flow back.
+    interview:
+      ml: true
+      minutes: 8
+      points:
+        - {point: "Scoring at post time with thresholds for actions", dimension: architecture, topic_id: ml-serving, tier: 1}
+        - {point: "Human review for uncertain cases feeding labels back", dimension: architecture, topic_id: ml-data-labelling, tier: 1}
+        - {point: "Retraining and safe rollout", dimension: architecture, topic_id: ml-training-pipelines, tier: 2}
+  - import_key: ps-mlspam-4
+    round: design
+    set: ps-mlspam
+    stage: 4
+    topic_id: ml-monitoring
+    kind: design
+    difficulty: 3
+    prompt: "Comment spam detection: deep dive on spammers changing tactics week to week."
+    reference_answer: >-
+      The model decays as spam changes. Options: retrain more often (cheap, but lags new tactics),
+      add rules for new patterns quickly (fast, brittle), use features that are hard to change
+      (account age, behaviour) over text. Choose all three in layers: rules for instant response,
+      frequent retraining, robust features. Monitor report rates, the score distribution, and
+      precision on a fresh labelled sample each week.
+    explanation: Layers of defence and drift monitoring.
+    interview:
+      ml: true
+      minutes: 10
+      points:
+        - {point: "Explains decay from adversarial drift", dimension: tradeoffs, topic_id: ml-monitoring, tier: 1}
+        - {point: "Options compared with a layered choice", dimension: tradeoffs, tier: 1}
+        - {point: "Concrete monitoring of drift", dimension: reliability, topic_id: ml-monitoring, tier: 2}
+      follow_ups:
+        - question: "Why might user reports alone be poor labels?"
+          answer: >-
+            They're noisy and biased: people report what they disagree with, and spam nobody sees
+            is never reported.
+          points: [{point: "Names noise and selection bias in reports", dimension: data_model, topic_id: ml-data-labelling, tier: 2}]
+        - question: "How do you choose the hide threshold?"
+          answer: >-
+            From the cost of each error - spam shown versus good comments hidden - measured on a
+            labelled sample, and tuned per site area if costs differ.
+          points: [{point: "Threshold from error costs on labelled data", dimension: tradeoffs, topic_id: ml-evaluation, tier: 2}]

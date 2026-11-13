@@ -13,6 +13,7 @@ import { IslandHost } from './components/Island'
 import { cancelOnInteraction, morphEveryNavigation } from './transitions'
 import './index.css'
 import { ApplicationPage } from './pages/Application'
+import { CrashedPage } from './pages/Crashed'
 import { CodebasePage } from './pages/Codebase'
 import { CodebasesPage } from './pages/Codebases'
 import { InterviewsPage } from './pages/Interviews'
@@ -47,13 +48,15 @@ const PHONE_ROUTES = (
     <Route path="/login" element={<LoginPage />} />
     <Route path="/session/:id" element={<SessionPage />} />
     <Route element={<PhoneLayout />}>
-      <Route index element={<PocketTodayPage />} />
-      <Route path="/progress" element={<ProgressPage />} />
-      <Route path="/topics" element={<TopicsPage />} />
-      <Route path="/topic/:id" element={<TopicPage />} />
-      <Route path="/stats" element={<StatsPage />} />
-      <Route path="/more" element={<MorePage />} />
-      <Route path="*" element={<OnYourMacPage />} />
+      <Route errorElement={<CrashedPage />}>
+        <Route index element={<PocketTodayPage />} />
+        <Route path="/progress" element={<ProgressPage />} />
+        <Route path="/topics" element={<TopicsPage />} />
+        <Route path="/topic/:id" element={<TopicPage />} />
+        <Route path="/stats" element={<StatsPage />} />
+        <Route path="/more" element={<MorePage />} />
+        <Route path="*" element={<OnYourMacPage />} />
+      </Route>
     </Route>
   </>
 )
@@ -62,28 +65,34 @@ const MAC_ROUTES = (
   <>
     <Route path="/session/:id" element={<SessionPage />} />
     <Route element={<Layout />}>
-      <Route index element={<TodayPage />} />
-      <Route path="/welcome" element={<WelcomePage />} />
-      <Route path="/map" element={<MapPage />} />
-      <Route path="/topic/:id" element={<TopicPage />} />
-      <Route path="/library" element={<LibraryPage />} />
-      <Route path="/projects" element={<ProjectsPage />} />
-      <Route path="/progress" element={<ProgressPage />} />
-      <Route path="/stats" element={<StatsPage />} />
-      <Route path="/settings" element={<SettingsPage />} />
-      <Route path="/interviews" element={<InterviewsPage />} />
-      <Route path="/interviews/:id" element={<ApplicationPage />} />
-      <Route path="/codebases" element={<CodebasesPage />} />
-      <Route path="/codebases/:slug" element={<CodebasePage />} />
-      <Route path="*" element={<NotFoundPage />} />
+      <Route errorElement={<CrashedPage />}>
+        <Route index element={<TodayPage />} />
+        <Route path="/welcome" element={<WelcomePage />} />
+        <Route path="/map" element={<MapPage />} />
+        <Route path="/topic/:id" element={<TopicPage />} />
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/progress" element={<ProgressPage />} />
+        <Route path="/stats" element={<StatsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/interviews" element={<InterviewsPage />} />
+        <Route path="/interviews/:id" element={<ApplicationPage />} />
+        <Route path="/codebases" element={<CodebasesPage />} />
+        <Route path="/codebases/:slug" element={<CodebasePage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
     </Route>
   </>
 )
 
+/** A page that throws shows the crash page inside its layout (the top frame and menu stay); a throw in
+ * a layout or a session takes the whole window. Nothing ever leaves a blank screen. */
+const ROUTES = <Route errorElement={<CrashedPage full />}>{CLOUD ? PHONE_ROUTES : MAC_ROUTES}</Route>
+
 // A data router: it's what runs a navigation inside a View Transition (pages flow into each other).
 // Each page's data is fetched before the transition starts (and when you point at a link to it), so
 // pages fade in with their content rather than a skeleton.
-const router = morphEveryNavigation(createBrowserRouter(createRoutesFromElements(CLOUD ? PHONE_ROUTES : MAC_ROUTES)), prefetchPage)
+const router = morphEveryNavigation(createBrowserRouter(createRoutesFromElements(ROUTES)), prefetchPage)
 prefetchOnIntent()
 cancelOnInteraction()
 

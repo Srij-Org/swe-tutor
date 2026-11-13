@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useTitle } from '../title'
 import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step } from '../api'
 import { InterviewStep } from '../components/session/InterviewStep'
 import { ItemStep } from '../components/session/ItemStep'
@@ -20,6 +21,8 @@ import { TutorPanel, useTutor } from '../components/Tutor'
 import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
+import { typing } from '../focus'
+import { clearDrafts, sessionScope, stepScope } from '../drafts'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -94,11 +97,6 @@ function Tally({ right, learned }: { right: number; learned: number }) {
   )
 }
 
-function isTyping(e: KeyboardEvent) {
-  const el = e.target
-  if (!(el instanceof HTMLElement)) return false
-  return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
-}
 
 /** The phone's session header, clear of the Dynamic Island: leave, how far you are, and a menu for
  * skipping a question or ending the session (each a second tap to confirm). */
@@ -189,6 +187,8 @@ export function SessionPage() {
   const [advancing, setAdvancing] = useState(false)
   const [ending, setEnding] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
+  /** What was being done when `advanceError` happened, so Try again does that (not always "next"). */
+  const [failed, setFailed] = useState<'next' | 'skip' | 'end' | null>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
   const [loadedOnce, setLoadedOnce] = useState(false)
@@ -209,7 +209,7 @@ export function SessionPage() {
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === '?' && !isTyping(e)) {
+      if (e.key === '?' && !typing(e.target)) {
         e.preventDefault()
         setShowKeys(true)
       }
@@ -219,7 +219,13 @@ export function SessionPage() {
   }, [])
 
   const step = current.data
+  useTitle(step && step.type !== 'complete' ? `${step.topic.name}: session` : 'Session')
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
+  // A finished session has nothing left to answer: any drafts it left (drafts.ts) go.
+  const complete = step?.type === 'complete'
+  useEffect(() => {
+    if (complete) clearDrafts(sessionScope(sessionId))
+  }, [complete, sessionId])
   const pastCount = (step && step.type !== 'complete' && step.progress.past) || 0
   // An earlier step opens at its top; coming back puts you where you were on the step you're on.
   const scroller = useRef<HTMLDivElement>(null)
@@ -254,6 +260,8 @@ export function SessionPage() {
   // beside Obsidian), so it starts open only where it fits.
   const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
   const { setOpen: setTutorOpen } = tutor
+  // Whether you opened the tutor yourself (its input then takes the keyboard), not a coding step docking it.
+  const [tutorByHand, setTutorByHand] = useState(false)
   // Each step opens with the tutor where it belongs: docked beside a workspace (on a wide window),
   // put away for reading (it slides over when you ask). An earlier step you look back at is read.
   const working = stepLayout(step)
@@ -261,7 +269,22 @@ export function SessionPage() {
   const stepId = step && step.type !== 'complete' ? (step.type === 'item' ? `item:${step.item.id}` : `${step.type}:${step.topic.id}`) : null
   useEffect(() => {
     if (stepId && !CLOUD) setTutorOpen(working === 'workspace' && window.matchMedia(WIDE).matches)
+    setTutorByHand(false)
   }, [stepId, working, setTutorOpen])
+
+  // A new step takes the keyboard: its answer box if it has one (so you can type straight away),
+  // otherwise the step itself, so Tab starts there. Unless the step focused something of its own.
+  const stepBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = stepBox.current
+    if (CLOUD || !stepId || !box) return // on the phone a focused box would bring the keyboard up
+    const id = requestAnimationFrame(() => {
+      if (document.activeElement !== box && box.contains(document.activeElement)) return
+      const field = box.querySelector<HTMLElement>('textarea:not([disabled]):not(.inputarea), input[type="text"]:not([disabled])')
+      ;(field ?? box).focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [stepId])
   useEffect(() => {
     // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
     // leaving it over the question.
@@ -272,19 +295,24 @@ export function SessionPage() {
   }, [setTutorOpen])
 
   const go = async (path: 'next' | 'skip') => {
+    // A skipped step never comes back: its half-written answer goes with it.
+    const skipped = path === 'skip' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
     setViewing(null)
     setMoved(true)
     setAdvancing(true)
     setAdvanceError(null)
-    qc.setQueryData(key, undefined)
+    setFailed(null)
     try {
       const next = await api.post<Step>(`/sessions/${sessionId}/${path}`)
+      if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)
       setDraft({ text: '', hintLevel: 0 })
       setAnswered(false)
-      window.scrollTo({ top: 0 })
+      const scrolls = scrollEl() // the new step opens at its top (the page scrolls inside this, not the window)
+      if (scrolls) scrolls.scrollTop = 0
     } catch (e) {
       setAdvanceError(e)
+      setFailed(path)
     } finally {
       setAdvancing(false)
       qc.invalidateQueries({ queryKey: ['today'] })
@@ -305,11 +333,13 @@ export function SessionPage() {
     setEnding(true)
     setAdvancing(true)
     setAdvanceError(null)
+    setFailed(null)
     try {
       const r = await api.post<{ summary: SessionSummary }>(`/sessions/${sessionId}/end`)
       qc.setQueryData(key, { type: 'complete', summary: r.summary })
     } catch (e) {
       setAdvanceError(e)
+      setFailed('end')
     } finally {
       setEnding(false)
       setAdvancing(false)
@@ -343,6 +373,8 @@ export function SessionPage() {
           : 'complete'
 
   const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
+  // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
+  const noTutor = step?.type === 'item' && step.interview?.ladder?.tutor === false && !step.step.answered && !answered
   const canEnd = !!step && step.type !== 'complete' && !ending
   const canBack = pastCount > 0 && !loading && !error && step?.type !== 'complete'
   // Focus mode: a few quiet seconds on an unanswered question and what's around it fades.
@@ -360,7 +392,7 @@ export function SessionPage() {
   // ← goes back a step and → forward again; Esc (or ↵) returns to the step you're on.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || !canBack) return
+      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || !canBack) return
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
         back()
@@ -400,7 +432,7 @@ export function SessionPage() {
           <div className="flex-1">
             {progress && inDrill(step) ? (
               <p className="text-xs text-muted">
-                Interview drill · question {progress.done + 1} · end it whenever you like
+                Interview drill · question {(progress.questions ?? progress.done) + 1} · end it whenever you like
               </p>
             ) : progress && (
               <>
@@ -443,8 +475,15 @@ export function SessionPage() {
               <Flag className="h-4 w-4" /> {endConfirm.armed ? 'Click again to end' : 'End session'}
             </Button>
           )}
-          {!tutor.open && step && step.type !== 'complete' && (
-            <Button variant="ghost" size="sm" onClick={() => tutor.setOpen(true)}>
+          {!tutor.open && step && step.type !== 'complete' && !noTutor && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setTutorByHand(true)
+                tutor.setOpen(true)
+              }}
+            >
               <Bot className="h-4 w-4" /> Tutor
             </Button>
           )}
@@ -458,8 +497,10 @@ export function SessionPage() {
         {showKeys && <ShortcutsOverlay onClose={closeKeys} />}
         <div ref={scroller} className={CLOUD ? '' : 'flex-1 overflow-y-auto'}>
           <div
+            ref={stepBox}
+            tabIndex={-1}
             data-layout={layout}
-            className={CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]')}
+            className={clsx('outline-none', CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]'))}
           >
             {step?.type !== 'complete' && (
               <div className="focus-dim">
@@ -477,27 +518,17 @@ export function SessionPage() {
               <div className="space-y-3">
                 <ErrorBox
                   error={error}
-                  onRetry={error instanceof ApiError && error.status === 404 ? undefined : () => (advanceError ? go('next') : current.refetch())}
+                  onRetry={
+                    error instanceof ApiError && error.status === 404
+                      ? undefined
+                      : () => (failed === 'end' ? endSession() : failed ? go(failed) : current.refetch())
+                  }
                 />
                 <p className="text-sm">
                   <Link to="/" className="text-accent underline">
                     Back to Today
                   </Link>
                 </p>
-                {error instanceof ApiError && error.code === 'billing' && (
-                  <p className="text-sm">
-                    <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer" className="text-accent underline">
-                      Open Anthropic billing
-                    </a>
-                  </p>
-                )}
-                {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
-                  <p className="text-sm">
-                    <Link to="/settings" className="text-accent underline">
-                      Add your API key in Settings
-                    </Link>
-                  </p>
-                )}
               </div>
             )}
             {viewing !== null && !loading && !error && (
@@ -569,7 +600,7 @@ export function SessionPage() {
           </div>
         </div>
       </div>
-      {!CLOUD && tutor.open && step && step.type !== 'complete' && (
+      {!CLOUD && tutor.open && step && step.type !== 'complete' && !noTutor && (
         <aside
           className={clsx(
             'focus-dim border-l border-border bg-surface',
@@ -583,6 +614,7 @@ export function SessionPage() {
             draft={draft.text}
             hintLevel={draft.hintLevel}
             onClose={() => tutor.setOpen(false)}
+            takeFocus={tutorByHand}
             topic={looked?.topic ?? step.topic}
             note={
               looked || step.type !== 'item' || answered || step.step.answered

@@ -1,12 +1,13 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { islandError } from '../Island'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
+import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -15,7 +16,9 @@ import { SnippetLinks } from '../codebase/CodeViewer'
 import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
 import { CLOUD } from '../../mode'
+import { acting, typing } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
+import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -41,11 +44,6 @@ const MAX_HINTS = 4
 const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell',
   'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
-function isTyping(e: KeyboardEvent) {
-  const el = e.target
-  if (!(el instanceof HTMLElement)) return false
-  return el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable || !!el.closest('.monaco-editor')
-}
 
 export function ItemStep({
   data,
@@ -63,14 +61,24 @@ export function ItemStep({
   onDraftChange: (text: string, hintLevel: number) => void
 }) {
   const { item } = data
-  const [draft, setDraftState] = useState<Draft>(() => initialDraft(item))
+  // Kept if you click away before submitting (another step, page or tab, a reload): drafts.ts.
+  const [draft, setDraftState, clearKept] = useDraft<Draft>(
+    data.step.answered ? null : itemDraftKey(sessionId, data),
+    () => initialDraft(item),
+  )
+  // A restored draft: the tutor sees it as context, like one typed now.
+  useEffect(() => {
+    if (!isBlank(draft, initialDraft(item))) onDraftChange(draftText(item, draft), 0)
+  }, [])
   const [hints, setHints] = useState(0)
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  /** The button that sent the answer being marked (`c3`, `dk`, `new`): only it shows the spinner. */
+  const [sentWith, setSentWith] = useState<string | null>(null)
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
   const twoStep = useTwoStep()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const activeMs = useActiveTime()
   const isDiagnostic = data.context === 'diagnostic'
   const paused = useContext(StepPaused)
@@ -106,7 +114,7 @@ export function ItemStep({
       : undefined
 
   // Two-tier: letter keys pick the answer, then (once one is picked) the reason; Esc goes back.
-  const [pickingReason, setPickingReason] = useState(false)
+  const [pickingReason, setPickingReason] = useState(() => item.kind === 'two_tier' && draft.choice !== undefined)
   // ⌘↵ in an answer box leaves it, so the confidence keys work: their row is highlighted.
   const [leftBox, setLeftBox] = useState(false)
   useEffect(() => {
@@ -127,6 +135,7 @@ export function ItemStep({
     if (submitting || result) return
     if (!dontKnow && !unfamiliar && !hasAnswer(item, draft)) return
     setSubmitting(true)
+    setSentWith(dontKnow ? 'dk' : unfamiliar ? 'new' : `c${confidence}`)
     setError(null)
     try {
       const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
@@ -138,11 +147,12 @@ export function ItemStep({
         hints_used: hints,
       })
       setResult(r)
+      clearKept()
       if (unfamiliar) setNewToMe(true)
       onAnswered(r)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(e)
     } finally {
       setSubmitting(false)
     }
@@ -151,12 +161,14 @@ export function ItemStep({
   const hint = () => {
     if (hints >= MAX_HINTS || result || isDiagnostic) return
     const next = hints + 1
-    setHints(next)
-    onDraftChange(draftText(item, draft), next)
-    tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
+    // Asked first: a hint the tutor didn't take (it's still replying) isn't counted against the answer.
+    const taken = tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
       draft: draftText(item, draft),
       hintLevel: next,
     })
+    if (!taken) return
+    setHints(next)
+    onDraftChange(draftText(item, draft), next)
   }
 
   // "Just show me the answer": back to the plain "I don't know" view, with the answer.
@@ -178,13 +190,14 @@ export function ItemStep({
       if (paused) return // looking back at an earlier step
       if (newToMe || plan) return // the panel and the plan have their own keys
       if (result) {
-        if (e.key === 'Enter' && (!isTyping(e) || mod)) {
+        // Not on a button, link or disclosure: there Enter is that control's own (Save note, Dispute grade).
+        if (e.key === 'Enter' && (!acting(e.target) || (mod && typing(e.target)))) {
           e.preventDefault()
           onContinue()
         }
         return
       }
-      if (isTyping(e)) {
+      if (typing(e.target)) {
         if (mod && e.key === 'Enter') {
           e.preventDefault()
           ;(e.target as HTMLElement).blur()
@@ -362,7 +375,7 @@ export function ItemStep({
         </div>
       )}
 
-      {error && <p className="text-sm text-bad">{error}</p>}
+      {error != null && <ErrorBox error={error} />}
 
       {!result && CLOUD ? (
         <PhoneAnswerBar
@@ -375,7 +388,9 @@ export function ItemStep({
       ) : !result ? (
         <div className="space-y-3 border-t border-border pt-4">
           <p className="text-sm text-muted" aria-live="polite">
-            {twoStep.armed ? (
+            {submitting ? (
+              <span className="font-medium text-text">Marking your answer…</span>
+            ) : twoStep.armed ? (
               <span className="font-medium text-accent">
                 {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm, or choose another.
               </span>
@@ -399,8 +414,8 @@ export function ItemStep({
               <Button
                 key={c.value}
                 onClick={() => twoStep.press(`c${c.value}`, () => submit(c.value))}
-                disabled={!hasAnswer(item, draft)}
-                loading={submitting}
+                disabled={!hasAnswer(item, draft) || submitting}
+                loading={submitting && sentWith === `c${c.value}`}
                 variant={c.value >= 3 ? 'primary' : 'secondary'}
                 className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
                 aria-pressed={twoStep.armed === `c${c.value}`}
@@ -630,13 +645,25 @@ export function FeedbackView({
 
   const dispute = async () => {
     if (!result.attempt_id || !reason.trim()) return
-    const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
-    setDisputeResult(r)
-    setDisputing(false)
+    try {
+      const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
+      setDisputeResult(r)
+      setDisputing(false)
+    } catch (e) {
+      islandError(e)
+    }
   }
 
+  // The feedback opens at its verdict: if that landed low on the screen (a long question above it),
+  // bring it up, rather than opening at the Continue button below the explanation.
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = top.current
+    if (el && !past && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' })
+  }, [])
+
   return (
-    <div className="animate-step-in space-y-4 border-t border-border pt-4">
+    <div ref={top} className="animate-step-in scroll-mt-24 space-y-4 border-t border-border pt-4">
       <div
         className={clsx(
           'flex flex-wrap items-center gap-3 rounded-lg border p-3',

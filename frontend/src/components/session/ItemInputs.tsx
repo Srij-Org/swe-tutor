@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { Play, RotateCcw } from 'lucide-react'
 import { lazy, Suspense, useState, type InputHTMLAttributes } from 'react'
 import { api, type ItemPayload, type PromptCaseResult } from '../../api'
+import { islandError } from '../Island'
 import { Markdown } from '../Markdown'
 import { AS_TYPED, Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
@@ -486,6 +487,8 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
     setRunning(true)
     try {
       setResult(await api.post<RunResult>('/code/run', { code: draft.code ?? '', item_id: tests ? item.id : undefined }))
+    } catch (e) {
+      islandError(e)
     } finally {
       setRunning(false)
     }
@@ -516,7 +519,7 @@ export function RunOutput({ result }: { result: RunResult }) {
     return (
       <pre className="max-h-60 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">
         {result.stdout}
-        {result.stderr && <span className="text-red-300">{result.stderr}</span>}
+        {result.stderr && <span className="text-bad">{result.stderr}</span>}
         {!result.stdout && !result.stderr && <span className="text-[var(--code-muted)]">(no output)</span>}
       </pre>
     )
@@ -570,6 +573,8 @@ function PromptInput({ item, draft, setDraft, disabled }: { item: ItemPayload; d
     setRunning(true)
     try {
       setResults((await api.post<{ results: PromptCaseResult[] }>('/prompt/run', { item_id: item.id, prompt: draft.text ?? '' })).results)
+    } catch (e) {
+      islandError(e)
     } finally {
       setRunning(false)
     }
@@ -648,6 +653,8 @@ function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dr
     setRunning(true)
     try {
       setResult(await api.post<ShellRun>('/shell/run', { item_id: item.id, commands: draft.text ?? '' }))
+    } catch (e) {
+      islandError(e)
     } finally {
       setRunning(false)
     }

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.concepts import Concept
-from swe_tutor.curriculum.loader import CurriculumError, read_custom_topics, read_tracks, sync_to_db
+from swe_tutor.curriculum.loader import CurriculumError, is_drill_track, read_custom_topics, read_tracks, sync_to_db
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
@@ -30,6 +30,8 @@ HEADER = "# Topics added through curriculum research. Safe to edit by hand.\n"
 def research(graph: Graph, focus: str = "", concepts: list[Concept] | None = None) -> CurriculumProposal:
     outline = []
     for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
+        if is_drill_track(track.id):
+            continue  # taught only in interview drills
         names = ", ".join(f"{t} ({graph.topics[t].name})" for t in graph.track_topics(track.id))
         outline.append(f"## {track.id}: {track.name}\n{names}")
     core = "\n".join(f"- {c.id}: {c.name}" for c in concepts or [])

@@ -22,11 +22,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { kindLabel } from '../labels'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { axisTick, ChartTooltip, EndGlow, Fade, GRID, rampAt, shortDay } from '../components/charts'
 import { BrainReplay } from '../components/progress/BrainReplay'
-import { Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, StatTile, TrackBar } from '../components/ui'
+import { Button, Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
 
@@ -49,19 +50,18 @@ function Change({ now, before, format }: { now: number | null; before: number | 
 export function ProgressPage() {
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
   const drawable = useBrainDrawable()
-  if (progress.isLoading) return <Loading />
-  if (progress.error) return <div className="p-8"><ErrorBox error={progress.error} /></div>
+  if (progress.isLoading) return <Loading width={PAGE_WIDE} />
+  if (progress.error) return <PageError error={progress.error} onRetry={() => progress.refetch()} />
   const p = progress.data!
   const h = p.hero
   const replay = !CLOUD && drawable
   const tiles = (
     <div className={clsx('stagger grid grid-cols-2 gap-4', !replay && 'md:grid-cols-4')}>
-      <StatTile icon={GraduationCap} tone="sky" label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
-      <StatTile icon={Clock} tone="sky" label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
-      <StatTile icon={CalendarCheck} tone="sky" label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
+      <StatTile icon={GraduationCap} label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
+      <StatTile icon={Clock} label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
+      <StatTile icon={CalendarCheck} label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
       <StatTile
         icon={Target}
-        tone="sky"
         label="Right, last 7 days"
         value={pct(h.right_7d)}
         note={
@@ -73,10 +73,10 @@ export function ProgressPage() {
   return (
     <div>
       {replay && <BrainReplay milestones={p.milestones}>{tiles}</BrainReplay>}
-      <div className={CLOUD ? 'py-4' : 'mx-auto max-w-6xl px-6 py-8 max-sm:px-4'}>
+      <div className={CLOUD ? 'py-4' : PAGE_WIDE}>
         {!replay && (
           <>
-            <PageHeader icon={TrendingUp} tone="sky" title="Progress" subtitle="How far you've come, compared only with your own past." />
+            <PageHeader icon={TrendingUp} title="Progress" subtitle="How far you've come, compared only with your own past." />
             {tiles}
           </>
         )}
@@ -95,7 +95,7 @@ export function ProgressPage() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <SectionHeader icon={Mountain} tone="sky" title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
+            <SectionHeader icon={Mountain} title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
             <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
               {p.tracks.map((t) => (
                 <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
@@ -112,12 +112,6 @@ export function ProgressPage() {
   )
 }
 
-const KIND_LABEL: Record<string, string> = {
-  mcq: 'Multiple choice', short: 'Short answer', predict_output: 'Predict the output', parsons: 'Put lines in order',
-  numeric: 'Number or expression', code: 'Write code', modify: 'Change code', fix: 'Fix a bug', shell: 'Shell task',
-  scenario: 'Scenario', review_diff: 'Code review', design: 'Design writing',
-}
-
 /** Typical minutes per answer for each kind of question: slow formats with low scores stand out. */
 function TimeByKind({ p }: { p: ProgressData }) {
   const rows = p.time_by_kind
@@ -125,13 +119,13 @@ function TimeByKind({ p }: { p: ProgressData }) {
   const longest = Math.max(...rows.map((r) => r.median_minutes), 1)
   return (
     <Card className="mt-6">
-      <SectionHeader icon={Timer} tone="sky" title="Time per answer" subtitle="Typical minutes per answer for each kind of question, last 30 days." />
+      <SectionHeader icon={Timer} title="Time per answer" subtitle="Typical minutes per answer for each kind of question, last 30 days." />
       <ul className="mt-4 space-y-2.5">
         {rows.map((r) => (
           <li key={r.kind} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm max-sm:grid-cols-[7rem_1fr]">
-            <span className="truncate">{KIND_LABEL[r.kind] ?? r.kind}</span>
+            <span className="truncate">{kindLabel(r.kind)}</span>
             <ProgressBar value={r.median_minutes / longest} className="h-1.5" />
-            <span className="text-xs text-muted max-sm:col-span-2">
+            <span className="text-xs text-muted tabular-nums max-sm:col-span-2">
               {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}
             </span>
           </li>
@@ -140,7 +134,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
       <DataTable
         caption="Time per answer by kind of question"
         head={['Kind', 'Typical minutes', 'Right', 'Answers']}
-        rows={rows.map((r) => [KIND_LABEL[r.kind] ?? r.kind, r.median_minutes, pct(r.right), r.answers])}
+        rows={rows.map((r) => [kindLabel(r.kind), r.median_minutes, pct(r.right), r.answers])}
       />
     </Card>
   )
@@ -154,7 +148,6 @@ function GrowthChart({ p }: { p: ProgressData }) {
     <Card className="mt-6">
       <SectionHeader
         icon={GraduationCap}
-        tone="sky"
         title="Levels learned"
         subtitle={
           <>
@@ -220,9 +213,8 @@ function AccuracyChart({ p }: { p: ProgressData }) {
     <Card>
       <SectionHeader
         icon={Target}
-        tone="sky"
         title="Right first time, by week"
-        subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}–85% is the sweet spot: hard enough to be learning.`}
+        subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}% or a little above is the sweet spot: hard enough to be learning.`}
       />
       <div className="mt-4 h-56">
         <ResponsiveContainer>
@@ -270,7 +262,7 @@ function Consistency({ p }: { p: ProgressData }) {
   const bw = p.best_week
   return (
     <Card>
-      <SectionHeader icon={CalendarCheck} tone="sky" title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
+      <SectionHeader icon={CalendarCheck} title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
       <div className="mt-4 flex gap-3 overflow-x-auto">
         <div className="grid grid-rows-7 gap-[2px] pt-0 text-[10px] leading-3 text-muted" aria-hidden>
           {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => (
@@ -300,7 +292,7 @@ function Consistency({ p }: { p: ProgressData }) {
           ))}
           More
         </span>
-        <span>0 · up to 15 min · 30 · 60 · 2 h · more</span>
+        <span>minutes studied in a day: none, up to 15, 30, 60, 2 hours, more</span>
       </div>
       {bw.minutes > 0 && (
         <p className="mt-4 flex items-center gap-2 border-l border-heat-4 bg-surface-2/60 px-3 py-2 text-sm">
@@ -325,13 +317,13 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
   })
   return (
     <Card>
-      <SectionHeader icon={icon} tone={action ? 'rose' : 'emerald'} title={title} subtitle={subtitle} />
+      <SectionHeader icon={icon} tone={action ? 'bad' : 'good'} title={title} subtitle={subtitle} />
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-muted">{action ? 'Nothing stands out: no topic has several recent misses.' : 'Learn a level to see it here.'}</p>
       ) : (
         <ul className="mt-4 divide-y divide-border">
           {rows.map((r) => (
-            <li key={r.topic_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+            <li key={r.topic_id} className={clsx(ROW, '-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2.5')}>
               {/* Its heat: the deeper it's confirmed, the hotter; what needs work is marked as such. */}
               <span
                 className={clsx('h-8 w-[3px] shrink-0', action && 'bg-bad/70')}
@@ -339,7 +331,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
                 aria-hidden
               />
               <div className="min-w-0 flex-1">
-                <Link to={`/topic/${r.topic_id}`} className="font-medium hover:text-accent">{r.name}</Link>
+                <Link to={`/topic/${r.topic_id}`} className={ROW_LINK}>{r.name}</Link>
                 <p className="text-xs text-muted">
                   {r.track} · {r.confirmed ? `L${r.confirmed} confirmed` : r.learned ? `L${r.learned} learned` : 'not learned yet'}
                   {r.answers > 0 && ` · ${pct(r.right)} right lately`}
@@ -347,7 +339,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
                 </p>
               </div>
               {action && (
-                <div className="flex gap-2">
+                <div className={clsx(ROW_ABOVE, 'flex gap-2')}>
                   {r.has_notes && (
                     <Link to={`/topic/${r.topic_id}`} className="inline-flex items-center gap-1 text-xs text-muted hover:text-accent">
                       <NotebookPen className="h-3.5 w-3.5" /> Notes
@@ -378,7 +370,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
 function Milestones({ p }: { p: ProgressData }) {
   return (
     <Card>
-      <SectionHeader icon={Flag} tone="sky" title="Milestones" subtitle="Real steps forward, as they happened." />
+      <SectionHeader icon={Flag} title="Milestones" subtitle="Real steps forward, as they happened." />
       {p.milestones.length === 0 ? (
         <p className="mt-4 text-sm text-muted">Your first one comes with your first learned level.</p>
       ) : (
@@ -407,12 +399,12 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
       <table className="mt-2 w-full text-left">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="text-xs text-muted">{head.map((x) => <th key={x} className="py-1 font-medium">{x}</th>)}</tr>
+          <tr className="text-xs text-muted">{head.map((x, j) => <th key={x} className={clsx('py-1 font-medium', j > 0 && 'text-right')}>{x}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className={clsx('border-t border-border')}>
-              {r.map((c, j) => <td key={j} className="py-1">{c}</td>)}
+              {r.map((c, j) => <td key={j} className={clsx('py-1', j > 0 && 'text-right tabular-nums')}>{c}</td>)}
             </tr>
           ))}
         </tbody>

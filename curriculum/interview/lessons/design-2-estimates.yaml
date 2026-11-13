@@ -1,0 +1,127 @@
+lessons:
+  - topic_id: iv-design-estimates
+    level: 2
+    title: Estimates in a design interview
+    hook: >-
+      Two minutes of rough arithmetic tells you whether one database is enough or you need a
+      hundred machines. Interviewers want the numbers, and what you conclude from them.
+    parts:
+      - skill: Requests per second from users
+        explanation_md: |
+          Start from stated assumptions and round hard: one significant figure is plenty.
+
+          - **Requests per day** = daily active users x actions per user per day.
+          - **Average per second**: a day is about 86,400 seconds; use **100,000** (10⁵) to keep it
+            easy. So 10 million requests a day is about 100 per second.
+          - **Peak**: traffic isn't flat. Multiply the average by 2-10 (say which).
+          - **Reads and writes separately**: most systems read far more than they write, and the
+            ratio decides whether caching or replicas pay off.
+        worked_example:
+          problem: A photo app has 10M daily users. Each posts 1 photo a day and views 50. Estimate requests per second.
+          steps:
+            - subgoal: Requests per day
+              step: "Writes: 10M x 1 = 10M a day. Reads: 10M x 50 = 500M a day."
+              why_prompt: Why work out writes and reads separately?
+              why_answer: They scale differently and go to different parts of the design; a 50:1 read ratio points at caching.
+            - subgoal: Per second, average
+              step: "Writes: 10M / 10⁵ = 100 per second. Reads: 500M / 10⁵ = 5,000 per second."
+              why_prompt: Why divide by 10⁵ instead of 86,400?
+              why_answer: It's within 15% and keeps the arithmetic in your head; an interview estimate only needs the order of magnitude.
+            - subgoal: Peak
+              step: "Assume peak is 3x average: about 300 writes and 15,000 reads per second."
+              why_prompt: Why design for the peak rather than the average?
+              why_answer: The system has to survive its busiest minute; designing for the average means falling over every evening.
+          final_answer: About 300 writes and 15,000 reads per second at peak; read-heavy (50:1), so reads need a cache or replicas.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: A service gets 20 million requests a day. Roughly how many per second on average?
+            choices:
+              - About 20
+              - About 200
+              - About 2,000
+              - About 20,000
+            answer_index: 1
+            reference_answer: 20M / 10⁵ seconds = 200 per second.
+            explanation: A day is about 10⁵ seconds, so divide by a hundred thousand.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A messaging app has 50M daily users, each sending 40 messages and reading 200 a day.
+              Estimate peak messages sent per second and peak reads per second. State your peak factor.
+            rubric:
+              - Messages sent per day worked out (2 billion) and reads per day (10 billion)
+              - Divided by about 10⁵ for an average per second (about 20,000 sent, 100,000 read)
+              - A stated peak factor applied (e.g. 3x gives about 60,000 sent and 300,000 read per second)
+            reference_answer: >-
+              Sent: 50M x 40 = 2B a day, about 20,000 a second; at 3x peak about 60,000. Read: 50M x
+              200 = 10B a day, about 100,000 a second; at peak about 300,000.
+            explanation: The same three steps every time - per day, per second, peak - with each assumption said.
+      - skill: Storage, and what the numbers decide
+        explanation_md: |
+          **Storage** = size of one item x items per day x days kept. Give the result in GB or TB.
+          Count only what's big: a 100-byte row x billions matters; a user's name doesn't.
+
+          Then the step most people skip: **say what the numbers decide.** For example:
+
+          - Thousands of writes a second, terabytes a year: one database server won't hold it, plan
+            to partition.
+          - A heavy read ratio: a cache in front of the store, or read replicas.
+          - Large files (images, video): a blob store and a CDN, not the database.
+
+          Numbers that never come up again were wasted time.
+        worked_example:
+          problem: The photo app above stores each photo (500 KB) plus 1 KB of metadata. Estimate storage for 5 years, and say what it means.
+          steps:
+            - subgoal: Per day
+              step: "Photos: 10M x 500 KB = 5 TB a day. Metadata: 10M x 1 KB = 10 GB a day."
+              why_prompt: Why work out photos and metadata separately?
+              why_answer: They're three orders of magnitude apart and go in different stores; mixing them hides that.
+            - subgoal: Over the retention period
+              step: "5 years is about 2,000 days: photos about 10 PB, metadata about 20 TB."
+              why_prompt: Why round 1,825 days to 2,000?
+              why_answer: One significant figure is all an estimate needs, and round numbers make the next step easy.
+            - subgoal: So what
+              step: "Photos go in a blob store behind a CDN; 20 TB of metadata needs a partitioned database or a scalable key-value store."
+              why_prompt: What would happen if you stopped after the arithmetic?
+              why_answer: The interviewer has to guess whether you know why it matters; the conclusion is what's marked.
+          final_answer: About 10 PB of photos (blob store and CDN) and 20 TB of metadata (a partitioned store) over 5 years.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: >-
+              Your estimate says 50 writes per second and 2 GB of new data a year. What does that
+              suggest for the database?
+            choices:
+              - One database server, with a replica for safety
+              - A sharded database across many servers
+              - "No database: keep everything in a cache"
+            answer_index: 0
+            reasons:
+              - That load and size fit comfortably on a single modern server
+              - Any production system needs sharding from the start to scale
+              - Caches are faster than databases, so they should hold everything
+            reason_index: 0
+            reference_answer: One primary (with a replica for failover) handles 50 writes a second and a few GB easily.
+            explanation: Estimates can argue for a simpler design too. Sharding before you need it adds cost and complexity for nothing.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A logging service receives 100,000 log lines a second, each about 200 bytes, kept for 30
+              days. Estimate the storage and say one thing the number decides.
+            rubric:
+              - Bytes per day worked out (about 100,000 x 200 B x 10⁵ s = about 2 TB a day)
+              - Storage over 30 days (about 60 TB)
+              - A conclusion drawn from it (e.g. needs a distributed store, compression, or tiered/cheaper storage for older logs)
+            reference_answer: >-
+              100,000 x 200 B = 20 MB a second, about 2 TB a day, about 60 TB for 30 days. That's too
+              much for one machine: a distributed store, compressed, with older days on cheaper storage.
+            explanation: The arithmetic is half the marks; what you do because of it is the other half.
+    key_takeaways:
+      - Per day, then per second (divide by 10⁵), then peak (x2-10)
+      - Reads and writes separately; their ratio decides caching and replicas
+      - Always finish with what the numbers decide
+    common_mistakes:
+      - Exact arithmetic that wastes minutes
+      - Numbers that never come up again in the design
+      - Forgetting that stored data grows every day

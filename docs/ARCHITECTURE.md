@@ -109,13 +109,17 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    concurrency*, default 3) takes jobs from a priority queue and writes questions and lessons
    before they're needed: the whole of an active session (nearest steps first), the next three
    answers' worth of a diagnostic (both outcomes of each), and, while the Today page is open,
-   the session Start would create. Jobs are keyed by what they make, so nothing is written
+   the first `WARM_STEPS` steps of the session Start would create (the rest once you start, or
+   by tonight's batch at half price if you don't). Jobs are keyed by what they make, so nothing is written
    twice. If the next step still isn't ready, `session.current()` serves a ready review or
    another topic's block first, and a diagnostic asks a near-best topic (split ≥ 70% of the
    best) whose question is already written.
-7. **Overnight stock-up** (`llm/batch.py`): when a session ends, the next session's questions
-   and lessons go to the Message Batches API at half price; results are collected on start
-   and every 10 minutes, through the same validation as live questions.
+7. **Overnight stock-up** (`llm/batch.py`): when a session ends, the next sessions' questions
+   and lessons (about two sessions' new topics, and reviews due within three days) go to the
+   Message Batches API at half price; results are collected on start and every 10 minutes,
+   through the same validation as live questions. Each result is stored, its cost logged and it's
+   marked done in one transaction, so a pass that stops part-way never repeats one; a batch whose
+   collecting breaks five times is given up (what it held is written live when needed).
 
 8. **Catch-ups** (`engine/catchup.py`): "New to me" on a question you can't even start. The
    question's ideas (written with it by the question writer, or worked out on demand) are shown
@@ -201,7 +205,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     that agrees with you, you're right and the question is corrected, otherwise it's retired. A
     question retired after being queued is replaced with a fresh one when its turn comes. Every new
     multiple-choice and which-and-why question is answered blind by a second model before it's
-    kept (`generate.check_key`, purpose `check_key`) and dropped if that disagrees with its key
+    kept (`generate.check_key`: purpose `check_key`, Haiku by default; when it disagrees,
+    `check_key_confirm`, Sonnet, answers too) and dropped if that disagrees with its key
     (it caught `cd ../..` keyed as the wrong folder); code, shell and output questions are checked
     by running them. Checker schemas ask for the answer only: asking the model to write its
     reasoning into structured output gets the request refused. Answer
@@ -235,8 +240,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     same design by day, paper `#efebe6` and ink `#1d1916`, its ramp running from pale ash through
     rust to charcoal so hotter still means more, code (lessons and the editor) on paper too.
     Green, amber and red mean status only (right or at target, in progress, wrong) and
-    sit off the ramp; pages no longer wear hues of their own (every tone resolves to the accent or
-    a status). Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
+    sit off the ramp; there are no per-page hues (`Tone` is the accent, a quiet grey or a status),
+    and `--faint` text is at least 4.5:1 on the page in both themes. Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
     for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
     ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-8), the
     regions (tracks, with how many topics are lit) and your status, and warnings also go up once
@@ -255,6 +260,32 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     tutor sliding over when asked for. The end of a session is the brain's moment
     (`brain/IgniteBrain.tsx`): it gathers above the recap and what you learned ignites in turn,
     with a soft chime if sound is on. No GPU shader library: the phone's light is a still gradient.
+    How the app behaves, in shared pieces rather than per page:
+    - **Failures are never silent or blank.** A page that throws shows `pages/Crashed.tsx` (inside
+      its layout, so the frame and menu stay). A mutation that fails raises an island message
+      (`queryClient.ts`) unless it draws its error beside its button and says so with
+      `meta: { inline: true }`. `ErrorBox`/`PageError` say what failed in a sentence
+      (`api.errorText`: never "Bad Gateway" or a validation list as JSON), link to the fix for a
+      billing or API-key error, and offer Try again; the layout shows a banner while the app
+      can't be reached.
+    - **Focus** (`focus.ts`): one `:focus-visible` ring; a layer over the page (`Dialog`, the
+      command palette, the shortcuts overlay) holds Tab and gives focus back; the menu makes the
+      page behind it `inert`; shortcuts use `typing()`, and a page-wide "Enter continues" uses
+      `acting()` so Enter on a button stays that button's.
+    - **Navigation** (`Layout.tsx`, `title.ts`, `transitions.ts`): a new page opens at its top and
+      takes the keyboard, Back and Forward return to where you were, the tab is titled by the page
+      (or by what it's about: `useTitle`), and `Loading` takes the shape of what's loading.
+    - **One header and layout** (`ui.tsx`): `PageHeader` (with `back` and `telemetry`),
+      `PAGE_TITLE` everywhere and `HERO_TITLE` for Today and Progress's replay, and three page
+      widths (`PAGE`, `PAGE_WIDE`, `PAGE_NARROW`).
+    - **Rows and actions**: a row that opens something is one target (`ROW`, `ROW_LINK`,
+      `ROW_ABOVE`), and only things you can click answer the pointer; a link that is the action is
+      a `LinkButton`, never a button inside a link.
+    - **Nothing typed is lost**: unsaved Settings, a pasted LeetCode solution and an interview
+      profile's edits are kept with `drafts.ts`, as answers are; Settings shows a bar only while
+      something differs from what's saved. Anything drastic (Quit, End session, removing things)
+      takes two presses (`useTwoStep`).
+    - **Wording**: counts through `text.plural`, the server's codes through `labels.kindLabel`.
 
 19. **The ember brain** (`engine/brain.py`, `GET /api/brain`, `frontend/src/brain/`): every topic
     is an ember in a brain drawn behind the Mac's pages, one lobe per track on alternate hemispheres
@@ -456,6 +487,10 @@ levels below it, and a topic is reviewed once per session, at its highest due le
 - When a note layout changes, bump `VAULT_VERSION` in `vault/writer.py`: the app re-syncs the
   vault on start, and each older note is rebuilt once from the new template, keeping everything
   you wrote in it (`writer.rebuild`).
+- **Half-written answers** stay in the browser (`frontend/src/drafts.ts`), never the database:
+  each belongs to one session step's question (and interview turn), is filled back in when you
+  return, and goes when you submit or skip it, when its session ends, or after 30 days untouched.
+  Each device keeps its own, and a private repo's answers never leave the machine.
 
 ## The vault
 

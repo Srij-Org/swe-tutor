@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CheckCircle2, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
-import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
+import { island } from '../components/Island'
+import { clearDraft, readDraft, writeDraft } from '../drafts'
+import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 
 const PURPOSES: [string, string][] = [
@@ -15,7 +18,8 @@ const PURPOSES: [string, string][] = [
   ['tutor', 'Tutor chat and hints'],
   ['grade', 'Grading short answers (L1-L2)'],
   ['grade_deep', 'Grading L3+, design answers and explanations'],
-  ['resources', 'Finding resources'],
+  ['resources', 'Finding resources (the web search)'],
+  ['resources_extract', 'Listing the resources a search found'],
   ['projects', 'Project proposals'],
   ['code_review', 'Code reviews'],
   ['curriculum_research', 'Curriculum research'],
@@ -23,8 +27,10 @@ const PURPOSES: [string, string][] = [
   ['catchup_plan', 'Planning catch-ups and new topics'],
   ['note_check', 'Checking your notes for accuracy'],
   ['check_key', 'Checking answer keys (answering new questions blind)'],
+  ['check_key_confirm', 'Confirming a key the first check disagreed with'],
   ['run_learner_prompt', 'Running your prompts (prompt problems)'],
   ['delegate_impl', 'The agent that implements your specs'],
+  ['interview_own', 'Preparing interview questions you add (Prepare now)'],
 ]
 
 type Proposal = {
@@ -44,17 +50,43 @@ type Proposal = {
   }[]
 }
 
+/** Settings edits not yet saved are kept under this draft key. */
+const UNSAVED = 'settings'
+/** The settings Save sends (About you saves itself; appearance is this browser's own). */
+const SAVED_KEYS = ['models', 'monthly_budget_usd', 'weekly_target_minutes', 'server_side_fallbacks', 'vault_git_autocommit', 'auto_find_resources', 'overnight_batches', 'generation_concurrency'] as const
+
+/** What differs between the form and what's saved (models count once, however many changed). */
+function unsaved(draft: SettingsData['settings'], saved: SettingsData['settings']): Partial<SettingsData['settings']> {
+  const out: Record<string, unknown> = {}
+  for (const k of SAVED_KEYS) if (JSON.stringify(draft[k]) !== JSON.stringify(saved[k])) out[k] = draft[k]
+  return out as Partial<SettingsData['settings']>
+}
+
 export function SettingsPage() {
   const qc = useQueryClient()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
-  const [draft, setDraft] = useState<SettingsData['settings'] | null>(null)
+  const [draft, setDraftState] = useState<SettingsData['settings'] | null>(null)
   const [newKey, setNewKey] = useState(false)
+  // Edits you haven't saved are kept if you leave the page (drafts.ts, as answers are): they're here
+  // when you come back, with the bar that says so.
   useEffect(() => {
-    if (settings.data && !draft) setDraft(settings.data.settings)
+    if (settings.data && !draft) setDraftState({ ...settings.data.settings, ...(readDraft<Partial<SettingsData['settings']>>(UNSAVED) ?? {}) })
   }, [settings.data, draft])
+  const saved = settings.data?.settings
+  const changes = draft && saved ? unsaved(draft, saved) : {}
+  const dirty = Object.keys(changes).length > 0
+  const setDraft = (next: SettingsData['settings']) => {
+    setDraftState(next)
+    if (saved) writeDraft(UNSAVED, unsaved(next, saved))
+  }
+  const discard = () => {
+    clearDraft(UNSAVED)
+    if (saved) setDraftState(saved)
+  }
 
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: () =>
       api.put('/settings', {
         settings: {
@@ -69,8 +101,12 @@ export function SettingsPage() {
         },
       }),
     onSuccess: () => {
+      clearDraft(UNSAVED)
+      // What's shown is now what's saved (at once: the refetch only confirms it).
+      qc.setQueryData<SettingsData>(['settings'], (d) => (d && draft ? { ...d, settings: { ...d.settings, ...draft } } : d))
       qc.invalidateQueries({ queryKey: ['settings'] })
       qc.invalidateQueries({ queryKey: ['status'] })
+      island('Settings saved', 'saved')
     },
   })
   const reload = useMutation({
@@ -80,20 +116,19 @@ export function SettingsPage() {
   const sync = useMutation({ mutationFn: () => api.post<{ topics: number; concepts: number }>('/vault/sync') })
   const open = useMutation({ mutationFn: () => api.post('/vault/open', {}) })
 
-  if (settings.isLoading || !draft) return <Loading />
-  if (settings.error) return <div className="p-8"><ErrorBox error={settings.error} /></div>
+  if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
+  if (settings.isLoading || status.isLoading || !draft) return <Loading width={PAGE_NARROW} />
   const s = status.data
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-8">
-      <PageHeader icon={Settings} tone="slate" title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
+    <div className={PAGE_NARROW}>
+      <PageHeader icon={Settings} title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
 
       <AboutYouCard profile={draft.learner_profile} strong={draft.strong_tracks} />
 
       <Card className="mt-6">
         <SectionHeader
           icon={KeyRound}
-          tone="slate"
           title="Claude API"
           action={
             s && (s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>)
@@ -117,9 +152,12 @@ export function SettingsPage() {
         <Button size="sm" className="mt-3" onClick={() => reload.mutate()} loading={reload.isPending}>
           <RefreshCw className="h-4 w-4" /> Reload key from .env
         </Button>
+      </Card>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <label className="rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
+      <Card className="mt-6">
+        <SectionHeader icon={Wallet} title="Budget and study target" subtitle="What you'll spend on Claude each month at most, and how much you aim to study each week." />
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="border border-border p-4 text-sm">
             <span className="font-medium">Monthly budget (USD)</span>
             <input
               type="number"
@@ -140,7 +178,7 @@ export function SettingsPage() {
               studying keeps working.
             </span>
           </label>
-          <label className="rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
+          <label className="border border-border p-4 text-sm">
             <span className="font-medium">Weekly study target (minutes)</span>
             <input
               type="number"
@@ -156,11 +194,15 @@ export function SettingsPage() {
           </label>
         </div>
 
+      </Card>
+
+      <Card className="mt-6">
+        <SectionHeader icon={SlidersHorizontal} title="How the tutor works" subtitle="Which model does what, and what it does by itself." />
         {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
-        <details className="group mt-6 rounded-xl border border-border p-4 open:bg-surface-2/30">
+        <details className="group mt-4 border border-border p-4">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
             <Cpu className="h-4 w-4 text-muted" /> Model per task (advanced)
-            <span className="ml-auto text-xs text-muted transition-transform group-open:rotate-90">›</span>
+            <ChevronRight className="ml-auto h-4 w-4 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
           </summary>
           <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
           <div className="mt-3 grid gap-2">
@@ -183,8 +225,7 @@ export function SettingsPage() {
           </div>
         </details>
 
-        <SectionHeader className="mt-8 mb-2" icon={SlidersHorizontal} tone="slate" as="h3" title="Behaviour" />
-        <div className="grid gap-1 sm:grid-cols-2">
+        <div className="mt-4 grid gap-1 sm:grid-cols-2">
           <Toggle
             checked={draft.server_side_fallbacks}
             onChange={(v) => setDraft({ ...draft, server_side_fallbacks: v })}
@@ -195,7 +236,7 @@ export function SettingsPage() {
             checked={draft.auto_find_resources}
             onChange={(v) => setDraft({ ...draft, auto_find_resources: v })}
             label="Find resources automatically"
-            description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic)."
+            description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic). Off: use Find resources on a topic's page when you want them."
           />
           <Toggle
             checked={draft.overnight_batches}
@@ -228,23 +269,11 @@ export function SettingsPage() {
           </span>
         </label>
 
-        <div className="mt-6 flex items-center gap-3 border-t border-border pt-5">
-          <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending}>
-            Save settings
-          </Button>
-          {save.isSuccess && (
-            <span className="flex animate-pop items-center gap-1 text-sm text-good">
-              <CheckCircle2 className="h-4 w-4" /> Saved
-            </span>
-          )}
-          {save.error && <ErrorBox error={save.error} />}
-        </div>
       </Card>
 
       <Card className="mt-6">
         <SectionHeader
           icon={NotebookPen}
-          tone="slate"
           title="Obsidian vault"
           subtitle={<code className="text-xs">{s?.vault_dir}</code>}
           action={s && (s.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>)}
@@ -265,7 +294,7 @@ export function SettingsPage() {
           </Button>
           {sync.data && (
             <span className="self-center text-sm text-good">
-              Updated {sync.data.topics} topic and {sync.data.concepts} concept notes
+              Updated {plural(sync.data.topics, 'topic note')} and {plural(sync.data.concepts, 'concept note')}
             </span>
           )}
         </div>
@@ -273,6 +302,28 @@ export function SettingsPage() {
 
       <CurriculumResearch />
       <QuitCard />
+      {/* Only when something is different from what's saved: what it will save is everything above. */}
+      {(dirty || save.isPending || save.error != null) && (
+        <div role="region" aria-label="Unsaved changes" className="sticky bottom-0 z-20 -mx-6 mt-6 border-t border-accent/50 bg-bg/95 px-6 py-3 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="mr-auto text-sm">
+              <span className="font-medium">Unsaved changes</span>
+              <span className="text-muted"> to {plural(Object.keys(changes).length || 1, 'setting')}</span>
+            </p>
+            <Button variant="ghost" onClick={discard} disabled={save.isPending || !dirty}>
+              Discard
+            </Button>
+            <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!dirty}>
+              Save settings
+            </Button>
+          </div>
+          {save.error != null && (
+            <div className="mt-3">
+              <ErrorBox error={save.error} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -286,6 +337,7 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
   const [tracks, setTracks] = useState<string[]>(strong)
   const changed = text !== profile || tracks.join() !== strong.join()
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.put('/settings', { settings: { learner_profile: text.trim(), strong_tracks: tracks } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
   })
@@ -294,7 +346,6 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
     <Card>
       <SectionHeader
         icon={UserRound}
-        tone="slate"
         title={title}
         subtitle="Your background and what you want from this, in your own words. Every lesson, question, grade and tutor reply is written with it in mind."
       />
@@ -304,7 +355,7 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
         rows={4}
         maxLength={2000}
         aria-label="About you"
-        placeholder="e.g. I studied maths (linear algebra, probability) and I'm new to programming. I want to become a well-rounded engineer, especially for AI products. About 20 hours a week."
+        placeholder="e.g. what you've studied or worked on, what you want to get better at, and how many hours a week you have."
         className="field mt-4 w-full p-3 text-sm"
       />
       <p className="mt-1 text-xs text-muted">Left empty, the tutor assumes no particular background.</p>
@@ -329,12 +380,13 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
 }
 
 function QuitCard() {
-  const quit = useMutation({ mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
+  const confirm = useTwoStep()
+  const quit = useMutation({
+    meta: { inline: true }, mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
   return (
     <Card className="mt-6">
       <SectionHeader
         icon={Power}
-        tone="slate"
         title="Quit"
         subtitle={
           <>
@@ -346,8 +398,15 @@ function QuitCard() {
       {quit.isSuccess ? (
         <p className="mt-3 text-sm text-good">Stopped. You can close this tab.</p>
       ) : (
-        <Button size="sm" className="mt-3" onClick={() => quit.mutate()} loading={quit.isPending}>
-          <Power className="h-4 w-4" /> Quit SWE Tutor
+        <Button
+          size="sm"
+          variant={confirm.armed ? 'danger' : 'secondary'}
+          className={clsx('mt-3', confirm.armed && ARMED)}
+          aria-pressed={confirm.armed === 'quit'}
+          onClick={() => confirm.press('quit', () => quit.mutate())}
+          loading={quit.isPending}
+        >
+          <Power className="h-4 w-4" /> {confirm.armed ? 'Click again to quit' : 'Quit SWE Tutor'}
         </Button>
       )}
       {quit.error != null && <div className="mt-3"><ErrorBox error={quit.error} /></div>}
@@ -360,10 +419,12 @@ function CurriculumResearch() {
   const [focus, setFocus] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const research = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<Proposal>('/curriculum/research', { focus }),
     onSuccess: (p) => setSelected(new Set(p.new_topics.map((t) => t.id))),
   })
   const approve = useMutation({
+    meta: { inline: true },
     mutationFn: () =>
       api.post('/curriculum/approve', { focus, topics: research.data!.new_topics.filter((t) => selected.has(t.id)) }),
     onSuccess: () => {
@@ -378,7 +439,6 @@ function CurriculumResearch() {
     <Card className="mt-6">
       <SectionHeader
         icon={FlaskConical}
-        tone="slate"
         title="Curriculum research"
         subtitle="Claude searches engineering blogs, documentation and roadmaps for skills your curriculum is missing. Nothing is added until you approve it; what you add is woven into the map, with what it builds on and what builds on it."
       />
@@ -461,6 +521,7 @@ export function AddedTopics() {
   const qc = useQueryClient()
   const added = useQuery({ queryKey: ['added-topics'], queryFn: () => api.get<AddedTopic[]>('/curriculum/added') })
   const remove = useMutation({
+    meta: { inline: true },
     mutationFn: (id: string) => api.delete(`/curriculum/topics/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['added-topics'] })

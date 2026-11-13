@@ -449,6 +449,21 @@ You write mock interview questions for a personal software-engineering tutor.
 
 {ITEM_RULES}"""
 
+OWN_QUESTION_WRITER = f"""\
+You prepare an interview question the learner collected themselves (from a real interview, a
+friend or a list) for drills in a personal software-engineering tutor.
+
+{LEARNER}
+
+{INTERVIEW_RULES}
+- The question is theirs: keep it. Tidy the wording only (spelling, grammar, a missing word);
+  never change what it asks, its constraints or its difficulty, and never swap in a different
+  question. Where it's vague, leave it vague: clarifying it is part of answering.
+- A behavioural question (conduct, teamwork, conflict, motivation) isn't covered: say so and
+  write nothing.
+
+{ITEM_RULES}"""
+
 FOLLOWUP_PICKER = """\
 You are the interviewer in a mock technical interview. Given the question, the learner's answer
 so far and the follow-up questions you could ask next, choose the one that best probes what the

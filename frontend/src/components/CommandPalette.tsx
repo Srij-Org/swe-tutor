@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Today } from '../api'
 import { savedLength } from '../sessionLength'
+import { useFocusTrap, useRestoreFocus } from '../focus'
+import { islandError } from './Island'
 import { NAV } from './nav'
 import { LevelDots } from './ui'
 
@@ -67,6 +69,9 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   const [active, setActive] = useState(0)
   const [starting, setStarting] = useState(false)
   const list = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
+  useRestoreFocus()
+  useFocusTrap(dialog)
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
 
@@ -90,6 +95,8 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
                 const r = await api.post<{ session_id: number }>('/sessions/daily', { minutes: savedLength() })
                 setOpen(false)
                 navigate(`/session/${r.session_id}`)
+              } catch (e) {
+                islandError(e)
               } finally {
                 setStarting(false)
               }
@@ -137,7 +144,9 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onMouseDown={() => setOpen(false)}>
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
         aria-label="Jump to"
         className="w-full max-w-xl overflow-hidden surface rounded-2xl border border-border shadow-lift"
         onMouseDown={(e) => e.stopPropagation()}

@@ -300,10 +300,27 @@ class InterviewQuestion(GeneratedItem):
     example_tests: str = Field(default="", description="code: a short pytest file of 1-2 visible examples (the hidden "
                                "`tests` cover the rest); otherwise ''")
     minutes: int = Field(description="A realistic time for this question in the interview")
+    givens: str = Field(default="", description="A one-section system design question only: what's already settled "
+                        "in the earlier sections, short (the requirements, numbers or API to take as given); "
+                        "otherwise ''")
 
 
 class InterviewBatch(BaseModel):
     items: list[InterviewQuestion]
+
+
+class OwnQuestion(BaseModel):
+    """A question the learner pasted in, prepared for drills (engine/own_questions.py)."""
+
+    behavioural: bool = Field(description="True only for a behavioural question (the learner's conduct, teamwork, "
+                              "conflict, motivation): then items is []")
+    tidied: str = Field(description="The question in the learner's own words with spelling, grammar and punctuation "
+                        "fixed and nothing else changed: the same ask, the same constraints, nothing added or removed")
+    topic_id: str = Field(description="The curriculum topic id the question is most about, copied exactly from the "
+                          "outline")
+    ml: bool = Field(description="design: an ML/AI system design question; otherwise false")
+    items: list[InterviewQuestion] = Field(description="knowledge or coding: exactly one item; design: exactly five, "
+                                           "one per stage in order; behavioural: []")
 
 
 class FollowUpChoice(BaseModel):

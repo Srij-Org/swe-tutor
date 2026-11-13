@@ -52,7 +52,7 @@ export function PocketTodayPage() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="eyebrow text-accent">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="mt-1 font-display text-3xl font-medium">Reviews</h1>
+          <h1 className="mt-1 font-display text-3xl font-medium">Today</h1>
         </div>
         <Ring value={weekFrac} size={52} stroke={5} tone={weekFrac >= 1 ? 'good' : 'accent'} label="Weekly target">
           <StreakFlame lit={t.minutes_today > 0} className="h-5 w-5" />

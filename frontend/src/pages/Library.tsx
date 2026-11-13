@@ -1,21 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, CalendarClock, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
+import { BookOpen, CalendarClock, Check, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useDraft } from '../drafts'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
-import { Badge, Button, Card, Chip, Empty, ErrorBox, IconTile, Loading, PageHeader, Ring, SectionHeader, Segmented, type Tone } from '../components/ui'
+import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'leetcode' ? 'leetcode' : 'resources'
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={Library}
-        tone="violet"
         title="Library"
         subtitle="Resources found for your frontier topics, and LeetCode practice mapped to the patterns you've learned."
         actions={
@@ -40,13 +40,18 @@ function Resources() {
   const res = useQuery({ queryKey: ['resources'], queryFn: () => api.get<Resource[]>('/resources') })
   const [kind, setKind] = useState('all')
   const [now, setNow] = useState(true)
-  if (res.isLoading) return <Loading />
-  if (res.error) return <ErrorBox error={res.error} />
+  if (res.isLoading) return <Loading shape="section" />
+  if (res.error) return <ErrorBox error={res.error} onRetry={() => res.refetch()} />
   if (res.data!.length === 0)
     return (
       <Empty icon={BookOpen} title="No resources yet">
-        Open a topic on your frontier and press <strong>Find resources</strong>: the tutor searches the web for short
+        Open a topic you're learning and press <strong>Find resources</strong>: the tutor searches the web for short
         videos and articles at your level and checks every link.
+        <p className="mt-3">
+          <LinkButton size="sm" to="/map">
+            Choose a topic on the map
+          </LinkButton>
+        </p>
       </Empty>
     )
   // "Studying now": what you're learning this fortnight, at most 3 open per topic (a short list
@@ -93,7 +98,6 @@ function Resources() {
       )}
       <Shelf
         icon={Zap}
-        tone="violet"
         title="Quick: 15 minutes or less"
         subtitle="Short videos and articles you can finish in one sitting."
         items={all.filter(isShortResource)}
@@ -102,7 +106,6 @@ function Resources() {
       />
       <Shelf
         icon={BookOpen}
-        tone="violet"
         title="Deep dives"
         subtitle="Longer reads, long videos and courses, for when you want to go further."
         items={all.filter((r) => !isShortResource(r))}
@@ -115,7 +118,6 @@ function Resources() {
 
 function Shelf({
   icon,
-  tone,
   title,
   subtitle,
   items,
@@ -123,7 +125,6 @@ function Shelf({
   onChange,
 }: {
   icon: typeof Zap
-  tone: Tone
   title: string
   subtitle: string
   items: Resource[]
@@ -138,11 +139,10 @@ function Shelf({
       <SectionHeader
         className="mb-3"
         icon={icon}
-        tone={tone}
         title={<span className="text-lg">{title}</span>}
         subtitle={subtitle}
         action={
-          <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted tabular-nums">
+          <span className="bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted tabular-nums">
             {open.length} to do · {done.length} done
           </span>
         }
@@ -164,8 +164,8 @@ type LeetData = { problems: LeetCodeProblem[]; recommended: string[]; due: strin
 function LeetCode() {
   const data = useQuery({ queryKey: ['leetcode'], queryFn: () => api.get<LeetData>('/leetcode') })
   const [open, setOpen] = useState<LeetCodeProblem | null>(null)
-  if (data.isLoading) return <Loading />
-  if (data.error) return <ErrorBox error={data.error} />
+  if (data.isLoading) return <Loading shape="section" />
+  if (data.error) return <ErrorBox error={data.error} onRetry={() => data.refetch()} />
   const d = data.data!
   const bySlug = new Map(d.problems.map((p) => [p.slug, p]))
   const patterns = Array.from(new Set(d.problems.map((p) => p.pattern)))
@@ -189,13 +189,13 @@ function LeetCode() {
         <div className="grid gap-4 md:grid-cols-2">
           {d.due.length > 0 && (
             <Card>
-              <SectionHeader as="h3" icon={CalendarClock} tone="violet" title="Re-solve from scratch" />
+              <SectionHeader as="h3" icon={CalendarClock} title="Re-solve from scratch" />
               <ProblemList problems={d.due.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
           {d.recommended.length > 0 && (
             <Card>
-              <SectionHeader as="h3" icon={Sparkles} tone="violet" title="Recommended next" />
+              <SectionHeader as="h3" icon={Sparkles} title="Recommended next" />
               <ProblemList problems={d.recommended.map((s) => bySlug.get(s)!)} onOpen={setOpen} />
             </Card>
           )}
@@ -208,10 +208,10 @@ function LeetCode() {
         return (
           <section key={pattern}>
             <div className="mb-2 flex items-center gap-3">
-              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? 'violet' : 'slate'} />
+              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
               <h2 className="font-semibold">{pattern}</h2>
-              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-good transition-[width] duration-700" style={{ width: `${(done / ps.length) * 100}%` }} />
+              <div className="w-20 shrink-0">
+                <ProgressBar value={done / ps.length} />
               </div>
               <span className="text-xs text-muted tabular-nums">
                 {done}/{ps.length}
@@ -228,16 +228,20 @@ function LeetCode() {
 
 function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen: (p: LeetCodeProblem) => void }) {
   return (
-    <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+    <ul className="mt-3 divide-y divide-border border border-border">
       {problems.map((p) => (
-        <li key={p.slug} className={clsx('flex items-center justify-between gap-3 px-3 py-2 text-sm transition-colors hover:bg-surface-2/50', !p.unlocked && 'opacity-50')}>
-          <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 hover:text-accent">
+        <li key={p.slug} className={clsx(ROW, 'flex items-center justify-between gap-3 px-3 py-2 text-sm', !p.unlocked && 'opacity-50')}>
+          <a href={p.url} target="_blank" rel="noreferrer" className={clsx(ROW_LINK, 'inline-flex min-w-0 items-center gap-1 font-normal!')}>
             <span className="truncate">{p.title}</span> <ExternalLink className="h-3 w-3 shrink-0" />
           </a>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-2')}>
             {p.premium && <Badge>premium</Badge>}
-            <Badge tone={p.difficulty === 'Easy' ? 'good' : p.difficulty === 'Medium' ? 'warn' : 'bad'}>{p.difficulty}</Badge>
-            {p.status === 'solved' && <Badge tone="accent">✓ {Math.round((p.review.score ?? 0) * 100)}%</Badge>}
+            <Badge tone="neutral">{p.difficulty}</Badge>
+            {p.status === 'solved' && (
+              <Badge tone="accent">
+                <Check className="h-3 w-3" aria-label="Solved" /> {Math.round((p.review.score ?? 0) * 100)}%
+              </Badge>
+            )}
             <Button size="sm" variant="ghost" onClick={() => onOpen(p)} disabled={!p.unlocked}>
               {p.status === 'solved' ? 'Re-submit' : 'Submit'}
             </Button>
@@ -250,20 +254,24 @@ function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen
 
 function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose: () => void }) {
   const qc = useQueryClient()
-  const [code, setCode] = useState('')
+  // Kept if the dialog closes (a stray click, Esc, another page): it's there when you open it again.
+  const [code, setCode, forget] = useDraft<string>(`leetcode:${problem.slug}`, () => '')
   const [minutes, setMinutes] = useState('')
   const [usedHelp, setUsedHelp] = useState(false)
   const submit = useMutation({
+    meta: { inline: true },
     mutationFn: () =>
       api.post<{ review: { score: number; feedback: string; verdict: string }; next_resolve: string }>(
         `/leetcode/${problem.slug}/submit`,
         { code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp },
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['leetcode'] }),
+    onSuccess: () => {
+      forget()
+      qc.invalidateQueries({ queryKey: ['leetcode'] })
+    },
   })
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-2xl animate-pop overflow-y-auto surface rounded-xl border border-border p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+    <Dialog label={`Submit ${problem.title}`} onClose={onClose} className="max-w-2xl p-6">
         <h2 className="text-lg font-semibold">{problem.title}</h2>
         <p className="text-sm text-muted">
           {problem.pattern} · {problem.difficulty}
@@ -275,6 +283,7 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
               onChange={(e) => setCode(e.target.value)}
               rows={14}
               spellCheck={false}
+              autoFocus
               placeholder="Paste your accepted solution…"
               className="field w-full p-3 font-mono text-sm"
             />
@@ -314,7 +323,6 @@ function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose:
             </Button>
           </div>
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }

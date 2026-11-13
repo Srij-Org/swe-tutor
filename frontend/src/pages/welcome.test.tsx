@@ -1,5 +1,5 @@
 // The Welcome page, for someone setting up for the first time: paste the API key (no hidden file to
-// edit), say who you are, then Begin, which stays off until Claude is connected.
+// edit), say who you are, then Start learning, which stays off until Claude is connected.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -49,7 +49,7 @@ function show() {
 describe('Welcome', () => {
   it('connects Claude from a pasted key, then lets you begin', async () => {
     show()
-    const begin = (await screen.findByText('Begin')).closest('button')!
+    const begin = (await screen.findByText('Start learning')).closest('button')!
     expect(begin.disabled).toBe(true)
     expect(screen.getByText('Claude Console').getAttribute('href')).toBe('https://platform.claude.com/settings/keys')
 

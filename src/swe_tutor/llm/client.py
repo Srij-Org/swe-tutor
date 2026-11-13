@@ -51,6 +51,7 @@ EFFORT: dict[str, str] = {
     "grade": "low",
     "grade_deep": "medium",
     "resources": "medium",
+    "resources_extract": "low",
     "projects": "high",
     "code_review": "high",
     "curriculum_research": "high",
@@ -59,11 +60,13 @@ EFFORT: dict[str, str] = {
     "note_check": "low",
     # Answer keys are checked carefully: a wrong key teaches the wrong thing.
     "check_key": "medium",
+    "check_key_confirm": "medium",
     "run_learner_prompt": "low",
     "delegate_impl": "low",
     "interview_research": "high",
     "interview_structure": "low",
     "interview_write": "low",
+    "interview_own": "medium",
     "interview_followup": "low",
     "interviewer": "low",
     "grade_interview": "medium",
@@ -72,8 +75,8 @@ EFFORT: dict[str, str] = {
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.
-NON_ESSENTIAL = {"resources", "projects", "code_review", "curriculum_research", "interview_research",
-                 "interview_structure"}
+NON_ESSENTIAL = {"resources", "resources_extract", "projects", "code_review", "curriculum_research", "interview_research",
+                 "interview_structure", "interview_own"}
 
 
 class LLMError(Exception):
@@ -225,25 +228,30 @@ class LLM:
             )
 
     def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0,
-             started: float | None = None) -> None:
+             started: float | None = None, db: Any = None) -> None:
+        """Record a call's tokens and cost. db: in that session's transaction (a batch result is
+        logged with what it stored, so it's never logged twice); otherwise in its own."""
+        if db is None:
+            with session_scope() as own:
+                self._log(purpose, model, message, error, price_factor, started, db=own)
+            return
         usage = getattr(message, "usage", None)
         served_model = getattr(message, "model", model) or model
-        with session_scope() as db:
-            db.add(
-                LLMCall(
-                    purpose=purpose,
-                    model=served_model,
-                    input_tokens=getattr(usage, "input_tokens", 0) or 0,
-                    output_tokens=getattr(usage, "output_tokens", 0) or 0,
-                    cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
-                    cache_write_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
-                    web_searches=getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0,
-                    cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
-                    ok=not error,
-                    error=error[:2000],
-                    duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
-                )
+        db.add(
+            LLMCall(
+                purpose=purpose,
+                model=served_model,
+                input_tokens=getattr(usage, "input_tokens", 0) or 0,
+                output_tokens=getattr(usage, "output_tokens", 0) or 0,
+                cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+                cache_write_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+                web_searches=getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0,
+                cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
+                ok=not error,
+                error=error[:2000],
+                duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
             )
+        )
 
     def _common(self, purpose: str, system: str, max_tokens: int) -> tuple[str, dict[str, Any]]:
         self._check_budget(purpose)

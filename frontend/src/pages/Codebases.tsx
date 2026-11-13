@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { plural } from '../text'
 import { api, type CodebasesList, type CodebaseSummary } from '../api'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
 
 export type ImportReport = {
   slug: string
@@ -26,16 +27,17 @@ export function CodebasesPage() {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['codebases'], queryFn: () => api.get<CodebasesList>('/codebases') })
   const importer = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ reports: ImportReport[]; folder: string }>('/codebases/import'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['codebases'] }),
   })
   if (list.isLoading) return <Loading />
-  if (list.error) return <ErrorBox error={list.error} onRetry={() => list.refetch()} />
+  if (list.error) return <PageError error={list.error} onRetry={() => list.refetch()} />
   const { codebases, commands, folder } = list.data!
   const active = codebases.filter((c) => c.status === 'active')
   const archived = codebases.filter((c) => c.status === 'archived')
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={FolderGit2}
         title="Codebases"
@@ -52,7 +54,7 @@ export function CodebasesPage() {
         <section aria-label="Your codebases" className="space-y-3 lg:col-span-2">
           {active.length === 0 ? (
             <Empty icon={FolderGit2} title="No codebases yet">
-              Have Claude Code read one (right), then press Import.
+              Have Claude Code read a repository (the steps are under "Add a codebase"), then press Import.
             </Empty>
           ) : (
             active.map((c) => <CodebaseRow key={c.slug} c={c} />)
@@ -77,7 +79,7 @@ export function CodebasesPage() {
 function CodebaseRow({ c }: { c: CodebaseSummary }) {
   return (
     <Link to={`/codebases/${c.slug}`} className="block">
-      <Card className="p-4">
+      <Card interactive className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">{c.name}</p>
@@ -194,7 +196,7 @@ export function ImportReports({ reports, folder }: { reports: ImportReport[]; fo
           )}
           {r.warnings.length > 0 && (
             <details className="mt-2 text-muted">
-              <summary className="cursor-pointer">{r.warnings.length} things left out</summary>
+              <summary className="cursor-pointer">{plural(r.warnings.length, 'thing')} left out</summary>
               <ul className="mt-1 list-disc pl-5">
                 {r.warnings.map((w) => (
                   <li key={w}>{w}</li>

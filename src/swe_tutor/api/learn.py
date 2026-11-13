@@ -67,8 +67,17 @@ class StartFocus(BaseModel):
     topic_id: str
 
 
+def _not_drill_only(topic_id: str) -> None:
+    """Interview technique is taught inside interview drills, section by section (engine/ladder.py)."""
+    from swe_tutor.curriculum.loader import is_drill_topic
+
+    if is_drill_topic(topic_id):
+        raise HTTPException(409, "This is taught inside interview drills: start one from the Interviews page.")
+
+
 @router.post("/sessions/focus")
 def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    _not_drill_only(body.topic_id)
     s = sess.start_focus(db, body.topic_id)
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
@@ -77,6 +86,7 @@ def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get
 
 @router.post("/sessions/testout")
 def start_testout(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    _not_drill_only(body.topic_id)
     s = sess.start_testout(db, body.topic_id)
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
@@ -85,6 +95,7 @@ def start_testout(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(g
 
 @router.post("/sessions/relearn")
 def start_relearn(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    _not_drill_only(body.topic_id)
     s = sess.start_relearn(db, body.topic_id)
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
@@ -98,10 +109,12 @@ class StartDiagnostic(BaseModel):
 
 @router.post("/sessions/diagnostic")
 def start_diagnostic(body: StartDiagnostic, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
-    from swe_tutor.curriculum.loader import is_repo_track
+    from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 
     if is_repo_track(body.track_id):
         raise HTTPException(400, "A codebase's own topics start unknown: its page checks the concepts it uses instead.")
+    if is_drill_track(body.track_id):
+        raise HTTPException(400, "Interview technique is taught inside interview drills, which place you themselves.")
     s = sess.start_diagnostic(db, body.track_id, body.from_scratch)
     set_setting(db, "onboarded", True)
     db.commit()

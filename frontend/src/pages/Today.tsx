@@ -10,21 +10,7 @@ import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
-import {
-  ARMED,
-  Badge,
-  Button,
-  Card,
-  DecodeTitle,
-  ErrorBox,
-  Frame,
-  HEAT_RAMP,
-  LevelDots,
-  Loading,
-  ProgressBar,
-  SectionHeader,
-  useTwoStep,
-} from '../components/ui'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -56,7 +42,7 @@ function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose:
             minutes === l.minutes ? 'border-accent bg-accent-soft text-text' : 'border-border-strong text-muted hover:border-muted hover:text-text',
           )}
         >
-          {l.minutes ?? 'Full'}
+          {l.minutes ? `${l.minutes} min` : 'Full'}
         </button>
       ))}
     </div>
@@ -120,10 +106,12 @@ export function TodayPage() {
   const week = progress.data?.hero.this_week
   const startOver = useTwoStep() // a new session ends the open one, so it takes two clicks
   const start = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const endOpen = useMutation({
+    meta: { inline: true },
     mutationFn: (id: number) => api.post(`/sessions/${id}/end`),
     onSuccess: () => today.refetch(),
   })
@@ -137,6 +125,7 @@ export function TodayPage() {
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const startPath = useMutation({
+    meta: { inline: true },
     mutationFn: (key: string) => api.post(`/projects/path/${key}/start`),
     onSuccess: () => today.refetch(),
   })
@@ -155,14 +144,14 @@ export function TodayPage() {
       if (document.getElementById('menu') || !today.data?.onboarded || start.isPending) return
       e.preventDefault()
       if (open) navigate(`/session/${open.id}`)
-      else start.mutate()
+      else if (today.data.api_key) start.mutate() // without a key there's nothing to start (the page says so)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, today.data?.onboarded, start, navigate])
 
-  if (today.isLoading) return <Loading />
-  if (today.error) return <div className="p-8"><ErrorBox error={today.error} onRetry={() => today.refetch()} /></div>
+  if (today.isLoading) return <Loading shape="split" />
+  if (today.error) return <PageError error={today.error} onRetry={() => today.refetch()} />
   const t = today.data!
   if (!t.onboarded) return <Navigate to="/welcome" replace />
 
@@ -185,7 +174,7 @@ export function TodayPage() {
         <div className="flex flex-col justify-center gap-6">
           <header>
             <p className="eyebrow text-muted">{todayLabel()}</p>
-            <h1 className="mt-2 font-display text-4xl leading-tight font-medium">
+            <h1 className={clsx('mt-2', HERO_TITLE)}>
               <DecodeTitle text={greeting()} />
             </h1>
             {week && (
@@ -260,7 +249,8 @@ export function TodayPage() {
                 <button
                   type="button"
                   onClick={() => start.mutate()}
-                  disabled={start.isPending}
+                  disabled={start.isPending || !t.api_key}
+                  title={t.api_key ? undefined : 'Add your Anthropic API key in Settings first'}
                   className="group flex w-full items-center justify-between gap-4 text-left disabled:opacity-60"
                 >
                   <span className="font-display text-2xl font-medium">{start.isPending ? 'Planning…' : 'Start session'}</span>
@@ -315,9 +305,9 @@ export function TodayPage() {
               <Frame className="!p-0">
                 <ul>
                   {t.frontier.map((f) => (
-                    <li key={f.topic_id} className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0">
+                    <li key={f.topic_id} className={clsx(ROW, 'flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0')}>
                       <div className="min-w-0">
-                        <Link to={`/topic/${f.topic_id}`} className="font-medium hover:text-accent">
+                        <Link to={`/topic/${f.topic_id}`} className={ROW_LINK}>
                           {f.name}
                         </Link>
                         <p className="flex items-center gap-1.5 font-mono text-xs text-muted">
@@ -330,7 +320,7 @@ export function TodayPage() {
                           )}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-1.5')}>
                         <LevelDots edge={f.level - 1} target={f.target} />
                         <Button
                           size="sm"
@@ -344,7 +334,6 @@ export function TodayPage() {
                         </Button>
                         <Button
                           size="sm"
-                          variant="ghost"
                           className="whitespace-nowrap"
                           onClick={() => focus.mutate(f.topic_id)}
                           loading={focus.isPending && focus.variables === f.topic_id}
@@ -358,7 +347,12 @@ export function TodayPage() {
                 </ul>
               </Frame>
             ) : (
-              <p className="text-sm text-muted">Nothing on your frontier right now.</p>
+              <p className="text-sm text-muted">
+                Nothing new is ready to learn right now: reviews keep what you know.{' '}
+                <Link to="/map" className="text-accent underline">
+                  See what's next on the map
+                </Link>
+              </p>
             )}
           </section>
         </div>

@@ -1,6 +1,7 @@
-import { Bot, Send, X } from 'lucide-react'
+import { Bot, Send, Square, X } from 'lucide-react'
+import { useRestoreFocus } from '../focus'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, streamChat } from '../api'
+import { api, errorText, streamChat } from '../api'
 import { Markdown } from './Markdown'
 import { MathTextarea } from './math/MathTextarea'
 import { Button, TypingDots } from './ui'
@@ -18,6 +19,11 @@ export function useTutor(thread: string | null, openAtStart = false) {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(openAtStart)
 
+  // The reply being streamed, so it can be stopped: by you, or because the step it was for has gone
+  // (its text must never land in the next step's conversation).
+  const stream = useRef<AbortController | null>(null)
+  const stop = useCallback(() => stream.current?.abort(), [])
+
   useEffect(() => {
     setMessages([])
     setError(null)
@@ -25,39 +31,66 @@ export function useTutor(thread: string | null, openAtStart = false) {
     let cancelled = false
     api
       .get<ChatMsg[]>(`/tutor/history?thread=${encodeURIComponent(thread)}`)
-      .then((h) => !cancelled && setMessages(h.map((m) => ({ role: m.role, content: m.content }))))
+      // Unless you've already asked something: an earlier conversation arriving late must not replace
+      // the question you just sent (and the reply being written under it).
+      .then((h) => {
+        if (cancelled) return
+        const past = h.map((m) => ({ role: m.role, content: m.content }))
+        setMessages((now) => (now.length ? now : past))
+      })
       .catch(() => {})
     return () => {
       cancelled = true
+      stream.current?.abort()
     }
   }, [thread])
 
+  /** Ask the tutor. False if it wasn't taken (a reply is still coming, or there's no thread): nothing
+   * was sent, so nothing should be charged or cleared for it. */
   const send = useCallback(
-    async (message: string, opts: { draft?: string; hintLevel?: number } = {}) => {
-      if (!thread || busy) return
+    (message: string, opts: { draft?: string; hintLevel?: number } = {}): boolean => {
+      if (!thread || busy) return false
+      const ctl = new AbortController()
+      stream.current = ctl
       setOpen(true)
       setBusy(true)
       setError(null)
       setMessages((m) => [...m, { role: 'user', content: message }, { role: 'assistant', content: '' }])
-      try {
-        await streamChat({ thread, message, draft: opts.draft ?? '', hint_level: opts.hintLevel ?? 0 }, (chunk) =>
-          setMessages((m) => {
-            const copy = m.slice()
-            copy[copy.length - 1] = { role: 'assistant', content: copy[copy.length - 1].content + chunk }
-            return copy
-          }),
-        )
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
-        setMessages((m) => (m[m.length - 1]?.content === '' ? m.slice(0, -1) : m))
-      } finally {
-        setBusy(false)
-      }
+      void (async () => {
+        try {
+          await streamChat(
+            { thread, message, draft: opts.draft ?? '', hint_level: opts.hintLevel ?? 0 },
+            (chunk) => {
+              if (ctl.signal.aborted) return
+              setMessages((m) => {
+                const last = m[m.length - 1]
+                if (last?.role !== 'assistant') return m
+                return [...m.slice(0, -1), { role: 'assistant', content: last.content + chunk }]
+              })
+            },
+            ctl.signal,
+          )
+        } catch (e) {
+          if (!ctl.signal.aborted) {
+            setError(errorText(e))
+            setMessages((m) => (m[m.length - 1]?.content === '' ? m.slice(0, -1) : m))
+          }
+        } finally {
+          // Stopped by you: keep what had arrived (drop an empty reply). Stopped by a new step: that
+          // step's conversation is already its own.
+          if (ctl.signal.aborted && stream.current === ctl) setMessages((m) => (m[m.length - 1]?.role === 'assistant' && m[m.length - 1].content === '' ? m.slice(0, -1) : m))
+          if (stream.current === ctl) {
+            stream.current = null
+            setBusy(false)
+          }
+        }
+      })()
+      return true
     },
     [thread, busy],
   )
 
-  return { thread, messages, busy, error, send, open, setOpen }
+  return { thread, messages, busy, error, send, stop, open, setOpen }
 }
 
 export function TutorPanel({
@@ -68,6 +101,7 @@ export function TutorPanel({
   onClose,
   topic,
   note,
+  takeFocus,
 }: {
   tutor: TutorThread
   draft?: string
@@ -77,22 +111,49 @@ export function TutorPanel({
   topic?: { id: string; track_id: string }
   /** Shown above the input, e.g. what asking costs before you've answered. */
   note?: string
+  /** You opened it (rather than a coding step docking it): the input takes the keyboard. */
+  takeFocus?: boolean
 }) {
   const [input, setInput] = useState('')
-  const bottom = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null)
+  useRestoreFocus(!!takeFocus)
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (takeFocus) root.current?.querySelector('textarea')?.focus()
+  }, [takeFocus])
+  // Esc puts the tutor away, from anywhere in it.
+  const onEsc = (e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => {
+    if (e.key !== 'Escape' || !onClose) return false
+    e.preventDefault()
+    e.stopPropagation()
+    onClose()
+    return true
+  }
+  const bottom = useRef<HTMLDivElement>(null)
+  // Follow the reply as it arrives only while you're at the bottom: scroll up to reread something and
+  // it stays put. (No smooth scrolling: on every streamed word it would drag the panel.)
+  const following = useRef(true)
+  useEffect(() => {
+    if (following.current) bottom.current?.scrollIntoView({ block: 'end' })
   }, [tutor.messages])
 
+  // What you typed is cleared only once it's been taken, and comes back if sending it failed.
+  const sent = useRef('')
   const submit = () => {
     const text = input.trim()
-    if (!text) return
+    if (!text || !tutor.send(text, { draft, hintLevel })) return
+    sent.current = text
+    following.current = true
     setInput('')
-    tutor.send(text, { draft, hintLevel })
   }
+  useEffect(() => {
+    if (!tutor.error || !sent.current) return
+    const back = sent.current
+    sent.current = ''
+    setInput((now) => now || back)
+  }, [tutor.error])
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={root} className="flex h-full flex-col" onKeyDown={onEsc}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Bot className="h-4 w-4 text-accent" /> Tutor
@@ -103,7 +164,13 @@ export function TutorPanel({
           </button>
         )}
       </div>
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div
+        className="flex-1 space-y-3 overflow-y-auto p-4"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+        }}
+      >
         {tutor.messages.length === 0 && (
           <p className="text-sm text-muted">
             Stuck? Ask a question or press <kbd>H</kbd> for a hint. The tutor guides you step by step instead of giving
@@ -133,6 +200,7 @@ export function TutorPanel({
             value={input}
             onChange={setInput}
             onKeyDown={(e) => {
+              if (onEsc(e)) return
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 submit()
@@ -143,9 +211,15 @@ export function TutorPanel({
             placeholder={placeholder}
             className="w-full resize-none rounded-lg border border-border bg-surface py-2 pl-3 pr-9 text-sm outline-none focus:border-accent"
           />
-          <Button variant="primary" onClick={submit} disabled={!input.trim()} loading={tutor.busy} aria-label="Send">
-            <Send className="h-4 w-4" />
-          </Button>
+          {tutor.busy ? (
+            <Button onClick={tutor.stop} aria-label="Stop the reply" title="Stop the reply">
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={submit} disabled={!input.trim()} aria-label="Send">
+              <Send className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       </div>
     </div>

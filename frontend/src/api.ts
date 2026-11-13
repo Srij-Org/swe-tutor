@@ -1,4 +1,5 @@
 // Typed client for the FastAPI backend.
+import { CLOUD } from './mode'
 
 export class ApiError extends Error {
   status: number
@@ -31,18 +32,48 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     let code: string | undefined
     try {
       const data = await res.json()
-      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+      detail = readable(data.detail) ?? detail
       code = data.code
     } catch {
-      /* not JSON */
+      // Not JSON: a proxy answering for an app that isn't there says "Bad Gateway"; say what it means.
+      if ([502, 503, 504].includes(res.status)) detail = UNREACHABLE
     }
     throw new ApiError(detail, res.status, code)
   }
   return res.json() as Promise<T>
 }
 
+/** FastAPI's `detail` as a sentence: its own text, or the first problem of a validation list
+ * ("budget: Input should be greater than 0"), never raw JSON. */
+function readable(detail: unknown): string | undefined {
+  if (typeof detail === 'string') return detail || undefined
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0] as { msg?: unknown; loc?: unknown[] }
+    if (typeof first?.msg !== 'string') return "The app didn't accept that."
+    const field = Array.isArray(first.loc) ? first.loc.filter((p) => p !== 'body' && p !== 'query').join('.') : ''
+    return field ? `${field}: ${first.msg}` : first.msg
+  }
+  return undefined
+}
+
+/** What to tell the learner about a failure. A request that never reached the app (the browser's
+ * "Failed to fetch", "Load failed") says so in plain words. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError) return error.message || 'Something went wrong.'
+  if (error instanceof TypeError && /fetch|load failed|network/i.test(error.message)) return UNREACHABLE
+  if (error instanceof Error) return error.message || 'Something went wrong.'
+  return typeof error === 'string' && error ? error : 'Something went wrong.'
+}
+
+/** The request never reached the app (it isn't running, or the connection is down). */
+export const isUnreachable = (error: unknown) => errorText(error) === UNREACHABLE
+
+const UNREACHABLE = CLOUD ? "Can't reach SWE Tutor. Check your connection, then try again." : "Can't reach SWE Tutor. Check it's running, then try again."
+
 /** A score at or above this counts as right everywhere (engine/mastery.py CORRECT_SCORE). */
 export const CORRECT_SCORE = 0.8
+/** Below right but at or above this, an answer is shown as partly right (amber, not red). */
+export const PARTLY_SCORE = 0.4
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
@@ -56,11 +87,13 @@ export const api = {
 export async function streamChat(
   body: { thread: string; message: string; draft?: string; hint_level?: number },
   onText: (chunk: string) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch('/api/tutor/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
   if (!res.ok || !res.body) throw new ApiError('The tutor is unavailable right now.', res.status)
   const reader = res.body.getReader()
@@ -149,7 +182,8 @@ export type Today = {
   /** Levels resting after a struggle (back with a new lesson) or after many answers today. */
   resting: Resting[]
   /** Interview prep: a drill suggestion for each active application. */
-  interviews?: { id: number; company: string; role: string; due: number; rounds: InterviewRound[]; weakest: InterviewRound; open_session_id: number | null }[]
+  /** own: My questions, your own collection (its page is the Interviews page). */
+  interviews?: { id: number; company: string; role: string; due: number; own?: boolean; rounds: InterviewRound[]; weakest: InterviewRound; open_session_id: number | null }[]
   /** Codebases you're studying (Mac only). */
   codebases?: CodebaseSummary[]
 }
@@ -232,6 +266,8 @@ export type Progress = {
   minutes_left: number
   /** Earlier steps you can go back to (answered questions and lesson parts). */
   past?: number
+  /** Interview drills: questions done so far (lesson parts and their checks aren't counted). */
+  questions?: number
 }
 
 /** An idea a question relies on ("New to me"). phrase: where it appears in the question. */
@@ -319,6 +355,10 @@ export type StepInfo = {
   n?: number
   /** A change to make yourself, right after delegating to an agent. */
   after_delegate?: boolean
+  /** Interview drills on the ladder (engine/ladder.py): the rung it was asked at, and whether it
+   * closes its unit (false: more sections of the same question follow). */
+  rung?: number
+  unit_end?: boolean
 }
 
 export type SessionSummary = {
@@ -370,6 +410,8 @@ export type Feedback = {
   /** Interview drills: the strictness stage it was marked at, time over budget, model answers to the follow-ups. */
   stage?: number
   over_time?: { minutes: number; budget: number } | null
+  /** A coding answer asked for the plan only (the ladder's first coding rung): no tests were run. */
+  plan_only?: boolean
   follow_up_answers?: { question: string; answer: string }[]
 }
 
@@ -409,6 +451,8 @@ export type AnswerResult = {
   followup?: { n: number; number: number; max: number; question: string }
   /** Interview drills: the round's strictness after this answer, and when the problem comes back. */
   interview?: { stage: number; raised: boolean; round: InterviewRound; next_resolve: string | null }
+  /** Interview drills on the ladder: how the unit this answer closed went, and whether you moved rung. */
+  ladder?: LadderResult
   /** Interview drills, after a miss: the lesson coming next, then a similar question. */
   teaching?: { topic_id: string; level: number; name: string }
   /** Interview drills: levels this answer learned, on any topic it touched. */
@@ -419,7 +463,7 @@ export type InterviewInfo = {
   round: InterviewRound
   round_name: string
   company: string
-  provenance: 'reported' | 'style' | 'general' | 'cv' | 'debrief' | 'codebase'
+  provenance: 'reported' | 'style' | 'general' | 'cv' | 'debrief' | 'own' | 'codebase'
   source: { title?: string; url?: string; reported_on?: string }
   /** An exchange in a codebase's session: the codebase it's about. */
   codebase?: string | null
@@ -445,7 +489,69 @@ export type InterviewInfo = {
   strictness: number
   /** A problem back to be re-solved from scratch. */
   resolve: boolean
+  /** Design and coding questions climb the interview ladder; null for role knowledge. */
+  ladder: LadderInfo | null
+  /** A question you added to My questions: as you wrote it. */
+  original?: string | null
 }
+
+// ---------------------------------------------------------------- the interview ladder (engine/ladder.py)
+
+export type LadderKind = 'design' | 'coding'
+
+/** The help beside a question on the lower rungs: what the section is for, an outline of a good
+ * answer, a checklist and the usual mistakes (curriculum/interview/guides.yaml). */
+export type LadderGuide = { name: string; goal: string; skeleton: string[]; checklist: string[]; pitfalls: string[] }
+
+export type LadderInfo = {
+  kind: LadderKind
+  rung: number
+  name: string
+  /** The top rung: one sitting, on one clock, with no help (the interviewer still answers). */
+  timed: boolean
+  pausable: boolean
+  /** Whether the tutor's hints are offered (not at the top rung). */
+  tutor: boolean
+  /** A question of your own asked whole ("Do it in full now"). */
+  full: boolean
+  help: 'guide' | 'checklist' | null
+  guide: LadderGuide | null
+  checklist: string[]
+  /** Earlier sections of the same design question: model answers (given) or your own. */
+  context: { name: string; text: string; yours: boolean }[]
+  /** A one-section question: what's settled in the sections before it. */
+  givens: string
+  section: number | null
+  section_name: string | null
+  /** Coding: plan (no code), guided, full or timed. */
+  mode: 'plan' | 'guided' | 'full' | 'timed' | null
+  sitting: { started_at: string; minutes: number } | null
+}
+
+export type LadderResult = {
+  kind: LadderKind
+  /** The unit's mark: a section, a few sections, a whole question or a problem. */
+  result: number
+  moved: 'up' | 'down' | null
+  rung: number
+  name: string
+}
+
+/** GET /interviews/ladder: where you are on each ladder. */
+export type LadderSummary = Record<
+  LadderKind,
+  {
+    rung: number
+    name: string
+    good: number
+    poor: number
+    up_after: number
+    down_after: number
+    marks: number[]
+    rungs: { rung: number; name: string }[]
+    sections?: { name: string; score: number | null; good: boolean }[]
+  }
+> & { taught: string[] }
 
 /** A note in your own words, checked by Claude for accuracy (check is null until it's done). */
 export type LearnerNote = {
@@ -803,6 +909,32 @@ export type ApplicationSummary = {
 export type Exclusion = { label: string; topic_ids: string[]; unless: string }
 
 export type InterviewsList = { applications: ApplicationSummary[]; has_cv: boolean; exclusions: Exclusion[] }
+
+// ---------------------------------------------------------------- My questions (engine/own_questions.py)
+
+/** A row of the review list: one question as you pasted it, its round, and what you know about it. */
+export type OwnDraft = { original: string; round: InterviewRound; context: string; behavioural?: boolean }
+
+/** A question still being prepared: by the app (writing), by Claude Code (saved), or one that couldn't be (failed). */
+export type OwnPending = OwnDraft & { id: string; status: 'writing' | 'saved' | 'failed'; error: string; added: string; file?: string }
+
+/** A question ready to drill (a design question once, by its first section). */
+export type OwnQuestion = {
+  item_id: number
+  round: InterviewRound
+  kind: string
+  prompt: string
+  original: string
+  context: string
+  /** A design question: how many sections it's written in (5); null otherwise. */
+  sections: number | null
+  answered: number
+  last_score: number | null
+  prepared_by: string
+}
+
+/** GET /interviews/own. */
+export type OwnList = { application_id: number | null; questions: OwnQuestion[]; pending: OwnPending[]; open_session_id: number | null; due: number }
 
 export type InterviewProfileRound = {
   type: InterviewRound

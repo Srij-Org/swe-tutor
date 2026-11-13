@@ -58,7 +58,7 @@ export function TopicsPage() {
               type="button"
               onClick={() => setStartedOnly(v)}
               className={
-                'h-9 rounded-full border px-3 ' +
+                'h-9 border px-3 ' +
                 (startedOnly === v ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-muted')
               }
             >
@@ -69,7 +69,7 @@ export function TopicsPage() {
       )}
       {tracks.map(({ track, topics }) => (
         <section key={track.id}>
-          <h2 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">{track.name}</h2>
+          <h2 className="eyebrow mb-2 text-muted">{track.name.toLowerCase()}</h2>
           <ul className="divide-y divide-border overflow-hidden border border-border bg-bg/85">
             {topics.map((t) => (
               <li key={t.id}>

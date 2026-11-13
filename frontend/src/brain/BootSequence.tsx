@@ -3,7 +3,7 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { BrainData, StatusData, Today } from '../api'
-import { isRepoTrack } from './regions'
+import { sharedRegion } from './regions'
 
 export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn' }
 
@@ -11,7 +11,7 @@ export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn'
 export function bootLines(b?: BrainData, t?: Today, s?: StatusData): BootLine[] {
   const lines: BootLine[] = []
   if (b) {
-    lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.filter((t) => !isRepoTrack(t.id)).length} regions`, tone: 'ok' })
+    lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.filter((t) => !sharedRegion(t.id)).length} regions`, tone: 'ok' })
     lines.push({ key: 'wiring', text: `${b.edges.length} prerequisites`, tone: 'ok' })
     lines.push({ key: 'recall', text: `${b.summary.lit} topics lit`, tone: 'ok' })
     lines.push({
@@ -50,6 +50,8 @@ export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; 
   useEffect(() => {
     // Caught first and kept: the key that skips the boot doesn't also start a session or open the menu.
     const skip = (e: Event) => {
+      // Not a key that means something else: Tab moves on, and ⌘K, ⌘R and the like still work.
+      if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || ['Tab', 'Shift', 'Meta', 'Control', 'Alt'].includes(e.key))) return
       e.preventDefault()
       e.stopPropagation()
       onSkip()

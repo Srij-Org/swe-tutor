@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { api, type GraphData, type StatusData, type Today } from '../api'
 import { isRepoTrack } from '../brain/regions'
+import { typing } from '../focus'
 import { NAV } from './nav'
 import { Frame, ProgressBar, StreakFlame } from './ui'
 
@@ -63,6 +64,7 @@ export function Menu({
     first.current?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (typing(e.target)) return // a digit typed into a field is text
       if (e.key === 'Escape') {
         e.preventDefault()
         onClose()
@@ -101,7 +103,7 @@ export function Menu({
                   to={n.to}
                   end={n.to === '/'}
                   onClick={onClose}
-                  className="group flex items-baseline gap-4 py-1 outline-none"
+                  className="group flex items-baseline gap-4 py-1"
                 >
                   {({ isActive }) => (
                     <>

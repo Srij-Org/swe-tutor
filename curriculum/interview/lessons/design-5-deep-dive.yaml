@@ -1,0 +1,130 @@
+lessons:
+  - topic_id: iv-design-deep-dive
+    level: 2
+    title: The design deep dive
+    hook: >-
+      The deep dive is where seniority shows: picking the part that matters, weighing real options,
+      and saying plainly what your choice costs.
+    parts:
+      - skill: Pick the hard part, compare options
+        explanation_md: |
+          Pick the part that's **hardest given the requirements**, and say why: "redirects must be
+          fast at 15,000 a second, so the read path", or "posts from accounts with millions of
+          followers make feed writes expensive".
+
+          Then compare **two or three options**, each with what it's good and bad at, and **choose**.
+          The choice always costs something; say what:
+
+          > Fan-out on write makes reading a feed one lookup, but a celebrity's post means millions of
+          > writes. Fan-out on read keeps writes cheap but makes every feed load slower. I'd fan out on
+          > write for most accounts and merge celebrity posts in at read time: more code, but both
+          > paths stay fast.
+        worked_example:
+          problem: Deep dive for the URL shortener - how are short codes generated?
+          steps:
+            - subgoal: Why this part
+              step: Codes must be short, unique across many servers, and quick to make; collisions would send users to the wrong page.
+              why_prompt: Why is this a good deep dive for a URL shortener?
+              why_answer: It's the one part with a real correctness risk (two links, one code) under concurrency.
+            - subgoal: Options
+              step: "(a) Hash the long URL and take 7 characters: simple, but collisions need checking. (b) A global counter encoded in base62: no collisions, but the counter is a bottleneck. (c) Each server takes ranges of counter values in blocks: no collisions, no per-request coordination."
+              why_prompt: What's wrong with option (b) on its own at 300 creates a second?
+              why_answer: Every create waits on one shared counter; it becomes a single point of failure and a bottleneck as traffic grows.
+            - subgoal: Choose and say the cost
+              step: "Choose (c): servers lease blocks of 1,000 IDs. Cost: a server that dies wastes the rest of its block, and codes are guessable in order."
+              why_prompt: Why mention that codes are guessable?
+              why_answer: Every choice has a downside; naming it (and maybe a fix, like shuffling the encoding) shows you weighed it.
+          final_answer: Range-allocated counters encoded in base62; wasted IDs and guessable order are the accepted costs.
+        questions:
+          - kind: mcq
+            difficulty: 1
+            prompt: In a deep dive, after comparing two options, what should you do?
+            choices:
+              - Pick one and say what it costs you
+              - Say both are fine and let them choose
+              - Move on, since comparing was the point
+              - Add a third option to be thorough
+            answer_index: 0
+            reference_answer: Choose, and name the trade-off you accept.
+            explanation: Interviewers mark the decision and its cost, not just the list of options.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              A news feed has some accounts with 10 million followers. Give two ways to build feeds,
+              one strength and one weakness of each, and pick one.
+            rubric:
+              - Fan-out on write (push posts into followers' feeds) with a strength (fast reads) and a weakness (huge write cost for celebrity posts)
+              - Fan-out on read (pull posts at read time) with a strength (cheap writes) and a weakness (slow, expensive reads)
+              - A choice, ideally a hybrid (push for most accounts, pull for celebrities), with its cost said
+            reference_answer: >-
+              Push: feeds read in one lookup, but a 10M-follower post means 10M writes. Pull: writes
+              are cheap, but every feed load merges many accounts' posts. Hybrid: push for normal
+              accounts, pull celebrity posts at read time; costs more code and a merge step on read.
+            explanation: The hybrid is the classic answer; what's marked is the reasoning and the stated cost.
+      - skill: Failure, and how you'd know
+        explanation_md: |
+          Finish the deep dive with two questions an interviewer will ask anyway:
+
+          - **How does it fail?** A machine dies, a dependency is slow, a message is delivered
+            twice. Say what happens and how the system recovers: retries with backoff, a fallback,
+            idempotent handling, a degraded mode ("show a cached feed if ranking is down").
+          - **How would you know?** One or two things you'd monitor: error rate and latency of the
+            hard part, queue depth, cache hit rate.
+
+          Short is fine. Saying it at all shows you think about running systems, not just drawing
+          them.
+        worked_example:
+          problem: For the range-allocated short codes, cover failure and monitoring.
+          steps:
+            - subgoal: How it fails
+              step: "The counter service is down: servers keep using the block they hold (1,000 codes), so creates continue for a while; redirects never touch it."
+              why_prompt: Why does holding a block help when the counter is down?
+              why_answer: Each server can keep creating codes without asking anyone until its block runs out, which buys time to recover.
+            - subgoal: Recovery
+              step: "Run the counter with a standby replica; a new leader takes over and never hands out a block twice (it persists the next block start)."
+              why_prompt: What's the one thing the counter must never do after a failover?
+              why_answer: Hand out a block that was already given, or two links get the same code.
+            - subgoal: Monitoring
+              step: "Watch block allocation errors, how fast servers are using up their blocks, and redirect latency and 404 rate."
+              why_prompt: Why watch the redirect 404 rate in a deep dive about creating codes?
+              why_answer: A rise in 404s is how a broken or duplicated code would show up to users.
+          final_answer: Blocks keep creates going through a short outage; a replicated counter never re-issues a block; watch allocation errors and redirect 404s.
+        questions:
+          - kind: two_tier
+            difficulty: 2
+            prompt: A worker processes payment messages from a queue, which may deliver a message twice. What should the design do?
+            choices:
+              - Make processing idempotent, keyed by payment ID
+              - Assume the queue never delivers twice
+              - Process each message twice to be safe
+            answer_index: 0
+            reasons:
+              - At-least-once delivery means duplicates happen, and charging twice must not
+              - Modern queues guarantee exactly-once delivery in every case
+              - Doing the work twice and comparing results catches duplicates
+            reason_index: 0
+            reference_answer: Record each payment ID once processed and skip repeats, so a redelivered message has no effect.
+            explanation: Most queues are at-least-once. Idempotent handlers are the standard answer.
+          - kind: short
+            difficulty: 2
+            prompt: >-
+              Your feed design caches each user's feed. Name one way it can fail, what users see, how
+              the system recovers, and one thing you'd monitor.
+            rubric:
+              - A plausible failure (e.g. the cache cluster goes down, or a cached feed goes stale)
+              - What users see (e.g. slower feed loads from the database, or missing recent posts)
+              - Recovery or mitigation (e.g. rebuild from the database, TTLs, a fallback to the last cached copy)
+              - A specific metric (e.g. cache hit rate, feed load latency, error rate)
+            reference_answer: >-
+              The cache cluster fails: feeds fall back to being built from the database, slower but
+              working; capacity limits on that path stop the database being overwhelmed while the
+              cache refills. Monitor cache hit rate and feed latency at p99.
+            explanation: Failure, user impact, recovery, metric - four short sentences cover it.
+    key_takeaways:
+      - Pick the part that's hardest given the requirements, and say why
+      - Compare two or three options, choose, and name the cost
+      - Cover how it fails and what you'd monitor
+    common_mistakes:
+      - Going deep on an easy, familiar part
+      - Listing options without choosing
+      - A choice presented with no downside

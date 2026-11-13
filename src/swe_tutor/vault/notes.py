@@ -1563,7 +1563,7 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
         write_project_note(db, graph, project, vault)
     from swe_tutor.db.models import JobApplication
 
-    for app in db.scalars(select(JobApplication)):
+    for app in db.scalars(select(JobApplication).where(JobApplication.status != "builtin")):
         write_interview_note(db, graph, app, vault)
     from swe_tutor.db.models import Repo
 

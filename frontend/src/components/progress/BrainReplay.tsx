@@ -8,7 +8,7 @@ import { useMemo, type ReactNode } from 'react'
 import { api, type BrainData, type ProgressData } from '../../api'
 import { daysBefore, edgesOn, type BrainHistory } from '../../brain/replay'
 import { useReplay } from '../../brain/useReplay'
-import { DecodeTitle, Frame } from '../ui'
+import { DecodeTitle, Frame, HERO_TITLE } from '../ui'
 
 /** Every day from `from` to `to` (ISO days), in order. */
 export function dayRange(from: string, to: string): string[] {
@@ -75,7 +75,7 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
       </div>
       <div className="flex flex-col justify-center gap-6">
         <header>
-          <h1 className="font-display text-4xl leading-tight font-medium">
+          <h1 className={HERO_TITLE}>
             <DecodeTitle text="Progress" />
           </h1>
           <p className="mt-2 text-sm text-muted">How far you've come, compared only with your own past.</p>
@@ -127,7 +127,7 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
                   aria-valuetext={at === last ? 'today' : dayLabel(day, true)}
                   className="scrub w-full"
                 />
-                <div className="relative h-4 font-mono text-[10px] text-faint">
+                <div className="relative h-4 font-mono text-xs text-muted">
                   {months.map((m) => (
                     <span key={m.i} className="absolute -translate-x-1/2" style={{ left: pos(m.i) }}>
                       {m.label}
@@ -135,6 +135,11 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
                   ))}
                 </div>
               </div>
+              {marks.length > 0 && (
+                <p className="mt-2 flex items-center gap-2 font-mono text-xs text-muted">
+                  <span className="h-1.5 w-1.5 bg-heat-5" aria-hidden /> a milestone (point at one to see it)
+                </p>
+              )}
               <div className="mt-3 min-h-10 space-y-1 font-mono text-xs">
                 {shown && shown.newly.length > 0 && (
                   <p className="text-heat-5">

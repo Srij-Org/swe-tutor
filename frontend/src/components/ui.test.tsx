@@ -1,6 +1,8 @@
-import { act, render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { DecodeTitle, scramble, useTwoStep } from './ui'
+import { MemoryRouter } from 'react-router'
+import { DecodeTitle, Dialog, LinkButton, scramble, Segmented, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -56,5 +58,85 @@ describe('useTwoStep (submit, skip and end take two presses)', () => {
     act(() => result.current.press('c3', action))
     expect(action).not.toHaveBeenCalled() // the first press again, not the second
     vi.useRealTimers()
+  })
+})
+
+describe('Segmented (a radio group)', () => {
+  function Three() {
+    const [v, setV] = useState('week')
+    return <Segmented label="Range" value={v} onChange={setV} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'all', label: 'All' }]} />
+  }
+
+  it('is one Tab stop, on the chosen option', () => {
+    render(<Three />)
+    const stops = screen.getAllByRole('radio').map((r) => r.tabIndex)
+    expect(stops).toEqual([0, -1, -1])
+  })
+
+  it('chooses with the arrow keys, wrapping round, and moves focus with the choice', () => {
+    render(<Three />)
+    const group = screen.getByRole('radiogroup', { name: 'Range' })
+    fireEvent.keyDown(group, { key: 'ArrowRight' })
+    expect(screen.getByRole('radio', { name: 'Month' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Month' }))
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true')
+  })
+})
+
+describe('LinkButton (a link that is the action)', () => {
+  it('is one element: a link that looks like a button, never a button inside a link', () => {
+    render(
+      <MemoryRouter>
+        <LinkButton to="/map">The map</LinkButton>
+        <LinkButton href="obsidian://open?file=x">Obsidian</LinkButton>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: 'The map' }).getAttribute('href')).toBe('/map')
+    expect(screen.getByRole('link', { name: 'Obsidian' }).getAttribute('href')).toBe('obsidian://open?file=x')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('Dialog (a layer over the page for one job)', () => {
+  function Opener() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Submit a solution
+        </button>
+        {open && (
+          <Dialog label="Submit Two Sum" onClose={() => setOpen(false)}>
+            <textarea aria-label="Your solution" />
+            <button type="button">Get review</button>
+          </Dialog>
+        )}
+      </>
+    )
+  }
+
+  it('takes the keyboard, closes on Esc and gives focus back', async () => {
+    render(<Opener />)
+    const opener = screen.getByRole('button', { name: 'Submit a solution' })
+    opener.focus()
+    fireEvent.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Submit Two Sum' })
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => {}) // focus goes back a moment later, once the layer is gone
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('closes on a click outside it, not inside', () => {
+    render(<Opener />)
+    fireEvent.click(screen.getByRole('button', { name: 'Submit a solution' }))
+    fireEvent.mouseDown(screen.getByLabelText('Your solution'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.mouseDown(screen.getByRole('dialog').parentElement!)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

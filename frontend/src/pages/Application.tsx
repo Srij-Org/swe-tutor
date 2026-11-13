@@ -5,10 +5,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, Briefcase, Check, ExternalLink, Gauge, Globe, History, Lightbulb, ListChecks, MessageSquarePlus, Play, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, CORRECT_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
+import { useTitle } from '../title'
+import { api, CORRECT_SCORE, PARTLY_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
+import { useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { useStartDrill } from '../components/today/DrillCard'
-import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
+import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
 
 const PROVENANCE_SOURCE: Record<ApplicationDetail['source'], string> = {
   imported: 'Profile imported from a file',
@@ -20,7 +22,9 @@ export function ApplicationPage() {
   const { id } = useParams()
   const qc = useQueryClient()
   const app = useQuery({ queryKey: ['interview', id], queryFn: () => api.get<ApplicationDetail>(`/interviews/${id}`) })
+  useTitle(app.data?.company)
   const patch = useMutation({
+    meta: { inline: true },
     mutationFn: (body: Record<string, unknown>) => api.patch<ApplicationDetail>(`/interviews/${id}`, body),
     onSuccess: (a) => {
       qc.setQueryData(['interview', id], a)
@@ -31,15 +35,14 @@ export function ApplicationPage() {
   const navigate = useNavigate()
   useLightTopics(app.data?.focus.map((f) => f.topic_id) ?? [])
   if (app.isLoading) return <Loading />
-  if (app.error) return <ErrorBox error={app.error} onRetry={() => app.refetch()} />
+  if (app.error) return <PageError error={app.error} onRetry={() => app.refetch()} />
   const a = app.data!
   const archived = a.status === 'archived'
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className={PAGE}>
       <PageHeader
         icon={Briefcase}
-        tone="amber"
-        eyebrow={<Link to="/interviews">interviews</Link>}
+        back={{ to: '/interviews', label: 'interviews' }}
         title={a.company}
         subtitle={`${a.role} · ${PROVENANCE_SOURCE[a.source]}`}
         actions={
@@ -92,7 +95,7 @@ export function ApplicationPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {a.reviewed && <Readiness a={a} />}
-          <ProfileEditor a={a} onSave={(profile) => patch.mutate({ profile })} saving={patch.isPending} />
+          <ProfileEditor a={a} onSave={(profile, saved) => patch.mutate({ profile }, { onSuccess: saved })} saving={patch.isPending} />
           <Recent a={a} />
           <Reported a={a} />
           <Debrief a={a} />
@@ -115,8 +118,9 @@ export function ApplicationPage() {
   )
 }
 
-function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p: InterviewProfile) => void; saving: boolean }) {
-  const [draft, setDraft] = useState<InterviewProfile | null>(null)
+function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p: InterviewProfile, saved: () => void) => void; saving: boolean }) {
+  // Edits are kept if you leave before saving (drafts.ts), and until the save has gone through.
+  const [draft, setDraft] = useDraft<InterviewProfile | null>(`profile:${a.id}`, () => null)
   const p = draft ?? a.profile
   const rounds = p.rounds ?? []
   const set = (next: InterviewProfile) => setDraft(next)
@@ -138,10 +142,7 @@ function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p
                 size="sm"
                 variant="primary"
                 loading={saving}
-                onClick={() => {
-                  onSave(draft)
-                  setDraft(null)
-                }}
+                onClick={() => onSave(draft, () => setDraft(null))}
               >
                 Save profile
               </Button>
@@ -305,6 +306,7 @@ function Proposals({ a }: { a: ApplicationDetail }) {
   const qc = useQueryClient()
   const open = (a.profile.proposals ?? []).filter((p) => !p.status || p.status === 'proposed')
   const decide = useMutation({
+    meta: { inline: true },
     mutationFn: (body: { approve?: string[]; dismiss?: string[] }) =>
       api.post<ApplicationDetail & { added: string[] }>(`/interviews/${a.id}/proposals`, body),
     onSuccess: (next) => {
@@ -399,7 +401,7 @@ function Recent({ a }: { a: ApplicationDetail }) {
             <li key={h.attempt_id} className="flex items-baseline gap-3">
               <span className="w-24 shrink-0 font-mono text-xs text-faint">{ROUND_NAMES[h.round]}</span>
               <span className="min-w-0 flex-1 truncate">{h.prompt}</span>
-              <Badge tone={h.score >= CORRECT_SCORE ? 'good' : h.score >= 0.4 ? 'warn' : 'bad'}>{Math.round(h.score * 100)}%</Badge>
+              <Badge tone={h.score >= CORRECT_SCORE ? 'good' : h.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(h.score * 100)}%</Badge>
             </li>
           ))}
         </ul>
@@ -415,6 +417,7 @@ function Debrief({ a }: { a: ApplicationDetail }) {
   const [rows, setRows] = useState<{ round: InterviewRound; text: string }[]>([{ round: 'coding', text: '' }])
   const [open, setOpen] = useState(false)
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<ApplicationDetail>(`/interviews/${a.id}/debriefs`, { held_on: heldOn, questions: rows.filter((r) => r.text.trim()) }),
     onSuccess: (next) => {
       qc.setQueryData(['interview', String(a.id)], next)
@@ -504,6 +507,7 @@ function Research({ a }: { a: ApplicationDetail }) {
   const qc = useQueryClient()
   const [armed, setArmed] = useState(false)
   const run = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<ApplicationDetail>(`/interviews/${a.id}/research`),
     onSuccess: (next) => {
       qc.setQueryData(['interview', String(a.id)], next)

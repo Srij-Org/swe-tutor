@@ -328,6 +328,61 @@ def test_collecting_a_batch_stores_validated_results_at_half_price(db, graph, fa
     assert batch.recently_collected(db)["items"] == 2 and not batch.pending(db)
 
 
+def test_a_result_that_breaks_while_stored_is_logged_and_stored_once(db, graph, fake_llm, fake_batches, monkeypatch):
+    """The ledger showed batch calls logged twice: a result whose storing raised anything but
+    ValueError stopped the whole pass with nothing saved, so the next pass (ten minutes later) logged
+    every result's cost again and stored the ones already committed again."""
+    from swe_tutor.llm import batch, generate
+
+    db.add(LLMBatch(batch_id="msgbatch_test", requests={
+        "r0001": {"kind": "items", "topic_id": "py-running-code", "level": 1, "kinds": ["mcq"],
+                  "purpose": "generate_items", "style": "worked"},
+        "r0002": {"kind": "lesson", "topic_id": "py-running-code", "level": 1, "kinds": [],
+                  "purpose": "generate_items", "style": "worked"},
+        "r0003": {"kind": "items", "topic_id": "py-loops", "level": 1, "kinds": ["mcq"],
+                  "purpose": "generate_items", "style": "worked"},
+    }))
+    db.commit()
+    fake_batches.results = [_succeeded("r0001", {"items": [MCQ]}), _succeeded("r0002", LESSON),
+                            _succeeded("r0003", {"items": [MCQ]})]
+
+    def broken(*a, **kw):
+        raise RuntimeError("the code runner fell over")
+
+    monkeypatch.setattr(generate, "store_lesson", broken)
+    batch.collect_batches()
+    batch.collect_batches()  # (nothing left: it's collected)
+    db.expire_all()
+    row = db.query(LLMBatch).one()
+    assert row.status == "collected" and row.result["items"] == 2 and row.result["errored"] == 1
+    # Every result was paid for, once.
+    assert db.query(LLMCall).filter_by(purpose="batch").count() == 3
+    assert db.query(Item).filter_by(model="claude-sonnet-5-5").count() == 2
+
+
+def test_a_batch_that_keeps_failing_to_collect_is_given_up_on(db, fake_batches):
+    from swe_tutor.llm import batch
+
+    db.add(LLMBatch(batch_id="msgbatch_test", requests={}))
+    db.commit()
+
+    def broken(batch_id):
+        raise RuntimeError("results stream broke")
+
+    fake_batches.results = None
+    from swe_tutor.llm.client import llm
+
+    llm._client.messages.batches.results = broken
+    for _ in range(batch.MAX_BAD_PASSES - 1):
+        assert batch.collect_batches() == 0
+    db.expire_all()
+    assert db.query(LLMBatch).one().status == "in_progress"
+    batch.collect_batches()
+    db.expire_all()
+    row = db.query(LLMBatch).one()
+    assert row.status == "failed" and "results stream broke" in row.result["error"]
+
+
 # ---------------------------------------------------------------- question variety
 
 
@@ -415,3 +470,58 @@ def test_a_ready_question_is_served_without_waiting_for_background_writing(db, g
     served = sess.current(db, s)
     assert served["type"] == "item" and served["topic"]["id"] == "py-values-types"
     assert waited and waited[0][1] == "py-values-types"
+
+
+def test_resources_are_found_on_request_unless_you_ask_for_them_automatically(db):
+    """Costs: a web search per new topic adds up, so it waits for the topic page's Find button."""
+    from swe_tutor.db.settings_store import set_setting
+
+    db.commit()
+    prepare.find_resources_later("py-loops")
+    assert not prepare.preparer.pending(("resources", "py-loops"))
+    set_setting(db, "auto_find_resources", True)
+    db.commit()
+    prepare.find_resources_later("py-loops")
+    assert prepare.preparer.pending(("resources", "py-loops"))
+
+
+def test_todays_warm_up_writes_only_the_start_of_the_session_live(db, graph, monkeypatch):
+    """Costs: the rest is written once you start, or tonight at half price if you don't."""
+    topics = [t for t in graph.topics if t.startswith("py-")][:9]
+    steps = [{"type": "review", "topic_id": t, "level": 1} for t in topics]
+    monkeypatch.setattr(prepare, "planned_steps", lambda db, graph: steps)
+    db.commit()
+    assert prepare.prepare_planned() == len(prepare.needs(db, graph, steps[:prepare.WARM_STEPS], set()))
+    assert len(prepare.needs(db, graph, steps, set())) > prepare.preparer.status()["queued"]
+
+
+def test_a_fast_key_check_that_disagrees_is_confirmed_before_the_question_goes(db, monkeypatch):
+    """Costs: Haiku answers new multiple-choice questions blind; only when it disagrees with the key
+    does Sonnet answer too, and only both disagreeing drops the question."""
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.client import llm
+    from swe_tutor.llm.schemas import KeyCheck
+
+    answers: dict[str, str] = {}
+    asked: list[str] = []
+
+    def fake(purpose, system, prompt, output, **kw):
+        asked.append(purpose)
+        return KeyCheck(answer=answers[purpose])
+
+    monkeypatch.setattr(llm, "structured", fake)
+    question = _mcq(["right", "wrong"], answer=0)
+    answers.update(check_key="A")
+    assert generate.check_key(question) and asked == ["check_key"]
+    asked.clear()
+    answers.update(check_key="B", check_key_confirm="A")  # Haiku slipped: Sonnet keeps it
+    assert generate.check_key(question) and asked == ["check_key", "check_key_confirm"]
+    asked.clear()
+    answers.update(check_key_confirm="B")  # both disagree: the key is wrong
+    assert not generate.check_key(question)
+    asked.clear()
+    # With the first check on the stronger model already, a disagreement isn't asked twice.
+    set_setting(db, "models", {**get_setting(db, "models"), "check_key": get_setting(db, "models")["check_key_confirm"]})
+    db.commit()
+    assert not generate.check_key(question) and asked == ["check_key"]

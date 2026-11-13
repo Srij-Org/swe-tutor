@@ -207,14 +207,16 @@ def test_an_earlier_step_can_be_looked_back_at(client):
     assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"  # still where you were
 
 
-def test_today_warms_up_the_planned_session(client):
-    from swe_tutor.engine.prepare import preparer
+def test_today_warms_up_the_start_of_the_planned_session(client):
+    from swe_tutor.engine.prepare import WARM_STEPS, preparer
 
     assert client.get("/api/prepare/status").json()["ready_steps"] == 0
     client.get("/api/today")
     assert preparer.drain() >= 2
     status = client.get("/api/prepare/status").json()
-    assert status["kind"] == "planned" and status["ready_steps"] == status["total_steps"] > 0
+    # The first steps are written now, so Start is instant; the rest once you start (full price) or
+    # by tonight's batch (half price) if you don't.
+    assert status["kind"] == "planned" and WARM_STEPS <= status["ready_steps"] < status["total_steps"]
 
 
 def test_finishing_a_resource_means_questions_on_it_now_and_in_a_week(client):

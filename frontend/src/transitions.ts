@@ -29,6 +29,15 @@ export function fromKeyboard(now = performance.now()): boolean {
   return lastKey > lastPointer && now - lastKey < KEY_WINDOW_MS
 }
 
+// Whether the page just arrived at should rise in by itself (Layout): when nothing morphed it in. A
+// click where View Transitions are missing, and Back or Forward (the browser's own navigation, which
+// never comes through `router.navigate`), unless it came from the keyboard.
+let rises = !canMorph()
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => (rises = !fromKeyboard()), { capture: true })
+
+/** The page you just arrived at wasn't morphed in, so it plays its own entrance. */
+export const entersAlone = () => rises
+
 /** Every navigation (links, NavLinks and navigate() alike) runs as a View Transition: one place,
  * instead of `viewTransition` on each of the app's links. `prepare` fetches what the next page
  * shows first (briefly), so the new page fades in with its content, not a loading state. */
@@ -38,6 +47,7 @@ export function morphEveryNavigation(router: Router, prepare?: (path: string) =>
     if (typeof to === 'number') return navigate(to as never, opts)
     const path = typeof to === 'string' ? to : (to?.pathname ?? '')
     const morph = canMorph() && motionAllowed() && !fromKeyboard()
+    rises = !canMorph() && !fromKeyboard()
     const go = () => navigate(to as never, morph ? { viewTransition: true, ...opts } : opts)
     const ready = prepare?.(path)
     if (!ready) return go()

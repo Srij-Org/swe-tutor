@@ -1,16 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeft, BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
+import { BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, CORRECT_SCORE, type LearnerNote, type TopicDetail } from '../api'
+import { useTitle } from '../title'
+import { kindLabel } from '../labels'
+import { api, CORRECT_SCORE, PARTLY_SCORE, type LearnerNote, type TopicDetail } from '../api'
 import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import { CLOUD } from '../mode'
+import { isDrillTrack } from '../brain/regions'
 import { MathsNotation } from '../components/math/notation'
-import { Badge, Button, Card, ErrorBox, LEVEL_NAMES, Loading, ProgressBar, Ring, SectionHeader } from '../components/ui'
+import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -25,9 +28,11 @@ export function TopicPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const topic = useQuery({ queryKey: ['topic', id], queryFn: () => api.get<TopicDetail>(`/topics/${id}`) })
+  useTitle(topic.data?.name)
   const [askOpen, setAskOpen] = useState(false)
   const tutor = useTutor(id && !CLOUD ? `topic:${id}` : null) // no tutor on the phone
   const study = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/sessions/focus', { topic_id: id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
@@ -36,10 +41,12 @@ export function TopicPage() {
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const find = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post(`/topics/${id}/resources/find`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['topic', id] }),
   })
   const goal = useMutation({
+    meta: { inline: true },
     mutationFn: (on: boolean) => api.put(`/topics/${id}/goal`, { on }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['topic', id] })
@@ -47,11 +54,11 @@ export function TopicPage() {
     },
   })
 
-  if (topic.isLoading) return <Loading />
+  if (topic.isLoading) return <Loading width={PAGE_NARROW} />
   if (topic.error)
     return (
       <div className="space-y-3 p-8">
-        <ErrorBox error={topic.error} />
+        <ErrorBox error={topic.error} onRetry={() => topic.refetch()} />
         <Link to="/map" className="text-sm text-accent underline">
           Back to the map
         </Link>
@@ -65,18 +72,19 @@ export function TopicPage() {
     <MathsNotation.Provider value={t.track_id === 'maths'}>
     <div className={CLOUD ? '' : 'flex h-full'}>
       <div className={CLOUD ? '' : 'min-w-0 flex-1 overflow-y-auto'}>
-        <div className={CLOUD ? 'py-4' : 'mx-auto max-w-4xl px-6 py-8'}>
-          <Link to={CLOUD ? '/topics' : '/map'} className="group inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-text">
-            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> {CLOUD ? 'Topics' : 'Map'}
-          </Link>
-          <div className={clsx('mt-3 flex flex-wrap items-start justify-between gap-4', 'tone-teal')}>
+        <div className={CLOUD ? 'py-4' : PAGE_NARROW}>
+          {/* (A tall target on the phone, where it's tapped.) */}
+          <p className={CLOUD ? 'flex min-h-11 items-center' : undefined}>
+            <BackLink to={CLOUD ? '/topics' : '/map'}>{CLOUD ? 'topics' : 'map'}</BackLink>
+          </p>
+          <div className={'mt-3 flex flex-wrap items-start justify-between gap-4'}>
             <div className="flex min-w-0 items-start gap-4">
               <Ring value={t.target ? t.edge / t.target : 0} size={60} stroke={5} tone={complete ? 'good' : 'accent'} label={`Level ${t.edge} of ${t.target}`}>
                 <span className="text-sm font-semibold tabular-nums">L{t.edge}</span>
               </Ring>
               <div className="min-w-0">
-                <p className="text-xs font-semibold tracking-wider text-tone uppercase">{t.track}</p>
-                <h1 className="title-in text-3xl font-semibold tracking-tight">{t.name}</h1>
+                <p className="eyebrow mb-1 text-muted">{t.track.toLowerCase()}</p>
+                <h1 className={clsx('title-in', PAGE_TITLE)}>{t.name}</h1>
                 <p className="title-in title-in-2 mt-1 max-w-2xl text-muted">{t.summary}</p>
                 {t.added_from && (
                   <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
@@ -87,7 +95,14 @@ export function TopicPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {CLOUD ? null : complete && t.can_go_deeper ? (
+              {isDrillTrack(t.track_id) ? (
+                // Interview technique is taught inside interview drills, section by section (engine/ladder.py).
+                !CLOUD && (
+                  <LinkButton variant="primary" to="/interviews" title="Taught as you climb the interview ladder, before the questions that need it">
+                    <Play className="h-4 w-4" /> Taught in interview drills
+                  </LinkButton>
+                )
+              ) : CLOUD ? null : complete && t.can_go_deeper ? (
                 <Button
                   onClick={() => study.mutate()}
                   loading={study.isPending}
@@ -100,7 +115,7 @@ export function TopicPage() {
                   <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
                 </Button>
               )}
-              {!CLOUD && !complete && blocked.length === 0 && (
+              {!CLOUD && !complete && blocked.length === 0 && !isDrillTrack(t.track_id) && (
                 <Button
                   onClick={() => testOut.mutate()}
                   loading={testOut.isPending}
@@ -109,7 +124,7 @@ export function TopicPage() {
                   <FastForward className="h-4 w-4" /> Test out
                 </Button>
               )}
-              {!CLOUD && !complete && (
+              {!CLOUD && !complete && !isDrillTrack(t.track_id) && (
                 <Button
                   onClick={() => goal.mutate(!t.goal)}
                   loading={goal.isPending}
@@ -125,19 +140,17 @@ export function TopicPage() {
                   <Bot className="h-4 w-4" /> Ask
                 </Button>
               )}
-              <a href={t.obsidian_uri}>
-                <Button>
-                  <BookMarked className="h-4 w-4" /> Obsidian
-                </Button>
-              </a>
+              <LinkButton href={t.obsidian_uri}>
+                <BookMarked className="h-4 w-4" /> Obsidian
+              </LinkButton>
             </div>
           </div>
-          {blocked.length > 0 && <InTheWay t={t} />}
+          {blocked.length > 0 && !isDrillTrack(t.track_id) && <InTheWay t={t} />}
           {(study.error || goal.error) && <div className="mt-3"><ErrorBox error={study.error ?? goal.error} /></div>}
           {complete && !CLOUD && <WhatsNext t={t} />}
 
           <Card className="mt-6">
-            <SectionHeader icon={Layers} tone="teal" title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
+            <SectionHeader icon={Layers} title="Depth ladder" subtitle="Each level asks more of you, from recalling it to building with it." />
             <div className="relative mt-5 space-y-3 before:absolute before:top-3 before:bottom-3 before:left-[13px] before:w-px before:bg-border">
               {t.levels.map((l) => (
                 <div key={l.level} className="grid grid-cols-[28px_96px_1fr_120px] items-center gap-3 max-sm:grid-cols-[28px_1fr]">
@@ -167,9 +180,9 @@ export function TopicPage() {
                         <ProgressBar value={l.p} tone={l.status === 'mastered' ? 'good' : 'accent'} />
                         <p className="mt-1 text-xs text-muted">
                           {l.status !== 'mastered'
-                            ? l.status
+                            ? l.status.replace(/_/g, ' ')
                             : l.confirmed
-                              ? 'mastered ✓'
+                              ? 'mastered, confirmed by a review'
                               : l.inferred
                                 ? 'inferred: first review confirms it'
                                 : 'learned: first review confirms it'}
@@ -194,7 +207,7 @@ export function TopicPage() {
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">
             <Card>
-              <SectionHeader as="h3" icon={GitFork} tone="teal" title="Prerequisites" />
+              <SectionHeader as="h3" icon={GitFork} title="Prerequisites" />
               <ul className="mt-3 space-y-1 text-sm">
                 {t.prereqs.map((p) => (
                   <li key={p.id}>
@@ -213,7 +226,7 @@ export function TopicPage() {
               </ul>
             </Card>
             <Card>
-              <SectionHeader as="h3" icon={Unlock} tone="teal" title="Unlocks" />
+              <SectionHeader as="h3" icon={Unlock} title="Unlocks" />
               <ul className="mt-3 space-y-1 text-sm">
                 {t.unlocks.map((u) => (
                   <li key={u.id}>
@@ -232,7 +245,7 @@ export function TopicPage() {
 
           {t.explanation && (
             <Card className="mt-6">
-              <SectionHeader as="h3" icon={MessageSquareQuote} tone="teal" title="Your explanation" />
+              <SectionHeader as="h3" icon={MessageSquareQuote} title="Your explanation" />
               <div className="mt-2">
                 <Markdown>{t.explanation.text}</Markdown>
               </div>
@@ -245,7 +258,6 @@ export function TopicPage() {
             <SectionHeader
               as="h3"
               icon={BookOpen}
-              tone="teal"
               title="Resources"
               action={
                 <Button size="sm" onClick={() => find.mutate()} loading={find.isPending}>
@@ -268,7 +280,7 @@ export function TopicPage() {
 
           {t.leetcode.length > 0 && !CLOUD && (
             <Card className="mt-6">
-              <SectionHeader as="h3" icon={Code2} tone="teal" title="LeetCode practice" />
+              <SectionHeader as="h3" icon={Code2} title="LeetCode practice" />
               <ul className="mt-2 space-y-1 text-sm">
                 {t.leetcode.map((p) => (
                   <li key={p.slug} className="flex items-center justify-between">
@@ -278,7 +290,7 @@ export function TopicPage() {
                     <span className="text-xs text-muted">
                       {p.difficulty}
                       {p.premium && ' · premium'}
-                      {p.status === 'solved' && ' · ✓'}
+                      {p.status === 'solved' && ' · solved'}
                     </span>
                   </li>
                 ))}
@@ -291,14 +303,14 @@ export function TopicPage() {
 
           {t.attempts.length > 0 && (
             <Card className="mt-6">
-              <SectionHeader as="h3" icon={History} tone="teal" title="History" />
+              <SectionHeader as="h3" icon={History} title="History" />
               <ul className="mt-2 divide-y divide-border text-sm">
                 {t.attempts.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-4 py-2">
                     <span className="truncate text-muted">{a.prompt.replace(/[`#*]/g, '')}</span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
-                      L{a.level} {a.kind}
-                      <Badge tone={a.score >= CORRECT_SCORE ? 'good' : a.score >= 0.4 ? 'warn' : 'bad'}>{Math.round(a.score * 100)}%</Badge>
+                      L{a.level} · {kindLabel(a.kind).toLowerCase()}
+                      <Badge tone={a.score >= CORRECT_SCORE ? 'good' : a.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(a.score * 100)}%</Badge>
                     </span>
                   </li>
                 ))}
@@ -324,7 +336,7 @@ function MyNotesCard({ topic, level }: { topic: { id: string; track_id: string }
   const list = notes.data ?? []
   return (
     <Card className="mt-6">
-      <SectionHeader as="h3" icon={NotebookPen} tone="teal" title="My notes" subtitle="In your own words, checked for accuracy. Lower levels first." />
+      <SectionHeader as="h3" icon={NotebookPen} title="My notes" subtitle="In your own words, checked for accuracy. Lower levels first." />
       <div className="mt-3 space-y-4">
         {list.length > 0 ? (
           <NotesByLevel notes={list} topic={topic} editable={!CLOUD} />
@@ -364,7 +376,6 @@ function InTheWay({ t }: { t: TopicDetail }) {
       <SectionHeader
         as="h3"
         icon={Lock}
-        tone="slate"
         title={`${t.path.length} topic${t.path.length === 1 ? '' : 's'} in the way`}
         subtitle={
           CLOUD
@@ -409,7 +420,6 @@ function WhatsNext({ t }: { t: TopicDetail }) {
       <SectionHeader
         as="h3"
         icon={Route}
-        tone="teal"
         title="At target depth: where it goes from here"
         subtitle="This is the depth its target asks for. From here it keeps growing without you having to plan it:"
       />

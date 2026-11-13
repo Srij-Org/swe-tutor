@@ -1,0 +1,218 @@
+# The help the interview ladder shows beside a question (engine/guides.py, engine/ladder.py).
+#
+# design: one entry per section of a system design answer. Rungs 1-2 show the whole guide (goal,
+# skeleton, checklist, pitfalls); rung 3 only the checklist; rung 4 nothing. `ml` overrides fields
+# for ML/AI system design rounds.
+# coding: one entry per mode. plan (rung 1) and guided (rung 2) show the guide; full and timed
+# show nothing.
+#
+# Checked by: uv run python -m swe_tutor.engine.method_import --check curriculum/interview
+
+design:
+  - section: 0
+    name: Requirements
+    goal: >-
+      Turn a vague "design X" into a short list of what the system must do and how well it must do
+      it, so every later choice can point back to a requirement. Ask before you assume, and say what
+      you're leaving out.
+    skeleton:
+      - "Users and the core flows: who uses it, and the 2-4 things it must do (say them as verbs)."
+      - "Non-functional needs: scale (users, requests), latency, availability, consistency, durability."
+      - "Which of those matters most here, and why (it decides the design's hardest part)."
+      - "Out of scope: what you're deliberately not designing."
+    checklist:
+      - Functional and non-functional requirements are listed separately
+      - Each requirement is concrete enough to check (a number or a verb, not "fast" or "scalable")
+      - At least one clarifying question, or an assumption said out loud
+      - The one or two requirements that will shape the design are named
+      - Something is explicitly out of scope
+    pitfalls:
+      - Drawing boxes before the requirements are settled
+      - Listing every feature you can think of instead of the core 2-4
+      - '"Highly available and consistent" with no word on which wins when they conflict'
+    ml:
+      skeleton:
+        - "The product decision the model makes or supports, and who sees its output."
+        - "What a good prediction is: the business metric, and the offline metric that stands in for it."
+        - "Constraints: latency per prediction, freshness of data, cost per prediction, fairness or safety."
+        - "Out of scope: what you're deliberately not modelling or building."
+      checklist:
+        - The prediction task is stated (input, output, who acts on it)
+        - A business metric and an offline metric are named, and how they relate
+        - Latency and freshness constraints have numbers or a stated assumption
+        - Something is explicitly out of scope
+
+  - section: 1
+    name: Estimates
+    goal: >-
+      A few stated assumptions turned into rough numbers (requests per second, storage, bandwidth)
+      that decide the design: one machine or many, cache or not, which store. Round hard; say every
+      assumption; finish by saying what the numbers mean.
+    skeleton:
+      - "Assumptions: daily active users, actions per user per day, size of each thing stored."
+      - "Requests per second: average (per day / ~100,000 seconds), then peak (2-10x average)."
+      - "Reads versus writes: the ratio, and which side is heavier."
+      - "Storage: per item x items per day x days kept, in GB or TB."
+      - "So what: what these numbers rule in or out (one database is fine / needs sharding / needs a cache)."
+    checklist:
+      - Every number starts from a stated assumption
+      - Requests per second, average and peak
+      - The read to write ratio
+      - Storage over a stated period
+      - A sentence on what the numbers decide
+    pitfalls:
+      - Precise arithmetic nobody asked for (round to one significant figure)
+      - Numbers that are never used again in the design
+      - Forgetting peak load, or forgetting that storage grows every day
+    ml:
+      skeleton:
+        - "Assumptions: predictions per day, users, items or documents in the catalogue, size of a feature row."
+        - "Serving load: predictions per second, average and peak, and the latency budget per prediction."
+        - "Training data: examples per day, how much history to train on, its size."
+        - "Cost: rough compute per prediction or per training run, if a big model is involved."
+        - "So what: online versus batch predictions, whether candidates must be narrowed first, GPU or not."
+      checklist:
+        - Predictions per second, average and peak, with a latency budget
+        - Training data volume over a stated window
+        - A sentence on what the numbers decide (batch or online, a retrieval stage, hardware)
+
+  - section: 2
+    name: API and data model
+    goal: >-
+      The few calls the system needs and what it stores, chosen from the requirements and shaped by
+      how the data is read. Not every endpoint: the ones the core flows use.
+    skeleton:
+      - "The core calls: method and path (or RPC name), inputs, outputs. One per core flow."
+      - "The entities and their keys: what's stored, with the fields that matter."
+      - "Access patterns: how each core call reads or writes the data (by key, by range, by time)."
+      - "The store: which kind fits those access patterns (relational, key-value, document, blob) and why."
+    checklist:
+      - One call per core flow, with inputs and outputs
+      - Entities with their keys
+      - The main read and write access patterns are named
+      - The choice of store is justified by the access patterns, not by habit
+      - Pagination, idempotency or IDs are handled where they matter
+    pitfalls:
+      - Ten endpoints when three carry the design
+      - Choosing a database before saying how the data is read
+      - Forgetting what makes an ID unique, or how a list is paged
+    ml:
+      name: Data and features
+      goal: >-
+        Where training data and labels come from, the features that carry signal, and how the same
+        features are computed for training and for serving.
+      skeleton:
+        - "Training data: the source of examples and of labels (explicit, implicit, human), and their delay."
+        - "Features: a handful of strong ones, grouped (user, item, context), and where each comes from."
+        - "Training and serving: how features stay the same in both (a feature store, shared code)."
+        - "The prediction call: inputs, output, and what's logged for the next training run."
+      checklist:
+        - Where labels come from, and their delay or noise
+        - Named feature groups with sources
+        - How training and serving features are kept consistent
+        - What's logged at prediction time to train on later
+
+  - section: 3
+    name: High-level design
+    goal: >-
+      The components and the path of a request through them, simplest working version first. Walk
+      one core flow from the client to storage and back; then add only what the requirements and
+      numbers force.
+    skeleton:
+      - "The simplest design that works: client, service, store. Walk one core flow through it."
+      - "What the numbers break in it, and the component that fixes each (cache, queue, replicas, CDN)."
+      - "The other core flows, through the same components."
+      - "Where state lives, and which parts are stateless and can scale out."
+    checklist:
+      - One core flow is walked end to end
+      - Every component is there for a stated reason (a requirement or a number)
+      - Where state lives is clear
+      - The diagram (or a list of components and arrows) matches the walk-through
+    pitfalls:
+      - A diagram of every technology you know, with no flow through it
+      - Adding a queue or a cache with no reason from the requirements
+      - Losing track of where the data is written and read
+    ml:
+      name: Training and serving
+      goal: >-
+        The pipeline from data to a trained model, and the path of a prediction request through
+        serving: often a cheap candidate stage, then a stronger ranking or scoring stage.
+      skeleton:
+        - "Training: data, feature computation, training, evaluation against the offline metric, the registry."
+        - "Serving: the request path, with stages (retrieve candidates, then rank or score), and their latency."
+        - "Deployment: how a new model is rolled out (shadow, A/B test, canary)."
+        - "Feedback: how predictions and outcomes flow back as training data."
+      checklist:
+        - The training pipeline, start to finish
+        - The serving path with its stages and a latency budget
+        - How a new model goes live safely
+        - The feedback loop from outcomes to training data
+
+  - section: 4
+    name: Deep dive
+    goal: >-
+      Go deep on the hardest part: the bottleneck or failure the requirements care most about.
+      Compare two or three options, pick one, and say what it costs you. Expect follow-ups.
+    skeleton:
+      - "The hardest part, and why it's the hardest (tie it to a requirement or a number)."
+      - "Two or three options, each with what it's good and bad at."
+      - "Your choice, and what you give up for it."
+      - "How it fails, and what happens then (retries, fallbacks, degraded mode)."
+      - "How you'd know it's working: the one or two things you'd monitor."
+    checklist:
+      - The part chosen is tied to a requirement or a number
+      - At least two options are compared
+      - A choice is made, with its cost said plainly
+      - Failure and recovery are covered
+      - Something to monitor is named
+    pitfalls:
+      - Going deep on an easy part because it's familiar
+      - Listing options without choosing
+      - A choice with no downside (there always is one)
+    ml:
+      skeleton:
+        - "The hardest part: often cold start, feedback loops, drift, latency of a big model, or label quality."
+        - "Two or three options, each with what it's good and bad at."
+        - "Your choice, and what you give up for it."
+        - "How it fails silently (models degrade without errors), and how you'd catch it."
+        - "Monitoring: data drift, prediction distribution, and the business metric."
+
+coding:
+  plan:
+    name: Plan only
+    goal: >-
+      Say how you'd solve it, without writing code: the first thing an interviewer wants to hear.
+      A brute force first (it shows you can solve it at all), then the better idea, then what both cost.
+    skeleton:
+      - "Clarify: input sizes, edge cases, what to return. Write any assumption down."
+      - "Brute force: the obvious way, and its time complexity."
+      - "Better idea: the pattern (hash map, two pointers, sliding window, heap, binary search, ...) and why it fits."
+      - "Complexity: time and space of the better idea."
+    checklist:
+      - A brute force with its complexity
+      - The better idea, named and explained in a sentence or two
+      - Time and space complexity of the better idea
+      - At least one edge case mentioned
+    pitfalls:
+      - Jumping to the clever idea with no brute force
+      - '"O(n)" with no word on what n is'
+      - Forgetting space complexity
+  guided:
+    name: Plan, then code
+    goal: >-
+      The plan first in the boxes beside the code (approach, complexity, edge cases), then the code,
+      then walk an example and an edge case through it.
+    skeleton:
+      - "Approach box: brute force in a line, then the better idea."
+      - "Complexity box: time and space, with what n is."
+      - "Code: the better idea, simplest correct version first."
+      - "Edge cases box: the empty input, one element, duplicates, the largest input; trace one through your code."
+    checklist:
+      - Approach written before the code
+      - Complexity stated for the code you wrote
+      - At least two edge cases, one traced through the code
+      - The code passes the examples
+    pitfalls:
+      - Writing the code first and the plan after
+      - Testing only the happy path
+      - Leaving the complexity of helper calls (sorting, slicing) out of the total

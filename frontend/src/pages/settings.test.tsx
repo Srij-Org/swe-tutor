@@ -1,18 +1,54 @@
-// "About you" in Settings: your background in your own words, and the tracks you know well, saved
-// for every prompt the tutor sends.
+// Settings: "About you" (your background in your own words and the tracks you know well, saved for
+// every prompt the tutor sends), the bar that says what isn't saved yet, and Quit taking two presses.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AboutYouCard } from './Settings'
+import { MemoryRouter } from 'react-router'
+import { IslandHost } from '../components/Island'
+import { readDraft } from '../drafts'
+import { AboutYouCard, SettingsPage } from './Settings'
 
 let puts: unknown[]
+let posts: string[]
+
+const SETTINGS = {
+  settings: {
+    models: { grade: 'claude-sonnet-5-5' }, monthly_budget_usd: 20, weekly_target_minutes: 300, server_side_fallbacks: true,
+    vault_git_autocommit: false, auto_find_resources: true, generation_concurrency: 3, overnight_batches: true, onboarded: true,
+    learner_profile: '', strong_tracks: [],
+  },
+  models_available: ['claude-sonnet-5-5', 'claude-opus-5-5'],
+}
+
+let stored = SETTINGS
+
+function showPage() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>
+      <IslandHost />
+    </QueryClientProvider>,
+  )
+}
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 
 beforeEach(() => {
   puts = []
+  posts = []
+  stored = SETTINGS
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'PUT') puts.push(JSON.parse(String(init.body)))
+    if (init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body))
+      puts.push(body)
+      if (url.endsWith('/settings')) stored = { ...stored, settings: { ...stored.settings, ...body.settings } } // as the server keeps it
+    }
+    if (init?.method === 'POST') posts.push(url)
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'maths', name: 'Maths for ML' }, { id: 'python', name: 'Python' }], topics: [], edges: [] })
+    if (url.endsWith('/settings')) return json(stored)
+    if (url.endsWith('/status')) return json({ api_key: true, vault_dir: '', vault_name: '', vault_exists: true, vault_error: null, onboarded: true, budget: { spent: 3, budget: 20, warn: false, exceeded: false } })
+    if (url.endsWith('/curriculum/added')) return json([])
     return json({})
   }))
 })
@@ -30,5 +66,43 @@ describe('About you', () => {
     fireEvent.click(await screen.findByText('Maths for ML'))
     fireEvent.click(save)
     await waitFor(() => expect(puts).toEqual([{ settings: { learner_profile: 'Strong maths, new to code.', strong_tracks: ['maths'] } }]))
+  })
+})
+
+describe('unsaved settings', () => {
+  it('shows a bar only once something differs, keeps the edit if you leave, and saves it', async () => {
+    showPage()
+    const budget = (await screen.findByLabelText(/Monthly budget/)) as HTMLInputElement
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
+    fireEvent.change(budget, { target: { value: '35' } })
+    const bar = screen.getByRole('region', { name: 'Unsaved changes' })
+    expect(bar.textContent).toContain('1 setting')
+    expect(readDraft('settings')).toEqual({ monthly_budget_usd: 35 }) // here if you come back later
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect((puts[0] as { settings: { monthly_budget_usd: number } }).settings.monthly_budget_usd).toBe(35)
+    expect(await screen.findByText('Settings saved')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull())
+    expect(readDraft('settings')).toBeUndefined()
+  })
+
+  it('Discard puts back what was saved', async () => {
+    showPage()
+    const budget = (await screen.findByLabelText(/Monthly budget/)) as HTMLInputElement
+    fireEvent.change(budget, { target: { value: '35' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(budget.value).toBe('20')
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
+    expect(puts).toHaveLength(0)
+  })
+})
+
+describe('Quit', () => {
+  it('takes two presses', async () => {
+    showPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Quit SWE Tutor/ }))
+    expect(posts.some((u) => u.endsWith('/shutdown'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: /Click again to quit/ }))
+    await waitFor(() => expect(posts.some((u) => u.endsWith('/shutdown'))).toBe(true))
   })
 })

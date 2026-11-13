@@ -11,6 +11,7 @@ type Card = NonNullable<Today['interviews']>[number]
 export function useStartDrill() {
   const navigate = useNavigate()
   return useMutation({
+    meta: { inline: true }, // drawn under the button that started it
     mutationFn: (appId: number) => api.post<{ session_id: number }>(`/interviews/${appId}/drill`),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
@@ -33,7 +34,7 @@ export function DrillCard({ cards }: { cards: Card[] }) {
       <ul className="space-y-2">
         {cards.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3 text-sm">
-            <Link to={`/interviews/${c.id}`} className="min-w-0 flex-1 hover:text-accent">
+            <Link to={c.own ? '/interviews#my-questions' : `/interviews/${c.id}`} className="min-w-0 flex-1 hover:text-accent">
               <span className="font-medium">{c.company}</span> <span className="text-muted">· {c.role}</span>
               <span className="block text-xs text-faint">
                 Starts on {ROUND_NAMES[c.weakest].toLowerCase()}

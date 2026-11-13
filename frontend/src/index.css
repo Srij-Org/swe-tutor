@@ -15,8 +15,8 @@
   --border: #d8d0c7;
   --border-strong: #bfb4a9;
   --text: #1d1916;
-  --muted: #6b625b;
-  --faint: #948a82;
+  --muted: #5e554e;
+  --faint: #72685f;
   --accent: #b4441c;
   --accent-2: #8a3414;
   --accent-soft: #ead9cf;
@@ -52,15 +52,6 @@
   --code-text: #1d1916;
   --code-muted: #6b625b;
   /* Pages no longer wear hues of their own: a tone is the accent, or a status where it means one. */
-  --hue-indigo: var(--accent);
-  --hue-violet: var(--accent);
-  --hue-sky: var(--accent);
-  --hue-teal: var(--accent);
-  --hue-fuchsia: var(--accent);
-  --hue-slate: var(--muted);
-  --hue-emerald: var(--good);
-  --hue-amber: var(--warn);
-  --hue-rose: var(--bad);
   --tone: var(--accent);
   --tone-soft: var(--accent-soft);
   --glow-a: rgb(180 68 28 / 0.07);
@@ -80,7 +71,7 @@
   --border-strong: #3d3430;
   --text: #ece4dc;
   --muted: #9a8e85;
-  --faint: #6b625c;
+  --faint: #857a72;
   --accent: #ff7a2e;
   --accent-2: #ffc56e;
   --accent-soft: #2a1810;
@@ -121,15 +112,6 @@
   --code-text: #ece4dc;
   --code-muted: #9a8e85;
   /* Pages no longer wear hues of their own: a tone is the accent, or a status where it means one. */
-  --hue-indigo: var(--accent);
-  --hue-violet: var(--accent);
-  --hue-sky: var(--accent);
-  --hue-teal: var(--accent);
-  --hue-fuchsia: var(--accent);
-  --hue-slate: var(--muted);
-  --hue-emerald: var(--good);
-  --hue-amber: var(--warn);
-  --hue-rose: var(--bad);
   --tone: var(--accent);
   --tone-soft: var(--accent-soft);
   --glow-a: rgb(255 122 46 / 0.1);
@@ -174,15 +156,6 @@
   --shadow-accent: var(--elev-accent);
   --color-tone: var(--tone);
   --color-tone-soft: var(--tone-soft);
-  --color-hue-indigo: var(--hue-indigo);
-  --color-hue-violet: var(--hue-violet);
-  --color-hue-sky: var(--hue-sky);
-  --color-hue-teal: var(--hue-teal);
-  --color-hue-emerald: var(--hue-emerald);
-  --color-hue-amber: var(--hue-amber);
-  --color-hue-rose: var(--hue-rose);
-  --color-hue-fuchsia: var(--hue-fuchsia);
-  --color-hue-slate: var(--hue-slate);
 }
 
 /* Instrument corners: every rounded-* class in the app comes out (nearly) square, so panels read as
@@ -199,16 +172,12 @@
 
 /* A hue for everything inside: bg-tone-soft, text-tone, border-tone/30 and friends follow it.
  * --tone-soft is redeclared with each, because a custom property resolves where it's declared. */
-.tone-indigo { --tone: var(--hue-indigo); }
-.tone-violet { --tone: var(--hue-violet); }
-.tone-sky { --tone: var(--hue-sky); }
-.tone-teal { --tone: var(--hue-teal); }
-.tone-emerald { --tone: var(--hue-emerald); }
-.tone-amber { --tone: var(--hue-amber); }
-.tone-rose { --tone: var(--hue-rose); }
-.tone-fuchsia { --tone: var(--hue-fuchsia); }
-.tone-slate { --tone: var(--hue-slate); }
-.tone-indigo, .tone-violet, .tone-sky, .tone-teal, .tone-emerald, .tone-amber, .tone-rose, .tone-fuchsia, .tone-slate {
+.tone-accent { --tone: var(--accent); }
+.tone-muted { --tone: var(--muted); }
+.tone-good { --tone: var(--good); }
+.tone-warn { --tone: var(--warn); }
+.tone-bad { --tone: var(--bad); }
+.tone-accent, .tone-muted, .tone-good, .tone-warn, .tone-bad {
   --tone-soft: color-mix(in oklab, var(--tone) 13%, var(--surface));
 }
 
@@ -514,11 +483,11 @@ main {
 }
 
 /* The ember field where WebGPU isn't there (or motion is off): the same colours, still, without
- * the embers. --amb-a is the page's hue, --amb-b its companion. */
+ * the embers. */
 .ambience-still {
   background:
-    radial-gradient(60% 60% at 20% 0%, color-mix(in oklab, var(--amb-a) 13%, transparent), transparent 70%),
-    radial-gradient(50% 50% at 85% 0%, color-mix(in oklab, var(--amb-b) 8%, transparent), transparent 70%);
+    radial-gradient(60% 60% at 20% 0%, color-mix(in oklab, var(--accent) 13%, transparent), transparent 70%),
+    radial-gradient(50% 50% at 85% 0%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 70%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -591,7 +560,7 @@ main {
 .prose-tutor :where(code):not(:where(pre *)) {
   background: var(--surface-2);
   padding: 0.1em 0.35em;
-  border-radius: 0.3em;
+  border-radius: 2px;
   font-weight: 500;
 }
 .prose-tutor :where(code):not(:where(pre *))::before,
@@ -600,7 +569,7 @@ main {
 }
 .prose-tutor pre {
   background: var(--code-bg);
-  border-radius: 0.6rem;
+  border-radius: 2px;
   font-size: 0.85rem;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
@@ -621,7 +590,7 @@ main {
 .prose-tutor :where(blockquote) {
   border-left-color: var(--accent);
   background: color-mix(in oklab, var(--accent-soft) 50%, transparent);
-  border-radius: 0 0.5rem 0.5rem 0;
+  border-radius: 0;
   padding: 0.25rem 1rem;
   font-style: normal;
 }
@@ -632,12 +601,18 @@ main {
 
 /* In the base layer so utilities on a kbd (an accent fill, say) win over these defaults. */
 @layer base {
+  /* Where the keyboard is: one ring on anything reached with Tab (never on a click). Text fields
+   * mark focus with their border instead (they set `outline-none`). */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   kbd {
     font-family: var(--font-mono);
     font-size: 0.7rem;
     border: 1px solid var(--border);
     border-bottom-width: 2px;
-    border-radius: 0.3rem;
+    border-radius: 2px;
     padding: 0 0.3rem;
     color: var(--muted);
     background: var(--surface);
@@ -696,6 +671,28 @@ mark.concept-mark.is-active {
 }
 .island-learned .island-icon { color: var(--accent-2); }
 .island-saved .island-icon { color: var(--good); }
+.island-warn .island-icon { color: var(--warn); }
+.island-bad .island-icon { color: var(--bad); }
+/* A problem may need a sentence: let it wrap, on a squarer island. */
+.island-warn,
+.island-bad {
+  align-items: flex-start;
+  border-radius: 1.1rem;
+  white-space: normal;
+}
+.island-warn .island-icon,
+.island-bad .island-icon { margin-top: 0.15rem; }
+/* (The pill's entrance clips to a capsule, which would cut a wrapped message's corners.) */
+.island-warn,
+.island-bad { animation-name: island-in-plain; }
+.island-warn.island-leaving,
+.island-bad.island-leaving { animation-name: island-out-plain; }
+@keyframes island-in-plain {
+  from { transform: translateY(-6px); opacity: 0; }
+}
+@keyframes island-out-plain {
+  to { transform: translateY(-8px); opacity: 0; }
+}
 .island-leaving {
   animation: island-out 0.45s cubic-bezier(0.5, 0, 0.75, 0) both;
 }

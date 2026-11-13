@@ -2,13 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
-import { api, type StatusData, type Today } from '../api'
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
+import { api, errorText, type StatusData, type Today } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
 import { Menu, warnings } from './Menu'
 import { NAV } from './nav'
-import { canMorph } from '../transitions'
+import { typing } from '../focus'
+import { useBaseTitle } from '../title'
+import { entersAlone } from '../transitions'
 import { BrainStage } from '../brain/BrainStage'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -16,20 +18,46 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(naviga
 /** Warnings go up as island messages once each time the app opens, since the menu is out of sight. */
 let warned = false
 
-/** Keys typed into a field are text, not shortcuts. */
-function typing(target: EventTarget | null) {
-  const el = target as HTMLElement | null
-  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
-}
-
 export function Layout() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: 60_000 })
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
-  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteOpen, setPalette] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  // One layer at a time: opening the palette puts the menu away (its keys would act on what you type).
+  const setPaletteOpen = useCallback((open: boolean) => {
+    if (open) setMenuOpen(false)
+    setPalette(open)
+  }, [])
   const menuButton = useRef<HTMLButtonElement>(null)
   const location = useLocation()
+  const arrivedBy = useNavigationType()
+  const main = useRef<HTMLElement>(null)
   const page = NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)))
+
+  useBaseTitle(page?.label)
+
+  // A new page opens at its top and takes the keyboard (Tab starts in it, not back at the frame); Back
+  // and Forward return to where you were on that page. `main` outlives the pages, so without this a
+  // page opened wherever the last one was scrolled to.
+  const scrolls = useRef(new Map<string, number>())
+  const last = useRef<string | null>(null)
+  useEffect(() => {
+    const el = main.current
+    if (!el) return
+    const key = location.key
+    const moved = last.current !== null && last.current !== location.pathname
+    if (moved) {
+      const top = arrivedBy === 'POP' ? (scrolls.current.get(key) ?? 0) : 0
+      el.scrollTop = top
+      // A page still laying out is too short to scroll yet: once more when it has.
+      if (top) requestAnimationFrame(() => (el.scrollTop = top))
+      el.focus({ preventScroll: true })
+    }
+    last.current = location.pathname
+    const save = () => scrolls.current.set(key, el.scrollTop)
+    el.addEventListener('scroll', save, { passive: true })
+    return () => el.removeEventListener('scroll', save)
+  }, [location.key, location.pathname, arrivedBy])
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false)
@@ -41,21 +69,25 @@ export function Layout() {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault()
-        setMenuOpen((o) => !o)
+        if (menuOpen) closeMenu()
+        else setMenuOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [menuOpen, closeMenu])
 
   useEffect(() => {
     if (warned || !status.data) return
     warned = true
-    for (const w of warnings(status.data)) island(w.text, 'info')
+    for (const w of warnings(status.data)) island(w.text, w.tone)
   }, [status.data])
 
   return (
     <div className="flex h-full flex-col">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:border focus:border-accent focus:bg-bg focus:px-3 focus:py-1.5 focus:text-sm">
+        Skip to content
+      </a>
       {/* The ember brain, behind every page: forward on Today, a small glyph elsewhere. */}
       <BrainStage />
       {/* The top frame: the wordmark and where you are, then search, the time and the menu. */}
@@ -88,9 +120,19 @@ export function Layout() {
           </button>
         </div>
       </header>
-      <main className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto">
-        {/* Where pages morph (transitions.ts), the transition is the entrance; elsewhere they rise in. */}
-        <div key={location.pathname} className={clsx('h-full', !canMorph() && 'animate-page-in')}>
+      {/* The app behind this window isn't answering: say so on every page, until it does. */}
+      {status.isError && (
+        <div role="alert" className="relative z-30 flex shrink-0 items-center justify-between gap-4 border-b border-bad/30 bg-bad-soft px-6 py-2 text-sm text-bad">
+          <span>{errorText(status.error)}</span>
+          <button type="button" onClick={() => status.refetch()} className="shrink-0 underline">
+            Try again
+          </button>
+        </div>
+      )}
+      {/* While the menu is open the page behind it is out of reach (Tab stays in the frame and the menu). */}
+      <main ref={main} id="content" tabIndex={-1} inert={menuOpen} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
+        {/* Where a page was morphed in (transitions.ts), that is its entrance; otherwise it rises in. */}
+        <div key={location.pathname} className={clsx('h-full', entersAlone() && 'animate-page-in')}>
           <Outlet />
         </div>
       </main>

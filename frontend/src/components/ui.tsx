@@ -1,11 +1,53 @@
 import clsx from 'clsx'
-import { Flame, Loader2 } from 'lucide-react'
-import type { ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
+import { ArrowLeft, CircleAlert, Flame, Loader2 } from 'lucide-react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
+import { Link } from 'react-router'
 import type { Tone } from './tones'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ApiError, errorText, isUnreachable } from '../api'
+import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
+import { useFocusTrap, useRestoreFocus } from '../focus'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
+type Size = 'sm' | 'md' | 'lg'
+
+/** How a button looks, for the two things that look like one: `Button`, and a link that is the
+ * page's action (`LinkButton`). */
+function buttonClass(variant: Variant, size: Size, className?: string) {
+  return clsx(
+    'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
+    // Hover changes colour only (quick, and nothing moves); a press scales down a touch and back.
+    '[transition:color_120ms,background-color_120ms,border-color_120ms,opacity_120ms,transform_160ms_var(--ease-settle)]',
+    'enabled:active:scale-[0.97]',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+    'disabled:cursor-not-allowed disabled:opacity-50',
+    size === 'sm' && 'h-8 px-3 text-sm',
+    size === 'md' && 'h-10 px-4 text-sm',
+    size === 'lg' && 'h-12 px-6 text-base',
+    variant === 'primary' && 'bg-accent text-accent-fg enabled:hover:bg-[color-mix(in_oklab,var(--accent)_88%,white)]',
+    variant === 'secondary' && 'border border-border-strong bg-transparent text-text hover:border-muted hover:bg-surface',
+    variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
+    variant === 'danger' && 'bg-bad text-bg hover:opacity-90',
+    variant === 'good' && 'bg-good text-bg enabled:hover:brightness-110',
+    className,
+  )
+}
+
+/** A link drawn as a button: one element, so one tab stop (never a button inside a link). `to` goes
+ * through the router; `href` is a plain link (another site, or a fresh load of the app). */
+export function LinkButton({
+  variant = 'secondary',
+  size = 'md',
+  className,
+  to,
+  ...props
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant; size?: Size; to?: string }) {
+  // A link is never `:enabled`, so its hover and press states are unconditional.
+  const cls = buttonClass(variant, size, className).replaceAll('enabled:', '')
+  return to ? <Link {...props} to={to} className={cls} /> : <a {...props} className={cls} />
+}
 
 export function Button({
   variant = 'secondary',
@@ -13,29 +55,21 @@ export function Button({
   loading,
   className,
   children,
+  autoFocus,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; loading?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }) {
+  // `autoFocus` takes the keyboard without scrolling to the button: Continue sits under the feedback,
+  // and the browser's own autofocus would open a long explanation at its bottom.
+  const own = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (autoFocus) own.current?.focus({ preventScroll: true })
+  }, [])
   return (
     <button
       {...props}
+      ref={own}
       disabled={props.disabled || loading}
-      className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
-        // Hover changes colour only (quick, and nothing moves); a press scales down a touch and back.
-        '[transition:color_120ms,background-color_120ms,border-color_120ms,opacity_120ms,transform_160ms_var(--ease-settle)]',
-        'enabled:active:scale-[0.97]',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' && 'h-8 px-3 text-sm',
-        size === 'md' && 'h-10 px-4 text-sm',
-        size === 'lg' && 'h-12 px-6 text-base',
-        variant === 'primary' && 'bg-accent text-accent-fg enabled:hover:bg-[color-mix(in_oklab,var(--accent)_88%,white)]',
-        variant === 'secondary' && 'border border-border-strong bg-transparent text-text hover:border-muted hover:bg-surface',
-        variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-text',
-        variant === 'danger' && 'bg-bad text-bg hover:opacity-90',
-        variant === 'good' && 'bg-good text-bg enabled:hover:brightness-110',
-        className,
-      )}
+      className={buttonClass(variant, size, className)}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
@@ -71,6 +105,50 @@ export function Frame({
     </div>
   )
 }
+
+/** A layer over the page for one job (submit a solution, read a file). It takes the keyboard and holds
+ * Tab while it's open, Esc or a click outside closes it, and focus goes back to where it was. */
+export function Dialog({ label, onClose, className, children }: { label: string; onClose: () => void; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useRestoreFocus()
+  useFocusTrap(box)
+  useEffect(() => {
+    if (!box.current?.contains(document.activeElement)) box.current?.focus()
+  }, [])
+  useEffect(() => {
+    // Caught first: Esc here closes this, not whatever the page under it does with Esc.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+  return createPortal(
+    // (mousedown, so a drag that starts in a field and ends outside doesn't close it)
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className={clsx('max-h-[90vh] w-full overflow-y-auto border border-border-strong bg-bg outline-none', className)}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** A row that opens something: the whole row is the target (its main link, `ROW_LINK`, is stretched
+ * over it) and it answers the pointer, while the other controls in it (`ROW_ABOVE`) stay their own.
+ * Only for rows where a click goes somewhere: nothing else should light up under the pointer. */
+export const ROW = 'group/row relative transition-colors duration-150 hover:bg-surface'
+export const ROW_LINK = "font-medium transition-colors duration-150 group-hover/row:text-accent after:absolute after:inset-0 after:content-['']"
+export const ROW_ABOVE = 'relative z-10'
 
 /** A panel. Every card in the app is a HUD frame now. */
 export const Card = Frame
@@ -214,30 +292,79 @@ export function TypingDots({ className }: { className?: string }) {
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={clsx('shimmer rounded-md', className)} aria-hidden />
+  return <div className={clsx('shimmer', className)} aria-hidden />
 }
 
-/** A page-shaped placeholder while a page's data loads. It waits a moment before showing: most loads
- * finish first, and a skeleton that flashes for 80ms reads as flicker. */
-export function Loading({ label = 'Loading…' }: { label?: string }) {
+/** A page's width and padding: most pages; the two with charts side by side; the ones you read down. */
+export const PAGE = 'mx-auto max-w-5xl px-6 py-8'
+export const PAGE_WIDE = 'mx-auto max-w-6xl px-6 py-8'
+export const PAGE_NARROW = 'mx-auto max-w-4xl px-6 py-8'
+
+/** A placeholder in the shape of what's loading, so nothing jumps when it arrives: a page (at that
+ * page's `width`), Today's `split` (the brain on the left, the plan on the right), the Map's `full`
+ * window, or a `section` inside a page that is already there. It waits a moment before showing: most
+ * loads finish first, and a skeleton that flashes for 80ms reads as flicker. */
+export function Loading({
+  label = 'Loading…',
+  shape = 'page',
+  width = PAGE,
+}: {
+  label?: string
+  shape?: 'page' | 'split' | 'full' | 'section'
+  width?: string
+}) {
   const shown = useAfter(180)
+  const fade = clsx('transition-opacity duration-200', !shown && 'opacity-0')
+  const rows = (
+    <div className="space-y-2">
+      <Skeleton className="h-12" />
+      <Skeleton className="h-12" />
+      <Skeleton className="h-12" />
+    </div>
+  )
+  if (shape === 'section')
+    return (
+      <div className={fade} role="status">
+        <span className="sr-only">{label}</span>
+        {rows}
+      </div>
+    )
+  if (shape === 'full')
+    return (
+      <div className={clsx('px-6 py-8', fade)} role="status">
+        <span className="sr-only">{label}</span>
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+      </div>
+    )
+  if (shape === 'split')
+    return (
+      <div className={clsx('grid min-h-[calc(100dvh-3.5rem)] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:px-10', fade)} role="status">
+        <span className="sr-only">{label}</span>
+        <div className="hidden lg:block" />
+        <div className="flex flex-col justify-center gap-6">
+          <div>
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="mt-3 h-10 w-72 max-w-full" />
+          </div>
+          <Skeleton className="h-52" />
+          {rows}
+        </div>
+      </div>
+    )
   return (
-    <div className={clsx('mx-auto max-w-5xl px-6 py-8 transition-opacity duration-200', !shown && 'opacity-0')} role="status">
+    <div className={clsx(width, fade)} role="status">
       <span className="sr-only">{label}</span>
       <Skeleton className="h-7 w-56" />
       <Skeleton className="mt-2 h-4 w-80 max-w-full" />
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
-        <Skeleton className="h-48 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-48 lg:col-span-2" />
         <div className="space-y-6">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
         </div>
       </div>
-      <div className="mt-8 space-y-2">
-        <Skeleton className="h-12 rounded-lg" />
-        <Skeleton className="h-12 rounded-lg" />
-        <Skeleton className="h-12 rounded-lg" />
-      </div>
+      <div className="mt-8">{rows}</div>
     </div>
   )
 }
@@ -354,15 +481,52 @@ export function Ring({
   )
 }
 
-export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const message = error instanceof Error ? error.message : String(error)
+/** Something failed: what, in plain words (api.errorText), and a way to try again where there is one. */
+export function ErrorBox({ error, onRetry, children }: { error: unknown; onRetry?: () => void; children?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-bad/30 bg-bad-soft p-4 text-sm text-bad">
-      <p>{message}</p>
+    <div role="alert" className="border border-bad/30 bg-bad-soft p-4 text-sm text-bad">
+      <p className="flex items-start gap-2">
+        <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span>{errorText(error)}</span>
+      </p>
+      {/* Where the fix is somewhere else, the way there. */}
+      {error instanceof ApiError && error.code === 'billing' && (
+        <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer" className="mt-2 block underline">
+          Open Anthropic billing
+        </a>
+      )}
+      {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
+        <a href="/settings" className="mt-2 block underline">
+          Add your API key in Settings
+        </a>
+      )}
+      {children}
       {onRetry && (
         <Button size="sm" className="mt-3" onClick={onRetry}>
           Try again
         </Button>
+      )}
+    </div>
+  )
+}
+
+/** A page whose data didn't load: the error where the page would be, with Try again. */
+export function PageError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  // On the Mac the top frame already says the app can't be reached (Layout): don't say it twice.
+  const said = !CLOUD && isUnreachable(error)
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-8">
+      {said ? (
+        <div className="text-sm text-muted">
+          <p>This page will load once SWE Tutor is running again.</p>
+          {onRetry && (
+            <Button size="sm" className="mt-3" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+      ) : (
+        <ErrorBox error={error} onRetry={onRetry} />
       )}
     </div>
   )
@@ -413,13 +577,32 @@ export function IconTile({ icon: Icon, tone, size = 'md', solid, className }: { 
   )
 }
 
+/** A page's title: one size and face everywhere… */
+export const PAGE_TITLE = 'font-display text-[1.75rem] leading-tight font-medium'
+/** …but for the two screens where the brain is forward and the title greets you (Today, Progress's replay). */
+export const HERO_TITLE = 'font-display text-4xl leading-tight font-medium'
+
+/** The way back up from a page about one thing (a topic to the map, an application to the list). */
+export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="eyebrow group inline-flex items-center gap-1.5 text-muted hover:text-text">
+      <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" aria-hidden />
+      {children}
+    </Link>
+  )
+}
+
+/** The top of a page: where it sits (`back`, or an `eyebrow`), its title, a line on what it's for,
+ * a quiet line of facts (`telemetry`), and its actions on the right. */
 export function PageHeader({
   title,
   subtitle,
   actions,
   icon,
-  tone = 'indigo',
+  tone = 'accent',
   eyebrow,
+  back,
+  telemetry,
 }: {
   title: string
   subtitle?: ReactNode
@@ -427,17 +610,25 @@ export function PageHeader({
   icon?: IconType
   tone?: Tone
   eyebrow?: ReactNode
+  back?: { to: string; label: string }
+  telemetry?: ReactNode
 }) {
   return (
     <div className={clsx('mb-8 flex flex-wrap items-end justify-between gap-4', `tone-${tone}`)}>
       <div className="flex min-w-0 items-center gap-3.5">
         {icon && <IconTile icon={icon} size="lg" />}
         <div className="min-w-0">
+          {back && (
+            <p className="mb-1.5">
+              <BackLink to={back.to}>{back.label}</BackLink>
+            </p>
+          )}
           {eyebrow && <p className="eyebrow mb-1.5 text-muted">{eyebrow}</p>}
-          <h1 className="font-display text-[1.75rem] leading-tight font-medium">
+          <h1 className={PAGE_TITLE}>
             <DecodeTitle text={title} />
           </h1>
           {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-muted">{subtitle}</p>}
+          {telemetry && <p className="mt-1.5 font-mono text-xs text-muted">{telemetry}</p>}
         </div>
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
@@ -476,7 +667,7 @@ export function SectionHeader({
 }
 
 /** A headline number with its label and an icon: a readout in a frame. */
-export function StatTile({ icon, tone = 'indigo', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
+export function StatTile({ icon, tone = 'accent', label, value, note }: { icon: IconType; tone?: Tone; label: string; value: string; note?: ReactNode }) {
   return (
     <div className={clsx('frame bg-bg/85 p-4', `tone-${tone}`)}>
       <div className="flex items-center justify-between gap-2">
@@ -512,8 +703,17 @@ export function Segmented<T extends string | number | boolean | null>({
     const el = group.current?.children[index + 1] as HTMLElement | undefined // [0] is the marker
     setMarker(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
   }, [index, options.length])
+  // As a radio group does: one Tab stop (the chosen option), and the arrow keys choose the next.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!step || options.length === 0) return
+    e.preventDefault()
+    const next = (Math.max(0, index) + step + options.length) % options.length
+    onChange(options[next].value)
+    ;(group.current?.children[next + 1] as HTMLElement | undefined)?.focus()
+  }
   return (
-    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex border border-border p-0.5">
+    <div ref={group} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="relative inline-flex border border-border p-0.5">
       <span
         aria-hidden
         className={clsx(
@@ -523,12 +723,13 @@ export function Segmented<T extends string | number | boolean | null>({
         )}
         style={marker ?? undefined}
       />
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={String(o.value)}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          tabIndex={i === Math.max(0, index) ? 0 : -1}
           onClick={() => onChange(o.value)}
           className={clsx(
             'relative font-medium transition-colors duration-150',
@@ -589,7 +790,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
 
 export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: IconType }) {
   return (
-    <div className="flex flex-col items-center border border-dashed border-border-strong p-10 text-center">
+    <div className="flex flex-col items-center border border-border p-10 text-center">
       {icon && <IconTile icon={icon} size="lg" className="mb-3" />}
       <p className="font-medium">{title}</p>
       {children && <div className="mt-2 max-w-md text-sm text-muted">{children}</div>}

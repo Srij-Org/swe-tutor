@@ -1,0 +1,62 @@
+id: interviewing
+name: Interview technique
+description: >
+  How to answer interview questions: the sections of a system design answer and how a coding
+  interview runs. Taught only inside interview drills (engine/ladder.py), section by section,
+  before the full-length questions; never in daily sessions or on the phone.
+order: 19
+weight: 0.1
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+# What each level asks of a part of an interview answer (instead of the generic ladder).
+default_levels:
+  1: "Recall: what this part of an answer is for, and what a good one holds."
+  2: "Explain: do it on a small question with the guide beside you, saying why each piece is there."
+  3: "Apply: do it unaided, inside a whole interview question and on time."
+  4: "Analyse: adapt it to an unusual question, and spot what a weak answer is missing."
+  5: "Design: run it as the interviewer would, follow-ups and all."
+topics:
+  - id: iv-design-requirements
+    name: Scoping a design question
+    summary: Turning a vague "design X" into functional and non-functional requirements before designing anything.
+    concepts: [functional requirements, non-functional requirements, clarifying questions, out of scope]
+  - id: iv-design-estimates
+    name: Estimates in a design interview
+    summary: A few stated assumptions turned into requests per second and storage, and what those numbers decide.
+    prereqs: [iv-design-requirements]
+    concepts: [stated assumptions, requests per second, storage growth, read to write ratio]
+  - id: iv-design-api-data
+    name: API and data model in a design interview
+    summary: The handful of calls the system needs and what it stores, chosen from the requirements.
+    prereqs: [iv-design-estimates]
+    concepts: [core endpoints, entities and keys, access patterns, choice of store]
+  - id: iv-design-high-level
+    name: Drawing the high-level design
+    summary: The components and the path of a request through them, simplest version first.
+    prereqs: [iv-design-api-data]
+    concepts: [request path, components, simplest design first, where state lives]
+  - id: iv-design-deep-dive
+    name: The design deep dive
+    summary: Picking the hardest part, comparing options, and saying what the choice costs.
+    prereqs: [iv-design-high-level]
+    concepts: [bottleneck, options compared, cost of the choice, failure handling]
+  - id: iv-design-ml
+    name: ML system design answers
+    summary: How the same five sections change when a model is the product - the data, the features and serving.
+    prereqs: [iv-design-high-level]
+    concepts: [problem framing, training data, offline versus online metrics, serving path]
+  - id: iv-code-plan
+    name: Planning a coding interview answer
+    summary: Clarifying the problem, saying a brute force, then the better idea, before writing code.
+    concepts: [clarifying the input, brute force first, naming the pattern, plan before code]
+  - id: iv-code-complexity
+    name: Stating complexity aloud
+    summary: Giving the time and space cost of what you wrote, and of the brute force it replaced.
+    prereqs: [iv-code-plan]
+    concepts: [time cost stated, space cost stated, cost of the brute force, the dominant term]
+  - id: iv-code-test
+    name: Testing your code aloud
+    summary: Walking an example and the edge cases through your code before saying it's done.
+    prereqs: [iv-code-complexity]
+    concepts: [tracing an example, edge cases, empty and single inputs, fixing while explaining]

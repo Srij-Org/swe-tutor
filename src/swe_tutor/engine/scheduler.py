@@ -16,6 +16,7 @@ from fsrs import Card, Rating, Scheduler
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swe_tutor.curriculum.loader import is_drill_topic
 from swe_tutor.db.models import ReviewLog, ReviewUnit
 from swe_tutor.engine.graph import Graph
 from swe_tutor.engine.mastery import CORRECT_SCORE, FORGOTTEN_BELOW
@@ -66,8 +67,12 @@ def rating_for(score: float, *, confidence: int | None, hints_used: int, assiste
     return Rating.Good
 
 
-def ensure_unit(db: Session, topic_id: str, level: int, when: datetime | None = None) -> ReviewUnit:
-    """Create the review unit when a (topic, level) is first mastered."""
+def ensure_unit(db: Session, topic_id: str, level: int, when: datetime | None = None) -> ReviewUnit | None:
+    """Create the review unit when a (topic, level) is first mastered. Never for a topic taught only
+    in interview drills: with no unit it can't reach daily reviews, the phone or the overnight
+    stock-up, and the drills' own ladder (engine/ladder.py) is what brings it back."""
+    if is_drill_topic(topic_id):
+        return None
     unit = db.get(ReviewUnit, (topic_id, level))
     if unit is not None:
         return unit
@@ -104,7 +109,7 @@ def ensure_units_for_learned(db: Session) -> list[tuple[str, int]]:
     have = {(u.topic_id, u.level) for u in db.scalars(select(ReviewUnit))}
     added = []
     for m in db.scalars(select(mastery.Mastery)):
-        if (m.topic_id, m.level) not in have and mastery.is_mastered(m):
+        if (m.topic_id, m.level) not in have and mastery.is_mastered(m) and not is_drill_topic(m.topic_id):
             ensure_unit(db, m.topic_id, m.level)
             added.append((m.topic_id, m.level))
     return added

@@ -5,9 +5,9 @@ import { useMutation } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowRight, Check, CircleDashed, Lock, Play, X } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic } from '../../api'
-import { Button, LevelDots, LEVEL_NAMES } from '../ui'
+import { Button, LEVEL_NAMES, LevelDots, LinkButton } from '../ui'
 import { reach } from './graphLayout'
 
 type State = GraphTopic['state']
@@ -124,11 +124,9 @@ export function TopicDetails({
         <Button variant="primary" size="sm" onClick={() => study.mutate()} loading={study.isPending} disabled={missing.length > 0}>
           <Play className="h-4 w-4" /> {t.edge >= t.target ? 'Go deeper' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
         </Button>
-        <Link to={`/topic/${t.id}`}>
-          <Button size="sm">
-            Open topic <ArrowRight className="h-4 w-4" />
-          </Button>
-        </Link>
+        <LinkButton size="sm" to={`/topic/${t.id}`}>
+          Open topic <ArrowRight className="h-4 w-4" />
+        </LinkButton>
       </div>
 
       {needs.length > 0 && (

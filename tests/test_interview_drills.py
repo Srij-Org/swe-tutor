@@ -9,7 +9,7 @@ from sqlalchemy import select
 from test_interview_import import PROFILE
 
 from swe_tutor.db.models import Attempt, ChatMessage, InterviewCard, Item, JobApplication, StudySession
-from swe_tutor.engine import interview, interview_import, mastery
+from swe_tutor.engine import interview, interview_import, ladder, mastery
 from swe_tutor.engine import session as study
 from swe_tutor.llm.schemas import (
     AnswerGrade,
@@ -77,6 +77,21 @@ def marker(monkeypatch):
     return m
 
 
+@pytest.fixture(autouse=True)
+def whole_questions(request):
+    """These tests are about whole interview questions, so the learner starts where they're asked:
+    rung 3 of both ladders, every technique lesson already had (tests/test_interview_ramp.py climbs)."""
+    if "db" not in request.fixturenames:
+        return
+    db = request.getfixturevalue("db")
+    state = ladder.new_state()
+    for kind in ladder.KINDS:
+        state = ladder.jump(state, kind, 3)
+    state["taught"] = [*ladder.SECTION_TOPICS, ladder.ML_TOPIC, *interview.CODING_TECHNIQUE.values()]
+    state["placed"] = True
+    interview.save_ladder(db, state)
+
+
 @pytest.fixture
 def app(db, graph, tmp_path) -> JobApplication:
     profiles = tmp_path / "interviews" / "profiles"
@@ -96,7 +111,8 @@ def _serve(db, s, key):
     item = _item(db, key)
     state = study._state(s)
     state["current"] = None
-    steps = interview._with_set(db, db.get(JobApplication, item.application_id), item, set())
+    owner = db.get(JobApplication, item.application_id)
+    steps = interview.unit_steps(db, None, owner, item, set(), interview.ladder_state(db))
     ids = {st["item_id"] for st in steps}
     state["queue"] = steps + [st for st in state["queue"] if st.get("item_id") not in ids]
     study._save(s, state)
@@ -111,10 +127,15 @@ def test_a_drill_serves_interview_steps_with_their_round_and_primer(db, app, mar
     assert step["type"] == "item" and step["context"] == "interview"
     info = step["interview"]
     assert info["company"] == "Acme AI" and info["round"] in ("coding", "design", "knowledge")
-    assert info["primer"]  # the first time for this round
     assert "reference_answer" not in str(step["item"]) and "tests" not in step["item"]
+    # Knowledge questions get the round's primer once; design and coding are on the ladder, which
+    # teaches the technique in lessons and guides instead.
+    step = _serve(db, s, "acme-k1")
+    assert step["interview"]["primer"] and step["interview"]["ladder"] is None
     again = study.current(db, s)
     assert again["interview"]["primer"] is None  # once per round type, ever
+    coding = _serve(db, s, "acme-c1")["interview"]
+    assert coding["primer"] is None and coding["ladder"]["kind"] == "coding" and coding["ladder"]["rung"] == 3
 
 
 def test_starting_a_drill_needs_a_checked_profile(db, app):

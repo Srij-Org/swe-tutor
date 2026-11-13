@@ -15,7 +15,7 @@ import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
 import { BOOT, FORWARD, framingFor, WIDE } from './framing'
-import { isRepoTrack } from './regions'
+import { sharedRegion } from './regions'
 import type { BrainScene } from './scene'
 import { heatsOf, publishScene, useBrainClaim, useBrainDrawable, useLightTheme } from './stage'
 
@@ -132,17 +132,23 @@ export function BrainStage() {
     window.addEventListener('resize', place)
     // Scrolling the second layer (Today's, Progress's) draws the brain back and dims it.
     const main = document.querySelector('main')
-    const scrolled = () => {
+    // (Its fade follows the scroll exactly: the canvas's slow opacity transition is for moving between
+    // pages, and under a scroll it would trail by most of a second.)
+    const scrolled = (byScroll = true) => {
       if (!FORWARD.has(location.pathname) || !main) return
       const p = Math.min(1, main.scrollTop / (window.innerHeight * 0.9))
       scene.setRecede(p)
-      if (canvas.current) canvas.current.style.opacity = String(base * (1 - 0.6 * p))
+      if (!canvas.current) return
+      canvas.current.style.transitionDuration = byScroll ? '0s' : ''
+      canvas.current.style.opacity = String(base * (1 - 0.6 * p))
     }
-    main?.addEventListener('scroll', scrolled, { passive: true })
-    scrolled()
+    const onScroll = () => scrolled()
+    main?.addEventListener('scroll', onScroll, { passive: true })
+    scrolled(false)
     return () => {
       window.removeEventListener('resize', place)
-      main?.removeEventListener('scroll', scrolled)
+      main?.removeEventListener('scroll', onScroll)
+      if (canvas.current) canvas.current.style.transitionDuration = ''
       scene.setRecede(0)
     }
   }, [scene, booting, location.pathname, claim])
@@ -202,9 +208,9 @@ export function BrainStage() {
         className={clsx('fixed inset-0 h-full w-full transition-opacity duration-700', claim ? 'cursor-grab' : 'pointer-events-none')}
       />
       <div ref={labels} aria-hidden className="pointer-events-none fixed inset-0 z-[1] opacity-0 transition-opacity duration-300">
-        {brain.data?.tracks.filter((t) => !isRepoTrack(t.id)).map((t) => (
+        {brain.data?.tracks.filter((t) => !sharedRegion(t.id)).map((t) => (
           <span key={t.id} data-track={t.id} className="absolute top-0 left-0 font-mono text-xs whitespace-nowrap text-muted transition-opacity duration-200">
-            {t.id} <span className="text-text">{t.lit}</span>/{t.total}
+            <span className="inline-block max-w-44 truncate align-bottom">{t.name.toLowerCase()}</span> <span className="text-text">{t.lit}</span>/{t.total}
           </span>
         ))}
       </div>
