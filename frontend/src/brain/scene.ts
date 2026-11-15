@@ -1,14 +1,22 @@
-// The ember brain, drawn with three.js behind the Mac's pages (BrainStage), as an instrument: crisp
-// marks, no glow. Each topic is a disc in its heat, ringed by its depth (a segment per level of its
-// target, lit up to the level reached), on a small cut-out of the background so neighbours stay apart;
-// the brain's shape is drawn in pin-point dust, brightest where it turns away, so its edge and the
-// fissure between the hemispheres show without an outline. A hidden copy of its surface hides what is
-// behind. Kept cheap: one render pass, a few thousand points, filaments only for a selected chain,
-// 30 fps while nothing moves the camera, a still frame after 20 s idle and nothing while hidden.
+// The ember brain, drawn with three.js behind the Mac's pages (BrainStage) and at a session's end
+// (IgniteBrain). Each topic is a crisp disc in its heat, ringed by its depth (a segment per level of
+// its target, lit up to the level reached), on a small cut-out of the background so neighbours stay
+// apart. Under the topics, the cortex, in one of two looks:
+// - Molten (the default, in Ember): dark rock lit so each fold reads as a lump, glowing along its
+//   creases where you know the topics beneath (crust.ts), with small flames on the hottest seams, a
+//   fibre for every prerequisite, embers adrift for depth and a faint warm haze. Light is rationed and
+//   stops at orange; nothing blooms.
+// - Instrument (Ash, the light theme): the shape in pin-point dust, brightest where it turns away, a
+//   hidden copy of the surface hiding what is behind.
+// Kept cheap either way: one antialiased pass with no post-processing, 30 fps while nothing moves the
+// camera, a still frame after 20 s idle and nothing while hidden.
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { isLight } from '../theme'
+import { cortexMesh, fillHeat, heatField, type HeatField } from './cortex'
+import { adrift, crust, haze, heatTexture, licks } from './crust'
+import { fibres as fibreCurves, type Fibres } from './fibres'
 import {
   BRAIN_CENTRE,
   cerebrum,
@@ -24,8 +32,25 @@ import {
 } from './layout'
 
 /** What the brain needs to know about a topic: how hot it is, how deep (of how deep it aims to go),
- * and whether it is ready. */
-export type Heat = { heat: number; edge: number; target?: number; state: string }
+ * whether it is ready, and whether it is due for review (the fire looks dim the seams round it). */
+export type Heat = { heat: number; edge: number; target?: number; state: string; cooling?: boolean }
+
+/** How the brain is drawn. `surface` is the cortex: pin-point dust (Instrument), or rock that glows
+ * along its folds (Molten). The rest are layers
+ * any surface can wear: small flames on hot seams (fire surfaces only), a fibre for every
+ * prerequisite with pulses running along it, embers adrift in the air for depth, a warm haze. */
+export type Look = {
+  surface: 'instrument' | 'molten'
+  licks: boolean
+  fibres: boolean
+  depth: boolean
+  atmosphere: boolean
+}
+
+/** Dust, marks and nothing else: the light theme's look. */
+export const INSTRUMENT: Look = { surface: 'instrument', licks: false, fibres: false, depth: false, atmosphere: false }
+/** The brain's look in Ember: glowing rock, with every layer. */
+export const MOLTEN: Look = { surface: 'molten', licks: true, fibres: true, depth: true, atmosphere: true }
 
 /** The page's colour tokens (index.css), read once per scene so the brain matches the theme. */
 function token(name: string, fallback: string): string {
@@ -63,6 +88,11 @@ vec4 emit(vec3 c, float a) {
 const DUST = 6000 // the cerebrum's dust: pin-points that draw its shape
 const MOTES = 160 // specks rising from what is hot
 const SPARKS = 480
+// On a fire surface the rock draws the shape, so the dust thins to ash specks and the motes to a few sparks.
+const SPECKS = 700
+const EMBERS = 14
+/** How far up the ramp moving light goes on a fire surface: orange (those looks never go yellow). */
+const FIRE_CAP = 0.62
 
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
 
@@ -100,6 +130,13 @@ export class BrainScene {
     uReady: { value: srgb(token('--heat-3', '#e8501c')) },
     uGhost: { value: srgb(this.ash ? '#bdb2a8' : '#4a403b') },
     uAsh: { value: srgb(this.ash ? '#9c9088' : '#2e2724') },
+    // The looks (set once, in the constructor): the learner's heat over the cortex and its mean,
+    // depth and grain on or off, and how far up the ramp moving light may go.
+    uHeat: { value: null as THREE.Texture | null },
+    uMean: { value: 0 },
+    uDepth: { value: 0 },
+    uGrain: { value: 0 },
+    uCap: { value: 1 },
   }
   private topicGeo = new THREE.BufferGeometry()
   private tissueGeo = new THREE.BufferGeometry()
@@ -107,6 +144,13 @@ export class BrainScene {
   private sparkGeo = new THREE.BufferGeometry()
   private fibres: THREE.LineSegments | null = null
   private fibreMat: THREE.ShaderMaterial
+  private style: Look
+  /** Fire surfaces: the map of the learner's heat over the cortex, and where sparks leave it. */
+  private heatField: HeatField | null = null
+  private heatMap: THREE.DataTexture | null = null
+  private rise: Vec3[] | null = null
+  /** The wiring, when the look has it: every prerequisite's fibre. */
+  private wiring: { geo: THREE.BufferGeometry; curves: Fibres } | null = null
   private tissueLink: { topic: number; factor: number }[] = []
   private ids: string[]
   private tweens: Tween[] = []
@@ -130,9 +174,19 @@ export class BrainScene {
   private brain: Brain
   private edges: BrainEdgeRef[]
 
-  constructor(canvas: HTMLCanvasElement, brain: Brain, heats: Map<string, Heat>, edges: BrainEdgeRef[]) {
+  constructor(canvas: HTMLCanvasElement, brain: Brain, heats: Map<string, Heat>, edges: BrainEdgeRef[], look: Look = MOLTEN) {
     this.brain = brain
     this.edges = edges
+    // Ash keeps the Instrument look: the others are light on charcoal.
+    this.style = this.ash ? INSTRUMENT : look
+    this.uniforms.uDepth.value = this.style.depth ? 1 : 0
+    this.uniforms.uGrain.value = this.style.atmosphere ? 1 : 0
+    if (this.fire) {
+      this.uniforms.uCap.value = FIRE_CAP
+      this.heatField = heatField(brain.placed)
+      this.uniforms.uHeat.value = this.heatMap = heatTexture(this.heatField)
+      this.rise = brain.placed.map((p) => cerebrum(p.dir, false))
+    }
     // Multisampled, so the filaments and the rings' edges are clean. The clear colour is the page's
     // own background, so the canvas reads as the page.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -154,6 +208,9 @@ export class BrainScene {
     this.buildMotes()
     this.buildSparks()
     this.buildSurface()
+    if (this.style.fibres) this.buildWiring()
+    if (this.style.atmosphere) this.group.add(haze(this.uniforms))
+    if (this.style.depth) this.group.add(adrift(this.uniforms, seeded(53)))
     this.fibreMat = this.fibreMaterial()
     this.applyHeat()
 
@@ -170,6 +227,11 @@ export class BrainScene {
     this.setFraming(this.framing, false)
   }
 
+  /** Whether the cortex is drawn as a surface (Molten) rather than as dust. */
+  private get fire(): boolean {
+    return this.style.surface !== 'instrument'
+  }
+
   // ------------------------------------------------------------------ geometry
 
   /** The cerebrum's dust: pin-points spread evenly over its surface (more where a direction reaches
@@ -179,7 +241,7 @@ export class BrainScene {
    * warms with its nearest topic and its lobe. */
   private buildTissue() {
     const rand = seeded(7)
-    const N = DUST
+    const N = this.fire ? SPECKS : DUST
     const C = BRAIN_CENTRE
     const pos = new Float32Array(N * 3)
     const nrm = new Float32Array(N * 3)
@@ -204,7 +266,8 @@ export class BrainScene {
         s = cerebrum(u)
       }
       const side = u[0] < 0 ? -1 : 1
-      const r = 0.995 + 0.025 * rand()
+      const r = 0.995 + 0.025 * rand() + (this.fire ? 0.02 : 0)
+      if (this.fire) s = cerebrum(u, false) // ash specks ride just above the crust, not in its folds
       const p: Vec3 = [C[0] + (s[0] - C[0]) * r, C[1] + (s[1] - C[1]) * r, C[2] + (s[2] - C[2]) * r]
       pos.set(p, i * 3)
       nrm.set(cerebrumNormal(u), i * 3)
@@ -237,8 +300,16 @@ export class BrainScene {
   }
 
   /** A hidden copy of the cerebrum, just inside its dust. It writes depth and no colour, so dust and
-   * rising motes behind the brain are hidden and it reads as solid without being drawn. */
+   * rising motes behind the brain are hidden and it reads as solid without being drawn. On a fire
+   * surface the cortex itself is drawn instead (and hides what is behind as it goes), with small
+   * flames standing on its hot seams when the look has them. */
   private buildSurface() {
+    if (this.fire) {
+      const cortex = cortexMesh()
+      this.group.add(crust(cortex, this.uniforms))
+      if (this.style.licks) this.group.add(licks(cortex, this.uniforms))
+      return
+    }
     const NU = 140
     const NV = 220
     const C = BRAIN_CENTRE
@@ -295,7 +366,7 @@ export class BrainScene {
   /** Fine specks rising from what is hot, cooling as they climb: the brain's one constant motion. */
   private buildMotes() {
     const rand = seeded(23)
-    const N = MOTES
+    const N = this.fire ? EMBERS : MOTES
     this.moteGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
     this.moteGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
     this.moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: N }, rand), 1))
@@ -307,7 +378,7 @@ export class BrainScene {
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         ${RAMP_GLSL}
-        uniform float uTime, uScale, uBoot, uDpr; uniform vec3 uPointer;
+        uniform float uTime, uScale, uBoot, uDpr, uCap; uniform vec3 uPointer;
         attribute float aHeat, aSeed, aSpeed;
         varying vec3 vColor; varying float vAlpha;
         void main() {
@@ -319,7 +390,7 @@ export class BrainScene {
           vec3 dp = p - uPointer;
           p += normalize(dp + 1e-5) * 0.12 * smoothstep(0.4, 0.0, length(dp));
           vAlpha = aHeat * smoothstep(0.0, 0.1, life) * (1.0 - life) * smoothstep(0.85, 1.0, uBoot);
-          vColor = ramp(clamp(aHeat - life * 0.45, 0.0, 1.0));
+          vColor = ramp(min(clamp(aHeat - life * 0.45, 0.0, 1.0), uCap));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp(0.012 * uScale / -mv.z, 2.0 * uDpr, 4.0 * uDpr);
@@ -349,14 +420,14 @@ export class BrainScene {
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         ${RAMP_GLSL}
-        uniform float uIgnite, uScale, uDpr; attribute vec3 aVel; attribute float aDelay;
+        uniform float uIgnite, uScale, uDpr, uCap; attribute vec3 aVel; attribute float aDelay;
         varying vec3 vColor; varying float vAlpha;
         void main() {
           float t = uIgnite - aDelay;
           float life = clamp(t / 1.7, 0.0, 1.0);
           vec3 p = position + aVel * (t + 0.04) + vec3(0.0, -0.35, 0.0) * t * t;
           vAlpha = step(0.0, t) * (1.0 - life);
-          vColor = ramp(1.0 - life * 0.55);
+          vColor = ramp(min(1.0 - life * 0.55, uCap));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp(0.012 * uScale * (1.0 - life * 0.6) / -mv.z, 1.8 * uDpr, 3.5 * uDpr);
@@ -370,6 +441,12 @@ export class BrainScene {
           gl_FragColor = emit(vColor, a * vAlpha);
         }`,
     })
+    if (this.fire) {
+      // Hundreds of orange sparks added together would sum to yellow: take the brightest instead.
+      mat.blending = THREE.CustomBlending
+      mat.blendEquation = THREE.MaxEquation
+      mat.blendSrc = mat.blendDst = THREE.OneFactor
+    }
     const pts = new THREE.Points(this.sparkGeo, this.look(mat))
     pts.renderOrder = 4
     this.group.add(pts)
@@ -398,6 +475,65 @@ export class BrainScene {
           gl_FragColor = emit(ramp(0.66 + 0.34 * pulse), 0.5 + 0.5 * pulse);
         }`,
     }))
+  }
+
+  /** The brain's wiring, when the look has it: a fibre for every prerequisite, each as warm as the
+   * topics at its ends (so what is not yet known stays dark), fainter the farther back it runs, with
+   * a pulse leaving each known topic now and then toward what it leads to. Fibres take the brighter
+   * of themselves and what is behind instead of adding to it: hundreds cross in the middle of the
+   * brain, and added up they would make a blob. A selected chain (`select`) is drawn over them. */
+  private buildWiring() {
+    const curves = fibreCurves(this.brain, this.edges)
+    const n = curves.along.length
+    const seed = new Float32Array(n)
+    const rand = seeded(41)
+    const per = curves.segments * 2
+    curves.ends.forEach((_, e) => seed.fill(rand(), e * per, (e + 1) * per))
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(curves.position, 3))
+    geo.setAttribute('aT', new THREE.BufferAttribute(curves.along, 1))
+    geo.setAttribute('aFrom', new THREE.BufferAttribute(new Float32Array(n), 1))
+    geo.setAttribute('aTo', new THREE.BufferAttribute(new Float32Array(n), 1))
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.MaxEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      vertexShader: /* glsl */ `
+        uniform vec3 uCentre;
+        attribute float aT, aFrom, aTo, aSeed;
+        varying float vT, vHeat, vFrom, vSeed, vFar;
+        void main() {
+          vT = aT;
+          vFrom = aFrom;
+          vSeed = aSeed;
+          vHeat = mix(aFrom, aTo, aT);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vFar = smoothstep(0.15, -0.7, mv.z - (modelViewMatrix * vec4(uCentre, 1.0)).z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        ${RAMP_GLSL}
+        uniform float uTime, uBoot, uCap, uFocus;
+        varying float vT, vHeat, vFrom, vSeed, vFar;
+        void main() {
+          float warm = smoothstep(0.02, 0.35, vHeat);
+          float d = vT - fract(uTime * 0.11 + vSeed) * 3.5;
+          float pulse = exp(-d * d * 260.0) * smoothstep(0.05, 0.3, vFrom);
+          float a = (0.06 + 0.3 * warm) * (1.0 - 0.6 * vFar) + 0.9 * pulse;
+          a *= smoothstep(0.75, 1.0, uBoot) * (1.0 - 0.7 * uFocus);
+          gl_FragColor = vec4(ramp(min(uCap, 0.2 + 0.5 * vHeat + 0.45 * pulse)) * a, 1.0);
+        }`,
+    })
+    const lines = new THREE.LineSegments(geo, mat)
+    lines.renderOrder = 0.9
+    this.group.add(lines)
+    this.wiring = { geo, curves }
   }
 
   /** The dust: pin-points about two pixels across, cold where nothing near is known and warming with
@@ -572,6 +708,26 @@ export class BrainScene {
     })
     tissue.needsUpdate = true
 
+    // A fire surface reads its heat from a map over the cortex (and dims round what is cooling).
+    if (this.heatField && this.heatMap) {
+      const cooling = this.ids.map((id) => (this.heats.get(id)?.cooling ? 1 : 0))
+      this.uniforms.uMean.value = fillHeat(this.heatField, heat, cooling, this.heatMap.image.data as Uint8Array)
+      this.heatMap.needsUpdate = true
+    } else this.uniforms.uMean.value = Math.min(1, (1.6 * heat.reduce((a, b) => a + b, 0)) / Math.max(1, heat.length))
+    if (this.wiring) {
+      const { geo, curves } = this.wiring
+      const from = geo.getAttribute('aFrom') as THREE.BufferAttribute
+      const to = geo.getAttribute('aTo') as THREE.BufferAttribute
+      const per = curves.segments * 2
+      curves.ends.forEach(([a, b], e) => {
+        for (let k = e * per; k < (e + 1) * per; k++) {
+          from.setX(k, heat[a])
+          to.setX(k, heat[b])
+        }
+      })
+      from.needsUpdate = to.needsUpdate = true
+    }
+
     if (reseedMotes) {
       // Motes rise from what is hot: each picks a source weighted by heat, a few for each hot topic,
       // so they grow with what you know.
@@ -591,7 +747,8 @@ export class BrainScene {
               break
             }
         }
-        const src = pick >= 0 ? this.brain.placed[pick].pos : ([0, -9, 0] as Vec3)
+        // (On a fire surface a spark leaves the crust above its topic, not the topic under it.)
+        const src = pick >= 0 ? (this.rise?.[pick] ?? this.brain.placed[pick].pos) : ([0, -9, 0] as Vec3)
         mPos.setXYZ(i, src[0] + (rand() - 0.5) * 0.05, src[1] + (rand() - 0.5) * 0.04, src[2] + (rand() - 0.5) * 0.05)
         mHeat.setX(i, pick >= 0 ? heat[pick] : 0)
       }
@@ -757,6 +914,7 @@ export class BrainScene {
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose())
       else mat?.dispose()
     })
+    this.heatMap?.dispose()
     this.renderer.dispose()
   }
 

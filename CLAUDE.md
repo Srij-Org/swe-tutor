@@ -47,9 +47,11 @@ and the phone never sees one (`generate.phone_eligible`). A private repo's conte
 only, never bulk `update()`/`insert()`, or private code reaches the shared database.
 
 The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads only where `webglAvailable()` (never in
-jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`) and tested on its own. Pages drive the
-brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a page test mocks
-`useBrainDrawable` to see its 3D view.
+jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`, `cortex.ts`, `fibres.ts`) and tested on
+its own. Pages drive the brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a
+page test mocks `useBrainDrawable` to see its 3D view. Ember draws it Molten (`crust.ts`), Ash draws Instrument dust. The
+owner chose "dimmer": its light stays red and orange (never yellow) and nothing blooms; overlapping light takes the
+brightest (`MaxEquation`) rather than adding up. Check looks in `frontend/lab.html` (dev server, no API calls).
 
 Frontend conventions (docs/ARCHITECTURE.md §18): a `useMutation` whose error is drawn beside its button sets
 `meta: { inline: true }` (otherwise a failure raises an island message); page-level query errors use `PageError` with

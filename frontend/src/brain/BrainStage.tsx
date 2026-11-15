@@ -4,8 +4,8 @@
 // disc whose heat is its depth times your recall (GET /brain), so what you're forgetting cools, ringed
 // by how deep you've gone.
 //
-// three.js loads only where WebGL works, in either theme (embers on charcoal, or rust and charcoal on
-// paper in Ash); elsewhere (and in tests) a still warm glow stands in.
+// three.js loads only where WebGL works, in either theme (molten rock on charcoal, or rust and
+// charcoal dust on paper in Ash); elsewhere (and in tests) a still warm glow stands in.
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useCallback, useEffect, useRef, useState } from 'react'

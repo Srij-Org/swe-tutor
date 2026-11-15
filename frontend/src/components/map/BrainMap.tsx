@@ -16,7 +16,7 @@ import { api, isNew, type BrainData, type GraphData } from '../../api'
 import { ORBIT } from '../../brain/framing'
 import { sharedRegion } from '../../brain/regions'
 import { daysBefore, since, type BrainHistory } from '../../brain/replay'
-import { claimBrain, useBrainScene } from '../../brain/stage'
+import { claimBrain, useBrainScene, useLightTheme } from '../../brain/stage'
 import { useReplay } from '../../brain/useReplay'
 import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, PAGE_TITLE, ProgressBar } from '../ui'
 import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
@@ -43,6 +43,7 @@ export function BrainMap({
   view: ReactNode
 }) {
   const scene = useBrainScene()
+  const light = useLightTheme() // Ash draws the brain as dust, without seams or fibres
   const navigate = useNavigate()
   const brain = useQuery({
     queryKey: ['brain'],
@@ -385,6 +386,22 @@ export function BrainMap({
           </svg>
           not started
         </span>
+        {!light && (
+          <>
+            <span className="mt-1 flex items-center gap-2">
+              <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+                <path d="M-5 2 C-2 -3 1 4 5 -2" fill="none" stroke="var(--heat-3)" strokeWidth="1.3" />
+              </svg>
+              seams glow where you remember
+            </span>
+            <span className="flex items-center gap-2">
+              <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+                <path d="M-5 4 Q0 -6 5 4" fill="none" stroke="var(--heat-2)" strokeWidth="0.8" />
+              </svg>
+              lines: prerequisites
+            </span>
+          </>
+        )}
       </div>
 
       {brain.data && history.data && <WeekScrub brain={brain.data} history={history.data} />}

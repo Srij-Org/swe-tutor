@@ -292,9 +292,20 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     (so neighbours face each other). The brain is one cerebrum (`layout.cerebrum`) at a real brain's
     proportions, about 167 × 140 × 93 mm: an egg from above, widest over the parietal lobes; temporal
     lobes hanging beneath the lateral fissure; the hemispheres parted only by a narrow longitudinal
-    fissure, not two separate shapes. It is drawn as an instrument, crisp and without glow: pin-point
+    fissure, not two separate shapes. In Ember it is drawn **Molten** (`brain/crust.ts`): the cortex as
+    a solid surface (`brain/cortex.ts`, a cube-sphere mesh of about 200k vertices, built once in about
+    70 ms) whose folds are the zero contours of `layout.gyri`, raised as pillows that meet in creases.
+    The rock is dark and lit so each fold reads as a lump; the creases glow where you know the topics
+    beneath, read per pixel from a 96 × 48 map of heat over every direction (`cortex.heatField` /
+    `fillHeat`, about 0.4 ms to refill), wider and hotter with what you know, dimmer and narrower round
+    what is due for review. Light is rationed (most of the rock stays dark), toned as one colour and
+    capped at orange, so it never goes yellow; anything that overlaps (flames, fibres, sparks) takes
+    the brightest rather than adding up. Small flames stand on the hottest seams (instanced quads at
+    crease points); every prerequisite is a faint fibre (`brain/fibres.ts`) with pulses leaving known
+    topics; a few out-of-focus embers drift round it and a faint haze sits behind it. In Ash it keeps
+    the **Instrument** look: pin-point
     dust over the surface, left out of the great fissures so they read as dark lines, and brightest
-    where it turns away so the edge shows without an outline; each topic a mark on a small cut-out of
+    where it turns away so the edge shows without an outline. Either way, each topic is a mark on a small cut-out of
     the background (a disc in its heat ringed by its depth, a segment per level of its target lit to
     the level reached; an open ring when ready to start; a dim dot when not started). Topics show
     through the surface, the nearer covering the farther, and those on the far side of the brain are
@@ -306,7 +317,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     lobe, so adding one barely moves the rest. One canvas lives for the whole visit (BrainStage in
     Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once each time the
     app opens (a checklist of the real systems, any key skips). three.js loads only where WebGL
-    works, in either theme: light added to the charcoal in Ember, colour laid on the paper in Ash
+    works, in either theme (the throwaway lab, `frontend/lab.html` on the dev server, draws it on the
+    real curriculum with a made-up learner and no API calls): light added to the charcoal in Ember, colour laid on the paper in Ash
     (`BrainScene.look`: normal blending and an `ASH` shader define, so the marks read as rust and
     charcoal; topics are laid on in their own colours in both). It draws one multisampled pass at up to
     2× pixel density, no post-processing, at 30 fps unless the

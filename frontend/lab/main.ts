@@ -1,35 +1,96 @@
-// Throwaway lab (Phase 0). Wires the brain to three Today compositions, the map, the menu, the boot
-// checklist and the session-end ignite, all from the real curriculum and a made-up learner.
+// Throwaway lab. The app's own renderer (src/brain/scene) on the real curriculum, with a made-up
+// learner and no server behind it, to compare the brain's looks: Instrument (the app today), Molten
+// (chosen), each layer on or off. Around it, the Today compositions, the map, the menu, the boot
+// checklist and the session-end ignite. Delete once the look is chosen.
+//
+// The address sets where it opens, so a state can be linked to:
+//   /lab.html?look=molten&layers=licks,fibres&learned=60&view=map&theme=ash&boot=0
 
 import './lab.css'
-import { BrainScene, lobeAnchor, RAMP, type Framing } from './brain'
+import { place } from '../src/brain/layout'
+import { BrainScene, lobeAnchor, type Framing, type Look } from '../src/brain/scene'
 import data from './curriculum.json'
-import { place, type Edge, type Topic, type Track } from './layout'
-import { fakeLearner, heatOf, letTimePass, review } from './state'
+import { LEARNED, fakeLearner, heatOf, letTimePass, review, type Edge, type Topic, type Track } from './state'
+
+const RAMP = ['#3a322e', '#5c1d10', '#a3290f', '#e8501c', '#ff8a2b', '#ffc56e', '#fff1dc']
+const SURFACES = ['instrument', 'molten'] as const
+const LAYERS = ['licks', 'fibres', 'depth', 'atmosphere'] as const
 
 const tracks = data.tracks as Track[]
 const topics = data.topics as Topic[]
 const edges = (data.edges as Edge[]).filter((e) => e.from !== e.to)
-const brain = place(tracks, topics, edges)
-const states = fakeLearner(tracks, topics, edges)
+const brain = place(tracks, topics.map((t) => ({ id: t.id, track_id: t.track })), edges)
 const topicById = new Map(topics.map((t) => [t.id, t]))
 const trackById = new Map(tracks.map((t) => [t.id, t]))
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`)
 const body = document.body
+const canvas = $<HTMLCanvasElement>('stage')
 
+// ------------------------------------------------------------------ where it opens
+
+const query = new URLSearchParams(location.search)
+const wanted = new Set((query.get('layers') ?? LAYERS.join(',')).split(','))
+const look: Look = {
+  surface: SURFACES.find((s) => s === query.get('look')) ?? 'molten',
+  licks: wanted.has('licks'),
+  fibres: wanted.has('fibres'),
+  depth: wanted.has('depth'),
+  atmosphere: wanted.has('atmosphere'),
+}
+if (query.get('theme') === 'ash') document.documentElement.dataset.theme = 'light'
+let learned = query.has('learned') ? Math.min(1, Math.max(0, Number(query.get('learned')) / 100)) : LEARNED
+let states = fakeLearner(tracks, topics, edges, learned)
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-const scene = new BrainScene($<HTMLCanvasElement>('stage'), brain, states, edges)
-scene.live = !calm
-;(window as unknown as { __scene: BrainScene }).__scene = scene
 
 const FRAMES: Record<string, Framing> = {
-  a: { mode: 'today', centreX: 0.28, distance: 5.4, tilt: 0 },
-  b: { mode: 'today', centreX: 0.35, distance: 4.4, tilt: 0 },
-  c: { mode: 'today', centreX: 0.27, distance: 6.0, tilt: 0 },
-  complete: { mode: 'today', centreX: 0.5, centreY: 0.38, distance: 5.2, tilt: 0 },
-  map: { mode: 'map', centreX: 0.5, distance: 5.2 },
+  a: { mode: 'side', centreX: 0.28, distance: 5.4, tilt: 0 },
+  b: { mode: 'side', centreX: 0.35, distance: 4.4, tilt: 0 },
+  c: { mode: 'side', centreX: 0.27, distance: 6.0, tilt: 0 },
+  complete: { mode: 'side', centreX: 0.5, centreY: 0.38, distance: 5.2, tilt: 0 },
+  map: { mode: 'orbit', centreX: 0.5, distance: 5.2 },
+}
+let view = query.get('view') ?? 'a'
+if (!(view in FRAMES)) view = 'a'
+
+// ------------------------------------------------------------------ the brain
+
+/** A scene in the look chosen now. A look is fixed for a scene's life, so changing it makes a new one. */
+function make(): BrainScene {
+  const t0 = performance.now()
+  const s = new BrainScene(canvas, brain, states, edges, look)
+  $('cost').textContent = `built in ${Math.round(performance.now() - t0)} ms`
+  s.live = !calm
+  s.addFrameListener(follow)
+  s.onIdle = (still) => ($('render').textContent = still ? 'still frame' : 'live')
+  ;(window as unknown as { __scene: BrainScene }).__scene = s
+  return s
+}
+let scene = make()
+
+function rebuild() {
+  scene.dispose()
+  scene = make()
+  selected = null
+  $('card').hidden = true
+  scene.setFraming(FRAMES[view], false)
+  showLook()
+}
+
+/** One frame's cost in ms: drawn several times over, each waited on until the GPU has finished it. */
+function measure() {
+  const gl = scene.renderer.getContext()
+  const px = new Uint8Array(4)
+  const times: number[] = []
+  for (let i = 0; i < 9; i++) {
+    const t0 = performance.now()
+    scene.render()
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    times.push(performance.now() - t0)
+  }
+  const ms = times.slice(3).sort((a, b) => a - b)[3] // past the first few (shaders compile on first use)
+  $('cost').textContent = `${ms.toFixed(1)} ms a frame at ${canvas.width} x ${canvas.height}`
 }
 
 // ------------------------------------------------------------------ numbers
@@ -116,9 +177,9 @@ labels.innerHTML = tracks
 const anchors = new Map(tracks.map((t) => [t.id, lobeAnchor(brain, t.id)]))
 let selected: string | null = null
 
-scene.onFrame = () => {
-  const view = body.dataset.view
-  const showLabels = view === 'map' || (view === 'today' && body.dataset.comp === 'c')
+/** After every frame: keep the lobe labels and the map's card beside what they point at. */
+function follow() {
+  const showLabels = view === 'map' || view === 'c'
   labels.style.display = showLabels ? '' : 'none'
   if (showLabels) {
     for (const el of labels.children as HTMLCollectionOf<HTMLElement>) {
@@ -141,7 +202,6 @@ scene.onFrame = () => {
     card.style.top = `${Math.max(90, Math.min(innerHeight - 260, p.y - 60))}px`
   }
 }
-scene.onIdle = (still) => ($('render').textContent = still ? 'still frame' : 'live')
 
 function showCard(id: string) {
   const t = topicById.get(id)!
@@ -161,14 +221,13 @@ function showCard(id: string) {
   $('card').hidden = false
 }
 
-const canvas = $<HTMLCanvasElement>('stage')
 let downAt = { x: 0, y: 0 }
 canvas.addEventListener('pointerdown', (e) => (downAt = { x: e.clientX, y: e.clientY }))
 canvas.addEventListener('click', (e) => {
-  if (body.dataset.view !== 'map' || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return
+  if (view !== 'map' || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return
   const id = scene.pick(e.clientX, e.clientY)
   selected = id
-  scene.select(id)
+  scene.focus(id ? scene.select(id) : (scene.select(null), null))
   if (id) {
     scene.flyTo(id)
     showCard(id)
@@ -176,7 +235,7 @@ canvas.addEventListener('click', (e) => {
 })
 canvas.addEventListener('pointermove', (e) => {
   const tip = $('tip')
-  if (body.dataset.view !== 'map') return void (tip.hidden = true)
+  if (view !== 'map') return void (tip.hidden = true)
   const id = scene.pick(e.clientX, e.clientY)
   canvas.style.cursor = id ? 'pointer' : 'grab'
   tip.hidden = !id || id === selected
@@ -189,16 +248,22 @@ canvas.addEventListener('pointermove', (e) => {
 
 // ------------------------------------------------------------------ views
 
-function setView(v: string) {
+function deselect() {
+  selected = null
+  scene.select(null)
+  scene.focus(null)
+  $('card').hidden = true
+}
+
+function setView(v: string, animate = !calm) {
   closeMenu()
+  view = v
   const today = v === 'a' || v === 'b' || v === 'c'
   body.dataset.view = today ? 'today' : v
   if (today) body.dataset.comp = v
-  selected = null
-  scene.select(null)
-  $('card').hidden = true
+  deselect()
   $('tip').hidden = true
-  scene.setFraming(FRAMES[v], !calm)
+  scene.setFraming(FRAMES[v], animate)
   document.querySelectorAll<HTMLButtonElement>('[data-group="view"] button').forEach((b) => b.classList.toggle('on', b.dataset.v === v))
   if (v === 'complete') sessionEnd()
 }
@@ -238,22 +303,18 @@ $('regions').onclick = (e) => {
   const first = topics.filter((t) => t.track === id).sort((a, b) => (states.get(b.id)!.heat - states.get(a.id)!.heat))[0]
   if (first) setTimeout(() => {
     selected = first.id
-    scene.select(first.id)
+    scene.focus(scene.select(first.id))
     scene.flyTo(first.id)
     showCard(first.id)
   }, calm ? 0 : 900)
 }
 
 addEventListener('keydown', (e) => {
-  if (body.classList.contains('booting')) return
+  if (body.classList.contains('booting') || (e.target as HTMLElement).tagName === 'INPUT') return
   if (e.key === 'm' || e.key === 'M') body.classList.contains('menu-open') ? closeMenu() : openMenu()
   else if (e.key === 'Escape') {
     if (body.classList.contains('menu-open')) closeMenu()
-    else if (selected) {
-      selected = null
-      scene.select(null)
-      $('card').hidden = true
-    }
+    else if (selected) deselect()
   } else if (body.classList.contains('menu-open') && /^[1-7]$/.test(e.key)) {
     const p = pages[Number(e.key) - 1]
     if (p === 'Map') setView('map')
@@ -281,7 +342,7 @@ function boot() {
   const boot = $('boot')
   boot.classList.remove('gone')
   body.classList.add('booting')
-  setView(body.dataset.comp ?? 'a')
+  setView(view === 'complete' ? 'a' : view)
   booting = true
   const finish = () => {
     if (!booting) return
@@ -314,23 +375,52 @@ function boot() {
 
 // ------------------------------------------------------------------ lab controls
 
+/** The learner changed (time passed, reviews done, the slider moved): show it everywhere. */
+function relearn() {
+  renderToday()
+  scene.setHeats(states)
+}
+
+function showLook() {
+  const ash = document.documentElement.dataset.theme === 'light'
+  document.querySelectorAll<HTMLButtonElement>('[data-group="look"] button').forEach((b) => b.classList.toggle('on', b.dataset.v === look.surface))
+  document.querySelectorAll<HTMLButtonElement>('[data-group="layer"] button').forEach((b) => b.classList.toggle('on', look[b.dataset.v as (typeof LAYERS)[number]]))
+  $('theme').textContent = `theme: ${ash ? 'ash' : 'ember'}`
+  $('look-note').textContent = ash ? 'Ash keeps the instrument look' : look.licks && look.surface === 'instrument' ? 'licks need a fire surface' : ''
+  $('learned-pct').textContent = `${Math.round(learned * 100)}%`
+}
+
 document.querySelectorAll<HTMLButtonElement>('[data-group="view"] button').forEach((b) => (b.onclick = () => setView(b.dataset.v!)))
-document.querySelectorAll<HTMLButtonElement>('[data-group="font"] button').forEach(
+document.querySelectorAll<HTMLButtonElement>('[data-group="look"] button').forEach(
   (b) =>
     (b.onclick = () => {
-      document.documentElement.dataset.display = b.dataset.v
-      document.querySelectorAll('[data-group="font"] button').forEach((o) => o.classList.toggle('on', o === b))
+      look.surface = b.dataset.v as Look['surface']
+      rebuild()
     }),
 )
+document.querySelectorAll<HTMLButtonElement>('[data-group="layer"] button').forEach(
+  (b) =>
+    (b.onclick = () => {
+      const layer = b.dataset.v as (typeof LAYERS)[number]
+      look[layer] = !look[layer]
+      rebuild()
+    }),
+)
+const slider = $<HTMLInputElement>('learned-level')
+slider.value = String(Math.round(learned * 100))
+slider.oninput = () => {
+  learned = Number(slider.value) / 100
+  states = fakeLearner(tracks, topics, edges, learned)
+  relearn()
+  showLook()
+}
 $('weeks').onclick = () => {
   letTimePass(states)
-  renderToday()
-  scene.applyHeat()
+  relearn()
 }
 $('reviews').onclick = () => {
   review(states)
-  renderToday()
-  scene.applyHeat()
+  relearn()
 }
 $('reboot').onclick = (e) => {
   e.stopPropagation()
@@ -342,6 +432,13 @@ $('calm').onclick = () => {
   $('calm').textContent = `fewer animations: ${calm ? 'on' : 'off'}`
   scene.wake()
 }
+$('theme').onclick = () => {
+  const root = document.documentElement
+  if (root.dataset.theme === 'light') delete root.dataset.theme
+  else root.dataset.theme = 'light'
+  rebuild()
+}
+$('measure').onclick = measure
 $('fold').onclick = () => {
   const lab = $('lab')
   lab.classList.toggle('min')
@@ -353,4 +450,9 @@ document.querySelectorAll<HTMLButtonElement>('.chip').forEach(
 $('start').onclick = () => setView('complete')
 
 renderToday()
-boot()
+showLook()
+if (query.get('boot') === '0') {
+  body.classList.remove('booting')
+  $('boot').classList.add('gone')
+  setView(view, false)
+} else boot()

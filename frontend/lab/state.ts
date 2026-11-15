@@ -1,7 +1,12 @@
-// Throwaway lab (Phase 0). A made-up learner, so the lab never reads the real database: early tracks
-// further along, foundations before advanced topics, recall scattered so some topics are cooling.
+// Throwaway lab. A made-up learner, so the lab never reads the real database: early tracks further
+// along, foundations before advanced topics, recall scattered so some topics are cooling.
 
-import { hash, layers, type Edge, type Topic, type Track } from './layout'
+import { hash, layers, type BrainEdgeRef } from '../src/brain/layout'
+
+/** The curriculum as lab/curriculum.json has it. */
+export type Track = { id: string; name: string; order: number }
+export type Topic = { id: string; name: string; track: string; order: number; target: number }
+export type Edge = BrainEdgeRef
 
 export type TopicState = {
   id: string
@@ -25,8 +30,17 @@ export function heatOf(edge: number, recall: number, learning: boolean): number 
   return learning ? 0.12 : 0
 }
 
-export function fakeLearner(tracks: Track[], topics: Topic[], edges: Edge[]): Map<string, TopicState> {
-  const layer = layers(topics, edges)
+/** Where the lab's "learned" slider starts: the learner above (about the mean of PROGRESS). */
+export const LEARNED = 0.33
+
+/** A track's progress with the slider at `learned`: nothing at 0, PROGRESS where the slider starts,
+ * every topic at its target at 1. */
+function progressAt(p: number, learned: number): number {
+  return learned <= LEARNED ? (p * learned) / LEARNED : p + (2.2 - p) * ((learned - LEARNED) / (1 - LEARNED))
+}
+
+export function fakeLearner(tracks: Track[], topics: Topic[], edges: Edge[], learned = LEARNED): Map<string, TopicState> {
+  const layer = layers(topics.map((t) => ({ id: t.id, track_id: t.track })), edges)
   const byTrack = new Map<string, Topic[]>()
   for (const t of topics) byTrack.set(t.track, [...(byTrack.get(t.track) ?? []), t])
   const out = new Map<string, TopicState>()
@@ -34,7 +48,7 @@ export function fakeLearner(tracks: Track[], topics: Topic[], edges: Edge[]): Ma
     const list = [...(byTrack.get(tr.id) ?? [])].sort(
       (a, b) => (layer.get(a.id) ?? 0) - (layer.get(b.id) ?? 0) || a.order - b.order,
     )
-    const p = PROGRESS[tr.id] ?? 0
+    const p = progressAt(PROGRESS[tr.id] ?? 0, learned)
     list.forEach((t, i) => {
       const f = list.length > 1 ? i / (list.length - 1) : 0
       const s = p - f + 0.15 * (hash(t.id, 9) - 0.5)

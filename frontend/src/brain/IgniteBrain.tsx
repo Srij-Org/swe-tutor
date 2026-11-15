@@ -1,5 +1,5 @@
 // The end of a session: the brain above the recap. It gathers, then each topic you learned in the
-// session ignites in turn (white-hot, a burst of sparks, then it settles at its new heat), with a soft
+// session ignites in turn (it flares, throws a burst of sparks, then settles at its new heat), with a soft
 // chime when sound is on. Sessions show no brain otherwise, so this one has its own canvas, with the
 // brain's heat fetched fresh (the session has just changed it). Mac only, where the brain is drawn;
 // a still frame with Fewer animations.

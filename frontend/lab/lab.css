@@ -26,6 +26,25 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
+/* Ash, as src/index.css has it: the lab's theme button shows the brain by day. */
+:root[data-theme='light'] {
+  --bg: #efebe6;
+  --surface: #f6f3ef;
+  --surface-2: #e6e0d9;
+  --hair: #d8d0c7;
+  --hair-strong: #bfb4a9;
+  --text: #1d1916;
+  --muted: #5e554e;
+  --faint: #72685f;
+  --accent: #b4441c;
+  --on-accent: #fbf7f3;
+  --good: #4b7a35;
+  --warn: #946510;
+  --bad: #ad2a3a;
+  --heat-0: #d6cdc4; --heat-1: #d8a98e; --heat-2: #c97850; --heat-3: #b4441c;
+  --heat-4: #8c2f12; --heat-5: #5c2010; --heat-6: #2a1712;
+  color-scheme: light;
+}
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -205,7 +224,8 @@ body.menu-open .menu { opacity: 1; pointer-events: auto; }
 .status .v { font-family: var(--font-display); font-size: 20px; }
 
 /* Lab controls: dashed so they never read as part of the design. */
-.lab { position: fixed; right: 16px; bottom: 16px; z-index: 40; width: 300px; padding: 12px; display: grid; gap: 8px; border: 1px dashed #5b4f48; background: #0d0b0aee; font-size: 12px; }
+.lab { position: fixed; right: 16px; bottom: 16px; z-index: 40; width: 300px; padding: 12px; display: grid; gap: 8px; border: 1px dashed var(--muted); background: color-mix(in oklab, var(--bg) 93%, transparent); font-size: 12px; }
+.lab input[type='range'] { width: 100%; accent-color: var(--accent); }
 .lab .h { color: var(--faint); font-family: var(--font-mono); }
 .lab .seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .lab .seg button { padding: 4px 8px; border: 1px solid var(--hair-strong); color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
