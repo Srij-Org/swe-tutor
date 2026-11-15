@@ -302,7 +302,13 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     capped at orange, so it never goes yellow; anything that overlaps (flames, fibres, sparks) takes
     the brightest rather than adding up. Small flames stand on the hottest seams (instanced quads at
     crease points); every prerequisite is a faint fibre (`brain/fibres.ts`) with pulses leaving known
-    topics; a few out-of-focus embers drift round it and a faint haze sits behind it. In Ash it keeps
+    topics; a few out-of-focus embers drift round it and a faint haze sits behind it. A graduated ring
+    (a tick every 5°) circles under it in every look. On Today, three callouts (`brain/callouts.ts`:
+    the hottest region, the one with most due for review, the next frontier topic) stand on a line
+    under the brain with leaders up to their places. The boot keeps step with its checklist through
+    `framing.BOOT_AT` (crust forms with *cortex*, fibres draw in with *wiring*, seams light with
+    *recall*); idle, the side view sways slowly and eases still before the 20 s stop; at a session's
+    end a ripple runs out along the seams from each topic learned. In Ash it keeps
     the **Instrument** look: pin-point
     dust over the surface, left out of the great fissures so they read as dark lines, and brightest
     where it turns away so the edge shows without an outline. Either way, each topic is a mark on a small cut-out of

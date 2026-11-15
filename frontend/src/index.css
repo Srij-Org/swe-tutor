@@ -94,9 +94,9 @@
   --lvl-0: #221d1b;
   --lvl-1: #5c1d10;
   --lvl-2: #a3290f;
-  --lvl-3: #e8501c;
-  --lvl-4: #ff8a2b;
-  --lvl-5: #ffc56e;
+  --lvl-3: #d4421a;
+  --lvl-4: #f06a22;
+  --lvl-5: #ff8a2b; /* stops at orange, like the brain (never yellow) */
   --series-1: #ff7a2e;
   --series-2: #ffc56e;
   /* Flat: panels are hairline frames on the charcoal, with no shadow. Only floating things (menus,
@@ -460,6 +460,32 @@ h3 {
       linear-gradient(var(--bracket), var(--bracket)) bottom left / 1px var(--bracket-len) no-repeat,
       linear-gradient(var(--bracket), var(--bracket)) bottom right / var(--bracket-len) 1px no-repeat,
       linear-gradient(var(--bracket), var(--bracket)) bottom right / 1px var(--bracket-len) no-repeat;
+  }
+}
+
+/* Today's Start frame: heat rises in it from the bottom while you point at it or it has focus, the
+ * way the brain's seams glow (dark red into orange, faint). Instant with fewer animations. */
+@utility heat-fill {
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(to top,
+      color-mix(in oklab, var(--heat-3) 16%, transparent),
+      color-mix(in oklab, var(--heat-2) 8%, transparent) 45%,
+      transparent 85%);
+    opacity: 0;
+    transform: scaleY(0.25);
+    transform-origin: bottom;
+    transition: opacity 300ms ease-out, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  &:hover::after,
+  &:focus-within::after {
+    opacity: 1;
+    transform: none;
   }
 }
 

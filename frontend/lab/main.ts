@@ -7,6 +7,7 @@
 //   /lab.html?look=molten&layers=licks,fibres&learned=60&view=map&theme=ash&boot=0
 
 import './lab.css'
+import { bootTimes } from '../src/brain/framing'
 import { place } from '../src/brain/layout'
 import { BrainScene, lobeAnchor, type Framing, type Look } from '../src/brain/scene'
 import data from './curriculum.json'
@@ -352,11 +353,12 @@ function boot() {
   }
   if (calm) return finish()
   const els = [...$('boot-list').children]
+  const at = bootTimes(lines.map(([k]) => k))
   const t0 = performance.now()
   const step = () => {
     if (!booting) return
     const k = Math.min(1, (performance.now() - t0) / 2000)
-    els.forEach((el, i) => el.classList.toggle('on', k > (i + 0.5) / (els.length + 1)))
+    els.forEach((el, i) => el.classList.toggle('on', k > at[i]))
     $('boot-fill').style.width = `${k * 100}%`
     $('boot-pct').textContent = `${Math.round(k * 100)}%`
     if (k < 1) requestAnimationFrame(step)

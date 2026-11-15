@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BrainData, StatusData, Today } from '../api'
 import { BootSequence, bootLines } from './BootSequence'
 import { BrainStage } from './BrainStage'
+import { BOOT_AT, bootTimes } from './framing'
 import { webglAvailable } from './stage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
@@ -31,6 +32,16 @@ describe('the boot', () => {
       ['vault', 'synced', 'ok'],
       ['budget', '$3.20 of $20 this month', 'ok'],
     ])
+  })
+
+  it('reads each line out as the brain reaches its stage, the rest after, in order', () => {
+    const keys = bootLines(BRAIN, TODAY, STATUS).map((l) => l.key)
+    const at = bootTimes(keys)
+    keys.forEach((k, i) => {
+      if (k in BOOT_AT) expect(at[i]).toBe(BOOT_AT[k])
+      if (i) expect(at[i]).toBeGreaterThan(at[i - 1])
+    })
+    expect(Math.max(...at)).toBeLessThan(1)
   })
 
   it('skips on any key, and keeps the key from the page', () => {

@@ -50,7 +50,8 @@ The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads 
 jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`, `cortex.ts`, `fibres.ts`) and tested on
 its own. Pages drive the brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a
 page test mocks `useBrainDrawable` to see its 3D view. Ember draws it Molten (`crust.ts`), Ash draws Instrument dust. The
-owner chose "dimmer": its light stays red and orange (never yellow) and nothing blooms; overlapping light takes the
+owner chose "dimmer": its light stays red and orange (never yellow) and nothing blooms, and charts follow it
+(`charts.rampAt`, `--lvl-*` stop at orange; topic marks keep the full ramp); overlapping light takes the
 brightest (`MaxEquation`) rather than adding up. Check looks in `frontend/lab.html` (dev server, no API calls).
 
 Frontend conventions (docs/ARCHITECTURE.md §18): a `useMutation` whose error is drawn beside its button sets

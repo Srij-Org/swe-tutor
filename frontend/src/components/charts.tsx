@@ -1,6 +1,7 @@
-// Charts in the HUD style (Progress, Stats): hairline grids, mono axis labels, square marks coloured
-// along the heat ramp (the brain's own scale: colder is less, hotter is more), and a glowing point
-// where a line reaches today.
+// Charts in the brain's language (Progress, Stats): hairline grids, mono axis labels with short ticks
+// like the graduations on the ring under the brain, marks coloured along the heat ramp (colder is
+// less, hotter is more) and, like the brain's seams, stopping at orange; lines drawn as a crisp core
+// in a faint halo, ending in a small ring like a topic's mark.
 
 const MONO = "'Geist Mono Variable', ui-monospace, monospace"
 
@@ -9,10 +10,13 @@ export const axisTick = { fill: 'var(--muted)', fontSize: 11, fontFamily: MONO }
 /** Recharts' grid: horizontal hairlines only. */
 export const GRID = { vertical: false, stroke: 'var(--border)' } as const
 
-/** A 0..1 value as a colour on the heat ramp, from --heat-1 (cold) to --heat-5 (hot). */
+/** An X axis's ticks: short hairlines under each label. */
+export const GRADUATION = { stroke: 'var(--border-strong)' } as const
+
+/** A 0..1 value as a colour on the heat ramp, from --heat-1 (cold) to --heat-4 (hot: orange, never yellow). */
 export function rampAt(v: number): string {
-  const t = 1 + 4 * Math.max(0, Math.min(1, v))
-  const i = Math.min(4, Math.floor(t))
+  const t = 1 + 3 * Math.max(0, Math.min(1, v))
+  const i = Math.min(3, Math.floor(t))
   const f = Math.round((t - i) * 100)
   return f === 0 ? `var(--heat-${i})` : `color-mix(in oklab, var(--heat-${i}), var(--heat-${i + 1}) ${f}%)`
 }
@@ -31,16 +35,33 @@ export function Fade({ id, color, from = 0.3, to = 0.02 }: { id: string; color: 
   )
 }
 
-/** Where a line reaches its last point (today): a white-hot point in a soft halo of its colour. */
+/** Where a line reaches its last point (today): a small ring round a point of its colour, on a cut-out
+ * of the page, like a topic's mark on the brain. */
 export function EndGlow({ cx, cy, index, count, color }: { cx?: number; cy?: number; index?: number; count: number; color: string }) {
   if (index !== count - 1 || cx === undefined || cy === undefined) return null
   return (
     <g>
-      <circle cx={cx} cy={cy} r={8} fill={color} opacity={0.16} />
-      <circle cx={cx} cy={cy} r={4.5} fill={color} opacity={0.35} />
-      <circle cx={cx} cy={cy} r={2.5} fill="var(--heat-6)" />
+      <circle cx={cx} cy={cy} r={7} fill="var(--bg)" />
+      <circle cx={cx} cy={cy} r={5.5} fill="none" stroke={color} strokeWidth={1.2} />
+      <circle cx={cx} cy={cy} r={2.2} fill={color} />
     </g>
   )
+}
+
+/** Props for a series' halo: drawn first, wide and faint, under the same series drawn crisp, so the line
+ * reads like a seam (a hot core, a cooler edge). Kept out of the legend and the tooltip. */
+export function seamHalo(color: string) {
+  return {
+    stroke: color,
+    strokeWidth: 5,
+    strokeOpacity: 0.18,
+    fill: 'none',
+    legendType: 'none' as const,
+    tooltipType: 'none' as const,
+    isAnimationActive: false,
+    dot: false,
+    activeDot: false,
+  }
 }
 
 export function ChartTooltip({

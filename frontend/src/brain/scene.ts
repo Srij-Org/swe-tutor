@@ -16,6 +16,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { isLight } from '../theme'
 import { cortexMesh, fillHeat, heatField, type HeatField } from './cortex'
 import { adrift, crust, haze, heatTexture, licks } from './crust'
+import { BOOT_AT } from './framing'
 import { fibres as fibreCurves, type Fibres } from './fibres'
 import {
   BRAIN_CENTRE,
@@ -137,6 +138,8 @@ export class BrainScene {
     uDepth: { value: 0 },
     uGrain: { value: 0 },
     uCap: { value: 1 },
+    /** A session's end: up to four ripples along the seams (where from, and when). */
+    uRip: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 1, 0, 99)) },
   }
   private topicGeo = new THREE.BufferGeometry()
   private tissueGeo = new THREE.BufferGeometry()
@@ -161,6 +164,8 @@ export class BrainScene {
   private abort = new AbortController()
   private heats: Map<string, Heat> = new Map()
   private tilt = new THREE.Vector2()
+  /** How much of the idle sway is showing, 0..1 (eased, so it never jumps). */
+  private sway = 0
   private tiltTarget = new THREE.Vector2()
   private clock = new THREE.Clock()
   private lastInput = performance.now()
@@ -208,6 +213,7 @@ export class BrainScene {
     this.buildMotes()
     this.buildSparks()
     this.buildSurface()
+    this.buildRing()
     if (this.style.fibres) this.buildWiring()
     if (this.style.atmosphere) this.group.add(haze(this.uniforms))
     if (this.style.depth) this.group.add(adrift(this.uniforms, seeded(53)))
@@ -477,6 +483,54 @@ export class BrainScene {
     }))
   }
 
+  /** A graduated ring round the brain, level with its underside, like the dial under an instrument's
+   * specimen: a hairline circle, a tick every 5 degrees and a longer one every 30. The brain hides
+   * the part behind it, so it reads as passing round. */
+  private buildRing() {
+    const R = 1.32
+    const Y = -0.34
+    const pos: number[] = []
+    const seg = 180
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2
+      const b = ((i + 1) / seg) * Math.PI * 2
+      pos.push(Math.cos(a) * R, Y, Math.sin(a) * R, Math.cos(b) * R, Y, Math.sin(b) * R)
+    }
+    for (let d = 0; d < 360; d += 5) {
+      const a = (d / 180) * Math.PI
+      const len = d % 30 === 0 ? 0.07 : 0.03
+      pos.push(Math.cos(a) * R, Y, Math.sin(a) * R, Math.cos(a) * (R + len), Y, Math.sin(a) * (R + len))
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    const mat = this.look(
+      new THREE.ShaderMaterial({
+        uniforms: this.uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: /* glsl */ `
+          uniform vec3 uCentre;
+          varying float vFar;
+          void main() {
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vFar = smoothstep(0.3, -1.2, mv.z - (modelViewMatrix * vec4(uCentre, 1.0)).z);
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: /* glsl */ `
+          ${EMIT_GLSL}
+          uniform vec3 uGhost; uniform float uBoot;
+          varying float vFar;
+          void main() {
+            gl_FragColor = emit(uGhost * 1.6, (0.55 - 0.35 * vFar) * smoothstep(0.6, 1.0, uBoot));
+          }`,
+      }),
+    )
+    const ring = new THREE.LineSegments(geo, mat)
+    ring.renderOrder = 0.5
+    this.group.add(ring)
+  }
+
   /** The brain's wiring, when the look has it: a fibre for every prerequisite, each as warm as the
    * topics at its ends (so what is not yet known stays dark), fainter the farther back it runs, with
    * a pulse leaving each known topic now and then toward what it leads to. Fibres take the brighter
@@ -526,7 +580,9 @@ export class BrainScene {
           float d = vT - fract(uTime * 0.11 + vSeed) * 3.5;
           float pulse = exp(-d * d * 260.0) * smoothstep(0.05, 0.3, vFrom);
           float a = (0.06 + 0.3 * warm) * (1.0 - 0.6 * vFar) + 0.9 * pulse;
-          a *= smoothstep(0.75, 1.0, uBoot) * (1.0 - 0.7 * uFocus);
+          // The boot draws each fibre in from its prerequisite as the checklist reads "wiring".
+          float drawn = clamp((uBoot - ${BOOT_AT.wiring.toFixed(3)}) / 0.3, 0.0, 1.0);
+          a *= step(vT, drawn) * (1.0 - 0.7 * uFocus);
           gl_FragColor = vec4(ramp(min(uCap, 0.2 + 0.5 * vHeat + 0.45 * pulse)) * a, 1.0);
         }`,
     })
@@ -846,6 +902,12 @@ export class BrainScene {
       }
     })
     pos.needsUpdate = vel.needsUpdate = delay.needsUpdate = true
+    // On a fire surface each of the first four also sends a ripple out along the seams as it flares.
+    this.uniforms.uRip.value.forEach((r, n) => {
+      const p = n < ids.length ? this.brain.byId.get(ids[n]) : undefined
+      if (p) r.set(p.dir[0], p.dir[1], p.dir[2], n * 0.45 + 0.15)
+      else r.set(0, 1, 0, 99)
+    })
     this.uniforms.uIgnite.value = 0
     const flare = new Map<string, number>()
     ids.forEach((id) => flare.set(id, 0))
@@ -1167,7 +1229,12 @@ export class BrainScene {
     })
     if (this.framing.mode === 'side') {
       this.tilt.lerp(this.tiltTarget, this.live ? 0.08 : 1)
-      this.group.rotation.set(this.tilt.x + (this.framing.tilt ?? 0), this.tilt.y, 0)
+      // A slow sway while you're about, easing to stillness before the brain stops drawing (20 s idle).
+      const idleFor = performance.now() - this.lastInput
+      const want = this.live ? 1 - Math.min(1, Math.max(0, (idleFor - 10000) / 8000)) : 0
+      this.sway += (want - this.sway) * (this.live ? 0.03 : 1)
+      const swing = this.sway * 0.07 * Math.sin(this.uniforms.uTime.value * 0.22)
+      this.group.rotation.set(this.tilt.x + (this.framing.tilt ?? 0), this.tilt.y + swing, 0)
     }
     this.controls.update()
     this.render()

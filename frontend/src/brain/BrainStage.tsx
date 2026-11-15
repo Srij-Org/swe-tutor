@@ -8,12 +8,13 @@
 // charcoal dust on paper in Ash); elsewhere (and in tests) a still warm glow stands in.
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { api, type BrainData, type StatusData, type Today } from '../api'
 import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
+import { pickCallouts, type Callout } from './callouts'
 import { BOOT, FORWARD, framingFor, WIDE } from './framing'
 import { sharedRegion } from './regions'
 import type { BrainScene } from './scene'
@@ -23,6 +24,9 @@ import { heatsOf, publishScene, useBrainClaim, useBrainDrawable, useLightTheme }
 let booted = false
 /** If the brain isn't ready this soon after opening, the app opens without a boot rather than wait. */
 const BOOT_WAIT_MS = 1500
+
+/** Each callout's colour, from the heat ramp: what's hot, what's cooling, what's next (the accent). */
+const CALLOUT_TONE: Record<Callout['kind'], string> = { hot: 'var(--heat-4)', cooling: 'var(--heat-2)', next: 'var(--accent)' }
 
 /** Lobe labels show while the pointer is over the brain on Today (the left of the window). */
 const overBrain = (x: number, y: number) => x < window.innerWidth * 0.6 && y > 56
@@ -42,6 +46,8 @@ export function BrainStage() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), enabled: canDraw })
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
+  const callLayer = useRef<HTMLDivElement>(null)
+  const callouts = useMemo(() => (brain.data ? pickCallouts(brain.data, today.data) : []), [brain.data, today.data])
   const latest = useRef<BrainData | undefined>(undefined)
   useEffect(() => {
     latest.current = brain.data
@@ -189,7 +195,10 @@ export function BrainStage() {
       }
     })
     const hover = (e: PointerEvent) => {
-      layer.style.opacity = overBrain(e.clientX, e.clientY) && !document.documentElement.hasAttribute('data-booting') ? '1' : '0'
+      const over = overBrain(e.clientX, e.clientY) && !document.documentElement.hasAttribute('data-booting')
+      layer.style.opacity = over ? '1' : '0'
+      // The callouts make way for the lobe labels.
+      if (callLayer.current) callLayer.current.dataset.hidden = over ? 'true' : ''
     }
     window.addEventListener('pointermove', hover)
     return () => {
@@ -198,6 +207,72 @@ export function BrainStage() {
       window.removeEventListener('pointermove', hover)
     }
   }, [scene, location.pathname])
+
+  // Callouts on Today: each label sits outside the brain beyond what it points at, a leader line
+  // running in to it, and follows the brain as it moves; hidden when what it points at turns away.
+  useEffect(() => {
+    const layer = callLayer.current
+    if (!scene || !layer || booting || location.pathname !== '/' || window.innerWidth < WIDE || !callouts.length) return
+    // Each points at the surface over its topic, or over the middle of its region.
+    let anchors: { at: [number, number, number] }[] = []
+    void import('./layout').then(({ cerebrum, place }) => {
+      const d = latest.current
+      if (!d) return
+      const b = place(d.tracks, d.topics, d.edges)
+      anchors = callouts.map((k) => {
+        const ps = k.topic ? [b.byId.get(k.topic)].filter((p) => !!p) : b.placed.filter((p) => b.lobeOfTrack.get(p.track) === b.lobeOfTrack.get(k.track ?? ''))
+        const m = [0, 1, 2].map((i) => ps.reduce((a, p) => a + p.dir[i], 0)) as [number, number, number]
+        const l = Math.hypot(...m) || 1
+        return { at: cerebrum([m[0] / l, m[1] / l, m[2] / l], false) }
+      })
+    })
+    const lines = layer.querySelectorAll<SVGLineElement>('[data-leader]')
+    const dots = layer.querySelectorAll<SVGCircleElement>('[data-dot]')
+    const tags = layer.querySelectorAll<HTMLElement>('[data-callout]')
+    const unlisten = scene.addFrameListener(() => {
+      const W = window.innerWidth
+      const H = window.innerHeight
+      // Like annotations on a specimen: the labels stand on a line under the brain, in the order of
+      // what they point at from left to right, kept apart and clear of the plan's column; a leader runs
+      // up from each to its place (fainter where that place is on the far side).
+      const pts = anchors.map((a) => scene.toScreen(a.at, [0, 0.05, 0]))
+      const base = Math.min(H - 150, scene.toScreen([0, -0.62, 0]).y + 24)
+      const order = pts.map((_, i) => i).sort((a, b) => pts[a].x - pts[b].x)
+      const SLOT = 210
+      const right = W * 0.6 - SLOT
+      let x = 32
+      const xs: number[] = []
+      order.forEach((i, n) => {
+        x = Math.max(x, Math.min(pts[i].x - 24, right - SLOT * (order.length - 1 - n)))
+        xs[i] = x
+        x += SLOT
+      })
+      pts.forEach((p, i) => {
+        const lx = xs[i] + 0.5
+        lines[i]?.setAttribute('x1', String(p.x))
+        lines[i]?.setAttribute('y1', String(p.y + 3))
+        lines[i]?.setAttribute('x2', String(lx))
+        lines[i]?.setAttribute('y2', String(base - 4))
+        dots[i]?.setAttribute('cx', String(p.x))
+        dots[i]?.setAttribute('cy', String(p.y))
+        const tag = tags[i]
+        if (tag) tag.style.transform = `translate(${lx}px, ${base}px)`
+        const far = p.front ? '1' : '0.4'
+        for (const el of [lines[i], dots[i]]) if (el) el.style.opacity = far
+      })
+    })
+    layer.dataset.on = 'true'
+    // Scrolling Today's second layer up over the brain: the callouts give way.
+    const main = document.querySelector('main')
+    const away = () => (layer.dataset.away = main && main.scrollTop > 24 ? 'true' : '')
+    main?.addEventListener('scroll', away, { passive: true })
+    away()
+    return () => {
+      unlisten()
+      main?.removeEventListener('scroll', away)
+      layer.dataset.on = layer.dataset.away = ''
+    }
+  }, [scene, booting, location.pathname, callouts])
 
   if (!canDraw) return <div aria-hidden className="brain-still pointer-events-none fixed inset-0" />
   return (
@@ -212,6 +287,27 @@ export function BrainStage() {
           <span key={t.id} data-track={t.id} className="absolute top-0 left-0 font-mono text-xs whitespace-nowrap text-muted transition-opacity duration-200">
             <span className="inline-block max-w-44 truncate align-bottom">{t.name.toLowerCase()}</span> <span className="text-text">{t.lit}</span>/{t.total}
           </span>
+        ))}
+      </div>
+      <div
+        ref={callLayer}
+        aria-hidden
+        className="pointer-events-none fixed inset-0 z-[1] opacity-0 transition-opacity duration-500 data-[on=true]:opacity-100 data-[away=true]:!opacity-0 data-[hidden=true]:!opacity-0"
+      >
+        <svg className="absolute inset-0 h-full w-full overflow-visible">
+          {callouts.map((c) => (
+            <g key={c.kind} style={{ color: CALLOUT_TONE[c.kind] }}>
+              <line data-leader stroke="currentColor" strokeWidth="1" strokeOpacity="0.55" className="transition-opacity duration-300" />
+              <circle data-dot r="2.5" fill="none" stroke="currentColor" strokeWidth="1" className="transition-opacity duration-300" />
+            </g>
+          ))}
+        </svg>
+        {callouts.map((c) => (
+          <div key={c.kind} data-callout className="absolute top-0 left-0 grid w-48 gap-0.5 border-l border-border-strong pl-2 font-mono text-xs">
+            <span className="text-faint">{c.kind === 'hot' ? '01' : c.kind === 'cooling' ? '02' : '03'}</span>
+            <span className="truncate text-text">{c.label}</span>
+            <span style={{ color: CALLOUT_TONE[c.kind] }}>{c.detail}</span>
+          </div>
         ))}
       </div>
       {booting && <BootSequence lines={bootLines(brain.data, today.data, status.data)} onSkip={skip} />}

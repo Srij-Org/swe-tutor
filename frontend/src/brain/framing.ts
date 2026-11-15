@@ -19,6 +19,18 @@ export const BOOT: Framing = { mode: 'side', centreX: 0.5, centreY: 0.5, distanc
 
 export const WIDE = 1024
 
+/** The boot, as fractions of its length: when each stage begins, so the checklist's lines (BootSequence)
+ * and what the brain does (scene.ts) stay in step. The crust forms with `cortex`, the fibres draw in
+ * with `wiring`, the seams light with `recall`. */
+export const BOOT_AT: Record<string, number> = { cortex: 0.04, wiring: 0.24, recall: 0.42, cooling: 0.56 }
+
+/** When each checklist line shows: a stage's line as its stage begins, the rest spread over what's left. */
+export function bootTimes(keys: string[]): number[] {
+  const rest = keys.filter((k) => !(k in BOOT_AT))
+  const from = Math.max(0, ...keys.map((k) => BOOT_AT[k] ?? 0)) + 0.08
+  return keys.map((k) => BOOT_AT[k] ?? from + ((1 - from - 0.05) * rest.indexOf(k)) / Math.max(1, rest.length))
+}
+
 /** Pages whose first screen is the brain beside a column (Today's plan, Progress's replay); scrolling
  * down their second layer draws it back. */
 export const FORWARD = new Set(['/', '/progress'])

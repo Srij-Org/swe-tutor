@@ -1,0 +1,51 @@
+// Today's callouts: the hottest region, the one with most due for review, and what comes next.
+import { describe, expect, it } from 'vitest'
+import type { BrainData, BrainTopic } from '../api'
+import { pickCallouts } from './callouts'
+
+const topic = (id: string, track: string, heat: number, edge: number, cooling = false): BrainTopic => ({
+  id, name: id, track_id: track, edge, target: 4, state: edge ? 'learning' : 'locked', heat, recall: heat ? 0.9 : 0, cooling, added_on: null,
+} as BrainTopic)
+
+const brain = (topics: BrainTopic[]): BrainData => ({
+  tracks: ['python', 'dsa', 'systems', 'codebase', 'repo-shop'].map((id, order) => ({ id, name: id.toUpperCase(), order, lit: 0, total: 0 })),
+  topics,
+  edges: [],
+  summary: { lit: 0, total: topics.length, cooling: 0 },
+})
+
+const next = (topic_id: string, in_progress = false) => ({ topic_id, name: `Next ${topic_id}`, level: 1, target: 3, track: 'dsa', in_progress, toward_goal: false })
+
+describe('Today’s callouts', () => {
+  const b = brain([
+    topic('py1', 'python', 0.8, 3), topic('py2', 'python', 0.7, 2, true),
+    topic('ds1', 'dsa', 0.3, 1, true), topic('ds2', 'dsa', 0.2, 1, true), topic('ds3', 'dsa', 0, 0),
+    topic('sy1', 'systems', 0, 0),
+  ])
+
+  it('points at the hottest region, the one most due elsewhere, and what comes next', () => {
+    expect(pickCallouts(b, { frontier: [next('ds3')] })).toEqual([
+      { kind: 'hot', track: 'python', label: 'PYTHON', detail: 'hottest · 2/2 lit' },
+      { kind: 'cooling', track: 'dsa', label: 'DSA', detail: 'cooling · 2 topics due' },
+      { kind: 'next', topic: 'ds3', label: 'Next ds3', detail: 'next · ready to start' },
+    ])
+  })
+
+  it('says which level comes next on a topic already begun', () => {
+    expect(pickCallouts(b, { frontier: [next('ds1', true)] }).at(-1)?.detail).toBe('next · L2 of 3')
+  })
+
+  it('leaves out what there is nothing to say about', () => {
+    const cold = brain([topic('sy1', 'systems', 0, 0)])
+    expect(pickCallouts(cold, { frontier: [] })).toEqual([])
+    expect(pickCallouts(cold, undefined)).toEqual([])
+    // Not a topic on the brain (an unknown id): no callout.
+    expect(pickCallouts(cold, { frontier: [next('gone')] })).toEqual([])
+  })
+
+  it('counts a shared region’s topics (a codebase) with the track whose lobe it shares', () => {
+    const shared = brain([topic('cb', 'codebase', 0.2, 1), topic('r1', 'repo-shop', 0.9, 4), topic('r2', 'repo-shop', 0.9, 4)])
+    const [hot] = pickCallouts(shared, undefined)
+    expect(hot).toMatchObject({ track: 'codebase', detail: 'hottest · 3/3 lit' })
+  })
+})

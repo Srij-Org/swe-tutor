@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
 import { motionAllowed } from '../calm'
-import { axisTick, ChartTooltip, GRID, rampAt, shortDay } from '../components/charts'
+import { axisTick, ChartTooltip, GRADUATION, GRID, rampAt, shortDay } from '../components/charts'
 import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
 const PURPOSE_LABEL: Record<string, string> = {
@@ -62,7 +62,7 @@ export function StatsPage() {
           <ResponsiveContainer>
             <BarChart data={activity} barCategoryGap={2}>
               <CartesianGrid {...GRID} />
-              <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
+              <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} interval={4} />
               <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-2)' }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />
@@ -139,7 +139,7 @@ export function StatsPage() {
             <ResponsiveContainer>
               <BarChart data={s.spend.by_day} barCategoryGap={2}>
                 <CartesianGrid {...GRID} />
-                <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} interval={4} />
+                <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} interval={4} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
                 <Tooltip content={<ChartTooltip format={(v) => `$${v.toFixed(3)}`} />} cursor={{ fill: 'var(--surface-2)' }} />
                 <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--heat-3)" maxBarSize={18} />

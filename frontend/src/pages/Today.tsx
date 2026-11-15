@@ -204,7 +204,7 @@ export function TodayPage() {
             </div>
           )}
 
-          <Frame bracket="accent" className="p-6">
+          <Frame bracket="accent" className="heat-fill p-6">
             {t.open_session ? (
               <>
                 <button type="button" onClick={resume} className="group flex w-full items-center justify-between gap-4 text-left">
@@ -491,9 +491,11 @@ export function TodayPage() {
 /** Under the brain: how much of it is lit, what's cooling and what's ready, and what heat means. */
 function BrainCounter({ b, ready }: { b?: BrainData; ready: number }) {
   if (!b) return null
+  // How warm the brain is overall: the mean heat of every topic, marked on the heat bar.
+  const mean = b.topics.reduce((a, t) => a + t.heat, 0) / Math.max(1, b.topics.length)
   return (
     <div title="Each ember is a topic: the deeper you've learned it and the better you remember it, the hotter it glows.">
-      <p className="font-display text-5xl leading-none font-medium tabular-nums">
+      <p className="font-display text-7xl leading-none font-medium tracking-tight tabular-nums">
         {b.summary.lit}
         <span className="ml-2 text-lg text-faint">/ {b.summary.total}</span>
       </p>
@@ -506,7 +508,13 @@ function BrainCounter({ b, ready }: { b?: BrainData; ready: number }) {
           <span className="text-text">{ready}</span> ready
         </span>
       </div>
-      <div className="mt-3 h-[3px] w-56" style={{ backgroundImage: HEAT_RAMP }} />
+      <div className="relative mt-3 h-[3px] w-56" style={{ backgroundImage: HEAT_RAMP }}>
+        <span
+          title={`Mean heat ${Math.round(mean * 100)}%`}
+          className="absolute -top-1.5 h-3 w-px bg-text"
+          style={{ left: `${Math.min(100, mean * 100)}%` }}
+        />
+      </div>
       <div className="mt-1 flex w-56 justify-between font-mono text-[11px] text-faint">
         <span>cold</span>
         <span>remembered</span>

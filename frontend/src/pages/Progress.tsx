@@ -25,7 +25,7 @@ import {
 import { kindLabel } from '../labels'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
-import { axisTick, ChartTooltip, EndGlow, Fade, GRID, rampAt, shortDay } from '../components/charts'
+import { axisTick, ChartTooltip, EndGlow, Fade, GRADUATION, GRID, rampAt, seamHalo, shortDay } from '../components/charts'
 import { BrainReplay } from '../components/progress/BrainReplay'
 import { Button, Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
@@ -161,22 +161,24 @@ function GrowthChart({ p }: { p: ProgressData }) {
         <ResponsiveContainer>
           <AreaChart data={p.growth} margin={{ right: 72, top: 8 }}>
             <defs>
-              <Fade id="fade-learned" color="var(--heat-3)" from={0.32} />
-              <Fade id="fade-confirmed" color="var(--heat-5)" from={0.16} />
+              <Fade id="fade-learned" color="var(--heat-2)" from={0.34} />
+              <Fade id="fade-confirmed" color="var(--heat-3)" from={0.16} />
             </defs>
             <CartesianGrid {...GRID} />
-            <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={24} />
+            <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} minTickGap={24} />
             <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={32}
               domain={[0, (max: number) => Math.max(5, Math.ceil(max * 1.15))]} />
             <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }} />
             <Legend iconType="plainline" iconSize={14} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }}
               itemSorter={(item) => (item.value === 'Learned' ? 0 : 1)} />
-            <Area type="stepAfter" dataKey="learned" name="Learned" stroke="var(--heat-4)" strokeWidth={1.5} fill="url(#fade-learned)"
-              dot={<EndGlow count={p.growth.length} color="var(--heat-4)" />} activeDot={{ r: 3.5, fill: 'var(--heat-5)', strokeWidth: 0 }}
+            <Area type="stepAfter" dataKey="learned" {...seamHalo('var(--heat-3)')} />
+            <Area type="stepAfter" dataKey="confirmed" {...seamHalo('var(--heat-4)')} />
+            <Area type="stepAfter" dataKey="learned" name="Learned" stroke="var(--heat-3)" strokeWidth={1.25} fill="url(#fade-learned)"
+              dot={<EndGlow count={p.growth.length} color="var(--heat-3)" />} activeDot={{ r: 3.5, fill: 'var(--heat-3)', strokeWidth: 0 }}
               isAnimationActive={false} label={<EndLabel count={p.growth.length} text="Learned" dy={close ? -6 : 4} />} />
-            <Area type="stepAfter" dataKey="confirmed" name="Confirmed by review" stroke="var(--heat-5)" strokeWidth={1.5}
-              fill="url(#fade-confirmed)" dot={<EndGlow count={p.growth.length} color="var(--heat-5)" />}
-              activeDot={{ r: 3.5, fill: 'var(--heat-6)', strokeWidth: 0 }} isAnimationActive={false}
+            <Area type="stepAfter" dataKey="confirmed" name="Confirmed by review" stroke="var(--heat-4)" strokeWidth={1.25}
+              fill="url(#fade-confirmed)" dot={<EndGlow count={p.growth.length} color="var(--heat-4)" />}
+              activeDot={{ r: 3.5, fill: 'var(--heat-4)', strokeWidth: 0 }} isAnimationActive={false}
               label={<EndLabel count={p.growth.length} text="Confirmed" dy={close ? 14 : 4} />} />
           </AreaChart>
         </ResponsiveContainer>
@@ -220,7 +222,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
         <ResponsiveContainer>
           <BarChart data={data} barCategoryGap={2}>
             <CartesianGrid {...GRID} />
-            <XAxis dataKey="week" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={false} minTickGap={16} />
+            <XAxis dataKey="week" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} minTickGap={16} />
             <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} tick={axisTick}
               axisLine={false} tickLine={false} width={40} />
             <Tooltip

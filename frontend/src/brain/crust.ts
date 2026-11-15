@@ -6,6 +6,12 @@
 
 import * as THREE from 'three'
 import { PILLOW, RELIEF, type Cortex, type HeatField } from './cortex'
+import { BOOT_AT } from './framing'
+
+/** The boot's stages (framing.ts), so the crust keeps step with the checklist. */
+const FORMS = BOOT_AT.cortex
+const FORMED = BOOT_AT.wiring + 0.12
+const LIGHTS = BOOT_AT.recall
 
 type Uniforms = Record<string, THREE.IUniform>
 
@@ -51,7 +57,7 @@ uniform float uTime, uBoot;
 vec2 heatAt(vec3 u) {
   vec2 uv = vec2(atan(u.x, u.z) / 6.2831853 + 0.5, acos(clamp(u.y, -1.0, 1.0)) / 3.14159265);
   vec2 h = texture2D(uHeat, uv).rg;
-  return vec2(h.x * sm(0.55, 1.0, uBoot), h.y); // heat comes up at the end of the boot
+  return vec2(h.x * sm(${f(LIGHTS)}, ${f(LIGHTS + 0.4)}, uBoot), h.y); // the seams light when the checklist reads "recall"
 }
 // Slow waves of heat drifting over the cortex: the seams breathe.
 float wave(vec3 u) {
@@ -120,7 +126,9 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
       ${NOISE_GLSL}
       ${HEAT_GLSL}
       ${GLOW_GLSL}
-      uniform float uDepth, uGrain; uniform vec3 uCentre, uBg;
+      uniform float uDepth, uGrain, uIgnite;
+      uniform vec3 uCentre, uBg;
+      uniform vec4 uRip[4]; // a session's end: where each ripple starts (direction) and when (w, s after uIgnite's 0)
       varying vec3 vPos, vN0, vGrad, vView, vUp; varying float vFold, vRift, vDeep;
 
       // Hairline cracks: how much farther the second-nearest cell centre is than the nearest (small
@@ -142,7 +150,7 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
       void main() {
         vec3 u = normalize(vPos - uCentre);
         // The boot: the crust forms in patches, a burning edge spreading, before any heat shows.
-        float forming = uBoot * 1.5 - 0.15 - (0.5 + 0.5 * gn(u * 3.3 + 17.0));
+        float forming = (uBoot - ${f(FORMS)}) / ${f(FORMED - FORMS)} * 1.3 - 0.15 - (0.5 + 0.5 * gn(u * 3.3 + 17.0));
         if (uBoot < 0.999 && forming < 0.0) discard;
 
         vec2 heat = heatAt(u);
@@ -169,6 +177,15 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
         if (Hh > 0.3 && P > 0.02) {
           float hair = sm(0.05, 0.012, crack(u * 13.0)) * sm(0.3, 0.6, Hh) * P * (1.0 - m);
           T = max(T, 0.45 * Hb * hair);
+        }
+
+        // A session's end: from each topic just learned, a ripple of heat runs out along the creases.
+        if (uIgnite > -5.0) for (int i = 0; i < 4; i++) {
+          float t = uIgnite - uRip[i].w;
+          if (t < 0.0 || t > 2.2) continue;
+          float d = acos(clamp(dot(u, uRip[i].xyz), -1.0, 1.0));
+          float band = exp(-pow((d - t * 0.7) / 0.06, 2.0)) * (1.0 - t / 2.2);
+          T = max(T, 0.72 * band * (1.0 - sm(0.0, 0.1, an)));
         }
 
         // The rock: lit from above and to the left, dark where folds meet, ash settled on what faces up.

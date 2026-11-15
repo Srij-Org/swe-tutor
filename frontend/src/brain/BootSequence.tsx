@@ -3,6 +3,7 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { BrainData, StatusData, Today } from '../api'
+import { bootTimes } from './framing'
 import { sharedRegion } from './regions'
 
 export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn' }
@@ -38,6 +39,7 @@ const TONE = { ok: 'text-good', warm: 'text-heat-4', warn: 'text-warn' }
 
 export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; onSkip: () => void; ms?: number }) {
   const [k, setK] = useState(0)
+  const at = bootTimes(lines.map((l) => l.key))
   useEffect(() => {
     const start = performance.now()
     const timer = window.setInterval(() => {
@@ -73,7 +75,7 @@ export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; 
             key={l.key}
             className={clsx(
               'grid grid-cols-[5.5rem_1fr_auto] gap-3 transition-[opacity,translate] duration-300',
-              k > (i + 0.5) / (lines.length + 1) ? 'opacity-100' : 'translate-y-1 opacity-0',
+              k > at[i] ? 'opacity-100' : 'translate-y-1 opacity-0',
             )}
           >
             <span className="text-muted">{l.key}</span>
