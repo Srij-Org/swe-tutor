@@ -235,6 +235,9 @@ export type ItemPayload = {
   snippets?: { file: string; start: number; end: number }[]
   /** A planted bug: the code's first line number (its lines are in `lines`, in order). */
   first_line?: number
+  /** Open-book questions: a short Markdown card of the facts to look up (never the answer). Reading it is
+   * not a hint, and the answer gets full credit. */
+  reference?: string
 }
 
 export type WorkedExample = {

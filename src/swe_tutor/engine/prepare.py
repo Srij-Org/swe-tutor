@@ -590,7 +590,7 @@ def _cloud_spend_ok() -> bool:
     with session_scope() as db:
         cap = float(get_setting(db, "cloud_daily_generation_usd") or 0)
         spent = db.scalar(select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(
-            LLMCall.created_at >= start, LLMCall.purpose.in_(("generate_items", "check_key", "check_key_confirm", "batch"))))
+            LLMCall.created_at >= start, LLMCall.purpose.in_(("generate_items", "check_key", "check_key_confirm", "open_book", "batch"))))
     if spent >= cap:
         log.warning("not writing questions on the phone: $%.2f spent on questions today (cap $%.2f)", spent, cap)
         return False

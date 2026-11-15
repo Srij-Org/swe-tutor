@@ -16,7 +16,7 @@ from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
-from swe_tutor.llm import prompt_runner, prompts
+from swe_tutor.llm import open_book, prompt_runner, prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
 from swe_tutor.runner import numeric, shell_runner
@@ -153,6 +153,8 @@ def phone_fit(item: Item, track_id: str) -> bool:
     if item.kind not in PHONE_KINDS:
         return False
     d = item.data or {}
+    if d.get("open_book"):
+        return False  # its reference card goes beside it, and there's no room on a phone
     if d.get("format") == "phone":
         return True
     if track_id in MATHS_TRACKS:
@@ -522,6 +524,7 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
                     continue
             db.add(row)
             rows.append(row)
+    open_book.tag(rows, track_id)
     db.flush()
     return rows
 

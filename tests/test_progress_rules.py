@@ -34,7 +34,9 @@ def test_old_misses_fade_so_recent_success_counts(db):
 
 
 def test_the_cap_keeps_the_mean():
-    row = Mastery(topic_id="t", level=1, alpha=40.0, beta=14.0, direct_attempts=30, streak=0, inferred=False, lapsed=False)
+    row = Mastery(
+        topic_id="t", level=1, alpha=40.0, beta=14.0, direct_attempts=30, streak=0, inferred=False, lapsed=False
+    )
     before = (row.alpha - 1) / (row.beta - 1)
     mastery._add(row, mastery.Evidence(0.5, 0.0))  # no new evidence: just the cap
     assert pytest.approx((row.alpha - 1) / (row.beta - 1)) == before
@@ -82,15 +84,27 @@ def test_partly_right_adds_no_retest(db, graph, fake_llm):
 
 
 def test_an_idea_is_asked_at_most_twice_in_a_session(db, graph, fake_llm):
-    s = StudySession(kind="focus", state={"queue": [], "current": None, "history": [
-        {"type": "review", "topic_id": "py-loops", "level": 1}, {"type": "retest", "topic_id": "py-loops", "level": 1}]})
+    s = StudySession(
+        kind="focus",
+        state={
+            "queue": [],
+            "current": None,
+            "history": [
+                {"type": "review", "topic_id": "py-loops", "level": 1},
+                {"type": "retest", "topic_id": "py-loops", "level": 1},
+            ],
+        },
+    )
     db.add(s)
     db.flush()
     item = Item(topic_id="py-loops", level=1, kind="mcq", prompt="Q", data={})
     db.add(item)
     db.flush()
-    sess._queue_retest(s, {"type": "practice", "topic_id": "py-loops", "level": 1},
-                       Attempt(item_id=item.id, score=0.0, dont_know=False, feedback={}))
+    sess._queue_retest(
+        s,
+        {"type": "practice", "topic_id": "py-loops", "level": 1},
+        Attempt(item_id=item.id, score=0.0, dont_know=False, feedback={}),
+    )
     assert s.state["queue"] == []
 
 
@@ -98,8 +112,13 @@ def test_every_session_starts_a_new_topic_early(graph):
     def f(tid, started):
         return FrontierItem(tid, 2 if started else 1, graph.topics[tid].track_id, 1.0, started)
 
-    frontier = [f("py-running-code", True), f("tool-shell", True), f("net-internet-basics", True),
-                f("tool-editor", False), f("math-vectors", False)]
+    frontier = [
+        f("py-running-code", True),
+        f("tool-shell", True),
+        f("net-internet-basics", True),
+        f("tool-editor", False),
+        f("math-vectors", False),
+    ]
     picks = sess.pick_topics(graph, frontier, 3, minutes=30)
     assert [p.topic_id for p in picks][0] == "tool-editor"  # new first, so it comes early
     assert sum(not p.in_progress for p in picks) == 1
@@ -121,8 +140,11 @@ def test_a_topic_deep_enough_to_unlock_others_stops_jumping_the_queue(db, graph)
 
 
 def test_sessions_left_open_overnight_are_ended(db, graph, fake_llm):
-    old = StudySession(kind="daily", state={"queue": [], "current": None, "history": []},
-                       started_at=scheduler.now_utc() - timedelta(hours=20))
+    old = StudySession(
+        kind="daily",
+        state={"queue": [], "current": None, "history": []},
+        started_at=scheduler.now_utc() - timedelta(hours=20),
+    )
     fresh = StudySession(kind="daily", state={"queue": [], "current": None, "history": []})
     db.add_all([old, fresh])
     db.flush()
@@ -181,8 +203,11 @@ def test_rescoring_history_credits_what_it_earns(db, graph):
     for score in (1.0, 0.7, 1.0, 1.0):
         db.add(Attempt(item_id=item.id, context="practice", score=score, response={}, feedback={}))
     # ...while the record (old rules) says not yet; another topic is known from the diagnostic.
-    db.add(Mastery(topic_id="py-loops", level=1, alpha=3.0, beta=3.0, direct_attempts=4, streak=0, inferred=False,
-                   lapsed=False))
+    db.add(
+        Mastery(
+            topic_id="py-loops", level=1, alpha=3.0, beta=3.0, direct_attempts=4, streak=0, inferred=False, lapsed=False
+        )
+    )
     mastery.infer_known(db, "py-conditionals", 2)
     db.flush()
     assert rescore.run_once(db, None) == [("py-loops", 1)]
@@ -206,19 +231,61 @@ def test_the_whole_record_is_replayed_both_ways(db, graph):
     db.add_all([q, essay, printed])
     db.flush()
     t0 = datetime.now(UTC) - timedelta(days=5)
-    db.add(Attempt(item_id=q.id, context="diagnostic", session_id=diag.id, score=1.0, response={}, feedback={},
-                   created_at=t0))
-    db.add(Attempt(item_id=q.id, context="review", score=0.0, response={}, feedback={}, created_at=t0 + timedelta(days=1)))
-    db.add(Attempt(item_id=essay.id, context="review", score=0.3, response={}, feedback={}, discounted=True,
-                   created_at=t0 + timedelta(days=2)))
+    db.add(
+        Attempt(
+            item_id=q.id, context="diagnostic", session_id=diag.id, score=1.0, response={}, feedback={}, created_at=t0
+        )
+    )
+    db.add(
+        Attempt(item_id=q.id, context="review", score=0.0, response={}, feedback={}, created_at=t0 + timedelta(days=1))
+    )
+    db.add(
+        Attempt(
+            item_id=essay.id,
+            context="review",
+            score=0.3,
+            response={},
+            feedback={},
+            discounted=True,
+            created_at=t0 + timedelta(days=2),
+        )
+    )
     for i, score in enumerate((1.0, 0.0, 0.0, 1.0)):
-        db.add(Attempt(item_id=printed.id, context="practice", score=score, response={}, feedback={},
-                       created_at=t0 + timedelta(days=3, minutes=i)))
+        db.add(
+            Attempt(
+                item_id=printed.id,
+                context="practice",
+                score=score,
+                response={},
+                feedback={},
+                created_at=t0 + timedelta(days=3, minutes=i),
+            )
+        )
     # The record: derivatives L2 lost to the essay; loops L1 learned (credited under older rules).
-    db.add_all([Mastery(topic_id="math-derivatives", level=2, alpha=3.0, beta=2.0, direct_attempts=3, streak=0,
-                        inferred=False, lapsed=False),
-                Mastery(topic_id="py-loops", level=1, alpha=9.0, beta=2.0, direct_attempts=4, streak=1,
-                        inferred=False, lapsed=False)])
+    db.add_all(
+        [
+            Mastery(
+                topic_id="math-derivatives",
+                level=2,
+                alpha=3.0,
+                beta=2.0,
+                direct_attempts=3,
+                streak=0,
+                inferred=False,
+                lapsed=False,
+            ),
+            Mastery(
+                topic_id="py-loops",
+                level=1,
+                alpha=9.0,
+                beta=2.0,
+                direct_attempts=4,
+                streak=1,
+                inferred=False,
+                lapsed=False,
+            ),
+        ]
+    )
     db.flush()
     rescore.run_once(db, None)
     assert mastery.is_mastered(_row(db, "math-derivatives", 2))
@@ -238,17 +305,40 @@ def test_maths_essays_are_discounted_retired_and_never_count(db, graph):
     elsewhere = Item(topic_id="py-loops", level=1, kind="short", prompt="Explain loops.", data={})
     db.add_all([essay, mcq, stock, elsewhere])
     db.flush()
-    misses = [Attempt(item_id=essay.id, context="review", score=0.4, response={},
-                      feedback={"misconceptions": ["wording"]}) for _ in range(4)]
+    misses = [
+        Attempt(item_id=essay.id, context="review", score=0.4, response={}, feedback={"misconceptions": ["wording"]})
+        for _ in range(4)
+    ]
     rights = [Attempt(item_id=mcq.id, context="practice", score=1.0, response={}, feedback={}) for _ in range(3)]
     loop_miss = Attempt(item_id=elsewhere.id, context="practice", score=0.3, response={}, feedback={})
     db.add_all([*misses, *rights, loop_miss])
     db.flush()
-    set_setting(db, "follow_ups", [{"attempt_id": misses[0].id, "topic_id": "math-derivatives", "level": 2,
-                                    "reason": "mistake", "due": "2026-01-01T00:00:00+00:00"}])
+    set_setting(
+        db,
+        "follow_ups",
+        [
+            {
+                "attempt_id": misses[0].id,
+                "topic_id": "math-derivatives",
+                "level": 2,
+                "reason": "mistake",
+                "due": "2026-01-01T00:00:00+00:00",
+            }
+        ],
+    )
     # The record before: dragged down by the essays.
-    db.add(Mastery(topic_id="math-derivatives", level=2, alpha=4.0, beta=5.0, direct_attempts=7, streak=0,
-                   inferred=False, lapsed=False))
+    db.add(
+        Mastery(
+            topic_id="math-derivatives",
+            level=2,
+            alpha=4.0,
+            beta=5.0,
+            direct_attempts=7,
+            streak=0,
+            inferred=False,
+            lapsed=False,
+        )
+    )
     db.flush()
     rescore.run_once(db, None)
     assert all(a.discounted for a in misses) and not loop_miss.discounted and not any(a.discounted for a in rights)
@@ -259,14 +349,13 @@ def test_maths_essays_are_discounted_retired_and_never_count(db, graph):
     assert all(not a.discounted for a in stats._scored(list(db.scalars(select(Attempt)))))
 
 
-def test_no_explain_step_in_maths(db, graph, fake_llm):
+def test_no_explain_step_after_mastering(db, graph, fake_llm):
     s = StudySession(kind="focus", state={"queue": [], "current": None, "history": [], "practice_counts": {}})
     db.add(s)
     db.flush()
     sess._after_practice(db, s, graph, "math-derivatives", 2, True)
-    assert not any(st["type"] == "explain" for st in s.state["queue"])
     sess._after_practice(db, s, graph, "py-loops", 2, True)
-    assert any(st["type"] == "explain" for st in s.state["queue"])
+    assert not any(st["type"] == "explain" for st in s.state["queue"])
 
 
 def test_answers_marked_wrong_by_a_faulty_key_are_put_right(db, graph):
@@ -275,12 +364,27 @@ def test_answers_marked_wrong_by_a_faulty_key_are_put_right(db, graph):
     from swe_tutor.engine import rescore, scheduler
 
     working = "At t=1, u=4. du/dt=3, dv/du=2u=8, ds/dv=5. Product: 3*8*5 = 120."
-    item = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt="ds/dt at t = 1?",
-                data={"expected_output": "240", "reference_answer": working, "explanation": "3 * 8 * 5 = 120."})
-    unsure = Item(topic_id="math-vectors", level=1, kind="numeric", prompt="?",
-                  data={"expected_output": "-11", "reference_answer": "Sum = -14.", "explanation": "No number."})
-    printed = Item(topic_id="tool-shell", level=2, kind="predict_output", prompt="What does it print?",
-                   data={"expected_output": "gamma\ndelta"})
+    item = Item(
+        topic_id="math-derivatives",
+        level=2,
+        kind="numeric",
+        prompt="ds/dt at t = 1?",
+        data={"expected_output": "240", "reference_answer": working, "explanation": "3 * 8 * 5 = 120."},
+    )
+    unsure = Item(
+        topic_id="math-vectors",
+        level=1,
+        kind="numeric",
+        prompt="?",
+        data={"expected_output": "-11", "reference_answer": "Sum = -14.", "explanation": "No number."},
+    )
+    printed = Item(
+        topic_id="tool-shell",
+        level=2,
+        kind="predict_output",
+        prompt="What does it print?",
+        data={"expected_output": "gamma\ndelta"},
+    )
     db.add_all([item, unsure, printed])
     db.flush()
     then = datetime.now(UTC) - timedelta(days=3)
@@ -288,18 +392,48 @@ def test_answers_marked_wrong_by_a_faulty_key_are_put_right(db, graph):
     s = StudySession(kind="daily", state={"queue": [], "current": None, "history": [], "requeued": []})
     db.add(s)
     db.flush()
-    miss = Attempt(item_id=item.id, context="review", score=0.0, confidence=4, response={"text": "120"},
-                   feedback={"verdict": "incorrect"}, session_id=s.id, duration_ms=30_000)
-    explained = Attempt(item_id=printed.id, context="practice", score=0.5, confidence=3, response={
-        "output": "gamma\ndelta\n\nthis is because > overwrites and >> appends"}, feedback={})
+    miss = Attempt(
+        item_id=item.id,
+        context="review",
+        score=0.0,
+        confidence=4,
+        response={"text": "120"},
+        feedback={"verdict": "incorrect"},
+        session_id=s.id,
+        duration_ms=30_000,
+    )
+    explained = Attempt(
+        item_id=printed.id,
+        context="practice",
+        score=0.5,
+        confidence=3,
+        response={"output": "gamma\ndelta\n\nthis is because > overwrites and >> appends"},
+        feedback={},
+    )
     db.add_all([miss, explained])
     db.flush()
     scheduler.review(db, unit, scheduler.Rating.Again, when=miss.created_at)
-    s.state = {**s.state, "requeued": ["math-derivatives:2"],
-               "queue": [{"type": "review", "topic_id": "math-derivatives", "level": 2},
-                         {"type": "retest", "topic_id": "math-derivatives", "level": 2, "of": miss.id}]}
-    set_setting(db, "follow_ups", [{"attempt_id": miss.id, "topic_id": "math-derivatives", "level": 2,
-                                    "reason": "mistake", "due": "2026-01-01T00:00:00+00:00"}])
+    s.state = {
+        **s.state,
+        "requeued": ["math-derivatives:2"],
+        "queue": [
+            {"type": "review", "topic_id": "math-derivatives", "level": 2},
+            {"type": "retest", "topic_id": "math-derivatives", "level": 2, "of": miss.id},
+        ],
+    }
+    set_setting(
+        db,
+        "follow_ups",
+        [
+            {
+                "attempt_id": miss.id,
+                "topic_id": "math-derivatives",
+                "level": 2,
+                "reason": "mistake",
+                "due": "2026-01-01T00:00:00+00:00",
+            }
+        ],
+    )
     db.flush()
     rescore.run_once(db, None)
     assert item.data["expected_output"] == "120" and miss.score == 1.0 and explained.score == 1.0

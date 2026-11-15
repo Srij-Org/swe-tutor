@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertTriangle, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
+import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { islandError } from '../Island'
@@ -227,6 +227,20 @@ export function ItemStep({
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const inputs = (
+    <ItemInput
+      item={item}
+      draft={draft}
+      setDraft={setDraft}
+      disabled={!!result || submitting}
+      correctChoice={result?.feedback.correct_choice}
+      correctReason={result?.feedback.correct_reason}
+      topic={data.topic}
+      pickingReason={pickingReason}
+      onPickAnswer={() => setPickingReason(false)}
+    />
+  )
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -236,6 +250,11 @@ export function ItemStep({
         <Badge>
           L{item.level} · {LEVEL_NAMES[item.level]}
         </Badge>
+        {item.reference && (
+          <Badge>
+            <BookMarked className="h-3 w-3" /> Open book
+          </Badge>
+        )}
         <span className="text-sm text-muted">{data.topic.name}</span>
         {data.has_lesson && !CLOUD && (
           <button
@@ -356,17 +375,15 @@ export function ItemStep({
         </p>
       )}
 
-      <ItemInput
-        item={item}
-        draft={draft}
-        setDraft={setDraft}
-        disabled={!!result || submitting}
-        correctChoice={result?.feedback.correct_choice}
-        correctReason={result?.feedback.correct_reason}
-        topic={data.topic}
-        pickingReason={pickingReason}
-        onPickAnswer={() => setPickingReason(false)}
-      />
+      {item.reference ? (
+        // Wide: the card beside the answer, staying in view. Narrow: above it, and it can be folded away.
+        <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)] lg:items-start lg:gap-5 lg:space-y-0">
+          <ReferencePanel reference={item.reference} />
+          <div className="min-w-0 lg:order-first">{inputs}</div>
+        </div>
+      ) : (
+        inputs
+      )}
 
       {revealed && !result && (
         <div className="rounded-lg border border-warn/40 bg-warn-soft p-4">
@@ -489,6 +506,54 @@ export function ItemStep({
         />
       )}
     </div>
+  )
+}
+
+// Tailwind's lg, as Session's WIDE: where the card sits beside the answer.
+const WIDE = '(min-width: 1024px)'
+
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE)
+    const onChange = () => setWide(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return wide
+}
+
+/** An open-book question's reference card: the facts you'd look up at work (flags, signatures,
+ * constants), never the answer. Open from the start; reading it is not a hint. On a narrow screen it
+ * sits above the answer and can be folded away; on a wide one it stays beside it. */
+function ReferencePanel({ reference }: { reference: string }) {
+  const wide = useWide()
+  const [open, setOpen] = useState(true)
+  const shown = wide || open
+  return (
+    <section aria-label="Reference" className="rounded-xl border border-border bg-surface-2/40 p-4 lg:sticky lg:top-6">
+      <div className="flex items-center gap-2">
+        <BookMarked className="h-4 w-4 shrink-0 text-accent" />
+        <h2 className="text-sm font-medium">Reference</h2>
+        {!wide && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-controls="reference-card"
+            className="ml-auto rounded-md px-2 py-1 text-xs text-muted hover:text-accent"
+          >
+            {open ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </div>
+      {shown && (
+        <div id="reference-card" className="mt-3">
+          <p className="mb-2 text-xs text-muted">Look things up as you would at work: using this doesn't count as a hint.</p>
+          <Markdown className="prose-sm!">{reference}</Markdown>
+        </div>
+      )}
+    </section>
   )
 }
 

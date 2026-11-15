@@ -61,6 +61,7 @@ EFFORT: dict[str, str] = {
     # Answer keys are checked carefully: a wrong key teaches the wrong thing.
     "check_key": "medium",
     "check_key_confirm": "medium",
+    "open_book": "low",
     "run_learner_prompt": "low",
     "delegate_impl": "low",
     "interview_research": "high",
@@ -76,7 +77,7 @@ EFFORT: dict[str, str] = {
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.
 NON_ESSENTIAL = {"resources", "resources_extract", "projects", "code_review", "curriculum_research", "interview_research",
-                 "interview_structure", "interview_own"}
+                 "interview_structure", "interview_own", "open_book"}
 
 
 class LLMError(Exception):

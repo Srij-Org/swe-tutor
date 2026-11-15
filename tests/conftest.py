@@ -32,6 +32,9 @@ def offline(request, monkeypatch, tmp_path):
         from swe_tutor.llm import generate
 
         monkeypatch.setattr(generate, "CHECK_KEYS", False)  # test questions have no real answers to check
+        from swe_tutor.llm import open_book
+
+        monkeypatch.setattr(open_book, "JUDGE", False)  # nor anything to judge open-book
     get_settings.cache_clear()
     llm.reset()
     preparer.reset()

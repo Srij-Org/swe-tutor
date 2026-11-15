@@ -32,6 +32,8 @@ DEFAULTS: dict[str, Any] = {
         # disagrees with the key, a stronger one before the question is dropped (llm/generate.py).
         "check_key": HAIKU,
         "check_key_confirm": SONNET,
+        # Which questions are asked open-book, with a reference card beside them (llm/open_book.py).
+        "open_book": SONNET,
         # Prompt problems run your prompt as written, on a fast cheap model: what you'd use for
         # classification and extraction at volume (llm/prompt_runner.py).
         "run_learner_prompt": HAIKU,

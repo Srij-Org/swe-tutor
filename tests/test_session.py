@@ -52,7 +52,9 @@ def test_practice_until_mastered_then_review_unit_created(db, graph, fake_llm):
     assert nxt["type"] == "complete"
 
 
-def test_mastering_level_two_asks_for_an_explanation(db, graph, fake_llm):
+def test_mastering_level_two_asks_for_no_explanation(db, graph, fake_llm):
+    """Mastered means the level's questions were just answered right: a write-up straight after
+    adds no evidence and tests recall of the lesson, so the session moves on."""
     mastery.infer_known(db, "py-running-code", 1)
     s = sess.start_focus(db, "py-running-code")
     assert sess.current(db, s)["type"] == "lesson"
@@ -60,11 +62,8 @@ def test_mastering_level_two_asks_for_an_explanation(db, graph, fake_llm):
     answer(db, s)
     sess.advance(db, s)
     answer(db, s)
-    step = sess.advance(db, s)
-    assert step["type"] == "explain"
-    result = sess.submit(db, s, {"text": "Python runs code top to bottom ..."}, None, 60_000)
-    assert result["score"] == 0.9
-    assert db.query(Explanation).count() == 1
+    assert sess.advance(db, s)["type"] == "complete"
+    assert db.query(Explanation).count() == 0
 
 
 def _two_part_lesson(monkeypatch, concepts=()):
@@ -74,19 +73,45 @@ def _two_part_lesson(monkeypatch, concepts=()):
 
     def check(n):
         idea = concepts[int(n[0]) - 1] if concepts else ""
-        return GeneratedItem(kind="mcq", difficulty=1, prompt=f"Check {n}: which is it?",
-                             choices=["right one", "wrong one", "wrong two", "wrong three"], answer_index=0,
-                             expected_output="", parsons_lines=[], starter_code="", tests="", reference_answer="",
-                             rubric=[], explanation="Because.",
-                             concepts=[QuestionConcept(name=idea, what="", phrase="")] if idea else [])
+        return GeneratedItem(
+            kind="mcq",
+            difficulty=1,
+            prompt=f"Check {n}: which is it?",
+            choices=["right one", "wrong one", "wrong two", "wrong three"],
+            answer_index=0,
+            expected_output="",
+            parsons_lines=[],
+            starter_code="",
+            tests="",
+            reference_answer="",
+            rubric=[],
+            explanation="Because.",
+            concepts=[QuestionConcept(name=idea, what="", phrase="")] if idea else [],
+        )
 
-    lesson = LessonContent(title="t", hook="h", key_takeaways=[], common_mistakes=[], parts=[
-        LessonPart(skill=f"skill {i}", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
-                   questions=[check(f"{i}a"), check(f"{i}b")]) for i in (1, 2)])
+    lesson = LessonContent(
+        title="t",
+        hook="h",
+        key_takeaways=[],
+        common_mistakes=[],
+        parts=[
+            LessonPart(
+                skill=f"skill {i}",
+                explanation_md="e",
+                worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+                questions=[check(f"{i}a"), check(f"{i}b")],
+            )
+            for i in (1, 2)
+        ],
+    )
     fake = generate.llm.structured
-    monkeypatch.setattr(generate.llm, "structured",
-                        lambda purpose, system, prompt, output, **k: lesson if output is LessonContent
-                        else fake(purpose, system, prompt, output, **k))
+    monkeypatch.setattr(
+        generate.llm,
+        "structured",
+        lambda purpose, system, prompt, output, **k: (
+            lesson if output is LessonContent else fake(purpose, system, prompt, output, **k)
+        ),
+    )
 
 
 def _answer_right(db, s, right=True):
@@ -127,8 +152,9 @@ def test_a_lesson_is_taught_one_skill_at_a_time(db, graph, fake_llm, monkeypatch
     assert lesson_items and lesson_items[0].data["part"] == 1
 
 
-def test_the_question_from_before_the_lesson_is_dropped_once_its_idea_was_just_got_right(db, graph, fake_llm,
-                                                                                        monkeypatch):
+def test_the_question_from_before_the_lesson_is_dropped_once_its_idea_was_just_got_right(
+    db, graph, fake_llm, monkeypatch
+):
     from sqlalchemy.orm.attributes import flag_modified
 
     _two_part_lesson(monkeypatch, concepts=("Open folder", "Workspace-wide search"))
@@ -181,15 +207,25 @@ def test_practice_gets_harder_with_each_right_answer(db, graph, fake_llm):
     from swe_tutor.llm import generate
 
     for d in (3, 2, 1):  # bank order shouldn't matter
-        db.add(Item(topic_id="py-loops", level=1, kind="mcq", prompt=f"difficulty {d} loop question {d * 7}",
-                    difficulty=d, model="fake", data={"choices": ["a", "b"], "answer_index": 0}))
+        db.add(
+            Item(
+                topic_id="py-loops",
+                level=1,
+                kind="mcq",
+                prompt=f"difficulty {d} loop question {d * 7}",
+                difficulty=d,
+                model="fake",
+                data={"choices": ["a", "b"], "answer_index": 0},
+            )
+        )
     db.flush()
     step = {"type": "practice", "topic_id": "py-loops", "level": 1}
     picked = []
     for _ in range(3):
         target = sess.target_difficulty(db, step)
-        item = generate.select_item(db, graph, {}, "py-loops", 1, ["mcq"], {i.id for i in picked}, generate=False,
-                                    difficulty=target)
+        item = generate.select_item(
+            db, graph, {}, "py-loops", 1, ["mcq"], {i.id for i in picked}, generate=False, difficulty=target
+        )
         picked.append(item)
         mastery.record_direct(db, "py-loops", 1, mastery.attempt_evidence(1.0, confidence=3))
     assert [i.difficulty for i in picked] == [1, 2, 3]
@@ -242,7 +278,10 @@ def test_every_daily_session_has_a_coding_block(db, graph, fake_llm):
         mastery.infer_known(db, topic, 2)
     block = sess.coding_block(db, graph)
     assert [(st["stage"], st["kinds"]) for st in block] == [
-        ("predict", ["predict_output"]), ("modify", ["modify", "fix"]), ("make", ["code"])]
+        ("predict", ["predict_output"]),
+        ("modify", ["modify", "fix"]),
+        ("make", ["code"]),
+    ]
     plan = [st["type"] for st in sess.plan_daily(db, graph)]
     assert plan.count("coding") == 3
     # It's served like any question, with the kinds the stage asks for.
@@ -277,12 +316,23 @@ def test_practice_going_well_is_mixed_with_reviews(db, graph, fake_llm):
         mastery.record_direct(db, "py-loops", 1, mastery.attempt_evidence(1.0, confidence=1))  # 2 right, not mastered
     review = {"type": "review", "topic_id": "math-vectors", "level": 2}
     for topic, level in (("math-vectors", 2), ("py-loops", 1), ("py-loops", 1)):  # written ahead, as in use
-        db.add(Item(topic_id=topic, level=level, kind="mcq", prompt=f"{topic} question {len(topic) * level}",
-                    model="fake", data={"choices": ["a", "b"], "answer_index": 0}))
+        db.add(
+            Item(
+                topic_id=topic,
+                level=level,
+                kind="mcq",
+                prompt=f"{topic} question {len(topic) * level}",
+                model="fake",
+                data={"choices": ["a", "b"], "answer_index": 0},
+            )
+        )
     db.flush()
     s = sess.start_daily(db, new_topics=0)
-    s.state = {**s.state, "queue": [{"type": "practice", "topic_id": "py-loops", "level": 1}] * 2 + [review],
-               "history": [{"type": "practice", "topic_id": "py-loops", "level": 1, "attempt_id": 1}]}
+    s.state = {
+        **s.state,
+        "queue": [{"type": "practice", "topic_id": "py-loops", "level": 1}] * 2 + [review],
+        "history": [{"type": "practice", "topic_id": "py-loops", "level": 1, "attempt_id": 1}],
+    }
     db.flush()
     assert sess.current(db, s)["context"] == "review"  # alternated in
     sess.submit(db, s, {"choice": 0}, 3, 20_000)
@@ -309,14 +359,29 @@ def test_a_build_task_comes_every_few_levels_learned(db, graph, fake_llm, monkey
     assert step["type"] == "build" and step["level"] == 3 and len(step["topics"]) >= 2
     assert step["topic_id"] in step["topics"] and graph.topics[step["topic_id"]].track_id == "python"
 
-    code = GeneratedItem(kind="code", difficulty=2, prompt="Write `dot(a, b)` and `norm(a)`.", choices=[], answer_index=-1,
-                         expected_output="", parsons_lines=[], starter_code="def dot(a, b): ...",
-                         tests="from solution import *\n\ndef test_dot():\n    assert dot([1, 2], [3, 4]) == 11\n",
-                         reference_answer="def dot(a, b):\n    return sum(x * y for x, y in zip(a, b))\n",
-                         rubric=[], explanation="e", concepts=[])
+    code = GeneratedItem(
+        kind="code",
+        difficulty=2,
+        prompt="Write `dot(a, b)` and `norm(a)`.",
+        choices=[],
+        answer_index=-1,
+        expected_output="",
+        parsons_lines=[],
+        starter_code="def dot(a, b): ...",
+        tests="from solution import *\n\ndef test_dot():\n    assert dot([1, 2], [3, 4]) == 11\n",
+        reference_answer="def dot(a, b):\n    return sum(x * y for x, y in zip(a, b))\n",
+        rubric=[],
+        explanation="e",
+        concepts=[],
+    )
     fake = generate.llm.structured
-    monkeypatch.setattr(generate.llm, "structured", lambda purpose, system, prompt, output, **k: ItemBatch(items=[code])
-                        if output is ItemBatch else fake(purpose, system, prompt, output, **k))
+    monkeypatch.setattr(
+        generate.llm,
+        "structured",
+        lambda purpose, system, prompt, output, **k: (
+            ItemBatch(items=[code]) if output is ItemBatch else fake(purpose, system, prompt, output, **k)
+        ),
+    )
     s = sess.start_daily(db, new_topics=0)
     assert s.state["queue"][-1]["type"] == "build"
     s.state = {**s.state, "queue": [s.state["queue"][-1]]}
@@ -335,21 +400,6 @@ def test_a_guessed_diagnostic_answer_settles_nothing_as_known(db, graph, fake_ll
     step = sess.current(db, s)
     sess.submit(db, s, {"choice": 0}, 1, 20_000)  # right, but a guess
     assert step["topic"]["id"] not in s.state["diagnostic"]["known"]
-
-
-def test_explanation_is_asked_once_per_topic(db, graph, fake_llm):
-    """Explained at L2 already: mastering L3 goes straight on, with no second write-up."""
-    mastery.infer_known(db, "py-running-code", 2)
-    db.add(Explanation(topic_id="py-running-code", level=2, text="t", score=0.6, feedback={}))
-    db.flush()
-    s = sess.start_focus(db, "py-running-code")
-    assert sess.current(db, s)["type"] == "lesson"
-    sess.advance(db, s)
-    answer(db, s)
-    sess.advance(db, s)
-    r = answer(db, s)
-    assert r["newly_mastered"]
-    assert sess.advance(db, s)["type"] == "complete"
 
 
 def test_explain_step_queued_before_explaining_is_skipped(db, graph, fake_llm):
@@ -501,7 +551,14 @@ def test_diagnostic_session_end_to_end(db, graph, fake_llm):
             break
         # Knows everything up to functions, nothing beyond.
         topic = step["topic"]["id"]
-        knows = topic in {"py-running-code", "py-values-types", "py-expressions", "py-conditionals", "py-loops", "py-functions"}
+        knows = topic in {
+            "py-running-code",
+            "py-values-types",
+            "py-expressions",
+            "py-conditionals",
+            "py-loops",
+            "py-functions",
+        }
         sess.submit(db, s, {"choice": 0 if knows else 1}, 3, 15_000)
         sess.advance(db, s)
         asked += 1
@@ -521,8 +578,13 @@ def test_diagnostic_from_scratch_ends_immediately(db, fake_llm):
 
 
 def test_item_payload_hides_answers(db, fake_llm):
-    item = Item(topic_id="py-loops", level=3, kind="parsons", prompt="order", data={
-        "lines": ["a = 1", "b = 2", "print(a + b)"], "reference_answer": "x", "tests": "t", "rubric": ["r"]})
+    item = Item(
+        topic_id="py-loops",
+        level=3,
+        kind="parsons",
+        prompt="order",
+        data={"lines": ["a = 1", "b = 2", "print(a + b)"], "reference_answer": "x", "tests": "t", "rubric": ["r"]},
+    )
     db.add(item)
     db.flush()
     p = sess.item_payload(item)
@@ -552,7 +614,10 @@ def test_recall_queue_asks_now_then_a_week_later(db, graph):
     sess.queue_resource_recall(db, r)
     preview = sess.recall_steps(db, {}, consume=False)
     assert [(s["topic_id"], s.get("resource_id")) for s in preview] == [
-        ("py-conditionals", None), ("py-loops", r.id), ("py-loops", r.id)]
+        ("py-conditionals", None),
+        ("py-loops", r.id),
+        ("py-loops", r.id),
+    ]
     assert len(get_setting(db, "recall_queue")) == 2  # a preview changes nothing
     assert len(sess.recall_steps(db, {})) == 3
     [follow_up] = get_setting(db, "recall_queue")
@@ -565,9 +630,11 @@ def test_page_text_skips_page_chrome():
     from swe_tutor.llm.resources import _PageText
 
     parser = _PageText()
-    parser.feed('<html><head><meta name="description" content="How loops work"><script>var x</script></head>'
-                '<body><nav>Home | About</nav><article><h1>Loops</h1><p>A loop repeats code.</p></article>'
-                '<footer>(c) 2026</footer></body></html>')
+    parser.feed(
+        '<html><head><meta name="description" content="How loops work"><script>var x</script></head>'
+        "<body><nav>Home | About</nav><article><h1>Loops</h1><p>A loop repeats code.</p></article>"
+        "<footer>(c) 2026</footer></body></html>"
+    )
     text = "".join(parser.parts)
     assert parser.description == "How loops work"
     assert "A loop repeats code." in text and "Home" not in text and "var x" not in text and "2026" not in text
@@ -579,8 +646,14 @@ def test_a_retired_question_chosen_in_advance_is_replaced(db, graph, fake_llm):
     old = Item(topic_id="py-loops", level=1, kind="short", prompt="Old question", data={}, retired=True)
     db.add(old)
     db.flush()
-    s = StudySession(kind="focus", state={"queue": [{"type": "practice", "topic_id": "py-loops", "level": 1,
-                                                     "item_id": old.id}], "current": None, "history": []})
+    s = StudySession(
+        kind="focus",
+        state={
+            "queue": [{"type": "practice", "topic_id": "py-loops", "level": 1, "item_id": old.id}],
+            "current": None,
+            "history": [],
+        },
+    )
     db.add(s)
     db.flush()
     step = sess.current(db, s)

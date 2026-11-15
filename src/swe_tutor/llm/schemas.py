@@ -77,6 +77,19 @@ class ItemBatch(BaseModel):
     items: list[GeneratedItem]
 
 
+class OpenBookVerdict(BaseModel):
+    index: int = Field(description="The question's number, as given")
+    open_book: bool = Field(description="true when answering from memory has no lasting value and the question "
+                                        "still tests reasoning with the reference beside it")
+    why: str = Field(description="One sentence: what memory would hold here, and why that is or isn't worth it")
+    reference: str = Field(description="open_book only: a Markdown reference card of the facts an engineer would "
+                                       "look up (under 150 words), never the answer; otherwise ''")
+
+
+class OpenBookVerdicts(BaseModel):
+    verdicts: list[OpenBookVerdict]
+
+
 # No field for written-out reasoning in these two: the model thinks before answering anyway, and
 # asking it to write its reasoning into the output gets the request refused (Anthropic blocks
 # what looks like extracting reasoning traces).

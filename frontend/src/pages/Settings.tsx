@@ -28,6 +28,7 @@ const PURPOSES: [string, string][] = [
   ['note_check', 'Checking your notes for accuracy'],
   ['check_key', 'Checking answer keys (answering new questions blind)'],
   ['check_key_confirm', 'Confirming a key the first check disagreed with'],
+  ['open_book', 'Choosing open-book questions and writing their reference cards'],
   ['run_learner_prompt', 'Running your prompts (prompt problems)'],
   ['delegate_impl', 'The agent that implements your specs'],
   ['interview_own', 'Preparing interview questions you add (Prepare now)'],

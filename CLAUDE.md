@@ -20,6 +20,8 @@ they know well. Never write one learner's background into prompts, code or tests
 - A new session step type needs handling in `prepare.needs`/`readiness`/`step_key` (or a preset
   `item_id`), `session.current`/`apply_learning`, and the frontend's `CONTEXT_LABEL`.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
+- Open-book questions (`llm/open_book.py`) carry `Item.data["open_book"]` (a reference card, never the answer):
+  judged in `store_items`, never interview/codebase/drill/phone questions, and kept off the phone by `phone_fit`.
 - Interview prep (docs/INTERVIEWS.md, `engine/interview.py`): its questions are items with `application_id` set;
   any new query that picks bank questions must filter `Item.application_id.is_(None)` (as `generate.load_bank` does).
   Profiles in `data/interviews/profiles/` are imported with no model calls; check them with

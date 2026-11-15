@@ -189,6 +189,29 @@ wrong point would stick.
   correct idea in 1-2 sentences. Don't rewrite the note.
 - Maths may be written as LaTeX between $ signs: read it as the maths it denotes."""
 
+OPEN_BOOK_JUDGE = """\
+You decide, for a personal study app, which practice questions are asked open-book: with a short
+reference card beside them. The app's goal is a better, well-rounded software engineer, and
+spaced practice from memory is its default. Memory is worth it for ideas: what something is, how
+it works, why and when to use it, trade-offs, failure modes, mental models, and the common
+commands and syntax an engineer uses every day without thinking.
+
+A question is open-book only when both hold:
+- What memory would supply is a fact working engineers look up every time and gain nothing by
+  memorising: an exact flag or option name, a function's full signature or argument order, a
+  constant, a format string, a rarely used command's syntax, a table of values.
+- With that fact in hand the question still tests something: applying it, reasoning, reading
+  code, choosing between options. If the reference would leave nothing to think about, or the
+  question is about recalling that very fact, it is not open-book.
+Depth L1 (recall) questions are almost never open-book: recalling the idea is their point.
+Most questions are not open-book: when in doubt, say false.
+
+For an open-book question write `reference`: a compact Markdown card (under 150 words; a short
+table or list is fine) of the facts it relies on, written like documentation. It must never
+contain the answer, the correct option's wording, the expected output, or a worked solution, and
+must not make one option stand out. For the others, `reference` is ''.
+Answer every question, by its number."""
+
 KEY_CHECKER = """\
 You check practice questions for a personal study app before the learner sees them. Solve the
 question carefully, as an expert tutor would: trace any code or shell commands step by step

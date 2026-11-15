@@ -40,7 +40,7 @@ from swe_tutor.engine import diagnostic, leetcode, mastery, pace, prepare, sched
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
-from swe_tutor.llm import generate, grade, prompts
+from swe_tutor.llm import generate, grade, open_book, prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import GradeResult
 
@@ -49,9 +49,27 @@ REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
 
-EXPECTED_SECONDS = {"mcq": 60, "two_tier": 90, "prompt": 420, "delegate": 600, "predict_output": 120, "short": 180, "parsons": 180, "numeric": 180,
-                    "code": 900, "modify": 600, "fix": 600, "shell": 420, "scenario": 600, "review_diff": 600,
-                    "design": 1200, "locate": 90, "trace": 150, "impact": 300, "planted_bug": 300}
+EXPECTED_SECONDS = {
+    "mcq": 60,
+    "two_tier": 90,
+    "prompt": 420,
+    "delegate": 600,
+    "predict_output": 120,
+    "short": 180,
+    "parsons": 180,
+    "numeric": 180,
+    "code": 900,
+    "modify": 600,
+    "fix": 600,
+    "shell": 420,
+    "scenario": 600,
+    "review_diff": 600,
+    "design": 1200,
+    "locate": 90,
+    "trace": 150,
+    "impact": 300,
+    "planted_bug": 300,
+}
 
 
 def _state(s: StudySession) -> dict[str, Any]:
@@ -70,8 +88,14 @@ def _in_progress_topics(db: Session) -> set[str]:
     """Topics you've begun learning: answered a lesson's or practice questions on. Not a diagnostic
     or test-out miss, a review or the coding block: counted as started, a topic loses its place for
     new topics, and one diagnostic miss once marked every topic on the frontier started."""
-    return set(db.scalars(select(Item.topic_id).join(Attempt, Attempt.item_id == Item.id)
-                          .where(Attempt.context.in_(pace.LEARNING_CONTEXTS)).distinct()))
+    return set(
+        db.scalars(
+            select(Item.topic_id)
+            .join(Attempt, Attempt.item_id == Item.id)
+            .where(Attempt.context.in_(pace.LEARNING_CONTEXTS))
+            .distinct()
+        )
+    )
 
 
 def choose_style(db: Session, topic_id: str, level: int) -> str:
@@ -95,28 +119,39 @@ def choose_style(db: Session, topic_id: str, level: int) -> str:
     return "worked"
 
 
-def topic_block(db: Session, topic_id: str, level: int,
-                studied: set[tuple[str, int]] | None = None, reteach: str | None = None) -> list[dict[str, Any]]:
+def topic_block(
+    db: Session, topic_id: str, level: int, studied: set[tuple[str, int]] | None = None, reteach: str | None = None
+) -> list[dict[str, Any]]:
     """Lesson and practice for (topic, level). A lesson you've already studied isn't shown
     again: the block goes straight to questions, with the lesson a click away (has_lesson).
     reteach: the level is back from resting after a struggle (engine/pace.py), so it starts with
     a new lesson, written after that time, that teaches it another way."""
     base = {"topic_id": topic_id, "level": level}
     if reteach:
-        return [{"type": "lesson", "style": "worked", "reteach": reteach, **base},
-                *({"type": "practice", **base} for _ in range(3))]
+        return [
+            {"type": "lesson", "style": "worked", "reteach": reteach, **base},
+            *({"type": "practice", **base} for _ in range(3)),
+        ]
     if (topic_id, level) in (stats.studied_lessons(db) if studied is None else studied):
         return [{"type": "practice", **base} for _ in range(3)]
     style = choose_style(db, topic_id, level)
     if style == "try_first":
-        return [{"type": "try_first", **base}, {"type": "lesson", "style": style, **base},
-                {"type": "practice", **base}, {"type": "practice", **base}]
+        return [
+            {"type": "try_first", **base},
+            {"type": "lesson", "style": style, **base},
+            {"type": "practice", **base},
+            {"type": "practice", **base},
+        ]
     # A question before a new topic's first lesson, even one you can't answer, makes the lesson's
     # answer to it stick (pretesting: g = 0.54 for the pretested ideas, St. Hilaire et al., 2024;
     # Kornell et al., 2009). Its answer is held back and it's asked again after the lesson.
     pretest = [{"type": "pretest", **base}] if level == 1 else []
-    return pretest + [{"type": "lesson", "style": style, **base}, {"type": "practice", **base},
-                      {"type": "practice", **base}, {"type": "practice", **base}]
+    return pretest + [
+        {"type": "lesson", "style": style, **base},
+        {"type": "practice", **base},
+        {"type": "practice", **base},
+        {"type": "practice", **base},
+    ]
 
 
 SHORT_VIDEO_MINUTES = 15
@@ -125,14 +160,26 @@ SHORT_VIDEO_MINUTES = 15
 def lesson_video(db: Session, topic_id: str) -> dict[str, Any] | None:
     """One short video on the topic to watch after its lesson, if one was found (checked links
     first). A single suggestion in the lesson gets watched; a list of 24 elsewhere doesn't."""
-    videos = [r for r in db.scalars(select(Resource).where(Resource.topic_id == topic_id, Resource.kind == "video",
-                                                           Resource.status.in_(("todo", "doing"))))
-              if (r.est_minutes or 10) <= SHORT_VIDEO_MINUTES and (r.rating or 3) >= 3]
+    videos = [
+        r
+        for r in db.scalars(
+            select(Resource).where(
+                Resource.topic_id == topic_id, Resource.kind == "video", Resource.status.in_(("todo", "doing"))
+            )
+        )
+        if (r.est_minutes or 10) <= SHORT_VIDEO_MINUTES and (r.rating or 3) >= 3
+    ]
     if not videos:
         return None
     best = min(videos, key=lambda r: (not r.validated, r.status != "doing", r.est_minutes or 10))
-    return {"id": best.id, "url": best.url, "title": best.title, "author": best.author,
-            "est_minutes": best.est_minutes, "why": best.why}
+    return {
+        "id": best.id,
+        "url": best.url,
+        "title": best.title,
+        "author": best.author,
+        "est_minutes": best.est_minutes,
+        "why": best.why,
+    }
 
 
 # Finishing a resource: two questions on it next session, one more a week later (spaced retrieval).
@@ -151,8 +198,9 @@ def queue_resource_recall(db: Session, resource: Resource) -> None:
     from swe_tutor.db.settings_store import get_setting, set_setting
 
     queue = [_recall_entry(e) for e in get_setting(db, "recall_queue") or []]
-    queue.append({"topic_id": resource.topic_id, "resource_id": resource.id,
-                  "due": datetime.now(UTC).isoformat(), "round": 1})
+    queue.append(
+        {"topic_id": resource.topic_id, "resource_id": resource.id, "due": datetime.now(UTC).isoformat(), "round": 1}
+    )
     set_setting(db, "recall_queue", queue)
 
 
@@ -176,8 +224,11 @@ def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> li
     due = [e for e in entries if not e.get("due") or datetime.fromisoformat(e["due"]) <= now]
     if consume and due:
         later = [e for e in entries if e not in due]
-        follow_ups = [{**e, "round": 2, "due": (now + RECALL_FOLLOW_UP).isoformat()}
-                      for e in due if e.get("resource_id") and e.get("round", 1) == 1]
+        follow_ups = [
+            {**e, "round": 2, "due": (now + RECALL_FOLLOW_UP).isoformat()}
+            for e in due
+            if e.get("resource_id") and e.get("round", 1) == 1
+        ]
         set_setting(db, "recall_queue", later + follow_ups)
     steps: list[dict[str, Any]] = []
     seen = set()
@@ -186,8 +237,11 @@ def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> li
         if key in seen:
             continue
         seen.add(key)
-        step: dict[str, Any] = {"type": "recall", "topic_id": e["topic_id"],
-                                "level": max(1, min(5, edges.get(e["topic_id"], 0) or 1))}
+        step: dict[str, Any] = {
+            "type": "recall",
+            "topic_id": e["topic_id"],
+            "level": max(1, min(5, edges.get(e["topic_id"], 0) or 1)),
+        }
         n = 1
         if e.get("resource_id"):
             step["resource_id"] = e["resource_id"]
@@ -236,8 +290,11 @@ def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> No
 
 def _asks(state: dict[str, Any], key: tuple[str, int]) -> int:
     """How many times this session has asked (topic, level) as a review or re-test."""
-    return sum(1 for st in state.get("history", [])
-               if st.get("type") in ASKED_TYPES and (st.get("topic_id"), st.get("level")) == key)
+    return sum(
+        1
+        for st in state.get("history", [])
+        if st.get("type") in ASKED_TYPES and (st.get("topic_id"), st.get("level")) == key
+    )
 
 
 def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
@@ -255,8 +312,12 @@ def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
         if not missed and a.score >= mastery.CORRECT_SCORE and chosen.get(key, {}).get("reason") == "mistake":
             del chosen[key]  # put right since
         if missed or ((a.confidence or 4) <= 2 and chosen.get(key, {}).get("reason") != "mistake"):
-            chosen[key] = {"attempt_id": a.id, "topic_id": key[0], "level": key[1],
-                           "reason": "mistake" if missed else "unsure"}
+            chosen[key] = {
+                "attempt_id": a.id,
+                "topic_id": key[0],
+                "level": key[1],
+                "reason": "mistake" if missed else "unsure",
+            }
     if not chosen:
         return
     tomorrow = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
@@ -274,8 +335,10 @@ def follow_up_steps(db: Session, consume: bool = True) -> list[dict[str, Any]]:
     due = [e for e in entries if datetime.fromisoformat(e["due"]) <= now][:MAX_FOLLOW_UPS]
     if consume and due:
         set_setting(db, "follow_ups", [e for e in entries if e not in due])
-    return [{"type": "retest", "topic_id": e["topic_id"], "level": e["level"], "of": e["attempt_id"],
-             "reason": e["reason"]} for e in due]
+    return [
+        {"type": "retest", "topic_id": e["topic_id"], "level": e["level"], "of": e["attempt_id"], "reason": e["reason"]}
+        for e in due
+    ]
 
 
 # Building: combining what you've learned into working code is the point of learning it, and it
@@ -288,8 +351,11 @@ BUILD_GATE = ("py-functions", 3)
 
 def learned_levels(db: Session, graph: Graph) -> list[mastery.Mastery]:
     """Levels you've learned by answering (not only inferred)."""
-    return [m for m in db.scalars(select(mastery.Mastery))
-            if m.direct_attempts > 0 and m.topic_id in graph.topics and mastery.is_mastered(m)]
+    return [
+        m
+        for m in db.scalars(select(mastery.Mastery))
+        if m.direct_attempts > 0 and m.topic_id in graph.topics and mastery.is_mastered(m)
+    ]
 
 
 def _for_build(graph: Graph, topic_id: str) -> bool:
@@ -315,7 +381,7 @@ def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
     primary = next((t for t in topics if graph.topics[t].track_id == graph.topics[BUILD_GATE[0]].track_id), None)
     if primary is None:  # it's written in Python either way
         primary = BUILD_GATE[0]
-        topics = [primary, *topics[:BUILD_TOPICS - 1]]
+        topics = [primary, *topics[: BUILD_TOPICS - 1]]
     return {"type": "build", "topic_id": primary, "level": 3, "topics": topics}
 
 
@@ -332,7 +398,9 @@ MAKE_EVERY = timedelta(hours=36)
 
 def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
     edges = mastery.topic_edges(db)
-    learned = [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1] if CODING_TRACK in graph.tracks else []
+    learned = (
+        [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1] if CODING_TRACK in graph.tracks else []
+    )
     if not learned:
         return []
     last: dict[str, datetime] = {}  # when each topic was last in a coding block
@@ -349,8 +417,9 @@ def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
     stages = CODING_STAGES if level >= 2 else CODING_STAGES[:1]
     if datetime.now(UTC) - made < MAKE_EVERY:
         stages = stages[:2]
-    return [{"type": "coding", "topic_id": pick, "level": level, "kinds": kinds, "stage": stage}
-            for stage, kinds in stages]
+    return [
+        {"type": "coding", "topic_id": pick, "level": level, "kinds": kinds, "stage": stage} for stage, kinds in stages
+    ]
 
 
 # Session lengths. A target you never reach reads as failure, and habits survive missed days
@@ -358,8 +427,17 @@ def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
 # minutes every session teaches something new; 15 minutes does when few reviews are due. Rough
 # minutes per step, from your timings once reviews became quick questions.
 SESSION_LENGTHS = (15, 30, 45)
-STEP_MINUTES = {"review": 2, "recall": 2, "retest": 2, "retry": 3, "pretest": 2, "lesson": 6, "try_first": 4,
-                "practice": 4, "build": 30}
+STEP_MINUTES = {
+    "review": 2,
+    "recall": 2,
+    "retest": 2,
+    "retry": 3,
+    "pretest": 2,
+    "lesson": 6,
+    "try_first": 4,
+    "practice": 4,
+    "build": 30,
+}
 CODING_MINUTES = {"predict": 2, "modify": 8, "make": 12}
 FIT_SLACK = 1.1  # estimates are rough: a step that runs a few minutes over is better than none
 BLOCK_TYPES = {"pretest", "lesson", "try_first", "practice", "retry"}
@@ -388,9 +466,13 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
     units: list[list[int]] = []
     for i, st in enumerate(steps):
         prev = steps[i - 1] if i else None
-        same_block = (prev is not None and st["type"] in BLOCK_TYPES and prev["type"] in BLOCK_TYPES
-                      and (st.get("topic_id"), st.get("level"), st.get("catchup"))
-                      == (prev.get("topic_id"), prev.get("level"), prev.get("catchup")))
+        same_block = (
+            prev is not None
+            and st["type"] in BLOCK_TYPES
+            and prev["type"] in BLOCK_TYPES
+            and (st.get("topic_id"), st.get("level"), st.get("catchup"))
+            == (prev.get("topic_id"), prev.get("level"), prev.get("catchup"))
+        )
         if same_block:
             units[-1].append(i)
         else:
@@ -442,8 +524,11 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
             first_practice = next((i for i in units[fresh] if steps[i]["type"] == "practice"), None)
             whole = units[fresh]
             for drop in ((), ("pretest", "try_first"), ("pretest", "try_first", "practice")):  # the lesson at least
-                units[fresh] = [i for i in whole if (steps[i]["type"] != "practice" or i == first_practice)
-                                and steps[i]["type"] not in drop]
+                units[fresh] = [
+                    i
+                    for i in whole
+                    if (steps[i]["type"] != "practice" or i == first_practice) and steps[i]["type"] not in drop
+                ]
                 if take(fresh):
                     break
     for n, u in enumerate(units):
@@ -466,27 +551,37 @@ def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None
     picks = pick_spaced(graph, fresh, want_new)
     picks += pick_spaced(graph, started, n - len(picks))
     if len(picks) < n:  # not enough started ones: more new ones instead
-        picks += [f for f in pick_spaced(graph, fresh, n) if f not in picks][:n - len(picks)]
+        picks += [f for f in pick_spaced(graph, fresh, n) if f not in picks][: n - len(picks)]
     return picks
 
 
-def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSION,
-               consume_recall: bool = True, minutes: int | None = None) -> list[dict[str, Any]]:
+def plan_daily(
+    db: Session,
+    graph: Graph,
+    new_topics: int = NEW_TOPICS_PER_SESSION,
+    consume_recall: bool = True,
+    minutes: int | None = None,
+) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
     minutes: trim it to about that long (fit_to_minutes); None is the full session."""
     from swe_tutor.engine import interview
 
     edges = mastery.topic_edges(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
-    reviews = [{"type": "review", "topic_id": u.topic_id, "level": u.level}
-               for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
+    reviews = [
+        {"type": "review", "topic_id": u.topic_id, "level": u.level}
+        for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)
+    ]
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
     # A codebase's own topics are started only in its sessions (engine/codebase.py); their reviews
     # come up here like any other.
-    frontier = [f for f in compute_frontier(graph, edges, _in_progress_topics(db), goals=steer.goals)
-                if (f.in_progress or f.topic_id not in steer.held_back) and not is_repo_track(f.track_id)]
+    frontier = [
+        f
+        for f in compute_frontier(graph, edges, _in_progress_topics(db), goals=steer.goals)
+        if (f.in_progress or f.topic_id not in steer.held_back) and not is_repo_track(f.track_id)
+    ]
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
     resting, reteach = pace.levels(db, edges)
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
@@ -499,7 +594,7 @@ def plan_daily(db: Session, graph: Graph, new_topics: int = NEW_TOPICS_PER_SESSI
     _, waiting = catchup.pending_steps(db)
     follow_ups = [st for st in follow_up_steps(db, consume_recall) if st["topic_id"] in graph.topics]
     steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
-    review_chunks = [reviews[i:i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
+    review_chunks = [reviews[i : i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
     coding = coding_block(db, graph)
     for i in range(max(len(review_chunks), len(picks), 1)):
@@ -526,8 +621,11 @@ def end_stale(db: Session) -> int:
     one's ending still has work to do (carry its re-tests over, write the day's study log,
     write the next questions overnight)."""
     cutoff = datetime.now(UTC) - STALE_AFTER
-    stale = [s for s in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None)))
-             if scheduler._as_utc(s.started_at) < cutoff]
+    stale = [
+        s
+        for s in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None)))
+        if scheduler._as_utc(s.started_at) < cutoff
+    ]
     for s in stale:
         end(db, s)
     return len(stale)
@@ -539,12 +637,21 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
     end_stale(db)  # first, so their re-tests come into this session
     # One session at a time: starting a new one ends an open one (its answers are kept), rather
     # than leaving it to linger and plan the same reviews twice.
-    for open_one in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
-                                                          StudySession.kind.not_in(("pocket", "interview")))):
+    for open_one in db.scalars(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind.not_in(("pocket", "interview")))
+    ):
         end(db, open_one)
     graph = load_graph(db)
-    s = StudySession(kind="daily", state={"queue": plan_daily(db, graph, new_topics, minutes=minutes), "current": None,
-                                          "history": [], "requeued": [], "practice_counts": {}})
+    s = StudySession(
+        kind="daily",
+        state={
+            "queue": plan_daily(db, graph, new_topics, minutes=minutes),
+            "current": None,
+            "history": [],
+            "requeued": [],
+            "practice_counts": {},
+        },
+    )
     db.add(s)
     db.flush()
     for cid in {st["catchup"] for st in s.state["queue"] if st.get("catchup")}:
@@ -565,8 +672,14 @@ EARLY_WITHIN = timedelta(days=2)
 
 def phone_step(graph: Graph, topic_id: str, level: int, **extra: Any) -> dict[str, Any]:
     track = graph.topics[topic_id].track_id
-    return {"type": "review", "topic_id": topic_id, "level": level, "kinds": generate.phone_kinds(track, level),
-            "phone": True, **extra}
+    return {
+        "type": "review",
+        "topic_id": topic_id,
+        "level": level,
+        "kinds": generate.phone_kinds(track, level),
+        "phone": True,
+        **extra,
+    }
 
 
 def pocket_units(db: Session, graph: Graph, when: datetime | None = None) -> tuple[list, list]:
@@ -590,9 +703,13 @@ def pocket_units(db: Session, graph: Graph, when: datetime | None = None) -> tup
 def early_units(db: Session, graph: Graph, exclude: set[str]) -> list:
     """Learned levels the phone can review that come due soon, least well remembered first."""
     now = datetime.now(UTC)
-    soon = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due > now, ReviewUnit.due <= now + EARLY_WITHIN))
-            if u.topic_id in graph.topics and u.topic_id not in exclude
-            and generate.phone_eligible(graph.topics[u.topic_id].track_id, u.level)]
+    soon = [
+        u
+        for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due > now, ReviewUnit.due <= now + EARLY_WITHIN))
+        if u.topic_id in graph.topics
+        and u.topic_id not in exclude
+        and generate.phone_eligible(graph.topics[u.topic_id].track_id, u.level)
+    ]
     best: dict[str, Any] = {}
     for u in soon:
         if u.topic_id not in best or u.level > best[u.topic_id].level:
@@ -608,8 +725,9 @@ def plan_pocket(db: Session, graph: Graph, minutes: int = 10) -> list[dict[str, 
     steps = [phone_step(graph, u.topic_id, u.level) for u in scheduler.interleave(due, graph)[:n]]
     if len(steps) < n:
         taken = {st["topic_id"] for st in steps}
-        steps += [phone_step(graph, u.topic_id, u.level, early=True)
-                  for u in early_units(db, graph, taken)[:n - len(steps)]]
+        steps += [
+            phone_step(graph, u.topic_id, u.level, early=True) for u in early_units(db, graph, taken)[: n - len(steps)]
+        ]
     return steps
 
 
@@ -617,12 +735,21 @@ def start_pocket(db: Session, minutes: int = 10) -> StudySession:
     """A phone review session. It never ends an open Mac session (that waits for you; reviews done
     here drop out of it), only an older phone one."""
     end_stale(db)
-    for open_one in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
-                                                          StudySession.kind == "pocket")):
+    for open_one in db.scalars(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind == "pocket")
+    ):
         end(db, open_one)
     graph = load_graph(db)
-    s = StudySession(kind="pocket", state={"queue": plan_pocket(db, graph, minutes), "current": None, "history": [],
-                                           "requeued": [], "practice_counts": {}})
+    s = StudySession(
+        kind="pocket",
+        state={
+            "queue": plan_pocket(db, graph, minutes),
+            "current": None,
+            "history": [],
+            "requeued": [],
+            "practice_counts": {},
+        },
+    )
     db.add(s)
     db.flush()
     return s
@@ -631,9 +758,15 @@ def start_pocket(db: Session, minutes: int = 10) -> StudySession:
 def reviewed_elsewhere(db: Session, s: StudySession) -> set[tuple[str, int]]:
     """Levels reviewed in another session (on the other device) since this one started: their
     reviews here are dropped, so the phone and the Mac never review the same level twice."""
-    rows = db.execute(select(Item.topic_id, Item.level).join(Attempt, Attempt.item_id == Item.id).where(
-        Attempt.context.in_(("review", "recall", "remediation")), Attempt.created_at >= s.started_at,
-        Attempt.session_id != s.id))
+    rows = db.execute(
+        select(Item.topic_id, Item.level)
+        .join(Attempt, Attempt.item_id == Item.id)
+        .where(
+            Attempt.context.in_(("review", "recall", "remediation")),
+            Attempt.created_at >= s.started_at,
+            Attempt.session_id != s.id,
+        )
+    )
     return {(t, lvl) for t, lvl in rows}
 
 
@@ -641,8 +774,16 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
     """A session on one chosen topic (from the Map), at its next level."""
     edges = mastery.topic_edges(db)
     level = min(5, edges.get(topic_id, 0) + 1)
-    s = StudySession(kind="focus", state={"queue": topic_block(db, topic_id, level), "current": None,
-                                          "history": [], "requeued": [], "practice_counts": {}})
+    s = StudySession(
+        kind="focus",
+        state={
+            "queue": topic_block(db, topic_id, level),
+            "current": None,
+            "history": [],
+            "requeued": [],
+            "practice_counts": {},
+        },
+    )
     db.add(s)
     db.flush()
     return s
@@ -663,10 +804,13 @@ def start_testout(db: Session, topic_id: str) -> StudySession:
     if mastery.topic_edges(db).get(topic_id, 0) >= level:
         raise ValueError("You already know this topic to its target depth")
     kinds = [k for k in generate.kinds_for(topic.track_id, level) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
-    queue = [{"type": "testout", "topic_id": topic_id, "level": level, "kinds": kinds, "n": i + 1}
-             for i in range(TESTOUT_QUESTIONS)]
-    s = StudySession(kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [],
-                                          "practice_counts": {}})
+    queue = [
+        {"type": "testout", "topic_id": topic_id, "level": level, "kinds": kinds, "n": i + 1}
+        for i in range(TESTOUT_QUESTIONS)
+    ]
+    s = StudySession(
+        kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}}
+    )
     db.add(s)
     db.flush()
     return s
@@ -682,8 +826,11 @@ def _after_testout(db: Session, s: StudySession, graph: Graph, step: dict, attem
         state["queue"] = queue + topic_block(db, topic_id, min(5, edge + 1))
         _save(s, state)
         return {"passed": False, "level": level}
-    answered = db.scalars(select(Attempt).join(Item).where(
-        Attempt.session_id == s.id, Attempt.context == "testout", Item.topic_id == topic_id)).all()
+    answered = db.scalars(
+        select(Attempt)
+        .join(Item)
+        .where(Attempt.session_id == s.id, Attempt.context == "testout", Item.topic_id == topic_id)
+    ).all()
     if len(answered) < TESTOUT_QUESTIONS:
         return {"passed": None, "level": level, "remaining": TESTOUT_QUESTIONS - len(answered)}
     for lvl in range(1, level + 1):
@@ -703,9 +850,16 @@ RELEARN_WINDOW = timedelta(days=30)
 def relearn_level(db: Session, topic_id: str) -> int:
     """The lowest level of the topic with a miss in the last 30 days (1 if none)."""
     since = datetime.now(UTC) - RELEARN_WINDOW
-    missed = db.scalars(select(Item.level).join(Attempt, Attempt.item_id == Item.id).where(
-        Item.topic_id == topic_id, Attempt.created_at >= since, Attempt.score < mastery.CORRECT_SCORE,
-        Attempt.context != "pretest")).all()
+    missed = db.scalars(
+        select(Item.level)
+        .join(Attempt, Attempt.item_id == Item.id)
+        .where(
+            Item.topic_id == topic_id,
+            Attempt.created_at >= since,
+            Attempt.score < mastery.CORRECT_SCORE,
+            Attempt.context != "pretest",
+        )
+    ).all()
     return min(missed, default=1)
 
 
@@ -718,15 +872,21 @@ def start_relearn(db: Session, topic_id: str) -> StudySession:
     mastery.forget_inferred(db, topic_id, level)
     base = {"topic_id": topic_id, "level": level}
     queue = [{"type": "lesson", "style": "worked", **base}] + [{"type": "practice", **base} for _ in range(3)]
-    s = StudySession(kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [],
-                                          "practice_counts": {}})
+    s = StudySession(
+        kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}}
+    )
     db.add(s)
     db.flush()
     return s
 
 
-def start_diagnostic(db: Session, track_id: str | None, from_scratch: bool = False, topics: list[str] | None = None,
-                     label: str | None = None) -> StudySession:
+def start_diagnostic(
+    db: Session,
+    track_id: str | None,
+    from_scratch: bool = False,
+    topics: list[str] | None = None,
+    label: str | None = None,
+) -> StudySession:
     """A diagnostic over a track, or over a set of topics from any tracks (`topics`: e.g. the
     concepts a codebase relies on; `label` says whose, as `codebase: <slug>`)."""
     graph = load_graph(db)
@@ -736,8 +896,9 @@ def start_diagnostic(db: Session, track_id: str | None, from_scratch: bool = Fal
         state["label"] = label
     if from_scratch:
         state["done"] = True
-    s = StudySession(kind="diagnostic", track_id=track_id,
-                     state={"queue": [], "current": None, "history": [], "diagnostic": state})
+    s = StudySession(
+        kind="diagnostic", track_id=track_id, state={"queue": [], "current": None, "history": [], "diagnostic": state}
+    )
     db.add(s)
     db.flush()
     if from_scratch:
@@ -750,8 +911,13 @@ def start_diagnostic(db: Session, track_id: str | None, from_scratch: bool = Fal
 
 def _topic_payload(graph: Graph, topic_id: str) -> dict[str, Any]:
     t = graph.topics[topic_id]
-    return {"id": t.id, "name": t.name, "track_id": t.track_id, "track": graph.tracks[t.track_id].name,
-            "summary": t.summary}
+    return {
+        "id": t.id,
+        "name": t.name,
+        "track_id": t.track_id,
+        "track": graph.tracks[t.track_id].name,
+        "summary": t.summary,
+    }
 
 
 def shuffled_lines(item: Item) -> list[str]:
@@ -766,15 +932,21 @@ def shuffled_lines(item: Item) -> list[str]:
 
 def item_payload(item: Item) -> dict[str, Any]:
     """What the learner sees: never includes answers, tests or rubrics."""
-    p: dict[str, Any] = {"id": item.id, "kind": item.kind, "prompt": item.prompt, "level": item.level,
-                         "difficulty": item.difficulty}
+    p: dict[str, Any] = {
+        "id": item.id,
+        "kind": item.kind,
+        "prompt": item.prompt,
+        "level": item.level,
+        "difficulty": item.difficulty,
+    }
     if item.kind in ("mcq", "two_tier"):
         p["choices"] = item.data.get("choices", [])
     if item.kind == "two_tier":
         p["reasons"] = item.data.get("reasons", [])
     if item.kind == "prompt":  # the visible examples only; the hidden cases decide the score
-        p["examples"] = [{"input": c["input"], "expected": c["expected"]}
-                         for c in item.data.get("cases", []) if c.get("visible")]
+        p["examples"] = [
+            {"input": c["input"], "expected": c["expected"]} for c in item.data.get("cases", []) if c.get("visible")
+        ]
         p["check"] = item.data.get("check", "label")
     if item.kind == "delegate" and item.data.get("starter_code"):  # the interface to specify
         p["starter_code"] = item.data["starter_code"]
@@ -789,6 +961,8 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["snippets"] = [{k: s.get(k) for k in ("file", "start", "end")} for s in item.data.get("snippets", [])]
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
+    if card := open_book.reference(item):  # the facts to look up, never the answer (llm/open_book.py)
+        p["reference"] = card
     return p
 
 
@@ -808,9 +982,18 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
     if step["type"] == "build":
         return generate.select_build(db, graph, step["topics"], step["topic_id"], exclude)
     purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
-    return generate.select_item(db, graph, mastery.topic_edges(db), step["topic_id"], step["level"],
-                                _step_kinds(graph, step), exclude, purpose=purpose,
-                                difficulty=target_difficulty(db, step), phone=bool(step.get("phone")))
+    return generate.select_item(
+        db,
+        graph,
+        mastery.topic_edges(db),
+        step["topic_id"],
+        step["level"],
+        _step_kinds(graph, step),
+        exclude,
+        purpose=purpose,
+        difficulty=target_difficulty(db, step),
+        phone=bool(step.get("phone")),
+    )
 
 
 def target_difficulty(db: Session, step: dict[str, Any]) -> int:
@@ -848,7 +1031,11 @@ def remaining_steps(s: StudySession) -> list[dict[str, Any]]:
 
 
 def diagnostic_step(graph: Graph, d: dict[str, Any], topic_id: str) -> dict[str, Any]:
-    return {"type": "diagnostic", "topic_id": topic_id, "level": min(d["probe_level"], graph.topics[topic_id].target_level)}
+    return {
+        "type": "diagnostic",
+        "topic_id": topic_id,
+        "level": min(d["probe_level"], graph.topics[topic_id].target_level),
+    }
 
 
 # Steps that can be served out of order when the next one isn't prepared yet.
@@ -877,7 +1064,8 @@ def _pick_ready(db: Session, graph: Graph, s: StudySession, queue: list[dict[str
     blocks_may_move = head["type"] in BLOCK_HEADS | INDEPENDENT and not head.get("catchup")
     for i, step in enumerate(queue[1:], start=1):
         movable = step["type"] in INDEPENDENT or (
-            blocks_may_move and step["type"] in BLOCK_HEADS and step["topic_id"] != head["topic_id"])
+            blocks_may_move and step["type"] in BLOCK_HEADS and step["topic_id"] != head["topic_id"]
+        )
         if movable and _ready(db, graph, s, step):
             return i
     return 0
@@ -904,14 +1092,22 @@ def _mix_in(db: Session, s: StudySession, queue: list[dict[str, Any]]) -> int:
         if st["type"] in INDEPENDENT:
             return i
         key = (st["topic_id"], st["level"])
-        if st["type"] == "practice" and key != (head["topic_id"], head["level"]) and key in practised and not any(
+        if (
+            st["type"] == "practice"
+            and key != (head["topic_id"], head["level"])
+            and key in practised
+            and not any(
                 q["type"] in ("lesson", "check", "try_first", "pretest") and (q["topic_id"], q["level"]) == key
-                for q in queue[:i]):
+                for q in queue[:i]
+            )
+        ):
             return i
     return 0
 
 
-def _take_next(db: Session, graph: Graph, s: StudySession, queue: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def _take_next(
+    db: Session, graph: Graph, s: StudySession, queue: list[dict[str, Any]]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Pop the step to serve now (see _pick_ready) and return it with the rest of the queue."""
     i = _pick_ready(db, graph, s, queue)
     if i == 0:
@@ -920,19 +1116,26 @@ def _take_next(db: Session, graph: Graph, s: StudySession, queue: list[dict[str,
         # Move that topic's whole block forward, so its lesson and practice stay together.
         topic_level = (queue[i]["topic_id"], queue[i]["level"])
         j = i + 1
-        while j < len(queue) and queue[j]["type"] not in INDEPENDENT and (queue[j]["topic_id"], queue[j]["level"]) == topic_level:
+        while (
+            j < len(queue)
+            and queue[j]["type"] not in INDEPENDENT
+            and (queue[j]["topic_id"], queue[j]["level"]) == topic_level
+        ):
             j += 1
         block = queue[i:j]
         return block[0], block[1:] + queue[:i] + queue[j:]
-    return queue[i], queue[:i] + queue[i + 1:]
+    return queue[i], queue[:i] + queue[i + 1 :]
 
 
 def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
     Catch-ups keep theirs (you asked to learn it)."""
-    return (step["type"] in ("lesson", "try_first", "practice", "pretest", "check") and not step.get("catchup")
-            and not step.get("interview")
-            and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"]))))
+    return (
+        step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
+        and not step.get("catchup")
+        and not step.get("interview")
+        and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
+    )
 
 
 def _ready_probe(db: Session, graph: Graph, s: StudySession, d: dict[str, Any]) -> str | None:
@@ -968,10 +1171,14 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
                 interview.refill(db, graph, s)
                 state = _state(s)
             elsewhere = reviewed_elsewhere(db, s)
-            queue = [st for st in state.get("queue", []) if not _settled(db, st)
-                     and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)
-                     and not (st["type"] == "review" and (st["topic_id"], st["level"]) in elsewhere)
-                     and (s.kind != "pocket" or (st["type"] == "review" and st.get("phone")))]
+            queue = [
+                st
+                for st in state.get("queue", [])
+                if not _settled(db, st)
+                and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)
+                and not (st["type"] == "review" and (st["topic_id"], st["level"]) in elsewhere)
+                and (s.kind != "pocket" or (st["type"] == "review" and st.get("phone")))
+            ]
             if not queue:
                 end(db, s)
                 return {"type": "complete", "summary": s.summary}
@@ -986,8 +1193,11 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
 
     catchup_info = catchup.progress(db, s, step)
 
-    if step["type"] == "lesson" and is_repo_track(graph.topics[step["topic_id"]].track_id) \
-            and generate.cached_lesson(db, step["topic_id"], step["level"]) is None:
+    if (
+        step["type"] == "lesson"
+        and is_repo_track(graph.topics[step["topic_id"]].track_id)
+        and generate.cached_lesson(db, step["topic_id"], step["level"]) is None
+    ):
         # Codebase lessons come only from its bank (engine/codebase.py stock shows the gap).
         state = _state(s)
         state["current"] = None
@@ -1005,16 +1215,34 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         notes = read_my_notes(graph.topics[step["topic_id"]])
         db.commit()  # never hold a write lock during a Claude call
         prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"], step.get("reteach")))
-        lesson = generate.get_lesson(db, graph, edges, step["topic_id"], step["level"], step.get("style", "worked"), notes,
-                                     since=step.get("reteach"))
+        lesson = generate.get_lesson(
+            db,
+            graph,
+            edges,
+            step["topic_id"],
+            step["level"],
+            step.get("style", "worked"),
+            notes,
+            since=step.get("reteach"),
+        )
         if step.get("part") is None and lesson.content.get("parts"):
             step = _lay_out_lesson(s, step, lesson)
             progress = _progress(s)
         _write_lesson_to_vault(db, graph, lesson)
         prior = [learner_notes.as_dict(db, n) for n in learner_notes.notes_for(db, step["topic_id"], step["level"])]
-        return {"type": "lesson", "step": step, "topic": topic, "lesson": lesson.content, "lesson_id": lesson.id,
-                "style": step.get("style"), "progress": progress, "catchup": catchup_info, "my_notes": prior,
-                "video": lesson_video(db, step["topic_id"]), "leetcode": leetcode.for_topic(db, step["topic_id"], edges)}
+        return {
+            "type": "lesson",
+            "step": step,
+            "topic": topic,
+            "lesson": lesson.content,
+            "lesson_id": lesson.id,
+            "style": step.get("style"),
+            "progress": progress,
+            "catchup": catchup_info,
+            "my_notes": prior,
+            "video": lesson_video(db, step["topic_id"]),
+            "leetcode": leetcode.for_topic(db, step["topic_id"], edges),
+        }
 
     if step["type"] == "explain":
         if not step.get("answered") and explained(db, step["topic_id"]):
@@ -1024,11 +1252,20 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             _save(s, state)
             db.flush()
             return current(db, s)
-        return {"type": "explain", "step": step, "topic": topic, "progress": progress,
-                "prompt": explain_prompt(graph, step["topic_id"], step["level"])}
+        return {
+            "type": "explain",
+            "step": step,
+            "topic": topic,
+            "progress": progress,
+            "prompt": explain_prompt(graph, step["topic_id"], step["level"]),
+        }
 
-    if step.get("item_id") and not step.get("served_at") and (chosen := db.get(Item, step["item_id"])) is not None \
-            and chosen.retired:
+    if (
+        step.get("item_id")
+        and not step.get("served_at")
+        and (chosen := db.get(Item, step["item_id"])) is not None
+        and chosen.retired
+    ):
         # Chosen in advance, then retired (e.g. a kind of question no longer asked): a fresh one instead.
         step = {k: v for k, v in step.items() if k != "item_id"}
         state = _state(s)
@@ -1078,17 +1315,43 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
     if step["type"] == "interview":
         from swe_tutor.engine import interview
 
-        return {"type": "item", "step": step, "context": "interview", "topic": topic, "item": item_payload(item),
-                "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": None,
-                "catchup": None, "has_lesson": False, "has_notes": False, "build_topics": [],
-                "interview": interview.payload(db, s, step, item)}
+        return {
+            "type": "item",
+            "step": step,
+            "context": "interview",
+            "topic": topic,
+            "item": item_payload(item),
+            "progress": progress,
+            "solution_revealed": bool(step.get("assisted")),
+            "source": None,
+            "catchup": None,
+            "has_lesson": False,
+            "has_notes": False,
+            "build_topics": [],
+            "interview": interview.payload(db, s, step, item),
+        }
     # While practising, the lesson for this level can be reopened (not in reviews: those test recall).
-    has_lesson = step["type"] in ("practice", "remediation") and generate.cached_lesson(db, item.topic_id, item.level) is not None
-    has_notes = step["type"] in ("practice", "remediation") and bool(learner_notes.notes_for(db, item.topic_id, item.level))
-    return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
-            "progress": progress, "solution_revealed": bool(step.get("assisted")), "source": _source(db, item),
-            "catchup": catchup_info, "has_lesson": has_lesson, "has_notes": has_notes,
-            "build_topics": [graph.topics[t].name for t in step.get("topics", []) if t in graph.topics]}
+    has_lesson = (
+        step["type"] in ("practice", "remediation")
+        and generate.cached_lesson(db, item.topic_id, item.level) is not None
+    )
+    has_notes = step["type"] in ("practice", "remediation") and bool(
+        learner_notes.notes_for(db, item.topic_id, item.level)
+    )
+    return {
+        "type": "item",
+        "step": step,
+        "context": step["type"],
+        "topic": topic,
+        "item": item_payload(item),
+        "progress": progress,
+        "solution_revealed": bool(step.get("assisted")),
+        "source": _source(db, item),
+        "catchup": catchup_info,
+        "has_lesson": has_lesson,
+        "has_notes": has_notes,
+        "build_topics": [graph.topics[t].name for t in step.get("topics", []) if t in graph.topics],
+    }
 
 
 def _lay_out_lesson(s: StudySession, step: dict[str, Any], lesson) -> dict[str, Any]:
@@ -1103,11 +1366,27 @@ def _lay_out_lesson(s: StudySession, step: dict[str, Any], lesson) -> dict[str, 
         ids = part.get("item_ids", [])
         if ids:
             steps.append({"type": "check", **keep, "part": i, "item_id": ids[0], "spare": ids[1:2]})
-    pretest = next((h for h in reversed(s.state.get("history", [])) if h.get("type") == "pretest"
-                    and (h["topic_id"], h["level"]) == (step["topic_id"], step["level"]) and h.get("item_id")), None)
+    pretest = next(
+        (
+            h
+            for h in reversed(s.state.get("history", []))
+            if h.get("type") == "pretest"
+            and (h["topic_id"], h["level"]) == (step["topic_id"], step["level"])
+            and h.get("item_id")
+        ),
+        None,
+    )
     if pretest:
-        steps.append({"type": "check", **keep, "part": len(lesson.content["parts"]) - 1, "item_id": pretest["item_id"],
-                      "spare": [], "pretest": True})
+        steps.append(
+            {
+                "type": "check",
+                **keep,
+                "part": len(lesson.content["parts"]) - 1,
+                "item_id": pretest["item_id"],
+                "spare": [],
+                "pretest": True,
+            }
+        )
     step = {**step, "part": 0}
     state = _state(s)
     state["current"] = step
@@ -1147,7 +1426,12 @@ def minutes_left(s: StudySession) -> int:
 def _progress(s: StudySession) -> dict[str, int]:
     if s.kind == "diagnostic":
         d = s.state["diagnostic"]
-        return {"done": len(d["asked"]), "total": d["max_items"], "minutes_left": minutes_left(s), "past": len(_past(s))}
+        return {
+            "done": len(d["asked"]),
+            "total": d["max_items"],
+            "minutes_left": minutes_left(s),
+            "past": len(_past(s)),
+        }
     done = len(s.state.get("history", []))
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
     out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s))}
@@ -1195,23 +1479,48 @@ def past_step(db: Session, s: StudySession, index: int) -> dict[str, Any] | None
     else:
         if feedback.get("unfamiliar"):
             feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
-        mine, why = (None, "") if feedback.get("unfamiliar") else learner_notes.for_question(
-            db, item, _part_skill(db, item, step))
-        missed = attempt.score is not None and attempt.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" \
+        mine, why = (
+            (None, "")
+            if feedback.get("unfamiliar")
+            else learner_notes.for_question(db, item, _part_skill(db, item, step))
+        )
+        missed = (
+            attempt.score is not None
+            and attempt.score < mastery.CORRECT_SCORE
+            and step["type"] != "diagnostic"
             and not feedback.get("unfamiliar")
-        result = {"attempt_id": attempt.id, "score": attempt.score, "feedback": feedback,
-                  "your_note": {**learner_notes.as_dict(db, mine), "match": why} if mine else None,
-                  "note_prompts": learner_notes.note_prompts(attempt) if missed else []}
-    return {"type": "item", "step": step, "context": step["type"], "topic": topic, "item": item_payload(item),
-            "response": {} if attempt.dont_know else attempt.response, "result": result, **where}
+        )
+        result = {
+            "attempt_id": attempt.id,
+            "score": attempt.score,
+            "feedback": feedback,
+            "your_note": {**learner_notes.as_dict(db, mine), "match": why} if mine else None,
+            "note_prompts": learner_notes.note_prompts(attempt) if missed else [],
+        }
+    return {
+        "type": "item",
+        "step": step,
+        "context": step["type"],
+        "topic": topic,
+        "item": item_payload(item),
+        "response": {} if attempt.dont_know else attempt.response,
+        "result": result,
+        **where,
+    }
 
 
 def explain_prompt(graph: Graph, topic_id: str, level: int) -> str:
     t = graph.topics[topic_id]
-    depth = {2: "how it works and why", 3: "how you'd use it, with a concrete example",
-             4: "the tradeoffs and how it behaves at scale", 5: "how you'd design with it under real constraints"}
-    return (f"Explain **{t.name}** to a junior engineer who hasn't met it before. Cover {depth.get(level, 'the core idea')}, "
-            f"and include one concrete example. Aim for 100-250 words, in your own words.")
+    depth = {
+        2: "how it works and why",
+        3: "how you'd use it, with a concrete example",
+        4: "the tradeoffs and how it behaves at scale",
+        5: "how you'd design with it under real constraints",
+    }
+    return (
+        f"Explain **{t.name}** to a junior engineer who hasn't met it before. Cover {depth.get(level, 'the core idea')}, "
+        f"and include one concrete example. Aim for 100-250 words, in your own words."
+    )
 
 
 # ---------------------------------------------------------------- answering
@@ -1263,9 +1572,20 @@ def submit(
     if unfamiliar:
         outcome.feedback["unfamiliar"] = True
     context = "try_first" if step["type"] == "try_first" else step["type"]
-    attempt = Attempt(item_id=item.id, session_id=s.id, context=context, response=response, dont_know=dont_know,
-                      confidence=confidence, duration_ms=duration_ms, score=outcome.score, feedback=outcome.feedback,
-                      hints_used=hints_used, assisted=assisted, graded_by=outcome.graded_by)
+    attempt = Attempt(
+        item_id=item.id,
+        session_id=s.id,
+        context=context,
+        response=response,
+        dont_know=dont_know,
+        confidence=confidence,
+        duration_ms=duration_ms,
+        score=outcome.score,
+        feedback=outcome.feedback,
+        hints_used=hints_used,
+        assisted=assisted,
+        graded_by=outcome.graded_by,
+    )
     db.add(attempt)
     db.flush()
 
@@ -1288,15 +1608,29 @@ def submit(
         feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
     if step["type"] == "pretest":
         # Held back: the lesson answers it, then it's asked again.
-        return {"attempt_id": attempt.id, "item_id": item.id, "score": None, "feedback": {"verdict": "pretest"},
-                "high_confidence_error": False, "tutor_help": asked, **effects}
+        return {
+            "attempt_id": attempt.id,
+            "item_id": item.id,
+            "score": None,
+            "feedback": {"verdict": "pretest"},
+            "high_confidence_error": False,
+            "tutor_help": asked,
+            **effects,
+        }
     # Your own words, back right after you answer (not when the answer is held back for a catch-up).
     mine, why = (None, "") if unfamiliar else learner_notes.for_question(db, item, _part_skill(db, item, step))
     effects["your_note"] = {**learner_notes.as_dict(db, mine), "match": why} if mine else None
     missed = outcome.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" and not unfamiliar
     effects["note_prompts"] = learner_notes.note_prompts(attempt) if missed else []
-    return {"attempt_id": attempt.id, "item_id": item.id, "score": outcome.score, "feedback": feedback,
-            "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5, "tutor_help": asked, **effects}
+    return {
+        "attempt_id": attempt.id,
+        "item_id": item.id,
+        "score": outcome.score,
+        "feedback": feedback,
+        "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5,
+        "tutor_help": asked,
+        **effects,
+    }
 
 
 MAX_HINTS = 4
@@ -1313,12 +1647,21 @@ def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
 
 
 # What answering shows that "New to me" holds back until the retry.
-REVEAL_KEYS = ("explanation", "reference_answer", "correct_choice", "expected_output", "correct_lines", "accepted",
-               "bug_line", "original")
+REVEAL_KEYS = (
+    "explanation",
+    "reference_answer",
+    "correct_choice",
+    "expected_output",
+    "correct_lines",
+    "accepted",
+    "bug_line",
+    "original",
+)
 
 
-def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt,
-                   taught: bool = False) -> dict[str, Any]:
+def apply_learning(
+    db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt, taught: bool = False
+) -> dict[str, Any]:
     """Update mastery, review schedules and the session queue after an answer. taught: the tutor
     helped with a diagnostic question, so it doesn't show what you already knew."""
     topic_id, level = item.topic_id, item.level
@@ -1326,8 +1669,13 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
         return {"mastery": None, "newly_mastered": False, "knocked_out": []}  # before learning: no evidence
     before = mastery.is_mastered(db.get(mastery.Mastery, (topic_id, level)))
     ev = mastery.attempt_evidence(
-        attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used, assisted=attempt.assisted,
-        dont_know=attempt.dont_know, slow=_slow(item, attempt.duration_ms), context=attempt.context,
+        attempt.score,
+        confidence=attempt.confidence,
+        hints_used=attempt.hints_used,
+        assisted=attempt.assisted,
+        dont_know=attempt.dont_know,
+        slow=_slow(item, attempt.duration_ms),
+        context=attempt.context,
     )
     row = mastery.record_direct(db, topic_id, level, ev)
     for edge in graph.prereqs.get(topic_id, []):
@@ -1339,8 +1687,11 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
     after = mastery.is_mastered(row)
     if after != before and attempt.context != "diagnostic":
         mastery.record_event(db, topic_id, level, "learned" if after else "lost")
-    effects: dict[str, Any] = {"mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": after},
-                               "newly_mastered": after and not before, "knocked_out": []}
+    effects: dict[str, Any] = {
+        "mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": after},
+        "newly_mastered": after and not before,
+        "knocked_out": [],
+    }
 
     if step["type"] == "diagnostic":
         # A right answer you marked as a guess doesn't show you know it: on a multiple-choice
@@ -1361,16 +1712,31 @@ def apply_learning(db: Session, s: StudySession, graph: Graph, step: dict, item:
     if step["type"] in ("review", "remediation", "recall"):
         unit = db.get(ReviewUnit, (topic_id, level))
         if unit is not None:
-            rating = scheduler.rating_for(attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used,
-                                          assisted=attempt.assisted, slow=_slow(item, attempt.duration_ms))
+            rating = scheduler.rating_for(
+                attempt.score,
+                confidence=attempt.confidence,
+                hints_used=attempt.hints_used,
+                assisted=attempt.assisted,
+                slow=_slow(item, attempt.duration_ms),
+            )
             scheduler.review(db, unit, rating)
             effects["next_review"] = scheduler._as_utc(unit.due).isoformat()
         if attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review":
             _requeue_review(s, step)
 
-    if attempt.score >= mastery.CORRECT_SCORE and step["type"] in ("review", "practice", "try_first", "remediation",
-                                                                    "recall", "retry", "check", "retest", "build",
-                                                                    "coding", "testout"):
+    if attempt.score >= mastery.CORRECT_SCORE and step["type"] in (
+        "review",
+        "practice",
+        "try_first",
+        "remediation",
+        "recall",
+        "retry",
+        "check",
+        "retest",
+        "build",
+        "coding",
+        "testout",
+    ):
         effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id, level=level)
 
     if step["type"] in ("practice", "try_first"):
@@ -1406,8 +1772,17 @@ def _change_it_yourself(s: StudySession, topic_id: str, level: int) -> None:
     (Kazemitabaar et al., 2023); delegating code while still learning a skill, without that,
     cut later quiz scores sharply (Anthropic, 2026)."""
     state = _state(s)
-    state["queue"] = [{"type": "coding", "topic_id": topic_id, "level": level, "kinds": ["modify"],
-                       "stage": "modify", "after_delegate": True}, *state.get("queue", [])]
+    state["queue"] = [
+        {
+            "type": "coding",
+            "topic_id": topic_id,
+            "level": level,
+            "kinds": ["modify"],
+            "stage": "modify",
+            "after_delegate": True,
+        },
+        *state.get("queue", []),
+    ]
     _save(s, state)
 
 
@@ -1427,8 +1802,15 @@ def _requeue_review(s: StudySession, step: dict) -> None:
     _save(s, state)
 
 
-def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, level: int, mastered_now: bool,
-                    catchup_id: int | None = None) -> None:
+def _after_practice(
+    db: Session,
+    s: StudySession,
+    graph: Graph,
+    topic_id: str,
+    level: int,
+    mastered_now: bool,
+    catchup_id: int | None = None,
+) -> None:
     tag = {"catchup": catchup_id} if catchup_id else {}
     state = _state(s)
     queue = list(state.get("queue", []))
@@ -1439,11 +1821,11 @@ def _after_practice(db: Session, s: StudySession, graph: Graph, topic_id: str, l
     same = [st for st in queue if st["type"] == "practice" and st["topic_id"] == topic_id and st["level"] == level]
 
     if mastered_now:
-        # Mastered: skip remaining practice, then (from L2 up) ask for an explanation, once per topic.
-        # Not in maths, which is quizzed by doing (generate.kinds_for): prose isn't the skill there.
+        # Mastered: skip remaining practice. No write-up follows: the level's questions were just
+        # answered right, so an essay adds no evidence and, asked seconds after the lesson, tests
+        # recall of its wording. The why is asked by targeted questions at spaced reviews instead.
+        # (An explain step queued by an older session is still served; see `current`.)
         queue = [st for st in queue if st not in same]
-        if level >= 2 and not explained(db, topic_id) and graph.topics[topic_id].track_id not in generate.MATHS_TRACKS:
-            queue.insert(0, {"type": "explain", "topic_id": topic_id, "level": level, **tag})
     elif not same:
         if counts[key] < MAX_PRACTICE_PER_LEVEL:
             queue.insert(0, {"type": "practice", "topic_id": topic_id, "level": level, **tag})
@@ -1469,8 +1851,9 @@ def _after_build(db: Session, graph: Graph, step: dict, attempt: Attempt) -> Non
     from swe_tutor.db.settings_store import set_setting
 
     if attempt.score >= mastery.CORRECT_SCORE:
-        ev = mastery.attempt_evidence(attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used,
-                                      assisted=attempt.assisted)
+        ev = mastery.attempt_evidence(
+            attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used, assisted=attempt.assisted
+        )
         edges = mastery.topic_edges(db)
         for t in step["topics"]:
             if t != step["topic_id"] and edges.get(t):
@@ -1493,8 +1876,11 @@ def _after_check(db: Session, s: StudySession, graph: Graph, step: dict, attempt
         kept = []
         for st in queue:
             pretest = db.get(Item, st["item_id"]) if st.get("pretest") and st.get("item_id") else None
-            if (pretest is not None and (st["topic_id"], st["level"]) == (step["topic_id"], step["level"])
-                    and learner_notes.same_idea(pretest, answered)):
+            if (
+                pretest is not None
+                and (st["topic_id"], st["level"]) == (step["topic_id"], step["level"])
+                and learner_notes.same_idea(pretest, answered)
+            ):
                 skipped = True
                 continue
             kept.append(st)
@@ -1502,13 +1888,21 @@ def _after_check(db: Session, s: StudySession, graph: Graph, step: dict, attempt
         state["queue"] = queue
         _save(s, state)
     if attempt.score < mastery.CORRECT_SCORE and step.get("spare"):
-        queue.insert(0, {**{k: v for k, v in step.items() if k not in ("served_at", "answered", "attempt_id")},
-                         "item_id": step["spare"][0], "spare": []})
+        queue.insert(
+            0,
+            {
+                **{k: v for k, v in step.items() if k not in ("served_at", "answered", "attempt_id")},
+                "item_id": step["spare"][0],
+                "spare": [],
+            },
+        )
         state["queue"] = queue
         _save(s, state)
         return skipped
-    lesson_left = any(st["type"] in ("lesson", "check") and (st["topic_id"], st["level"]) == (step["topic_id"], step["level"])
-                      for st in queue)
+    lesson_left = any(
+        st["type"] in ("lesson", "check") and (st["topic_id"], st["level"]) == (step["topic_id"], step["level"])
+        for st in queue
+    )
     if mastered and not lesson_left and not step.get("interview"):
         _after_practice(db, s, graph, step["topic_id"], step["level"], True, step.get("catchup"))
     return skipped
@@ -1524,15 +1918,25 @@ def _weakest_prereq(db: Session, graph: Graph, topic_id: str) -> tuple[str, int]
     return (best[1], best[2]) if best else None
 
 
-def _submit_explanation(db: Session, s: StudySession, graph: Graph, step: dict, text: str, duration_ms: int | None) -> dict[str, Any]:
+def _submit_explanation(
+    db: Session, s: StudySession, graph: Graph, step: dict, text: str, duration_ms: int | None
+) -> dict[str, Any]:
     topic = graph.topics[step["topic_id"]]
     level = step["level"]
     if not text.strip():
-        result = GradeResult(score=0.0, verdict="incorrect", feedback="No explanation written.", rubric_hits=[],
-                             missing=[], misconceptions=[])
+        result = GradeResult(
+            score=0.0,
+            verdict="incorrect",
+            feedback="No explanation written.",
+            rubric_hits=[],
+            missing=[],
+            misconceptions=[],
+        )
     else:
-        prompt = (f"Topic: {topic.name}\nSummary: {topic.summary}\nKey concepts: {', '.join(topic.key_concepts)}\n"
-                  f"Depth requested: L{level} - {topic.levels.get(str(level), '')}\n\nLearner's explanation:\n{text}")
+        prompt = (
+            f"Topic: {topic.name}\nSummary: {topic.summary}\nKey concepts: {', '.join(topic.key_concepts)}\n"
+            f"Depth requested: L{level} - {topic.levels.get(str(level), '')}\n\nLearner's explanation:\n{text}"
+        )
         db.commit()
         result = llm.structured("grade_deep", prompts.EXPLAIN_GRADER, prompt, GradeResult, max_tokens=4000)
     feedback = result.model_dump()
@@ -1545,8 +1949,13 @@ def _submit_explanation(db: Session, s: StudySession, graph: Graph, step: dict, 
     _save(s, state)
     db.flush()
     _update_notes(db, graph, topic.id)
-    return {"score": result.score, "feedback": feedback, "mastery": {"level": level, "p": round(mastery.mean(row), 3),
-            "mastered": mastery.is_mastered(row)}, "newly_mastered": False, "knocked_out": []}
+    return {
+        "score": result.score,
+        "feedback": feedback,
+        "mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": mastery.is_mastered(row)},
+        "newly_mastered": False,
+        "knocked_out": [],
+    }
 
 
 def open_notes(db: Session, s: StudySession) -> list[dict[str, Any]]:
@@ -1607,9 +2016,15 @@ def _levels_moved(db: Session, s: StudySession) -> dict[str, list[dict[str, Any]
     session, for its recap: what the session achieved, kept with it rather than in the page."""
     from swe_tutor.db.models import ProgressEvent
 
-    events = db.scalars(select(ProgressEvent).where(
-        ProgressEvent.at >= s.started_at, ProgressEvent.at <= (s.ended_at or datetime.now(UTC)),
-        ProgressEvent.estimated.is_(False)).order_by(ProgressEvent.at))
+    events = db.scalars(
+        select(ProgressEvent)
+        .where(
+            ProgressEvent.at >= s.started_at,
+            ProgressEvent.at <= (s.ended_at or datetime.now(UTC)),
+            ProgressEvent.estimated.is_(False),
+        )
+        .order_by(ProgressEvent.at)
+    )
     learned: dict[tuple[str, int], None] = {}
     confirmed: dict[tuple[str, int], None] = {}
     for e in events:
@@ -1620,8 +2035,10 @@ def _levels_moved(db: Session, s: StudySession) -> dict[str, list[dict[str, Any]
             learned.pop(key, None)
         elif e.kind == "confirmed":
             confirmed[key] = None
-    return {"learned": [{"topic_id": t, "level": lvl} for t, lvl in learned],
-            "confirmed": [{"topic_id": t, "level": lvl} for t, lvl in confirmed]}
+    return {
+        "learned": [{"topic_id": t, "level": lvl} for t, lvl in learned],
+        "confirmed": [{"topic_id": t, "level": lvl} for t, lvl in confirmed],
+    }
 
 
 def end(db: Session, s: StudySession) -> StudySession:

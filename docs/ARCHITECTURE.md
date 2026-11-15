@@ -46,8 +46,8 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
    explain, remediation, recall: questions on a resource you marked done, written from its page,
    asked next session and again a week later). Answers update mastery, FSRS review schedules
    (`engine/scheduler.py`) and the queue itself (keep practising until mastered; remediate a
-   weak prerequisite after repeated failure; ask for an explanation after mastering L2+, once
-   per topic). A lesson is shown once: when a level comes round again, its block goes straight
+   weak prerequisite after repeated failure; no write-up after mastering: the explain step is
+   only served when an older session queued one). A lesson is shown once: when a level comes round again, its block goes straight
    to questions, and practice questions can reopen the lesson (`GET /api/lessons/{topic}/{level}`).
    Questions avoid repeating themselves: the writer sees the situations already used on that
    topic and level, and a stocked question that is a near copy of one you've answered (word
@@ -212,6 +212,20 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     reasoning into structured output gets the request refused. Answer
     boxes turn off autocorrect and inline predictions (`ui.AS_TYPED`), which rewrote `>> ` in
     Chrome on macOS.
+
+    **Open-book questions** (`llm/open_book.py`): questions are answered from memory by default,
+    but one that leans on a fact engineers always look up (a flag, a signature, a constant) while
+    still testing how it's applied is asked with a short reference card beside it. New questions
+    are judged as they're stored (`generate.store_items` → `open_book.tag`, purpose `open_book`,
+    Sonnet, budget-gated, one request per batch); the bank was judged once with
+    `scripts/open_book.py` (a dry-run report first, then `--apply REPORT`, `--undo`), or without API
+    credits in a Claude Code session with the `open-book` skill (`--export`, the session fills in the
+    report, `--summarise`); `apply_report` checks every card again, whoever wrote it. The card is
+    `Item.data["open_book"]["reference"]`, sent as the step's `reference` (`session.item_payload`).
+    A question stays closed-book when the judge can't run, or when its card would give the answer
+    away (`open_book.leaks`: the right option, the expected output, or eight words in a row of the
+    model answer). Open-book answers count in full (the card isn't a hint). Interview, codebase,
+    drill and phone questions are never judged, and `phone_fit` keeps open-book ones off the phone.
 
 16. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
     Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`
@@ -518,7 +532,7 @@ Notes are written to be *used*, not just stored, following the learning research
 |---|---|
 | Practice testing is among the most effective study techniques; rereading, highlighting and summarising are among the least (Dunlosky et al., 2013). Retrieval beats concept mapping (Karpicke & Blunt, 2011). | Each topic note's **Practice questions** are self-tests: the question (with its options) is visible and the answer is folded in a callout. |
 | Errors followed by corrective feedback are learned well, and confident errors best (hypercorrection; Metcalfe, 2017). | **Mistakes** lists every wrong answer with your answer, the right one and why, confident mistakes first, plus patterns of misconceptions. A mistake moves to *Fixed* once that topic's level is answered right. |
-| Explaining in your own words improves understanding (self-explanation, g = 0.55; Bisra et al., 2018). | **My explanation** keeps your Feynman-check answer on the topic note; lessons fold the *why* of each worked step. |
+| Explaining in your own words improves understanding (self-explanation, g = 0.55; Bisra et al., 2018). | Lessons fold the *why* of each worked step, and spaced short, scenario and design questions ask targeted why and how; the effect comes from prompting while studying, not from an essay afterwards. **My explanation** keeps any earlier write-up on the topic note. |
 | Monitoring progress, and recording it, helps people reach goals (Harkin et al., 2016). | The **dashboard**: streak, active study time, accuracy, what to continue, reviews due, mistakes, tracks by depth reached. |
 
 Seeing it as a whole: Obsidian's graph of 200 topics, 84 concepts and their ~1,000 links is a
