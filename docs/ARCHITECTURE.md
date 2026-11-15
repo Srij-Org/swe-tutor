@@ -6,19 +6,30 @@ with Claude doing the language work and an Obsidian vault as a readable copy of 
 ```
 Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
                                    │
+                                   ├── curriculum/  reads and validates the YAML curriculum, syncs it into the DB
                                    ├── engine/      the learning science (pure Python, no LLM)
                                    │     graph ─ mastery ─ frontier ─ diagnostic ─ scheduler ─ session ─ prepare
+                                   │     catchup ─ notes ─ stats ─ brain ─ progression ─ project_path ─ rescore
+                                   │     interview ─ ladder ─ own_questions ─ codebase ─ *_import (files → DB)
                                    ├── llm/         everything that talks to Claude
-                                   │     client (routing, cost, budget) ─ generate ─ batch ─ grade ─ tutor ─ resources ─ projects
+                                   │     client (routing, cost, budget) ─ prompts ─ schemas ─ generate ─ batch
+                                   │     grade ─ tutor ─ resources ─ projects ─ open_book ─ prompt_runner ─ interview
                                    ├── runner/      runs your Python and shell answers (subprocess, sandboxed
                                    │                folder) and checks maths answers (sympy)
                                    ├── vault/       writes markdown notes into the Obsidian vault
-                                   └── db/          SQLAlchemy models, SQLite, Alembic migrations
+                                   └── db/          SQLAlchemy models, SQLite (or Postgres for the phone),
+                                                    Alembic migrations, settings, leases, private-repo guard
 ```
+
+`api/` holds one router per area (`learn` sessions and answers, `content` map/topics/projects,
+`meta` status/settings/stats, `interviews`, `codebases`, `pocket` and `cloud` for the phone, `auth`);
+`capabilities.py` says which routes the phone may call. The frontend (`frontend/src/`) has one file
+per page in `pages/`, shared pieces in `components/`, the 3D brain in `brain/`, and the API client
+in `api.ts`.
 
 ## The core loop
 
-1. **Curriculum** (`curriculum/tracks/*.yaml`) defines ~200 topics and their prerequisites. The
+1. **Curriculum** (`curriculum/tracks/*.yaml`) defines over 200 topics and their prerequisites. The
    loader validates it (unique ids, known prerequisites, no cycles) and syncs it into SQLite on
    every start.
 2. **Mastery** (`engine/mastery.py`) keeps a Beta(α, β) belief per (topic, depth level). Every
@@ -61,9 +72,9 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
      asked again after the lesson (pretesting). It's no evidence either way. If a lesson part's
      check on the same idea (concept names that nearly match, `notes.same_idea`) is answered right
      first, the re-ask is dropped: seconds after a right answer it adds nothing.
-   - **Try first** (a question before the lesson) is used from L2 in maths, the learner's strong
-     subject, and elsewhere only from L3 once the level below was mastered directly (expertise
-     reversal: worked examples first for novices).
+   - **Try first** (a question before the lesson) is used from L2 in the tracks the learner marked
+     as known well (`strong_tracks`), and elsewhere only from L3 once the level below was mastered
+     directly (`session.choose_style`; expertise reversal: worked examples first for novices).
    - **Difficulty** follows performance: practice starts easy and gets harder with each right
      answer in a row (`session.target_difficulty`, aiming at roughly 85% right).
    - **Mixing**: once a topic's practice is going well (2 right in a row), its remaining questions
@@ -257,7 +268,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
     sit off the ramp; there are no per-page hues (`Tone` is the accent, a quiet grey or a status),
     and `--faint` text is at least 4.5:1 on the page in both themes. Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
     for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
-    ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-8), the
+    ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-9), the
     regions (tracks, with how many topics are lit) and your status, and warnings also go up once
     as island messages when the app opens. Motion outside sessions is one orchestrated moment per
     page (a title decodes once: `DecodeTitle`) plus what answers your input; motion plays once
@@ -535,7 +546,7 @@ Notes are written to be *used*, not just stored, following the learning research
 | Explaining in your own words improves understanding (self-explanation, g = 0.55; Bisra et al., 2018). | Lessons fold the *why* of each worked step, and spaced short, scenario and design questions ask targeted why and how; the effect comes from prompting while studying, not from an essay afterwards. **My explanation** keeps any earlier write-up on the topic note. |
 | Monitoring progress, and recording it, helps people reach goals (Harkin et al., 2016). | The **dashboard**: streak, active study time, accuracy, what to continue, reviews due, mistakes, tracks by depth reached. |
 
-Seeing it as a whole: Obsidian's graph of 200 topics, 84 concepts and their ~1,000 links is a
+Seeing it as a whole: Obsidian's graph of over 200 topics, about 85 concepts and their ~1,000 links is a
 hairball when everything is shown at once. So `vault/obsidian.py` sets the graph up once (per
 `SETUP_VERSION`, merged with your own settings): it opens on a filtered *knowledge map*
 (topics around their track's hub, coloured by status, orphans and empty links hidden), a
@@ -591,6 +602,13 @@ colours. Study time counts activity, with gaps over 15 minutes counted as breaks
 ## Changing things
 
 - New topics: edit the YAML (see `curriculum/README.md`) or use curriculum research in Settings.
+  `tests/test_curriculum.py` validates tracks and concepts.
 - Schema changes: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`.
-  Migrations run automatically on start.
+  Migrations run automatically on the Mac's start. They only add things (the phone may run a
+  commit behind or ahead), and the new head goes in `db/schema_head.py` (a test checks).
 - Prompts: `llm/prompts.py`. Keep them stable - they are the prompt-cache prefix.
+- A new question kind: `generate.kinds_for` (which tracks and levels get it), a grader in
+  `llm/grade.py`, its rules in `prompts.ITEM_RULES`, and `labels.kindLabel` plus a step test in
+  the frontend.
+- A new page: a file in `frontend/src/pages/`, its route in `main.tsx`, an entry in
+  `components/nav.ts` if it belongs in the menu, and a page test beside it.

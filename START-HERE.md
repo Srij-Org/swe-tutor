@@ -69,8 +69,15 @@ just create a new one and paste that in (**Settings → Claude API → Use a dif
 
 Still on the welcome page, write a few sentences in **About you**: what you've studied, what you
 already know (or that you're completely new), and what you want to get out of this. Every lesson and
-question is written with this in mind. Click **Save about you**, choose where to start in each
-track, and click **Begin**.
+question is written with this in mind. You can also tick any subjects you already know well. Click
+**Save about you**.
+
+Then, under **Where to start**, choose for maths, programming and developer tooling: **Take
+diagnostic** (a short quiz that finds your level, if you've studied it before) or **Start from
+scratch**. Click **Begin**. The other subjects open up as you go.
+
+From here, [docs/GUIDE.md](docs/GUIDE.md) explains what you'll see: sessions, the pages, the
+keyboard shortcuts and what the words mean.
 
 ## Using it every day
 
@@ -80,6 +87,7 @@ track, and click **Begin**.
   in the app). Your progress is saved as you go.
 - **Costs:** **Settings → Claude API** shows what you've spent this month and has a monthly budget
   you can lower. The limit you set on platform.claude.com is the hard stop.
+- **Your Mac must stay on** while you use it, and needs the internet (Claude runs online).
 
 ## Optional: your notes in Obsidian
 

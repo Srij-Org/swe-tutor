@@ -1,12 +1,28 @@
 # SWE Tutor
 
-A local, evidence-based AI tutor for becoming a better software engineer. It finds
-the edge of your understanding with adaptive diagnostics, teaches at your frontier, schedules
-reviews with FSRS, finds resources on the web, guides you through projects, and writes everything into
-an Obsidian vault.
+A personal AI tutor for becoming a better, well-rounded software engineer. It runs on your own Mac,
+uses Claude to write lessons and questions and to mark your answers, and follows what learning
+research says works:
 
-**New here, or not technical? Follow [START-HERE.md](START-HERE.md).** It sets everything up on a Mac
-with one installer and no terminal knowledge.
+- it finds the edge of what you know with a short quiz, then teaches the next thing you're ready for;
+- almost everything is a question, and each idea comes back just before you'd forget it;
+- code, shell commands and maths answers are checked by actually running them;
+- it writes everything you learn into an [Obsidian](https://obsidian.md) notes folder you can browse.
+
+**New here, or not technical? Follow [START-HERE.md](START-HERE.md).** One installer sets everything
+up on a Mac, with no terminal knowledge. Then [docs/GUIDE.md](docs/GUIDE.md) explains the app.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [START-HERE.md](START-HERE.md) | Installing, connecting Claude, updating and removing it |
+| [docs/GUIDE.md](docs/GUIDE.md) | Using the app: sessions, pages, keyboard, costs, common questions |
+| [docs/PHONE.md](docs/PHONE.md) | Optional: reviews on your iPhone (Supabase + Vercel) |
+| [docs/INTERVIEWS.md](docs/INTERVIEWS.md) | Optional: interview practice, and the profile file format |
+| [docs/CODEBASES.md](docs/CODEBASES.md) | Optional: learning a real repository, and its file format |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code fits together, and why it teaches the way it does |
+| [curriculum/README.md](curriculum/README.md) | The curriculum files: tracks, topics, concepts, projects |
 
 ## Setup (once)
 
@@ -18,51 +34,36 @@ builds the frontend, adds the launcher (below) and opens the app. Run it again t
 With uv and pnpm of your own:
 
 ```bash
-make setup          # Python deps (uv), frontend deps (pnpm), frontend build
+make setup
 ```
 
-Create an API key at <https://platform.claude.com/settings/keys> (set a monthly spend limit
-there too), then paste it on the Welcome page (or in Settings → Claude API): it's checked with
-Anthropic and saved to `.env` in this folder. Or put it there yourself:
+Create an API key at <https://platform.claude.com/settings/keys> (set a monthly spend limit there
+too), then paste it on the Welcome page (or in Settings → Claude API): it's checked with Anthropic
+and saved to `.env` in this folder. Other settings you can put in `.env` are listed in
+[.env.example](.env.example).
 
-```
-ANTHROPIC_API_KEY=sk-ant-...
-```
+Then write a few sentences in **About you** (on the Welcome page, later in Settings) and pick any
+tracks you already know well: every lesson, question and grade is written with it in mind. Left
+empty, the tutor assumes no particular background.
 
-In Obsidian, choose **Open folder as vault** and pick `~/Documents/Obsidian/SWE Brain` (the
-tutor creates it on first start). Optional, and set up for you once installed: the community
-plugins **Extended Graph** (typed graph links and views) and **Iconic** (icons by note kind and
-status), and the **Minimal** theme (Appearance → Themes) with its **Minimal Theme Settings** plugin.
-
-Then describe your background and goals in a few sentences in **About you** (on the Welcome page,
-later in Settings), and pick any tracks you already know well: every lesson, question and grade is
-written with it in mind. Left empty, the tutor assumes no particular background.
+Optional: in Obsidian, choose **Open folder as vault** and pick `~/Documents/Obsidian/SWE Brain`
+(the tutor creates it on first start). The community plugins **Extended Graph** and **Iconic** and
+the **Minimal** theme are set up for you once you install them.
 
 ## Daily use
 
 ```bash
-make run            # or: uv run tutor
+make run
 ```
 
 This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews and
-one coding question) and press **Start today's session**. Optional: `make launcher`
-adds a *SWE Tutor* app to `~/Applications`, with a shortcut on the Desktop, so you can start it
-from there, Spotlight or the Dock: it stays in the Dock while the tutor runs, and quitting it (or
-Settings → Quit) stops the tutor. Use the shortcut rather than copying the app: a copy doesn't get
-the launcher's fixes.
-The first time, allow it to use your Documents folder when macOS asks, so it can update your
-Obsidian vault.
+one coding question) and press **Start today's session**. `make launcher` adds a *SWE Tutor* app to
+`~/Applications` with a shortcut on the Desktop (the installer does this for you): it stays in the
+Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor. Use the shortcut
+rather than copying the app: a copy doesn't get the launcher's fixes. The first time, allow it to use
+your Documents folder when macOS asks, so it can update your Obsidian vault.
 
-Keyboard, while answering: `A`–`E` pick an option (on a "Why?" question, the answer and then the
-reason; `Esc` goes back to the answer) · `1`–`4` submit with your confidence · `0` I don't know ·
-`N` new to me (learn the missing ideas first, then come back to the question) · `H` hint (it opens the
-tutor) · `Enter` continue, after a question or a lesson part. While typing in an answer box or the
-code editor, `⌘↵` leaves it so those keys work. Submitting, skipping and ending a session take two
-presses: the first highlights the button, the second (same key or click) confirms, so a stray click
-does nothing. In answer boxes, the symbols above the box insert maths (LaTeX between `$` signs,
-previewed as you type); `⌥M` searches every symbol by name ("sum of", "sigma") and `Tab` jumps to
-the next box in a formula. `?` in a session shows every key; `⌘K` jumps to any page or topic.
-Too much movement? Settings → *Fewer animations* (or macOS's Reduce motion) turns it off.
+Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md).
 
 ## How it teaches
 
@@ -72,7 +73,7 @@ Too much movement? Settings → *Fewer animations* (or macOS's Reduce motion) tu
 | Knowledge frontier (Math Academy) | Prerequisite graph, adaptive diagnostic, implicit review credit |
 | Interleaving | Reviews alternate across tracks |
 | Small learner-paced segments, worked examples | Lessons in 2-4 parts, one skill each, with a check question after each part |
-| Pretesting, productive failure (with prior knowledge) | A question before each new topic; "try first" in maths, worked examples first in programming |
+| Pretesting, productive failure (with prior knowledge) | A question before each new topic; "try first" in tracks you know well (and elsewhere from L3), worked examples first otherwise |
 | Mastery criteria, desirable difficulty | 3 right in a row to move on (partly right keeps the run going); difficulty rises with each right answer; recent answers count most, and one slip doesn't unlearn a level |
 | Learning to work with AI, hand-first | An AI-native track: prompts judged by running them on test cases, specs judged by whether an agent's code passes the tests, then a change you make yourself; Claude Code labs on your own repo |
 | Keep moving forward | A new topic early in every session; *Test out* skips what you already know |
@@ -93,10 +94,12 @@ Too much movement? Settings → *Fewer animations* (or macOS's Reduce motion) tu
 ## Development
 
 ```bash
-make dev            # API on :8765 with reload + Vite on :5173
-make test           # pytest and the frontend tests (fast, no API calls)
+make dev            # API on :8765 with reload + Vite on :5173 (open that one)
+make test           # pytest and the frontend's vitest (fast, offline, no API calls)
 make test-live      # a few real Claude calls (costs cents)
 make check          # lint + type-check + tests
+make build          # rebuild the frontend the app serves (frontend/dist)
 ```
 
-See `docs/ARCHITECTURE.md` for how the code fits together.
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Agents working in this repo also read
+[CLAUDE.md](CLAUDE.md).

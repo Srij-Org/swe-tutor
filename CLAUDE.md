@@ -1,91 +1,140 @@
-# SWE Tutor - notes for Claude
+# SWE Tutor - notes for agents
 
-Personal learning app (goal: a better, well-rounded software engineer, with an interest in applied AI
-and ML systems). Keep the app's wording about that goal, never about founding engineers or startups.
-See docs/ARCHITECTURE.md for the design.
-Who's learning is data, not code: the `learner_profile` setting ("About you" in Settings) fills
-`prompts.LEARNER_PROFILE` in every system prompt (`llm/client.py`), and `strong_tracks` marks the tracks
-they know well. Never write one learner's background into prompts, code or tests.
+A personal learning app whose goal is a better, well-rounded software engineer (with an interest in
+applied AI and ML systems). Keep its wording about that goal, never about founding engineers or
+startups. Design: docs/ARCHITECTURE.md. Users' docs: README.md, START-HERE.md, docs/GUIDE.md; keep
+them plain-English and in step with what you change.
 
-- Backend: Python 3.13, uv, FastAPI, SQLAlchemy 2 + Alembic, SQLite (`data/tutor.db`, gitignored).
-- Frontend: `frontend/` - Vite, React 19, TypeScript, Tailwind v4, TanStack Query, react-router 8.
-- Claude calls only go through `src/swe_tutor/llm/client.py` (per-purpose model routing, cost log,
-  budget, server-side refusal fallbacks). Default models: Sonnet 5.5 for routine work, Opus 5.5 for
-  judgement-heavy work; see `db/settings_store.py`.
-- Never point dev scripts or tests at the real data dir or the real vault
-  (`~/Documents/Obsidian/SWE Brain`); use `TUTOR_DATA_DIR` / `TUTOR_VAULT_DIR` temp paths.
+**Who's learning is data, not code.** The `learner_profile` setting ("About you") fills
+`prompts.LEARNER_PROFILE` in every system prompt (`llm/client.py`); `strong_tracks` marks tracks they
+know well. Write prompts, code and tests for any learner, with no one person's background in them.
 
+## Map
+
+| Where | What |
+|---|---|
+| `src/swe_tutor/api/` | FastAPI routers: `learn` (sessions, answers), `content`, `meta`, `interviews`, `codebases`, `pocket`/`cloud`/`auth` (phone) |
+| `src/swe_tutor/engine/` | Learning logic, no model calls: `mastery`, `frontier`, `diagnostic`, `scheduler` (FSRS), `session` (step queue), `prepare` (writes ahead) |
+| `src/swe_tutor/llm/` | All Claude calls via `client.py`; `prompts.py`, `schemas.py`, `generate.py` (kinds, checks, bank), `grade.py`, `batch.py` |
+| `src/swe_tutor/runner/` | Runs Python/shell answers sandboxed, checks maths with sympy |
+| `src/swe_tutor/vault/` | Obsidian notes (`notes.py` templates, `writer.py` marker blocks) |
+| `src/swe_tutor/db/` | `models.py`, `settings_store.py` (defaults, incl. per-purpose models), `private.py`, `leases.py` |
+| `curriculum/` | YAML tracks, concepts, projects (format: curriculum/README.md) |
+| `frontend/src/` | Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router 8: `pages/`, `components/`, `brain/`, `api.ts` |
+
+Stack: Python 3.13 with uv, SQLAlchemy 2 + Alembic, SQLite at `data/tutor.db` (gitignored; Postgres
+for the phone). Frontend uses pnpm.
+
+## Every task
+
+- Dev scripts and tests use temp `TUTOR_DATA_DIR` / `TUTOR_VAULT_DIR` paths, away from the real data
+  dir and the real vault (`~/Documents/Obsidian/SWE Brain`).
+- Claude calls go only through `llm/client.py` (per-purpose model routing, cost log, budget,
+  server-side refusal fallbacks). Defaults: Sonnet 5.5 for routine work, Opus 5.5 for judgement.
+  A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
+  `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
+- Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix.
+- "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; reference it rather than a literal.
 - Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without
-  threads: queued jobs wait until a test calls `preparer.drain()`, and conftest resets the queue.
-- A new session step type needs handling in `prepare.needs`/`readiness`/`step_key` (or a preset
-  `item_id`), `session.current`/`apply_learning`, and the frontend's `CONTEXT_LABEL`.
-- "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; never hard-code a threshold.
-- Open-book questions (`llm/open_book.py`) carry `Item.data["open_book"]` (a reference card, never the answer):
-  judged in `store_items`, never interview/codebase/drill/phone questions, and kept off the phone by `phone_fit`.
-- Interview prep (docs/INTERVIEWS.md, `engine/interview.py`): its questions are items with `application_id` set;
-  any new query that picks bank questions must filter `Item.application_id.is_(None)` (as `generate.load_bank` does).
-  Profiles in `data/interviews/profiles/` are imported with no model calls; check them with
-  `uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles`.
+  threads: queued jobs wait until a test calls `preparer.drain()`; conftest resets the queue.
+- Any query that picks bank questions filters `Item.application_id.is_(None)` (as
+  `generate.load_bank` does), so interview questions stay in drills.
+- Topic-picking code respects drill-only tracks (`loader.is_drill_track`/`is_drill_topic`) and repo
+  tracks (`loader.is_repo_track`); see Interviews and Codebases below.
+- The running app (SWE Tutor.app, :8765) serves `frontend/dist`: run `make build` after frontend
+  changes before checking there.
 
-Interview ladder (docs/INTERVIEWS.md "The ladder", `engine/ladder.py` pure rules, `engine/interview.py` picks): design
-and coding questions are asked at your rung, built up from one section to whole timed questions. Technique topics
-(`iv-...`, track `interviewing`) are drill-only: `loader.is_drill_track`/`is_drill_topic` keep them out of the
-frontier, review units (`scheduler.ensure_unit` returns None), goals and focus sessions, and the phone; the Map puts
-them in the distributed lobe (`brain/regions.ts sharedRegion`). Their lessons, guides and practice questions ship in
-`curriculum/interview/` (owned by the built-in `interview-practice` application, status `builtin`, never listed);
-check with `uv run python -m swe_tutor.engine.method_import --check curriculum/interview`.
-"My questions" (`engine/own_questions.py`, slug `my-questions`, profile `own: true`) holds questions you paste in:
-never listed with applications and never steering daily learning; prepared with the API (`interview_own`) or by the
-`my-questions` skill, its items keep `interview.original`. Waiting ones live in its `state["own_pending"]`.
+## Commands
 
-Codebases (docs/CODEBASES.md, `engine/codebase.py`, `engine/repo_import.py`): a repo's files are written by the
-`codebase-profile` skill and imported with no model calls. Its items have `repo_id` and their `topic_id` is always one of
-its own track's (`rp-<slug>-...`, track `repo-<slug>`; or, for a repo folded into a curriculum track with `repo.track`,
-that track's, e.g. this app's `codebase` track). For a `repo-` track nothing is written in the app
-(`prepare.needs` skips its topics; `generate.select_item`/`select_retest`/`get_lesson` defer to its bank). `additions=`
-also loads each repo's `imported-track.yaml` from `data/repos/`. Daily sessions never start a repo topic (reviews only)
-and the phone never sees one (`generate.phone_eligible`). A private repo's content is stripped from every flush by
-`db/private.py` (items, lessons, attempts, chats, notes, explanations, repos): change those tables through the ORM
-only, never bulk `update()`/`insert()`, or private code reaches the shared database.
+`make test` (pytest, then vitest; keep it fast and offline), `make check` (ruff + tsc + tests),
+`make build`, `make dev` (API :8765 with reload + Vite :5173). Frontend tests sit beside the code
+(`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic, and components driven
+like a user (keys, clicks) against a faked `fetch`. A new page, step type or question kind gets one.
 
-The ember brain (`engine/brain.py` heat, `frontend/src/brain/`): three.js loads only where `webglAvailable()` (never in
-jsdom), so tests see the still fallback; geometry is pure (`brain/layout.ts`, `cortex.ts`, `fibres.ts`) and tested on
-its own. Pages drive the brain through `brain/stage.ts` (never import `brain/scene` statically: it pulls in three.js); a
-page test mocks `useBrainDrawable` to see its 3D view. Ember draws it Molten (`crust.ts`), Ash draws Instrument dust. The
-owner chose "dimmer": its light stays red and orange (never yellow) and nothing blooms, and charts follow it
-(`charts.rampAt`, `--lvl-*` stop at orange; topic marks keep the full ramp); overlapping light takes the
-brightest (`MaxEquation`) rather than adding up. Check looks in `frontend/lab.html` (dev server, no API calls).
+## Changing things
 
-Frontend conventions (docs/ARCHITECTURE.md §18): a `useMutation` whose error is drawn beside its button sets
-`meta: { inline: true }` (otherwise a failure raises an island message); page-level query errors use `PageError` with
-`onRetry`; overlays use `Dialog` (`ui.tsx`) and shortcut handlers use `typing()`/`acting()` (`focus.ts`); pages use
-`PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a link styled as a button is a
-`LinkButton`; counts go through `plural()` (`text.ts`) and question kinds through `kindLabel()` (`labels.ts`). Tones are
-`accent | muted | good | warn | bad` only: green, amber and red mean status.
+- **Schema**: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`. New NOT
+  NULL columns get a `server_default`. Migrations only add things (the phone may run a commit behind
+  or ahead), and the new head goes in `db/schema_head.py` (a test checks).
+- **Curriculum**: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core
+  concept); `tests/test_curriculum.py` validates both. Track ids that get special question kinds are
+  in `generate.kinds_for`.
+- **Added topics** (catch-ups, research, interview proposals) live in `data/added-topics.yaml`, the
+  learner's data. Pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curriculum`
+  call that syncs the DB (tests pass none). `additions=` also loads each repo's
+  `data/repos/*/imported-track.yaml`.
+- **Session step type**: handle it in `prepare.needs`/`readiness`/`step_key` (or a preset
+  `item_id`), `session.current`/`apply_learning`, and `CONTEXT_LABEL` (`components/session/labels.ts`).
+- **Vault note layout**: bump `VAULT_VERSION` (`vault/writer.py`); older notes are rebuilt once,
+  keeping the learner's text (`writer.rebuild`). Aliased links inside tables escape the pipe
+  (`notes.aliased(..., in_table=True)`).
+- **Open-book questions** (`llm/open_book.py`): `Item.data["open_book"]` holds a reference card that
+  never contains the answer. Judged in `generate.store_items`; interview, codebase, drill and phone
+  questions are never judged, and `phone_fit` keeps open-book ones off the phone.
 
-Setup for non-technical people: START-HERE.md and `scripts/install.sh` (via `Install SWE Tutor.command`), which
-downloads pinned, checksummed uv and Node into `.tools/`. Keep its versions in step with `.python-version`, pnpm's
-`packageManager` and the Node engine range; the API key is pasted in the app (`POST /settings/api-key` writes `.env`).
+## Phone (docs/PHONE.md)
 
-Commands: `make test` (pytest, then the frontend's vitest; must stay fast and offline), `make check`, `make build`.
-Frontend tests live beside the code (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic,
-and components driven like a user would (keys, clicks) against a faked `fetch`. A new page, step type or question
-kind gets one.
-Schema change: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`, and give
-new NOT NULL columns a `server_default`.
-Curriculum: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core concept);
-`tests/test_curriculum.py` validates both.
-Topics created for the learner by catch-ups live in `data/added-topics.yaml` (their data, not the repo's):
-pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curriculum` call that syncs the DB
-(never in tests).
-Vault: changing a note layout needs a `VAULT_VERSION` bump; older notes are rebuilt once, keeping the
-learner's text (`writer.rebuild`). Aliased links inside tables must escape the pipe (`notes.aliased(..., in_table=True)`).
-
-Phone (docs/PHONE.md): the same app runs on Vercel with TUTOR_MODE=cloud against a shared Supabase Postgres
-(TUTOR_DATABASE_URL; SQLite stays the default and tests stay on it). Its API is an allowlist
+The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Postgres
+(`TUTOR_DATABASE_URL`); SQLite stays the default and tests stay on it. Its API is an allowlist
 (`capabilities.CLOUD_ROUTES`); it never runs code, writes the vault or migrates. So:
-- Migrations only add things (the phone may run a commit behind or ahead), and a new one goes in
-  `db/schema_head.py` (a test checks).
-- No SQLite-only SQL: JSON fields through `Item.data["key"].as_...()`, booleans bound, ordering explicit.
+- Portable SQL only: JSON fields through `Item.data["key"].as_...()`, booleans bound, ordering explicit.
 - Pages keep a fixed query count (`tests/test_query_budget.py`): on Postgres each query is a round trip.
-- Phone reviews are `review` steps with `phone: True` in `pocket` sessions; their questions pass `generate.phone_fit`.
+- Phone reviews are `review` steps with `phone: True` in `pocket` sessions; their questions pass
+  `generate.phone_fit`.
+
+## Interviews (docs/INTERVIEWS.md, `engine/interview.py`)
+
+- Interview questions are items with `application_id` set. Profiles in `data/interviews/profiles/`
+  import with no model calls; check with
+  `uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles`.
+- **Ladder** (`engine/ladder.py` pure rules, `interview.py` picks): design and coding questions are
+  asked at your rung, built up from one section to whole timed questions.
+- **Technique topics** (`iv-...`, track `interviewing`) are drill-only: kept out of the frontier,
+  review units (`scheduler.ensure_unit` returns None), goals, focus sessions and the phone; the Map
+  puts them in the distributed lobe (`brain/regions.ts sharedRegion`). Their content ships in
+  `curriculum/interview/`, owned by the built-in `interview-practice` application (status `builtin`,
+  never listed); check with `uv run python -m swe_tutor.engine.method_import --check curriculum/interview`.
+- **My questions** (`engine/own_questions.py`, slug `my-questions`, profile `own: true`): questions
+  the learner pastes in. Never listed with applications, never steering daily learning; prepared via
+  the API (`interview_own`) or the `my-questions` skill; items keep `interview.original`; waiting ones
+  live in its `state["own_pending"]`.
+
+## Codebases (docs/CODEBASES.md, `engine/codebase.py`, `engine/repo_import.py`)
+
+- A repo's files are written by the `codebase-profile` skill and imported with no model calls.
+- Its items have `repo_id`, and their `topic_id` is always one of its own track's (`rp-<slug>-...`,
+  track `repo-<slug>`), or, for a repo folded into a curriculum track with `repo.track`, that track's
+  (this app's repo folds into `codebase`).
+- For a `repo-` track nothing is written in the app: `prepare.needs` skips its topics;
+  `generate.select_item`/`select_retest`/`get_lesson` defer to its bank. Daily sessions never start a
+  repo topic (reviews only) and the phone never sees one (`generate.phone_eligible`).
+- **Private repos**: `db/private.py` strips their content from every flush (items, lessons, attempts,
+  chats, notes, explanations, repos). Change those tables through the ORM only; a bulk
+  `update()`/`insert()` bypasses the guard and sends private code to the shared database.
+
+## The ember brain (`engine/brain.py` heat, `frontend/src/brain/`)
+
+- three.js loads only where `webglAvailable()` (never in jsdom), so tests see the still fallback.
+  Geometry is pure (`brain/layout.ts`, `cortex.ts`, `fibres.ts`) and tested on its own.
+- Pages drive it through `brain/stage.ts`; import `brain/scene` only dynamically (it pulls in
+  three.js). A page test mocks `useBrainDrawable` to see its 3D view.
+- Ember draws it Molten (`crust.ts`), Ash draws Instrument dust. The owner chose "dimmer": light
+  stays red and orange (never yellow), nothing blooms, overlapping light takes the brightest
+  (`MaxEquation`). Charts follow it (`charts.rampAt`, `--lvl-*` stop at orange; topic marks keep the
+  full ramp). Check looks in `frontend/lab.html` (dev server, no API calls).
+
+## Frontend conventions (docs/ARCHITECTURE.md §18)
+
+- A `useMutation` whose error is drawn beside its button sets `meta: { inline: true }` (otherwise a
+  failure raises an island message); page-level query errors use `PageError` with `onRetry`.
+- Overlays use `Dialog` (`ui.tsx`); shortcut handlers use `typing()`/`acting()` (`focus.ts`).
+- Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a
+  link styled as a button is a `LinkButton`.
+- Counts go through `plural()` (`text.ts`), question kinds through `kindLabel()` (`labels.ts`).
+- Tones are `accent | muted | good | warn | bad` only: green, amber and red mean status.
+
+## Installer (START-HERE.md, `scripts/install.sh`)
+
+For non-technical people, via `Install SWE Tutor.command`: downloads pinned, checksummed uv and Node
+into `.tools/`. Keep its versions in step with `.python-version`, pnpm's `packageManager` and the
+Node engine range. The API key is pasted in the app (`POST /settings/api-key` writes `.env`).

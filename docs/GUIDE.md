@@ -1,0 +1,127 @@
+# Using SWE Tutor
+
+A plain-English guide to the app, for after you've set it up ([START-HERE.md](../START-HERE.md)).
+No technical knowledge needed.
+
+## The idea in one minute
+
+SWE Tutor teaches software engineering the way good tutors do: it works out what you already know,
+teaches the next thing you're ready for, and brings each idea back just before you'd forget it.
+Almost everything is a question, because answering from memory is what makes things stick.
+
+- **Topics** are single things to learn ("Loops", "Database indexes"). There are over 200.
+- **Tracks** group topics into subjects: Maths, Python, Developer tooling, Databases, AI engineering
+  and so on.
+- **Levels** are how deep you know a topic, from 1 to 5:
+  1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design with it.
+  Each topic has a *target* level, the depth worth reaching.
+- **Prerequisites**: some topics need others first. A topic opens once the topics it needs are deep
+  enough. The set of topics you can start right now is your **frontier**.
+- **Reviews** are quick questions on things you've learned, timed so each comes back just as you're
+  about to forget it. A level only shows as confirmed (✅) after its first review.
+
+You don't need to manage any of this. Press **Start today's session** and the app picks for you.
+
+## A daily session
+
+1. On **Today**, pick a length: 15 minutes (a *minimum day*: your reviews and one coding question),
+   30, 45, or the full plan. A weekly target in Settings keeps it steady rather than daily.
+2. The session mixes reviews, one or two new topics, and a short coding block.
+3. A new topic starts with a question before the lesson (it's fine to get it wrong: trying first
+   helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
+4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
+5. Anything you miss comes back with a fresh question at the end of the session and next time.
+
+While answering you rate your **confidence** (1 to 4). Being sure and wrong is flagged, because
+those are the mistakes most worth fixing.
+
+### When you're stuck
+
+- **Hint** (`H`) opens the tutor, who guides you one step at a time without giving the answer away.
+- **I don't know** (`0`) is an honest answer, and better than a guess.
+- **New to me** (`N`) means the question uses ideas you haven't met. You tick which ones, and the
+  tutor teaches those first, then brings the question back. If an idea isn't in the curriculum
+  yet, it adds a topic for it.
+- **Skip** a question that's broken or unclear (click twice). **Dispute** a mark you think is wrong,
+  and it's checked again.
+
+### Keyboard
+
+`A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me ·
+`H` hint · `Enter` continue · `⌘↵` leave an answer box so those keys work · `?` every shortcut ·
+`⌘K` jump to any page or topic · `M` the menu, then `1`-`9` for a page.
+
+On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
+
+Submitting, skipping and ending a session take two presses, so a stray click does nothing.
+
+For maths, the symbols above an answer box insert notation (previewed as you type), `⌥M` searches
+every symbol by name ("sum of", "sigma"), and `Tab` jumps to the next box in a formula.
+
+Too much movement on screen? **Settings → Fewer animations** turns it off (as macOS's Reduce motion
+does).
+
+## The pages
+
+| Page | What it's for |
+|---|---|
+| **Today** | Start a session, see what's due, your active project, and the brain of what you know |
+| **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
+| **Library** | Short videos and articles the tutor found for topics you're studying. Mark one done and you get a few questions on it later |
+| **Projects** | Four builds that tie the tracks together (a notes app in the terminal, then an API, then search by meaning, then an AI tool). Each milestone is reviewed from the code in your own folder |
+| **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
+| **Stats** | Questions per day, how well your confidence matches your results, and what Claude has cost |
+| **Settings** | About you, your budget and weekly target, which Claude model does what, your notes, and the curriculum |
+| **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style (optional, see below) |
+| **Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it (optional, see below) |
+
+Each topic also has its own page (from the Map or `⌘K`): its levels, your notes, lessons, and
+**Test out** if you think you already know it (two hard questions; get both right and it's marked
+known).
+
+## Your notes in Obsidian
+
+Everything you learn is also written as linked notes in a folder called **SWE Brain** in your
+Documents. Open it in [Obsidian](https://obsidian.md) (free) to browse it as a map. Each topic note
+has practice questions with folded answers, your mistakes, and a **My notes** section that is yours:
+the tutor never changes it, and reads it when writing your lessons.
+
+## Costs
+
+Claude writes your lessons and questions and marks your answers, and Anthropic charges a little for
+each. Ways the app keeps that down:
+
+- Questions for tomorrow are written overnight at half price.
+- **Settings → Claude API** shows this month's spending and a monthly budget the app stops at.
+- The spend limit you set on platform.claude.com is the hard stop.
+
+## The optional extras
+
+These are for people comfortable with a little more setup. You can ignore them entirely.
+
+- **Interviews** and **Codebases** are set up by [Claude Code](https://claude.com/claude-code)
+  (a separate tool) writing files that the app reads, which saves API credits. The guides are
+  [INTERVIEWS.md](INTERVIEWS.md) and [CODEBASES.md](CODEBASES.md). Interview questions you paste in
+  yourself (**My questions**) can be prepared inside the app instead.
+- **Reviews on your phone**: the same app online, sharing one database with your Mac. Needs free
+  accounts on Supabase and Vercel; see [PHONE.md](PHONE.md).
+
+## Common questions
+
+**I already know some of this.** On the Welcome page, choose **Take diagnostic** for a track: a
+short quiz finds your level, and each right answer also credits what that topic builds on. Later
+tracks offer their own diagnostic on Today once you can reach them. And **Test out**
+on any topic page. In **Settings → About you** you can mark tracks you know well, so their lessons
+let you try first instead of starting with examples.
+
+**I got something wrong that I knew.** One miss doesn't undo a learned level: it brings a review
+back sooner. Two misses in a row does.
+
+**A question is wrong.** Use **Dispute** after it's marked. If it's broken, **Skip** it (click twice).
+
+**I missed a few days.** Nothing is lost. Reviews pile up a little; a 15-minute minimum day clears
+the most urgent ones first.
+
+**Can I change what it teaches?** Settings has curriculum research: describe an area and the tutor
+proposes topics for you to approve. Topics added for you live in your own data, not in the app's
+files.
