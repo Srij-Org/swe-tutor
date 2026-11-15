@@ -5,6 +5,7 @@ import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { escapeLooseDollars } from './math/dollars'
 import { matricesToLatex, MathsNotation } from './math/notation'
 import { MermaidDiagram } from './MermaidDiagram'
 
@@ -94,7 +95,7 @@ export function Markdown({
           ),
         }}
       >
-        {maths ? matricesToLatex(children) : children}
+        {escapeLooseDollars(maths ? matricesToLatex(children) : children)}
       </ReactMarkdown>
     </div>
   )
