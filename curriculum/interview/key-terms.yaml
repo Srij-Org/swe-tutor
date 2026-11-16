@@ -1,0 +1,269 @@
+# The key-term catalogue's general terms (engine/key_terms.py): ideas any interview's design questions
+# may lean on, shared by every drill, so a term got in one drill is got in all. Each has an id, a
+# name, a card (what it is, why it matters, a small example) and optionally a curriculum topic_id and
+# aliases (other ids that mean the same idea). Their check questions ship in
+# practice/key-terms.yaml (two each). A profile points at these by id, adds a `note` for how a term
+# shows up in its business, and defines only the terms its own domain needs. Format:
+# docs/INTERVIEWS.md, "Key terms".
+
+key_terms:
+  - id: nfr
+    name: Functional and non-functional requirements
+    card: |
+      **Functional** requirements are what the system *does*, as verbs: "create a paste", "read it by link".
+      **Non-functional** requirements are how *well*: scale (1M a day), latency (under 200 ms), availability
+      (stays up), durability (never loses data), consistency (everyone sees the same thing).
+
+      A strong requirements section has both, puts numbers or assumptions on the non-functional ones, says
+      which matters most, and says what's out of scope.
+  - id: qps-estimate
+    name: From a day's traffic to requests per second
+    card: |
+      A day is 86,400 seconds; round it to **100,000**. So:
+
+      - 1M a day ≈ **10 a second**; 100M a day ≈ 1,000 a second.
+      - **Peak** is a multiple of the average (×2 to ×10), or the day squeezed into its busy hours.
+      - Reads vs writes: say the ratio ("10 reads per write") and estimate each.
+
+      Then say what it decides: under ~1,000 a second one database copes; far above that you need caching or sharding.
+  - id: storage-estimate
+    name: Estimating storage
+    card: |
+      **Storage = new items a day × size of one × days kept.**
+
+      Sizes worth knowing: a tweet-length text ≈ 300 bytes; a row with a few fields ≈ 1 KB; a web page ≈ 100 KB;
+      a phone photo ≈ 2–3 MB. Units: KB 10³, MB 10⁶, GB 10⁹, TB 10¹², PB 10¹⁵.
+
+      Example: 1M pastes a day × 10 KB × 365 × 5 years ≈ 18 TB. Finish with what it means: fits on a few
+      disks, belongs in object storage, or needs sharding.
+  - id: rate-limit-algorithms
+    aliases: [rate-limiting]
+    topic_id: be-api-design
+    name: Rate-limiting algorithms
+    card: |
+      A rate limiter caps how many requests a client makes in a time window. Common ways to count:
+
+      - **Fixed window**: a counter per minute that resets. Simple; lets a double burst through at the boundary.
+      - **Sliding window**: counts the last 60 seconds at any moment. Smoother; a bit more to store.
+      - **Token bucket**: a bucket refills at a steady rate (10 tokens a second, up to 100); each request takes
+        one; empty means rejected. Allows short bursts but holds the average. Most common in practice.
+  - id: http-429
+    name: HTTP 429 and Retry-After
+    card: |
+      **429 Too Many Requests** is the HTTP status for "you've hit your limit". A good API also sends a
+      **Retry-After** header (seconds to wait) and often headers showing the limit and what's left
+      (`X-RateLimit-Remaining`).
+
+      Clients should back off and retry after that time, not hammer the API. A 429 is different from a 503
+      (the server itself is overloaded or down).
+  - id: shared-counter
+    name: A counter shared by many servers
+    card: |
+      With 20 API servers behind a load balancer, each server counting on its own lets a client get 20× its
+      limit. The counters must live in one **shared, fast store**, usually **Redis**.
+
+      Redis `INCR` is **atomic** (two servers incrementing at once never lose a count) and a key can expire
+      (`EXPIRE`) at the end of its window. One round trip to Redis is about a millisecond, which fits a
+      limiter's latency budget.
+  - id: fail-open-closed
+    name: Fail open or fail closed
+    card: |
+      When a safety component itself breaks (the rate limiter's store is down), you choose:
+
+      - **Fail open**: let requests through unchecked. The service stays up, but unprotected.
+      - **Fail closed**: reject requests. Safe, but the limiter's failure becomes an outage.
+
+      General APIs usually fail open; things where abuse is costly (logins, payments) fail closed.
+  - id: websockets
+    name: WebSockets and open connections
+    card: |
+      For chat-like apps the server must **push** messages the moment they arrive. A **WebSocket** keeps one
+      two-way connection open per online user.
+
+      So you estimate **concurrent connections** (say 10M online users → 10M open sockets; one server holds
+      maybe 50k–100k → hundreds of servers) and you need to know *which* server holds a user's socket to
+      deliver to them, often via a shared lookup or pub/sub.
+  - id: fanout
+    name: Fan-out on write vs on read
+    card: |
+      A news feed shows posts from everyone you follow. Two ways to build it:
+
+      - **Fan-out on write**: when someone posts, copy it into each follower's feed list. Reads are fast; a post
+        by someone with 10M followers means 10M writes.
+      - **Fan-out on read**: build the feed when it's opened, by pulling recent posts from each followee. Writes
+        are cheap; reads are slow.
+
+      Most real systems mix them: write for ordinary accounts, read for celebrities.
+  - id: seat-hold
+    name: Holding a seat without selling it twice
+    card: |
+      A booking takes minutes (checkout, payment), so a seat is first **held** for a short time, then
+      **booked** or released.
+
+      A hold is a row with an **expiry** (10 minutes). Two people must never hold the same seat: let the
+      database decide, with a **unique constraint** on (show, seat) for active holds, or a conditional update
+      (`UPDATE seats SET held_by = ? WHERE id = ? AND held_by IS NULL`): exactly one wins.
+  - id: idempotency
+    name: Idempotency and idempotency keys
+    aliases: [idempotency-key]
+    topic_id: be-resilience
+    card: |
+      An operation is **idempotent** if doing it twice has the same effect as doing it once. It matters
+      because networks fail *after* the work is done: a timeout doesn't tell you whether the other side
+      created the order or sent the message, so a blind retry can do it twice.
+
+      Ways to get it: the caller sends an **idempotency key** (a unique ID per logical request) that the
+      server remembers, returning the first result for a repeat; or you put a reference you control on the
+      record and **look it up before retrying**; or you **upsert** by a unique key. Then retries are safe.
+  - id: retry-dlq
+    name: Retries, backoff and dead-letter queues
+    card: |
+      Work in a **queue** survives failures: a worker takes a message, tries it, and only removes it on success.
+
+      Failed attempts are **retried with exponential backoff** (1 s, 2 s, 4 s...) so a struggling provider isn't
+      swamped. After N failures the message goes to a **dead-letter queue (DLQ)**: kept, not lost, for a person
+      or a later job to look at. A **circuit breaker** can stop calling a provider that keeps failing.
+  - id: crawl-frontier
+    name: A crawler's frontier and politeness
+    card: |
+      The **URL frontier** is the queue of pages still to fetch. A crawler loops: take a URL, fetch it, extract
+      its links, add the new ones to the frontier, and remember what's been **seen** (a hash set or Bloom
+      filter) so it doesn't fetch pages twice.
+
+      **Politeness**: don't hammer one site. Keep a queue per host with a delay between requests, and obey
+      `robots.txt`.
+  - id: sorted-set
+    name: Sorted sets (for leaderboards)
+    card: |
+      A **sorted set** (Redis `ZSET`) keeps members ordered by a score. Updating a score and asking "what rank
+      is this player?" or "who's in the top 100?" are both **O(log n)**.
+
+      Memory: each entry is roughly the member ID plus a score plus overhead, say ~100 bytes; 10M players ≈ 1 GB,
+      which fits in one machine's memory.
+  - id: object-storage
+    name: Object storage
+    card: |
+      **Object storage** (Amazon S3, Google Cloud Storage) stores files ("objects") by key: put, get, delete.
+      It's cheap per terabyte, effectively unlimited, very durable (copies kept across data centres), and
+      slower per request than a database.
+
+      Pattern: big blobs (paste bodies, photos, documents) go in object storage; their **metadata** (owner,
+      key, created, expiry) goes in a database row pointing to them.
+  - id: cache-aside
+    name: Caching (cache-aside)
+    card: |
+      A **cache** (Redis, Memcached, a CDN) keeps hot data in memory so most reads skip the database.
+
+      **Cache-aside**: on a read, check the cache; on a miss, read the database and put the result in the
+      cache with a **TTL** (expiry). On a write, update the database and delete the cached copy. Works best when
+      reads far outnumber writes and a few items are very popular.
+  - id: unique-ids
+    name: Unique IDs across many servers
+    card: |
+      Many servers creating IDs at once must never clash. Options:
+
+      - **Random IDs** (UUIDs, or random base-62 codes): no coordination; short codes need a collision check.
+      - **A central counter** handing out **ranges** (server A gets 1–1,000, B 1,001–2,000): short, unique,
+        little coordination.
+      - **Snowflake-style**: time + server number + sequence, unique and roughly time-ordered.
+
+      **Base 62** (a–z, A–Z, 0–9): 7 characters give 62⁷ ≈ 3.5 trillion codes.
+  - id: training-serving-skew
+    name: Training-serving skew and feature stores
+    card: |
+      A model learns from features computed one way in training (a batch job over history) and is served
+      features computed another way (live code). If the two differ even slightly, the model sees inputs
+      it never trained on: **training-serving skew**, a quiet cause of bad predictions.
+
+      A **feature store** computes each feature once and serves the same values to training (as of each past
+      moment) and to live serving.
+  - id: delayed-labels
+    name: Delayed labels
+    card: |
+      Some outcomes are only known later: a card payment is reported as fraud weeks after it happened (a
+      chargeback). So the **labels are delayed**.
+
+      Consequences: recent data looks "clean" because its fraud hasn't been reported yet; train only on data
+      old enough for labels to have arrived, and expect the model to lag behind new fraud tactics.
+  - id: rag-chunks
+    name: RAG, chunks and retrieval
+    card: |
+      **RAG** (retrieval-augmented generation): to answer from a company's documents, first **retrieve** the
+      most relevant passages, then give them to the model with the question, and ask it to answer from them
+      with citations.
+
+      Documents are split into **chunks** (a few hundred tokens, with some overlap), each embedded into a vector
+      index. Good chunking and retrieval matter more than the model: if the right passage isn't retrieved,
+      the answer can't be right.
+  - id: two-stage-ranking
+    name: Two-stage ranking (retrieve, then rank)
+    card: |
+      Scoring millions of items with a heavy model for every request is too slow. So:
+
+      1. **Candidate generation** (retrieval): cheap methods pick a few hundred likely items fast (embeddings
+         nearest neighbours, popular items, items from followed creators).
+      2. **Ranking**: a heavier model scores just those candidates with rich features, within the latency budget.
+  - id: envelope-maths
+    name: Back-of-the-envelope estimates
+    topic_id: ds-estimation
+    card: |
+      Rough numbers that decide the design, never precise arithmetic. The recipe:
+
+      1. **Per day → per second**: a day is ~86,400 s; call it **100,000**. 1M a day ≈ 10 a second.
+      2. **Peak**: multiply the average (×3 to ×10), or squeeze the day into its busy hours.
+      3. **Storage** = items per day × size of one × days kept.
+      4. **Units**: KB = 10³ bytes, MB = 10⁶, GB = 10⁹, TB = 10¹².
+
+      Always end with what the number *means*: "fits on one machine", "needs a queue", "storage is cheap here".
+  - id: llm-tokens
+    name: Tokens and model cost
+    topic_id: ai-cost-latency
+    card: |
+      Models read and write **tokens**, roughly ¾ of a word each (1,000 tokens ≈ 750 words; a page of text is
+      about 500–800 tokens, a page *image* more). You pay per million tokens, and **output costs more than
+      input** (often 5×).
+
+      Cost = calls × (input tokens × input price + output tokens × output price) / 1,000,000.
+      Example: 10,000 calls a day reading 3,000 tokens at $3 per million is $90 a day before output.
+  - id: multi-tenancy
+    name: Multi-tenancy
+    topic_id: db-data-modelling
+    card: |
+      One system serving many customers (**tenants**), each seeing only its own data. Three layouts:
+
+      - **Shared tables** with a `tenant_id` column on every row: cheapest to run; a missed filter leaks data.
+      - **Schema per tenant**: same database, separate tables. A middle ground.
+      - **Database per tenant**: strongest isolation, the most to operate.
+
+      Postgres **row-level security** can enforce the tenant filter in the database itself, so no query can
+      forget it. Caches, search indexes and queues need the tenant in their keys too.
+  - id: review-queue
+    name: Confidence thresholds and a review queue
+    topic_id: agt-verification
+    card: |
+      An automation shouldn't be all-or-nothing. Each decision or extracted field gets a **confidence
+      score**. Above a **threshold** it goes through on its own ("straight-through"); below it, it lands in a
+      **review queue** where a person checks it.
+
+      The threshold is a dial: higher means fewer mistakes get through but more human work. Decisions that
+      are costly when wrong get a person whatever the score. People's corrections are your best evaluation
+      and training data.
+  - id: offline-online-evals
+    name: Offline and online evaluation
+    topic_id: ai-evals
+    card: |
+      **Offline**: run the system on a fixed, labelled **golden set** (a few hundred real cases with the right
+      answers) and score it, before anything goes live and after every change. It catches regressions cheaply.
+
+      **Online**: measure it on real traffic: **shadow mode** first (it runs, people still do the work, you
+      compare), then live measures such as how often people correct it and errors found later.
+  - id: deterministic-vs-model
+    name: Plain code vs a model
+    topic_id: ai-tools-agents
+    card: |
+      Use a model only where the input is messy language: reading an email, classifying a document, drafting a
+      reply. Use plain code for anything with a right answer or a rule: dates, amounts, permissions, routing,
+      what policy allows.
+
+      Rule of thumb: models **propose**, code **decides and checks**. That keeps money, legal rules and
+      permissions out of the model's hands.

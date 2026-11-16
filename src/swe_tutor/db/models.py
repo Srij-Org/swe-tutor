@@ -134,10 +134,12 @@ class LearnerNote(Base):
     topic_id: Mapped[str] = mapped_column(String, index=True)
     level: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
-    attempt_id: Mapped[int | None] = mapped_column(ForeignKey("attempts.id", name="fk_learner_notes_attempt_id_attempts"),
-                                                   nullable=True)
-    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id", name="fk_learner_notes_item_id_items"),
-                                                nullable=True)
+    attempt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("attempts.id", name="fk_learner_notes_attempt_id_attempts"), nullable=True
+    )
+    item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("items.id", name="fk_learner_notes_item_id_items"), nullable=True
+    )
     part: Mapped[str] = mapped_column(String, default="", server_default="")  # a lesson part's skill
     check: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
@@ -206,8 +208,9 @@ class Item(Base):
     application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"), nullable=True, index=True)
     # Set for questions about a codebase you're studying (engine/codebase.py). Their topic is always
     # one of that repo's own topics, so they never mix into a curriculum topic's bank.
-    repo_id: Mapped[int | None] = mapped_column(ForeignKey("repos.id", name="fk_items_repo_id_repos"), nullable=True,
-                                                index=True)
+    repo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("repos.id", name="fk_items_repo_id_repos"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
@@ -526,6 +529,26 @@ class InterviewCard(Base):
     last_attempt_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class KeyTerm(Base):
+    """A key term in the shared catalogue (engine/key_terms.py): one idea a design question leans
+    on, the same in every drill, so a term got in one is got in all. Its check questions are items
+    with `interview.term` naming it (by its id or one of its aliases)."""
+
+    __tablename__ = "key_terms"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    card: Mapped[str] = mapped_column(Text)
+    # Other ids that mean the same idea (an older or another profile's name for it).
+    aliases: Mapped[list[str]] = mapped_column(JSON, default=list)
+    topic_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # builtin (curriculum/key-terms.yaml) | profile | written | mistakes
+    source: Mapped[str] = mapped_column(String(20), default="builtin", server_default="builtin")
+    # The application whose file or drill added it (none for builtin terms).
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 # ---------------------------------------------------------------- codebases
 
 
@@ -558,7 +581,8 @@ class Repo(Base):
     state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Your own project, linked to an interview past-work entry (its Defend questions join those drills).
     application_id: Mapped[int | None] = mapped_column(
-        ForeignKey("applications.id", name="fk_repos_application_id_applications"), nullable=True)
+        ForeignKey("applications.id", name="fk_repos_application_id_applications"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     imported_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

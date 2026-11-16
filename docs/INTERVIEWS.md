@@ -77,24 +77,46 @@ A design question leans on words you may not know yet: a rate limiter needs toke
 responses; an order-entry agent needs RFQs, ERPs and review queues. The ladder teaches *how* to
 answer a section; key terms teach *what the question is about* (`engine/key_terms.py`).
 
-- A profile file (or a practice file in `curriculum/interview/practice/`) lists `key_terms`, each
-  with an `id`, a `name` and a short `card`: what it is, why it matters in this business, and a
-  small example (60-150 words, Markdown).
-- Each term gets **two check questions**: role-knowledge questions (`mcq` or `short`, difficulty
-  1-2) with `interview.term: <id>`. Two, so a missed term can be asked again another way.
+**One catalogue, shared by every drill.** Each idea is one term, with one id, wherever it comes
+up, so a term you get right in one drill is got in all of them: learn rate limiting in a Telemachus
+drill and a Hexa question that needs it goes straight to the design. A term's check questions are
+pooled too: a missed term can come back with another profile's question.
+
+- **General terms ship with the app** in `curriculum/interview/key-terms.yaml` (rate limiting,
+  idempotency, multi-tenancy, estimates, tokens, evaluation...), each with two check questions in
+  `curriculum/interview/practice/key-terms.yaml`. Check the catalogue before defining a term: if
+  it's there, point at it by id.
+- **A profile file** lists `key_terms` in three shapes:
+  - a catalogue term it has something to say about: `{id: idempotency, note: ...}`. The note (a
+    sentence or two: how this business meets it, with its numbers) shows under the general card;
+  - its own name for a catalogue term: `{id: bucket, same_as: rate-limit-algorithms}`;
+  - a term only its business needs: `{id, name, card}`. The card says what it is, why it matters
+    here and gives a small example (60-150 words, Markdown). It joins the catalogue, so a later
+    profile can point at it by id.
+- Each term a profile defines gets **two check questions**: role-knowledge questions (`mcq` or
+  `short`, difficulty 1-2) with `interview.term: <id>`. Two, so a missed term can be asked again
+  another way. A catalogue term needs none (its checks already exist), though a profile may add its own.
+  **A check never repeats the card's worked example**: if the card turns £50M at £40 into 3,400
+  orders a day, its check asks about £18M at £30. Asking you to recall what the card taught (429
+  means "too many requests") is fine, since the card is put away while you answer.
 - A design question lists the terms it needs in `interview.needs` (two or three per section;
   the estimates sections need the arithmetic terms too).
 
-In a drill, below the top rung, each term a design unit needs that you haven't got right yet is
-checked first, its card open above the question, and the unit waits until you've got it. A missed
-term comes back with its other question; once a term has no check left to ask in that drill, the
-unit goes ahead with the cards beside it. The check fails a file where a needed term has no check
-question, and warns about a term nothing uses. Editing `needs` or a card in a profile you've
-already imported updates the questions on the next import.
+In a drill, below the top rung, each term a design unit needs that you haven't got right yet, in
+any drill, is checked first, and the unit waits until you've got it. A new term's card comes first,
+on its own; "Ask me the question" puts it away (a term you've got is asked with no card), and it
+comes back with your marks. A missed term comes back with another of its questions (the profile's own first); once a term
+has no check left to ask in that drill, the unit goes ahead with the cards beside it. The check
+fails a file where a needed term has no check question anywhere, and warns about a term nothing uses,
+a card for a term that's already in the catalogue (that card is ignored: use `note`), and a check
+whose answer is on its card or note. Editing `needs`, notes, a card or a check question in a profile
+you've already imported updates the questions on the next import.
 
 ```yaml
 key_terms:
-  - id: token-bucket
+  - id: idempotency                  # a catalogue term: just what's particular to this business
+    note: The connector's PO call can time out after the supplier accepted it.
+  - id: token-bucket                 # a term the catalogue doesn't have
     name: Token bucket
     card: |
       A bucket refills at a steady rate (10 tokens a second, up to 100); each request takes one...

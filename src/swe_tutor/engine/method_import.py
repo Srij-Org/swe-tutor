@@ -42,9 +42,10 @@ from swe_tutor.engine.interview_import import (
     ImportReport,
     Problem,
     _imported_keys,
+    add_key_terms,
     build_item,
     check_key_terms,
-    read_key_terms,
+    refresh_checks,
     sync_key_terms,
 )
 from swe_tutor.llm import generate
@@ -272,16 +273,17 @@ def _import_practice(db: Session, graph: Graph, folder: Path, report: MethodRepo
     app = practice_app(db)
     seen = _imported_keys(db, [app.id]).get(app.id, set())
     questions = _read(folder, "practice", "questions", report)
-    # Key terms (engine/key_terms.py) may sit in any practice file; they belong to the practice entry.
-    terms: dict[str, dict[str, str]] = {}
-    for path in sorted((folder / "practice").glob("*.y*ml")) if (folder / "practice").is_dir() else []:
-        try:
-            raw = (yaml.safe_load(path.read_text()) or {}).get("key_terms")
-        except yaml.YAMLError:
-            continue  # (reported by _read)
-        terms.update(read_key_terms(raw, f"practice/{path.name}", report))
-    check_key_terms(terms, [q for _, q in questions], "practice", report)
+    # Key terms (engine/key_terms.py): the catalogue's general terms (loaded first, in import_method),
+    # each checked by practice questions here, which ship with the app.
+    terms = add_key_terms(db, [], "practice", report, "builtin", None, graph)
+    # (every general term needs its checks here: they're what other drills fall back on)
+    from swe_tutor.engine import key_terms
+
+    cards = {t: v["card"] for t, v in key_terms.catalogue(db).terms.items()}
+    check_key_terms(terms, [q for _, q in questions], "practice", report, [], set(), cards)
     sync_key_terms(db, app.id, [q for _, q in questions], terms, seen)
+    general = [{**q, "interview": {"provenance": "general", **(q.get("interview") or {})}} for _, q in questions]
+    refresh_checks(db, graph, app.id, general, "practice", terms, seen, run_code=run_code)
     for file, q in questions:
         key = str(q.get("import_key") or "").strip()
         if key in seen:
@@ -293,6 +295,15 @@ def _import_practice(db: Session, graph: Graph, folder: Path, report: MethodRepo
             seen.add(key)
             report.questions_added += 1
     _check_sets(db, app, report)
+
+
+def _import_catalogue(db: Session, graph: Graph, folder: Path, report: MethodReport) -> None:
+    """The key-term catalogue's general terms (key-terms.yaml), which every drill shares."""
+    from swe_tutor.engine import key_terms
+
+    added = key_terms.load_builtin(db, folder / key_terms.CATALOGUE_FILE, set(graph.topics))
+    report.errors += [Problem(key_terms.CATALOGUE_FILE, where, msg) for where, msg in added.errors]
+    report.warnings += [Problem(key_terms.CATALOGUE_FILE, where, msg) for where, msg in added.warnings]
 
 
 def _check_sets(db: Session, app: JobApplication, report: MethodReport) -> None:
@@ -317,6 +328,7 @@ def import_method(db: Session, graph: Graph, folder: Path, run_code: bool = True
     report = MethodReport()
     if "iv-design-requirements" not in graph.topics:
         return report  # a curriculum without the interview technique track (tests' small ones)
+    _import_catalogue(db, graph, folder, report)
     _import_lessons(db, graph, folder, report)
     _import_practice(db, graph, folder, report, run_code)
     db.flush()

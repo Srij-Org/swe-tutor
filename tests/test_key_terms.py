@@ -232,6 +232,7 @@ def test_the_shipped_rate_limiter_question_checks_its_key_terms_first(db, graph,
     for name in ("design-sections.yaml", "design-sets.yaml", "key-terms.yaml"):
         shutil.copy(SHIPPED / "practice" / name, folder / "practice")
     (folder / "practice" / "coding.yaml").write_text(CODING)
+    shutil.copy(SHIPPED / "key-terms.yaml", folder)
     report = method_import.import_method(db, graph, folder)
     assert report.errors == [] and report.warnings == []
     limiter = by_key(db, "pr-s0-ratelimiter")
@@ -245,3 +246,116 @@ def test_the_shipped_rate_limiter_question_checks_its_key_terms_first(db, graph,
     s = interview.start_drill(db, app)
     first = first_interview(s)
     assert first.get("term") == "nfr" and first["for_app"] == app.id
+
+
+DELTA = textwrap.dedent("""
+    company: Delta
+    role: Backend Engineer
+    profile:
+      summary: One design round.
+      rounds:
+        - {type: design, count: 1, minutes: 45}
+    key_terms:
+      - {id: token-bucket, note: "Delta's partners each get their own bucket."}
+      - {id: bucket, same_as: token-bucket}
+      - {id: http-429, name: Too many requests, card: A different card for the same term.}
+    questions:
+""")
+
+
+def write_delta(tmp_path, needs="[bucket]"):
+    folder = tmp_path / "delta"
+    folder.mkdir(exist_ok=True)
+    stages = "".join(SET.format(n=n, needs=needs if n == 0 else "[]").replace("g-d1", "d-d1") for n in range(5))
+    (folder / "delta.yaml").write_text(DELTA + textwrap.indent(stages, "  "))
+    return folder
+
+
+def test_a_profile_points_at_catalogue_terms_with_its_own_note_and_aliases(db, graph, gamma, tmp_path):
+    report = interview_import.import_profiles(db, graph, write_delta(tmp_path))
+    assert report.errors == []
+    # Delta's own name for the term resolves to the one term; it needs no check of its own.
+    assert by_key(db, "d-d1-0").data["interview"]["needs"] == ["token-bucket"]
+    cat = key_terms.catalogue(db)
+    assert cat.resolve("bucket") == "token-bucket" and len(cat.terms) == 2
+    # Redefining a term someone else added keeps the catalogue's card (with a warning).
+    assert any("http-429" in str(w) and "already in the catalogue" in str(w) for w in report.warnings)
+    assert cat.terms["http-429"]["name"] == "HTTP 429"
+
+
+def test_a_term_got_in_one_profile_is_got_in_every_other(db, graph, gamma, tmp_path, marker):  # noqa: F811
+    interview_import.import_profiles(db, graph, write_delta(tmp_path, needs="[bucket, http-429]"))
+    teach_everything(db)
+    # Gamma's drill: both terms checked and got.
+    s = interview.start_drill(db, gamma)
+    assert sorted(until_design(db, s)) == ["http-429", "token-bucket"]
+    # Delta's drill doesn't ask them again: straight to its own design section.
+    delta = db.query(JobApplication).filter_by(slug="delta").one()
+    s = interview.start_drill(db, delta)
+    assert until_design(db, s) == []
+    assert current_item(db, s).data["import_key"] == "d-d1-0"
+    shown = study.current(db, s)["interview"]["key_terms"]
+    assert [(t["id"], t["got"]) for t in shown] == [("token-bucket", True), ("http-429", True)]
+    assert shown[0]["note"] == "Delta's partners each get their own bucket."
+
+
+def test_a_term_missed_in_one_profile_is_checked_with_anothers_question(db, graph, gamma, tmp_path, marker):  # noqa: F811
+    interview_import.import_profiles(db, graph, write_delta(tmp_path))
+    teach_everything(db)
+    delta = db.query(JobApplication).filter_by(slug="delta").one()
+    s = interview.start_drill(db, delta)
+    check = first_interview(s)
+    # Delta has no check of its own: Gamma's is asked, marked as part of Delta's drill.
+    assert check["term"] == "token-bucket" and check["application_id"] == gamma.id and check["for_app"] == delta.id
+    step = study.current(db, s)
+    assert step["interview"]["key_term"]["name"] == "Token bucket"
+
+
+def test_every_shipped_catalogue_term_has_two_shipped_checks(db, graph):
+    from test_interview_ramp import SHIPPED
+
+    from swe_tutor.engine import method_import
+
+    report = method_import.import_method(db, graph, SHIPPED, run_code=False)
+    assert report.errors == [] and report.warnings == []
+    cat = key_terms.catalogue(db)
+    assert cat.terms and all(t["source"] == "builtin" for t in cat.terms.values())
+    by_term = key_terms.checks(db, list(cat.terms))
+    assert {t: len(by_term.get(t, [])) for t in cat.terms if len(by_term.get(t, [])) < 2} == {}
+
+
+def test_a_check_that_repeats_its_cards_worked_example_gives_the_answer_away():
+    card = "£50M a year at £40 AOV is 1.25M orders, about 3,400 a day. **429** means too many requests."
+
+    def mcq(prompt, answer):
+        return {"kind": "mcq", "prompt": prompt, "choices": ["About 340", answer], "answer_index": 1}
+
+    assert key_terms.giveaway(card, mcq("£50M a year at £40 an order: how many orders a day?", "About 3,400")) == ["3400"]
+    # Other numbers: the learner works it out.
+    assert key_terms.giveaway(card, mcq("£20M a year at £25 an order: how many a day?", "About 2,200")) == []
+    # Recalling a fact the card taught is the point of a check, not a giveaway.
+    assert key_terms.giveaway(card, mcq("What status says you're over a rate limit?", "429")) == []
+    short = {"kind": "short", "prompt": "Turn £50M at £40 into orders a day.",
+             "interview": {"points": [{"point": "About 3,400 a day"}]}}
+    assert key_terms.giveaway(card, short) == ["3400"]
+
+
+def test_the_import_warns_about_a_check_whose_card_gives_its_answer_away(db, graph, tmp_path):
+    folder = write_profile(tmp_path)
+    text = (folder / "gamma.yaml").read_text().replace(
+        "and an empty bucket means wait.", "and an empty bucket means wait. 10 tokens refilling 1 a second let 11 through.")
+    text = text.replace('points: [{point: "The stored tokens plus the refill"', 'points: [{point: "11 requests"')
+    (folder / "gamma.yaml").write_text(text)
+    report = interview_import.import_profiles(db, graph, folder)
+    assert [str(w) for w in report.warnings if "g-t2" in str(w) and "card" in str(w)]
+
+
+def test_a_changed_check_question_is_updated_where_it_was_imported(db, graph, gamma, tmp_path):
+    before = by_key(db, "g-t2")
+    folder = write_profile(tmp_path)
+    text = (folder / "gamma.yaml").read_text()
+    (folder / "gamma.yaml").write_text(text.replace("holds 10 tokens and refills 1 a second", "holds 20 tokens and refills 2 a second"))
+    report = interview_import.import_profiles(db, graph, folder)
+    after = by_key(db, "g-t2")
+    assert report.questions_added == 0 and after.id == before.id
+    assert "holds 20 tokens" in after.prompt and after.data["interview"]["term"]["id"] == "token-bucket"

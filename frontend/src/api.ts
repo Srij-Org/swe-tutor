@@ -502,9 +502,10 @@ export type InterviewInfo = {
   key_terms?: KeyTerm[]
 }
 
-/** A building block of a design question, checked before you piece it together. `got`: one of its
- * checks was marked right. */
-export type KeyTerm = { id: string; name: string; card: string; got: boolean }
+/** A building block of a design question, checked before you piece it together: one term in the
+ * shared catalogue, so `got` (one of its checks marked right) holds in every drill. `note`: how this
+ * profile's business uses it. */
+export type KeyTerm = { id: string; name: string; card: string; note?: string; got: boolean }
 
 // ---------------------------------------------------------------- the interview ladder (engine/ladder.py)
 

@@ -418,8 +418,10 @@ in `api.ts`.
       model, high-level design, a deep dive with the follow-ups), each marked on its own topic,
       with a Mermaid diagram previewed as you write. ML roles get ML stages.
     - **Key terms** (`engine/key_terms.py`): a design question lists the building blocks it leans
-      on (`interview.needs`); each is a term with a card and check questions (knowledge items
-      with `interview.term`). Below the ladder's top rung, a unit's terms not yet got (no check
+      on (`interview.needs`); each is a term in one shared catalogue (`key_terms` table: id, name,
+      card, aliases; general ones from `curriculum/interview/key-terms.yaml`, the rest added by
+      profile files) with check questions in any profile (knowledge items with `interview.term`,
+      which also carry the profile's note). Got is global: any check of the term marked right. Below the ladder's top rung, a unit's terms not yet got (no check
       marked right) are checked first, the card above each check, instead of the unit; the unit
       waits while those checks are queued (`unit_steps` returns nothing, and `pick_next` writes
       nothing meanwhile), and goes ahead with the cards beside it once no check is left to ask.

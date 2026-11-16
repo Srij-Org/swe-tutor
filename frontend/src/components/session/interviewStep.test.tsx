@@ -252,17 +252,35 @@ describe('the interview ladder', () => {
 describe('key terms', () => {
   const bucket = { id: 'token-bucket', name: 'Token bucket', card: 'A bucket refills at a **steady rate**.', got: false }
 
-  it('puts a new term\'s card, open, above the question that checks it', () => {
+  it('shows a new term\'s card first, then puts it away while you answer, and brings it back with the marks', async () => {
     show(item('short', { prompt: 'What does a token bucket do with a burst?' }), info({ key_term: bucket }))
     expect(screen.getByText('Key term · Token bucket')).toBeTruthy()
-    const card = screen.getByText('steady rate').closest('details')!
-    expect(card.open).toBe(true)
     expect(screen.getByText(/New key term:/)).toBeTruthy()
+    expect(screen.getByText('steady rate')).toBeTruthy()
+    expect(screen.queryByText('What does a token bucket do with a burst?')).toBeNull()
+    expect(screen.queryByLabelText('Your answer')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask me the question' }))
+    expect(screen.getByText('What does a token bucket do with a burst?')).toBeTruthy()
+    expect(screen.queryByText('steady rate')).toBeNull()
+    expect(screen.getByText(/comes back with your marks/)).toBeTruthy()
+
+    replies.push(result(1))
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Lets it through up to the size' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    expect(await screen.findByText('steady rate')).toBeTruthy()
   })
 
-  it('keeps a term already got folded away', () => {
-    show(item('short'), info({ key_term: { ...bucket, got: true } }))
-    expect(screen.getByText('steady rate').closest('details')!.open).toBe(false)
+  it('shows how this profile uses a shared term under its card', () => {
+    show(item('short'), info({ key_term: { ...bucket, note: 'Each partner gets **its own** bucket.' } }))
+    expect(screen.getByText('here')).toBeTruthy()
+    expect(screen.getByText('its own')).toBeTruthy()
+  })
+
+  it('asks a term already got straight away, with its card put away', () => {
+    show(item('short', { prompt: 'What does a token bucket do with a burst?' }), info({ key_term: { ...bucket, got: true } }))
+    expect(screen.getByText('What does a token bucket do with a burst?')).toBeTruthy()
+    expect(screen.queryByText('steady rate')).toBeNull()
   })
 
   it('lists a design question\'s terms beside it, saying which are not got yet', () => {

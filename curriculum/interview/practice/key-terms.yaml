@@ -1,200 +1,6 @@
-# Key terms for the practice design questions (engine/key_terms.py): the building blocks a question
-# leans on, each with a short card and check questions asked (card first) before that question, until
-# one is right. The questions that need them list them in `interview.needs` (design-sections.yaml,
-# design-sets.yaml). Format: docs/INTERVIEWS.md, "Key terms".
-
-key_terms:
-  - id: nfr
-    name: Functional and non-functional requirements
-    card: |
-      **Functional** requirements are what the system *does*, as verbs: "create a paste", "read it by link".
-      **Non-functional** requirements are how *well*: scale (1M a day), latency (under 200 ms), availability
-      (stays up), durability (never loses data), consistency (everyone sees the same thing).
-
-      A strong requirements section has both, puts numbers or assumptions on the non-functional ones, says
-      which matters most, and says what's out of scope.
-  - id: qps-estimate
-    name: From a day's traffic to requests per second
-    card: |
-      A day is 86,400 seconds; round it to **100,000**. So:
-
-      - 1M a day ≈ **10 a second**; 100M a day ≈ 1,000 a second.
-      - **Peak** is a multiple of the average (×2 to ×10), or the day squeezed into its busy hours.
-      - Reads vs writes: say the ratio ("10 reads per write") and estimate each.
-
-      Then say what it decides: under ~1,000 a second one database copes; far above that you need caching or sharding.
-  - id: storage-estimate
-    name: Estimating storage
-    card: |
-      **Storage = new items a day × size of one × days kept.**
-
-      Sizes worth knowing: a tweet-length text ≈ 300 bytes; a row with a few fields ≈ 1 KB; a web page ≈ 100 KB;
-      a phone photo ≈ 2–3 MB. Units: KB 10³, MB 10⁶, GB 10⁹, TB 10¹², PB 10¹⁵.
-
-      Example: 1M pastes a day × 10 KB × 365 × 5 years ≈ 18 TB. Finish with what it means: fits on a few
-      disks, belongs in object storage, or needs sharding.
-  - id: rate-limit-algorithms
-    name: Rate-limiting algorithms
-    card: |
-      A rate limiter caps how many requests a client makes in a time window. Common ways to count:
-
-      - **Fixed window**: a counter per minute that resets. Simple; lets a double burst through at the boundary.
-      - **Sliding window**: counts the last 60 seconds at any moment. Smoother; a bit more to store.
-      - **Token bucket**: a bucket refills at a steady rate (10 tokens a second, up to 100); each request takes
-        one; empty means rejected. Allows short bursts but holds the average. Most common in practice.
-  - id: http-429
-    name: HTTP 429 and Retry-After
-    card: |
-      **429 Too Many Requests** is the HTTP status for "you've hit your limit". A good API also sends a
-      **Retry-After** header (seconds to wait) and often headers showing the limit and what's left
-      (`X-RateLimit-Remaining`).
-
-      Clients should back off and retry after that time, not hammer the API. A 429 is different from a 503
-      (the server itself is overloaded or down).
-  - id: shared-counter
-    name: A counter shared by many servers
-    card: |
-      With 20 API servers behind a load balancer, each server counting on its own lets a client get 20× its
-      limit. The counters must live in one **shared, fast store**, usually **Redis**.
-
-      Redis `INCR` is **atomic** (two servers incrementing at once never lose a count) and a key can expire
-      (`EXPIRE`) at the end of its window. One round trip to Redis is about a millisecond, which fits a
-      limiter's latency budget.
-  - id: fail-open-closed
-    name: Fail open or fail closed
-    card: |
-      When a safety component itself breaks (the rate limiter's store is down), you choose:
-
-      - **Fail open**: let requests through unchecked. The service stays up, but unprotected.
-      - **Fail closed**: reject requests. Safe, but the limiter's failure becomes an outage.
-
-      General APIs usually fail open; things where abuse is costly (logins, payments) fail closed.
-  - id: websockets
-    name: WebSockets and open connections
-    card: |
-      For chat-like apps the server must **push** messages the moment they arrive. A **WebSocket** keeps one
-      two-way connection open per online user.
-
-      So you estimate **concurrent connections** (say 10M online users → 10M open sockets; one server holds
-      maybe 50k–100k → hundreds of servers) and you need to know *which* server holds a user's socket to
-      deliver to them, often via a shared lookup or pub/sub.
-  - id: fanout
-    name: Fan-out on write vs on read
-    card: |
-      A news feed shows posts from everyone you follow. Two ways to build it:
-
-      - **Fan-out on write**: when someone posts, copy it into each follower's feed list. Reads are fast; a post
-        by someone with 10M followers means 10M writes.
-      - **Fan-out on read**: build the feed when it's opened, by pulling recent posts from each followee. Writes
-        are cheap; reads are slow.
-
-      Most real systems mix them: write for ordinary accounts, read for celebrities.
-  - id: seat-hold
-    name: Holding a seat without selling it twice
-    card: |
-      A booking takes minutes (checkout, payment), so a seat is first **held** for a short time, then
-      **booked** or released.
-
-      A hold is a row with an **expiry** (10 minutes). Two people must never hold the same seat: let the
-      database decide, with a **unique constraint** on (show, seat) for active holds, or a conditional update
-      (`UPDATE seats SET held_by = ? WHERE id = ? AND held_by IS NULL`): exactly one wins.
-  - id: idempotency-key
-    name: Idempotency keys
-    card: |
-      An **idempotency key** is a unique ID the caller sends with a request ("send notification
-      `n-8f3a...`"). The server remembers the keys it has processed, so a **retried request with the same key
-      isn't done twice**, it just returns the first result.
-
-      It turns "send" into something safe to retry after a timeout. Keys are kept for a while (a day), often
-      in a table with a unique index.
-  - id: retry-dlq
-    name: Retries, backoff and dead-letter queues
-    card: |
-      Work in a **queue** survives failures: a worker takes a message, tries it, and only removes it on success.
-
-      Failed attempts are **retried with exponential backoff** (1 s, 2 s, 4 s...) so a struggling provider isn't
-      swamped. After N failures the message goes to a **dead-letter queue (DLQ)**: kept, not lost, for a person
-      or a later job to look at. A **circuit breaker** can stop calling a provider that keeps failing.
-  - id: crawl-frontier
-    name: A crawler's frontier and politeness
-    card: |
-      The **URL frontier** is the queue of pages still to fetch. A crawler loops: take a URL, fetch it, extract
-      its links, add the new ones to the frontier, and remember what's been **seen** (a hash set or Bloom
-      filter) so it doesn't fetch pages twice.
-
-      **Politeness**: don't hammer one site. Keep a queue per host with a delay between requests, and obey
-      `robots.txt`.
-  - id: sorted-set
-    name: Sorted sets (for leaderboards)
-    card: |
-      A **sorted set** (Redis `ZSET`) keeps members ordered by a score. Updating a score and asking "what rank
-      is this player?" or "who's in the top 100?" are both **O(log n)**.
-
-      Memory: each entry is roughly the member ID plus a score plus overhead, say ~100 bytes; 10M players ≈ 1 GB,
-      which fits in one machine's memory.
-  - id: object-storage
-    name: Object storage
-    card: |
-      **Object storage** (Amazon S3, Google Cloud Storage) stores files ("objects") by key: put, get, delete.
-      It's cheap per terabyte, effectively unlimited, very durable (copies kept across data centres), and
-      slower per request than a database.
-
-      Pattern: big blobs (paste bodies, photos, documents) go in object storage; their **metadata** (owner,
-      key, created, expiry) goes in a database row pointing to them.
-  - id: cache-aside
-    name: Caching (cache-aside)
-    card: |
-      A **cache** (Redis, Memcached, a CDN) keeps hot data in memory so most reads skip the database.
-
-      **Cache-aside**: on a read, check the cache; on a miss, read the database and put the result in the
-      cache with a **TTL** (expiry). On a write, update the database and delete the cached copy. Works best when
-      reads far outnumber writes and a few items are very popular.
-  - id: unique-ids
-    name: Unique IDs across many servers
-    card: |
-      Many servers creating IDs at once must never clash. Options:
-
-      - **Random IDs** (UUIDs, or random base-62 codes): no coordination; short codes need a collision check.
-      - **A central counter** handing out **ranges** (server A gets 1–1,000, B 1,001–2,000): short, unique,
-        little coordination.
-      - **Snowflake-style**: time + server number + sequence, unique and roughly time-ordered.
-
-      **Base 62** (a–z, A–Z, 0–9): 7 characters give 62⁷ ≈ 3.5 trillion codes.
-  - id: training-serving-skew
-    name: Training-serving skew and feature stores
-    card: |
-      A model learns from features computed one way in training (a batch job over history) and is served
-      features computed another way (live code). If the two differ even slightly, the model sees inputs
-      it never trained on: **training-serving skew**, a quiet cause of bad predictions.
-
-      A **feature store** computes each feature once and serves the same values to training (as of each past
-      moment) and to live serving.
-  - id: delayed-labels
-    name: Delayed labels
-    card: |
-      Some outcomes are only known later: a card payment is reported as fraud weeks after it happened (a
-      chargeback). So the **labels are delayed**.
-
-      Consequences: recent data looks "clean" because its fraud hasn't been reported yet; train only on data
-      old enough for labels to have arrived, and expect the model to lag behind new fraud tactics.
-  - id: rag-chunks
-    name: RAG, chunks and retrieval
-    card: |
-      **RAG** (retrieval-augmented generation): to answer from a company's documents, first **retrieve** the
-      most relevant passages, then give them to the model with the question, and ask it to answer from them
-      with citations.
-
-      Documents are split into **chunks** (a few hundred tokens, with some overlap), each embedded into a vector
-      index. Good chunking and retrieval matter more than the model: if the right passage isn't retrieved,
-      the answer can't be right.
-  - id: two-stage-ranking
-    name: Two-stage ranking (retrieve, then rank)
-    card: |
-      Scoring millions of items with a heavy model for every request is too slow. So:
-
-      1. **Candidate generation** (retrieval): cheap methods pick a few hundred likely items fast (embeddings
-         nearest neighbours, popular items, items from followed creators).
-      2. **Ranking**: a heavier model scores just those candidates with rich features, within the latency budget.
+# Check questions for the key-term catalogue's general terms (../key-terms.yaml): two per term,
+# asked (card first) before a design question that needs the term, until one is right. Any drill
+# may ask them. Format: docs/INTERVIEWS.md, "Key terms".
 
 questions:
   - import_key: pkt-nfr-1
@@ -283,21 +89,21 @@ questions:
     kind: mcq
     difficulty: 1
     prompt: >-
-      1 million new pastes a day, 10 KB each, kept 5 years. Roughly how much storage?
+      200,000 new photos a day, 500 KB each, kept 3 years. Roughly how much storage?
     choices:
-      - "About 18 GB"
-      - "About 180 GB"
-      - "About 18 TB"
-      - "About 1.8 PB"
+      - "About 1.1 TB"
+      - "About 11 TB"
+      - "About 110 TB"
+      - "About 1.1 PB"
     answer_index: 2
     reference_answer: >-
-      1M × 10 KB = 10 GB a day; × 365 ≈ 3.65 TB a year; × 5 ≈ 18 TB.
+      200k × 500 KB = 100 GB a day; × 365 ≈ 36.5 TB a year; × 3 ≈ 110 TB.
     explanation: >-
-      Items a day × size × days kept. 18 TB fits comfortably in object storage.
+      Items a day × size × days kept. 110 TB is a job for object storage, not one database's disk.
     interview:
       term: storage-estimate
       minutes: 2
-      points: [{point: "About 18 TB", dimension: estimates, tier: 1}]
+      points: [{point: "About 110 TB", dimension: estimates, tier: 1}]
   - import_key: pkt-storage-2
     round: knowledge
     topic_id: ds-estimation
@@ -833,21 +639,22 @@ questions:
     kind: mcq
     difficulty: 1
     prompt: >-
-      How many distinct codes do 7 base-62 characters give?
+      How many distinct codes do 6 base-62 characters give?
     choices:
-      - "About 3.5 million"
+      - "About 57 million"
+      - "About 57 billion"
       - "About 3.5 trillion"
-      - "About 62 thousand"
-      - "About 35 billion"
+      - "About 370 thousand"
     answer_index: 1
     reference_answer: >-
-      62⁷ ≈ 3.5 × 10¹² - about 3.5 trillion.
+      62⁶ ≈ 5.7 × 10¹⁰ - about 57 billion (one character fewer than 7, so 62 times fewer).
     explanation: >-
-      Plenty for a URL shortener making billions of links over years.
+      Each character multiplies the space by 62. 57 billion is enough for a URL shortener making a billion
+      links a year for decades.
     interview:
       term: unique-ids
       minutes: 1
-      points: [{point: "About 3.5 trillion", dimension: estimates, tier: 1}]
+      points: [{point: "About 57 billion", dimension: estimates, tier: 1}]
   - import_key: pkt-ids-2
     round: knowledge
     topic_id: ds-scalability
@@ -1028,3 +835,255 @@ questions:
       points:
         - {point: "Retrieval for recall and speed", dimension: architecture, tier: 1}
         - {point: "Ranking for precision on few candidates", dimension: architecture, tier: 1}
+  - import_key: pkt-envelope-1
+    round: knowledge
+    topic_id: ds-estimation
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A system gets 2 million requests a day, mostly in a busy 10 hours, with peaks 3 times that window's
+      average. Roughly what peak rate should you design for?
+    choices:
+      - "About 20 requests a second"
+      - "About 170 requests a second"
+      - "About 2,000 requests a second"
+      - "About 55 requests a second"
+    answer_index: 1
+    reference_answer: >-
+      2M over 10 hours (36,000 s) is about 55 a second; a peak of 3× gives about 170 a second.
+    explanation: >-
+      Dividing by a whole day (about 23 a second) understates it; squeeze the day into its busy window,
+      then apply the peak factor.
+    interview:
+      term: envelope-maths
+      minutes: 2
+      points: [{point: "About 170 a second at peak", dimension: estimates, tier: 1}]
+  - import_key: pkt-envelope-2
+    round: knowledge
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Walk through a back-of-the-envelope estimate's steps, from a daily count to a conclusion, and say why
+      the last step matters most.
+    reference_answer: >-
+      Start from a stated assumption (items a day), divide by ~100,000 seconds for the average rate, apply a
+      peak factor, multiply by size and retention for storage, and finish with what the numbers decide (one
+      machine or many, a queue, a cache, cheap storage). The conclusion is what the estimate is for.
+    explanation: >-
+      Interviewers listen for assumptions said aloud and a conclusion that shapes the design.
+    interview:
+      term: envelope-maths
+      minutes: 2
+      points:
+        - {point: "Per day to per second to peak, from stated assumptions", dimension: estimates, tier: 1}
+        - {point: "Ends with what the numbers decide", dimension: estimates, tier: 1}
+  - import_key: pkt-tokens-1
+    round: knowledge
+    topic_id: ai-cost-latency
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A model costs $3 per million input tokens and $15 per million output tokens. A call reads 6,000 tokens
+      and writes 1,000. Roughly what does it cost?
+    choices:
+      - "About 3.3 cents"
+      - "About 1.8 cents"
+      - "About 33 cents"
+      - "About 0.3 cents"
+    answer_index: 0
+    reference_answer: >-
+      6,000 × $3/1M = 1.8 cents; 1,000 × $15/1M = 1.5 cents; about 3.3 cents in all.
+    explanation: >-
+      Price each side separately; output tokens cost more each, so a short output can still be a large part
+      of the bill.
+    interview:
+      term: llm-tokens
+      minutes: 2
+      points: [{point: "About 3.3 cents", dimension: estimates, tier: 1}]
+  - import_key: pkt-tokens-2
+    round: knowledge
+    topic_id: ai-cost-latency
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What is a token, roughly how many words is 4,000 tokens, and what's the formula for a model step's
+      daily cost?
+    reference_answer: >-
+      A chunk of text the model reads or writes, about three quarters of a word: 4,000 tokens is about 3,000
+      words. Daily cost = calls a day × (input tokens × input price + output tokens × output price) / 1,000,000.
+    explanation: >-
+      That formula answers most cost questions in an AI system design.
+    interview:
+      term: llm-tokens
+      minutes: 2
+      points:
+        - {point: "About ¾ of a word (4,000 ≈ 3,000 words)", dimension: accuracy, tier: 1}
+        - {point: "Input and output priced separately, times calls", dimension: estimates, tier: 1}
+  - import_key: pkt-tenancy-1
+    round: knowledge
+    topic_id: db-data-modelling
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      Every tenant's rows sit in shared tables with a tenant_id column. What's the main risk, and one database
+      feature that reduces it?
+    choices:
+      - "Slow queries; add more indexes on every table"
+      - "A query missing its tenant filter; row-level security"
+      - "Running out of IDs; switch to UUID primary keys"
+      - "Too many connections; add a connection pooler"
+    answer_index: 1
+    reference_answer: >-
+      One forgotten tenant filter leaks another tenant's data. Row-level security applies the filter in the
+      database, whatever the app sends.
+    explanation: >-
+      Shared tables are cheap to run; the price is that isolation depends on every query unless the database
+      enforces it.
+    interview:
+      term: multi-tenancy
+      minutes: 1
+      points: [{point: "A missing filter leaks; row-level security enforces it", dimension: data_model, tier: 1}]
+  - import_key: pkt-tenancy-2
+    round: knowledge
+    topic_id: db-data-modelling
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Name the three common ways to lay out data for many tenants, with one trade-off each.
+    reference_answer: >-
+      Shared tables with a tenant_id (cheapest; a missed filter leaks), a schema per tenant (better
+      separation; migrations run per schema), a database per tenant (strongest isolation; the most to operate).
+    explanation: >-
+      The more sensitive the tenants' data, the stronger the isolation you choose.
+    interview:
+      term: multi-tenancy
+      minutes: 2
+      points:
+        - {point: "Shared tables, schema per tenant, database per tenant", dimension: data_model, tier: 1}
+        - {point: "A trade-off for each", dimension: tradeoffs, tier: 2}
+  - import_key: pkt-review-1
+    round: knowledge
+    topic_id: agt-verification
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      You raise the confidence threshold above which an automation's decisions go through without review from
+      0.8 to 0.95. What happens?
+    choices:
+      - "Fewer wrong decisions get through, and people review more"
+      - "More wrong decisions get through, and people review less"
+      - "Fewer wrong decisions get through, and people review less"
+      - "Nothing changes until the model itself is retrained"
+    answer_index: 0
+    reference_answer: >-
+      A stricter threshold sends more to people, so fewer mistakes go through unchecked, at the cost of more
+      review work.
+    explanation: >-
+      The threshold trades errors for human effort; it doesn't change the model, only what you trust it with.
+    interview:
+      term: review-queue
+      minutes: 1
+      points: [{point: "Fewer errors through, more human review", dimension: tradeoffs, tier: 1}]
+  - import_key: pkt-review-2
+    round: knowledge
+    topic_id: agt-verification
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What's a review queue in an AI automation, which decisions should go to it whatever the confidence, and
+      what are people's corrections good for?
+    reference_answer: >-
+      Where decisions below the confidence threshold wait for a person. Costly or irreversible ones (paying
+      money, declining, legal steps) go there regardless. Corrections are labelled data for measuring and
+      improving the automation.
+    explanation: >-
+      The queue is both a safety net and a source of ground truth.
+    interview:
+      term: review-queue
+      minutes: 2
+      points:
+        - {point: "Low-confidence decisions wait for a person", dimension: accuracy, tier: 1}
+        - {point: "High-stakes decisions always reviewed; corrections as data", dimension: depth, tier: 2}
+  - import_key: pkt-evals-1
+    round: knowledge
+    topic_id: ai-evals
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      What is shadow mode, before an automation goes live?
+    choices:
+      - "It runs on real work while people still do it, and you compare"
+      - "It runs only at night, when nobody is using the system"
+      - "It's tested on made-up cases written by another model"
+      - "Its decisions are hidden from staff until they're approved"
+    answer_index: 0
+    reference_answer: >-
+      The automation processes real traffic but doesn't act; comparing its output with what people did
+      measures it safely.
+    explanation: >-
+      Shadow mode is the bridge between an offline golden set and going live.
+    interview:
+      term: offline-online-evals
+      minutes: 1
+      points: [{point: "Runs on real work without acting, compared to people", dimension: accuracy, tier: 1}]
+  - import_key: pkt-evals-2
+    round: knowledge
+    topic_id: ai-evals
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What's a golden set, and what does it catch that live metrics don't?
+    reference_answer: >-
+      A fixed set of real inputs with the right outputs labelled. Re-run after every change, it catches
+      regressions before they reach users, which live metrics only show afterwards.
+    explanation: >-
+      Offline for regressions, online for real-world behaviour; you need both.
+    interview:
+      term: offline-online-evals
+      minutes: 2
+      points:
+        - {point: "Fixed, labelled examples", dimension: accuracy, tier: 1}
+        - {point: "Catches regressions before release", dimension: depth, tier: 1}
+  - import_key: pkt-det-1
+    round: knowledge
+    topic_id: ai-tools-agents
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      In an automation that handles customer emails, which job is best done by a language model rather than
+      plain code?
+    choices:
+      - "Working out which accounts are more than 30 days overdue"
+      - "Reading a customer's reply and classifying what they said"
+      - "Checking whether this customer has opted out of contact"
+      - "Deciding the next date in the follow-up schedule"
+    answer_index: 1
+    reference_answer: >-
+      Classifying free text needs a model; the rest have exact answers code gets right every time.
+    explanation: >-
+      Models propose where language is messy; code decides where there's a rule.
+    interview:
+      term: deterministic-vs-model
+      minutes: 1
+      points: [{point: "Classifying free-text replies", dimension: architecture, tier: 1}]
+  - import_key: pkt-det-2
+    round: knowledge
+    topic_id: ai-tools-agents
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Give a rule of thumb for which parts of an AI system should be deterministic code, with one example of
+      each side.
+    reference_answer: >-
+      Models for messy language (reading emails, classifying documents, drafting replies); code for anything
+      with a right answer or a rule (dates, amounts, permissions, routing). Models propose, code decides and
+      checks.
+    explanation: >-
+      It keeps money, legal rules and permissions out of the model's hands.
+    interview:
+      term: deterministic-vs-model
+      minutes: 2
+      points:
+        - {point: "Models for messy language, code for rules", dimension: architecture, tier: 1}
+        - {point: "An example of each", dimension: architecture, tier: 1}

@@ -117,6 +117,11 @@ export function InterviewStep({
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
   const [askOpen, setAskOpen] = useState(false)
+  // A key term's check (engine/key_terms.py): a new term's card first, then put away while you
+  // answer (on screen, it would answer the question for you), and back with the marks.
+  const [cardRead, setCardRead] = useState(false)
+  const done = !!result || !!data.step.answered
+  const reading = !!info.key_term && !info.key_term.got && !cardRead && !done
   const interviewer = useTutor(`interviewer:${item.id}`)
   const activeMs = useActiveTime()
   const elapsed = useElapsed(!result)
@@ -209,103 +214,115 @@ export function InterviewStep({
         </details>
       )}
 
-      {info.key_term && <KeyTermCard term={info.key_term} />}
-      {info.ladder && <LadderHelp ladder={info.ladder} answered={!!result} />}
-      {info.key_terms && info.key_terms.length > 0 && <KeyTerms terms={info.key_terms} answered={!!result} />}
-
-      <Markdown>{item.prompt}</Markdown>
-      {info.original && squash(info.original) !== squash(item.prompt) && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted">As you wrote it</summary>
-          <p className="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap text-muted">{info.original}</p>
-        </details>
+      {info.key_term && (reading || done) && <KeyTermCard term={info.key_term} />}
+      {info.key_term && !reading && !done && (
+        <p className="text-sm text-muted">The key term's card is put away while you answer: it comes back with your marks.</p>
       )}
-      {info.linkout && (
-        <a href={info.linkout.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-border px-3 py-2 text-sm hover:border-border-strong">
-          <ExternalLink className="h-4 w-4" /> Open {info.linkout.title} on LeetCode
-        </a>
+      {reading && (
+        <Button variant="primary" onClick={() => setCardRead(true)} autoFocus>
+          Ask me the question
+        </Button>
       )}
+      {!reading && (
+        <>
+        {info.ladder && <LadderHelp ladder={info.ladder} answered={!!result} />}
+        {info.key_terms && info.key_terms.length > 0 && <KeyTerms terms={info.key_terms} answered={!!result} />}
 
-      {!result && (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setAskOpen((o) => !o)} aria-expanded={askOpen}>
-            <MessageCircleQuestion className="h-4 w-4" /> Ask the interviewer
-          </Button>
-          {info.ladder?.tutor !== false && (
-            <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
-              Hint{hints > 0 && ` (${hints})`}
+        <Markdown>{item.prompt}</Markdown>
+        {info.original && squash(info.original) !== squash(item.prompt) && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted">As you wrote it</summary>
+            <p className="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap text-muted">{info.original}</p>
+          </details>
+        )}
+        {info.linkout && (
+          <a href={info.linkout.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 border border-border px-3 py-2 text-sm hover:border-border-strong">
+            <ExternalLink className="h-4 w-4" /> Open {info.linkout.title} on LeetCode
+          </a>
+        )}
+
+        {!result && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setAskOpen((o) => !o)} aria-expanded={askOpen}>
+              <MessageCircleQuestion className="h-4 w-4" /> Ask the interviewer
             </Button>
-          )}
-        </div>
-      )}
-      {askOpen && (
-        <div className="h-72 border border-border">
-          <TutorPanel
-            tutor={interviewer}
-            placeholder="Ask a clarifying question…"
-            note="Clarifying questions are free: the interviewer answers about the problem, never with hints."
-            onClose={() => setAskOpen(false)}
-          />
-        </div>
-      )}
-
-      {data.step.answered && !result ? (
-        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4 text-sm text-muted">
-          You've answered this one: its marks are in your history.
-          <Button variant="primary" onClick={onContinue} autoFocus>
-            Next question
-          </Button>
-        </div>
-      ) : (
-        <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result} />
-      )}
-
-      {followUps.map((f, i) => (
-        <div key={f.n} className="space-y-2 border-l-2 border-accent pl-4">
-          <p className="text-sm font-medium">
-            <span className="eyebrow mr-2 text-muted">follow-up {i + 1}</span>
-            {f.text}
-          </p>
-          {i === followUps.length - 1 && !result && (
-            <>
-              <textarea
-                aria-label={`Answer to follow-up ${i + 1}`}
-                className="field w-full px-3 py-2 text-sm"
-                rows={4}
-                value={followText}
-                onChange={(e) => setFollowText(e.target.value)}
-                autoFocus
-                {...AS_TYPED}
-              />
-              <Button
-                variant="primary"
-                disabled={!followText.trim()}
-                loading={submitting}
-                onClick={() => send({ text: followText }, confidence ?? 3)}
-              >
-                Answer the follow-up
+            {info.ladder?.tutor !== false && (
+              <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
+                Hint{hints > 0 && ` (${hints})`}
               </Button>
-            </>
-          )}
-        </div>
-      ))}
+            )}
+          </div>
+        )}
+        {askOpen && (
+          <div className="h-72 border border-border">
+            <TutorPanel
+              tutor={interviewer}
+              placeholder="Ask a clarifying question…"
+              note="Clarifying questions are free: the interviewer answers about the problem, never with hints."
+              onClose={() => setAskOpen(false)}
+            />
+          </div>
+        )}
 
-      {!result && !inFollowUp && !data.step.answered && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted">Submit as</span>
-          {CONFIDENCE.map((c) => (
-            <Button key={c.value} size="sm" disabled={!answerReady(kind, answer, plan)} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
-              {c.label}
+        {data.step.answered && !result ? (
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4 text-sm text-muted">
+            You've answered this one: its marks are in your history.
+            <Button variant="primary" onClick={onContinue} autoFocus>
+              Next question
             </Button>
-          ))}
-          <Button size="sm" variant="ghost" onClick={() => send({}, null, true)} disabled={submitting}>
-            I don't know
-          </Button>
-        </div>
+          </div>
+        ) : (
+          <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result} />
+        )}
+
+        {followUps.map((f, i) => (
+          <div key={f.n} className="space-y-2 border-l-2 border-accent pl-4">
+            <p className="text-sm font-medium">
+              <span className="eyebrow mr-2 text-muted">follow-up {i + 1}</span>
+              {f.text}
+            </p>
+            {i === followUps.length - 1 && !result && (
+              <>
+                <textarea
+                  aria-label={`Answer to follow-up ${i + 1}`}
+                  className="field w-full px-3 py-2 text-sm"
+                  rows={4}
+                  value={followText}
+                  onChange={(e) => setFollowText(e.target.value)}
+                  autoFocus
+                  {...AS_TYPED}
+                />
+                <Button
+                  variant="primary"
+                  disabled={!followText.trim()}
+                  loading={submitting}
+                  onClick={() => send({ text: followText }, confidence ?? 3)}
+                >
+                  Answer the follow-up
+                </Button>
+              </>
+            )}
+          </div>
+        ))}
+
+        {!result && !inFollowUp && !data.step.answered && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted">Submit as</span>
+            {CONFIDENCE.map((c) => (
+              <Button key={c.value} size="sm" disabled={!answerReady(kind, answer, plan)} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
+                {c.label}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={() => send({}, null, true)} disabled={submitting}>
+              I don't know
+            </Button>
+          </div>
+        )}
+        {submitting && !result && <p className="text-sm text-muted">The interviewer is thinking…</p>}
+        {error && <p className="text-sm text-bad">{error}</p>}
+        {result && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}
+        </>
       )}
-      {submitting && !result && <p className="text-sm text-muted">The interviewer is thinking…</p>}
-      {error && <p className="text-sm text-bad">{error}</p>}
-      {result && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}
     </div>
   )
 }
@@ -322,8 +339,19 @@ export function KeyTermCard({ term }: { term: KeyTerm }) {
       </summary>
       <div className="mt-2">
         <Markdown className="prose-sm!">{term.card}</Markdown>
+        {term.note && <TermNote note={term.note} />}
       </div>
     </details>
+  )
+}
+
+/** How this profile's business uses a shared term. */
+function TermNote({ note }: { note: string }) {
+  return (
+    <div className="mt-2 border-l-2 border-border pl-3">
+      <p className="eyebrow mb-1 text-muted">here</p>
+      <Markdown className="prose-sm!">{note}</Markdown>
+    </div>
   )
 }
 
@@ -344,6 +372,7 @@ export function KeyTerms({ terms, answered }: { terms: KeyTerm[]; answered: bool
               {t.name}
             </p>
             <Markdown className="prose-sm! text-muted">{t.card}</Markdown>
+            {t.note && <TermNote note={t.note} />}
           </div>
         ))}
       </div>

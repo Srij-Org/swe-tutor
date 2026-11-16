@@ -774,8 +774,11 @@ def unit_steps(db: Session, graph: Graph | None, drill: JobApplication, item: "I
         if rung < ladder.TOP and not extra.get("full") and owner is not None:
             gate = key_terms.gate(db, owner.id, chosen, exclude, set(held))
             if gate.ask:
-                marked_for = {"for_app": extra["for_app"]} if extra.get("for_app") else {}
-                return [_step(owner, c, term=key_terms.term_of(c)["id"], **marked_for) for c in gate.ask]
+                # A check may come from any profile (the catalogue is shared): it's marked as part of
+                # this drill, as a built-in practice question is.
+                return [_step(db.get(JobApplication, c.application_id) or owner, c, term=key_terms.term_of(c)["id"],
+                              **({"for_app": drill.id} if c.application_id != drill.id else {}))
+                        for c in gate.ask]
             if gate.hold:
                 return []
         steps = [_step(owner, i, rung=rung, section=section_of(i), unit_start=n == 0, unit_end=n == len(chosen) - 1,
