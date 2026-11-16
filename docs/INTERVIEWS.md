@@ -20,6 +20,8 @@ button exists but costs credits.
    - web-searches the company's **current** process: recent interview write-ups, the careers and
      engineering pages. It notes each source's URL and date;
    - writes `data/interviews/profiles/<slug>.yaml` in the format below;
+   - writes the profile's key terms with the `interview-key-terms` skill (`/interview-key-terms
+     <slug>`, see "Key terms" below);
    - runs the check until it's clean:
      ```bash
      uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles
@@ -101,6 +103,15 @@ pooled too: a missed term can come back with another profile's question.
   means "too many requests") is fine, since the card is put away while you answer.
 - A design question lists the terms it needs in `interview.needs` (two or three per section;
   the estimates sections need the arithmetic terms too).
+
+The **`interview-key-terms` skill** writes all of this for a profile from its job posting, free, in
+Claude Code: `/interview-key-terms <slug>`, or `all` for every profile whose design questions need
+nothing yet. It backs the file up to `data/interviews/backups/` first. To see the catalogue and what
+a profile's design questions need:
+
+```bash
+uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles --terms <slug>
+```
 
 In a drill, below the top rung, each term a design unit needs that you haven't got right yet, in
 any drill, is checked first, and the unit waits until you've got it. A new term's card comes first,

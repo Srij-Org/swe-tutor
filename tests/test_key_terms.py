@@ -359,3 +359,25 @@ def test_a_changed_check_question_is_updated_where_it_was_imported(db, graph, ga
     after = by_key(db, "g-t2")
     assert report.questions_added == 0 and after.id == before.id
     assert "holds 20 tokens" in after.prompt and after.data["interview"]["term"]["id"] == "token-bucket"
+
+
+def test_the_terms_summary_lists_the_catalogue_and_what_each_design_question_needs(db, graph, gamma):
+    lines = "\n".join(interview_import.term_summary(db, "gamma"))
+    assert "token-bucket: Token bucket [gamma] 2 checks" in lines
+    assert "g-d1-0: token-bucket, http-429" in lines
+    assert "g-d1-1: needs nothing yet" in lines
+    assert "No profile 'nobody'" in "\n".join(interview_import.term_summary(db, "nobody"))
+
+
+def test_a_profile_can_note_a_term_a_later_file_defines(db, graph, content, tmp_path):  # noqa: F811
+    folder = write_profile(tmp_path)
+    (folder / "alpha.yaml").write_text(textwrap.dedent("""
+        company: Alpha
+        role: Engineer
+        key_terms:
+          - {id: token-bucket, note: Alpha gives each customer its own bucket.}
+        questions: []
+    """))
+    report = interview_import.import_profiles(db, graph, folder)
+    assert report.errors == []  # (alpha sorts before gamma, which defines the term)
+    assert interview_import.term_notes(key_terms.resolver(db), ["token-bucket"]) == {}  # notes stay per file

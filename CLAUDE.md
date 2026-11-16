@@ -94,7 +94,9 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   `curriculum/interview/key-terms.yaml` with checks in its practice folder), so got in one drill is
   got in all. Resolve ids through `key_terms.catalogue().resolve` (aliases). Below the top rung a
   unit's unmet terms are checked first; a profile points at catalogue terms with a `note` and
-  defines only its own domain's.
+  defines only its own domain's. The `interview-key-terms` skill writes a profile's terms from its
+  posting (`interview_import --check ... --terms <slug>` lists the catalogue); a check never repeats
+  its card's worked example (`key_terms.giveaway`).
 - **Technique topics** (`iv-...`, track `interviewing`) are drill-only: kept out of the frontier,
   review units (`scheduler.ensure_unit` returns None), goals, focus sessions and the phone; the Map
   puts them in the distributed lobe (`brain/regions.ts sharedRegion`). Their content ships in

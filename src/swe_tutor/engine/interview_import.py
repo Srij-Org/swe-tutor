@@ -466,9 +466,14 @@ def import_profiles(db: Session, graph: Graph, profiles_dir: Path, inbox_dir: Pa
             app.state = {**state, "import_hash": f.digest}
             report.updated.append(f.slug)
         owners[f.slug] = app
-        # Key terms (engine/key_terms.py): every file's own join the shared catalogue first, so one
-        # file can use a term another defines.
-        added[f.slug] = add_key_terms(db, f.key_terms, f.path.name, report, "profile", app.id, graph)
+        # Key terms (engine/key_terms.py): every file's own join the shared catalogue first, then
+        # the notes and aliases, so one file can point at or use a term another defines.
+        added[f.slug] = add_key_terms(db, [t for t in f.key_terms if "card" in t], f.path.name, report, "profile",
+                                      app.id, graph)
+    for slug, app in owners.items():
+        f = next(f for f in files if f.slug == slug)
+        added[slug] = {**added[slug], **add_key_terms(db, [t for t in f.key_terms if "card" not in t], f.path.name,
+                                                      report, "profile", app.id, graph)}
     names = key_terms.resolver(db)
     # A needed term may be checked by a question in any file, already in the database, or shipped.
     elsewhere = key_terms.checked_ids(db) | {names[str(t)]["id"] for f in files for q in f.questions
@@ -546,9 +551,10 @@ def import_on_start(db: Session, graph: Graph, interviews_dir: Path) -> ImportRe
     return report
 
 
-def check(profiles_dir: Path, inbox_dir: Path | None = None) -> ImportReport:
+def check(profiles_dir: Path, inbox_dir: Path | None = None, terms_for: str | None = None) -> ImportReport:
     """Validate profile files without touching your database: a throwaway in-memory one, with
-    the curriculum (and your added topics) loaded."""
+    the curriculum (and your added topics) loaded. terms_for: a profile's slug, to print the key
+    terms summary (term_summary) for it from the result."""
     from swe_tutor.config import get_settings
     from swe_tutor.curriculum.loader import load_curriculum
     from swe_tutor.db.base import init_engine, session_scope
@@ -563,8 +569,40 @@ def check(profiles_dir: Path, inbox_dir: Path | None = None) -> ImportReport:
         # The catalogue's general terms, which profiles point at (they ship with the app).
         key_terms.load_builtin(db, settings.curriculum_dir / "interview" / key_terms.CATALOGUE_FILE)
         report = import_profiles(db, load_graph(db), profiles_dir, inbox_dir)
+        if terms_for:
+            print("\n".join(term_summary(db, terms_for)), end="\n\n")
         db.rollback()
     return report
+
+
+def term_summary(db: Session, slug: str) -> list[str]:
+    """The key-term catalogue (every term's id, name, owner and aliases) and what each of a
+    profile's design questions needs: what the interview-key-terms skill writes against."""
+    from swe_tutor.engine import key_terms
+
+    cat = key_terms.catalogue(db)
+    slugs = {a.id: a.slug for a in db.scalars(select(JobApplication))}
+    aliases: dict[str, list[str]] = {}
+    for name, tid in cat.names.items():
+        if name != tid:
+            aliases.setdefault(tid, []).append(name)
+    counts = {t: len(c) for t, c in key_terms.checks(db, list(cat.terms)).items()}
+    lines = ["Key-term catalogue (id: name [owner], checks; also: aliases):"]
+    for tid, term in sorted(cat.terms.items()):
+        owner = slugs.get(term["application_id"], "?") if term["application_id"] else "shipped"
+        checks = "checks ship with the app" if owner == "shipped" else f"{counts.get(tid, 0)} checks"
+        also = f"; also {', '.join(sorted(aliases[tid]))}" if tid in aliases else ""
+        lines.append(f"  {tid}: {term['name']} [{owner}] {checks}{also}")
+    app = db.scalar(select(JobApplication).where(JobApplication.slug == slug))
+    if app is None:
+        return [*lines, f"No profile '{slug}' (the file name without .yaml)."]
+    lines.append(f"{slug}'s design questions and the key terms they need:")
+    design = [i for i in db.scalars(select(Item).where(Item.application_id == app.id, Item.retired.is_(False)))
+              if (i.data.get("interview") or {}).get("round") == "design"]
+    for item in sorted(design, key=lambda i: str(i.data.get("import_key") or "")):
+        need = (item.data.get("interview") or {}).get("needs") or []
+        lines.append(f"  {item.data.get('import_key')}: {', '.join(need) or 'needs nothing yet'}")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -573,8 +611,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check interview profile files (writes nothing).")
     parser.add_argument("--check", metavar="DIR", required=True, help="the profiles folder")
     parser.add_argument("--inbox", metavar="DIR", help="the inbox folder (default: next to the profiles folder)")
+    parser.add_argument("--terms", metavar="SLUG", help="also list the key-term catalogue and what this profile's "
+                        "design questions need")
     args = parser.parse_args(argv)
-    report = check(Path(args.check), Path(args.inbox) if args.inbox else None)
+    report = check(Path(args.check), Path(args.inbox) if args.inbox else None, args.terms)
     for e in report.errors:
         print(f"ERROR   {e}")
     for w in report.warnings:
