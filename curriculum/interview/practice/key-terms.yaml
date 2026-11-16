@@ -1,0 +1,1030 @@
+# Key terms for the practice design questions (engine/key_terms.py): the building blocks a question
+# leans on, each with a short card and check questions asked (card first) before that question, until
+# one is right. The questions that need them list them in `interview.needs` (design-sections.yaml,
+# design-sets.yaml). Format: docs/INTERVIEWS.md, "Key terms".
+
+key_terms:
+  - id: nfr
+    name: Functional and non-functional requirements
+    card: |
+      **Functional** requirements are what the system *does*, as verbs: "create a paste", "read it by link".
+      **Non-functional** requirements are how *well*: scale (1M a day), latency (under 200 ms), availability
+      (stays up), durability (never loses data), consistency (everyone sees the same thing).
+
+      A strong requirements section has both, puts numbers or assumptions on the non-functional ones, says
+      which matters most, and says what's out of scope.
+  - id: qps-estimate
+    name: From a day's traffic to requests per second
+    card: |
+      A day is 86,400 seconds; round it to **100,000**. So:
+
+      - 1M a day ≈ **10 a second**; 100M a day ≈ 1,000 a second.
+      - **Peak** is a multiple of the average (×2 to ×10), or the day squeezed into its busy hours.
+      - Reads vs writes: say the ratio ("10 reads per write") and estimate each.
+
+      Then say what it decides: under ~1,000 a second one database copes; far above that you need caching or sharding.
+  - id: storage-estimate
+    name: Estimating storage
+    card: |
+      **Storage = new items a day × size of one × days kept.**
+
+      Sizes worth knowing: a tweet-length text ≈ 300 bytes; a row with a few fields ≈ 1 KB; a web page ≈ 100 KB;
+      a phone photo ≈ 2–3 MB. Units: KB 10³, MB 10⁶, GB 10⁹, TB 10¹², PB 10¹⁵.
+
+      Example: 1M pastes a day × 10 KB × 365 × 5 years ≈ 18 TB. Finish with what it means: fits on a few
+      disks, belongs in object storage, or needs sharding.
+  - id: rate-limit-algorithms
+    name: Rate-limiting algorithms
+    card: |
+      A rate limiter caps how many requests a client makes in a time window. Common ways to count:
+
+      - **Fixed window**: a counter per minute that resets. Simple; lets a double burst through at the boundary.
+      - **Sliding window**: counts the last 60 seconds at any moment. Smoother; a bit more to store.
+      - **Token bucket**: a bucket refills at a steady rate (10 tokens a second, up to 100); each request takes
+        one; empty means rejected. Allows short bursts but holds the average. Most common in practice.
+  - id: http-429
+    name: HTTP 429 and Retry-After
+    card: |
+      **429 Too Many Requests** is the HTTP status for "you've hit your limit". A good API also sends a
+      **Retry-After** header (seconds to wait) and often headers showing the limit and what's left
+      (`X-RateLimit-Remaining`).
+
+      Clients should back off and retry after that time, not hammer the API. A 429 is different from a 503
+      (the server itself is overloaded or down).
+  - id: shared-counter
+    name: A counter shared by many servers
+    card: |
+      With 20 API servers behind a load balancer, each server counting on its own lets a client get 20× its
+      limit. The counters must live in one **shared, fast store**, usually **Redis**.
+
+      Redis `INCR` is **atomic** (two servers incrementing at once never lose a count) and a key can expire
+      (`EXPIRE`) at the end of its window. One round trip to Redis is about a millisecond, which fits a
+      limiter's latency budget.
+  - id: fail-open-closed
+    name: Fail open or fail closed
+    card: |
+      When a safety component itself breaks (the rate limiter's store is down), you choose:
+
+      - **Fail open**: let requests through unchecked. The service stays up, but unprotected.
+      - **Fail closed**: reject requests. Safe, but the limiter's failure becomes an outage.
+
+      General APIs usually fail open; things where abuse is costly (logins, payments) fail closed.
+  - id: websockets
+    name: WebSockets and open connections
+    card: |
+      For chat-like apps the server must **push** messages the moment they arrive. A **WebSocket** keeps one
+      two-way connection open per online user.
+
+      So you estimate **concurrent connections** (say 10M online users → 10M open sockets; one server holds
+      maybe 50k–100k → hundreds of servers) and you need to know *which* server holds a user's socket to
+      deliver to them, often via a shared lookup or pub/sub.
+  - id: fanout
+    name: Fan-out on write vs on read
+    card: |
+      A news feed shows posts from everyone you follow. Two ways to build it:
+
+      - **Fan-out on write**: when someone posts, copy it into each follower's feed list. Reads are fast; a post
+        by someone with 10M followers means 10M writes.
+      - **Fan-out on read**: build the feed when it's opened, by pulling recent posts from each followee. Writes
+        are cheap; reads are slow.
+
+      Most real systems mix them: write for ordinary accounts, read for celebrities.
+  - id: seat-hold
+    name: Holding a seat without selling it twice
+    card: |
+      A booking takes minutes (checkout, payment), so a seat is first **held** for a short time, then
+      **booked** or released.
+
+      A hold is a row with an **expiry** (10 minutes). Two people must never hold the same seat: let the
+      database decide, with a **unique constraint** on (show, seat) for active holds, or a conditional update
+      (`UPDATE seats SET held_by = ? WHERE id = ? AND held_by IS NULL`): exactly one wins.
+  - id: idempotency-key
+    name: Idempotency keys
+    card: |
+      An **idempotency key** is a unique ID the caller sends with a request ("send notification
+      `n-8f3a...`"). The server remembers the keys it has processed, so a **retried request with the same key
+      isn't done twice**, it just returns the first result.
+
+      It turns "send" into something safe to retry after a timeout. Keys are kept for a while (a day), often
+      in a table with a unique index.
+  - id: retry-dlq
+    name: Retries, backoff and dead-letter queues
+    card: |
+      Work in a **queue** survives failures: a worker takes a message, tries it, and only removes it on success.
+
+      Failed attempts are **retried with exponential backoff** (1 s, 2 s, 4 s...) so a struggling provider isn't
+      swamped. After N failures the message goes to a **dead-letter queue (DLQ)**: kept, not lost, for a person
+      or a later job to look at. A **circuit breaker** can stop calling a provider that keeps failing.
+  - id: crawl-frontier
+    name: A crawler's frontier and politeness
+    card: |
+      The **URL frontier** is the queue of pages still to fetch. A crawler loops: take a URL, fetch it, extract
+      its links, add the new ones to the frontier, and remember what's been **seen** (a hash set or Bloom
+      filter) so it doesn't fetch pages twice.
+
+      **Politeness**: don't hammer one site. Keep a queue per host with a delay between requests, and obey
+      `robots.txt`.
+  - id: sorted-set
+    name: Sorted sets (for leaderboards)
+    card: |
+      A **sorted set** (Redis `ZSET`) keeps members ordered by a score. Updating a score and asking "what rank
+      is this player?" or "who's in the top 100?" are both **O(log n)**.
+
+      Memory: each entry is roughly the member ID plus a score plus overhead, say ~100 bytes; 10M players ≈ 1 GB,
+      which fits in one machine's memory.
+  - id: object-storage
+    name: Object storage
+    card: |
+      **Object storage** (Amazon S3, Google Cloud Storage) stores files ("objects") by key: put, get, delete.
+      It's cheap per terabyte, effectively unlimited, very durable (copies kept across data centres), and
+      slower per request than a database.
+
+      Pattern: big blobs (paste bodies, photos, documents) go in object storage; their **metadata** (owner,
+      key, created, expiry) goes in a database row pointing to them.
+  - id: cache-aside
+    name: Caching (cache-aside)
+    card: |
+      A **cache** (Redis, Memcached, a CDN) keeps hot data in memory so most reads skip the database.
+
+      **Cache-aside**: on a read, check the cache; on a miss, read the database and put the result in the
+      cache with a **TTL** (expiry). On a write, update the database and delete the cached copy. Works best when
+      reads far outnumber writes and a few items are very popular.
+  - id: unique-ids
+    name: Unique IDs across many servers
+    card: |
+      Many servers creating IDs at once must never clash. Options:
+
+      - **Random IDs** (UUIDs, or random base-62 codes): no coordination; short codes need a collision check.
+      - **A central counter** handing out **ranges** (server A gets 1–1,000, B 1,001–2,000): short, unique,
+        little coordination.
+      - **Snowflake-style**: time + server number + sequence, unique and roughly time-ordered.
+
+      **Base 62** (a–z, A–Z, 0–9): 7 characters give 62⁷ ≈ 3.5 trillion codes.
+  - id: training-serving-skew
+    name: Training-serving skew and feature stores
+    card: |
+      A model learns from features computed one way in training (a batch job over history) and is served
+      features computed another way (live code). If the two differ even slightly, the model sees inputs
+      it never trained on: **training-serving skew**, a quiet cause of bad predictions.
+
+      A **feature store** computes each feature once and serves the same values to training (as of each past
+      moment) and to live serving.
+  - id: delayed-labels
+    name: Delayed labels
+    card: |
+      Some outcomes are only known later: a card payment is reported as fraud weeks after it happened (a
+      chargeback). So the **labels are delayed**.
+
+      Consequences: recent data looks "clean" because its fraud hasn't been reported yet; train only on data
+      old enough for labels to have arrived, and expect the model to lag behind new fraud tactics.
+  - id: rag-chunks
+    name: RAG, chunks and retrieval
+    card: |
+      **RAG** (retrieval-augmented generation): to answer from a company's documents, first **retrieve** the
+      most relevant passages, then give them to the model with the question, and ask it to answer from them
+      with citations.
+
+      Documents are split into **chunks** (a few hundred tokens, with some overlap), each embedded into a vector
+      index. Good chunking and retrieval matter more than the model: if the right passage isn't retrieved,
+      the answer can't be right.
+  - id: two-stage-ranking
+    name: Two-stage ranking (retrieve, then rank)
+    card: |
+      Scoring millions of items with a heavy model for every request is too slow. So:
+
+      1. **Candidate generation** (retrieval): cheap methods pick a few hundred likely items fast (embeddings
+         nearest neighbours, popular items, items from followed creators).
+      2. **Ranking**: a heavier model scores just those candidates with rich features, within the latency budget.
+
+questions:
+  - import_key: pkt-nfr-1
+    round: knowledge
+    topic_id: ds-design-process
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      Which of these is a non-functional requirement for a pastebin?
+    choices:
+      - "Users can create a paste and get a link"
+      - "A paste loads in under 200 ms for 99% of reads"
+      - "Users can set a paste to expire after a day"
+      - "Users can open a paste from its link"
+    answer_index: 1
+    reference_answer: >-
+      The latency target: it says how well the system works, not what it does.
+    explanation: >-
+      Creating, expiring and opening pastes are functional - verbs the system does. Scale, latency,
+      availability and durability are non-functional.
+    interview:
+      term: nfr
+      minutes: 1
+      points: [{point: "The latency target", dimension: requirements, tier: 1}]
+  - import_key: pkt-nfr-2
+    round: knowledge
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What's the difference between functional and non-functional requirements? Give two non-functional ones
+      for a ticket booking site.
+    reference_answer: >-
+      Functional is what the system does (search shows, hold a seat, pay); non-functional is how well (handles
+      100k people at on-sale time, never sells a seat twice, holds survive a server crash, pages load in under a second).
+    explanation: >-
+      Non-functional needs drive the architecture, so give them numbers or clear assumptions.
+    interview:
+      term: nfr
+      minutes: 2
+      points:
+        - {point: "Functional = what it does, non-functional = how well", dimension: requirements, tier: 1}
+        - {point: "Two fitting non-functional needs", dimension: requirements, tier: 1}
+  - import_key: pkt-qps-1
+    round: knowledge
+    topic_id: ds-estimation
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      An app gets 50 million requests a day. Roughly what's the average per second?
+    choices:
+      - "About 50"
+      - "About 500"
+      - "About 5,000"
+      - "About 50,000"
+    answer_index: 1
+    reference_answer: >-
+      50M / ~100,000 seconds ≈ 500 a second (578 exactly).
+    explanation: >-
+      Round a day to 100,000 seconds and the maths becomes moving the decimal point. Peak would be a few times this.
+    interview:
+      term: qps-estimate
+      minutes: 1
+      points: [{point: "About 500 a second", dimension: estimates, tier: 1}]
+  - import_key: pkt-qps-2
+    round: knowledge
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: >-
+      A chat app has 20M users sending 40 messages each a day. Estimate the average and peak messages per second,
+      showing your steps.
+    reference_answer: >-
+      20M × 40 = 800M a day; / 100,000 s ≈ 8,000 a second on average; at a peak of 3-5× that's roughly 25,000-40,000 a second.
+    explanation: >-
+      Users × actions each, then divide by the day, then a peak factor - and state the factor you assumed.
+    interview:
+      term: qps-estimate
+      minutes: 2
+      points:
+        - {point: "About 8,000 a second average", dimension: estimates, tier: 1}
+        - {point: "A stated peak multiple", dimension: estimates, tier: 1}
+  - import_key: pkt-storage-1
+    round: knowledge
+    topic_id: ds-estimation
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      1 million new pastes a day, 10 KB each, kept 5 years. Roughly how much storage?
+    choices:
+      - "About 18 GB"
+      - "About 180 GB"
+      - "About 18 TB"
+      - "About 1.8 PB"
+    answer_index: 2
+    reference_answer: >-
+      1M × 10 KB = 10 GB a day; × 365 ≈ 3.65 TB a year; × 5 ≈ 18 TB.
+    explanation: >-
+      Items a day × size × days kept. 18 TB fits comfortably in object storage.
+    interview:
+      term: storage-estimate
+      minutes: 2
+      points: [{point: "About 18 TB", dimension: estimates, tier: 1}]
+  - import_key: pkt-storage-2
+    round: knowledge
+    topic_id: ds-estimation
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Give the formula for a storage estimate, then use it - 500k photos a day at 2 MB each, kept forever,
+      for one year.
+    reference_answer: >-
+      Storage = items a day × size × days kept. 500k × 2 MB = 1 TB a day; × 365 ≈ 365 TB in a year - object
+      storage, and the number says storage cost and replication will matter.
+    explanation: >-
+      Say the formula aloud; interviewers mark the method as much as the result.
+    interview:
+      term: storage-estimate
+      minutes: 2
+      points:
+        - {point: "Items a day × size × days kept", dimension: estimates, tier: 1}
+        - {point: "About 365 TB a year", dimension: estimates, tier: 1}
+  - import_key: pkt-ratealg-1
+    round: knowledge
+    topic_id: be-api-design
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A token bucket holds up to 100 tokens and refills at 10 a second. A client that has been idle sends 150
+      requests in one second. About how many succeed?
+    choices:
+      - "About 10"
+      - "About 110"
+      - "All 150"
+      - "About 100 exactly"
+    answer_index: 1
+    reference_answer: >-
+      The full bucket's 100 tokens, plus about 10 refilled during that second: around 110; the rest are rejected.
+    explanation: >-
+      A token bucket allows bursts up to its size, then holds the client to the refill rate.
+    interview:
+      term: rate-limit-algorithms
+      minutes: 1
+      points: [{point: "About 110", dimension: accuracy, tier: 1}]
+  - import_key: pkt-ratealg-2
+    round: knowledge
+    topic_id: be-api-design
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What's the weakness of a fixed-window rate limiter (100 requests per minute, reset on the minute), and
+      what does a sliding window or token bucket do better?
+    reference_answer: >-
+      A client can send 100 at 0:59 and another 100 at 1:00 - 200 in two seconds. A sliding window counts the
+      last 60 seconds at any moment, and a token bucket refills steadily, so neither allows the double burst.
+    explanation: >-
+      Boundary bursts are the classic follow-up on rate limiters.
+    interview:
+      term: rate-limit-algorithms
+      minutes: 2
+      points:
+        - {point: "Double burst at the window boundary", dimension: accuracy, tier: 1}
+        - {point: "How sliding window or token bucket avoids it", dimension: accuracy, tier: 1}
+  - import_key: pkt-429-1
+    round: knowledge
+    topic_id: be-api-design
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      What should a rate-limited API return when a client goes over its limit?
+    choices:
+      - "500 Internal Server Error, with a message"
+      - "429 Too Many Requests, with Retry-After"
+      - "404 Not Found, so the client gives up"
+      - "200 OK, with an empty result body"
+    answer_index: 1
+    reference_answer: >-
+      429 Too Many Requests, ideally with a Retry-After header saying when to try again.
+    explanation: >-
+      A 5xx says the server broke; a 429 says the client must slow down.
+    interview:
+      term: http-429
+      minutes: 1
+      points: [{point: "429 with Retry-After", dimension: api, tier: 1}]
+  - import_key: pkt-429-2
+    round: knowledge
+    topic_id: be-api-design
+    kind: short
+    difficulty: 1
+    prompt: >-
+      A client gets a 429 with Retry-After 20. What should it do, and how is a 429 different from a 503?
+    reference_answer: >-
+      Wait at least 20 seconds before retrying (with some jitter). A 429 means this client is over its limit;
+      a 503 means the server itself is overloaded or unavailable for everyone.
+    explanation: >-
+      Clients that ignore Retry-After make the problem worse.
+    interview:
+      term: http-429
+      minutes: 2
+      points:
+        - {point: "Waits the Retry-After time", dimension: accuracy, tier: 1}
+        - {point: "429 is per client, 503 is the server", dimension: accuracy, tier: 1}
+  - import_key: pkt-counter-1
+    round: knowledge
+    topic_id: ds-scalability
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      Your API runs on 10 servers, each keeping its own in-memory counter for a 100-a-minute limit. What
+      actually happens?
+    choices:
+      - "Clients get exactly 100 a minute, as intended"
+      - "Clients can get up to about 1,000 a minute"
+      - "Clients get only 10 a minute each"
+      - "Every request is rejected by the limiter"
+    answer_index: 1
+    reference_answer: >-
+      Each server allows 100, and the load balancer spreads requests over all 10, so up to ~1,000 get through.
+    explanation: >-
+      Limits across servers need a shared counter, usually in Redis.
+    interview:
+      term: shared-counter
+      minutes: 1
+      points: [{point: "Up to 10× the limit", dimension: scaling, tier: 1}]
+  - import_key: pkt-counter-2
+    round: knowledge
+    topic_id: ds-scalability
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Why is Redis a common place for rate-limit counters? Name two of its properties that matter.
+    reference_answer: >-
+      It's shared by every API server, in memory and fast (about a millisecond a call), its INCR is atomic so
+      concurrent increments aren't lost, and keys can expire at the end of each window.
+    explanation: >-
+      Atomicity is the one people forget: without it, two servers can both read 99 and both allow a request.
+    interview:
+      term: shared-counter
+      minutes: 2
+      points: [{point: "Two of shared, fast, atomic INCR, expiry", dimension: scaling, tier: 1}]
+  - import_key: pkt-failopen-1
+    round: knowledge
+    topic_id: be-resilience
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      The Redis behind your public API's rate limiter goes down. For a general-purpose API, what's usually
+      the better choice?
+    choices:
+      - "Fail open, letting requests through while it's down"
+      - "Fail closed, rejecting all requests while it's down"
+      - "Queue every request until Redis is back up"
+      - "Switch the API off until someone investigates"
+    answer_index: 0
+    reference_answer: >-
+      Fail open: the limiter's failure shouldn't take the whole API down. Fail closed where abuse is costly, such as logins.
+    explanation: >-
+      The choice depends on what's worse here: an outage, or a short time without limits.
+    interview:
+      term: fail-open-closed
+      minutes: 1
+      points: [{point: "Fail open, with the reason", dimension: tradeoffs, tier: 1}]
+  - import_key: pkt-failopen-2
+    round: knowledge
+    topic_id: be-resilience
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What do fail open and fail closed mean? Give a case for each.
+    reference_answer: >-
+      Fail open: when a check can't run, allow the request (a general API's rate limiter). Fail closed: when it
+      can't run, deny (login attempts, payments, permission checks).
+    explanation: >-
+      Choose by asking which failure is worse for this system.
+    interview:
+      term: fail-open-closed
+      minutes: 2
+      points:
+        - {point: "Open allows, closed denies, when the check fails", dimension: accuracy, tier: 1}
+        - {point: "A fitting case for each", dimension: tradeoffs, tier: 1}
+  - import_key: pkt-ws-1
+    round: knowledge
+    topic_id: net-realtime
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A chat app has 5 million users online at once, each holding a WebSocket. What's the key number to estimate
+      for the servers?
+    choices:
+      - "Messages stored per year"
+      - "Concurrent open connections, about 5 million"
+      - "Requests per second to the database"
+      - "Bytes in a typical message"
+    answer_index: 1
+    reference_answer: >-
+      Concurrent connections: each server holds a limited number (tens of thousands), so 5M sockets means many connection servers.
+    explanation: >-
+      With persistent connections, servers are sized by connections, not requests.
+    interview:
+      term: websockets
+      minutes: 1
+      points: [{point: "Concurrent connections", dimension: estimates, tier: 1}]
+  - import_key: pkt-ws-2
+    round: knowledge
+    topic_id: net-realtime
+    kind: short
+    difficulty: 2
+    prompt: >-
+      User A's message arrives at chat server 3, but user B's WebSocket is held by server 7. How does it reach B?
+    reference_answer: >-
+      Server 3 looks up where B is connected (a shared presence map, such as Redis) or publishes to B's channel
+      on a pub/sub system that server 7 subscribes to; server 7 pushes it down B's socket. If B is offline, it's
+      stored for later delivery.
+    explanation: >-
+      Routing between connection servers is the heart of a chat design.
+    interview:
+      term: websockets
+      minutes: 2
+      points: [{point: "A lookup or pub/sub to reach the right server", dimension: architecture, tier: 1}]
+  - import_key: pkt-fanout-1
+    round: knowledge
+    topic_id: ds-scalability
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      With fan-out on write, what happens when an account with 10 million followers posts?
+    choices:
+      - "Nothing until each follower opens their feed"
+      - "The post is copied into 10 million feed lists"
+      - "Only the 100 most active followers see it"
+      - "The post is stored once and never copied"
+    answer_index: 1
+    reference_answer: >-
+      It's written into every follower's feed - 10 million writes for one post.
+    explanation: >-
+      That's why big accounts are usually handled with fan-out on read instead.
+    interview:
+      term: fanout
+      minutes: 1
+      points: [{point: "10 million writes", dimension: scaling, tier: 1}]
+  - import_key: pkt-fanout-2
+    round: knowledge
+    topic_id: ds-scalability
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Compare fan-out on write and fan-out on read for a news feed: when is each better?
+    reference_answer: >-
+      On write: copy posts into followers' feeds when posted - fast reads, costly for accounts with many followers.
+      On read: assemble the feed when opened - cheap writes, slow reads. Use write for most accounts and read for
+      celebrities (a hybrid).
+    explanation: >-
+      The hybrid is the expected answer for large social feeds.
+    interview:
+      term: fanout
+      minutes: 2
+      points:
+        - {point: "Write = fast reads, costly for big accounts; read = the reverse", dimension: tradeoffs, tier: 1}
+        - {point: "A hybrid for celebrities", dimension: tradeoffs, tier: 2}
+  - import_key: pkt-hold-1
+    round: knowledge
+    topic_id: db-transactions
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      Two people click the same seat in the same millisecond. What makes sure only one gets the hold?
+    choices:
+      - "The web server checking the seat is free before saving the hold"
+      - "A conditional update or unique constraint, so the database lets one win"
+      - "Showing the seat as taken in both browsers straight away"
+      - "A short sleep before saving the hold, so that requests spread out"
+    answer_index: 1
+    reference_answer: >-
+      Let the database decide atomically: a unique constraint on the active hold, or UPDATE ... WHERE held_by IS NULL; exactly one succeeds.
+    explanation: >-
+      Check-then-write in application code races; both see "free" before either writes.
+    interview:
+      term: seat-hold
+      minutes: 1
+      points: [{point: "An atomic database check (constraint or conditional update)", dimension: data_model, tier: 1}]
+  - import_key: pkt-hold-2
+    round: knowledge
+    topic_id: db-transactions
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Why does a booking system hold a seat before booking it, and what happens to a hold nobody completes?
+    reference_answer: >-
+      Payment takes minutes, so the seat is reserved for that person meanwhile. Each hold has an expiry (say 10
+      minutes); an expired hold is released (by a cleanup job, or treated as free once past its time) so others can buy it.
+    explanation: >-
+      Holds with expiry stop abandoned checkouts from locking seats forever.
+    interview:
+      term: seat-hold
+      minutes: 2
+      points:
+        - {point: "Reserves the seat during checkout", dimension: data_model, tier: 1}
+        - {point: "Holds expire and are released", dimension: data_model, tier: 1}
+  - import_key: pkt-idem-1
+    round: knowledge
+    topic_id: be-resilience
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A service calls your notification API, times out, and retries with the same idempotency key. What should
+      your API do?
+    choices:
+      - "Send the notification again, since the caller asked twice"
+      - "Recognise the key and return the first result without resending"
+      - "Reject the retry with an error so the caller knows it's a duplicate"
+      - "Ask the user whether they would like to receive it twice"
+    answer_index: 1
+    reference_answer: >-
+      Look the key up; it's already processed, so return the original result and send nothing new.
+    explanation: >-
+      That's what makes retrying after a timeout safe.
+    interview:
+      term: idempotency-key
+      minutes: 1
+      points: [{point: "Returns the first result without resending", dimension: api, tier: 1}]
+  - import_key: pkt-idem-2
+    round: knowledge
+    topic_id: be-resilience
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What is an idempotency key, and how does the server use it?
+    reference_answer: >-
+      A unique ID the caller sends with a request. The server stores each processed key with its result (with a
+      unique index); a request with a key it has seen returns the stored result instead of doing the work again.
+    explanation: >-
+      Keys are kept for a limited time, such as a day.
+    interview:
+      term: idempotency-key
+      minutes: 2
+      points:
+        - {point: "A unique ID per logical request from the caller", dimension: accuracy, tier: 1}
+        - {point: "Stored, and a repeat returns the first result", dimension: accuracy, tier: 1}
+  - import_key: pkt-retry-1
+    round: knowledge
+    topic_id: be-background-jobs
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A message has failed to send 8 times because the SMS provider keeps erroring. What should happen to it?
+    choices:
+      - "Delete it, since it is clearly never going to work"
+      - "Move it to a dead-letter queue to inspect or replay later"
+      - "Retry it every second until it finally goes through"
+      - "Leave it at the front of the queue so nothing else is sent"
+    answer_index: 1
+    reference_answer: >-
+      After the retry limit, park it in a dead-letter queue - not lost, not blocking the others.
+    explanation: >-
+      Retrying forever, especially quickly, piles load onto a provider that's already failing.
+    interview:
+      term: retry-dlq
+      minutes: 1
+      points: [{point: "Dead-letter queue after the retry limit", dimension: reliability, tier: 1}]
+  - import_key: pkt-retry-2
+    round: knowledge
+    topic_id: be-background-jobs
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Why retry with exponential backoff instead of immediately, and what is a dead-letter queue for?
+    reference_answer: >-
+      Growing waits (1 s, 2 s, 4 s...) give a struggling service time to recover instead of hammering it. A
+      dead-letter queue holds messages that failed every retry, so they're kept for inspection or replay rather than lost.
+    explanation: >-
+      Add jitter so many retries don't arrive together.
+    interview:
+      term: retry-dlq
+      minutes: 2
+      points:
+        - {point: "Backoff avoids overloading a failing service", dimension: reliability, tier: 1}
+        - {point: "DLQ keeps messages that keep failing", dimension: reliability, tier: 1}
+  - import_key: pkt-frontier-1
+    round: knowledge
+    topic_id: ds-scalability
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      What is a web crawler's URL frontier?
+    choices:
+      - "The list of pages it has already downloaded"
+      - "The queue of URLs it has found but not fetched yet"
+      - "The search index built from the crawled pages"
+      - "The set of sites that have blocked the crawler"
+    answer_index: 1
+    reference_answer: >-
+      The queue of discovered URLs waiting to be fetched.
+    explanation: >-
+      A separate "seen" set stops the same URL being added twice.
+    interview:
+      term: crawl-frontier
+      minutes: 1
+      points: [{point: "URLs found but not yet fetched", dimension: accuracy, tier: 1}]
+  - import_key: pkt-frontier-2
+    round: knowledge
+    topic_id: ds-scalability
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What does politeness mean for a crawler, and how is it usually built?
+    reference_answer: >-
+      Not overloading any one website: obey robots.txt and limit how often each host is hit, usually with a queue
+      per host and a delay between requests to it.
+    explanation: >-
+      Without it, a crawler fetching 400 pages a second can take a small site down.
+    interview:
+      term: crawl-frontier
+      minutes: 2
+      points:
+        - {point: "Don't overload a site; obey robots.txt", dimension: accuracy, tier: 1}
+        - {point: "Per-host queues with delays", dimension: architecture, tier: 1}
+  - import_key: pkt-zset-1
+    round: knowledge
+    topic_id: ds-scalability
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A leaderboard needs "update a score" and "this player's rank" for 10 million players, fast. Which fits best?
+    choices:
+      - "A SQL query sorting every player on each request"
+      - "A Redis sorted set, keyed by player with the score"
+      - "A text file rewritten after each score change"
+      - "A list in each game server's memory, sorted nightly"
+    answer_index: 1
+    reference_answer: >-
+      A sorted set keeps members ordered by score, so updates and rank lookups are both O(log n).
+    explanation: >-
+      Sorting 10M rows per request is far too slow; a nightly sort is stale.
+    interview:
+      term: sorted-set
+      minutes: 1
+      points: [{point: "A sorted set", dimension: data_model, tier: 1}]
+  - import_key: pkt-zset-2
+    round: knowledge
+    topic_id: ds-scalability
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Roughly how much memory would a sorted set of 10 million players need, and does it fit on one machine?
+    reference_answer: >-
+      At ~100 bytes an entry (ID, score, overhead), about 1 GB - easily fits in one server's memory, with a replica for safety.
+    explanation: >-
+      State the per-entry assumption; the conclusion is "one machine is enough".
+    interview:
+      term: sorted-set
+      minutes: 2
+      points:
+        - {point: "About 1 GB with a stated per-entry size", dimension: estimates, tier: 1}
+        - {point: "Fits on one machine", dimension: estimates, tier: 1}
+  - import_key: pkt-objstore-1
+    round: knowledge
+    topic_id: db-data-modelling
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      Where should the text of 18 TB of pastes live, and where their owner and expiry?
+    choices:
+      - "Both in one relational database table"
+      - "Text in object storage; metadata in a database"
+      - "Text in a cache; metadata in object storage"
+      - "Both in the web servers' local disks"
+    answer_index: 1
+    reference_answer: >-
+      The bulky text goes in object storage (cheap, durable); the small, queryable metadata goes in a database row pointing to it.
+    explanation: >-
+      Databases are for querying; object stores are for big blobs.
+    interview:
+      term: object-storage
+      minutes: 1
+      points: [{point: "Blobs in object storage, metadata in a DB", dimension: data_model, tier: 1}]
+  - import_key: pkt-objstore-2
+    round: knowledge
+    topic_id: db-data-modelling
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What is object storage, and give two reasons it suits photos better than a database does.
+    reference_answer: >-
+      A service storing files by key (S3, GCS). It's much cheaper per terabyte, effectively unlimited, very
+      durable, and can serve files directly or through a CDN, while large blobs bloat and slow a database.
+    explanation: >-
+      Keep only the photo's key and metadata in the database.
+    interview:
+      term: object-storage
+      minutes: 2
+      points:
+        - {point: "Files stored by key", dimension: accuracy, tier: 1}
+        - {point: "Two of cheap, scalable, durable, CDN-friendly", dimension: tradeoffs, tier: 1}
+  - import_key: pkt-cache-1
+    round: knowledge
+    topic_id: ds-scalability
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      With a cache-aside cache, what happens on a read whose key isn't in the cache?
+    choices:
+      - "The request fails until the cache is refilled"
+      - "Read the database, then store the result in the cache"
+      - "The database copies all of its data into the cache"
+      - "The cache asks the other caches for the value"
+    answer_index: 1
+    reference_answer: >-
+      A miss reads from the database and puts the result in the cache with a TTL, so the next read is a hit.
+    explanation: >-
+      The application manages the cache "aside" the database.
+    interview:
+      term: cache-aside
+      minutes: 1
+      points: [{point: "Read DB, then fill the cache", dimension: architecture, tier: 1}]
+  - import_key: pkt-cache-2
+    round: knowledge
+    topic_id: ds-scalability
+    kind: short
+    difficulty: 1
+    prompt: >-
+      When does a cache help most, and what's one way it can serve wrong data?
+    reference_answer: >-
+      When reads far outnumber writes and a few items are very popular. It can serve stale data if the database
+      changes and the cached copy isn't deleted or hasn't expired yet.
+    explanation: >-
+      A TTL bounds how stale it can get; deleting on write narrows it further.
+    interview:
+      term: cache-aside
+      minutes: 2
+      points:
+        - {point: "Read-heavy, popular items", dimension: tradeoffs, tier: 1}
+        - {point: "Stale data after a write", dimension: tradeoffs, tier: 1}
+  - import_key: pkt-ids-1
+    round: knowledge
+    topic_id: ds-scalability
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      How many distinct codes do 7 base-62 characters give?
+    choices:
+      - "About 3.5 million"
+      - "About 3.5 trillion"
+      - "About 62 thousand"
+      - "About 35 billion"
+    answer_index: 1
+    reference_answer: >-
+      62⁷ ≈ 3.5 × 10¹² - about 3.5 trillion.
+    explanation: >-
+      Plenty for a URL shortener making billions of links over years.
+    interview:
+      term: unique-ids
+      minutes: 1
+      points: [{point: "About 3.5 trillion", dimension: estimates, tier: 1}]
+  - import_key: pkt-ids-2
+    round: knowledge
+    topic_id: ds-scalability
+    kind: short
+    difficulty: 2
+    prompt: >-
+      Name two ways many servers can create unique IDs without clashing, with one trade-off each.
+    reference_answer: >-
+      Random IDs - no coordination, but short ones can collide and need a check. Counter ranges handed out
+      centrally - short and unique, but the range service must be available. Snowflake-style (time + machine +
+      sequence) - unique and time-ordered, but depends on clocks and machine numbers.
+    explanation: >-
+      For short codes, ranges from a counter are a common choice.
+    interview:
+      term: unique-ids
+      minutes: 2
+      points: [{point: "Two methods with a trade-off each", dimension: tradeoffs, tier: 1}]
+  - import_key: pkt-skew-1
+    round: knowledge
+    topic_id: ml-features
+    kind: mcq
+    difficulty: 2
+    prompt: >-
+      A recommender trained well offline does badly in production. The feature "views in the last hour" is
+      computed by a batch job for training and by new live code for serving. What's the likely cause?
+    choices:
+      - "The model is too small for the amount of data"
+      - "Training-serving skew: the feature differs between the two"
+      - "Too few users have watched enough videos yet"
+      - "The production servers are too slow to run it"
+    answer_index: 1
+    reference_answer: >-
+      Training-serving skew: two implementations of the same feature disagree, so the model sees inputs it wasn't trained on.
+    explanation: >-
+      A feature store computing each feature once for both paths prevents it.
+    interview:
+      term: training-serving-skew
+      minutes: 1
+      points: [{point: "Training-serving skew", dimension: accuracy, tier: 1}]
+  - import_key: pkt-skew-2
+    round: knowledge
+    topic_id: ml-features
+    kind: short
+    difficulty: 2
+    prompt: >-
+      What is training-serving skew, and how does a feature store help?
+    reference_answer: >-
+      Features computed differently in training and in serving, so live inputs don't match what the model learned
+      from. A feature store computes each feature once and serves the same values to training (as of each past
+      time) and to live predictions.
+    explanation: >-
+      Point-in-time correctness - training only on values known at the time - matters too.
+    interview:
+      term: training-serving-skew
+      minutes: 2
+      points:
+        - {point: "Features differ between training and serving", dimension: accuracy, tier: 1}
+        - {point: "One computation shared by both paths", dimension: architecture, tier: 1}
+  - import_key: pkt-delayed-1
+    round: knowledge
+    topic_id: ml-evaluation
+    kind: mcq
+    difficulty: 2
+    prompt: >-
+      Fraud is usually reported up to 60 days after a payment. Your training set includes yesterday's payments
+      labelled "not fraud". What's the problem?
+    choices:
+      - "There is none, since yesterday's data is the most recent"
+      - "Many are fraud not reported yet, so they're mislabelled"
+      - "Yesterday's payments are too few to train on"
+      - "Recent payments always have more fraud than old ones"
+    answer_index: 1
+    reference_answer: >-
+      Labels are delayed: recent payments look clean only because their fraud hasn't been reported, so training on them teaches the model wrong labels.
+    explanation: >-
+      Train on data old enough for its labels to have arrived.
+    interview:
+      term: delayed-labels
+      minutes: 1
+      points: [{point: "Unreported fraud makes recent labels wrong", dimension: accuracy, tier: 1}]
+  - import_key: pkt-delayed-2
+    round: knowledge
+    topic_id: ml-evaluation
+    kind: short
+    difficulty: 2
+    prompt: >-
+      What are delayed labels, and how do they change how you train and evaluate a fraud model?
+    reference_answer: >-
+      The true outcome arrives long after the prediction (chargebacks weeks later). Train and evaluate only on
+      data whose labels have matured, accept that the model lags new tactics, and use faster proxy signals to
+      monitor it meanwhile.
+    explanation: >-
+      Ignoring it makes recent performance look better than it is.
+    interview:
+      term: delayed-labels
+      minutes: 2
+      points:
+        - {point: "Outcomes known only later", dimension: accuracy, tier: 1}
+        - {point: "Train and evaluate on matured labels", dimension: depth, tier: 1}
+  - import_key: pkt-rag-1
+    round: knowledge
+    topic_id: ai-embeddings
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      A RAG assistant gives a wrong answer, and the right passage was not among those retrieved. What's the most
+      useful fix to look at first?
+    choices:
+      - "A larger model to generate the answer"
+      - "The chunking and retrieval step"
+      - "A longer system prompt for the model"
+      - "A higher temperature for generation"
+    answer_index: 1
+    reference_answer: >-
+      Retrieval: if the right passage isn't retrieved, no model can answer from it. Look at chunking, embeddings and search.
+    explanation: >-
+      Evaluate retrieval on its own (was the right chunk in the top k?) before the generation step.
+    interview:
+      term: rag-chunks
+      minutes: 1
+      points: [{point: "Fix retrieval and chunking first", dimension: accuracy, tier: 1}]
+  - import_key: pkt-rag-2
+    round: knowledge
+    topic_id: ai-embeddings
+    kind: short
+    difficulty: 1
+    prompt: >-
+      What is RAG, and why are documents split into chunks before indexing?
+    reference_answer: >-
+      Retrieval-augmented generation: retrieve relevant passages for a question and give them to the model to
+      answer from, with sources. Chunks (a few hundred tokens, overlapping) make each vector about one idea and
+      keep the passages small enough to fit in the prompt.
+    explanation: >-
+      Too-large chunks blur their meaning; too-small ones lose context.
+    interview:
+      term: rag-chunks
+      minutes: 2
+      points:
+        - {point: "Retrieve passages, then answer from them", dimension: accuracy, tier: 1}
+        - {point: "Chunks keep vectors focused and prompts small", dimension: depth, tier: 1}
+  - import_key: pkt-twostage-1
+    round: knowledge
+    topic_id: ml-serving
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      Why do recommenders retrieve a few hundred candidates before ranking, instead of ranking the whole catalog?
+    choices:
+      - "Users can only ever see a few hundred items"
+      - "The heavy ranking model is too slow for millions of items"
+      - "Retrieval is more accurate than the ranking model"
+      - "The catalog changes too often to be ranked at all"
+    answer_index: 1
+    reference_answer: >-
+      The ranking model is expensive; scoring millions per request would blow the latency budget, so cheap retrieval narrows the field first.
+    explanation: >-
+      Cheap and broad, then expensive and narrow - the same pattern as search with re-ranking.
+    interview:
+      term: two-stage-ranking
+      minutes: 1
+      points: [{point: "Ranking is too slow for the whole catalog", dimension: scaling, tier: 1}]
+  - import_key: pkt-twostage-2
+    round: knowledge
+    topic_id: ml-serving
+    kind: short
+    difficulty: 1
+    prompt: >-
+      Describe the two stages of a recommendation system's serving path, and what each optimises for.
+    reference_answer: >-
+      Candidate generation picks a few hundred plausible items quickly (nearest neighbours, popularity, follows) -
+      it optimises recall and speed. Ranking scores those with a richer model and features - it optimises precision
+      within the latency budget.
+    explanation: >-
+      Each stage has its own metrics: recall at k for retrieval, ranking quality for the ranker.
+    interview:
+      term: two-stage-ranking
+      minutes: 2
+      points:
+        - {point: "Retrieval for recall and speed", dimension: architecture, tier: 1}
+        - {point: "Ranking for precision on few candidates", dimension: architecture, tier: 1}

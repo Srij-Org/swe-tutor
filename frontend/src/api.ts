@@ -496,7 +496,15 @@ export type InterviewInfo = {
   ladder: LadderInfo | null
   /** A question you added to My questions: as you wrote it. */
   original?: string | null
+  /** A key-term check (engine/key_terms.py): the term's card, shown above the question. */
+  key_term?: KeyTerm | null
+  /** A design question's key terms: their cards, and which you've got. */
+  key_terms?: KeyTerm[]
 }
+
+/** A building block of a design question, checked before you piece it together. `got`: one of its
+ * checks was marked right. */
+export type KeyTerm = { id: string; name: string; card: string; got: boolean }
 
 // ---------------------------------------------------------------- the interview ladder (engine/ladder.py)
 

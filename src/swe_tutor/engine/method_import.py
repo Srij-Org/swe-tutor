@@ -38,7 +38,15 @@ from swe_tutor.curriculum.loader import is_drill_topic
 from swe_tutor.db.models import Item, JobApplication, Lesson
 from swe_tutor.engine import guides, interview
 from swe_tutor.engine.graph import Graph
-from swe_tutor.engine.interview_import import ImportReport, Problem, _imported_keys, build_item
+from swe_tutor.engine.interview_import import (
+    ImportReport,
+    Problem,
+    _imported_keys,
+    build_item,
+    check_key_terms,
+    read_key_terms,
+    sync_key_terms,
+)
 from swe_tutor.llm import generate
 from swe_tutor.llm.schemas import GeneratedItem, LessonContent
 
@@ -263,12 +271,23 @@ def _import_lessons(db: Session, graph: Graph, folder: Path, report: MethodRepor
 def _import_practice(db: Session, graph: Graph, folder: Path, report: MethodReport, run_code: bool = True) -> None:
     app = practice_app(db)
     seen = _imported_keys(db, [app.id]).get(app.id, set())
-    for file, q in _read(folder, "practice", "questions", report):
+    questions = _read(folder, "practice", "questions", report)
+    # Key terms (engine/key_terms.py) may sit in any practice file; they belong to the practice entry.
+    terms: dict[str, dict[str, str]] = {}
+    for path in sorted((folder / "practice").glob("*.y*ml")) if (folder / "practice").is_dir() else []:
+        try:
+            raw = (yaml.safe_load(path.read_text()) or {}).get("key_terms")
+        except yaml.YAMLError:
+            continue  # (reported by _read)
+        terms.update(read_key_terms(raw, f"practice/{path.name}", report))
+    check_key_terms(terms, [q for _, q in questions], "practice", report)
+    sync_key_terms(db, app.id, [q for _, q in questions], terms, seen)
+    for file, q in questions:
         key = str(q.get("import_key") or "").strip()
         if key in seen:
             continue
         meta = {"provenance": "general", **(q.get("interview") or {})}
-        row = build_item(graph, app.id, {**q, "interview": meta}, file, report, run_code=run_code)
+        row = build_item(graph, app.id, {**q, "interview": meta}, file, report, run_code=run_code, terms=terms)
         if row is not None:
             db.add(row)
             seen.add(key)

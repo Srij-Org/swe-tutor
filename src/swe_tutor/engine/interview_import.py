@@ -83,6 +83,7 @@ class ProfileFile:
     job_description: str
     profile: dict[str, Any]
     questions: list[dict[str, Any]]
+    key_terms: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -143,8 +144,66 @@ def read_profiles(profiles_dir: Path, graph: Graph, inbox_dir: Path | None = Non
             report.errors.append(Problem(name, "questions", "should be a list"))
             questions = []
         out.append(ProfileFile(path, path.stem, hashlib.sha256(raw_bytes).hexdigest(), company[:120], role[:160],
-                               jd[:60_000], fitted.profile, [q for q in questions if isinstance(q, dict)]))
+                               jd[:60_000], fitted.profile, [q for q in questions if isinstance(q, dict)],
+                               read_key_terms(data.get("key_terms"), name, report)))
     return out
+
+
+def read_key_terms(raw: Any, file: str, report: ImportReport) -> dict[str, dict[str, str]]:
+    """A file's key terms (engine/key_terms.py) by id: {id, name, card}."""
+    out: dict[str, dict[str, str]] = {}
+    if raw is None:
+        return out
+    if not isinstance(raw, list):
+        report.errors.append(Problem(file, "key_terms", "should be a list of {id, name, card}"))
+        return out
+    for i, t in enumerate(raw):
+        tid = _clean((t or {}).get("id")) if isinstance(t, dict) else ""
+        name, card = (_clean(t.get("name")), str(t.get("card") or "").strip()) if isinstance(t, dict) else ("", "")
+        if not tid or not name or not card:
+            report.errors.append(Problem(file, f"key_terms[{i}]", "needs an id, a name and a card"))
+        elif tid in out:
+            report.errors.append(Problem(file, f"key_terms[{tid}]", "is listed twice"))
+        else:
+            out[tid] = {"id": tid, "name": name[:120], "card": card[:3000]}
+    return out
+
+
+def check_key_terms(terms: dict[str, dict[str, str]], questions: list[dict[str, Any]], file: str,
+                    report: ImportReport) -> None:
+    """Every key term a question needs has a check question, and every term is used."""
+    checked = {(q.get("interview") or {}).get("term") for q in questions}
+    needed = {t for q in questions for t in (q.get("interview") or {}).get("needs") or []}
+    for tid in sorted(needed & set(terms) - checked):
+        report.errors.append(Problem(file, f"key_terms[{tid}]", "is needed by a question but has no check question "
+                                     "(a knowledge question with interview.term)"))
+    for tid in sorted(set(terms) - checked - needed):
+        report.warnings.append(Problem(file, f"key_terms[{tid}]", "isn't checked or needed by any question"))
+
+
+def sync_key_terms(db: Session, app_id: int, questions: list[dict[str, Any]], terms: dict[str, dict[str, str]],
+                   seen: set[str]) -> None:
+    """Questions imported before keep up with the file's key terms: what they need, and the card
+    on a check question (the only parts of an imported question that change after it's in)."""
+    wanted = {}
+    for q in questions:
+        key, meta = _clean(q.get("import_key")), q.get("interview") or {}
+        if key in seen:
+            wanted[key] = ([str(t) for t in meta.get("needs") or [] if t in terms],
+                           terms.get(meta.get("term")) if q.get("round") == "knowledge" else None)
+    if not wanted:
+        return
+    for item in db.scalars(select(Item).where(Item.application_id == app_id)):
+        key = item.data.get("import_key")
+        if key not in wanted:
+            continue
+        need, term = wanted[key]
+        meta = dict(item.data.get("interview") or {})
+        if (meta.get("needs") or []) == need and meta.get("term") == term:
+            continue
+        meta = {k: v for k, v in meta.items() if k not in ("needs", "term")}
+        meta.update({**({"needs": need} if need else {}), **({"term": term} if term else {})})
+        item.data = {**item.data, "interview": meta}
 
 
 def _clean(v: Any) -> str:
@@ -178,7 +237,8 @@ def _points(graph: Graph, raw: Any, file: str, where: str, report: ImportReport)
 
 
 def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, report: ImportReport,
-               offline: bool = True, model: str = "claude-code", run_code: bool = True) -> Item | None:
+               offline: bool = True, model: str = "claude-code", run_code: bool = True,
+               terms: dict[str, dict[str, str]] | None = None) -> Item | None:
     """One question as a bank item for the application, checked mechanically; None (and an error
     in the report) if it doesn't pass. From a profile file: offline (no model calls), and it needs
     an import_key. Written in the app (llm/interview.py): offline=False, no key. run_code=False:
@@ -200,6 +260,21 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
         return None
     meta = q.get("interview") or {}
     stage = q.get("stage")
+    # Key terms (engine/key_terms.py): a check question names its term; a question lists those it needs.
+    terms = terms or {}
+    term = None
+    if meta.get("term"):
+        term = terms.get(str(meta["term"]))
+        if term is None or rnd != "knowledge":
+            report.errors.append(Problem(file, where, "interview.term must be one of the file's key_terms, on a "
+                                         "knowledge question"))
+            return None
+    needs = []
+    for t in meta.get("needs") or []:
+        if str(t) in terms:
+            needs.append(str(t))
+        else:
+            report.warnings.append(Problem(file, where, f"needs '{t}', which isn't in the file's key_terms"))
     if rnd == "design" and q.get("set"):
         if stage not in STAGE_LEVEL:
             report.errors.append(Problem(file, where, "a design stage needs stage 0-4 "
@@ -285,6 +360,7 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
         **{k: meta[k] for k in ("slot_topic", "debrief_text", "givens", "ml", "original", "context", "own_id")
            if meta.get(k)},
         **({"section": int(section)} if section is not None else {}),
+        **({"term": term} if term else {}), **({"needs": needs} if needs else {}),
         "provenance": provenance, "source": source if isinstance(source, dict) else {},
         "points": points, "follow_ups": follow_ups, "example_tests": example_tests,
         "minutes": int(meta.get("minutes") or interview.DEFAULT_MINUTES[rnd]), "linkout": linkout,
@@ -330,11 +406,14 @@ def import_profiles(db: Session, graph: Graph, profiles_dir: Path, inbox_dir: Pa
             app.state = {**state, "import_hash": f.digest}
             report.updated.append(f.slug)
         seen = keys.get(app.id, set())
+        check_key_terms(f.key_terms, f.questions, f.path.name, report)
+        if f.slug not in report.unchanged:
+            sync_key_terms(db, app.id, f.questions, f.key_terms, seen)
         for q in f.questions:
             key = _clean(q.get("import_key"))
             if key and key in seen:
                 continue
-            row = build_item(graph, app.id, q, f.path.name, report)
+            row = build_item(graph, app.id, q, f.path.name, report, terms=f.key_terms)
             if row is not None:
                 db.add(row)
                 seen.add(key)

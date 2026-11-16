@@ -102,7 +102,10 @@ These are for people comfortable with a little more setup. You can ignore them e
 - **Interviews** and **Codebases** are set up by [Claude Code](https://claude.com/claude-code)
   (a separate tool) writing files that the app reads, which saves API credits. The guides are
   [INTERVIEWS.md](INTERVIEWS.md) and [CODEBASES.md](CODEBASES.md). Interview questions you paste in
-  yourself (**My questions**) can be prepared inside the app instead.
+  yourself (**My questions**) can be prepared inside the app instead. Before a system design
+  question, a drill checks the **key terms** it depends on (what a 3PL is, what a token bucket
+  does) with a short card and a quick question each, so you learn the subject before you're asked
+  to piece it all together.
 - **Reviews on your phone**: the same app online, sharing one database with your Mac. Needs free
   accounts on Supabase and Vercel; see [PHONE.md](PHONE.md).
 

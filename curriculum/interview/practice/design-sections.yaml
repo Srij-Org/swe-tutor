@@ -18,6 +18,7 @@ questions:
       scope: accounts, editing, syntax highlighting.
     explanation: Two core flows, numbers on the qualities, one priority, and a clear out-of-scope list.
     interview:
+      needs: [nfr]
       section: 0
       minutes: 5
       points:
@@ -48,6 +49,7 @@ questions:
       Clarifying question: "Are limits per user, per API key, or per IP, and do bursts count?"
     explanation: A rate limiter's requirements are mostly non-functional; the fail-open question is a strong one.
     interview:
+      needs: [rate-limit-algorithms, http-429, fail-open-closed]
       section: 0
       minutes: 5
       points:
@@ -79,6 +81,7 @@ questions:
       or SMS provider itself, marketing campaign tools.
     explanation: Naming bursts, provider failures and duplicates up front sets up the deep dive.
     interview:
+      needs: [nfr, idempotency-key]
       section: 0
       minutes: 5
       points:
@@ -109,6 +112,7 @@ questions:
       never double-selling a seat, then surviving the spike. Out of scope: reselling, pricing.
     explanation: The tension between the spike and strict consistency on each seat is the heart of this question.
     interview:
+      needs: [nfr, seat-hold]
       section: 0
       minutes: 6
       points:
@@ -139,6 +143,7 @@ questions:
       metadata in the database; a cache helps popular pastes.
     explanation: Low request rate but steadily growing storage is the conclusion that shapes the design.
     interview:
+      needs: [qps-estimate, storage-estimate]
       section: 1
       givens: >-
         Requirements: create a paste and read it by link; about 1M new pastes a day; reads are 10x
@@ -171,6 +176,7 @@ questions:
       connection servers (each holds tens of thousands) and a way to route to them.
     explanation: Connections are the estimate people forget, and they drive the gateway design.
     interview:
+      needs: [qps-estimate, storage-estimate, websockets]
       section: 1
       givens: >-
         Requirements: 1:1 and group chat, delivered in real time when online, history kept forever;
@@ -203,6 +209,7 @@ questions:
       across sites politely.
     explanation: Turn a monthly target into per-second numbers, then bandwidth and storage.
     interview:
+      needs: [qps-estimate, storage-estimate]
       section: 1
       givens: "Requirements: crawl 1 billion pages a month, store their HTML, respect each site's crawl limits."
       minutes: 5
@@ -232,6 +239,7 @@ questions:
       in-memory store (e.g. a Redis sorted set), with a replica for failover.
     explanation: Estimates can argue for the simple design; here one sorted set is enough.
     interview:
+      needs: [qps-estimate, sorted-set]
       section: 1
       givens: "Requirements: global ranking of 50M players, each finishing about 10 games a day; 10M daily players; show top 100 and a player's own rank."
       minutes: 4
@@ -260,6 +268,7 @@ questions:
       blob store under blob_key.
     explanation: Content and metadata split between a blob store and a small table.
     interview:
+      needs: [object-storage]
       section: 2
       givens: "Requirements: create and read pastes; 10 writes/s and 100 reads/s; 20 TB over 5 years; pastes are 10 KB on average."
       minutes: 6
@@ -289,6 +298,7 @@ questions:
       relational database with transactions.
     explanation: A conditional update on the seat row is what prevents double booking.
     interview:
+      needs: [seat-hold]
       section: 2
       givens: "Requirements: browse seats, hold seats for 10 minutes, book after payment, never double-sell; 100x traffic spikes at sale start."
       minutes: 7
@@ -319,6 +329,7 @@ questions:
       new one. Store: a relational or key-value store keyed by id with a unique index on the key.
     explanation: 202 Accepted plus a unique idempotency key is the standard shape for async sends.
     interview:
+      needs: [idempotency-key]
       section: 2
       givens: "Requirements: other services request notifications on push, email and SMS; users opt out per channel; millions a day; no duplicates for important ones."
       minutes: 6
@@ -347,6 +358,7 @@ questions:
       with posts sorted by time in a wide-column or key-value store.
     explanation: The feed read decides the keys - partition by user, sort by time.
     interview:
+      needs: [fanout]
       section: 2
       givens: "Requirements: post, follow, read a time-ordered feed; 50M daily users; 100 feed reads per post; some accounts have millions of followers."
       minutes: 7
@@ -377,6 +389,7 @@ questions:
       are stateless.
     explanation: Walk both flows; justify the cache from the read ratio.
     interview:
+      needs: [object-storage, cache-aside]
       section: 3
       givens: >-
         Requirements: create and read pastes, 100 reads/s and 10 writes/s, 20 TB over 5 years.
@@ -409,6 +422,7 @@ questions:
       unreachable, fail open (or closed, per endpoint).
     explanation: A shared atomic counter is what makes limits correct across many servers.
     interview:
+      needs: [shared-counter, rate-limit-algorithms]
       section: 3
       givens: >-
         Requirements: limit each API key to N requests per minute across about 50 API servers;
@@ -440,6 +454,7 @@ questions:
       offline, a push notification is queued; B fetches history when it reconnects.
     explanation: Store first, then route by presence; offline users catch up from the store.
     interview:
+      needs: [websockets]
       section: 3
       givens: >-
         Requirements: real-time 1:1 and group chat, history forever, 150,000 messages/s at peak,
@@ -471,6 +486,7 @@ questions:
       (URL, fetch time, status) in a database for recrawl scheduling.
     explanation: The frontier, partitioned by host for politeness, is the crawler's backbone.
     interview:
+      needs: [crawl-frontier]
       section: 3
       givens: "Requirements: 1B pages a month (about 400/s), respect robots.txt and per-site limits, store HTML. Estimates: 1.6 Gbit/s, 500 TB a month raw."
       minutes: 8
@@ -505,6 +521,7 @@ questions:
       The coordinator is replicated and never re-issues a block.
     explanation: Three options, a choice, and its costs - plus how it fails.
     interview:
+      needs: [unique-ids]
       section: 4
       givens: >-
         Requirements: 300 creates/s and 15,000 redirects/s at peak, short codes, never two links
@@ -538,6 +555,7 @@ questions:
       feeds are a little stale but reads still work; monitor queue lag and feed latency.
     explanation: The hybrid is standard; the marks are for the comparison, the stated cost and the failure story.
     interview:
+      needs: [fanout, cache-aside]
       section: 4
       givens: >-
         Requirements: 50M daily users, 100 feed reads per post, some accounts with millions of
@@ -572,6 +590,7 @@ questions:
       fail to hold. Holds expire, so abandoned holds free up.
     explanation: Correctness from the database, survival from admission control.
     interview:
+      needs: [seat-hold]
       section: 4
       givens: >-
         Requirements: never double-sell, 10-minute holds, 100x spikes. Data: Seat(event_id,
@@ -607,6 +626,7 @@ questions:
       duplicates where the provider has no idempotency; urgent messages are delayed while it's down.
     explanation: Queue plus ack after success, backoff, dead-letter, idempotency key, circuit breaker.
     interview:
+      needs: [retry-dlq, idempotency-key]
       section: 4
       givens: >-
         Requirements: millions of notifications a day, important ones never lost or duplicated.
@@ -640,6 +660,7 @@ questions:
       (point-in-time correct) and serving. Log every impression with its features and position.
     explanation: Labels, feature groups, a feature store, and logged impressions.
     interview:
+      needs: [training-serving-skew]
       section: 2
       ml: true
       givens: "Requirements: rank videos for a user's home page to maximise watch time; 100M daily users; under 200 ms per request."
@@ -671,6 +692,7 @@ questions:
       definitions used offline.
     explanation: Delayed labels and velocity features are what make fraud distinctive.
     interview:
+      needs: [delayed-labels]
       section: 2
       ml: true
       givens: "Requirements: score every card payment for fraud in under 100 ms; 5,000 payments/s; minimise losses without declining too many good payments."
@@ -701,6 +723,7 @@ questions:
       of questions with known source passages.
     explanation: Chunking, embeddings, metadata for permissions, updates, and an eval set.
     interview:
+      needs: [rag-chunks]
       section: 2
       ml: true
       givens: "Requirements: employees ask questions about internal documents and get answers with sources; 10M document chunks; must respect document permissions."
@@ -732,6 +755,7 @@ questions:
       and A/B test before ramping.
     explanation: Two stages within the latency budget, and a pipeline that ends in an online test.
     interview:
+      needs: [two-stage-ranking, training-serving-skew]
       section: 3
       ml: true
       givens: >-
@@ -766,6 +790,7 @@ questions:
       shadow then ramp. Feedback: review outcomes become labels quickly.
     explanation: Synchronous scoring with a fallback, rules alongside the model, and delayed-label training.
     interview:
+      needs: [training-serving-skew]
       section: 3
       ml: true
       givens: >-
@@ -800,6 +825,7 @@ questions:
       showing the retrieved passages.
     explanation: Retrieve with permissions, re-rank, generate with citations, log for evaluation.
     interview:
+      needs: [rag-chunks]
       section: 3
       ml: true
       givens: >-

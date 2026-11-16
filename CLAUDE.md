@@ -89,6 +89,9 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   `uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles`.
 - **Ladder** (`engine/ladder.py` pure rules, `interview.py` picks): design and coding questions are
   asked at your rung, built up from one section to whole timed questions.
+- **Key terms** (`engine/key_terms.py`): design questions list the terms they lean on
+  (`interview.needs`); each term's card rides on its check questions (`interview.term`). Below the
+  top rung a unit's unmet terms are checked first; a profile's design sets each come with them.
 - **Technique topics** (`iv-...`, track `interviewing`) are drill-only: kept out of the frontier,
   review units (`scheduler.ensure_unit` returns None), goals, focus sessions and the phone; the Map
   puts them in the distributed lobe (`brain/regions.ts sharedRegion`). Their content ships in

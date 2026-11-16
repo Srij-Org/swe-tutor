@@ -17,6 +17,7 @@ questions:
       available, links never lost. Redirect speed matters most. Out of scope: analytics, accounts.
     explanation: Read-heavy and latency-sensitive; name it.
     interview:
+      needs: [nfr]
       minutes: 5
       points:
         - {point: "Core flows: shorten and redirect", dimension: requirements, tier: 1}
@@ -36,6 +37,7 @@ questions:
       fits a few machines but a partitioned key-value store keeps it simple to grow.
     explanation: Read rate drives caching; storage is modest.
     interview:
+      needs: [qps-estimate, storage-estimate]
       minutes: 5
       points:
         - {point: "Writes and reads per second with a peak factor", dimension: estimates, tier: 1}
@@ -74,6 +76,7 @@ questions:
       store (and optionally the cache). A CDN or edge cache can serve the most popular redirects.
     explanation: The cache sits on the hot path because of the 100:1 read ratio.
     interview:
+      needs: [cache-aside]
       minutes: 8
       points:
         - {point: "Components with stateless servers and a cache in front of the store", dimension: architecture, tier: 1}
@@ -94,6 +97,7 @@ questions:
       is replicated and never re-issues a block.
     explanation: Compare, choose, state the cost, cover failure.
     interview:
+      needs: [unique-ids]
       minutes: 10
       points:
         - {point: "Two or more generation options compared", dimension: tradeoffs, tier: 1}
@@ -146,6 +150,7 @@ questions:
       prefix maybe a few GB - fits in memory, replicated for the read load.
     explanation: Each keystroke is a request; the data fits in memory.
     interview:
+      needs: [qps-estimate, storage-estimate]
       minutes: 5
       points:
         - {point: "Requests per second counting keystrokes, with a peak", dimension: estimates, tier: 1}
@@ -319,6 +324,7 @@ questions:
       jobs can dedupe. Cost: job authors must make work idempotent.
     explanation: At-least-once plus idempotency keys; atomic enqueue-and-advance.
     interview:
+      needs: [idempotency-key]
       minutes: 10
       points:
         - {point: "States exactly-once is not achievable and picks at-least-once with idempotency", dimension: reliability, tier: 1}
@@ -372,6 +378,7 @@ questions:
       only metadata.
     explanation: Bandwidth and storage, not request rate, dominate.
     interview:
+      needs: [qps-estimate, storage-estimate]
       minutes: 5
       points:
         - {point: "Uploads and views per second with a peak", dimension: estimates, tier: 1}
@@ -392,6 +399,7 @@ questions:
       files and resized copies in a blob store.
     explanation: Pre-signed uploads keep large files off the API servers.
     interview:
+      needs: [object-storage]
       minutes: 6
       points:
         - {point: "Upload, create and feed calls", dimension: api, tier: 1}
@@ -433,6 +441,7 @@ questions:
       blobs. Cost: storage for several sizes and cross-region replication.
     explanation: CDN with immutable URLs; replicated blob storage; reconcile records and files.
     interview:
+      needs: [object-storage]
       minutes: 9
       points:
         - {point: "Precomputed sizes served through a CDN", dimension: scaling, tier: 1}

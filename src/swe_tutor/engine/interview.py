@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import ladder
+from swe_tutor.engine import key_terms, ladder
 from swe_tutor.engine.frontier import path_to
 from swe_tutor.engine.graph import Graph
 
@@ -464,6 +464,8 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
     now = datetime.now(UTC)
     state = ladder_state(db)
     queued = queued_lessons(s)
+    # Questions queued in this drill and not yet answered (a design unit waits on its key-term checks).
+    held = exclude - {h["item_id"] for h in s.state.get("history", []) if h.get("item_id")}
     if meta.get("since_resolve", 9) >= 1:
         for due in db.scalars(select(InterviewCard).where(InterviewCard.application_id == app.id,
                                                           InterviewCard.due <= now,
@@ -472,7 +474,8 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
             item = db.get(Item, due.item_id)
             if item is None or item.retired or not resolve_due_now(item, state):
                 continue
-            return unit_steps(db, graph, app, item, exclude, state, queued, resolve=True)
+            if steps := unit_steps(db, graph, app, item, exclude, state, queued, held=held, resolve=True):
+                return steps
 
     waiting = list((app.state or {}).get("debrief_queue", []))
     if waiting:
@@ -482,12 +485,12 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
         return [slot_step(db, graph, app, rnd, provenance="debrief", debrief=q["text"])]
 
     # A question left part-way (rungs 1-3) is picked up where you left it.
-    if resumed := open_set_steps(db, graph, app, exclude, state, queued):
+    if resumed := open_set_steps(db, graph, app, exclude, state, queued, held):
         return resumed
 
     # About every CV_EVERY-th question is about your own work: a past-work question first.
     own_work_due = meta.get("since_cv", 0) >= CV_EVERY - 1 and not is_own(app)
-    if own_work_due and (mixed := experience_steps(db, app, exclude, graph, state, queued)):
+    if own_work_due and (mixed := experience_steps(db, app, exclude, graph, state, queued, held)):
         return mixed
 
     rounds = round_types(app)
@@ -502,13 +505,16 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
             if i.id not in answered and i.id not in exclude]
     has_cv = bool(cv_text(db).strip())
     cv_due = has_cv and own_work_due
+    waiting = False  # a design unit is waiting on key-term checks already queued
     for rnd in sorted(rounds, key=weakness):
         if ladder.kind_of(rnd) is not None:
             # Design and coding climb the ladder: the question the rung asks, from this application's
             # bank or the built-in practice questions.
             picked = ladder_pick(db, app, rnd, bank + practice_bank(db, app, exclude), state, cv_due)
             if picked is not None:
-                return unit_steps(db, graph, app, picked, exclude, state, queued)
+                if steps := unit_steps(db, graph, app, picked, exclude, state, queued, held=held):
+                    return steps
+                waiting = True
             continue
         options = [i for i in bank if (i.data.get("interview") or {}).get("round") == rnd
                    and ((i.data.get("interview") or {}).get("stage") in (None, 0))]
@@ -521,14 +527,17 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
             return (order, _weakness(db, i.topic_id, i.level), abs(i.difficulty - stage), i.id)
 
         if options:
-            return unit_steps(db, graph, app, min(options, key=rank), exclude, state, queued)
+            return unit_steps(db, graph, app, min(options, key=rank), exclude, state, queued, held=held)
+    if waiting:
+        return []  # (the waiting checks keep the drill going; nothing needs writing)
     # Nothing unseen: a slot for the weakest round, on its weakest focus topic, to be written.
     rnd = min(rounds, key=weakness)
     return slot_unit(db, graph, app, rnd, state, queued, provenance="cv" if cv_due or is_experience(app) else "style")
 
 
 def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph: Graph | None = None,
-                     state: dict[str, Any] | None = None, queued: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+                     state: dict[str, Any] | None = None, queued: frozenset[str] = frozenset(),
+                     held: set[int] = frozenset()) -> list[dict[str, Any]]:
     """A question about your past work for an application's drill: a due re-solve of one, else the
     best unseen one (knowledge questions, and design sets when the application has a design round).
     Each step belongs to its past-work entry, so it's marked against that profile and comes back in
@@ -565,8 +574,9 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph:
     for card in due:
         item = db.get(Item, card.item_id)
         if item is not None and fits(item) and resolve_due_now(item, state):
-            return unit_steps(db, graph, app, item, exclude, state, queued, owner=sources[card.application_id],
-                              resolve=True, provenance="cv")
+            if steps := unit_steps(db, graph, app, item, exclude, state, queued, owner=sources[card.application_id],
+                                   held=held, resolve=True, provenance="cv"):
+                return steps
     answered = set(db.scalars(select(Attempt.item_id).join(Item).where(mine)))
     bank = [i for i in db.scalars(select(Item).where(mine, Item.retired.is_(False)))
             if i.id not in answered and i.id not in exclude and fits(i)]
@@ -578,7 +588,7 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph:
         return (_weakness(db, i.topic_id, i.level), abs(i.difficulty - round_stage(owner(i), rnd)), i.id)
 
     item = min(bank, key=rank)
-    return unit_steps(db, graph, app, item, exclude, state, queued, owner=owner(item), provenance="cv")
+    return unit_steps(db, graph, app, item, exclude, state, queued, owner=owner(item), held=held, provenance="cv")
 
 
 def set_items(db: Session, item: "Item", retired: bool = False) -> dict[int, "Item"]:
@@ -717,9 +727,10 @@ def ladder_pick(db: Session, app: JobApplication, rnd: str, pool: list["Item"], 
                           _weakness(db, i.topic_id, i.level), i.id)
     else:
         if shape["rung"] == 1:
-            # One section: a one-section question on it, or that section of a whole question of your own.
+            # One section: that section of one of this application's own whole questions (the
+            # earlier sections' model answers are given), else a one-section practice question.
             options = [i for i in options if section_of(i) == shape["section"]
-                       and (not meta(i).get("set") or pasted(i))]
+                       and (not meta(i).get("set") or pasted(i) or own(i) == 0)]
         else:
             options = [i for i in options if meta(i).get("set") and meta(i).get("stage") == 0]
         rank = lambda i: (own(i), 0 if bool(meta(i).get("ml")) == ml else 1, provenance(i),  # noqa: E731
@@ -729,11 +740,15 @@ def ladder_pick(db: Session, app: JobApplication, rnd: str, pool: list["Item"], 
 
 def unit_steps(db: Session, graph: Graph | None, drill: JobApplication, item: "Item", exclude: set[int],
                state: dict[str, Any], queued: frozenset[str] = frozenset(), owner: JobApplication | None = None,
-               pointer: int | None = None, **extra: Any) -> list[dict[str, Any]]:
+               pointer: int | None = None, held: set[int] = frozenset(), **extra: Any) -> list[dict[str, Any]]:
     """The steps for one unit of the ladder from a question: a coding problem in the rung's mode,
     a one-section design question, or the sections of a whole design question the rung asks for
     (from `pointer`), each step saying whether it opens or closes the unit. A knowledge question is
-    just its step. Lessons on the technique come first, the first time a unit needs them."""
+    just its step. Lessons on the technique come first, the first time a unit needs them.
+
+    Below the top rung a design unit's key terms come first (engine/key_terms.py): checks for the
+    terms it needs that you haven't got yet, instead of the unit; empty while checks for them are
+    still waiting in the drill (`held`), so the unit is asked once they're answered."""
     if owner is None:
         owner = db.get(JobApplication, item.application_id) if item.application_id else drill
     if owner is not None and owner.status == BUILTIN and owner.id != drill.id:
@@ -756,6 +771,13 @@ def unit_steps(db: Session, graph: Graph | None, drill: JobApplication, item: "I
                       and by_stage[s].id not in exclude]
         else:
             chosen = [item]
+        if rung < ladder.TOP and not extra.get("full") and owner is not None:
+            gate = key_terms.gate(db, owner.id, chosen, exclude, set(held))
+            if gate.ask:
+                marked_for = {"for_app": extra["for_app"]} if extra.get("for_app") else {}
+                return [_step(owner, c, term=key_terms.term_of(c)["id"], **marked_for) for c in gate.ask]
+            if gate.hold:
+                return []
         steps = [_step(owner, i, rung=rung, section=section_of(i), unit_start=n == 0, unit_end=n == len(chosen) - 1,
                        **extra) for n, i in enumerate(chosen)]
         lessons = ladder.lessons_for(state, "design", [section_of(i) for i in chosen if section_of(i) is not None],
@@ -766,7 +788,7 @@ def unit_steps(db: Session, graph: Graph | None, drill: JobApplication, item: "I
 
 
 def open_set_steps(db: Session, graph: Graph, app: JobApplication, exclude: set[int], state: dict[str, Any],
-                   queued: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+                   queued: frozenset[str] = frozenset(), held: set[int] = frozenset()) -> list[dict[str, Any]]:
     """A design question you left part-way, from the section after your last answer (at rung 1 only
     when that's the section you need; at the top rung it starts again: it's one sitting)."""
     from swe_tutor.db.models import Item
@@ -786,7 +808,7 @@ def open_set_steps(db: Session, graph: Graph, app: JobApplication, exclude: set[
             at = set_items(db, item).get(pointer)
             if at is None or at.id in exclude:
                 continue
-            steps = unit_steps(db, graph, app, at, exclude, state, queued, owner=owner, pointer=pointer)
+            steps = unit_steps(db, graph, app, at, exclude, state, queued, owner=owner, pointer=pointer, held=held)
             if any(st["type"] == "interview" for st in steps):
                 return steps
     return []
@@ -1016,6 +1038,9 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
         "resolve": bool(step.get("resolve")), "ladder": climbing,
         # A question you pasted in: your own words, kept as you wrote them.
         "original": str(meta.get("original") or "") or None,
+        # Key terms (engine/key_terms.py): the card above a check, and a design question's terms.
+        "key_term": key_terms.card_for(db, item),
+        "key_terms": key_terms.cards(db, item) if rnd == "design" else [],
     }
 
 
@@ -1285,8 +1310,10 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
         else:
             opened[meta["set"]] = after
         owner.state = {**(owner.state or {}), "open_sets": opened}
-    if attempt.score < mastery.FORGOTTEN_BELOW and app is not None and step.get("unit_end", True):
-        # (Never part-way through a question: the teaching waits for the end of the unit.)
+    if (attempt.score < mastery.FORGOTTEN_BELOW and app is not None and step.get("unit_end", True)
+            and not step.get("term")):
+        # (Never part-way through a question: the teaching waits for the end of the unit. A missed
+        # key-term check is taught by its card and another of its checks: engine/key_terms.py.)
         weakest = min(content, key=lambda e: e["score"])
         effects["teaching"] = _queue_teaching(db, s, graph, app, item, weakest, step)
     db.flush()

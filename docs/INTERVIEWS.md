@@ -44,6 +44,10 @@ by every application:
 | 3 | All five sections, with a checklist | A medium problem in full |
 | 4 | All five, timed, no help, one sitting | The role's difficulty, timed, no help |
 
+At rung 1 a drill asks one section of the application's own design questions first (the earlier
+sections' model answers shown above it), and the built-in one-section practice questions only when
+it has none left.
+
 You start where your existing marks place you (never above rung 3), move up after two good results
 in a row (`CORRECT_SCORE`), and back a rung after two poor ones (below half marks). At rung 1 of
 design, each section needs one good answer. A result is a coding problem, or a unit of design: a
@@ -66,6 +70,53 @@ uv run python -m swe_tutor.engine.method_import --check curriculum/interview
 A practice question asking for one section of a design answer is a design question outside a set
 with `interview.section` (0-4) and `interview.givens` (what the earlier sections settled). Built-in
 ML design questions carry `interview.ml: true`.
+
+## Key terms: the subject before the question
+
+A design question leans on words you may not know yet: a rate limiter needs token buckets and 429
+responses; an order-entry agent needs RFQs, ERPs and review queues. The ladder teaches *how* to
+answer a section; key terms teach *what the question is about* (`engine/key_terms.py`).
+
+- A profile file (or a practice file in `curriculum/interview/practice/`) lists `key_terms`, each
+  with an `id`, a `name` and a short `card`: what it is, why it matters in this business, and a
+  small example (60-150 words, Markdown).
+- Each term gets **two check questions**: role-knowledge questions (`mcq` or `short`, difficulty
+  1-2) with `interview.term: <id>`. Two, so a missed term can be asked again another way.
+- A design question lists the terms it needs in `interview.needs` (two or three per section;
+  the estimates sections need the arithmetic terms too).
+
+In a drill, below the top rung, each term a design unit needs that you haven't got right yet is
+checked first, its card open above the question, and the unit waits until you've got it. A missed
+term comes back with its other question; once a term has no check left to ask in that drill, the
+unit goes ahead with the cards beside it. The check fails a file where a needed term has no check
+question, and warns about a term nothing uses. Editing `needs` or a card in a profile you've
+already imported updates the questions on the next import.
+
+```yaml
+key_terms:
+  - id: token-bucket
+    name: Token bucket
+    card: |
+      A bucket refills at a steady rate (10 tokens a second, up to 100); each request takes one...
+questions:
+  - import_key: acme-kt-token-bucket-1
+    round: knowledge
+    topic_id: be-api-design
+    kind: mcq
+    prompt: A token bucket holds 100 tokens and refills 10 a second. ...
+    choices: [...]
+    answer_index: 1
+    interview:
+      term: token-bucket
+      points: [{point: "About 110", dimension: accuracy, tier: 1}]
+  - import_key: acme-d1-0
+    round: design
+    set: acme-d1
+    stage: 0
+    interview:
+      needs: [token-bucket, http-429]
+      points: [...]
+```
 
 ## Your past work
 
@@ -146,6 +197,8 @@ with `set: own-<id>`).
   problems; `delegate` if the company allows AI in interviews), and 1 system design set (5 stages;
   ML/AI system design when the role needs it). Give each explain-style and design question 2-3
   `follow_ups`, the probing questions an interviewer would ask next, with their own points.
+- **Key terms** for every design set: the building blocks of the company's domain and of the
+  design itself, each with a card and two checks (see "Key terms" above), and `needs` on each stage.
 
 ## The format
 

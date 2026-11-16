@@ -36,7 +36,9 @@ def test_the_shipped_content_imports_cleanly_once(db, graph, no_model):
     meta = [i.data["interview"] for i in items]
     for section in range(5):  # every section of the first rung has questions to start from
         assert sum(m.get("section") == section and not m.get("set") for m in meta) >= 4
-    assert {m["round"] for m in meta} == {"design", "coding"}
+    assert {m["round"] for m in meta} == {"design", "coding", "knowledge"}
+    # The only knowledge questions are key-term checks (engine/key_terms.py), asked before design units.
+    assert all(m.get("term") for m in meta if m["round"] == "knowledge")
     assert {i.difficulty for i in items if i.data["interview"]["round"] == "coding"} >= {1, 2}
 
     again = method_import.import_method(db, graph, SHIPPED)

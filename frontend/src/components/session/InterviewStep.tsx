@@ -6,7 +6,7 @@
 import clsx from 'clsx'
 import { CheckCircle2, CircleDot, Clock, ExternalLink, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type LadderInfo, type Step } from '../../api'
+import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
@@ -196,6 +196,7 @@ export function InterviewStep({
           )}
         </span>
         {info.resolve && <Badge tone="warn">Re-solve from scratch</Badge>}
+        {info.key_term && <Badge>Key term · {info.key_term.name}</Badge>}
         {info.ladder?.sitting ? <SittingClock sitting={info.ladder.sitting} running={!result} /> : <SoftTimer elapsedMs={elapsed} minutes={info.minutes} />}
       </div>
 
@@ -208,7 +209,9 @@ export function InterviewStep({
         </details>
       )}
 
+      {info.key_term && <KeyTermCard term={info.key_term} />}
       {info.ladder && <LadderHelp ladder={info.ladder} answered={!!result} />}
+      {info.key_terms && info.key_terms.length > 0 && <KeyTerms terms={info.key_terms} answered={!!result} />}
 
       <Markdown>{item.prompt}</Markdown>
       {info.original && squash(info.original) !== squash(item.prompt) && (
@@ -309,6 +312,45 @@ export function InterviewStep({
 
 /** What the ladder shows beside a question: what's settled in earlier sections, then the guide to
  * this one (lower rungs) or only its checklist (rung 3). Folded away once you've answered. */
+/** A key term's card, above the question that checks it: open while you haven't got it yet. */
+export function KeyTermCard({ term }: { term: KeyTerm }) {
+  return (
+    <details open={!term.got} className="border border-border bg-surface p-4 text-sm">
+      <summary className="cursor-pointer font-medium">
+        {term.got ? 'Key term (you’ve got this one): ' : 'New key term: '}
+        {term.name}
+      </summary>
+      <div className="mt-2">
+        <Markdown className="prose-sm!">{term.card}</Markdown>
+      </div>
+    </details>
+  )
+}
+
+/** The key terms a design question leans on, to look back at while answering. */
+export function KeyTerms({ terms, answered }: { terms: KeyTerm[]; answered: boolean }) {
+  const missing = terms.filter((t) => !t.got)
+  return (
+    <details className="border border-border p-3 text-sm" open={missing.length > 0 && !answered}>
+      <summary className="cursor-pointer font-medium">
+        Key terms for this question
+        {missing.length > 0 && <span className="text-muted"> · {missing.length} not got yet</span>}
+      </summary>
+      <div className="mt-2 space-y-3">
+        {terms.map((t) => (
+          <div key={t.id}>
+            <p className="flex items-center gap-1.5 font-medium">
+              {t.got ? <CheckCircle2 className="h-3.5 w-3.5 text-good" aria-label="got" /> : <CircleDot className="h-3.5 w-3.5 text-warn" aria-label="not got yet" />}
+              {t.name}
+            </p>
+            <Markdown className="prose-sm! text-muted">{t.card}</Markdown>
+          </div>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 export function LadderHelp({ ladder, answered }: { ladder: LadderInfo; answered: boolean }) {
   const { guide, checklist, context, givens } = ladder
   if (!guide && !checklist.length && !context.length && !givens) return null

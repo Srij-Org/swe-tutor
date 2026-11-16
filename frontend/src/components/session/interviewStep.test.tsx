@@ -249,6 +249,33 @@ describe('the interview ladder', () => {
   })
 })
 
+describe('key terms', () => {
+  const bucket = { id: 'token-bucket', name: 'Token bucket', card: 'A bucket refills at a **steady rate**.', got: false }
+
+  it('puts a new term\'s card, open, above the question that checks it', () => {
+    show(item('short', { prompt: 'What does a token bucket do with a burst?' }), info({ key_term: bucket }))
+    expect(screen.getByText('Key term · Token bucket')).toBeTruthy()
+    const card = screen.getByText('steady rate').closest('details')!
+    expect(card.open).toBe(true)
+    expect(screen.getByText(/New key term:/)).toBeTruthy()
+  })
+
+  it('keeps a term already got folded away', () => {
+    show(item('short'), info({ key_term: { ...bucket, got: true } }))
+    expect(screen.getByText('steady rate').closest('details')!.open).toBe(false)
+  })
+
+  it('lists a design question\'s terms beside it, saying which are not got yet', () => {
+    const terms = [bucket, { id: 'http-429', name: 'HTTP 429', card: 'Too many requests.', got: true }]
+    show(item('short'), info({ round: 'design', round_name: 'System design', key_terms: terms }))
+    const list = screen.getByText('Key terms for this question').closest('details')!
+    expect(list.open).toBe(true)
+    expect(screen.getByText(/1 not got yet/)).toBeTruthy()
+    expect(screen.getByLabelText('got')).toBeTruthy()
+    expect(screen.getByLabelText('not got yet')).toBeTruthy()
+  })
+})
+
 describe('provenance', () => {
   it('names each source', () => {
     expect(provenanceLabel(info({ provenance: 'cv' }))).toBe('From your CV')

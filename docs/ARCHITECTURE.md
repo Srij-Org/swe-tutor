@@ -10,7 +10,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
                                    ├── engine/      the learning science (pure Python, no LLM)
                                    │     graph ─ mastery ─ frontier ─ diagnostic ─ scheduler ─ session ─ prepare
                                    │     catchup ─ notes ─ stats ─ brain ─ progression ─ project_path ─ rescore
-                                   │     interview ─ ladder ─ own_questions ─ codebase ─ *_import (files → DB)
+                                   │     interview ─ ladder ─ key_terms ─ own_questions ─ codebase ─ *_import (files → DB)
                                    ├── llm/         everything that talks to Claude
                                    │     client (routing, cost, budget) ─ prompts ─ schemas ─ generate ─ batch
                                    │     grade ─ tutor ─ resources ─ projects ─ open_book ─ prompt_runner ─ interview
@@ -417,6 +417,14 @@ in `api.ts`.
     - **System design** runs as a set of five stages (requirements, estimates, API and data
       model, high-level design, a deep dive with the follow-ups), each marked on its own topic,
       with a Mermaid diagram previewed as you write. ML roles get ML stages.
+    - **Key terms** (`engine/key_terms.py`): a design question lists the building blocks it leans
+      on (`interview.needs`); each is a term with a card and check questions (knowledge items
+      with `interview.term`). Below the ladder's top rung, a unit's terms not yet got (no check
+      marked right) are checked first, the card above each check, instead of the unit; the unit
+      waits while those checks are queued (`unit_steps` returns nothing, and `pick_next` writes
+      nothing meanwhile), and goes ahead with the cards beside it once no check is left to ask.
+      A missed check is re-asked with another of the term's checks, not taught with a lesson.
+      At rung 1 a section of the application's own design question comes before practice ones.
     - **The rest of the app**: Today suggests a drill for each active application. An active,
       checked application steers daily learning: its focus topics join your goals, and topics on
       the exclusion list you haven't started aren't begun, unless one is on the way to a focus
