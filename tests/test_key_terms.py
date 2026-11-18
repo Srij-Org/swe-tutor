@@ -236,10 +236,11 @@ def test_the_shipped_rate_limiter_question_checks_its_key_terms_first(db, graph,
     report = method_import.import_method(db, graph, folder)
     assert report.errors == [] and report.warnings == []
     limiter = by_key(db, "pr-s0-ratelimiter")
-    assert limiter.data["interview"]["needs"] == ["rate-limit-algorithms", "http-429", "fail-open-closed"]
+    assert limiter.data["interview"]["needs"] == ["rate-limit-algorithms", "nfr-numbers", "http-429", "fail-open-closed"]
     practice = interview.practice_app(db)
     gate = key_terms.gate(db, practice.id, [limiter], set(), set())
-    assert [key_terms.term_of(i)["id"] for i in gate.ask] == ["rate-limit-algorithms", "http-429", "fail-open-closed"]
+    # At most AT_ONCE (3) before one unit: fail-open-closed waits for the next.
+    assert [key_terms.term_of(i)["id"] for i in gate.ask] == ["rate-limit-algorithms", "nfr-numbers", "http-429"]
     # In a drill the checks are marked for the drill's application, as practice questions are.
     app = make_app(db, graph, [{"type": "design", "minutes": 45}])
     teach_everything(db)

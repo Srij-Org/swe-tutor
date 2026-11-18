@@ -44,6 +44,51 @@ questions:
       points:
         - {point: "Functional = what it does, non-functional = how well", dimension: requirements, tier: 1}
         - {point: "Two fitting non-functional needs", dimension: requirements, tier: 1}
+  - import_key: pkt-nfrnum-1
+    round: knowledge
+    topic_id: ds-design-process
+    kind: mcq
+    difficulty: 1
+    prompt: >-
+      You're writing the requirements for an internal reporting dashboard that staff check a few times a
+      day. Which availability target is the most sensible?
+    choices:
+      - "99.9%, about 9 hours down a year"
+      - "99.999%, about 5 minutes down a year"
+      - "90%, about a month down a year"
+      - "100%, so that it's never down at all"
+    answer_index: 0
+    reference_answer: >-
+      99.9%: an internal tool checked a few times a day can be down for a few hours a year, and each extra
+      nine costs far more to run.
+    explanation: >-
+      Five nines is for things like payments infrastructure; 90% would annoy staff every month; 100% isn't
+      achievable. Pick the cheapest target the users won't notice.
+    interview:
+      term: nfr-numbers
+      minutes: 1
+      points: [{point: "99.9%, because it's internal and lightly used", dimension: requirements, tier: 1}]
+  - import_key: pkt-nfrnum-2
+    round: knowledge
+    topic_id: ds-design-process
+    kind: short
+    difficulty: 1
+    prompt: >-
+      For a food-delivery app, give a latency target for loading the list of restaurants and one for placing
+      an order, and say which data needs strong consistency and which can be a little stale.
+    reference_answer: >-
+      Restaurant list: p95 of a few hundred milliseconds, since people browse it constantly. Placing an order:
+      a second or two is fine, since it includes taking payment. Strong consistency for the order and payment
+      status (never charge twice, never lose an order); menus, ratings and delivery estimates can be seconds
+      stale.
+    explanation: >-
+      Fast where people browse, correct where money moves, and relaxed where staleness doesn't hurt.
+    interview:
+      term: nfr-numbers
+      minutes: 2
+      points:
+        - {point: "A fast browse target (a few hundred ms) and a slower order target (a second or two)", dimension: requirements, tier: 1}
+        - {point: "Strong for orders and payments; eventual for menus or ratings", dimension: requirements, tier: 1}
   - import_key: pkt-qps-1
     round: knowledge
     topic_id: ds-estimation

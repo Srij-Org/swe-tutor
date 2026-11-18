@@ -16,6 +16,24 @@ key_terms:
 
       A strong requirements section has both, puts numbers or assumptions on the non-functional ones, says
       which matters most, and says what's out of scope.
+  - id: nfr-numbers
+    name: Default numbers for non-functional requirements
+    topic_id: ds-design-process
+    card: |
+      An interviewer wants a number you can defend, not the "right" one. Start from a default and adjust
+      it to the system:
+
+      - **Latency**: p95 under **200 ms** for a page or an API read; taking a card payment can take
+        **1-2 s**; anything slower than a few seconds becomes a background job.
+      - **Availability**: **99.9%** (about 9 hours down a year) for internal tools; **99.95-99.99%** for
+        checkout or sign-in. Each extra nine costs far more.
+      - **Durability**: orders, payments and anything a customer gave you are **never lost**; logs and
+        analytics can lose a little.
+      - **Consistency**: **strong** where money or stock is decided; **eventual** (seconds stale) for
+        feeds, dashboards and search.
+      - **Scale**: from the envelope maths, with peaks at **3-10×** the average.
+
+      Then say why each number suits *this* system.
   - id: qps-estimate
     name: From a day's traffic to requests per second
     card: |

@@ -18,7 +18,7 @@ questions:
       scope: accounts, editing, syntax highlighting.
     explanation: Two core flows, numbers on the qualities, one priority, and a clear out-of-scope list.
     interview:
-      needs: [nfr]
+      needs: [nfr, nfr-numbers]
       section: 0
       minutes: 5
       points:
@@ -49,7 +49,7 @@ questions:
       Clarifying question: "Are limits per user, per API key, or per IP, and do bursts count?"
     explanation: A rate limiter's requirements are mostly non-functional; the fail-open question is a strong one.
     interview:
-      needs: [rate-limit-algorithms, http-429, fail-open-closed]
+      needs: [rate-limit-algorithms, nfr-numbers, http-429, fail-open-closed]
       section: 0
       minutes: 5
       points:
@@ -81,7 +81,7 @@ questions:
       or SMS provider itself, marketing campaign tools.
     explanation: Naming bursts, provider failures and duplicates up front sets up the deep dive.
     interview:
-      needs: [nfr, idempotency-key]
+      needs: [nfr, nfr-numbers, idempotency-key]
       section: 0
       minutes: 5
       points:
@@ -112,7 +112,7 @@ questions:
       never double-selling a seat, then surviving the spike. Out of scope: reselling, pricing.
     explanation: The tension between the spike and strict consistency on each seat is the heart of this question.
     interview:
-      needs: [nfr, seat-hold]
+      needs: [nfr, nfr-numbers, seat-hold]
       section: 0
       minutes: 6
       points:

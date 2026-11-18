@@ -17,7 +17,7 @@ questions:
       available, links never lost. Redirect speed matters most. Out of scope: analytics, accounts.
     explanation: Read-heavy and latency-sensitive; name it.
     interview:
-      needs: [nfr]
+      needs: [nfr, nfr-numbers]
       minutes: 5
       points:
         - {point: "Core flows: shorten and redirect", dimension: requirements, tier: 1}
@@ -131,6 +131,7 @@ questions:
       scope: spelling correction, personalisation.
     explanation: Latency per keystroke and acceptable staleness define the design.
     interview:
+      needs: [nfr, nfr-numbers]
       minutes: 5
       points:
         - {point: "Prefix suggestions ranked by popularity", dimension: requirements, tier: 1}
@@ -243,6 +244,7 @@ questions:
       idempotent jobs is acceptable). Most important: not losing or double-running jobs.
     explanation: Delivery guarantees are the heart of a scheduler.
     interview:
+      needs: [nfr, nfr-numbers]
       minutes: 5
       points:
         - {point: "Submit, run on time, retry, and status flows", dimension: requirements, tier: 1}
@@ -358,6 +360,7 @@ questions:
       stale. Out of scope: comments, messaging, video.
     explanation: Heavy reads of large files.
     interview:
+      needs: [nfr, nfr-numbers]
       minutes: 5
       points:
         - {point: "Upload, follow and feed flows", dimension: requirements, tier: 1}
@@ -474,6 +477,7 @@ questions:
       under 300 ms, new products appear daily. Out of scope: query spelling, ads.
     explanation: The prediction, both metrics, latency, and freshness.
     interview:
+      needs: [nfr, nfr-numbers]
       ml: true
       minutes: 5
       points:
@@ -594,6 +598,7 @@ questions:
       Out of scope: account bans, image spam.
     explanation: Both error types cost something; spammers adapt.
     interview:
+      needs: [nfr, nfr-numbers]
       ml: true
       minutes: 5
       points:
