@@ -45,6 +45,7 @@ DEFAULTS: dict[str, Any] = {
         "interview_structure": SONNET,  # turning that research into a profile
         "interview_write": SONNET,  # interview questions, once an application's bank runs out
         "interview_own": SONNET,  # preparing a question you pasted in ("Prepare now")
+        "interview_breakdown": SONNET,  # small questions on a design question you're stuck on ("Break it down")
         "interview_followup": SONNET,  # choosing the interviewer's next follow-up
         "interviewer": SONNET,  # answering your clarifying questions, in character
         "grade_interview": OPUS,  # marking a whole exchange

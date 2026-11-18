@@ -294,6 +294,15 @@ export function SessionPage() {
     return () => mq.removeEventListener('change', onChange)
   }, [setTutorOpen])
 
+  // "Break it down" (InterviewStep): the server already moved on, to the small questions.
+  const replaced = (next: Step) => {
+    qc.setQueryData(key, next)
+    setDraft({ text: '', hintLevel: 0 })
+    const scrolls = scrollEl()
+    if (scrolls) scrolls.scrollTop = 0
+    qc.invalidateQueries({ queryKey: ['prepare'] })
+  }
+
   const go = async (path: 'next' | 'skip') => {
     // A skipped step never comes back: its half-written answer goes with it.
     const skipped = path === 'skip' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
@@ -570,6 +579,7 @@ export function SessionPage() {
                     onAnswered={onAnswered}
                     onContinue={() => go('next')}
                     onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
+                    onReplaced={replaced}
                   />
                 )}
                 {step.type === 'item' && !step.interview && (

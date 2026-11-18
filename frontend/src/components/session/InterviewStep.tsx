@@ -4,7 +4,7 @@
 // Design and coding questions climb the interview ladder (engine/ladder.py): on the lower rungs a
 // guide or checklist sits beside the question, and the top rung is one timed sitting with no help.
 import clsx from 'clsx'
-import { CheckCircle2, CircleDot, Clock, ExternalLink, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
@@ -83,6 +83,7 @@ export function InterviewStep({
   onAnswered,
   onContinue,
   onDraftChange,
+  onReplaced,
 }: {
   data: ItemStepData
   sessionId: number
@@ -90,12 +91,16 @@ export function InterviewStep({
   onAnswered: (result: AnswerResult) => void
   onContinue: () => void
   onDraftChange: (text: string, hintLevel: number) => void
+  /** "Break it down" served other steps in this one's place (the page shows them). */
+  onReplaced?: (next: Step) => void
 }) {
   const { item } = data
   const info = data.interview!
   const kind = item.kind
   const plan = planOnly(info)
-  const start = (): Answer => (CODE.includes(kind) && !plan ? { code: item.starter_code ?? '' } : {})
+  // Back after "Break it down": the draft you had when you pressed it.
+  const start = (): Answer =>
+    (data.step.held_answer as Answer | undefined) ?? (CODE.includes(kind) && !plan ? { code: item.starter_code ?? '' } : {})
   // Each turn of the exchange is kept if you click away before sending it (drafts.ts): the answer,
   // until it's sent (a follow-up already asked means it was), then each follow-up's reply.
   const [answer, setAnswer, clearAnswer] = useDraft<Answer>(
@@ -117,6 +122,7 @@ export function InterviewStep({
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
   const [askOpen, setAskOpen] = useState(false)
+  const [breaking, setBreaking] = useState(false)
   // A key term's check (engine/key_terms.py): a new term's card first, then put away while you
   // answer (on screen, it would answer the question for you), and back with the marks.
   const [cardRead, setCardRead] = useState(false)
@@ -167,6 +173,21 @@ export function InterviewStep({
     send(toResponse(kind, answer, plan), conf)
   }
 
+  // Stuck on a design question: small questions on its section first, then this one again.
+  const breakDown = async () => {
+    if (breaking || result) return
+    setBreaking(true)
+    setError(null)
+    try {
+      const next = await api.post<Step>(`/sessions/${sessionId}/break-down`, { answer })
+      clearAnswer()
+      onReplaced?.(next)
+    } catch (e) {
+      setError(errorText(e))
+      setBreaking(false)
+    }
+  }
+
   const hint = () => {
     if (hints >= 4 || result) return
     const next = hints + 1
@@ -202,6 +223,7 @@ export function InterviewStep({
         </span>
         {info.resolve && <Badge tone="warn">Re-solve from scratch</Badge>}
         {info.key_term && <Badge>Key term · {info.key_term.name}</Badge>}
+        {info.breakdown != null && <Badge>Breaking it down{info.breakdown && ` · ${info.breakdown}`}</Badge>}
         {info.ladder?.sitting ? <SittingClock sitting={info.ladder.sitting} running={!result} /> : <SoftTimer elapsedMs={elapsed} minutes={info.minutes} />}
       </div>
 
@@ -228,6 +250,9 @@ export function InterviewStep({
         {info.ladder && <LadderHelp ladder={info.ladder} answered={!!result} />}
         {info.key_terms && info.key_terms.length > 0 && <KeyTerms terms={info.key_terms} answered={!!result} />}
 
+        {data.step.broken_down && !done && (
+          <p className="text-sm text-muted">You've been through its parts: now put them together. Your draft is as you left it.</p>
+        )}
         <Markdown>{item.prompt}</Markdown>
         {info.original && squash(info.original) !== squash(item.prompt) && (
           <details className="text-sm">
@@ -249,6 +274,11 @@ export function InterviewStep({
             {info.ladder?.tutor !== false && (
               <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
                 Hint{hints > 0 && ` (${hints})`}
+              </Button>
+            )}
+            {info.round === 'design' && info.ladder?.tutor !== false && !inFollowUp && !data.step.answered && (
+              <Button size="sm" variant="ghost" onClick={breakDown} loading={breaking} title="Small questions on this section first, then this question again with your draft">
+                <ListTree className="h-4 w-4" /> {breaking ? 'Writing smaller questions…' : 'Break it down'}
               </Button>
             )}
           </div>

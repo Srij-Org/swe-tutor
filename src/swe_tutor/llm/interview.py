@@ -177,6 +177,90 @@ def write_questions(db: Session, graph: Graph, app: JobApplication, slot: dict[s
     return rows
 
 
+# ---------------------------------------------------------------- breaking a design question down
+
+# How many small questions "Break it down" asks for.
+BREAKDOWN_SIZE = (4, 6)
+
+
+def breakdown_request(app: JobApplication, item: Item, exclusions: list[dict[str, Any]], avoid: list[str]) -> str:
+    """A design question the learner is stuck on, to be asked as small questions on the section
+    they're answering, built from its model answer and what it's marked on."""
+    from swe_tutor.engine import interview
+    from swe_tutor.engine.ladder import SECTION_NAMES
+
+    meta = item.data.get("interview") or {}
+    sec = interview.section_of(item)
+    name = f"its {SECTION_NAMES[sec].lower()} section" if sec is not None else "the whole question"
+    lo, hi = BREAKDOWN_SIZE
+    points = "\n".join(f"- {p['point']}" for p in meta.get("points") or []) or "- (none listed)"
+    asked = "\n".join(f"- {' '.join(q.split())[:160]}" for q in avoid) or "- (none yet)"
+    givens = f"\nAlready settled in the earlier sections:\n{meta['givens']}\n" if meta.get("givens") else ""
+    return "\n".join([
+        _profile_context(app, "design", exclusions), "",
+        f"The learner is answering this system design question and is stuck on {name}: they can't recall what "
+        f"it needs. Break it down: write {lo}-{hi} small questions that walk them through it one aspect at a time, "
+        "so that answering them in order rebuilds the model answer below.",
+        "",
+        "Each question:",
+        "- asks for ONE thing the answer needs, and is much easier than the whole: one requirement, one number with "
+        "its reason, one table, one component, one trade-off. For other sections: the parts the model answer is "
+        "built from, in its order;",
+        "- stands on its own: name the system in a clause, since it may come back in a later drill on its own;",
+        "- is kind mcq or short (they produce it: a number and why), about half each; difficulty 1; 1-2 minutes; "
+        "1-2 points; no follow-ups;",
+        "- never contains its own answer, and never asks them to recite the whole section.",
+        "",
+        "A requirements section: one question on what to ask first and what it changes, one on the functional "
+        "requirements, and the rest (at least half) on non-functional ones, each asking for a concrete number or "
+        "target that suits THIS system and why: latency (in ms, and for which action), availability (in nines, and "
+        "what's allowed to be down), scale (per day and at peak), durability (what data must never be lost), "
+        "consistency (where stale is fine and where it isn't), security or compliance, cost.",
+        "",
+        "Multiple choice: every wrong option is something a candidate might plausibly say (reasonable-sounding but "
+        "worse: too strict, too loose, the wrong priority), never a joke; options of similar length, the right one "
+        "never the longest. For a number, the options are numbers of different sizes with a few words each.",
+        "",
+        f"The question:\n{item.prompt}\n{givens}",
+        f"Its model answer:\n{item.data.get('reference_answer') or '(none)'}",
+        "",
+        f"What it's marked on:\n{points}",
+        "",
+        f"Small questions already asked about it (don't repeat them):\n{asked}",
+    ])
+
+
+def write_breakdown(db: Session, graph: Graph, app: JobApplication, item: Item, avoid: list[str]) -> list[Item]:
+    """Small role-knowledge questions on a design question's section, stored for its application
+    with `interview.breakdown_of` (engine/interview.py break_down asks them)."""
+    from swe_tutor.engine import interview
+    from swe_tutor.engine.interview_import import ImportReport, build_item
+
+    request = breakdown_request(app, item, interview.exclusions(db), avoid)
+    db.commit()  # never hold a write lock during a Claude call
+    batch = llm.structured("interview_breakdown", prompts.INTERVIEW_WRITER, request, InterviewBatch, max_tokens=8000)
+    report = ImportReport()
+    model = llm._config("interview_breakdown")[0]
+    meta, sec = item.data.get("interview") or {}, interview.section_of(item)
+    rows = []
+    for g in batch.items[: BREAKDOWN_SIZE[1]]:
+        q = {**g.model_dump(exclude={"points", "follow_ups", "example_tests", "minutes", "givens"}),
+             "round": "knowledge", "topic_id": item.topic_id,
+             "interview": {"provenance": meta.get("provenance") or "style", "minutes": max(1, min(g.minutes, 3)),
+                           "points": [p.model_dump() for p in g.points]}}
+        row = build_item(graph, app.id, q, "breakdown", report, offline=False, model=model)
+        if row is None or row.kind not in ("mcq", "short"):
+            continue
+        row.data = {**row.data, "interview": {**row.data["interview"], "breakdown_of": item.id,
+                                              **({"breakdown_section": sec} if sec is not None else {})}}
+        db.add(row)
+        rows.append(row)
+    db.flush()
+    for e in report.errors:
+        log.info("breakdown question dropped: %s", e)
+    return rows
+
+
 # ---------------------------------------------------------------- your own questions
 
 # Tidied wording sharing less than this of the original's words has been rewritten, not tidied:

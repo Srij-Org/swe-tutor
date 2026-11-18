@@ -20,6 +20,7 @@ vi.mock('../MermaidDiagram', () => ({ MermaidDiagram: ({ code }: { code: string 
 let replies: AnswerResult[]
 let sent: Record<string, unknown>[]
 let runs: Record<string, unknown>[]
+let brokenDown: Record<string, unknown>[]
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -27,10 +28,15 @@ beforeEach(() => {
   replies = []
   sent = []
   runs = []
+  brokenDown = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/answer')) {
       sent.push(JSON.parse(String(init?.body)))
       return json(replies.shift())
+    }
+    if (url.endsWith('/break-down')) {
+      brokenDown.push(JSON.parse(String(init?.body)))
+      return json({ type: 'item', next: 'the first small question' })
     }
     if (url.endsWith('/code/run')) {
       runs.push(JSON.parse(String(init?.body)))
@@ -52,16 +58,17 @@ const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
 function show(it: ItemPayload, i: InterviewInfo, step: Partial<StepInfo> = {}) {
   const onAnswered = vi.fn()
   const onContinue = vi.fn()
+  const onReplaced = vi.fn()
   const data = itemStep(it, 'interview')
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <InterviewStep data={{ ...data, step: { ...data.step, ...step }, interview: i }} sessionId={1} tutor={tutor} onAnswered={onAnswered}
-          onContinue={onContinue} onDraftChange={vi.fn()} />
+          onContinue={onContinue} onDraftChange={vi.fn()} onReplaced={onReplaced} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  return { onAnswered, onContinue }
+  return { onAnswered, onContinue, onReplaced }
 }
 
 describe('an explain-style question', () => {
@@ -291,6 +298,34 @@ describe('key terms', () => {
     expect(screen.getByText(/1 not got yet/)).toBeTruthy()
     expect(screen.getByLabelText('got')).toBeTruthy()
     expect(screen.getByLabelText('not got yet')).toBeTruthy()
+  })
+})
+
+describe('break it down', () => {
+  const design = () => info({ round: 'design', round_name: 'System design' })
+
+  it('swaps a stuck design question for small questions on it, sending your draft to come back with it', async () => {
+    const { onReplaced } = show(item('short', { prompt: 'Design the order pipeline: requirements.' }), design())
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Card payments, 3PL' } })
+    fireEvent.click(screen.getByRole('button', { name: /Break it down/ }))
+    await waitFor(() => expect(onReplaced).toHaveBeenCalledWith({ type: 'item', next: 'the first small question' }))
+    expect(brokenDown).toEqual([{ answer: { text: 'Card payments, 3PL' } }])
+  })
+
+  it('is only for system design, and not at the top rung', () => {
+    show(item('short'), info())
+    expect(screen.queryByRole('button', { name: /Break it down/ })).toBeNull()
+  })
+
+  it('names the section a small question helps with', () => {
+    show(item('short'), info({ breakdown: 'Requirements' }))
+    expect(screen.getByText('Breaking it down · Requirements')).toBeTruthy()
+  })
+
+  it('brings the design question back with your draft after its small questions', () => {
+    show(item('short'), design(), { held_answer: { text: 'Card payments, 3PL' }, broken_down: true })
+    expect((screen.getByLabelText('Your answer') as HTMLTextAreaElement).value).toBe('Card payments, 3PL')
+    expect(screen.getByText(/now put them together/)).toBeTruthy()
   })
 })
 

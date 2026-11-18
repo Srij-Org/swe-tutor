@@ -174,6 +174,22 @@ def skip_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db
     return _after_step(bg, db, session_id, sess.skip(db, _session(db, session_id)))
 
 
+class BreakDown(BaseModel):
+    answer: dict[str, Any] = {}  # your draft so far, given back when the design question returns
+
+
+@router.post("/sessions/{session_id}/break-down")
+def break_down(session_id: int, body: BreakDown, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A design question you're stuck on, as small questions on its section first (engine/interview.py)."""
+    from swe_tutor.engine import interview
+
+    try:
+        step = interview.break_down(db, _session(db, session_id), body.answer)
+    except interview.CantBreakDown as e:
+        raise HTTPException(400, str(e)) from e
+    return _after_step(bg, db, session_id, step)
+
+
 @router.get("/sessions/{session_id}/past/{index}")
 def past_step(session_id: int, index: int, db: Session = Depends(get_db)) -> dict[str, Any]:
     """A step you've already done, to look back at (read-only)."""

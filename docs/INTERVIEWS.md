@@ -151,6 +151,22 @@ questions:
       points: [...]
 ```
 
+## Break it down: when you're stuck on a design question
+
+Stuck on a system design question because you can't recall what a section needs (the
+non-functional requirements that sound right, say)? Press **Break it down**, beside Hint. The app
+writes 4-6 small questions on the section you're on, each asking for one thing its model answer
+needs: one requirement, one number and why, one table or component. They're asked straight away,
+then the design question comes back with your draft as you left it, so you put the parts together.
+
+- They're kept in that application's drill as role-knowledge questions, so they come back in later
+  drills too. Pressing it again on the same question asks the ones you haven't got right yet; new
+  ones are written only once you've got them all.
+- A missed one shows its answer and moves on (no lesson queued), and none of them moves your rung.
+- It's there below the top rung, where Hint is: the top rung is the real interview.
+- It's written in the app (Sonnet by default, about a cent or two), and keeps working past the
+  monthly budget, like marking.
+
 ## Your past work
 
 A profile can be your own past work instead of a job application: set `experience: true` under

@@ -102,6 +102,10 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   puts them in the distributed lobe (`brain/regions.ts sharedRegion`). Their content ships in
   `curriculum/interview/`, owned by the built-in `interview-practice` application (status `builtin`,
   never listed); check with `uv run python -m swe_tutor.engine.method_import --check curriculum/interview`.
+- **Break it down** (`interview.break_down`, writer `llm/interview.write_breakdown`): small
+  knowledge questions on a stuck design question's section, kept in its application with
+  `interview.breakdown_of`; their steps carry `breakdown` (no lesson on a miss), then the design step
+  returns with `held_answer`.
 - **My questions** (`engine/own_questions.py`, slug `my-questions`, profile `own: true`): questions
   the learner pastes in. Never listed with applications, never steering daily learning; prepared via
   the API (`interview_own`) or the `my-questions` skill; items keep `interview.original`; waiting ones

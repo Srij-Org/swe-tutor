@@ -362,6 +362,9 @@ export type StepInfo = {
    * closes its unit (false: more sections of the same question follow). */
   rung?: number
   unit_end?: boolean
+  /** A design question coming back after "Break it down": your draft, and that it was broken down. */
+  held_answer?: Record<string, unknown>
+  broken_down?: boolean
 }
 
 export type SessionSummary = {
@@ -500,6 +503,8 @@ export type InterviewInfo = {
   key_term?: KeyTerm | null
   /** A design question's key terms: their cards, and which you've got. */
   key_terms?: KeyTerm[]
+  /** A small question from "Break it down": the section it helps with ('' for a whole question). */
+  breakdown?: string | null
 }
 
 /** A building block of a design question, checked before you piece it together: one term in the

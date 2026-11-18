@@ -106,7 +106,9 @@ These are for people comfortable with a little more setup. You can ignore them e
   question, a drill checks the **key terms** it depends on (what a 3PL is, what a token bucket
   does) with a short card and a quick question each, so you learn the subject before you're asked
   to piece it all together. You read the card first; it's put away while you answer and comes back
-  with your marks. A term you've got in one drill counts in every other.
+  with your marks. A term you've got in one drill counts in every other. Stuck on a design
+  question? **Break it down** asks you a few small questions on the section you're on, then gives
+  you the question back with your draft.
 - **Reviews on your phone**: the same app online, sharing one database with your Mac. Needs free
   accounts on Supabase and Vercel; see [PHONE.md](PHONE.md).
 

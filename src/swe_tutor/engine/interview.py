@@ -1044,6 +1044,9 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
         # Key terms (engine/key_terms.py): the card above a check, and a design question's terms.
         "key_term": key_terms.card_for(db, item),
         "key_terms": key_terms.cards(db, item) if rnd == "design" else [],
+        # "Break it down": the section a small question helps with ("" for a whole question).
+        "breakdown": (ladder.SECTION_NAMES[meta["breakdown_section"]] if meta.get("breakdown_section") is not None
+                      else "") if meta.get("breakdown_of") else None,
     }
 
 
@@ -1314,9 +1317,10 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
             opened[meta["set"]] = after
         owner.state = {**(owner.state or {}), "open_sets": opened}
     if (attempt.score < mastery.FORGOTTEN_BELOW and app is not None and step.get("unit_end", True)
-            and not step.get("term")):
+            and not step.get("term") and not step.get("breakdown")):
         # (Never part-way through a question: the teaching waits for the end of the unit. A missed
-        # key-term check is taught by its card and another of its checks: engine/key_terms.py.)
+        # key-term check is taught by its card and another of its checks: engine/key_terms.py. A
+        # missed small question from "Break it down" shows its answer, and the design question follows.)
         weakest = min(content, key=lambda e: e["score"])
         effects["teaching"] = _queue_teaching(db, s, graph, app, item, weakest, step)
     db.flush()
@@ -1375,6 +1379,48 @@ def _queue_teaching(db: Session, s: "StudySession", graph: Graph, app: JobApplic
     state["queue"] = [lesson] + ([similar] if similar else []) + state["queue"]
     study._save(s, state)
     return {"topic_id": topic_id, "level": level, "name": graph.topics[topic_id].name}
+
+
+class CantBreakDown(ValueError):
+    """Only a system design question you haven't answered, below the top rung, is broken down."""
+
+
+def break_down(db: Session, s: "StudySession", held: dict[str, Any]) -> dict[str, Any]:
+    """Stuck on a design question ("Break it down"): a few small questions on the section you're
+    on, then the question again with your draft (`held`). The small questions stay in the
+    question's application like its other role-knowledge questions; pressing it again asks the
+    ones you haven't got right yet, and only once you've got them all are new ones written."""
+    from swe_tutor.db.models import Attempt, Item
+    from swe_tutor.engine import mastery
+    from swe_tutor.engine import session as study
+    from swe_tutor.engine.graph import load_graph
+    from swe_tutor.llm import interview as writer
+
+    step = dict(study._state(s).get("current") or {})
+    item = db.get(Item, step["item_id"]) if step.get("item_id") else None
+    meta = (item.data.get("interview") or {}) if item is not None else {}
+    owner = db.get(JobApplication, item.application_id) if item is not None and item.application_id else None
+    if (owner is None or step.get("type") != "interview" or meta.get("round") != "design" or step.get("answered")
+            or step.get("exchange") or step.get("full") or step.get("rung") == ladder.TOP):
+        raise CantBreakDown("Only a system design question you haven't answered yet can be broken down.")
+    made = list(db.scalars(select(Item).where(
+        Item.application_id == owner.id, Item.retired.is_(False),
+        Item.data[("interview", "breakdown_of")].as_integer() == item.id).order_by(Item.id)))
+    got = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([m.id for m in made] or [-1]),
+                                                       Attempt.score >= mastery.CORRECT_SCORE)))
+    ask = [m for m in made if m.id not in got] or writer.write_breakdown(db, load_graph(db), owner, item,
+                                                                        [m.prompt for m in made])
+    if not ask:
+        raise CantBreakDown("No small questions came back for this one: try again.")
+    drill = application_of(db, s)
+    extra = {"for_app": drill.id} if drill is not None and drill.id != owner.id else {}
+    state = study._state(s)
+    small = [_step(owner, m, breakdown=item.id, **extra) for m in ask]
+    state["queue"] = [*small, {**step, "held_answer": held, "broken_down": True}, *state.get("queue", [])]
+    state["current"] = None
+    study._save(s, state)
+    db.flush()
+    return study.current(db, s)
 
 
 def answered_now(db: Session, item: "Item") -> bool:

@@ -68,6 +68,7 @@ EFFORT: dict[str, str] = {
     "interview_structure": "low",
     "interview_write": "low",
     "interview_own": "medium",
+    "interview_breakdown": "low",
     "interview_followup": "low",
     "interviewer": "low",
     "grade_interview": "medium",
