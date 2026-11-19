@@ -37,12 +37,13 @@ Switches on the repo's page, any mix. They set how deep its own topics go; the d
 | Codebase mastery | Its parts, how they connect and why | L4 |
 | Navigate & change | Where to change things, what a change breaks | L3 |
 | Code review | Diffs on its real code, up to a real merged PR | L4 |
+| Git history | Why each commit was made, what reverting one breaks, how its design evolved | L4 |
 | Defend the design | Grilled on its decisions, with follow-ups | L5 |
 | Critique & redesign | Its weaknesses, and a justified redesign | L5 |
 
 Every question has a `mode` (mastery by default). A mastery question is served whenever the
-repo's topics are studied; a Navigate, Code review, Defend or Critique question only while its mode
-is on. The page shows how many questions each mode has.
+repo's topics are studied; a Navigate, Code review, Git history, Defend or Critique question only
+while its mode is on. The page shows how many questions each mode has.
 
 From L4, a written question with `follow_ups` is an **interviewer exchange** (it runs through
 interview drills' machinery, `engine/interview.py`): your answer, up to three follow-ups the
@@ -152,7 +153,24 @@ concepts:                              # curriculum topics it relies on (they mu
 proposals:                             # concepts the curriculum lacks (approved on its page)
   - {track_id: backend, id: be-idempotency, name: Idempotent writes, summary: …, prereq_ids: [be-api-design],
      key_terms: [idempotency key], target_level: 2, rationale: …}
+history:                               # every commit up to repo.commit, grouped into eras, oldest first
+  summary: How it was built, in a paragraph.
+  eras:
+    - id: first-orders
+      name: Taking the first orders
+      summary: What this stretch of work was for.
+      decisions: [sqlite]              # decisions it shaped (ids above)
+      commits:
+        - sha: 3f2a9c1                 # date, subject and files changed come from git
+          what: Adds the order API.    # one line; enough for a typo or WIP commit
+          why: Why it was needed, and what was wrong before.   # optional
+          provenance: history          # documented | history (default) | inferred
+          pr: https://github.com/owner/repo/pull/3            # optional
 ```
+
+The History tab shows it era by era. Every sha must be in the repo's history up to `repo.commit`
+(a later or off-branch one is an error) and listed once; the import warns with how many commits no
+era covers. A shallow clone only has the commits it fetched: clone the full history for this.
 
 ### track.yaml
 
@@ -164,7 +182,7 @@ default_required_level: 1             # how deep a concept must be before a topi
 topics:                               # in reading order: prerequisites first
   - id: rp-tinyshop-architecture      # rp-<slug>-<name>
     name: Tinyshop architecture       # unique across the whole curriculum: say the repo's name
-    kind: architecture                # architecture | module | flow | decision | concept
+    kind: architecture                # architecture | module | flow | decision | concept | history
     module: api                       # optional: its module in the breakdown
     summary: One sentence.
     prereqs: [be-api-design@1, rp-tinyshop-…@2]   # curriculum topics and its own
@@ -198,9 +216,10 @@ questions:
     topic_id: rp-tinyshop-architecture
     level: 1                          # 1-5
     kind: mcq                         # mcq | two_tier | short | scenario | design | review_diff | locate | trace
-                                      # | impact | planted_bug
-    mode: mastery                     # mastery | navigate | review | defend | critique (default: mastery;
-                                      # impact navigate, planted_bug and review_diff review)
+                                      # | impact | planted_bug | commit_why | revert_impact | evolution
+    mode: mastery                     # mastery | navigate | review | history | defend | critique (default:
+                                      # mastery; impact navigate, planted_bug and review_diff review, the
+                                      # history kinds history)
     difficulty: 2                     # 1-3
     prompt: Which module talks to the database?
     snippets: []                      # quoted under the prompt
@@ -217,6 +236,9 @@ questions:
     pr: {}                            # review_diff, the capstone: {url, title, base, head, files, raised}: a
                                       # real merged PR's diff between two commits in the repo (narrow it
                                       # with files, 400 lines at most) and what its reviewers raised
+    commit: ""                        # commit_why, revert_impact: the commit (its diff is shown; narrow it
+                                      # with files, 400 lines at most)
+    commits: []                       # evolution: 2+ commits, shown as a timeline, oldest first
     follow_ups: []                    # from L4, written kinds: [{question, answer, points}], asked by the
                                       # interviewer one at a time
     minutes: 6                        # an exchange's soft time budget
@@ -254,6 +276,12 @@ questions:
   merged PRs with review comments (`gh pr view <n> --comments`, `gh api
   repos/<owner>/<repo>/pulls/<n>/comments`): its `raised` are what the reviewers found, never
   invented. Defend and Critique: L4-L5 `scenario`/`design` with 1-3 `follow_ups`.
+- **History questions** ask what an interviewer would of its author. `commit_why` (L1-L3): why this
+  commit was made and what was wrong before it; its rubric goes beyond the commit message, which is
+  shown. `revert_impact` (L3-L4): what reverting it today would break (the import lists the files it
+  changed that are still there). `evolution` (L4-L5, usually with follow-ups): how something got to
+  where it is over several commits, and whether you'd do it in that order again. Give them topics of
+  `kind: history` (one per era that matters) or put them on the topic the change belongs to.
 - **A review diff is built from the code**, never typed into the prompt: `diff` for a planted
   change, `pr` for a real one. A planted bug changes one line so it still reads plausibly.
 - **Rubric points are marked one by one.** Point a rubric point at the curriculum topic it shows
@@ -272,6 +300,7 @@ questions:
   code's order).
 - `planted_bug`: the line is mechanical and half the marks; what it breaks is marked against the
   rubric. The wrong line scores nothing.
-- `impact`, `review_diff`, `short`, `scenario`, `design`: point by point against the rubric (the
+- `impact`, `review_diff`, `short`, `scenario`, `design`, and the history kinds (marked as short or
+  scenario): point by point against the rubric (the
   PR capstone's rubric includes what its reviewers raised).
 - Exchanges: the whole exchange once, as in interview drills.

@@ -449,7 +449,7 @@ in `api.ts`.
       comment), from history (a commit or PR) or inferred. An inferred one can't be multiple choice: it's
       asked as "the most likely reason", marked on a plausible one.
     - **Modes** (any mix): Breakdown, Concepts, Codebase mastery, Navigate & change, Code review,
-      Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
+      Git history, Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
       `codebase.MODE_TARGET`), capped by a topic's `max_level`, and which questions are served: each
       question has a mode, and a non-mastery one comes only while its mode is on (`codebase.eligible`).
     - **Navigate and review** have kinds of their own, built from the code at import: **impact** ("what
@@ -457,6 +457,12 @@ in `api.ts`.
       **planted_bug** (real lines with one changed: the line is mechanical and half the marks, what it
       breaks the rest) and **review_diff** from a change to real lines, or the capstone: a real merged
       PR's diff between two commits, marked against what its reviewers actually raised.
+    - **History**: the profile's `history` groups every commit up to the pinned one into eras, each
+      saying what it did and why; the import checks each sha is in that history and takes its date,
+      subject and files from git (`repo_import.build_history`), and warns about commits left out.
+      Its questions (`commit_why`, `revert_impact`, `evolution`) show the real commit's diff or a
+      timeline of several, and are stored as the written kinds they're marked as (short, scenario)
+      with `data["history"]` beside.
     - **Defend and critique**: from L4 a written question with follow-ups becomes an interviewer
       exchange in the repo's session (`codebase.as_exchange`, run by `engine/interview.py` with no
       application). A repo of your own can be linked to an interview past-work entry, and its Defend

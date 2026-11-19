@@ -44,6 +44,11 @@ beforeEach(() => {
       ],
       risks: [{ title: 'No table creation', severity: 'high', why: 'save fails.', what_to_check: 'Migrations.', where: [] }],
       review_checklist: ['Does a new endpoint validate its body?'],
+      history: { summary: 'Built in two steps.', covered: 2, total: 3, eras: [{ id: 'start', name: 'Getting orders in', summary: 'The first version.', decisions: ['sqlite'],
+        commits: [
+          { sha: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2', date: '2026-01-02T10:00:00+00:00', subject: 'first', files: ['app/api.py', 'app/db.py'], what: 'The order API.', why: '', provenance: 'history' },
+          { sha: 'b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3', date: '2026-01-05T10:00:00+00:00', subject: 'validate qty', files: ['app/orders.py'], what: 'Rejects a quantity below one.', why: 'Zero-item orders were being saved.', provenance: 'inferred', pr: 'https://github.com/acme/tinyshop/pull/7' },
+        ] }] },
     },
     past_work: [{ id: 9, company: 'Tinyshop', role: 'Past experience: an order API' }],
     questions_by_mode: { mastery: 5, defend: 2 },
@@ -117,6 +122,23 @@ describe('a codebase', () => {
     expect(screen.getByText('SQLite for storage')).toBeTruthy()
     expect(screen.getByText('Documented')).toBeTruthy()
     expect(screen.getByText('Inferred')).toBeTruthy()
+  })
+  it('reads its history era by era, each commit with what it did and why', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'History' }))
+    expect(screen.getByText('Getting orders in')).toBeTruthy()
+    expect(screen.getByText(/2 of 3 commits/)).toBeTruthy()
+    expect(screen.getByText('Rejects a quantity below one.')).toBeTruthy()
+    expect(screen.getByText('Zero-item orders were being saved.')).toBeTruthy()
+    expect(screen.getByText('b2c3d4e')).toBeTruthy()
+    expect(screen.getByText('SQLite for storage')).toBeTruthy() // the decision this era shaped
+    expect(screen.getByText('Inferred')).toBeTruthy()
+  })
+  it('says when its profile has no history yet', async () => {
+    detail = { ...detail, breakdown: { ...detail.breakdown, history: null } }
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'History' }))
+    expect(screen.getByText(/No history in its profile/)).toBeTruthy()
   })
   it('opens a quoted file at its lines', async () => {
     show('/codebases/tinyshop')

@@ -59,12 +59,17 @@ from swe_tutor.llm.schemas import GeneratedItem, LessonContent
 
 log = logging.getLogger(__name__)
 
-KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace", "impact", "planted_bug"}
+KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace", "impact", "planted_bug",
+         "commit_why", "revert_impact", "evolution"}
+# Questions on the repo's history, and the written kind each is stored and marked as: why a commit
+# was made, what reverting it now would break, how something evolved over several commits.
+HISTORY_KINDS = {"commit_why": "short", "revert_impact": "scenario", "evolution": "scenario"}
 # Kinds a lesson part's check questions may be (quick ones, as for any lesson).
 CHECK_KINDS = {"mcq", "two_tier", "short", "locate", "trace"}
 WRITTEN_KINDS = {"short", "scenario", "design", "review_diff", "impact"}
 # A question's mode when it doesn't say: what kind of thing it practises.
-KIND_MODE = {"impact": "navigate", "planted_bug": "review", "review_diff": "review"}
+KIND_MODE = {"impact": "navigate", "planted_bug": "review", "review_diff": "review",
+             **dict.fromkeys(HISTORY_KINDS, "history")}
 # Interviewer exchanges: the round they're marked as, and their default time.
 EXCHANGE_MINUTES = {"knowledge": 6, "design": 15}
 # A real PR's diff, as a review question, stays readable: narrow it with pr.files when it's longer.
@@ -72,7 +77,7 @@ MAX_DIFF_LINES = 400
 # Where an impact question's symbol is used, as listed in its model answer.
 MAX_CALLERS = 30
 PROVENANCE = ("documented", "history", "inferred")
-TOPIC_KINDS = ("architecture", "module", "flow", "decision", "concept")
+TOPIC_KINDS = ("architecture", "module", "flow", "decision", "concept", "history")
 SEVERITIES = ("low", "medium", "high")
 # Repo tracks sort after the curriculum's and never compete with it for daily new topics.
 TRACK_ORDER = 1000
@@ -185,6 +190,30 @@ class CodeAtCommit:
 
     def diff(self, base: str, head: str, paths: list[str]) -> str | None:
         out = self._git("diff", "--no-color", f"{base}..{head}", "--", *paths)
+        return out.stdout if out.returncode == 0 else None
+
+    def commit_info(self, sha: str) -> dict[str, Any] | None:
+        """A commit as git has it: its full sha, date, subject and the files it changed (a root
+        commit's too). None if it isn't in the repo."""
+        if not self.has_commit(sha):
+            return None
+        out = self._git("show", "-s", "--format=%H%x00%cI%x00%s", sha)
+        full, date, subject = (out.stdout.strip().split("\x00") + ["", ""])[:3]
+        changed = self._git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", full)
+        return {"sha": full, "date": date, "subject": subject, "files": changed.stdout.splitlines()}
+
+    def is_ancestor(self, sha: str, of: str | None = None) -> bool:
+        """Whether a commit is `of` (the pinned one by default) or came before it."""
+        return self._git("merge-base", "--is-ancestor", sha, of or self.commit).returncode == 0
+
+    def commit_count(self) -> int:
+        """Commits up to the pinned one, merges aside (in a shallow clone, the ones fetched)."""
+        out = self._git("rev-list", "--count", "--no-merges", self.commit)
+        return int(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip().isdigit() else 0
+
+    def commit_diff(self, sha: str, paths: list[str]) -> str | None:
+        """What one commit changed (against its first parent; a root commit's whole content)."""
+        out = self._git("show", "--no-color", "--format=", "--first-parent", sha, "--", *paths)
         return out.stdout if out.returncode == 0 else None
 
 
@@ -489,10 +518,107 @@ def build_breakdown(files: RepoFiles, ground: Grounding, graph_topics: set[str])
         concepts.append({"topic_id": tid, "why": _text(c.get("why") if isinstance(c, dict) else ""),
                          "where": ground.refs(c.get("where") if isinstance(c, dict) else [], f"concepts[{i}].where")})
     out["concepts"] = concepts
+    out["history"] = build_history(p.get("history"), ground, {d["id"] for d in decisions})
     # A proposal the curriculum already has (added for this repo, or by anything else) counts as added.
     out["proposals"] = [{**pr, "status": "added" if pr["id"] in graph_topics else pr.get("status") or "proposed"}
                         for pr in p.get("proposals") or [] if isinstance(pr, dict) and pr.get("id")]
     return out
+
+
+def build_history(raw: Any, ground: Grounding, decision_ids: set[str]) -> dict[str, Any] | None:
+    """The repo's history: every commit up to the pinned one, grouped into eras, each saying what
+    it did and why. Every sha is checked to be in that history, and its date, subject and the
+    files it changed come from git, never from the writer."""
+    if not isinstance(raw, dict):
+        return None
+    report = ground.report
+    eras, seen = [], set()
+    for i, e in enumerate(raw.get("eras") or []):
+        where = f"history.eras[{i}]"
+        if not isinstance(e, dict) or not e.get("id") or not e.get("name"):
+            ground.error(where, "an era needs an id and a name")
+            continue
+        commits = []
+        for j, c in enumerate(e.get("commits") or []):
+            cw = f"{where}.commits[{j}]"
+            sha = _clean(c.get("sha") if isinstance(c, dict) else c)
+            info = ground.code.commit_info(sha)
+            if info is None:
+                ground.error(cw, f"commit {sha or '(none)'} isn't in the repo")
+                continue
+            if not ground.code.is_ancestor(info["sha"]):
+                ground.error(cw, f"commit {sha} comes after the pinned commit (or off its branch): not its history")
+                continue
+            if info["sha"] in seen:
+                ground.error(cw, f"commit {sha} is listed twice")
+                continue
+            seen.add(info["sha"])
+            c = c if isinstance(c, dict) else {}
+            prov = _clean(c.get("provenance")).lower() or "history"
+            if prov not in PROVENANCE:
+                report.warnings.append(Problem("profile.yaml", cw, f"provenance '{prov}' unknown: shown as inferred"))
+                prov = "inferred"
+            pr = _clean(c.get("pr"))
+            commits.append({**info, "what": _text(c.get("what")), "why": _text(c.get("why")), "provenance": prov,
+                            **({"pr": pr} if pr.startswith("https://") else {})})
+        unknown = [d for d in e.get("decisions") or [] if _clean(d) not in decision_ids]
+        for d in unknown:
+            report.warnings.append(Problem("profile.yaml", where, f"decision '{d}' isn't in the breakdown"))
+        eras.append({"id": _clean(e["id"]), "name": _clean(e["name"]), "summary": _text(e.get("summary")),
+                     "decisions": [_clean(d) for d in e.get("decisions") or [] if _clean(d) in decision_ids],
+                     "commits": commits})
+    total = ground.code.commit_count()
+    if len(seen) < total:
+        report.warnings.append(Problem("profile.yaml", "history", f"{total - len(seen)} of {total} commits aren't in "
+                                       "any era: give each at least a one-line 'what'"))
+    return {"summary": _text(raw.get("summary")), "eras": eras, "covered": len(seen), "total": total}
+
+
+def _history_ask(ground: Grounding, q: dict[str, Any], ask: str, where: str) -> tuple[list[dict], str, str] | None:
+    """The commits a history question asks about, checked, and what goes under its prompt: one
+    commit's diff (why it was made; what reverting it breaks), or several as a timeline, oldest
+    first (how something evolved). Returns (commits, prompt text, a note for the model answer)."""
+    shas = [_clean(s) for s in q.get("commits") or []] if ask == "evolution" else \
+        ([_clean(q["commit"])] if q.get("commit") else [])
+    if ask == "evolution" and len(shas) < 2:
+        ground.error(where, "an evolution question needs at least two commits")
+        return None
+    if not shas:
+        ground.error(where, f"a {ask} question needs commit: the sha it asks about")
+        return None
+    commits = []
+    for sha in shas:
+        info = ground.code.commit_info(sha)
+        if info is None:
+            ground.error(where, f"commit {sha} isn't in the repo")
+            return None
+        if not ground.code.is_ancestor(info["sha"]):
+            ground.error(where, f"commit {sha} comes after the pinned commit")
+            return None
+        commits.append(info)
+    if ask == "evolution":
+        # Oldest first: a commit comes after every listed one that's its ancestor.
+        before = {c["sha"]: sum(ground.code.is_ancestor(o["sha"], c["sha"]) for o in commits) for c in commits}
+        commits.sort(key=lambda c: before[c["sha"]])
+        timeline = "\n".join(f"- {c['date'][:10]} `{c['sha'][:7]}` {c['subject']}" for c in commits)
+        return commits, f"\n\nThe commits, oldest first:\n\n{timeline}", ""
+    c = commits[0]
+    paths = [str(f).strip() for f in q.get("files") or [] if str(f).strip()]
+    diff = ground.code.commit_diff(c["sha"], paths)
+    if not diff or not diff.strip():
+        ground.error(where, "the commit's diff is empty" + (" for those files" if paths else ""))
+        return None
+    if diff.count("\n") > MAX_DIFF_LINES:
+        ground.error(where, f"the commit's diff is {diff.count(chr(10))} lines: narrow it with files (at most "
+                     f"{MAX_DIFF_LINES})")
+        return None
+    text = f"\n\nCommit `{c['sha'][:7]}` ({c['date'][:10]}): {c['subject']}\n\n```diff\n{diff.rstrip(chr(10))}\n```"
+    note = ""
+    if ask == "revert_impact":
+        still = [f for f in c["files"] if ground.code.lines(f) is not None]
+        note = "\n\nThis commit changed " + (", ".join(f"`{f}`" for f in still) + ", still in the code today."
+                                               if still else "files that are no longer in the code.")
+    return commits, text, note
 
 
 # ---------------------------------------------------------------- the track
@@ -732,6 +858,15 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
     data_extra: dict[str, Any] = {}
     shas = [s["sha"] for s in snippets]
     lines: list[str] = []
+    if kind in HISTORY_KINDS:
+        asked = _history_ask(ground, q, kind, where)
+        if asked is None:
+            return None
+        commits, shown, note = asked
+        prompt += shown
+        reference += note
+        data_extra["history"] = {"ask": kind, "commits": [c["sha"] for c in commits]}
+        kind = HISTORY_KINDS[kind]  # marked as the written kind it is
     if kind == "locate":
         answers = []
         for i, a in enumerate(q.get("answers") or []):

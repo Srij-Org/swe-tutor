@@ -1004,7 +1004,7 @@ export type ApplicationDetail = ApplicationSummary & {
 
 // ---------------------------------------------------------------- codebases
 
-export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'defend' | 'critique'
+export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'history' | 'defend' | 'critique'
 
 export type CodebaseModeInfo = { id: CodebaseMode; name: string; blurb: string; target: number | null }
 
@@ -1081,6 +1081,25 @@ export type CodebaseBreakdown = {
   }[] | null
   risks: { title: string; severity: 'low' | 'medium' | 'high'; why: string; what_to_check: string; where: CodeEvidence[] }[] | null
   review_checklist: string[] | null
+  history: CodebaseHistory | null
+}
+
+/** Every commit up to the analysed one, grouped into eras. Sha, date, subject and files come from git. */
+export type CodebaseCommit = {
+  sha: string
+  date: string
+  subject: string
+  files: string[]
+  what: string
+  why: string
+  provenance: Provenance
+  pr?: string
+}
+export type CodebaseHistory = {
+  summary: string
+  covered: number
+  total: number
+  eras: { id: string; name: string; summary: string; decisions: string[]; commits: CodebaseCommit[] }[]
 }
 
 export type CodebaseTopic = {

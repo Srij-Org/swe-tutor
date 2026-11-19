@@ -106,7 +106,7 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
         "past_work": past_work,
         "questions_by_mode": codebase.questions_by_mode(db, repo),
         "breakdown": {k: profile.get(k) for k in ("overview", "architecture", "flows", "decisions", "risks",
-                                                   "review_checklist")},
+                                                   "review_checklist", "history")},
         "proposals": profile.get("proposals", []),
         "topics": [topic(t) for t in codebase.repo_topics(graph, repo)],
         "concepts": concepts,

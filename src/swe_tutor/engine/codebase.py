@@ -45,10 +45,10 @@ from swe_tutor.db.models import Attempt, Item, Repo, StudySession, Topic
 from swe_tutor.engine import mastery
 from swe_tutor.engine.graph import Graph
 
-MODES = ("breakdown", "concepts", "mastery", "navigate", "review", "defend", "critique")
+MODES = ("breakdown", "concepts", "mastery", "navigate", "review", "history", "defend", "critique")
 MODE_NAMES = {
     "breakdown": "Breakdown", "concepts": "Concepts", "mastery": "Codebase mastery",
-    "navigate": "Navigate & change", "review": "Code review", "defend": "Defend the design",
+    "navigate": "Navigate & change", "review": "Code review", "history": "Git history", "defend": "Defend the design",
     "critique": "Critique & redesign",
 }
 MODE_BLURBS = {
@@ -57,15 +57,17 @@ MODE_BLURBS = {
     "mastery": "Learn the codebase itself: its parts, how they connect and why.",
     "navigate": "Find where to change things, trace requests, and say what a change breaks.",
     "review": "Review diffs on its real code, up to a real merged PR.",
+    "history": "Why each commit was made, what reverting one would break, and how its design evolved.",
     "defend": "Be grilled on its design decisions, with follow-ups.",
     "critique": "Find its weaknesses and propose a justified redesign.",
 }
 # How deep a repo's own topics go for each mode: tracing and changing it (L3), reviewing it (L4),
-# defending or redesigning it (L5). Breakdown and Concepts study none of its own topics.
-MODE_TARGET = {"navigate": 3, "mastery": 4, "review": 4, "defend": 5, "critique": 5}
+# explaining its history (L4), defending or redesigning it (L5). Breakdown and Concepts study none
+# of its own topics.
+MODE_TARGET = {"navigate": 3, "mastery": 4, "review": 4, "history": 4, "defend": 5, "critique": 5}
 # The modes a question can belong to (Breakdown and Concepts have none of their own). A mastery
 # question is served whenever the repo's topics are studied; the others only while their mode is on.
-QUESTION_MODES = ("mastery", "navigate", "review", "defend", "critique")
+QUESTION_MODES = ("mastery", "navigate", "review", "history", "defend", "critique")
 # From this level a written question with follow-ups is an interviewer exchange (engine/interview.py):
 # your answer, up to three follow-ups, one mark for it all.
 EXCHANGE_FROM = 4

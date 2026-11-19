@@ -3,25 +3,27 @@
 // Everything here was written by a Claude Code run and checked against the code when imported.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FolderGit2, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
+import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, type CodebaseDetail, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
+import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
 import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
+import { plural } from '../text'
 import { CopyLine } from './Codebases'
 
-type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'risks' | 'learn'
+type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'history' | 'risks' | 'learn'
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'overview', label: 'Overview' },
   { value: 'architecture', label: 'Architecture' },
   { value: 'flows', label: 'Flows' },
   { value: 'decisions', label: 'Decisions' },
+  { value: 'history', label: 'History' },
   { value: 'risks', label: 'Risks' },
   { value: 'learn', label: 'Learn' },
 ]
@@ -92,7 +94,9 @@ export function CodebasePage() {
       {study.error && <ErrorBox error={study.error} />}
       {patch.error && <ErrorBox error={patch.error} />}
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Segmented label="Section" options={TABS} value={tab} onChange={setTab} size="sm" />
+        <div className="max-w-full overflow-x-auto">
+          <Segmented label="Section" options={TABS} value={tab} onChange={setTab} size="sm" />
+        </div>
         {r.private && (
           <Badge>
             <Lock className="h-3 w-3" /> Private: its code stays on this Mac
@@ -103,6 +107,7 @@ export function CodebasePage() {
       {tab === 'architecture' && <Architecture r={r} />}
       {tab === 'flows' && <Flows r={r} />}
       {tab === 'decisions' && <Decisions r={r} />}
+      {tab === 'history' && <History r={r} />}
       {tab === 'risks' && <Risks r={r} />}
       {tab === 'learn' && (
         <Learn
@@ -329,6 +334,100 @@ function Decisions({ r }: { r: CodebaseDetail }) {
         </Card>
       ))}
     </div>
+  )
+}
+
+/** A commit on GitHub, when the repo is there. */
+function commitUrl(r: CodebaseDetail, sha: string): string | null {
+  const m = r.location.match(/^https:\/\/github\.com\/[^/]+\/[^/]+?(?=\.git$|\/?$)/)
+  return m ? `${m[0]}/commit/${sha}` : null
+}
+
+function History({ r }: { r: CodebaseDetail }) {
+  const h = r.breakdown.history
+  if (!h || h.eras.length === 0)
+    return (
+      <Empty title="No history in its profile">
+        <p className="mt-2 text-sm text-muted">Ask for one in Claude Code:</p>
+        <CopyLine text={r.commands.update} />
+      </Empty>
+    )
+  const titles = Object.fromEntries((r.breakdown.decisions ?? []).map((d) => [d.id, d.title]))
+  return (
+    <div className="space-y-6">
+      <div className="text-sm text-muted">
+        {h.summary && <Markdown>{h.summary}</Markdown>}
+        <p className="mt-1 font-mono text-xs text-faint">
+          {h.covered} of {plural(h.total, 'commit')} up to {r.commit.slice(0, 10)}, oldest first
+        </p>
+      </div>
+      {h.eras.map((era) => (
+        <Card key={era.id} className="p-5">
+          <SectionHeader icon={GitBranch} title={era.name} subtitle={era.summary} />
+          {era.decisions.length > 0 && (
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="eyebrow text-muted">shaped</span>
+              {era.decisions.map((d) => (
+                <Badge key={d}>{titles[d] ?? d}</Badge>
+              ))}
+            </p>
+          )}
+          <ol className="mt-4 space-y-3 border-l border-border pl-4">
+            {era.commits.map((c) => (
+              <Commit key={c.sha} c={c} url={commitUrl(r, c.sha)} />
+            ))}
+          </ol>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function Commit({ c, url }: { c: CodebaseCommit; url: string | null }) {
+  const sha = c.sha.slice(0, 7)
+  return (
+    <li className="text-sm">
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {url ? (
+          <a href={url} target="_blank" rel="noreferrer" className="font-mono text-xs text-accent hover:underline">
+            {sha}
+          </a>
+        ) : (
+          <span className="font-mono text-xs text-muted">{sha}</span>
+        )}
+        <span className="font-mono text-xs text-faint">{c.date.slice(0, 10)}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted" title={c.subject}>
+          {c.subject}
+        </span>
+      </p>
+      {c.what && <p className="mt-1">{c.what}</p>}
+      {c.why && (
+        <p className="mt-1 flex flex-wrap items-baseline gap-2 text-muted">
+          <span className="eyebrow">why</span>
+          <span className="min-w-0 flex-1">{c.why}</span>
+          <span title={PROVENANCE[c.provenance].title}>
+            <Badge tone={PROVENANCE[c.provenance].tone}>{PROVENANCE[c.provenance].label}</Badge>
+          </span>
+        </p>
+      )}
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
+        {c.pr && (
+          <a href={c.pr} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+            <GitPullRequest className="h-3 w-3" /> pull request
+          </a>
+        )}
+        {c.files.length > 0 && (
+          <details className="text-faint">
+            <summary className="cursor-pointer">{plural(c.files.length, 'file')}</summary>
+            <ul className="mt-1 font-mono">
+              {c.files.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </li>
   )
 }
 
