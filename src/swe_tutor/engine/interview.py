@@ -552,7 +552,8 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph:
     if not sources:
         return []
     rounds = {"knowledge"} | ({"design"} & set(round_types(app)))
-    # A codebase of your own linked to past work brings its Defend the design exchanges too.
+    # A codebase of your own linked to past work brings its Defend the design and Own every line
+    # exchanges too.
     linked = {r.id: sources[r.application_id] for r in db.scalars(select(Repo).where(
         Repo.application_id.in_(list(sources)), Repo.status == "active"))}
 
@@ -561,7 +562,8 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph:
 
     def fits(item: "Item") -> bool:
         meta = item.data.get("interview") or {}
-        if item.repo_id is not None and (item.data.get("mode") != "defend" or not meta.get("follow_ups")):
+        if item.repo_id is not None and (item.data.get("mode") not in ("defend", "authorship")
+                                         or not meta.get("follow_ups")):
             return False
         return not item.retired and meta.get("round", "knowledge") in rounds and meta.get("stage") in (None, 0)
 

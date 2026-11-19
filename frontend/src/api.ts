@@ -1004,7 +1004,7 @@ export type ApplicationDetail = ApplicationSummary & {
 
 // ---------------------------------------------------------------- codebases
 
-export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'history' | 'defend' | 'critique'
+export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'history' | 'authorship' | 'defend' | 'critique'
 
 export type CodebaseModeInfo = { id: CodebaseMode; name: string; blurb: string; target: number | null }
 

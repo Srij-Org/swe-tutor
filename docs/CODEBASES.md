@@ -38,16 +38,19 @@ Switches on the repo's page, any mix. They set how deep its own topics go; the d
 | Navigate & change | Where to change things, what a change breaks | L3 |
 | Code review | Diffs on its real code, up to a real merged PR | L4 |
 | Git history | Why each commit was made, what reverting one breaks, how its design evolved | L4 |
+| Own every line | Code you built with AI help, explained as its author: line by line, why each library, what you'd change | L4 |
 | Defend the design | Grilled on its decisions, with follow-ups | L5 |
 | Critique & redesign | Its weaknesses, and a justified redesign | L5 |
 
 Every question has a `mode` (mastery by default). A mastery question is served whenever the
-repo's topics are studied; a Navigate, Code review, Git history, Defend or Critique question only
-while its mode is on. The page shows how many questions each mode has.
+repo's topics are studied; a Navigate, Code review, Git history, Own every line, Defend or
+Critique question only while its mode is on. The page shows how many questions each mode has.
 
 From L4, a written question with `follow_ups` is an **interviewer exchange** (it runs through
 interview drills' machinery, `engine/interview.py`): your answer, up to three follow-ups the
 interviewer picks, then one mark for all of it. Defend and Critique questions are usually these.
+Own every line questions become exchanges a rung earlier, from L3: "why did you write it like
+that?" comes early in an interview.
 
 ## This app's own code, and folding into a track
 
@@ -61,7 +64,7 @@ the app keeps writing its lessons and questions as before. This app's own repo i
 ## Your past work
 
 On one of your own repos (`owner: me`), the Learn tab can link it to an interview past-work entry.
-Its Defend the design exchanges then also come up in your applications' drills, in the slot for
+Its Defend the design and Own every line exchanges then also come up in your applications' drills, in the slot for
 your own work, marked against that entry.
 
 ## Privacy
@@ -276,6 +279,15 @@ questions:
   merged PRs with review comments (`gh pr view <n> --comments`, `gh api
   repos/<owner>/<repo>/pulls/<n>/comments`): its `raised` are what the reviewers found, never
   invented. Defend and Critique: L4-L5 `scenario`/`design` with 1-3 `follow_ups`.
+- **Own every line** (`mode: authorship`) is for a repo built with AI help, asked of its author:
+  the questions an interviewer uses to find out whether you understand code you didn't type. Each
+  is `short`, `scenario` or `design` and quotes the code it asks about (`snippets`) or names its
+  `decision`. Three sorts, across the repo's key code: **walk me through it** (L2-L3, a snippet;
+  the rubric is what each part does and why, including the non-obvious line), **why this library
+  or pattern** (L3-L4, a decision or the import that brings it in; the rubric names the
+  alternative and the trade-off), and **what would you write differently now** (L4, with
+  follow-ups that push on the answer). From L3, give them 1-2 `follow_ups` ("what happens if that
+  call fails?", "why not X?").
 - **History questions** ask what an interviewer would of its author. `commit_why` (L1-L3): why this
   commit was made and what was wrong before it; its rubric goes beyond the commit message, which is
   shown. `revert_impact` (L3-L4): what reverting it today would break (the import lists the files it

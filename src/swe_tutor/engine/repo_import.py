@@ -67,6 +67,7 @@ HISTORY_KINDS = {"commit_why": "short", "revert_impact": "scenario", "evolution"
 # Kinds a lesson part's check questions may be (quick ones, as for any lesson).
 CHECK_KINDS = {"mcq", "two_tier", "short", "locate", "trace"}
 WRITTEN_KINDS = {"short", "scenario", "design", "review_diff", "impact"}
+AUTHORSHIP_KINDS = ("short", "scenario", "design")
 # A question's mode when it doesn't say: what kind of thing it practises.
 KIND_MODE = {"impact": "navigate", "planted_bug": "review", "review_diff": "review",
              **dict.fromkeys(HISTORY_KINDS, "history")}
@@ -840,6 +841,16 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
                 if (s := ground.snippet(raw, f"{where}.snippets[{i}]"))]
     if len(snippets) != len(q.get("snippets") or []):
         return None
+    if mode == "authorship":
+        # Own every line: explaining code you built with AI help, so it's said in words, about
+        # code that's quoted (walk me through it) or a decision in the breakdown (why this library).
+        if kind not in AUTHORSHIP_KINDS:
+            ground.error(where, f"an Own every line question is answered in words: {', '.join(AUTHORSHIP_KINDS)}")
+            return None
+        if not snippets and not q.get("decision"):
+            ground.error(where, "an Own every line question needs the code it asks about (snippets) or the "
+                         "decision it asks about (decision)")
+            return None
     decision = decisions.get(_clean(q.get("decision"))) if q.get("decision") else None
     if q.get("decision") and decision is None:
         report.warnings.append(Problem(file, where, f"decision '{q['decision']}' isn't in the breakdown"))
@@ -943,9 +954,9 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
         if kind not in WRITTEN_KINDS:
             ground.error(where, "follow-ups need a written kind (short, scenario, design, impact, review_diff)")
             return None
-        if level < codebase.EXCHANGE_FROM:
-            report.warnings.append(Problem(file, where, f"follow-ups are asked from L{codebase.EXCHANGE_FROM}: below "
-                                           "that it's a normal question"))
+        if level < codebase.exchange_from(mode):
+            report.warnings.append(Problem(file, where, f"follow-ups are asked from L{codebase.exchange_from(mode)}: "
+                                           "below that it's a normal question"))
         rnd = "design" if kind == "design" else "knowledge"
         points = _points([{"point": r, "topic_id": t} for r, t in zip(rubric, rubric_topics, strict=True)],
                          graph_topics, file, f"{where}.rubric", report)

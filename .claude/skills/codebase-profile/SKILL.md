@@ -25,7 +25,9 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
    History tab covers every commit; over about 5,000 commits, `--depth 2000` and say so). For a
    path: read it where it is. Pin the commit: `git -C <path> rev-parse HEAD`.
    Pick a stable slug from the repo's name. Ask whether it's private if the user didn't say and it
-   looks like work code (a company's name, no public remote). To fold it into a curriculum track
+   looks like work code (a company's name, no public remote). For one of the user's own repos
+   (`owner: me`), ask whether they built it with AI help: if so, add `authorship` to `repo.modes`
+   and write Own every line questions. To fold it into a curriculum track
    that already exists (this app's own repo: `codebase`), set `repo.track` and skip writing topics.
 2. **Size it.** `git ls-files | wc -l` and the line count. Over about 100k lines: ask which folder
    or package to study and set `repo.scope`.
@@ -54,7 +56,9 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
    Code review: planted bugs, diffs and, when the repo has reviewed merged PRs, a capstone whose
    `raised` are the reviewers' real findings; Defend and Critique: L4-L5 questions with
    follow-ups; Git history: `commit_why`, `revert_impact` and `evolution` on the commits that
-   shaped the design, asked of you as its author when `owner: me`). A capstone's commits must be
+   shaped the design, asked of you as its author when `owner: me`; Own every line, when the user
+   built it with AI help: walk-throughs of its key code, why each library or pattern, and what
+   they'd write differently now, with follow-ups from L3). A capstone's commits must be
    in the repo: `git fetch origin <sha>` in a shallow clone. Check after each file.
 10. **Check until clean**:
    ```bash

@@ -586,7 +586,7 @@ function Learn({
                     {m.name}
                     {m.target && <span className="ml-2 font-mono text-xs text-faint">L{m.target}</span>}
                     {m.id in r.questions_by_mode && (
-                      <span className="ml-2 font-mono text-xs font-normal text-faint">{r.questions_by_mode[m.id]} questions</span>
+                      <span className="ml-2 font-mono text-xs font-normal text-faint">{plural(r.questions_by_mode[m.id] ?? 0, 'question')}</span>
                     )}
                   </>
                 }
@@ -599,7 +599,7 @@ function Learn({
               <label className="block font-medium" htmlFor="past-work">
                 Your past work
               </label>
-              <p className="text-xs text-muted">Its Defend the design questions also come up in your applications' drills.</p>
+              <p className="text-xs text-muted">Its Defend the design and Own every line questions also come up in your applications' drills.</p>
               <select
                 id="past-work"
                 className="field mt-2 w-full px-2 py-1.5 text-sm"

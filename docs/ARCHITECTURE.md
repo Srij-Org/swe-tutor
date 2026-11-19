@@ -449,7 +449,7 @@ in `api.ts`.
       comment), from history (a commit or PR) or inferred. An inferred one can't be multiple choice: it's
       asked as "the most likely reason", marked on a plausible one.
     - **Modes** (any mix): Breakdown, Concepts, Codebase mastery, Navigate & change, Code review,
-      Git history, Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
+      Git history, Own every line, Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
       `codebase.MODE_TARGET`), capped by a topic's `max_level`, and which questions are served: each
       question has a mode, and a non-mastery one comes only while its mode is on (`codebase.eligible`).
     - **Navigate and review** have kinds of their own, built from the code at import: **impact** ("what
@@ -465,8 +465,11 @@ in `api.ts`.
       with `data["history"]` beside.
     - **Defend and critique**: from L4 a written question with follow-ups becomes an interviewer
       exchange in the repo's session (`codebase.as_exchange`, run by `engine/interview.py` with no
-      application). A repo of your own can be linked to an interview past-work entry, and its Defend
-      exchanges then come up in application drills (`interview.experience_steps`).
+      application). Own every line questions (code you built with AI help, explained as its author)
+      are words about quoted code or a decision, and become exchanges from L3
+      (`codebase.exchange_from`). A repo of your own can be linked to an interview past-work entry,
+      and its Defend and Own every line exchanges then come up in application drills
+      (`interview.experience_steps`).
     - **Folding in**: `repo.track` puts a repo's breakdown and bank on a curriculum track that already
       exists, keeping its topics and your mastery. This app's own repo is folded into the `codebase`
       track ("Reading this tutor's code"), so that track's questions now include ones checked against
