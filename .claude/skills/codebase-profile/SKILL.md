@@ -44,8 +44,12 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
    usually 3-10), oldest first. Each commit gets a one-line `what`; a commit that matters gets a
    `why` too, from its message, its PR or the code (provenance as for decisions), and its `pr` when
    it had one. Link each era to the decisions it shaped. The check warns with how many commits no
-   era covers: get it to zero.
-7. **Write `profile.yaml`** (the breakdown, with the history) first, then run the check: it
+   era covers: get it to zero. Then **how its tests run** (`tests`): read the README, Makefile,
+   CI config, `pyproject.toml` or `package.json` for the install and test commands. `setup`
+   installs what the tests need (it gets network, once); `command` must then work offline
+   (`uv run --offline pytest -q`, `.venv/bin/pytest -q`, `npm test --offline`). Don't run them
+   yourself. Leave `tests` out when the tests need a database, a service or secrets, and say so.
+7. **Write `profile.yaml`** (the breakdown, with the history and `tests`) first, then run the check: it
    reports any reference that doesn't match the code. Fix and re-run until clean.
 8. **Write `track.yaml`**: 6-20 topics in reading order, named with the repo's name, each requiring
    its concepts. Add `kind: history` topics for the eras an interviewer would ask about. For a private
@@ -58,7 +62,10 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
    follow-ups; Git history: `commit_why`, `revert_impact` and `evolution` on the commits that
    shaped the design, asked of you as its author when `owner: me`; Own every line, when the user
    built it with AI help: walk-throughs of its key code, why each library or pattern, and what
-   they'd write differently now, with follow-ups from L3). A capstone's commits must be
+   they'd write differently now, with follow-ups from L3; Navigate & change also gets about three
+   `change` tasks each of feature, bugfix and refactor at L3-L4, each with its files, a hidden
+   `checks` test written in the repo's own test style that the right change passes and the code as
+   it is fails, a rubric for the plan and the change, and 1-2 plan follow-ups). A capstone's commits must be
    in the repo: `git fetch origin <sha>` in a shallow clone. Check after each file.
 10. **Check until clean**:
    ```bash

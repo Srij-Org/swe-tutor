@@ -457,6 +457,15 @@ in `api.ts`.
       **planted_bug** (real lines with one changed: the line is mechanical and half the marks, what it
       breaks the rest) and **review_diff** from a change to real lines, or the capstone: a real merged
       PR's diff between two commits, marked against what its reviewers actually raised.
+    - **Change tasks** (`change`): a feature, bug fix or refactor on the real files. In a session you
+      tell the interviewer your plan and answer their follow-up (`codebase.plan_follow_up`, picked
+      from the task's own), then edit the files. `runner/repo_runner.py` runs the repo's own tests
+      and the task's hidden checks on your files: `prepare` (only when you press Prepare test env)
+      checks the commit out under `data/repos/<slug>/env/` and runs its setup with network; each
+      `run` resets that checkout, writes your files, takes the diff, adds the checks and runs the
+      command under `sandbox-exec` with no network and writes kept inside `env/`. Marked on the
+      rubric (`grade.grade_change`) with the test result as context; failing tests cap it at
+      `CHANGE_FAILED_CAP`.
     - **History**: the profile's `history` groups every commit up to the pinned one into eras, each
       saying what it did and why; the import checks each sha is in that history and takes its date,
       subject and files from git (`repo_import.build_history`), and warns about commits left out.

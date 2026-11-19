@@ -3,11 +3,11 @@
 // Everything here was written by a Claude Code run and checked against the code when imported.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
+import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FlaskConical, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
+import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseTests, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { Markdown } from '../components/Markdown'
@@ -431,6 +431,51 @@ function Commit({ c, url }: { c: CodebaseCommit; url: string | null }) {
   )
 }
 
+/** Change tasks run the repo's own tests on your change. Prepared here once (a checkout at its
+ * commit and its setup, which may download dependencies); every run after is offline and sandboxed. */
+function TestEnv({ r }: { r: CodebaseDetail }) {
+  const qc = useQueryClient()
+  const prepare = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<{ ok: boolean; output: string; tests: CodebaseTests }>(`/codebases/${r.slug}/prepare`),
+    onSuccess: (res) => qc.setQueryData<CodebaseDetail>(['codebase', r.slug], (d) => d && { ...d, tests: res.tests }),
+  })
+  const t = r.tests
+  return (
+    <Card className="p-5">
+      <SectionHeader icon={FlaskConical} title="Running its tests" subtitle="Change tasks run the repo's own tests on your change, offline and sandboxed." />
+      {!t.configured ? (
+        <>
+          <p className="mt-3 text-sm text-muted">Its profile doesn't say how to run its tests yet, so change tasks are marked on the change alone. Add them in Claude Code:</p>
+          <CopyLine text={r.commands.update} />
+        </>
+      ) : (
+        <>
+          <div className="mt-3 space-y-1 font-mono text-xs text-muted">
+            <p>setup: {t.setup || '(none)'}</p>
+            <p>tests: {t.command}</p>
+          </div>
+          <p className="mt-3 text-sm">
+            {t.prepared
+              ? `Ready${t.prepared_at ? `, prepared ${t.prepared_at.slice(0, 10)}` : ''}.`
+              : t.stale
+                ? 'Prepared for an older commit or command: prepare it again.'
+                : 'Not prepared yet: change tasks are marked on the change alone until it is.'}
+          </p>
+          <Button size="sm" className="mt-3" loading={prepare.isPending} onClick={() => prepare.mutate()}>
+            {t.prepared ? 'Prepare again' : 'Prepare test env'}
+          </Button>
+          <p className="mt-2 text-xs text-muted">Runs the setup once, with network, inside this codebase's folder. It can take a few minutes.</p>
+          {prepare.data && !prepare.data.ok && (
+            <pre className="mt-3 max-h-48 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">{prepare.data.output}</pre>
+          )}
+          {prepare.error && <ErrorBox error={prepare.error} />}
+        </>
+      )}
+    </Card>
+  )
+}
+
 const SEVERITY_TONE = { low: 'neutral', medium: 'warn', high: 'bad' } as const
 
 function Risks({ r }: { r: CodebaseDetail }) {
@@ -624,6 +669,7 @@ function Learn({
             />
           </div>
         </Card>
+        <TestEnv r={r} />
         <Card className="p-5">
           <SectionHeader icon={GitCommitHorizontal} title="Keeping it current" />
           <p className="mt-3 text-sm text-muted">The breakdown is of commit {r.commit.slice(0, 10)}. When the code moves on:</p>

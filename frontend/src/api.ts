@@ -218,6 +218,8 @@ export type ItemPayload = {
     | 'trace'
     | 'impact'
     | 'planted_bug'
+    /** Codebases: a change to the real code (add a feature, fix a bug, refactor), its tests run on it. */
+    | 'change'
   prompt: string
   level: number
   difficulty: number
@@ -235,6 +237,10 @@ export type ItemPayload = {
   snippets?: { file: string; start: number; end: number }[]
   /** A planted bug: the code's first line number (its lines are in `lines`, in order). */
   first_line?: number
+  /** A change task: the files it starts from (path to text), what kind of task, its time budget. */
+  files?: Record<string, string>
+  task?: 'feature' | 'bugfix' | 'refactor'
+  minutes?: number
   /** Open-book questions: a short Markdown card of the facts to look up (never the answer). Reading it is
    * not a hint, and the answer gets full credit. */
   reference?: string
@@ -383,6 +389,9 @@ export type SessionSummary = {
 
 export type PromptCaseResult = { input: string; expected: string; output: string; passed: boolean; error?: string }
 
+/** The repo's tests and a change task's hidden checks run on your change (not run: why, in error). */
+export type ChangeRun = { ran: boolean; passed: boolean; returncode: number | null; timed_out: boolean; output: string; error: string; diff: string }
+
 export type Feedback = {
   verdict?: string
   feedback?: string
@@ -409,6 +418,9 @@ export type Feedback = {
   missing?: string[]
   misconceptions?: string[]
   rubric_hits?: string[]
+  /** A change task: the repo's tests run on your change, and the change as a diff. */
+  repo_tests?: Omit<ChangeRun, 'diff'>
+  diff?: string
   /** Shell questions: what your commands printed, what the check said, and the folder afterwards. */
   shell?: { stdout: string; stderr: string; check: string; files: string; error: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
@@ -1114,8 +1126,12 @@ export type CodebaseTopic = {
   needs: { topic_id: string; name: string; level: number }[]
 }
 
+/** Whether change tasks can run its tests: named in its profile, and prepared at its commit. */
+export type CodebaseTests = { configured: boolean; prepared: boolean; stale: boolean; command: string; setup: string; prepared_at: string | null }
+
 export type CodebaseDetail = CodebaseSummary & {
   breakdown: CodebaseBreakdown
+  tests: CodebaseTests
   past_work: { id: number; company: string; role: string }[]
   questions_by_mode: Partial<Record<CodebaseMode, number>>
   proposals: { id: string; name: string; summary: string; status?: string; rationale?: string }[]

@@ -19,6 +19,7 @@ import { CLOUD } from '../../mode'
 import { acting, typing } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
+import { ChangeResult } from './ChangeTaskInput'
 import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -800,6 +801,7 @@ export function FeedbackView({
       )}
 
       {f.shell && <ShellOutput run={f.shell} check={f.shell.error || f.shell.check} />}
+      {f.repo_tests && <ChangeResult run={f.repo_tests} diff={f.diff} />}
       {f.expected_output !== undefined && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>

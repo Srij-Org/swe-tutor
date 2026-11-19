@@ -26,6 +26,7 @@ Anything that fails is reported and left out; the rest is imported:
     uv run python -m swe_tutor.engine.repo_import --check data/repos/<slug>
 """
 
+import ast
 import difflib
 import hashlib
 import json
@@ -60,7 +61,16 @@ from swe_tutor.llm.schemas import GeneratedItem, LessonContent
 log = logging.getLogger(__name__)
 
 KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace", "impact", "planted_bug",
-         "commit_why", "revert_impact", "evolution"}
+         "commit_why", "revert_impact", "evolution", "change"}
+# A change task (add a feature, fix a bug, refactor): the files it starts from, at most this many
+# and this long in all, and how long it's meant to take.
+CHANGE_TASKS = ("feature", "bugfix", "refactor")
+MAX_CHANGE_FILES = 6
+MAX_CHANGE_LINES = 2000
+CHANGE_MINUTES = 25
+# The repo's tests as a change task runs them (runner/repo_runner.py): how long a run may take.
+TEST_TIMEOUT = 120
+MAX_TEST_TIMEOUT = 600
 # Questions on the repo's history, and the written kind each is stored and marked as: why a commit
 # was made, what reverting it now would break, how something evolved over several commits.
 HISTORY_KINDS = {"commit_why": "short", "revert_impact": "scenario", "evolution": "scenario"}
@@ -69,7 +79,7 @@ CHECK_KINDS = {"mcq", "two_tier", "short", "locate", "trace"}
 WRITTEN_KINDS = {"short", "scenario", "design", "review_diff", "impact"}
 AUTHORSHIP_KINDS = ("short", "scenario", "design")
 # A question's mode when it doesn't say: what kind of thing it practises.
-KIND_MODE = {"impact": "navigate", "planted_bug": "review", "review_diff": "review",
+KIND_MODE = {"impact": "navigate", "change": "navigate", "planted_bug": "review", "review_diff": "review",
              **dict.fromkeys(HISTORY_KINDS, "history")}
 # Interviewer exchanges: the round they're marked as, and their default time.
 EXCHANGE_MINUTES = {"knowledge": 6, "design": 15}
@@ -520,10 +530,84 @@ def build_breakdown(files: RepoFiles, ground: Grounding, graph_topics: set[str])
                          "where": ground.refs(c.get("where") if isinstance(c, dict) else [], f"concepts[{i}].where")})
     out["concepts"] = concepts
     out["history"] = build_history(p.get("history"), ground, {d["id"] for d in decisions})
+    out["tests"] = build_tests(p.get("tests"), ground)
     # A proposal the curriculum already has (added for this repo, or by anything else) counts as added.
     out["proposals"] = [{**pr, "status": "added" if pr["id"] in graph_topics else pr.get("status") or "proposed"}
                         for pr in p.get("proposals") or [] if isinstance(pr, dict) and pr.get("id")]
     return out
+
+
+def build_tests(raw: Any, ground: Grounding) -> dict[str, Any] | None:
+    """How the repo's own tests run, for change tasks: setup (run once, with network, when you
+    press Prepare: installing dependencies) and the command (run on each change, with none)."""
+    if not isinstance(raw, dict):
+        return None
+    command = _text(raw.get("command"))
+    if not command:
+        ground.error("tests", "tests needs a command (and usually a setup that installs what it needs)")
+        return None
+    try:
+        timeout = int(raw.get("timeout") or TEST_TIMEOUT)
+    except (TypeError, ValueError):
+        timeout = TEST_TIMEOUT
+    keep = [_clean(k) for k in raw.get("keep") or [".venv", "node_modules"] if _clean(k)]
+    return {"setup": _text(raw.get("setup")), "command": command, "timeout": max(5, min(timeout, MAX_TEST_TIMEOUT)),
+            "keep": keep}
+
+
+def _repo_path(path: str) -> str | None:
+    """A path inside the repo, as written relative to its root, or None if it would leave it (or
+    touch .git)."""
+    p = str(path or "").strip().replace("\\", "/")
+    parts = [x for x in p.split("/") if x not in ("", ".")]
+    if not p or p.startswith("/") or ".." in parts or not parts or parts[0] == ".git":
+        return None
+    return "/".join(parts)
+
+
+def _change(ground: Grounding, q: dict[str, Any], where: str) -> dict[str, Any] | None:
+    """A change task's own parts, checked: the task, the real files it starts from, and the
+    hidden checks run beside the repo's tests."""
+    task = _clean(q.get("task")).lower()
+    if task not in CHANGE_TASKS:
+        ground.error(where, f"task must be one of {', '.join(CHANGE_TASKS)}")
+        return None
+    raw_files = q.get("files") or []
+    if not raw_files or len(raw_files) > MAX_CHANGE_FILES:
+        ground.error(where, f"a change task needs the files it starts from: 1-{MAX_CHANGE_FILES} of them")
+        return None
+    files: dict[str, str] = {}
+    for i, f in enumerate(raw_files):
+        ref = ground.ref(f if isinstance(f, dict) else {"file": f}, f"{where}.files[{i}]")
+        if ref is None:
+            return None
+        if ref["file"].endswith("/"):
+            ground.error(where, f"files are files, not a folder: {ref['file']}")
+            return None
+        files[ref["file"]] = "\n".join(ground.code.lines(ref["file"]) or [])
+    if sum(t.count("\n") + 1 for t in files.values()) > MAX_CHANGE_LINES:
+        ground.error(where, f"its files are over {MAX_CHANGE_LINES} lines in all: start from fewer")
+        return None
+    checks = None
+    if q.get("checks"):
+        raw = q["checks"]
+        path = _repo_path(raw.get("file") if isinstance(raw, dict) else "")
+        text = str(raw.get("text") or "") if isinstance(raw, dict) else ""
+        if path is None or not text.strip():
+            ground.error(where, "checks needs {file, text}: a test file inside the repo, with its code")
+            return None
+        if path.endswith(".py"):
+            try:
+                ast.parse(text)
+            except SyntaxError as e:
+                ground.error(where, f"checks.text isn't valid Python: {e.msg} (line {e.lineno})")
+                return None
+        checks = {"file": path, "text": text}
+    follow_ups = [{"question": _text(f.get("question")), "answer": _text(f.get("answer")),
+                   "points": [_clean(p) for p in f.get("points") or [] if _clean(p)]}
+                  for f in (q.get("follow_ups") or [])[:3] if isinstance(f, dict) and _text(f.get("question"))]
+    return {"task": task, "files": files, "checks": checks, "plan": {"follow_ups": follow_ups},
+            "commit": ground.code.commit, "minutes": int(q.get("minutes") or CHANGE_MINUTES)}
 
 
 def build_history(raw: Any, ground: Grounding, decision_ids: set[str]) -> dict[str, Any] | None:
@@ -785,6 +869,12 @@ def code_shas(ground: Grounding, q: dict[str, Any], where: str) -> list[str] | N
             if got is None:
                 return None
             shas.append(got["sha"])
+    if q.get("kind") == "change":  # the files a change task starts from
+        for f in q.get("files") or []:
+            lines = ground.code.lines(str(f.get("file") if isinstance(f, dict) else f))
+            if lines is None:
+                return None
+            shas.append(hashlib.sha1("\n".join(lines).encode()).hexdigest()[:12])
     return shas
 
 
@@ -947,10 +1037,17 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
             ground.error(where, "a review_diff here is built from the code: give diff: {file, start, end, after} or "
                          "pr: {url, base, head, raised}")
             return None
-    if kind in ("impact", "planted_bug") and not rubric:
+    if kind == "change":
+        change = _change(ground, q, where)
+        if change is None:
+            return None
+        data_extra.update(change)
+        shas += [hashlib.sha1(t.encode()).hexdigest()[:12] for t in change["files"].values()]
+        prompt += "\n\nStart from " + ", ".join(f"`{f}`" for f in change["files"]) + "."
+    if kind in ("impact", "planted_bug", "change") and not rubric:
         ground.error(where, f"a {kind} question needs a rubric: what a right explanation says")
         return None
-    if q.get("follow_ups"):
+    if q.get("follow_ups") and kind != "change":  # a change task's are asked of its plan
         if kind not in WRITTEN_KINDS:
             ground.error(where, "follow-ups need a written kind (short, scenario, design, impact, review_diff)")
             return None

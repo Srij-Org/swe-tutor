@@ -6,6 +6,7 @@ import { islandError } from '../Island'
 import { Markdown } from '../Markdown'
 import { AS_TYPED, Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
+import { ChangeTaskInput, changedFiles } from './ChangeTaskInput'
 
 export type Draft = {
   /** A planted bug: the line picked (1-based within the code shown). */
@@ -16,6 +17,14 @@ export type Draft = {
   lines?: string[]
   code?: string
   text?: string
+  /** A change task: your plan, the interviewer's follow-ups you answered (and the one asked now,
+   * with your reply so far), the files as you've edited them, and whether the editor is open. */
+  plan?: string
+  answered?: { question: string; answer: string }[]
+  asking?: string
+  reply?: string
+  files?: Record<string, string>
+  stage?: 'plan' | 'code'
 }
 
 /** Kinds answered by writing Python in the editor (tests decide). */
@@ -23,6 +32,7 @@ export const CODE_KINDS = ['code', 'modify', 'fix']
 
 export function initialDraft(item: ItemPayload): Draft {
   if (CODE_KINDS.includes(item.kind)) return { code: item.starter_code ?? '' }
+  if (item.kind === 'change') return { files: { ...(item.files ?? {}) }, stage: 'plan', plan: '', answered: [] }
   if (item.kind === 'parsons' || item.kind === 'trace') return { lines: [] }
   return {}
 }
@@ -40,6 +50,8 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
       return (d.lines?.length ?? 0) === (item.lines?.length ?? 0) && (d.lines?.length ?? 0) > 0
     case 'planted_bug':
       return d.line !== undefined && !!d.text?.trim()
+    case 'change':
+      return d.stage === 'code' && Object.keys(changedFiles(item, d)).length > 0
     case 'code':
     case 'modify':
     case 'fix':
@@ -63,6 +75,8 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
       return { lines: d.lines ?? [] }
     case 'planted_bug':
       return { line: d.line, text: d.text ?? '' }
+    case 'change':
+      return { plan: d.plan ?? '', follow_ups: d.answered ?? [], files: changedFiles(item, d) }
     case 'code':
     case 'modify':
     case 'fix':
@@ -82,6 +96,7 @@ export function draftText(item: ItemPayload, d: Draft): string {
   if (item.kind === 'parsons' || item.kind === 'trace') return (d.lines ?? []).join('\n')
   if (item.kind === 'planted_bug' && d.line !== undefined)
     return `Suspect line ${(item.first_line ?? 1) + d.line - 1}: ${item.lines?.[d.line - 1] ?? ''}\n${d.text ?? ''}`
+  if (item.kind === 'change') return d.plan ?? ''
   return d.output ?? d.code ?? d.text ?? ''
 }
 
@@ -107,6 +122,7 @@ const MARKED: Record<string, string> = {
   trace: 'Put the steps in the order the code runs them: only that order counts.',
   impact: 'Marked on what breaks and why: the code that uses it, and how its behaviour changes.',
   planted_bug: 'Pick the changed line (half the marks), then say what it breaks. The wrong line scores nothing.',
+  change: "Marked on your plan and your change, point by point. The repo's tests and hidden checks run on it: failing them means it isn't right yet.",
 }
 
 export function markedFor(kind: string): string | undefined {
@@ -295,6 +311,8 @@ export function ItemInput({
       return <CodeInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'shell':
       return <ShellInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'change':
+      return <ChangeTaskInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'prompt':
       return <PromptInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'delegate':

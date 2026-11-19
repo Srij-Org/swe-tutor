@@ -48,8 +48,8 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         # through them, then why they're built that way, then trade-offs and changes. Its
         # questions all come from its bank, written outside the app (engine/repo_import.py).
         return {1: ["mcq", "locate", "two_tier", "short"], 2: ["two_tier", "trace", "locate", "short", "mcq"],
-                3: ["trace", "locate", "impact", "planted_bug", "scenario", "two_tier", "short"],
-                4: ["scenario", "review_diff", "impact", "planted_bug", "two_tier", "short"]}.get(
+                3: ["trace", "locate", "impact", "planted_bug", "change", "scenario", "two_tier", "short"],
+                4: ["scenario", "review_diff", "change", "impact", "planted_bug", "two_tier", "short"]}.get(
             level, ["design", "scenario", "review_diff"])
     if is_drill_track(track_id):
         # Interview technique (engine/ladder.py): what a section of an answer is for and what a good

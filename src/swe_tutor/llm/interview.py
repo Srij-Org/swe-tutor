@@ -393,11 +393,13 @@ def answer_text(item: Item, response: dict[str, Any]) -> str:
     return "\n\n".join(parts)
 
 
-def pick_followup(item: Item, exchange: list[dict[str, Any]]) -> int | None:
+def pick_followup(item: Item, exchange: list[dict[str, Any]],
+                  choices: list[dict[str, Any]] | None = None) -> int | None:
     """The follow-up to ask next (its index), or None to end the exchange. When the picker can't
-    be reached, the next unasked one."""
+    be reached, the next unasked one. choices: the follow-ups to pick from, when not the item's
+    exchange's (a change task's plan has its own)."""
     asked = {t["n"] for t in exchange if t["by"] == "interviewer"}
-    options = [(i, f) for i, f in enumerate(follow_ups(item)) if i not in asked]
+    options = [(i, f) for i, f in enumerate(follow_ups(item) if choices is None else choices) if i not in asked]
     if not options:
         return None
     if len(asked) == 0 and len(options) == 1:

@@ -60,6 +60,7 @@ beforeEach(() => {
     modes_available: MODES,
     commands: { add: '/codebase-profile <path>', update: '/codebase-profile update tinyshop', top_up: '/codebase-profile top-up tinyshop' },
     studies_topics: true,
+    tests: { configured: true, prepared: false, stale: false, command: 'uv run pytest -q', setup: 'uv sync', prepared_at: null },
   }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -78,6 +79,8 @@ beforeEach(() => {
       return json({ path: 'README.md', commit: 'abcdef1234567', lang: 'markdown', truncated: false,
         lines: ['# Tinyshop', '', 'An order API.', '', 'We use SQLite because one process serves everything.'] })
     if (/\/codebases\/tinyshop\/session$/.test(url)) return json({ session_id: 42, steps: 6 })
+    if (/\/codebases\/tinyshop\/prepare$/.test(url))
+      return json({ ok: true, output: '', tests: { ...detail.tests, prepared: true, prepared_at: '2026-11-19T10:00:00+00:00' } })
     if (/\/codebases\/tinyshop\/proposals$/.test(url)) return json({ ...detail, proposals: [], added: body.approve })
     return json({ detail: 'unexpected ' + url }, 404)
   }))
@@ -176,6 +179,15 @@ describe('a codebase', () => {
     expect(screen.getByText('/codebase-profile top-up tinyshop')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/proposals') && (c.body?.approve as string[])[0] === 'be-idem')).toBe(true))
+  })
+  it('prepares the test env its change tasks run', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    expect(screen.getByText('tests: uv run pytest -q')).toBeTruthy()
+    expect(screen.getByText(/Not prepared yet/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare test env' }))
+    expect(await screen.findByText('Ready, prepared 2026-11-19.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Prepare again' })).toBeTruthy()
   })
   it('starts a session on it', async () => {
     show('/codebases/tinyshop')

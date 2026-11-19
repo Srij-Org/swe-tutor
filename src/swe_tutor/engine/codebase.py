@@ -422,6 +422,28 @@ def stock(db: Session, graph: Graph, repo: Repo) -> list[dict[str, Any]]:
 EXCHANGE_STEPS = ("practice", "try_first", "remediation", "retest")
 
 
+# A change task's plan: at most this many follow-ups before the editor opens.
+PLAN_FOLLOW_UPS = 2
+
+
+def plan_follow_up(item: Item, plan: str, answered: list[dict[str, Any]]) -> str | None:
+    """The interviewer's next question on a change task's plan, before the editor opens, or None:
+    picked from the task's own follow-ups, at most PLAN_FOLLOW_UPS."""
+    from swe_tutor.llm import interview as iv
+
+    options = (item.data.get("plan") or {}).get("follow_ups") or []
+    if len(answered) >= PLAN_FOLLOW_UPS:
+        return None
+    index = {f["question"]: i for i, f in enumerate(options)}
+    exchange: list[dict[str, Any]] = [{"by": "learner", "response": {"text": plan}}]
+    for a in answered:
+        if a.get("question") in index:
+            exchange += [{"by": "interviewer", "n": index[a["question"]], "text": a["question"]},
+                         {"by": "learner", "response": {"text": str(a.get("answer") or "")}}]
+    n = iv.pick_followup(item, exchange, options)
+    return None if n is None else options[n]["question"]
+
+
 def exchange_from(mode: str | None) -> int:
     """The level from which a question of this mode with follow-ups is an interviewer exchange."""
     return EXCHANGE_FROM_MODE.get(mode or "mastery", EXCHANGE_FROM)

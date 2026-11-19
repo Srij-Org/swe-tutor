@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 from swe_tutor.capabilities import need
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
-from swe_tutor.db.models import Repo
+from swe_tutor.db.models import Item, Repo
 from swe_tutor.engine import codebase, mastery
 from swe_tutor.engine.graph import Graph, load_graph
+from swe_tutor.runner import repo_runner
 
 router = APIRouter()
 
@@ -114,6 +115,7 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
         "modes_available": _modes(),
         "commands": commands(repo.slug, [f"{s['topic_id']}@{s['level']}" for s in stock if s["needs_topup"]]),
         "studies_topics": codebase.studies_topics(repo),
+        "tests": repo_runner.status(repo),
     }
 
 
@@ -194,6 +196,50 @@ def start_diagnostic(slug: str, bg: BackgroundTasks, db: Session = Depends(get_d
     if s.ended_at is None:
         bg.add_task(prepare.prepare_session, s.id)
     return {"session_id": s.id, "ended": s.ended_at is not None}
+
+
+@router.post("/codebases/{slug}/prepare")
+def prepare_tests(slug: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Make the repo's test environment for change tasks: a checkout at its commit, then its setup
+    (installing dependencies, so with network). Can take minutes."""
+    repo = _repo(db, slug)
+    db.commit()  # never hold a write lock through a long setup
+    result = repo_runner.prepare(repo)
+    return {"ok": result.ok, "output": result.output[-4000:], "tests": repo_runner.status(repo)}
+
+
+def _change_item(db: Session, item_id: int) -> Item:
+    item = db.get(Item, item_id)
+    if item is None or item.kind != "change":
+        raise HTTPException(404, "Not a change task")
+    return item
+
+
+class PlanBody(BaseModel):
+    plan: str
+    answered: list[dict[str, str]] = []
+
+
+@router.post("/codebases/change/{item_id}/plan")
+def change_plan(item_id: int, body: PlanBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Your plan for a change task, told to the interviewer: their next question on it, or none
+    (the editor opens)."""
+    item = _change_item(db, item_id)
+    db.commit()  # never hold a write lock during Claude calls
+    return {"follow_up": codebase.plan_follow_up(item, body.plan, body.answered)}
+
+
+class ChangeRunBody(BaseModel):
+    files: dict[str, str]
+
+
+@router.post("/codebases/change/{item_id}/run")
+def change_run(item_id: int, body: ChangeRunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Run the repo's tests and the task's hidden checks on your files (doesn't submit)."""
+    item = _change_item(db, item_id)
+    db.commit()
+    result = repo_runner.run(item, body.files)
+    return {**result.as_dict(), "diff": result.diff}
 
 
 @router.get("/codebases/{slug}/file")

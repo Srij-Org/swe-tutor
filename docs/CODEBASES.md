@@ -35,7 +35,7 @@ Switches on the repo's page, any mix. They set how deep its own topics go; the d
 | Breakdown | The reasoning: architecture, flows, decisions, risks | (none studied) |
 | Concepts | The curriculum ideas it uses join your goals | (none studied) |
 | Codebase mastery | Its parts, how they connect and why | L4 |
-| Navigate & change | Where to change things, what a change breaks | L3 |
+| Navigate & change | Where to change things, what a change breaks, and making the change | L3 |
 | Code review | Diffs on its real code, up to a real merged PR | L4 |
 | Git history | Why each commit was made, what reverting one breaks, how its design evolved | L4 |
 | Own every line | Code you built with AI help, explained as its author: line by line, why each library, what you'd change | L4 |
@@ -156,6 +156,12 @@ concepts:                              # curriculum topics it relies on (they mu
 proposals:                             # concepts the curriculum lacks (approved on its page)
   - {track_id: backend, id: be-idempotency, name: Idempotent writes, summary: …, prereq_ids: [be-api-design],
      key_terms: [idempotency key], target_level: 2, rationale: …}
+tests:                                 # how its own tests run, for change tasks (optional)
+  setup: uv sync                       # run once when you press Prepare test env: with network
+  command: uv run --offline pytest -q  # run on every change: no network, exit 0 means passed
+  timeout: 120                         # seconds a run may take (at most 600)
+  keep: [.venv]                        # what setup made that a reset between runs keeps (default:
+                                       # .venv and node_modules)
 history:                               # every commit up to repo.commit, grouped into eras, oldest first
   summary: How it was built, in a paragraph.
   eras:
@@ -220,6 +226,7 @@ questions:
     level: 1                          # 1-5
     kind: mcq                         # mcq | two_tier | short | scenario | design | review_diff | locate | trace
                                       # | impact | planted_bug | commit_why | revert_impact | evolution
+                                      # | change
     mode: mastery                     # mastery | navigate | review | history | defend | critique (default:
                                       # mastery; impact navigate, planted_bug and review_diff review, the
                                       # history kinds history)
@@ -242,6 +249,10 @@ questions:
     commit: ""                        # commit_why, revert_impact: the commit (its diff is shown; narrow it
                                       # with files, 400 lines at most)
     commits: []                       # evolution: 2+ commits, shown as a timeline, oldest first
+    task: bugfix                      # change: feature | bugfix | refactor
+    files: [app/orders.py]            # change: the 1-6 real files the editor opens on (2,000 lines in all)
+    checks: {}                        # change: {file, text}: a hidden test file added beside the repo's
+                                      # tests when yours run (never shown); Python is parse-checked
     follow_ups: []                    # from L4, written kinds: [{question, answer, points}], asked by the
                                       # interviewer one at a time
     minutes: 6                        # an exchange's soft time budget
@@ -288,6 +299,15 @@ questions:
   alternative and the trade-off), and **what would you write differently now** (L4, with
   follow-ups that push on the answer). From L3, give them 1-2 `follow_ups` ("what happens if that
   call fails?", "why not X?").
+- **Change tasks** (`kind: change`, Navigate & change) are the live-coding part of an interview:
+  about three each of `feature`, `bugfix` and `refactor` across the repo, at L3-L4. The prompt is
+  the brief an interviewer would give ("users see X; make it Y"), never the solution. `files` are
+  where a good answer starts; the learner can add files too. `checks` are a test the task's right
+  answer passes and the code as it is fails (a refactor's may be none: the repo's own tests must
+  still pass). You can't run them, so write them to the repo's test style and keep them small and
+  exact. The rubric marks the plan (which files, why, how they'd know it works) and the change
+  (correct, minimal, consistent with the code around it, tested). 1-2 `follow_ups` are asked of
+  the plan before the editor opens ("how will you know it works?", "what else calls this?").
 - **History questions** ask what an interviewer would of its author. `commit_why` (L1-L3): why this
   commit was made and what was wrong before it; its rubric goes beyond the commit message, which is
   shown. `revert_impact` (L3-L4): what reverting it today would break (the import lists the files it
@@ -316,3 +336,8 @@ questions:
   scenario): point by point against the rubric (the
   PR capstone's rubric includes what its reviewers raised).
 - Exchanges: the whole exchange once, as in interview drills.
+- `change`: when the repo's test env is prepared, its tests and the task's hidden checks run on
+  your change in a sandbox (a checkout at the commit under `env/`, no network, writes only inside
+  it). Then your plan, your answers to the follow-ups and your change (as a diff) are marked point
+  by point against the rubric. Failing tests cap the mark at half, below right. Not prepared: the
+  rubric alone, and the feedback says the tests didn't run.

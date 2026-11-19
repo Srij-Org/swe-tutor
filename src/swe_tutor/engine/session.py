@@ -69,6 +69,7 @@ EXPECTED_SECONDS = {
     "trace": 150,
     "impact": 300,
     "planted_bug": 300,
+    "change": 1500,
 }
 
 
@@ -959,6 +960,8 @@ def item_payload(item: Item) -> dict[str, Any]:
         # Where the code it quotes is, so the page can open each file at those lines.
         p["repo"] = item.data.get("repo")
         p["snippets"] = [{k: s.get(k) for k in ("file", "start", "end")} for s in item.data.get("snippets", [])]
+    if item.kind == "change":  # the real files to start from; never its hidden checks
+        p.update(files=item.data.get("files", {}), task=item.data.get("task"), minutes=item.data.get("minutes"))
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
     if card := open_book.reference(item):  # the facts to look up, never the answer (llm/open_book.py)

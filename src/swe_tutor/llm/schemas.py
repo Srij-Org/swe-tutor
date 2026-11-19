@@ -12,7 +12,9 @@ ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify"
                    "scenario", "review_diff", "design", "two_tier", "prompt", "delegate",
                    # Codebase questions only (engine/repo_import.py): where something is, a flow in order, what
                    # a change breaks, and a real function with one line changed.
-                   "locate", "trace", "impact", "planted_bug"]
+                   "locate", "trace", "impact", "planted_bug",
+                   # A change to the real code, its tests run on it (runner/repo_runner.py).
+                   "change"]
 
 
 class QuestionConcept(BaseModel):
