@@ -71,9 +71,11 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
                 3: ["prompt", "delegate", "review_diff", "fix", "scenario"],
                 4: ["scenario", "prompt", "delegate", "two_tier"]}.get(level, ["design"])
     if track_id in SHELL_TRACKS:
-        # Shell skills are learned by doing them: tasks run in a throwaway, sandboxed folder.
-        return {1: ["mcq", "predict_output", "short"], 2: ["shell", "predict_output", "short", "mcq"],
-                3: ["shell", "scenario", "short"], 4: ["scenario", "mcq"]}.get(level, ["design"])
+        # Shell skills are learned by doing them: tasks run in a throwaway, sandboxed folder. With no
+        # bash to run them in (Windows without Git Bash), the other kinds still teach the topic.
+        kinds = {1: ["mcq", "predict_output", "short"], 2: ["shell", "predict_output", "short", "mcq"],
+                 3: ["shell", "scenario", "short"], 4: ["scenario", "mcq"]}.get(level, ["design"])
+        return kinds if shell_runner.available() else [k for k in kinds if k != "shell"]
     # Programming is learned reading before writing: tracing code, then putting given lines in
     # order, then writing it (Xie, Loksa & Ko, 2019). So code tracks trace from L1 and write small
     # functions from L2, rather than mostly recognising answers.

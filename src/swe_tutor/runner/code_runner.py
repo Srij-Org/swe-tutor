@@ -2,7 +2,8 @@
 
 This executes code you write on your own machine, so the goal is containment of mistakes
 (infinite loops, runaway memory), not a security sandbox: each run gets a fresh temp dir, a
-wall-clock timeout, a CPU-time limit and (where the OS enforces it) a memory limit.
+wall-clock timeout that ends everything the run started, a CPU-time limit and (where the OS
+enforces it) a memory limit (runner/proc.py).
 """
 
 import os
@@ -15,11 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from swe_tutor.capabilities import need
-
-try:
-    import resource
-except ImportError:  # Windows: no rlimits, and subprocess rejects preexec_fn there
-    resource = None
+from swe_tutor.runner import proc
 
 MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 MAX_OUTPUT_CHARS = 20_000
@@ -54,22 +51,6 @@ class TestResult:
         return self.passed / self.total if self.total else 0.0
 
 
-def _limits(cpu_seconds: int):
-    """A preexec_fn setting CPU and memory limits, or None where the OS has none (the timeout still applies)."""
-    rl = resource
-    if rl is None:
-        return None
-
-    def apply() -> None:
-        rl.setrlimit(rl.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
-        try:
-            rl.setrlimit(rl.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
-        except (ValueError, OSError):
-            pass  # macOS doesn't support RLIMIT_AS; the CPU limit and timeout still apply
-
-    return apply
-
-
 def _env() -> dict[str, str]:
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -92,20 +73,12 @@ def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
         path = Path(tmp) / "main.py"
         path.write_text(code, encoding="utf-8", newline="\n")
         try:
-            proc = subprocess.run(
-                [sys.executable, "-I", str(path)],
-                cwd=tmp,
-                input=stdin,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                env=_env(),
-                preexec_fn=_limits(int(timeout) + 1),
-            )
+            ran = proc.run([sys.executable, "-I", str(path)], cwd=tmp, input=stdin, timeout=timeout, env=_env(),
+                           cpu_seconds=int(timeout) + 1, memory_bytes=MEMORY_LIMIT_BYTES)
         except subprocess.TimeoutExpired as e:
             return RunResult(_clip(e.stdout or ""), f"Timed out after {timeout:.0f}s (infinite loop?)", -1, True)
-        stderr = proc.stderr.replace(str(path), "main.py")
-        return RunResult(_clip(proc.stdout), _clip(stderr), proc.returncode, False)
+        stderr = ran.stderr.replace(str(path), "main.py")
+        return RunResult(_clip(ran.stdout), _clip(stderr), ran.returncode, False)
 
 
 def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
@@ -117,19 +90,14 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
         (root / "test_solution.py").write_text(tests, encoding="utf-8", newline="\n")
         report = root / "report.xml"
         try:
-            proc = subprocess.run(
+            ran = proc.run(
                 [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
                  f"--junitxml={report}", "test_solution.py"],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                env=_env(),
-                preexec_fn=_limits(int(timeout) + 1),
+                cwd=tmp, timeout=timeout, env=_env(), cpu_seconds=int(timeout) + 1, memory_bytes=MEMORY_LIMIT_BYTES,
             )
         except subprocess.TimeoutExpired:
             return TestResult(0, 0, [], "", True, f"Tests timed out after {timeout:.0f}s (infinite loop?)")
-        output = _clip((proc.stdout + proc.stderr).replace(tmp + os.sep, ""))
+        output = _clip((ran.stdout + ran.stderr).replace(tmp + os.sep, ""))
         if not report.exists():
             return TestResult(0, 0, [], output, False, "Tests could not run")
         return _parse_junit(report, output)

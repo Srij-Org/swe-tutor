@@ -525,7 +525,16 @@ in `api.ts`.
 
 `runner/shell_runner.py` runs shell answers in a fresh temporary folder with `HOME` pointed at
 it, a 10-second timeout and the same resource limits as Python answers. On macOS,
-`sandbox-exec` also denies all network access and any write outside that folder. Shell
+`sandbox-exec` also denies all network access and any write outside that folder.
+
+Every runner (Python, shell, a codebase's tests) starts its command through `runner/proc.py`,
+which ends everything the command started when it times out, not just the command itself. On Mac
+and Linux the CPU and memory limits are rlimits, and the command gets its own process group, which
+is killed. On Windows the command starts suspended inside a Job Object that holds the limits and
+everything it starts, and ending the job ends them all. Windows and Linux have no `sandbox-exec`, so
+there only the folder, the timeout and the limits apply. The bash is the one on PATH, or Git Bash on
+Windows (`runner/bash.py`, never WSL's `System32\bash.exe`). With no bash at all, `generate.kinds_for`
+leaves shell questions out. Shell
 questions have a setup script (the starting files), your commands, and a check script whose exit
 status grades them; *Try it* runs your commands without submitting (`POST /api/shell/run`).
 

@@ -12,7 +12,8 @@ tests run on it, with the task's hidden checks beside them:
   again. One run at a time per repo.
 
 On macOS `sandbox-exec` enforces the network and write limits (as for shell questions,
-runner/shell_runner.py); elsewhere only the folder, timeout and CPU limit apply. The repo is the
+runner/shell_runner.py); elsewhere only the folder, timeout and CPU and memory limits apply
+(runner/proc.py). On Windows the bash is Git Bash (runner/bash.py). The repo is the
 learner's own choice of code, and its tests are its own: this keeps a test that misbehaves from
 reaching anything but its folder.
 """
@@ -31,7 +32,8 @@ from typing import Any
 from swe_tutor.capabilities import need
 from swe_tutor.db.models import Item, Repo
 from swe_tutor.engine import codebase
-from swe_tutor.runner.code_runner import _limits
+from swe_tutor.runner import bash, proc
+from swe_tutor.runner.code_runner import MEMORY_LIMIT_BYTES
 
 SANDBOX = shutil.which("sandbox-exec")
 SETUP_TIMEOUT = 900
@@ -112,15 +114,20 @@ def _env(env: Path) -> dict[str, str]:
     home, tmp = env / "home", env / "tmp"
     home.mkdir(parents=True, exist_ok=True)
     tmp.mkdir(parents=True, exist_ok=True)
-    path = (
-        os.environ.get("PATH", "")
-        + ":"
-        + ":".join([str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
-    )
+    if os.name == "nt":  # Git Bash's tools, then Windows' own PATH (python, uv, node)
+        found = bash.bash()
+        dirs = [*(bash.extra_path(found) if found else []), os.environ.get("PATH", "")]
+    else:
+        dirs = [os.environ.get("PATH", ""), str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin",
+                "/usr/bin", "/bin"]
     return {
-        "PATH": path,
+        **bash.windows_env(),
+        "PATH": os.pathsep.join(dirs),
         "HOME": str(home),
+        "USERPROFILE": str(home),
         "TMPDIR": str(tmp),
+        "TMP": str(tmp),
+        "TEMP": str(tmp),
         "LANG": "en_US.UTF-8",
         "TERM": "dumb",
         "CI": "1",
@@ -131,24 +138,18 @@ def _env(env: Path) -> dict[str, str]:
 
 def _shell(command: str, cwd: Path, env: Path, timeout: int, network: bool) -> tuple[int | None, str, bool]:
     """(returncode, output, timed out) for a command run in the repo's checkout."""
-    cmd = ["bash", "-c", command]
+    bash_exe = bash.bash()
+    if bash_exe is None:
+        return 127, bash.MISSING, False
+    cmd = [bash_exe, "-c", command]
     if SANDBOX:
         cmd = [SANDBOX, "-p", _profile(env.resolve(), network), *cmd]
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=_env(env),
-            errors="replace",
-            preexec_fn=_limits(timeout + 1),
-        )
+        ran = proc.run(cmd, cwd=cwd, timeout=timeout, env=_env(env), cpu_seconds=timeout + 1,
+                       memory_bytes=MEMORY_LIMIT_BYTES)
     except subprocess.TimeoutExpired as e:
-        out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-        return None, (out + f"\nTimed out after {timeout}s")[-MAX_OUTPUT:], True
-    return proc.returncode, (proc.stdout + proc.stderr)[-MAX_OUTPUT:], False
+        return None, ((e.stdout or "") + f"\nTimed out after {timeout}s")[-MAX_OUTPUT:], True
+    return ran.returncode, (ran.stdout + ran.stderr)[-MAX_OUTPUT:], False
 
 
 def _git(work: Path, *args: str) -> subprocess.CompletedProcess:
