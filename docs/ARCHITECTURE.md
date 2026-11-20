@@ -479,6 +479,15 @@ in `api.ts`.
       (`codebase.exchange_from`). A repo of your own can be linked to an interview past-work entry,
       and its Defend and Own every line exchanges then come up in application drills
       (`interview.experience_steps`).
+    - **Interview prep** (`engine/codebase_prep.py`, kept in `repo.state["prep"]`): task types
+      (feature, bugfix, refactor, review, defend, authorship, history, navigate; `task_of` maps a
+      question by its mode, or a change task by its `task`) switch on their modes; readiness per type
+      is the mean latest mark with unanswered as 0; coverage maps the breakdown's modules, flows,
+      decisions and eras to topics (`module`, track.yaml `covers`) and questions. A prep session
+      (kind `codebase`, `prep: true`) presets each step's `item_id`, weakest type first, at most one
+      rung above the topic's edge; with nothing ready it is `codebase.plan_session`. Its skeptical
+      interviewer is `prompts.FOLLOWUP_PICKER_SKEPTICAL` / `INTERVIEW_GRADER_SKEPTICAL`, separate
+      constants so the others' cache prefixes are unchanged (`codebase_prep.skeptical_for`).
     - **Folding in**: `repo.track` puts a repo's breakdown and bank on a curriculum track that already
       exists, keeping its topics and your mastery. This app's own repo is folded into the `codebase`
       track ("Reading this tutor's code"), so that track's questions now include ones checked against

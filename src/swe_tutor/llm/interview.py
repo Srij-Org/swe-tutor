@@ -394,10 +394,11 @@ def answer_text(item: Item, response: dict[str, Any]) -> str:
 
 
 def pick_followup(item: Item, exchange: list[dict[str, Any]],
-                  choices: list[dict[str, Any]] | None = None) -> int | None:
+                  choices: list[dict[str, Any]] | None = None, skeptical: bool = False) -> int | None:
     """The follow-up to ask next (its index), or None to end the exchange. When the picker can't
     be reached, the next unasked one. choices: the follow-ups to pick from, when not the item's
-    exchange's (a change task's plan has its own)."""
+    exchange's (a change task's plan has its own). skeptical: a codebase's Interview prep
+    interviewer, who pushes on the least supported claim (engine/codebase_prep.py)."""
     asked = {t["n"] for t in exchange if t["by"] == "interviewer"}
     options = [(i, f) for i, f in enumerate(follow_ups(item) if choices is None else choices) if i not in asked]
     if not options:
@@ -406,7 +407,8 @@ def pick_followup(item: Item, exchange: list[dict[str, Any]],
         return options[0][0]
     menu = "\n".join(f"{i}. {f['question']}" for i, f in options)
     try:
-        choice = llm.structured("interview_followup", prompts.FOLLOWUP_PICKER,
+        choice = llm.structured("interview_followup",
+                                prompts.FOLLOWUP_PICKER_SKEPTICAL if skeptical else prompts.FOLLOWUP_PICKER,
                                 f"{transcript(item, exchange)}\n\nFollow-ups you could ask:\n{menu}",
                                 FollowUpChoice, max_tokens=1000).choice
     except LLMError:
@@ -456,16 +458,17 @@ def plan_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, technique: bool = True,
                     budget_minutes: float | None = None, elapsed_ms: int | None = None,
                     dont_know: bool = False, pair: list[dict[str, str]] | None = None,
-                    plan_only: bool = False) -> grade.Outcome:
+                    plan_only: bool = False, skeptical: bool = False) -> grade.Outcome:
     """Mark a whole exchange. The score you see counts the points up to `stage`; the feedback's
     `evidence_points` (tiers 1-2, no technique) are what mastery counts. plan_only: a coding
-    answer that's only the plan (no code): marked on approach and complexity, no tests run."""
+    answer that's only the plan (no code): marked on approach and complexity, no tests run.
+    skeptical: marked by a codebase's Interview prep interviewer, who wants reasons tied to the code."""
     meta = item.data.get("interview") or {}
     response = _final_response(exchange)
     over = None
     if budget_minutes and elapsed_ms and elapsed_ms / 60000 > budget_minutes:
         over = {"minutes": round(elapsed_ms / 60000, 1), "budget": budget_minutes}
-    extra = {"stage": stage, "over_time": over, "round": meta.get("round"), "pair_used": bool(pair), "plan_only": plan_only,
+    extra = {"stage": stage, "over_time": over, **({"skeptical": True} if skeptical else {}), "round": meta.get("round"), "pair_used": bool(pair), "plan_only": plan_only,
              "follow_up_answers": [{"question": f["question"], "answer": f.get("answer", "")}
                                    for i, f in enumerate(follow_ups(item))
                                    if any(t["by"] == "interviewer" and t["n"] == i for t in exchange)]}
@@ -513,10 +516,11 @@ def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, tech
               + (f"\n\nTest results: {tests['passed']}/{tests['total']} passed." if tests else "")
               + ("\n\nThe learner's chat with the AI assistant (allowed in this round; judge the ai_use points on "
                  "it):\n" + "\n".join(f"{m['role']}: {m['content'][:1500]}" for m in pair[-16:]) if pair else ""))
-    lean = llm.structured("grade_interview", prompts.INTERVIEW_GRADER, prompt, AnswerGrade, max_tokens=6000)
+    system = prompts.INTERVIEW_GRADER_SKEPTICAL if skeptical else prompts.INTERVIEW_GRADER
+    lean = llm.structured("grade_interview", system, prompt, AnswerGrade, max_tokens=6000)
     if len(lean.points) != len(points):
         log.warning("item %s: %d judgements for %d interview points; regrading", item.id, len(lean.points), len(points))
-        full = llm.structured("grade_interview", prompts.INTERVIEW_GRADER, prompt, RubricGrade, max_tokens=6000)
+        full = llm.structured("grade_interview", system, prompt, RubricGrade, max_tokens=6000)
         judged = [(p, rp.met, rp.note) for p, rp in zip(points, full.points, strict=False)]
         feedback, misconceptions = full.feedback, full.misconceptions
     else:

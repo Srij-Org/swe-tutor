@@ -426,7 +426,7 @@ EXCHANGE_STEPS = ("practice", "try_first", "remediation", "retest")
 PLAN_FOLLOW_UPS = 2
 
 
-def plan_follow_up(item: Item, plan: str, answered: list[dict[str, Any]]) -> str | None:
+def plan_follow_up(item: Item, plan: str, answered: list[dict[str, Any]], skeptical: bool = False) -> str | None:
     """The interviewer's next question on a change task's plan, before the editor opens, or None:
     picked from the task's own follow-ups, at most PLAN_FOLLOW_UPS."""
     from swe_tutor.llm import interview as iv
@@ -440,7 +440,7 @@ def plan_follow_up(item: Item, plan: str, answered: list[dict[str, Any]]) -> str
         if a.get("question") in index:
             exchange += [{"by": "interviewer", "n": index[a["question"]], "text": a["question"]},
                          {"by": "learner", "response": {"text": str(a.get("answer") or "")}}]
-    n = iv.pick_followup(item, exchange, options)
+    n = iv.pick_followup(item, exchange, options, skeptical=skeptical)
     return None if n is None else options[n]["question"]
 
 

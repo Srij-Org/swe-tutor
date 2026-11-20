@@ -61,9 +61,30 @@ the track's topics. A folded track is still a curriculum track: daily sessions m
 the app keeps writing its lessons and questions as before. This app's own repo is folded into
 "Reading this tutor's code" (`data/repos/swe-tutor/`). A private repo can't fold in.
 
+## Interview prep
+
+For a live interview on a codebase (reviewing and changing it, and being grilled as its author),
+its **Interview prep** tab (`engine/codebase_prep.py`):
+
+- **What you'll be asked to do**: pick the task types: add a feature, fix a bug, refactor, review
+  a PR, defend the design, explain code you built with AI help, its history, finding your way
+  round. Picking one switches on the mode its questions belong to; nothing is switched off.
+- **Readiness** per task type: your latest mark on each of its questions, averaged, with a question
+  you haven't answered counting as 0, so 100% means every one answered right.
+- **What you've covered**: every module, flow, decision and era of the breakdown, with how deep the
+  topics that teach it are and how you did on the questions about it. A topic teaches its `module`
+  and anything it `covers` (track.yaml); a decision also has its own questions (`decision:`), and an
+  era the history questions on its commits.
+- **Start prep**: the picked task types, weakest first, two questions each, each after its lesson if
+  you haven't studied it. A question waits until you're one rung below it on its topic; with
+  nothing ready yet, the session is the repo's usual one (the concepts in the way, then L1 up).
+- **Skeptical interviewer** (on by default): follow-ups push on your least supported claim, and a
+  reason only counts in full when it's tied to the code or to a trade-off with its cost. It applies
+  to the repo's interviewer exchanges and change tasks' plan follow-ups, wherever they're asked.
+
 ## Your past work
 
-On one of your own repos (`owner: me`), the Learn tab can link it to an interview past-work entry.
+On one of your own repos (`owner: me`), the Learn or Interview prep tab can link it to an interview past-work entry.
 Its Defend the design and Own every line exchanges then also come up in your applications' drills, in the slot for
 your own work, marked against that entry.
 
@@ -193,6 +214,7 @@ topics:                               # in reading order: prerequisites first
     name: Tinyshop architecture       # unique across the whole curriculum: say the repo's name
     kind: architecture                # architecture | module | flow | decision | concept | history
     module: api                       # optional: its module in the breakdown
+    covers: [place, sqlite]           # optional: the flows, decisions, eras (or more modules) it teaches
     summary: One sentence.
     prereqs: [be-api-design@1, rp-tinyshop-…@2]   # curriculum topics and its own
     concepts: [layers, request path]  # its key concepts: each question tests one

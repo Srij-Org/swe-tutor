@@ -104,7 +104,9 @@ These are for people comfortable with a little more setup. You can ignore them e
   [INTERVIEWS.md](INTERVIEWS.md) and [CODEBASES.md](CODEBASES.md). A codebase can set you change
   tasks, as in a live coding interview: you say your plan, answer a follow-up, then change the real
   code, and the repo's own tests run on your change once you've pressed **Prepare test env** on its
-  Learn tab. Interview questions you paste in
+  Learn tab. For an interview on a codebase, its **Interview prep** tab lets you pick the kinds of
+  task you expect, shows how ready you are for each and how much of the code you've covered, and
+  starts a session on your weakest ones with a skeptical interviewer. Interview questions you paste in
   yourself (**My questions**) can be prepared inside the app instead. Before a system design
   question, a drill checks the **key terms** it depends on (what a 3PL is, what a token bucket
   does) with a short card and a quick question each, so you learn the subject before you're asked

@@ -511,6 +511,30 @@ tutor: the whole exchange, their answer and their answers to the interviewer's f
   to succeed: what was strong, what an interviewer would have noted as missing, and the one
   thing to do differently next time. No empty praise."""
 
+# A codebase's Interview prep (engine/codebase_prep.py) has a skeptical interviewer: the learner is
+# grilled as the author of code they may have built with AI help. Separate constants, so the cache
+# prefixes of the ones above are unchanged.
+SKEPTIC = """\
+This is an interview about a codebase the learner presents as their own, possibly built with AI
+help. Be the skeptical interviewer who wants to know whether they really own it: a reason that
+names no evidence in the code, a trade-off stated without its cost, "it's best practice" or "the
+framework does it" are claims to push on, not answers."""
+
+FOLLOWUP_PICKER_SKEPTICAL = f"""\
+{FOLLOWUP_PICKER}
+
+{SKEPTIC} Prefer the follow-up that tests the weakest or least supported claim in the answer;
+end the exchange (-1) only when every claim is backed by the code or a stated trade-off."""
+
+INTERVIEW_GRADER_SKEPTICAL = f"""\
+{INTERVIEW_GRADER}
+
+{SKEPTIC}
+- A point that asks for a reason is "yes" only when the reason is tied to this code (a file,
+  function, constraint or commit) or to a trade-off with its cost; a generic reason is "partly".
+- In the feedback, name the claim an interviewer would have doubted most, and what would have
+  made it convincing."""
+
 INTERVIEWER = f"""\
 You are the interviewer in a mock technical interview inside a personal software-engineering
 learning app. The learner may ask you clarifying questions about the problem, as a candidate

@@ -1129,9 +1129,26 @@ export type CodebaseTopic = {
 /** Whether change tasks can run its tests: named in its profile, and prepared at its commit. */
 export type CodebaseTests = { configured: boolean; prepared: boolean; stale: boolean; command: string; setup: string; prepared_at: string | null }
 
+export type CodebaseTaskType = 'feature' | 'bugfix' | 'refactor' | 'review' | 'defend' | 'authorship' | 'history' | 'navigate'
+
+/** How you're doing on a set of codebase questions: a question you haven't answered counts as 0. */
+export type CodebaseTally = { questions: number; answered: number; right: number; score: number | null }
+
+/** Interview prep (engine/codebase_prep.py): the task types you picked, how ready you are for
+ * each, and how much of the codebase you've covered. */
+export type CodebasePrep = {
+  tasks: CodebaseTaskType[]
+  skeptical: boolean
+  set: boolean
+  task_types: ({ id: CodebaseTaskType; name: string; blurb: string; mode: CodebaseMode } & CodebaseTally)[]
+  coverage: ({ kind: 'module' | 'flow' | 'decision' | 'era'; id: string; name: string; topics: { id: string; name: string }[]; edge: number; target: number } & CodebaseTally)[]
+  lengths: number[]
+}
+
 export type CodebaseDetail = CodebaseSummary & {
   breakdown: CodebaseBreakdown
   tests: CodebaseTests
+  prep: CodebasePrep
   past_work: { id: number; company: string; role: string }[]
   questions_by_mode: Partial<Record<CodebaseMode, number>>
   proposals: { id: string; name: string; summary: string; status?: string; rationale?: string }[]

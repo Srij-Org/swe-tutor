@@ -1132,10 +1132,12 @@ def _take_next(
 
 def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
-    Catch-ups keep theirs (you asked to learn it)."""
+    Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
+    (chosen for a task type, at a level you've reached: engine/codebase_prep.py)."""
     return (
         step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
         and not step.get("catchup")
+        and not (step.get("prep") and step.get("item_id"))
         and not step.get("interview")
         and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
     )

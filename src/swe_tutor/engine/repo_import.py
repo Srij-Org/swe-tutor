@@ -742,7 +742,25 @@ def build_track(files: RepoFiles, report: ImportReport, base: list[TrackSpec], m
     for t in topics:
         if t.get("module") and t["module"] not in modules:
             report.warnings.append(Problem("track.yaml", t["id"], f"module '{t['module']}' isn't in the breakdown"))
+        _check_covers(t, profile, report)
     return data, track
+
+
+def _check_covers(topic: dict[str, Any], profile: dict[str, Any], report: ImportReport) -> None:
+    """A topic's `covers`: the breakdown's modules, flows, decisions and eras it teaches (the
+    Interview prep coverage map). Ids the breakdown lacks are left out, with a warning."""
+    if "covers" not in topic:
+        return
+    known = ({m["id"] for m in profile.get("architecture", {}).get("modules", [])}
+             | {f["id"] for f in profile.get("flows", [])} | {d["id"] for d in profile.get("decisions", [])}
+             | {e["id"] for e in (profile.get("history") or {}).get("eras", [])})
+    raw = topic["covers"] if isinstance(topic["covers"], list) else [topic["covers"]]
+    covers = [c for c in (_clean(x) for x in raw) if c]
+    unknown = [c for c in covers if c not in known]
+    if unknown:
+        report.warnings.append(Problem("track.yaml", topic.get("id", "topic"),
+                                       f"covers {', '.join(unknown)}: not a module, flow, decision or era"))
+    topic["covers"] = [c for c in covers if c in known]
 
 
 # ---------------------------------------------------------------- questions and lessons
@@ -1203,8 +1221,13 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
             return report
         own = {t.id for t in track.topics}
         extras = {t.get("id"): t for t in (files.track.get("topics") or []) if isinstance(t, dict)}
-        track_data = {"topics": [{"id": t.id, **{k: extras.get(t.id, {}).get(k) for k in ("kind", "module")},
+        track_data = {"topics": [{"id": t.id, **{k: extras.get(t.id, {}).get(k) for k in ("kind", "module", "covers")},
                                   "max_level": t.target_level} for t in track.topics]}
+        for t in track_data["topics"]:
+            if t.get("covers") is None:
+                t.pop("covers")
+            else:
+                _check_covers(t, breakdown, report)
         unknown = sorted(set(extras) - own)
         if unknown:
             report.warnings.append(Problem("track.yaml", "topics", f"not in track '{fold}': {', '.join(unknown)}"))
@@ -1213,7 +1236,7 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
         if built is None:
             return report
         track_data, track = built
-    breakdown["topics"] = [{k: t.get(k) for k in ("id", "kind", "module", "max_level") if t.get(k) is not None}
+    breakdown["topics"] = [{k: t.get(k) for k in ("id", "kind", "module", "covers", "max_level") if t.get(k) is not None}
                            for t in track_data["topics"]]
     if repo is None:
         repo = Repo(slug=files.slug, name=track.name, modes=modes, state={}, profile={})

@@ -10,13 +10,14 @@ import { useTitle } from '../title'
 import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseTests, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
+import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPrep'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
 import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
 import { plural } from '../text'
 import { CopyLine } from './Codebases'
 
-type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'history' | 'risks' | 'learn'
+type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'history' | 'risks' | 'learn' | 'prep'
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'overview', label: 'Overview' },
@@ -26,6 +27,7 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'history', label: 'History' },
   { value: 'risks', label: 'Risks' },
   { value: 'learn', label: 'Learn' },
+  { value: 'prep', label: 'Interview prep' },
 ]
 
 const PROVENANCE: Record<Provenance, { label: string; tone: 'good' | 'accent' | 'warn'; title: string }> = {
@@ -119,6 +121,7 @@ export function CodebasePage() {
           diagnosing={diagnose.isPending}
         />
       )}
+      {tab === 'prep' && <InterviewPrep r={r} onPatch={(body) => patch.mutate(body)} onLink={(id) => patch.mutate({ application_id: id })} />}
     </div>
   )
 }
@@ -639,27 +642,9 @@ function Learn({
               />
             ))}
           </div>
-          {r.owner === 'me' && r.past_work.length > 0 && (
-            <div className="mt-3 border-t border-border pt-3 text-sm">
-              <label className="block font-medium" htmlFor="past-work">
-                Your past work
-              </label>
-              <p className="text-xs text-muted">Its Defend the design and Own every line questions also come up in your applications' drills.</p>
-              <select
-                id="past-work"
-                className="field mt-2 w-full px-2 py-1.5 text-sm"
-                value={r.application_id ?? 0}
-                onChange={(e) => onLink(Number(e.target.value))}
-              >
-                <option value={0}>Not linked</option>
-                {r.past_work.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.company}: {a.role}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="mt-3 border-t border-border pt-3 empty:hidden">
+            <PastWorkLink r={r} onLink={onLink} />
+          </div>
           <div className="mt-3 border-t border-border pt-3">
             <Toggle
               checked={r.private}

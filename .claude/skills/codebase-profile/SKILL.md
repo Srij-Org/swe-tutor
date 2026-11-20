@@ -52,7 +52,10 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
 7. **Write `profile.yaml`** (the breakdown, with the history and `tests`) first, then run the check: it
    reports any reference that doesn't match the code. Fix and re-run until clean.
 8. **Write `track.yaml`**: 6-20 topics in reading order, named with the repo's name, each requiring
-   its concepts. Add `kind: history` topics for the eras an interviewer would ask about. For a private
+   its concepts. Add `kind: history` topics for the eras an interviewer would ask about. Give each
+   topic `covers: [ids]` for the flows, decisions and eras (by their ids in profile.yaml) it teaches,
+   so Interview prep's coverage map shows every part of the breakdown; `module` already covers its
+   module. Aim for every flow, decision and era covered by some topic. For a private
    repo, plain descriptions only in names, summaries and concepts.
 9. **Write the bank** (`bank/<topic-or-area>.yaml`): for each topic and level up to its depth (L4
    for Codebase mastery unless `max_level` is lower), one lesson and about three questions, kinds

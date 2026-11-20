@@ -60,7 +60,7 @@ change it under time, and knowing its history and why each choice was made.
 - Mac only: the phone never sees change tasks (`phone_eligible`), and the cloud API has no route to
   them.
 
-### 4. Interview prep tab and session
+### 4. Interview prep tab and session (done: `engine/codebase_prep.py`, the Interview prep tab)
 - Task-type picks: add feature, fix bug, refactor, review a PR, defend, explain AI-written code,
   history, navigate. These switch on the modes they need.
 - A coverage map: every module, flow, decision and era with its mastery, and a readiness score per
