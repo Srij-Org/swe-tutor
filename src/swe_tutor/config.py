@@ -109,7 +109,7 @@ _KEY_LINE = re.compile(r"\s*(export\s+)?ANTHROPIC_API_KEY\s*=")
 def save_api_key(key: str) -> None:
     """Put ANTHROPIC_API_KEY=key in .env, replacing any earlier one and keeping every other line.
     The file is readable only by you."""
-    lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
     out, placed = [], False
     for line in lines:
         if _KEY_LINE.match(line):
@@ -122,6 +122,6 @@ def save_api_key(key: str) -> None:
         out.append(f"ANTHROPIC_API_KEY={key}")
     tmp = ENV_FILE.with_name(".env.swe-tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
     os.replace(tmp, ENV_FILE)

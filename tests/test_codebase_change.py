@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from platforms import needs_bash
 from repo_fixture import git
 from sqlalchemy import select
 
@@ -193,6 +194,7 @@ def prepared(db, calc):
     return repo, item
 
 
+@needs_bash
 def test_your_change_runs_against_the_repo_tests_and_the_hidden_checks(prepared):
     repo, item = prepared
     assert repo_runner.status(repo)["prepared"]
@@ -207,6 +209,15 @@ def test_your_change_runs_against_the_repo_tests_and_the_hidden_checks(prepared)
     assert not again.passed and again.diff == ""
 
 
+@needs_bash
+def test_the_checkout_keeps_the_commit_s_line_endings(prepared):
+    # Git for Windows turns LF into CRLF on checkout by default, and every line of the diff would change.
+    repo, _ = prepared
+    work = repo_runner.env_dir(repo.slug) / "work"
+    assert git(work, "config", "core.autocrlf") == "false"
+
+
+@needs_bash
 def test_a_change_can_add_a_file_but_never_reach_outside_the_repo(prepared):
     _, item = prepared
     added = repo_runner.run(item, {"app/calc.py": FIXED, "app/util.py": "X = 1\n"})
@@ -221,6 +232,7 @@ def test_without_a_prepared_env_nothing_runs(db, calc):
     assert not result.ran and "Prepare" in result.error
 
 
+@needs_bash
 def test_a_slow_test_suite_times_out(db, calc):
     tests = {"setup": "true", "command": f"{sys.executable} -c 'import time; time.sleep(30)'", "timeout": 2}
     report = do_import(db, calc, [task()], tests=tests)
@@ -269,6 +281,7 @@ def answer(files: dict[str, str]) -> dict:
     }
 
 
+@needs_bash
 def test_a_change_that_passes_is_marked_on_the_rubric(prepared, marker):
     from swe_tutor.llm import grade
 
@@ -280,6 +293,7 @@ def test_a_change_that_passes_is_marked_on_the_rubric(prepared, marker):
     assert "The tests passed" in sent
 
 
+@needs_bash
 def test_a_change_that_fails_its_tests_is_never_right(prepared, marker):
     from swe_tutor.engine.mastery import CORRECT_SCORE
     from swe_tutor.llm import grade
@@ -343,6 +357,7 @@ def client(tmp_path, monkeypatch, calc):
     get_settings.cache_clear()
 
 
+@needs_bash
 def test_the_api_prepares_the_env_and_runs_a_change_without_submitting(client):
     d = client.get("/api/codebases/calc").json()
     assert d["tests"] == {**d["tests"], "configured": True, "prepared": False}

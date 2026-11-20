@@ -254,9 +254,9 @@ def write(
         kept.append(q)
     if kept:
         path = folder / "bank" / TOPUP_FILE
-        existing = (yaml.safe_load(path.read_text()) or {}) if path.exists() else {}
+        existing = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
         existing["questions"] = [*(existing.get("questions") or []), *kept]
-        path.write_text(yaml.safe_dump(existing, sort_keys=False, allow_unicode=True))
+        path.write_text(yaml.safe_dump(existing, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
         settings = get_settings()
         imported = repo_import.import_repo(db, folder, settings.curriculum_dir, settings.added_topics_path)
         result.added = imported.questions_added

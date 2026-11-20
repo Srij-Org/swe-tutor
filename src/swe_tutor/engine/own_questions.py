@@ -244,13 +244,15 @@ def write_inbox(interviews_dir: Path, entries: list[dict[str, Any]]) -> Path:
     folder = inbox_dir(interviews_dir)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{entries[0]['added']}.yaml"
-    data = (yaml.safe_load(path.read_text()) or {}) if path.exists() else {}
+    data = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
     questions = list(data.get("questions") or [])
     questions += [{k: e[k] for k in ("id", "round", "original", "context", "added")} for e in entries]
     path.write_text(
         "# Questions saved in SWE Tutor for Claude Code to prepare: the my-questions skill writes them\n"
         '# into data/interviews/profiles/my-questions.yaml (docs/INTERVIEWS.md, "My questions").\n'
-        + yaml.safe_dump({"questions": questions}, sort_keys=False, allow_unicode=True, width=100)
+        + yaml.safe_dump({"questions": questions}, sort_keys=False, allow_unicode=True, width=100),
+        encoding="utf-8",
+        newline="\n",
     )
     return path
 

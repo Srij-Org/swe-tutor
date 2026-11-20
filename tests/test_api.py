@@ -1,5 +1,7 @@
 """HTTP-level smoke tests with a temporary data dir and vault, and a fake Claude."""
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -296,7 +298,8 @@ def test_pasting_the_api_key_saves_it_to_env(client, monkeypatch):
     assert checked == ["sk-ant-api03-Abc_12-x"]
     # The old key is replaced, other lines kept, and only you can read the file.
     assert config.ENV_FILE.read_text() == "TUTOR_PORT=8800\nANTHROPIC_API_KEY=sk-ant-api03-Abc_12-x\n"
-    assert config.ENV_FILE.stat().st_mode & 0o077 == 0
+    if os.name == "posix":  # Windows has no mode bits: your user folder's access rules keep it yours
+        assert config.ENV_FILE.stat().st_mode & 0o077 == 0
     assert client.get("/api/status").json()["api_key"] is True
 
 

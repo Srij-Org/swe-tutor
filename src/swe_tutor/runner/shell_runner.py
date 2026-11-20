@@ -70,7 +70,7 @@ def _listing(work: Path) -> str:
         rel = path.relative_to(work)
         if rel.parts[0] == ".git" and len(rel.parts) > 1:
             continue
-        lines.append(f"{rel}/" if path.is_dir() else str(rel))
+        lines.append(f"{rel.as_posix()}/" if path.is_dir() else rel.as_posix())
     return "\n".join(lines[:200]) or "(empty folder)"
 
 
@@ -87,8 +87,8 @@ def run_commands(setup: str, commands: str) -> tuple[ShellRun, str]:
     need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
-        (scripts / "setup.sh").write_text(setup)
-        (scripts / "answer.sh").write_text(commands)
+        (scripts / "setup.sh").write_text(setup, encoding="utf-8", newline="\n")
+        (scripts / "answer.sh").write_text(commands, encoding="utf-8", newline="\n")
         _bash(scripts / "setup.sh", work)
         run = _bash(scripts / "answer.sh", work)
         return run, _listing(work)
@@ -100,7 +100,7 @@ def run_task(setup: str, commands: str, check: str) -> ShellResult:
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
         for name, text in (("setup.sh", setup), ("answer.sh", commands), ("check.sh", check)):
-            (scripts / name).write_text(text)
+            (scripts / name).write_text(text, encoding="utf-8", newline="\n")
         prepared = _bash(scripts / "setup.sh", work)
         if prepared.returncode != 0:
             return ShellResult(False, prepared, "", _listing(work), error=f"Setup failed: {prepared.stderr[-500:]}")
@@ -115,7 +115,7 @@ def run_script(script: str) -> ShellRun:
     need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
-        (scripts / "main.sh").write_text(script)
+        (scripts / "main.sh").write_text(script, encoding="utf-8", newline="\n")
         return _bash(scripts / "main.sh", work)
 
 

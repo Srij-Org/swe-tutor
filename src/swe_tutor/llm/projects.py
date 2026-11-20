@@ -83,7 +83,7 @@ def _writing_first(root: Path, path: Path) -> tuple[int, str]:
     """README and the log go first, so the size budget never drops them."""
     rel = path.relative_to(root)
     top = len(rel.parts) == 1 and (rel.name.lower() in LOG_NAMES or rel.name.lower().startswith("readme"))
-    return (0 if top else 1, str(rel))
+    return (0 if top else 1, rel.as_posix())
 
 
 def find_log(repo_path: str) -> Path | None:
@@ -120,12 +120,12 @@ def read_repo(repo_path: str) -> str:
         if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
             continue
         try:
-            text = path.read_text(errors="replace")
+            text = path.read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         if len(text) > MAX_FILE_CHARS:
             text = text[:MAX_FILE_CHARS] + "\n... (file truncated)"
-        chunk = f"=== {path.relative_to(root)} ===\n{text}\n"
+        chunk = f"=== {path.relative_to(root).as_posix()} ===\n{text}\n"
         if total + len(chunk) > MAX_REPO_CHARS:
             chunks.append("=== (remaining files omitted: size limit) ===")
             break

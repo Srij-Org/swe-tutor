@@ -164,21 +164,21 @@ def _unlink(e: dict, topic_id: str) -> dict:
 
 
 def _load(path: Path) -> dict:
-    data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}
+    data = (yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None) or {}
     return {**data, "topics": data.get("topics") or []}
 
 
 def _save(path: Path, data: dict) -> None:
     """Write the file back under the comment lines it started with (HEADER for a new one)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_header_of(path) + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100))
+    path.write_text(_header_of(path) + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8", newline="\n")
 
 
 def _header_of(path: Path) -> str:
     if not path.exists():
         return HEADER
     lines = []
-    for line in path.read_text().splitlines(keepends=True):
+    for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
         if not line.startswith("#"):
             break
         lines.append(line)

@@ -23,7 +23,7 @@ def scan(root: Path, real_notes: set[str] | None = None) -> list[str]:
         if ".obsidian" in path.parts or ".trash" in path.parts:
             continue
         m = _COPY.match(path.name)
-        rel = str(path.relative_to(root))
+        rel = path.relative_to(root).as_posix()
         if not m or rel in (real_notes or set()) or not path.with_name(f"{m['base']}.md").exists():
             continue
         try:

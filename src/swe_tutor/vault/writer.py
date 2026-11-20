@@ -178,7 +178,7 @@ def _atomic_write(path: Path, text: str) -> None:
     """Write beside the file, then move it into place: a sync (iCloud) or a reader never sees a
     half-written note."""
     tmp = path.with_name(f".{path.name}.swe-tmp")
-    tmp.write_text(text)
+    tmp.write_text(text, encoding="utf-8", newline="\n")
     os.replace(tmp, path)
 
 
@@ -208,7 +208,7 @@ class Vault:
             (self.root / sub).mkdir(parents=True, exist_ok=True)
         gi = self.root / ".gitignore"
         if not gi.exists():
-            gi.write_text(GITIGNORE)
+            gi.write_text(GITIGNORE, encoding="utf-8", newline="\n")
         if self.git_dir is not None and not self.git_dir.exists():
             self.git_dir.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(["git", "init", "-q", "--bare", str(self.git_dir)], check=False)
@@ -228,7 +228,7 @@ class Vault:
         global _last_error
         path = self.path(rel)
         try:
-            if path.exists() and path.read_text() == text:
+            if path.exists() and path.read_text(encoding="utf-8") == text:
                 return False
             path.parent.mkdir(parents=True, exist_ok=True)
             _atomic_write(path, text)
@@ -243,12 +243,12 @@ class Vault:
 
     def needs_upgrade(self) -> bool:
         try:
-            return int(self.version_file().read_text().strip()) < VAULT_VERSION
+            return int(self.version_file().read_text(encoding="utf-8").strip()) < VAULT_VERSION
         except (OSError, ValueError):
             return True
 
     def mark_upgraded(self) -> None:
-        self.version_file().write_text(str(VAULT_VERSION))
+        self.version_file().write_text(str(VAULT_VERSION), encoding="utf-8", newline="\n")
 
     def adopt(self, rel: str, key: str, ids: tuple[str, ...]) -> bool:
         """Before writing a note that isn't there yet: if the same topic or track has a note under
@@ -267,7 +267,7 @@ class Vault:
             folder = target.parent.name
             pattern = re.compile(r"\[\[(" + re.escape(folder) + r"/)?" + re.escape(old.stem) + r"(?=[\]|#])")
             for note in self.root.rglob("*.md"):
-                text = note.read_text()
+                text = note.read_text(encoding="utf-8")
                 if old.stem in text and (fixed := pattern.sub(lambda m: "[[" + (m.group(1) or "") + target.stem, text)) != text:
                     _atomic_write(note, fixed)
         except OSError as e:
@@ -319,7 +319,7 @@ class Vault:
         else:
             post = frontmatter.Post(fresh, **meta)
         new = frontmatter.dumps(post, sort_keys=False) + "\n"
-        if path.exists() and _unstamped(path.read_text()) == _unstamped(new):
+        if path.exists() and _unstamped(path.read_text(encoding="utf-8")) == _unstamped(new):
             return path  # nothing changed but the time stamps
         _atomic_write(path, new)
         return path

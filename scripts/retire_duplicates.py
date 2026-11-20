@@ -36,7 +36,7 @@ def main() -> int:
     where = "your shared database" if shared and not args.database else str(target) if not shared else "that database"
 
     if args.undo:
-        ids = [int(x) for x in args.undo.read_text().split() if x.strip().isdigit()]
+        ids = [int(x) for x in args.undo.read_text(encoding="utf-8").split() if x.strip().isdigit()]
         with session_scope() as db:
             n = duplicates.restore(db, ids)
         print(f"Put back {n} of {len(ids)} questions in {where}.")
@@ -64,7 +64,7 @@ def main() -> int:
     with session_scope() as db:
         ids = duplicates.retire(db, duplicates.find(db))  # (found again: the copy took a moment)
     ids_file = folder / f"retired-duplicates-{stamp}.txt"
-    ids_file.write_text("\n".join(map(str, ids)) + "\n")
+    ids_file.write_text("\n".join(map(str, ids)) + "\n", encoding="utf-8", newline="\n")
     print(
         f"Retired {len(ids)} copies. To put them back:\n"
         f"    uv run python scripts/retire_duplicates.py --undo {ids_file}"

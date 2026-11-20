@@ -25,7 +25,7 @@ DIFFICULTY = {"E": "Easy", "M": "Medium", "H": "Hard"}
 
 def load_problems(db: Session, curriculum_dir: Path) -> int:
     path = curriculum_dir / "leetcode" / "neetcode150.yaml"
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     n = 0
     for cat in data["categories"]:
         for _i, entry in enumerate(cat["problems"]):

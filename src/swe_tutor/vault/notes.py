@@ -598,7 +598,8 @@ def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, Rev
         if mastery_mod.is_mastered(m):
             mark = "✅" if scheduler.confirmed(units.get(lvl)) else "☑️"
             if mark == "☑️" and lvl in units:
-                pending.append(f"L{lvl} on {units[lvl].due.astimezone():%-d %b}")
+                due = units[lvl].due.astimezone()
+                pending.append(f"L{lvl} on {due.day} {due:%b}")  # not %-d: Windows has no %-d
         rows.append(f"| {name} | {mark} | {shown} |")
     if pending:
         rows += ["", f"☑️ learned, not yet confirmed: first spaced review {', '.join(pending)}."]
@@ -1278,7 +1279,7 @@ def project_log(project: Project) -> list[str]:
     if path is None:
         return []
     try:
-        text = path.read_text(errors="replace").strip()
+        text = path.read_text(errors="replace", encoding="utf-8").strip()
     except OSError:
         return []
     if not text:

@@ -184,7 +184,7 @@ def _load(path: Path) -> dict[str, Any] | None:
     if not path.exists():
         return {}
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
@@ -192,7 +192,7 @@ def _load(path: Path) -> dict[str, Any] | None:
 
 def _save(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n")
 
 
 def _drop_empty_daily_notes(root: Path) -> None:
@@ -200,7 +200,7 @@ def _drop_empty_daily_notes(root: Path) -> None:
     it pointed at Sessions/. Only empty ones go; anything you wrote in one stays."""
     for path in root.glob("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md"):
         try:
-            if not path.read_text().strip():
+            if not path.read_text(encoding="utf-8").strip():
                 path.unlink()
         except OSError:
             pass
@@ -211,7 +211,7 @@ def setup(root: Path) -> bool:
     Returns True when something was written."""
     marker = root / VERSION_FILE
     try:
-        if int(marker.read_text().strip()) >= SETUP_VERSION:
+        if int(marker.read_text(encoding="utf-8").strip()) >= SETUP_VERSION:
             return False
     except (OSError, ValueError):
         pass
@@ -243,8 +243,8 @@ def setup(root: Path) -> bool:
     _drop_empty_daily_notes(root)
 
     (config / "snippets").mkdir(parents=True, exist_ok=True)
-    (config / "snippets" / f"{SNIPPET}.css").write_text(CSS)
-    (config / "snippets" / f"{NOTES_SNIPPET}.css").write_text(NOTES_CSS)
+    (config / "snippets" / f"{SNIPPET}.css").write_text(CSS, encoding="utf-8", newline="\n")
+    (config / "snippets" / f"{NOTES_SNIPPET}.css").write_text(NOTES_CSS, encoding="utf-8", newline="\n")
     appearance = _load(config / "appearance.json")
     if appearance is not None:
         enabled = list(appearance.get("enabledCssSnippets", []))
@@ -255,7 +255,7 @@ def setup(root: Path) -> bool:
     if app is not None and not app.get("openBehavior"):
         _save(config / "app.json", {**app, "openBehavior": START_FILE})
 
-    marker.write_text(str(SETUP_VERSION))
+    marker.write_text(str(SETUP_VERSION), encoding="utf-8", newline="\n")
     return True
 
 
@@ -325,7 +325,7 @@ def setup_extended_graph(root: Path) -> bool:
     plugin = config / "plugins" / EXTENDED_GRAPH
     marker = root / EXTENDED_MARKER
     try:
-        if int(marker.read_text().strip()) >= EXTENDED_VERSION:
+        if int(marker.read_text(encoding="utf-8").strip()) >= EXTENDED_VERSION:
             return False
     except (OSError, ValueError):
         pass
@@ -369,7 +369,7 @@ def setup_extended_graph(root: Path) -> bool:
     # What the graph goes back to when you switch the plugin off: the map, not the old hairball.
     data["backupGraphOptions"] = _engine(VIEWS[DEFAULT_VIEW])
     _save(plugin / "data.json", data)
-    marker.write_text(str(EXTENDED_VERSION))
+    marker.write_text(str(EXTENDED_VERSION), encoding="utf-8", newline="\n")
     return True
 
 
@@ -431,7 +431,7 @@ def setup_iconic(root: Path) -> bool:
     plugin = root / ".obsidian" / "plugins" / ICONIC
     marker = root / ICONIC_MARKER
     try:
-        if int(marker.read_text().strip()) >= ICONIC_VERSION:
+        if int(marker.read_text(encoding="utf-8").strip()) >= ICONIC_VERSION:
             return False
     except (OSError, ValueError):
         pass
@@ -444,7 +444,7 @@ def setup_iconic(root: Path) -> bool:
         yours = [r for r in data.get(key, []) if isinstance(r, dict) and not str(r.get("id", "")).startswith("swe-")]
         data[key] = yours + ours
     _save(plugin / "data.json", data)
-    marker.write_text(str(ICONIC_VERSION))
+    marker.write_text(str(ICONIC_VERSION), encoding="utf-8", newline="\n")
     return True
 
 
@@ -465,7 +465,7 @@ def setup_minimal(root: Path) -> bool:
     plugin = root / ".obsidian" / "plugins" / MINIMAL_SETTINGS
     marker = root / MINIMAL_MARKER
     try:
-        if int(marker.read_text().strip()) >= MINIMAL_VERSION:
+        if int(marker.read_text(encoding="utf-8").strip()) >= MINIMAL_VERSION:
             return False
     except (OSError, ValueError):
         pass
@@ -475,5 +475,5 @@ def setup_minimal(root: Path) -> bool:
     if data is None:
         return False
     _save(plugin / "data.json", {**data, **MINIMAL})
-    marker.write_text(str(MINIMAL_VERSION))
+    marker.write_text(str(MINIMAL_VERSION), encoding="utf-8", newline="\n")
     return True

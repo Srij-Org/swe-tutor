@@ -37,7 +37,8 @@ _cache: dict[str, Any] = {"epoch": None, "epoch_at": 0.0, "schema": None, "schem
 def startup() -> None:
     settings = get_settings()
     os.environ["TZ"] = settings.timezone  # "today", streaks and the study log are in your time zone
-    time.tzset()
+    if hasattr(time, "tzset"):  # Unix only; the phone runs on Linux, but tests may run on Windows
+        time.tzset()
     init_engine(settings.db_url, migrate=False, serverless=True)
     from swe_tutor.engine import scheduler
 

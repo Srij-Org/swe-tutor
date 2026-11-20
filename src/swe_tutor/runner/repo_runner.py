@@ -79,7 +79,7 @@ def env_dir(slug: str) -> Path:
 def _meta(slug: str) -> dict[str, Any] | None:
     path = env_dir(slug) / "prepared.json"
     try:
-        return json.loads(path.read_text()) if path.exists() else None
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
     except (OSError, ValueError):
         return None
 
@@ -171,7 +171,8 @@ def prepare(repo: Repo) -> Prepared:
             shutil.rmtree(work, ignore_errors=True)
             env.mkdir(parents=True, exist_ok=True)
             out = subprocess.run(
-                ["git", "clone", "-q", "--no-checkout", "--shared", repo.path, str(work)],
+                # core.autocrlf=false: files stay as committed (Git for Windows would make them CRLF).
+                ["git", "clone", "-q", "--no-checkout", "--shared", "-c", "core.autocrlf=false", repo.path, str(work)],
                 capture_output=True,
                 text=True,
                 timeout=300,
@@ -196,7 +197,9 @@ def prepare(repo: Repo) -> Prepared:
                     "keep": tests.get("keep") or [],
                     "prepared_at": datetime.now(UTC).isoformat(),
                 }
-            )
+            ),
+            encoding="utf-8",
+            newline="\n",
         )
         return Prepared(True, output)
 
@@ -259,7 +262,7 @@ def run(item: Item, files: dict[str, str]) -> RepoRun:
             for path, text in paths.items():
                 target = work / path
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text if text.endswith("\n") else text + "\n")
+                target.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8", newline="\n")
             if paths:
                 _git(work, "add", "-N", "--", *paths)
             diff = _git(work, "diff", "--no-color").stdout.rstrip("\n")
@@ -267,7 +270,7 @@ def run(item: Item, files: dict[str, str]) -> RepoRun:
             if checks:
                 target = work / checks["file"]
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(checks["text"])
+                target.write_text(checks["text"], encoding="utf-8", newline="\n")
             code, output, timed_out = _shell(meta["command"], work, env, int(meta.get("timeout") or 120), network=False)
         finally:
             _reset(work, commit, keep)
