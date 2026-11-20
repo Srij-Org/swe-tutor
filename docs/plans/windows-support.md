@@ -95,6 +95,8 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
   Tutor: allow it in Windows Security → Ransomware protection". Mac: the current text.
 - `vault/conflicts.py`: also find OneDrive's `Name-<PC name>.md` copies (and Dropbox's
   `Name (conflicted copy ...)`), still never deleting one.
+- Done on branch `claude/windows-vault` (2026-11-20). Quit is checked by calling `_stop_server` from a
+  thread under a test SIGINT handler: the real server takes ~30s to start, too slow for every test run.
 
 ### 5. Installer and launcher
 - `Install SWE Tutor.cmd`: runs `scripts\install.ps1` with `-ExecutionPolicy Bypass` for that one

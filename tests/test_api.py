@@ -266,7 +266,11 @@ def test_a_resource_status_change_survives_a_vault_it_cannot_write(client, monke
     monkeypatch.setattr(Path, "write_text", blocked)
     r = client.patch(f"/api/resources/{rid}", json={"status": "done"})
     assert r.status_code == 200 and r.json()["status"] == "done"
-    assert "Privacy & Security" in client.get("/api/status").json()["vault_error"]
+    from swe_tutor.vault.writer import error_message
+
+    # The setting to change for this OS (macOS: Privacy & Security; Windows: Controlled folder access).
+    expected = error_message(PermissionError(1, "Operation not permitted"))
+    assert client.get("/api/status").json()["vault_error"] == expected
 
 
 def test_quit_needs_a_json_confirmation(client, monkeypatch):

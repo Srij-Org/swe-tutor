@@ -1,7 +1,7 @@
 """Status, Today, settings, stats and vault endpoints."""
 
+import logging
 import re
-import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
@@ -24,6 +24,7 @@ from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm.client import PRICES, budget_status, llm
 from swe_tutor.vault import catchup_sync
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
 # "About you" (the learner_profile setting) goes into every system prompt: a paragraph, not an essay.
@@ -238,10 +239,11 @@ def shutdown(body: Quit, bg: BackgroundTasks) -> dict[str, bool]:
 
 
 def _stop_server() -> None:
-    import os
     import signal
 
-    os.kill(os.getpid(), signal.SIGINT)  # uvicorn shuts down cleanly on Ctrl+C
+    # As if Ctrl+C were pressed: uvicorn's own handler shuts down cleanly. Not os.kill(pid, SIGINT),
+    # which on Windows ends the process outright.
+    signal.raise_signal(signal.SIGINT)
 
 
 @router.get("/stats")
@@ -280,6 +282,11 @@ def vault_sync(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.post("/vault/open")
 def vault_open(body: dict[str, str]) -> dict[str, str]:
     """Open a note (or the vault) in the Obsidian app."""
+    from swe_tutor.desktop import open_uri
+
     uri = obsidian_uri(body.get("path", "00 Dashboard.md"))
-    subprocess.run(["open", uri], check=False)
+    try:
+        open_uri(uri)
+    except OSError:  # no app registered for obsidian:// (Obsidian not installed): the page shows the link
+        log.warning("couldn't open %s", uri)
     return {"uri": uri}
