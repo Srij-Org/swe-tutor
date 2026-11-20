@@ -262,7 +262,7 @@ Write-Host ''
 Write-Host 'All set!' -ForegroundColor Green
 if (-not $NoStart) {
     & (Join-Path $PSScriptRoot 'launch.ps1')
-    Say 'SWE Tutor is opening in your web browser (the first start takes up to a minute).'
+    Say 'SWE Tutor is opening in your web browser.'
 }
 Say 'Next time, open SWE Tutor from the Start menu or your Desktop.'
 Say 'To stop it, use Quit on its Settings page.'

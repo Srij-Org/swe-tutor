@@ -114,7 +114,7 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 - Tested in CI: `install.ps1 -NoLauncher` on `windows-latest`, then `tutor` answers `/api/health`.
 - Done on branch `claude/windows-installer` (2026-11-20). The flag is `-NoShortcuts` (plus `-NoStart` and
   `-FreshTools`); the CI check is its own workflow (`installer.yml`), run when installer files change.
-  The launcher opens a "starting" page at once, since a first start takes up to a minute.
+  The launcher opens a "starting" page at once, and waits on `/api/status` (as the Mac launcher does).
 
 ### 6. Frontend labels
 - `frontend/src/platform.ts`: `IS_MAC` (moved from `Layout.tsx`), `modKey()` (`⌘` or `Ctrl`) and
