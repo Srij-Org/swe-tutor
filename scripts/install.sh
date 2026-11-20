@@ -11,28 +11,14 @@
 #   --no-start   set everything up, but don't open the tutor at the end
 set -Eeuo pipefail
 
-UV_VERSION=0.12.17
-NODE_VERSION=26.13.0
-# sha256 of each download, from the release pages (github.com/astral-sh/uv/releases, nodejs.org/dist).
-uv_sha256() {
-    case "$1" in
-        aarch64-apple-darwin) echo 85f00cbdc6dd3e97eba4c31b4d014375a9fdfe8f570023b84e5102fc3456896b ;;
-        x86_64-apple-darwin) echo 8dcf05a8c809bb3c471d2b614788ba27a6e41298fc8c31ac84b5f4339fd468e5 ;;
-        x86_64-unknown-linux-gnu) echo fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63 ;;
-        aarch64-unknown-linux-gnu) echo d636d1b678e9e7f367ecb22b46bd1cabbed234d6bc3b4d96365d2b507f72f86c ;;
-    esac
-}
-node_sha256() {
-    case "$1" in
-        darwin-arm64) echo d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6 ;;
-        darwin-x64) echo 525c9b29bb0263d687de60a4cec0e2a6db876a8eb032369e5795eca71e7c358e ;;
-        linux-arm64) echo 439e9c438acdf6a6ffe47418da709153d66c4bed812e30a473faacb107dd2791 ;;
-        linux-x64) echo 5848553868b402d3fabb5b09270649977780a390f832155721025a08b5104455 ;;
-    esac
-}
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOLS="$ROOT/.tools"
+# Pinned versions and download checksums, shared with install.ps1 (Windows).
+lock() { awk -F= -v k="$1" '$1 == k { print $2 }' "$ROOT/scripts/tools.lock"; }
+UV_VERSION="$(lock uv)"
+NODE_VERSION="$(lock node)"
+uv_sha256() { lock "uv-$1.tar.gz"; }
+node_sha256() { lock "node-v$NODE_VERSION-$1.tar.gz"; }
 START=1
 for arg in "$@"; do
     case "$arg" in
@@ -112,7 +98,7 @@ step "Checking this computer"
 case "$(uname -s)" in
     Darwin) OS=mac ;;
     Linux) OS=linux ;;
-    *) fail "SWE Tutor runs on a Mac (or Linux). Windows isn't supported." ;;
+    *) fail "this installer is for a Mac or Linux. On Windows, double-click \"Install SWE Tutor.cmd\" instead." ;;
 esac
 case "$(uname -m)" in
     arm64 | aarch64) ARCH=arm64 ;;

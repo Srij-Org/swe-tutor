@@ -1,0 +1,21 @@
+# The tools the installers download into .tools/ when you don't have your own: pinned versions and
+# the sha256 of each download, from the release pages (github.com/astral-sh/uv/releases and
+# nodejs.org/dist/vVERSION/SHASUMS256.txt). Read by scripts/install.sh (Mac, Linux) and
+# scripts/install.ps1 (Windows); tests/test_installers.py checks they and CI agree with it.
+# Each line: name=value. Checksums are keyed by the download's file name.
+uv=0.12.17
+node=26.13.0
+
+uv-aarch64-apple-darwin.tar.gz=85f00cbdc6dd3e97eba4c31b4d014375a9fdfe8f570023b84e5102fc3456896b
+uv-x86_64-apple-darwin.tar.gz=8dcf05a8c809bb3c471d2b614788ba27a6e41298fc8c31ac84b5f4339fd468e5
+uv-x86_64-unknown-linux-gnu.tar.gz=fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63
+uv-aarch64-unknown-linux-gnu.tar.gz=d636d1b678e9e7f367ecb22b46bd1cabbed234d6bc3b4d96365d2b507f72f86c
+uv-x86_64-pc-windows-msvc.zip=a252121d5b59398fcb137c6ea448176459a44010f33f67e0072305a637119ca7
+uv-aarch64-pc-windows-msvc.zip=3e1aa6849d77f0e00dc865e4afab5c5b32de053e21fe35bf5ad5cec3734ec976
+
+node-v26.13.0-darwin-arm64.tar.gz=d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6
+node-v26.13.0-darwin-x64.tar.gz=525c9b29bb0263d687de60a4cec0e2a6db876a8eb032369e5795eca71e7c358e
+node-v26.13.0-linux-arm64.tar.gz=439e9c438acdf6a6ffe47418da709153d66c4bed812e30a473faacb107dd2791
+node-v26.13.0-linux-x64.tar.gz=5848553868b402d3fabb5b09270649977780a390f832155721025a08b5104455
+node-v26.13.0-win-x64.zip=dcc60d59a0746999f99064a01c020445d54d84228c691cdbf25b49ac3b59150a
+node-v26.13.0-win-arm64.zip=a9427139595156ef484e1fb08957676e09d4232368dd1743a2a9f93f3d241b14

@@ -114,6 +114,9 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 - Icon: generate `scripts/icon.ico` once from `icon.svg` and commit it, so Windows needs no
   renderer. `make_icons.sh` writes it alongside the Mac icons.
 - Tested in CI: `install.ps1 -NoLauncher` on `windows-latest`, then `tutor` answers `/api/health`.
+- Done on branch `claude/windows-installer` (2026-11-20). The flag is `-NoShortcuts` (plus `-NoStart` and
+  `-FreshTools`); the CI check is its own workflow (`installer.yml`), run when installer files change.
+  The launcher opens a "starting" page at once, and waits on `/api/status` (as the Mac launcher does).
 
 ### 6. Frontend labels
 - `frontend/src/platform.ts`: `IS_MAC` (moved from `Layout.tsx`), `modKey()` (`⌘` or `Ctrl`) and
