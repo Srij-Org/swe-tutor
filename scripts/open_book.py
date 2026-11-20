@@ -86,7 +86,7 @@ def main() -> int:
     where = "your shared database" if shared and not args.database else str(target) if not shared else "that database"
 
     if args.undo:
-        ids = [int(x) for x in args.undo.read_text().split() if x.strip().isdigit()]
+        ids = [int(x) for x in args.undo.read_text(encoding="utf-8").split() if x.strip().isdigit()]
         with session_scope() as db:
             n = open_book.undo(db, ids)
         print(f"Made {n} of {len(ids)} questions closed-book again in {where}.")
@@ -95,7 +95,7 @@ def main() -> int:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     folder = backups_dir()
     if args.apply:
-        report = json.loads(args.apply.read_text())
+        report = json.loads(args.apply.read_text(encoding="utf-8"))
         if not any(r["open_book"] for r in report):
             print("The report has no open-book questions: nothing to do.")
             return 0
@@ -106,7 +106,7 @@ def main() -> int:
         for item_id, why in refused:
             print(f"  #{item_id} left closed-book: {why}")
         ids_file = folder / f"open-book-ids-{stamp}.txt"
-        ids_file.write_text("\n".join(map(str, ids)) + "\n")
+        ids_file.write_text("\n".join(map(str, ids)) + "\n", encoding="utf-8", newline="\n")
         print(
             f"Marked {len(ids)} questions open-book in {where}. To undo:\n"
             f"    uv run python scripts/open_book.py --undo {ids_file}"
@@ -115,7 +115,7 @@ def main() -> int:
         return 0
 
     if args.summarise:
-        report = json.loads(args.summarise.read_text())
+        report = json.loads(args.summarise.read_text(encoding="utf-8"))
         with session_scope() as db:
             from swe_tutor.db.models import Item
 
@@ -125,7 +125,7 @@ def main() -> int:
                 if why:
                     print(f"  #{r['id']}: {why}")
         md = args.summarise.with_suffix(".md")
-        md.write_text(summary(report))
+        md.write_text(summary(report), encoding="utf-8", newline="\n")
         print(f"{sum(r['open_book'] for r in report)} of {len(report)} open-book. Read {md}")
         return 0
 
@@ -141,7 +141,7 @@ def main() -> int:
     if args.export:
         folder.mkdir(parents=True, exist_ok=True)
         out = folder / f"open-book-questions-{stamp}.json"
-        out.write_text(json.dumps(questions, indent=1))
+        out.write_text(json.dumps(questions, indent=1), encoding="utf-8", newline="\n")
         print(f"Wrote {len(questions)} questions to judge to {out}")
         return 0
     cost = open_book.estimate_usd(len(rows))
@@ -156,8 +156,8 @@ def main() -> int:
     print(file=sys.stderr)
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"open-book-{stamp}.json"
-    out.write_text(json.dumps(report, indent=1))
-    out.with_suffix(".md").write_text(summary(report))
+    out.write_text(json.dumps(report, indent=1), encoding="utf-8", newline="\n")
+    out.with_suffix(".md").write_text(summary(report), encoding="utf-8", newline="\n")
     marked = sum(r["open_book"] for r in report)
     unjudged = sum(not r["judged"] for r in report)
     print(

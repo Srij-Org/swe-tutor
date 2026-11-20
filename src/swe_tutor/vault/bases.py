@@ -110,14 +110,14 @@ def write_bases(vault: Vault) -> bool:
     """Write the base files once per BASES_VERSION. Returns True when written."""
     marker = vault.path(MARKER)
     try:
-        if int(marker.read_text().strip()) >= BASES_VERSION:
+        if int(marker.read_text(encoding="utf-8").strip()) >= BASES_VERSION:
             return False
     except (OSError, ValueError):
         pass
     for name, spec in FILES.items():
         vault.write_file(name, render(spec))
     try:
-        marker.write_text(str(BASES_VERSION))
+        marker.write_text(str(BASES_VERSION), encoding="utf-8", newline="\n")
     except OSError:
         return False
     return True

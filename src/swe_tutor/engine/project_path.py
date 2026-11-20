@@ -19,7 +19,7 @@ from swe_tutor.engine.graph import Graph
 
 def load(curriculum_dir: Path) -> list[dict[str, Any]]:
     path = curriculum_dir / "projects.yaml"
-    return yaml.safe_load(path.read_text()) if path.exists() else []
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else []
 
 
 def _requirement(spec: str) -> tuple[str, int]:

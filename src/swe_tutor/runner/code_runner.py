@@ -90,7 +90,7 @@ def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
     need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-run-") as tmp:
         path = Path(tmp) / "main.py"
-        path.write_text(code)
+        path.write_text(code, encoding="utf-8", newline="\n")
         try:
             proc = subprocess.run(
                 [sys.executable, "-I", str(path)],
@@ -113,8 +113,8 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
     need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-test-") as tmp:
         root = Path(tmp)
-        (root / "solution.py").write_text(solution)
-        (root / "test_solution.py").write_text(tests)
+        (root / "solution.py").write_text(solution, encoding="utf-8", newline="\n")
+        (root / "test_solution.py").write_text(tests, encoding="utf-8", newline="\n")
         report = root / "report.xml"
         try:
             proc = subprocess.run(

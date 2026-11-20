@@ -210,6 +210,14 @@ def test_your_change_runs_against_the_repo_tests_and_the_hidden_checks(prepared)
 
 
 @needs_bash
+def test_the_checkout_keeps_the_commit_s_line_endings(prepared):
+    # Git for Windows turns LF into CRLF on checkout by default, and every line of the diff would change.
+    repo, _ = prepared
+    work = repo_runner.env_dir(repo.slug) / "work"
+    assert git(work, "config", "core.autocrlf") == "false"
+
+
+@needs_bash
 def test_a_change_can_add_a_file_but_never_reach_outside_the_repo(prepared):
     _, item = prepared
     added = repo_runner.run(item, {"app/calc.py": FIXED, "app/util.py": "X = 1\n"})

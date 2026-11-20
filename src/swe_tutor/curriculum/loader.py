@@ -141,7 +141,7 @@ def read_custom_topics(curriculum_dir: Path, additions: Path | None = None) -> l
     if additions is not None and additions.exists():
         paths.append(additions)
     for path in paths:
-        data = yaml.safe_load(path.read_text()) or {}
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         entries += data.get("topics", [])
     return entries
 
@@ -284,7 +284,7 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
         raise CurriculumError(f"no track files found in {curriculum_dir / 'tracks'}")
     tracks = []
     for path in files:
-        with path.open() as f:
+        with path.open(encoding="utf-8") as f:
             try:
                 tracks.append(parse_track(yaml.safe_load(f)))
             except CurriculumError as e:
@@ -332,7 +332,7 @@ def repo_tracks(repos_dir: Path, base: list[TrackSpec]) -> list[TrackSpec]:
     for path in sorted(repos_dir.glob(f"*/{IMPORTED_TRACK}")):
         slug = path.parent.name
         try:
-            track = parse_track(yaml.safe_load(path.read_text()) or {})
+            track = parse_track(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
             check_repo_track(track, slug)
             validate(base + out + [track])
         except (CurriculumError, yaml.YAMLError, KeyError, TypeError, ValueError) as e:

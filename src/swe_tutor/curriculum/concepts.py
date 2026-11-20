@@ -40,7 +40,7 @@ def read_concepts(curriculum_dir: Path, additions: Path | None = None) -> list[C
 
 @lru_cache(maxsize=4)
 def _read(path: Path, _mtime: float) -> list[Concept]:
-    data = yaml.safe_load(path.read_text()) or {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return [Concept(c["id"], str(c["name"]), str(c.get("definition", "")), tuple(c.get("topics", [])))
             for c in data.get("concepts", [])]
 

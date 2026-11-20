@@ -70,10 +70,10 @@ def main() -> int:
         for where in report.cleaned[:20]:
             print(f"  {where}")
     if args.switch:
-        text = env_file.read_text()
+        text = env_file.read_text(encoding="utf-8")
         if "TUTOR_DATABASE_URL=" not in text:
             env_file.write_text(text.rstrip("\n") + f"\n# The shared database (Supabase). Remove this line to go back to data/tutor.db.\n"
-                                f"TUTOR_DATABASE_URL={target_url}\n")
+                                f"TUTOR_DATABASE_URL={target_url}\n", encoding="utf-8", newline="\n")
         print("Done. The app uses Supabase from its next start.")
     else:
         print("Done. Run again with --switch (or set TUTOR_DATABASE_URL in .env) to use it.")

@@ -24,7 +24,7 @@ def load() -> dict[str, Any]:
 
 @lru_cache(maxsize=4)
 def _read(p: Path, _mtime: float) -> dict[str, Any]:
-    return yaml.safe_load(p.read_text()) or {}
+    return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
 
 
 def _entry(raw: dict[str, Any] | None, name: str) -> dict[str, Any] | None:

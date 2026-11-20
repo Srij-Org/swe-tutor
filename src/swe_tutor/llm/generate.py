@@ -438,7 +438,7 @@ def source_files(topic: Topic) -> str:
         path = (PROJECT_ROOT / rel).resolve()
         if PROJECT_ROOT not in path.parents or not path.is_file():
             continue
-        text = path.read_text(errors="replace")
+        text = path.read_text(errors="replace", encoding="utf-8")
         room = MAX_SOURCE_CHARS - total
         if room <= 0:
             break

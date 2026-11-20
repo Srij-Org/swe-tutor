@@ -54,11 +54,12 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
   phase is checked on real Windows.
 
 ### 2. Text and paths
-- One helper, `write_text_lf(path, text)` (`utf-8`, `newline="\n"`), used wherever the app writes
-  scripts, vault notes, repo files or YAML. Done when no `write_text(` without an encoding is left
-  in `src/`; ruff's `PLW1514` (unspecified encoding) keeps it that way.
-- Write vault notes with LF too, so the vault's git history doesn't show every line as changed
-  when the same vault is used from a Mac.
+- Every text read names `encoding="utf-8"`, and every write also names `newline="\n"` (scripts,
+  vault notes, repo files, YAML), in `src/` and `scripts/`. `tests/test_text_files.py` walks the code
+  and fails on any that don't. Ruff's `PLW1514` only sees calls on values it knows are Paths (8 of 71).
+- So vault notes are LF too, and the vault's git history doesn't show every line as changed when the
+  same vault is used from a Mac.
+- `.gitattributes` checks text out as LF (landed in phase 1, since CI needed it).
 - Paths that are shown or compared use `.as_posix()` (shell folder listing, repo file keys,
   `relative_to` results).
 - Codebase checkouts: `git -c core.autocrlf=false` for `repo_runner` clones, so diffs match the

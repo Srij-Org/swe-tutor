@@ -272,11 +272,11 @@ def apply_targets(db: Session, repo: Repo) -> None:
     path = repo_dir(repo) / IMPORTED_TRACK
     if not path.exists():
         return
-    data = yaml.safe_load(path.read_text()) or {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     targets = {}
     for t in data.get("topics", []):
         t["target_level"] = targets[t["id"]] = topic_target(repo.modes or [], t.get("max_level"))
-    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
     for topic in db.scalars(select(Topic).where(Topic.track_id == track_id(repo))):
         topic.target_level = targets.get(topic.id, topic.target_level)
 

@@ -19,6 +19,9 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
     timeout-minutes: 30
+    env:
+      # As the app runs on Windows (it restarts itself in UTF-8 mode), and the tests' own reads need it.
+      PYTHONUTF8: "1"
     defaults:
       run:
         # Git Bash on Windows: with PowerShell, a multi-line step only fails if its last command does.

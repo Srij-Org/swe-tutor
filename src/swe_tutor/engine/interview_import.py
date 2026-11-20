@@ -131,7 +131,7 @@ def read_profiles(profiles_dir: Path, graph: Graph, inbox_dir: Path | None = Non
         if data.get("inbox_file"):
             src = inbox_dir / str(data["inbox_file"])
             if src.exists():
-                jd = src.read_text(errors="replace")
+                jd = src.read_text(errors="replace", encoding="utf-8")
             else:
                 report.warnings.append(Problem(name, "inbox_file", f"{src.name} isn't in the inbox"))
         fitted = interview.fit_profile(graph, data.get("profile") or {})

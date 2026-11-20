@@ -207,7 +207,7 @@ def load_builtin(db: Session, path: Path, topics: set[str] | None = None) -> Add
     if not path.is_file():
         return Added()
     try:
-        raw = (yaml.safe_load(path.read_text()) or {}).get("key_terms") or []
+        raw = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("key_terms") or []
     except yaml.YAMLError as e:
         return Added(errors=[("file", f"isn't valid YAML: {e}")])
     if not isinstance(raw, list):

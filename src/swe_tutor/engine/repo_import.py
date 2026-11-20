@@ -1261,7 +1261,7 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
     if fold:
         pass  # its track is already the curriculum's
     elif write_files:
-        (folder / IMPORTED_TRACK).write_text(yaml.safe_dump(track_data, sort_keys=False, allow_unicode=True))
+        (folder / IMPORTED_TRACK).write_text(yaml.safe_dump(track_data, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
         load_curriculum(db, curriculum_dir, additions)
     else:
         sync_to_db(db, [*base, track])

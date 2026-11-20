@@ -1278,7 +1278,7 @@ def project_log(project: Project) -> list[str]:
     if path is None:
         return []
     try:
-        text = path.read_text(errors="replace").strip()
+        text = path.read_text(errors="replace", encoding="utf-8").strip()
     except OSError:
         return []
     if not text:

@@ -137,10 +137,10 @@ def add_topics(db: Session, entries: list[dict]) -> list[dict]:
             kept.append(candidate)
             break
     if kept:
-        data = (yaml.safe_load(path.read_text()) if path.exists() else None) or {"topics": []}
+        data = (yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None) or {"topics": []}
         data["topics"] += kept
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(ADDITIONS_HEADER + yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+        path.write_text(ADDITIONS_HEADER + yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
         sync_to_db(db, read_tracks(cdir, additions=path))
     return kept
 
@@ -241,7 +241,7 @@ def _added_entries() -> list[dict]:
     path = get_settings().added_topics_path
     if not path.exists():
         return []
-    return (yaml.safe_load(path.read_text()) or {}).get("topics", [])
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("topics", [])
 
 
 def is_added(topic_id: str) -> bool:

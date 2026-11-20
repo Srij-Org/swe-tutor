@@ -103,7 +103,7 @@ def _read(folder: Path, sub: str, key: str, report: MethodReport) -> list[tuple[
     out = []
     for path in sorted((folder / sub).glob("*.y*ml")) if (folder / sub).is_dir() else []:
         try:
-            data = yaml.safe_load(path.read_text()) or {}
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except yaml.YAMLError as e:
             report.errors.append(Problem(f"{sub}/{path.name}", "file", f"isn't valid YAML: {e}"))
             continue
