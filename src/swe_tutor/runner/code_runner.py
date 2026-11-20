@@ -7,7 +7,6 @@ wall-clock timeout, a CPU-time limit and (where the OS enforces it) a memory lim
 
 import os
 import re
-import resource
 import subprocess
 import sys
 import tempfile
@@ -16,6 +15,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from swe_tutor.capabilities import need
+
+try:
+    import resource
+except ImportError:  # Windows: no rlimits, and subprocess rejects preexec_fn there
+    resource = None
 
 MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 MAX_OUTPUT_CHARS = 20_000
@@ -51,10 +55,15 @@ class TestResult:
 
 
 def _limits(cpu_seconds: int):
+    """A preexec_fn setting CPU and memory limits, or None where the OS has none (the timeout still applies)."""
+    rl = resource
+    if rl is None:
+        return None
+
     def apply() -> None:
-        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
+        rl.setrlimit(rl.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
         try:
-            resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
+            rl.setrlimit(rl.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
         except (ValueError, OSError):
             pass  # macOS doesn't support RLIMIT_AS; the CPU limit and timeout still apply
 
@@ -62,12 +71,15 @@ def _limits(cpu_seconds: int):
 
 
 def _env() -> dict[str, str]:
-    return {
+    env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONHASHSEED": "0",
     }
+    if "SYSTEMROOT" in os.environ:  # Windows: Python can't start without it
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    return env
 
 
 def _clip(text: str) -> str:
@@ -106,8 +118,17 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
         report = root / "report.xml"
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
-                 f"--junitxml={report}", "test_solution.py"],
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "-p",
+                    "no:cacheprovider",
+                    "--tb=short",
+                    f"--junitxml={report}",
+                    "test_solution.py",
+                ],
                 cwd=tmp,
                 capture_output=True,
                 text=True,
@@ -117,7 +138,7 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
             )
         except subprocess.TimeoutExpired:
             return TestResult(0, 0, [], "", True, f"Tests timed out after {timeout:.0f}s (infinite loop?)")
-        output = _clip((proc.stdout + proc.stderr).replace(tmp + "/", ""))
+        output = _clip((proc.stdout + proc.stderr).replace(tmp + os.sep, ""))
         if not report.exists():
             return TestResult(0, 0, [], output, False, "Tests could not run")
         return _parse_junit(report, output)
