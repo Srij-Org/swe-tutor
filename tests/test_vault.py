@@ -329,7 +329,7 @@ def test_no_links_to_notes_that_dont_exist(db, graph, vault):
     notes.sync_all(db, commit=False)
     import re
 
-    names = {p.stem for p in vault.root.rglob("*.md")} | {str(p.relative_to(vault.root).with_suffix(""))
+    names = {p.stem for p in vault.root.rglob("*.md")} | {p.relative_to(vault.root).with_suffix("").as_posix()
                                                          for p in vault.root.rglob("*.md")} | {"Curriculum map.canvas"}
     names |= {p.name for p in vault.root.glob("*.base")}
     for path in vault.root.rglob("*.md"):

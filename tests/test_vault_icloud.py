@@ -46,7 +46,7 @@ def test_conflict_copies_are_listed_never_deleted(db, graph, vault):
     copy = real.with_name(real.stem + " 2.md")
     copy.write_text(real.read_text() + "\nmy phone edit\n")
     (vault.root / "Topics" / "Shopping 2.md").write_text("mine, not the tutor's")
-    assert conflicts.scan(vault.root) == [str(copy.relative_to(vault.root))]
+    assert conflicts.scan(vault.root) == [copy.relative_to(vault.root).as_posix()]
     assert copy.exists()
 
 
