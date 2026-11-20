@@ -1,14 +1,15 @@
 import { Keyboard, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useFocusTrap, useRestoreFocus } from '../../focus'
+import { modKey } from '../../platform'
 
-const GROUPS: { title: string; keys: { keys: string[]; label: string }[] }[] = [
+const groups = (): { title: string; keys: { keys: string[]; label: string }[] }[] => [
   {
     title: 'Answering',
     keys: [
       { keys: ['A', '–', 'E'], label: 'Pick an option' },
       { keys: ['Esc'], label: 'Two-tier: back to changing the answer' },
-      { keys: ['⌘', '↵'], label: 'Leave the answer box' },
+      { keys: [modKey(), '↵'], label: 'Leave the answer box' },
     ],
   },
   {
@@ -72,7 +73,7 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="stagger grid gap-6 sm:grid-cols-3">
-          {GROUPS.map((g, i) => (
+          {groups().map((g, i) => (
             <section key={g.title} style={{ '--i': i } as React.CSSProperties}>
               <h3 className="mb-3 text-xs font-medium tracking-wide text-muted uppercase">{g.title}</h3>
               <ul className="space-y-3">
@@ -99,7 +100,7 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <p className="mt-6 border-t border-border pt-4 text-xs text-muted">
-          In an answer box, keys type as usual: <kbd>⌘</kbd> <kbd>↵</kbd> takes you out to the confidence buttons.
+          In an answer box, keys type as usual: <kbd>{modKey()}</kbd> <kbd>↵</kbd> takes you out to the confidence buttons.
         </p>
       </div>
     </div>

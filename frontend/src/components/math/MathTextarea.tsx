@@ -9,6 +9,7 @@ import { Markdown } from '../Markdown'
 import { AS_TYPED } from '../ui'
 import { searchSymbols, symbolsFor, usesMaths, type MathSymbol } from './symbols'
 import { CLOUD } from '../../mode'
+import { altChord } from '../../platform'
 
 type Topic = { id: string; track_id: string }
 
@@ -121,7 +122,7 @@ export function MathTextarea({
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setOpen((o) => !o)}
-            title="Insert a maths symbol (⌥M)"
+            title={`Insert a maths symbol (${altChord('M')})`}
             className="absolute right-2 top-2 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-accent"
           >
             <Sigma className="h-4 w-4" />
@@ -161,7 +162,7 @@ export function MathTextarea({
             onClick={() => setOpen((o) => !o)}
             className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:border-accent hover:text-accent"
           >
-            <Search className="h-3.5 w-3.5" /> Search symbols <kbd>⌥M</kbd>
+            <Search className="h-3.5 w-3.5" /> Search symbols <kbd>{altChord('M')}</kbd>
           </button>
           {panel}
         </div>

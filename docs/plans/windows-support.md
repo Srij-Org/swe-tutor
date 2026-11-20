@@ -120,6 +120,7 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
   `altKey()` (`⌥` or `Alt`). Used by ShortcutsOverlay, ItemStep, MathTextarea, CodeEditor and Layout.
 - Test: with a Windows `navigator.platform` the overlay shows `Ctrl` + `↵`, and `Alt+M` opens the
   symbol search.
+- Done on branch `claude/windows-shortcut-labels` (2026-11-20): `isMac()`, `modKey()`, `altChord(key)`.
 
 ### 7. Wording and docs
 - User-facing "Mac" becomes "your computer" ("That needs your computer: it isn't available on the

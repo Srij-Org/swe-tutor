@@ -10,10 +10,9 @@ import { Menu, warnings } from './Menu'
 import { NAV } from './nav'
 import { typing } from '../focus'
 import { useBaseTitle } from '../title'
+import { modKey } from '../platform'
 import { entersAlone } from '../transitions'
 import { BrainStage } from '../brain/BrainStage'
-
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** Warnings go up as island messages once each time the app opens, since the menu is out of sight. */
 let warned = false
@@ -102,7 +101,7 @@ export function Layout() {
           <button type="button" onClick={() => setPaletteOpen(true)} className={HUD_BUTTON} title="Jump to a page or topic">
             <Search className="h-4 w-4" />
             <span className="flex gap-0.5 max-sm:hidden">
-              <kbd>{IS_MAC ? '⌘' : 'Ctrl'}</kbd>
+              <kbd>{modKey()}</kbd>
               <kbd>K</kbd>
             </span>
           </button>
