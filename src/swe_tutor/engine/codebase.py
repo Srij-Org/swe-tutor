@@ -14,8 +14,9 @@ three files into `data/repos/<slug>/`, which the app imports with no model calls
 - a **bank** (`bank/*.yaml`) of lessons and questions quoting the real code, every path, symbol
   and quoted line checked at the pinned commit.
 
-Nothing about a repo is ever written in the app: when a topic's questions run out, its page asks
-for a top-up from Claude Code (`stock`). Marking and interviewer follow-ups still use the API.
+Sessions never write anything about a repo: when a topic's questions run out, its page asks for a
+top-up from Claude Code (`stock`), or "Write more" writes a few on request (llm/codebase_topup.py),
+kept only if they pass the import's checks. Marking and interviewer follow-ups use the API.
 
 **Modes** (any mix, changeable any time) say what you want from it. They set how deep its topics
 go (`MODE_TARGET`): the deepest switched-on mode wins. Breakdown and Concepts alone study none of
@@ -45,10 +46,11 @@ from swe_tutor.db.models import Attempt, Item, Repo, StudySession, Topic
 from swe_tutor.engine import mastery
 from swe_tutor.engine.graph import Graph
 
-MODES = ("breakdown", "concepts", "mastery", "navigate", "review", "defend", "critique")
+MODES = ("breakdown", "concepts", "mastery", "navigate", "review", "history", "authorship", "defend", "critique")
 MODE_NAMES = {
     "breakdown": "Breakdown", "concepts": "Concepts", "mastery": "Codebase mastery",
-    "navigate": "Navigate & change", "review": "Code review", "defend": "Defend the design",
+    "navigate": "Navigate & change", "review": "Code review", "history": "Git history", "authorship": "Own every line",
+    "defend": "Defend the design",
     "critique": "Critique & redesign",
 }
 MODE_BLURBS = {
@@ -57,18 +59,25 @@ MODE_BLURBS = {
     "mastery": "Learn the codebase itself: its parts, how they connect and why.",
     "navigate": "Find where to change things, trace requests, and say what a change breaks.",
     "review": "Review diffs on its real code, up to a real merged PR.",
+    "history": "Why each commit was made, what reverting one would break, and how its design evolved.",
+    "authorship": "Explain code you built with AI help as its author: line by line, why each library and "
+                  "pattern, and what you'd write differently now.",
     "defend": "Be grilled on its design decisions, with follow-ups.",
     "critique": "Find its weaknesses and propose a justified redesign.",
 }
 # How deep a repo's own topics go for each mode: tracing and changing it (L3), reviewing it (L4),
-# defending or redesigning it (L5). Breakdown and Concepts study none of its own topics.
-MODE_TARGET = {"navigate": 3, "mastery": 4, "review": 4, "defend": 5, "critique": 5}
+# explaining its history or code you didn't type (L4), defending or redesigning it (L5). Breakdown
+# and Concepts study none of its own topics.
+MODE_TARGET = {"navigate": 3, "mastery": 4, "review": 4, "history": 4, "authorship": 4, "defend": 5, "critique": 5}
 # The modes a question can belong to (Breakdown and Concepts have none of their own). A mastery
 # question is served whenever the repo's topics are studied; the others only while their mode is on.
-QUESTION_MODES = ("mastery", "navigate", "review", "defend", "critique")
+QUESTION_MODES = ("mastery", "navigate", "review", "history", "authorship", "defend", "critique")
 # From this level a written question with follow-ups is an interviewer exchange (engine/interview.py):
 # your answer, up to three follow-ups, one mark for it all.
 EXCHANGE_FROM = 4
+# Own every line: "why did you write it like that?" comes early in an interview, so its follow-ups
+# start a rung sooner.
+EXCHANGE_FROM_MODE = {"authorship": 3}
 DEFAULT_MODES = ["breakdown", "concepts", "mastery"]
 STATUSES = ("active", "archived")
 # A question you've answered comes back only once it's been this long (reviews of a repo topic
@@ -305,8 +314,8 @@ def set_private(db: Session, repo: Repo, private: bool) -> None:
 
 
 def link_past_work(db: Session, repo: Repo, application_id: int | None) -> None:
-    """Link the repo to an interview past-work entry (None unlinks): its Defend the design
-    exchanges then come up in your applications' drills, in the slot for your own work
+    """Link the repo to an interview past-work entry (None unlinks): its Defend the design and Own
+    every line exchanges then come up in your applications' drills, in the slot for your own work
     (engine/interview.py experience_steps), marked against that entry."""
     from swe_tutor.db.models import JobApplication
     from swe_tutor.engine import interview
@@ -414,9 +423,37 @@ def stock(db: Session, graph: Graph, repo: Repo) -> list[dict[str, Any]]:
 EXCHANGE_STEPS = ("practice", "try_first", "remediation", "retest")
 
 
+# A change task's plan: at most this many follow-ups before the editor opens.
+PLAN_FOLLOW_UPS = 2
+
+
+def plan_follow_up(item: Item, plan: str, answered: list[dict[str, Any]], skeptical: bool = False) -> str | None:
+    """The interviewer's next question on a change task's plan, before the editor opens, or None:
+    picked from the task's own follow-ups, at most PLAN_FOLLOW_UPS."""
+    from swe_tutor.llm import interview as iv
+
+    options = (item.data.get("plan") or {}).get("follow_ups") or []
+    if len(answered) >= PLAN_FOLLOW_UPS:
+        return None
+    index = {f["question"]: i for i, f in enumerate(options)}
+    exchange: list[dict[str, Any]] = [{"by": "learner", "response": {"text": plan}}]
+    for a in answered:
+        if a.get("question") in index:
+            exchange += [{"by": "interviewer", "n": index[a["question"]], "text": a["question"]},
+                         {"by": "learner", "response": {"text": str(a.get("answer") or "")}}]
+    n = iv.pick_followup(item, exchange, options, skeptical=skeptical)
+    return None if n is None else options[n]["question"]
+
+
+def exchange_from(mode: str | None) -> int:
+    """The level from which a question of this mode with follow-ups is an interviewer exchange."""
+    return EXCHANGE_FROM_MODE.get(mode or "mastery", EXCHANGE_FROM)
+
+
 def is_exchange(item: Item) -> bool:
-    meta = (item.data or {}).get("interview") or {}
-    return item.repo_id is not None and item.level >= EXCHANGE_FROM and bool(meta.get("follow_ups"))
+    data = item.data or {}
+    meta = data.get("interview") or {}
+    return item.repo_id is not None and item.level >= exchange_from(data.get("mode")) and bool(meta.get("follow_ups"))
 
 
 def as_exchange(step: dict[str, Any], item: Item) -> dict[str, Any]:

@@ -5,7 +5,7 @@ import { item, TOPIC } from '../../test/fixtures'
 import { hasAnswer, initialDraft, ItemInput, markedFor, toResponse } from './ItemInputs'
 
 const KINDS: ItemPayload['kind'][] = ['mcq', 'short', 'predict_output', 'parsons', 'code', 'modify', 'fix', 'shell',
-  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate', 'locate', 'trace', 'impact', 'planted_bug']
+  'numeric', 'scenario', 'review_diff', 'design', 'two_tier', 'prompt', 'delegate', 'locate', 'trace', 'impact', 'planted_bug', 'change']
 const CODE = ['code', 'modify', 'fix'] // Monaco: not rendered in a simulated DOM
 
 describe('every kind of question', () => {

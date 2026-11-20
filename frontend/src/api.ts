@@ -218,6 +218,8 @@ export type ItemPayload = {
     | 'trace'
     | 'impact'
     | 'planted_bug'
+    /** Codebases: a change to the real code (add a feature, fix a bug, refactor), its tests run on it. */
+    | 'change'
   prompt: string
   level: number
   difficulty: number
@@ -235,6 +237,10 @@ export type ItemPayload = {
   snippets?: { file: string; start: number; end: number }[]
   /** A planted bug: the code's first line number (its lines are in `lines`, in order). */
   first_line?: number
+  /** A change task: the files it starts from (path to text), what kind of task, its time budget. */
+  files?: Record<string, string>
+  task?: 'feature' | 'bugfix' | 'refactor'
+  minutes?: number
   /** Open-book questions: a short Markdown card of the facts to look up (never the answer). Reading it is
    * not a hint, and the answer gets full credit. */
   reference?: string
@@ -271,6 +277,34 @@ export type Progress = {
   past?: number
   /** Interview drills: questions done so far (lesson parts and their checks aren't counted). */
   questions?: number
+  /** A codebase's timed mock: its one timer (marks are held back until the debrief). */
+  mock?: MockClock
+}
+
+export type MockClock = { minutes: number; deadline: string; started_at: string }
+
+/** A timed mock's debrief (engine/codebase_mock.py): every question planned, answered or not. */
+export type MockDebrief = {
+  minutes: number
+  took: number
+  out_of_time: boolean
+  score: number | null
+  right: number
+  dropped: string[]
+  questions: {
+    task: string
+    item_id: number
+    kind: string
+    prompt: string
+    score: number
+    verdict: string | null
+    feedback: string
+    missing: string[]
+    minutes: number
+    budget: number | null
+    reached: boolean
+    tests: boolean | null
+  }[]
 }
 
 /** An idea a question relies on ("New to me"). phrase: where it appears in the question. */
@@ -379,9 +413,13 @@ export type SessionSummary = {
   unknown?: string[]
   uncertain?: string[]
   known_fraction?: number
+  mock?: MockDebrief
 }
 
 export type PromptCaseResult = { input: string; expected: string; output: string; passed: boolean; error?: string }
+
+/** The repo's tests and a change task's hidden checks run on your change (not run: why, in error). */
+export type ChangeRun = { ran: boolean; passed: boolean; returncode: number | null; timed_out: boolean; output: string; error: string; diff: string }
 
 export type Feedback = {
   verdict?: string
@@ -409,6 +447,9 @@ export type Feedback = {
   missing?: string[]
   misconceptions?: string[]
   rubric_hits?: string[]
+  /** A change task: the repo's tests run on your change, and the change as a diff. */
+  repo_tests?: Omit<ChangeRun, 'diff'>
+  diff?: string
   /** Shell questions: what your commands printed, what the check said, and the folder afterwards. */
   shell?: { stdout: string; stderr: string; check: string; files: string; error: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
@@ -435,6 +476,8 @@ export type InterviewPointMark = {
 
 export type AnswerResult = {
   attempt_id?: number
+  /** A timed mock: recorded, its mark held back until the debrief. */
+  held?: boolean
   item_id?: number
   /** null for a question before a lesson: its answer is held back until after it. */
   score: number | null
@@ -1004,7 +1047,7 @@ export type ApplicationDetail = ApplicationSummary & {
 
 // ---------------------------------------------------------------- codebases
 
-export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'defend' | 'critique'
+export type CodebaseMode = 'breakdown' | 'concepts' | 'mastery' | 'navigate' | 'review' | 'history' | 'authorship' | 'defend' | 'critique'
 
 export type CodebaseModeInfo = { id: CodebaseMode; name: string; blurb: string; target: number | null }
 
@@ -1081,6 +1124,25 @@ export type CodebaseBreakdown = {
   }[] | null
   risks: { title: string; severity: 'low' | 'medium' | 'high'; why: string; what_to_check: string; where: CodeEvidence[] }[] | null
   review_checklist: string[] | null
+  history: CodebaseHistory | null
+}
+
+/** Every commit up to the analysed one, grouped into eras. Sha, date, subject and files come from git. */
+export type CodebaseCommit = {
+  sha: string
+  date: string
+  subject: string
+  files: string[]
+  what: string
+  why: string
+  provenance: Provenance
+  pr?: string
+}
+export type CodebaseHistory = {
+  summary: string
+  covered: number
+  total: number
+  eras: { id: string; name: string; summary: string; decisions: string[]; commits: CodebaseCommit[] }[]
 }
 
 export type CodebaseTopic = {
@@ -1095,8 +1157,30 @@ export type CodebaseTopic = {
   needs: { topic_id: string; name: string; level: number }[]
 }
 
+/** Whether change tasks can run its tests: named in its profile, and prepared at its commit. */
+export type CodebaseTests = { configured: boolean; prepared: boolean; stale: boolean; command: string; setup: string; prepared_at: string | null }
+
+export type CodebaseTaskType = 'feature' | 'bugfix' | 'refactor' | 'review' | 'defend' | 'authorship' | 'history' | 'navigate'
+
+/** How you're doing on a set of codebase questions: a question you haven't answered counts as 0. */
+export type CodebaseTally = { questions: number; answered: number; right: number; score: number | null }
+
+/** Interview prep (engine/codebase_prep.py): the task types you picked, how ready you are for
+ * each, and how much of the codebase you've covered. */
+export type CodebasePrep = {
+  tasks: CodebaseTaskType[]
+  skeptical: boolean
+  set: boolean
+  task_types: ({ id: CodebaseTaskType; name: string; blurb: string; mode: CodebaseMode } & CodebaseTally)[]
+  coverage: ({ kind: 'module' | 'flow' | 'decision' | 'era'; id: string; name: string; topics: { id: string; name: string }[]; edge: number; target: number } & CodebaseTally)[]
+  lengths: number[]
+  mock_lengths: number[]
+}
+
 export type CodebaseDetail = CodebaseSummary & {
   breakdown: CodebaseBreakdown
+  tests: CodebaseTests
+  prep: CodebasePrep
   past_work: { id: number; company: string; role: string }[]
   questions_by_mode: Partial<Record<CodebaseMode, number>>
   proposals: { id: string; name: string; summary: string; status?: string; rationale?: string }[]

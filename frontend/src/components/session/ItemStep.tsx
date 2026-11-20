@@ -19,6 +19,8 @@ import { CLOUD } from '../../mode'
 import { acting, typing } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
+import { ChangeResult } from './ChangeTaskInput'
+import { HeldAnswer } from './Mock'
 import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
@@ -81,6 +83,8 @@ export function ItemStep({
   const [error, setError] = useState<unknown>(null)
   const activeMs = useActiveTime()
   const isDiagnostic = data.context === 'diagnostic'
+  // No hints or notes while it measures you: a diagnostic, or a timed mock (engine/codebase_mock.py).
+  const noHelp = isDiagnostic || !!data.progress.mock
   const paused = useContext(StepPaused)
   // Reviews check recall: the key idea in a couple of minutes, not an essay.
   const quick = ['review', 'recall', 'retest'].includes(data.context)
@@ -159,7 +163,7 @@ export function ItemStep({
   }
 
   const hint = () => {
-    if (hints >= MAX_HINTS || result || isDiagnostic) return
+    if (hints >= MAX_HINTS || result || noHelp) return
     const next = hints + 1
     // Asked first: a hint the tutor didn't take (it's still replying) isn't counted against the answer.
     const taken = tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
@@ -266,7 +270,7 @@ export function ItemStep({
             <BookOpen className="h-3.5 w-3.5" /> {showLesson ? 'Hide lesson' : 'Lesson'}
           </button>
         )}
-        {data.has_notes && !result && !CLOUD && (
+        {data.has_notes && !result && !CLOUD && !noHelp && (
           <button
             type="button"
             onClick={openNotes}
@@ -460,7 +464,7 @@ export function ItemStep({
               <Puzzle className="h-4 w-4" /> New to me <kbd>N</kbd>
             </Button>
           </div>
-          {!isDiagnostic && (
+          {!noHelp && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Button variant="ghost" size="sm" onClick={hint} disabled={hints >= MAX_HINTS || tutor.busy}>
                 <Lightbulb className="h-4 w-4" /> Hint {hints > 0 && `(${hints}/${MAX_HINTS})`} <kbd>H</kbd>
@@ -480,6 +484,8 @@ export function ItemStep({
             </div>
           )}
         </div>
+      ) : result.held ? (
+        <HeldAnswer onContinue={onContinue} />
       ) : plan ? (
         <CatchupPlanCard plan={plan} onStart={onContinue} />
       ) : newToMe && result.attempt_id ? (
@@ -800,6 +806,7 @@ export function FeedbackView({
       )}
 
       {f.shell && <ShellOutput run={f.shell} check={f.shell.error || f.shell.check} />}
+      {f.repo_tests && <ChangeResult run={f.repo_tests} diff={f.diff} />}
       {f.expected_output !== undefined && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>

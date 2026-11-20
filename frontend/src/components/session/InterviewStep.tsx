@@ -15,6 +15,7 @@ import { AS_TYPED, Badge, Button } from '../ui'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
+import { HeldAnswer } from './Mock'
 
 const CodeEditor = lazy(() => import('../CodeEditor'))
 
@@ -350,7 +351,8 @@ export function InterviewStep({
         )}
         {submitting && !result && <p className="text-sm text-muted">The interviewer is thinking…</p>}
         {error && <p className="text-sm text-bad">{error}</p>}
-        {result && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}
+        {result?.held && <HeldAnswer onContinue={onContinue} />}
+        {result && !result.held && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}
         </>
       )}
     </div>

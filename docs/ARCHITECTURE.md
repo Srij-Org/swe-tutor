@@ -449,7 +449,7 @@ in `api.ts`.
       comment), from history (a commit or PR) or inferred. An inferred one can't be multiple choice: it's
       asked as "the most likely reason", marked on a plausible one.
     - **Modes** (any mix): Breakdown, Concepts, Codebase mastery, Navigate & change, Code review,
-      Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
+      Git history, Own every line, Defend the design, Critique & redesign. They set how deep its topics go (L3 to L5,
       `codebase.MODE_TARGET`), capped by a topic's `max_level`, and which questions are served: each
       question has a mode, and a non-mastery one comes only while its mode is on (`codebase.eligible`).
     - **Navigate and review** have kinds of their own, built from the code at import: **impact** ("what
@@ -457,10 +457,49 @@ in `api.ts`.
       **planted_bug** (real lines with one changed: the line is mechanical and half the marks, what it
       breaks the rest) and **review_diff** from a change to real lines, or the capstone: a real merged
       PR's diff between two commits, marked against what its reviewers actually raised.
+    - **Change tasks** (`change`): a feature, bug fix or refactor on the real files. In a session you
+      tell the interviewer your plan and answer their follow-up (`codebase.plan_follow_up`, picked
+      from the task's own), then edit the files. `runner/repo_runner.py` runs the repo's own tests
+      and the task's hidden checks on your files: `prepare` (only when you press Prepare test env)
+      checks the commit out under `data/repos/<slug>/env/` and runs its setup with network; each
+      `run` resets that checkout, writes your files, takes the diff, adds the checks and runs the
+      command under `sandbox-exec` with no network and writes kept inside `env/`. Marked on the
+      rubric (`grade.grade_change`) with the test result as context; failing tests cap it at
+      `CHANGE_FAILED_CAP`.
+    - **History**: the profile's `history` groups every commit up to the pinned one into eras, each
+      saying what it did and why; the import checks each sha is in that history and takes its date,
+      subject and files from git (`repo_import.build_history`), and warns about commits left out.
+      Its questions (`commit_why`, `revert_impact`, `evolution`) show the real commit's diff or a
+      timeline of several, and are stored as the written kinds they're marked as (short, scenario)
+      with `data["history"]` beside.
     - **Defend and critique**: from L4 a written question with follow-ups becomes an interviewer
       exchange in the repo's session (`codebase.as_exchange`, run by `engine/interview.py` with no
-      application). A repo of your own can be linked to an interview past-work entry, and its Defend
-      exchanges then come up in application drills (`interview.experience_steps`).
+      application). Own every line questions (code you built with AI help, explained as its author)
+      are words about quoted code or a decision, and become exchanges from L3
+      (`codebase.exchange_from`). A repo of your own can be linked to an interview past-work entry,
+      and its Defend and Own every line exchanges then come up in application drills
+      (`interview.experience_steps`).
+    - **Interview prep** (`engine/codebase_prep.py`, kept in `repo.state["prep"]`): task types
+      (feature, bugfix, refactor, review, defend, authorship, history, navigate; `task_of` maps a
+      question by its mode, or a change task by its `task`) switch on their modes; readiness per type
+      is the mean latest mark with unanswered as 0; coverage maps the breakdown's modules, flows,
+      decisions and eras to topics (`module`, track.yaml `covers`) and questions. A prep session
+      (kind `codebase`, `prep: true`) presets each step's `item_id`, weakest type first, at most one
+      rung above the topic's edge; with nothing ready it is `codebase.plan_session`. Its skeptical
+      interviewer is `prompts.FOLLOWUP_PICKER_SKEPTICAL` / `INTERVIEW_GRADER_SKEPTICAL`, separate
+      constants so the others' cache prefixes are unchanged (`codebase_prep.skeptical_for`).
+    - **Timed mocks** (`engine/codebase_mock.py`, `POST /codebases/{slug}/mock`): a codebase session
+      with `state["mock"]` (length, deadline, dropped tasks): orient (locate, trace), one preset item
+      per chosen task, a defend exchange, each step with a minute `budget`. `session.current` ends it
+      once the deadline passes (the step on screen can still be answered); `_progress` adds its clock
+      and hides looking back; the answer endpoint passes replies through `codebase_mock.hold`
+      (recorded, mark withheld; follow-ups pass); `session.end` puts `codebase_mock.debrief` in the
+      summary, unreached questions counting 0.
+    - **Write more** (`llm/codebase_topup.py`, `POST /codebases/{slug}/topup`, purpose
+      `codebase_topup`, non-essential): a few questions for a topic level or a task type (its topic
+      chosen by `target`), written from that topic's code with line numbers; each goes through
+      `repo_import.build_item` before it's appended to `bank/app-topups.yaml` and the folder is
+      re-imported. Change tasks, lessons and PR capstones stay with the skill.
     - **Folding in**: `repo.track` puts a repo's breakdown and bank on a curriculum track that already
       exists, keeping its topics and your mastery. This app's own repo is folded into the `codebase`
       track ("Reading this tutor's code"), so that track's questions now include ones checked against

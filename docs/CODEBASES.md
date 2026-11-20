@@ -22,6 +22,11 @@ uses the API.
 2. Press **Import** on the Codebases page (or restart the app).
 3. When the code moves on: `/codebase-profile update <slug>`. When a topic's questions run out,
    its page gives the command to copy: `/codebase-profile top-up <slug> <topic@level>…`.
+   **Write more** beside it (and beside a prep task type with no questions) asks Claude for a few
+   questions in the app instead (purpose `codebase_topup`, API credits). It sees that topic's code
+   with line numbers and the repo's own questions as examples; each question is put through the
+   import's checks, and only those that pass are saved, to `bank/app-topups.yaml`, then imported.
+   Change tasks, lessons and PR capstones still come from Claude Code.
 
 The slug is the folder name: lowercase letters, digits and dashes, and stable. Re-importing
 unchanged files changes nothing.
@@ -35,18 +40,22 @@ Switches on the repo's page, any mix. They set how deep its own topics go; the d
 | Breakdown | The reasoning: architecture, flows, decisions, risks | (none studied) |
 | Concepts | The curriculum ideas it uses join your goals | (none studied) |
 | Codebase mastery | Its parts, how they connect and why | L4 |
-| Navigate & change | Where to change things, what a change breaks | L3 |
+| Navigate & change | Where to change things, what a change breaks, and making the change | L3 |
 | Code review | Diffs on its real code, up to a real merged PR | L4 |
+| Git history | Why each commit was made, what reverting one breaks, how its design evolved | L4 |
+| Own every line | Code you built with AI help, explained as its author: line by line, why each library, what you'd change | L4 |
 | Defend the design | Grilled on its decisions, with follow-ups | L5 |
 | Critique & redesign | Its weaknesses, and a justified redesign | L5 |
 
 Every question has a `mode` (mastery by default). A mastery question is served whenever the
-repo's topics are studied; a Navigate, Code review, Defend or Critique question only while its mode
-is on. The page shows how many questions each mode has.
+repo's topics are studied; a Navigate, Code review, Git history, Own every line, Defend or
+Critique question only while its mode is on. The page shows how many questions each mode has.
 
 From L4, a written question with `follow_ups` is an **interviewer exchange** (it runs through
 interview drills' machinery, `engine/interview.py`): your answer, up to three follow-ups the
 interviewer picks, then one mark for all of it. Defend and Critique questions are usually these.
+Own every line questions become exchanges a rung earlier, from L3: "why did you write it like
+that?" comes early in an interview.
 
 ## This app's own code, and folding into a track
 
@@ -57,10 +66,47 @@ the track's topics. A folded track is still a curriculum track: daily sessions m
 the app keeps writing its lessons and questions as before. This app's own repo is folded into
 "Reading this tutor's code" (`data/repos/swe-tutor/`). A private repo can't fold in.
 
+## Interview prep
+
+For a live interview on a codebase (reviewing and changing it, and being grilled as its author),
+its **Interview prep** tab (`engine/codebase_prep.py`):
+
+- **What you'll be asked to do**: pick the task types: add a feature, fix a bug, refactor, review
+  a PR, defend the design, explain code you built with AI help, its history, finding your way
+  round. Picking one switches on the mode its questions belong to; nothing is switched off.
+- **Readiness** per task type: your latest mark on each of its questions, averaged, with a question
+  you haven't answered counting as 0, so 100% means every one answered right.
+- **What you've covered**: every module, flow, decision and era of the breakdown, with how deep the
+  topics that teach it are and how you did on the questions about it. A topic teaches its `module`
+  and anything it `covers` (track.yaml); a decision also has its own questions (`decision:`), and an
+  era the history questions on its commits.
+- **Start prep**: the picked task types, weakest first, two questions each, each after its lesson if
+  you haven't studied it. A question waits until you're one rung below it on its topic; with
+  nothing ready yet, the session is the repo's usual one (the concepts in the way, then L1 up).
+- **Skeptical interviewer** (on by default): follow-ups push on your least supported claim, and a
+  reason only counts in full when it's tied to the code or to a trade-off with its cost. It applies
+  to the repo's interviewer exchanges and change tasks' plan follow-ups, wherever they're asked.
+
+### Timed mocks
+
+**Timed mock interview** (same tab, `engine/codebase_mock.py`): choose 30, 45 or 60 minutes and the
+tasks. It goes as an interview would: two quick questions to orient (find where something lives,
+trace a request), one question for each task you chose (at the highest level you're ready for),
+then defending a design decision, then the debrief.
+
+- One timer from the start, shown in the session's header. When it runs out you can finish the
+  answer you're on; then the mock ends, and what's left counts as not reached (a mark of 0).
+- Your answers are marked as you send them (so your mastery moves as usual), but you only see
+  "Answer recorded" until the end: no marks, no tally, no looking back. The interviewer's
+  follow-ups and Run tests on a change task still work, as they would in the room.
+- The debrief: each question with its task, your mark, the feedback and your time against its
+  budget (a change task's is its `minutes`), the overall mark and your total time. Tasks that
+  didn't fit the length, or have no questions yet, are named.
+
 ## Your past work
 
-On one of your own repos (`owner: me`), the Learn tab can link it to an interview past-work entry.
-Its Defend the design exchanges then also come up in your applications' drills, in the slot for
+On one of your own repos (`owner: me`), the Learn or Interview prep tab can link it to an interview past-work entry.
+Its Defend the design and Own every line exchanges then also come up in your applications' drills, in the slot for
 your own work, marked against that entry.
 
 ## Privacy
@@ -152,7 +198,30 @@ concepts:                              # curriculum topics it relies on (they mu
 proposals:                             # concepts the curriculum lacks (approved on its page)
   - {track_id: backend, id: be-idempotency, name: Idempotent writes, summary: …, prereq_ids: [be-api-design],
      key_terms: [idempotency key], target_level: 2, rationale: …}
+tests:                                 # how its own tests run, for change tasks (optional)
+  setup: uv sync                       # run once when you press Prepare test env: with network
+  command: uv run --offline pytest -q  # run on every change: no network, exit 0 means passed
+  timeout: 120                         # seconds a run may take (at most 600)
+  keep: [.venv]                        # what setup made that a reset between runs keeps (default:
+                                       # .venv and node_modules)
+history:                               # every commit up to repo.commit, grouped into eras, oldest first
+  summary: How it was built, in a paragraph.
+  eras:
+    - id: first-orders
+      name: Taking the first orders
+      summary: What this stretch of work was for.
+      decisions: [sqlite]              # decisions it shaped (ids above)
+      commits:
+        - sha: 3f2a9c1                 # date, subject and files changed come from git
+          what: Adds the order API.    # one line; enough for a typo or WIP commit
+          why: Why it was needed, and what was wrong before.   # optional
+          provenance: history          # documented | history (default) | inferred
+          pr: https://github.com/owner/repo/pull/3            # optional
 ```
+
+The History tab shows it era by era. Every sha must be in the repo's history up to `repo.commit`
+(a later or off-branch one is an error) and listed once; the import warns with how many commits no
+era covers. A shallow clone only has the commits it fetched: clone the full history for this.
 
 ### track.yaml
 
@@ -164,8 +233,9 @@ default_required_level: 1             # how deep a concept must be before a topi
 topics:                               # in reading order: prerequisites first
   - id: rp-tinyshop-architecture      # rp-<slug>-<name>
     name: Tinyshop architecture       # unique across the whole curriculum: say the repo's name
-    kind: architecture                # architecture | module | flow | decision | concept
+    kind: architecture                # architecture | module | flow | decision | concept | history
     module: api                       # optional: its module in the breakdown
+    covers: [place, sqlite]           # optional: the flows, decisions, eras (or more modules) it teaches
     summary: One sentence.
     prereqs: [be-api-design@1, rp-tinyshop-…@2]   # curriculum topics and its own
     concepts: [layers, request path]  # its key concepts: each question tests one
@@ -198,9 +268,11 @@ questions:
     topic_id: rp-tinyshop-architecture
     level: 1                          # 1-5
     kind: mcq                         # mcq | two_tier | short | scenario | design | review_diff | locate | trace
-                                      # | impact | planted_bug
-    mode: mastery                     # mastery | navigate | review | defend | critique (default: mastery;
-                                      # impact navigate, planted_bug and review_diff review)
+                                      # | impact | planted_bug | commit_why | revert_impact | evolution
+                                      # | change
+    mode: mastery                     # mastery | navigate | review | history | defend | critique (default:
+                                      # mastery; impact navigate, planted_bug and review_diff review, the
+                                      # history kinds history)
     difficulty: 2                     # 1-3
     prompt: Which module talks to the database?
     snippets: []                      # quoted under the prompt
@@ -217,6 +289,13 @@ questions:
     pr: {}                            # review_diff, the capstone: {url, title, base, head, files, raised}: a
                                       # real merged PR's diff between two commits in the repo (narrow it
                                       # with files, 400 lines at most) and what its reviewers raised
+    commit: ""                        # commit_why, revert_impact: the commit (its diff is shown; narrow it
+                                      # with files, 400 lines at most)
+    commits: []                       # evolution: 2+ commits, shown as a timeline, oldest first
+    task: bugfix                      # change: feature | bugfix | refactor
+    files: [app/orders.py]            # change: the 1-6 real files the editor opens on (2,000 lines in all)
+    checks: {}                        # change: {file, text}: a hidden test file added beside the repo's
+                                      # tests when yours run (never shown); Python is parse-checked
     follow_ups: []                    # from L4, written kinds: [{question, answer, points}], asked by the
                                       # interviewer one at a time
     minutes: 6                        # an exchange's soft time budget
@@ -254,6 +333,30 @@ questions:
   merged PRs with review comments (`gh pr view <n> --comments`, `gh api
   repos/<owner>/<repo>/pulls/<n>/comments`): its `raised` are what the reviewers found, never
   invented. Defend and Critique: L4-L5 `scenario`/`design` with 1-3 `follow_ups`.
+- **Own every line** (`mode: authorship`) is for a repo built with AI help, asked of its author:
+  the questions an interviewer uses to find out whether you understand code you didn't type. Each
+  is `short`, `scenario` or `design` and quotes the code it asks about (`snippets`) or names its
+  `decision`. Three sorts, across the repo's key code: **walk me through it** (L2-L3, a snippet;
+  the rubric is what each part does and why, including the non-obvious line), **why this library
+  or pattern** (L3-L4, a decision or the import that brings it in; the rubric names the
+  alternative and the trade-off), and **what would you write differently now** (L4, with
+  follow-ups that push on the answer). From L3, give them 1-2 `follow_ups` ("what happens if that
+  call fails?", "why not X?").
+- **Change tasks** (`kind: change`, Navigate & change) are the live-coding part of an interview:
+  about three each of `feature`, `bugfix` and `refactor` across the repo, at L3-L4. The prompt is
+  the brief an interviewer would give ("users see X; make it Y"), never the solution. `files` are
+  where a good answer starts; the learner can add files too. `checks` are a test the task's right
+  answer passes and the code as it is fails (a refactor's may be none: the repo's own tests must
+  still pass). You can't run them, so write them to the repo's test style and keep them small and
+  exact. The rubric marks the plan (which files, why, how they'd know it works) and the change
+  (correct, minimal, consistent with the code around it, tested). 1-2 `follow_ups` are asked of
+  the plan before the editor opens ("how will you know it works?", "what else calls this?").
+- **History questions** ask what an interviewer would of its author. `commit_why` (L1-L3): why this
+  commit was made and what was wrong before it; its rubric goes beyond the commit message, which is
+  shown. `revert_impact` (L3-L4): what reverting it today would break (the import lists the files it
+  changed that are still there). `evolution` (L4-L5, usually with follow-ups): how something got to
+  where it is over several commits, and whether you'd do it in that order again. Give them topics of
+  `kind: history` (one per era that matters) or put them on the topic the change belongs to.
 - **A review diff is built from the code**, never typed into the prompt: `diff` for a planted
   change, `pr` for a real one. A planted bug changes one line so it still reads plausibly.
 - **Rubric points are marked one by one.** Point a rubric point at the curriculum topic it shows
@@ -272,6 +375,12 @@ questions:
   code's order).
 - `planted_bug`: the line is mechanical and half the marks; what it breaks is marked against the
   rubric. The wrong line scores nothing.
-- `impact`, `review_diff`, `short`, `scenario`, `design`: point by point against the rubric (the
+- `impact`, `review_diff`, `short`, `scenario`, `design`, and the history kinds (marked as short or
+  scenario): point by point against the rubric (the
   PR capstone's rubric includes what its reviewers raised).
 - Exchanges: the whole exchange once, as in interview drills.
+- `change`: when the repo's test env is prepared, its tests and the task's hidden checks run on
+  your change in a sandbox (a checkout at the commit under `env/`, no network, writes only inside
+  it). Then your plan, your answers to the follow-ups and your change (as a diff) are marked point
+  by point against the rubric. Failing tests cap the mark at half, below right. Not prepared: the
+  rubric alone, and the feedback says the tests didn't run.

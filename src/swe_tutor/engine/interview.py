@@ -552,7 +552,8 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph:
     if not sources:
         return []
     rounds = {"knowledge"} | ({"design"} & set(round_types(app)))
-    # A codebase of your own linked to past work brings its Defend the design exchanges too.
+    # A codebase of your own linked to past work brings its Defend the design and Own every line
+    # exchanges too.
     linked = {r.id: sources[r.application_id] for r in db.scalars(select(Repo).where(
         Repo.application_id.in_(list(sources)), Repo.status == "active"))}
 
@@ -561,7 +562,8 @@ def experience_steps(db: Session, app: JobApplication, exclude: set[int], graph:
 
     def fits(item: "Item") -> bool:
         meta = item.data.get("interview") or {}
-        if item.repo_id is not None and (item.data.get("mode") != "defend" or not meta.get("follow_ups")):
+        if item.repo_id is not None and (item.data.get("mode") not in ("defend", "authorship")
+                                         or not meta.get("follow_ups")):
             return False
         return not item.retired and meta.get("round", "knowledge") in rounds and meta.get("stage") in (None, 0)
 
@@ -1148,9 +1150,12 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     exchange = list(step.get("exchange", [])) + [{"by": "learner", "response": response, "ms": duration_ms}]
     asked = sum(1 for t in exchange if t["by"] == "interviewer")
     rnd = (item.data.get("interview") or {}).get("round", step.get("round", "knowledge"))
+    from swe_tutor.engine.codebase_prep import skeptical_for
+
+    skeptical = skeptical_for(db, item)
     if not dont_know and not plan_only and item.kind not in marker.QUICK_KINDS and asked < MAX_FOLLOW_UPS:
         db.commit()  # never hold a write lock during a Claude call
-        n = marker.pick_followup(item, exchange)
+        n = marker.pick_followup(item, exchange, skeptical=skeptical)
         if n is not None:
             fu = marker.follow_ups(item)[n]
             exchange.append({"by": "interviewer", "n": n, "text": fu["question"]})
@@ -1174,7 +1179,8 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     # Technique points count once you've been taught it: by the primer, or on the ladder by its lessons.
     outcome = marker.grade_interview(item, exchange, stage, technique=rnd in seen or step.get("rung") is not None,
                                      budget_minutes=(item.data.get("interview") or {}).get("minutes") or info["minutes"],
-                                     elapsed_ms=elapsed, dont_know=dont_know, pair=pair, plan_only=plan_only)
+                                     elapsed_ms=elapsed, dont_know=dont_know, pair=pair, plan_only=plan_only,
+                                     skeptical=skeptical)
     attempt = Attempt(item_id=item.id, session_id=s.id, context="interview", response={"exchange": exchange},
                       dont_know=dont_know, confidence=confidence, duration_ms=elapsed, score=outcome.score,
                       feedback=outcome.feedback, hints_used=hints_used, assisted=bool(step.get("assisted")),

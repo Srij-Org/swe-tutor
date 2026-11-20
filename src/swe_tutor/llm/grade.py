@@ -18,6 +18,8 @@ AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shel
               "delegate", "locate", "trace"}
 # A planted bug: finding the changed line is half the marks, saying what it breaks the other half.
 BUG_LINE_SHARE = 0.5
+# A change task whose tests fail is never right, however good the change reads.
+CHANGE_FAILED_CAP = 0.5
 
 log = logging.getLogger(__name__)
 
@@ -247,6 +249,42 @@ def grade_code(item: Item, response: dict) -> Outcome:
     })
 
 
+def change_answer(response: dict, diff: str) -> str:
+    """A change task's answer as the marker reads it: your plan, your answers to the follow-ups on
+    it, then your change as a diff."""
+    parts = [f"Plan:\n{str(response.get('plan') or '').strip() or '(none)'}"]
+    for f in response.get("follow_ups") or []:
+        if isinstance(f, dict) and str(f.get("answer") or "").strip():
+            parts.append(f"Interviewer: {f.get('question', '')}\nLearner: {str(f['answer']).strip()}")
+    parts.append(f"Change:\n```diff\n{diff}\n```")
+    return "\n\n".join(parts)
+
+
+def grade_change(item: Item, response: dict) -> Outcome:
+    """A change to the real code: the repo's tests and the task's hidden checks run on it (when
+    its test env is prepared), then the plan and the change are marked on the rubric. Failing
+    tests cap the mark below right; tests that couldn't run leave the rubric to decide, and say so."""
+    from swe_tutor.runner import repo_runner
+
+    files = {str(k): str(v) for k, v in (response.get("files") or {}).items()}
+    run = repo_runner.run(item, files)
+    tests = {**run.as_dict(), "output": run.output[-3000:]}
+    if run.error and not run.diff and not run.ran and "Not run" not in run.error:
+        return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": run.error, "repo_tests": tests, **_reveal(item)})
+    if not run.diff.strip():
+        return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": "No change made to the code.", "repo_tests": tests,
+                                     "diff": "", **_reveal(item)})
+    if run.ran:
+        context = ("The tests passed (the repo's own and the task's hidden checks)." if run.passed else
+                   f"The tests failed{' (timed out)' if run.timed_out else ''}. Their output ends:\n{run.output[-2500:]}")
+    else:
+        context = f"The tests weren't run ({run.error}). Mark the plan and the change on the rubric as written."
+    out = grade_with_claude(item, {"text": change_answer(response, run.diff)}, deep=True, context=context)
+    score = min(out.score, CHANGE_FAILED_CAP) if run.ran and not run.passed else out.score
+    return Outcome(round(score, 3), out.graded_by, {**out.feedback, "verdict": _verdict(score), "repo_tests": tests,
+                                                    "diff": run.diff})
+
+
 def grade_shell(item: Item, response: dict) -> Outcome:
     """Run your commands in a fresh copy of the starting folder; the check script decides."""
     commands = response.get("text", "")
@@ -390,6 +428,8 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_code(item, response)
     if item.kind == "shell":
         return grade_shell(item, response)
+    if item.kind == "change":
+        return grade_change(item, response)
     if item.kind == "numeric":
         return grade_numeric(item, response)
     deep = item.level >= 3 or item.kind in ("scenario", "design", "review_diff", "impact")

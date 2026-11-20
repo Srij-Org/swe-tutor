@@ -3,27 +3,32 @@
 // Everything here was written by a Claude Code run and checked against the code when imported.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FolderGit2, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
+import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FlaskConical, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, type CodebaseDetail, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
+import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseTests, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
+import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPrep'
+import { TopUpButton } from '../components/codebase/TopUp'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
 import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
+import { plural } from '../text'
 import { CopyLine } from './Codebases'
 
-type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'risks' | 'learn'
+type Tab = 'overview' | 'architecture' | 'flows' | 'decisions' | 'history' | 'risks' | 'learn' | 'prep'
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'overview', label: 'Overview' },
   { value: 'architecture', label: 'Architecture' },
   { value: 'flows', label: 'Flows' },
   { value: 'decisions', label: 'Decisions' },
+  { value: 'history', label: 'History' },
   { value: 'risks', label: 'Risks' },
   { value: 'learn', label: 'Learn' },
+  { value: 'prep', label: 'Interview prep' },
 ]
 
 const PROVENANCE: Record<Provenance, { label: string; tone: 'good' | 'accent' | 'warn'; title: string }> = {
@@ -92,7 +97,9 @@ export function CodebasePage() {
       {study.error && <ErrorBox error={study.error} />}
       {patch.error && <ErrorBox error={patch.error} />}
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Segmented label="Section" options={TABS} value={tab} onChange={setTab} size="sm" />
+        <div className="max-w-full overflow-x-auto">
+          <Segmented label="Section" options={TABS} value={tab} onChange={setTab} size="sm" />
+        </div>
         {r.private && (
           <Badge>
             <Lock className="h-3 w-3" /> Private: its code stays on this Mac
@@ -103,6 +110,7 @@ export function CodebasePage() {
       {tab === 'architecture' && <Architecture r={r} />}
       {tab === 'flows' && <Flows r={r} />}
       {tab === 'decisions' && <Decisions r={r} />}
+      {tab === 'history' && <History r={r} />}
       {tab === 'risks' && <Risks r={r} />}
       {tab === 'learn' && (
         <Learn
@@ -114,6 +122,7 @@ export function CodebasePage() {
           diagnosing={diagnose.isPending}
         />
       )}
+      {tab === 'prep' && <InterviewPrep r={r} onPatch={(body) => patch.mutate(body)} onLink={(id) => patch.mutate({ application_id: id })} />}
     </div>
   )
 }
@@ -332,6 +341,145 @@ function Decisions({ r }: { r: CodebaseDetail }) {
   )
 }
 
+/** A commit on GitHub, when the repo is there. */
+function commitUrl(r: CodebaseDetail, sha: string): string | null {
+  const m = r.location.match(/^https:\/\/github\.com\/[^/]+\/[^/]+?(?=\.git$|\/?$)/)
+  return m ? `${m[0]}/commit/${sha}` : null
+}
+
+function History({ r }: { r: CodebaseDetail }) {
+  const h = r.breakdown.history
+  if (!h || h.eras.length === 0)
+    return (
+      <Empty title="No history in its profile">
+        <p className="mt-2 text-sm text-muted">Ask for one in Claude Code:</p>
+        <CopyLine text={r.commands.update} />
+      </Empty>
+    )
+  const titles = Object.fromEntries((r.breakdown.decisions ?? []).map((d) => [d.id, d.title]))
+  return (
+    <div className="space-y-6">
+      <div className="text-sm text-muted">
+        {h.summary && <Markdown>{h.summary}</Markdown>}
+        <p className="mt-1 font-mono text-xs text-faint">
+          {h.covered} of {plural(h.total, 'commit')} up to {r.commit.slice(0, 10)}, oldest first
+        </p>
+      </div>
+      {h.eras.map((era) => (
+        <Card key={era.id} className="p-5">
+          <SectionHeader icon={GitBranch} title={era.name} subtitle={era.summary} />
+          {era.decisions.length > 0 && (
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="eyebrow text-muted">shaped</span>
+              {era.decisions.map((d) => (
+                <Badge key={d}>{titles[d] ?? d}</Badge>
+              ))}
+            </p>
+          )}
+          <ol className="mt-4 space-y-3 border-l border-border pl-4">
+            {era.commits.map((c) => (
+              <Commit key={c.sha} c={c} url={commitUrl(r, c.sha)} />
+            ))}
+          </ol>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function Commit({ c, url }: { c: CodebaseCommit; url: string | null }) {
+  const sha = c.sha.slice(0, 7)
+  return (
+    <li className="text-sm">
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {url ? (
+          <a href={url} target="_blank" rel="noreferrer" className="font-mono text-xs text-accent hover:underline">
+            {sha}
+          </a>
+        ) : (
+          <span className="font-mono text-xs text-muted">{sha}</span>
+        )}
+        <span className="font-mono text-xs text-faint">{c.date.slice(0, 10)}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted" title={c.subject}>
+          {c.subject}
+        </span>
+      </p>
+      {c.what && <p className="mt-1">{c.what}</p>}
+      {c.why && (
+        <p className="mt-1 flex flex-wrap items-baseline gap-2 text-muted">
+          <span className="eyebrow">why</span>
+          <span className="min-w-0 flex-1">{c.why}</span>
+          <span title={PROVENANCE[c.provenance].title}>
+            <Badge tone={PROVENANCE[c.provenance].tone}>{PROVENANCE[c.provenance].label}</Badge>
+          </span>
+        </p>
+      )}
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
+        {c.pr && (
+          <a href={c.pr} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+            <GitPullRequest className="h-3 w-3" /> pull request
+          </a>
+        )}
+        {c.files.length > 0 && (
+          <details className="text-faint">
+            <summary className="cursor-pointer">{plural(c.files.length, 'file')}</summary>
+            <ul className="mt-1 font-mono">
+              {c.files.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** Change tasks run the repo's own tests on your change. Prepared here once (a checkout at its
+ * commit and its setup, which may download dependencies); every run after is offline and sandboxed. */
+function TestEnv({ r }: { r: CodebaseDetail }) {
+  const qc = useQueryClient()
+  const prepare = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<{ ok: boolean; output: string; tests: CodebaseTests }>(`/codebases/${r.slug}/prepare`),
+    onSuccess: (res) => qc.setQueryData<CodebaseDetail>(['codebase', r.slug], (d) => d && { ...d, tests: res.tests }),
+  })
+  const t = r.tests
+  return (
+    <Card className="p-5">
+      <SectionHeader icon={FlaskConical} title="Running its tests" subtitle="Change tasks run the repo's own tests on your change, offline and sandboxed." />
+      {!t.configured ? (
+        <>
+          <p className="mt-3 text-sm text-muted">Its profile doesn't say how to run its tests yet, so change tasks are marked on the change alone. Add them in Claude Code:</p>
+          <CopyLine text={r.commands.update} />
+        </>
+      ) : (
+        <>
+          <div className="mt-3 space-y-1 font-mono text-xs text-muted">
+            <p>setup: {t.setup || '(none)'}</p>
+            <p>tests: {t.command}</p>
+          </div>
+          <p className="mt-3 text-sm">
+            {t.prepared
+              ? `Ready${t.prepared_at ? `, prepared ${t.prepared_at.slice(0, 10)}` : ''}.`
+              : t.stale
+                ? 'Prepared for an older commit or command: prepare it again.'
+                : 'Not prepared yet: change tasks are marked on the change alone until it is.'}
+          </p>
+          <Button size="sm" className="mt-3" loading={prepare.isPending} onClick={() => prepare.mutate()}>
+            {t.prepared ? 'Prepare again' : 'Prepare test env'}
+          </Button>
+          <p className="mt-2 text-xs text-muted">Runs the setup once, with network, inside this codebase's folder. It can take a few minutes.</p>
+          {prepare.data && !prepare.data.ok && (
+            <pre className="mt-3 max-h-48 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">{prepare.data.output}</pre>
+          )}
+          {prepare.error && <ErrorBox error={prepare.error} />}
+        </>
+      )}
+    </Card>
+  )
+}
+
 const SEVERITY_TONE = { low: 'neutral', medium: 'warn', high: 'bad' } as const
 
 function Risks({ r }: { r: CodebaseDetail }) {
@@ -487,7 +635,7 @@ function Learn({
                     {m.name}
                     {m.target && <span className="ml-2 font-mono text-xs text-faint">L{m.target}</span>}
                     {m.id in r.questions_by_mode && (
-                      <span className="ml-2 font-mono text-xs font-normal text-faint">{r.questions_by_mode[m.id]} questions</span>
+                      <span className="ml-2 font-mono text-xs font-normal text-faint">{plural(r.questions_by_mode[m.id] ?? 0, 'question')}</span>
                     )}
                   </>
                 }
@@ -495,27 +643,9 @@ function Learn({
               />
             ))}
           </div>
-          {r.owner === 'me' && r.past_work.length > 0 && (
-            <div className="mt-3 border-t border-border pt-3 text-sm">
-              <label className="block font-medium" htmlFor="past-work">
-                Your past work
-              </label>
-              <p className="text-xs text-muted">Its Defend the design questions also come up in your applications' drills.</p>
-              <select
-                id="past-work"
-                className="field mt-2 w-full px-2 py-1.5 text-sm"
-                value={r.application_id ?? 0}
-                onChange={(e) => onLink(Number(e.target.value))}
-              >
-                <option value={0}>Not linked</option>
-                {r.past_work.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.company}: {a.role}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="mt-3 border-t border-border pt-3 empty:hidden">
+            <PastWorkLink r={r} onLink={onLink} />
+          </div>
           <div className="mt-3 border-t border-border pt-3">
             <Toggle
               checked={r.private}
@@ -525,6 +655,7 @@ function Learn({
             />
           </div>
         </Card>
+        <TestEnv r={r} />
         <Card className="p-5">
           <SectionHeader icon={GitCommitHorizontal} title="Keeping it current" />
           <p className="mt-3 text-sm text-muted">The breakdown is of commit {r.commit.slice(0, 10)}. When the code moves on:</p>
@@ -536,14 +667,18 @@ function Learn({
               </p>
               <ul className="mt-1 space-y-0.5 text-xs text-muted">
                 {topups.slice(0, 6).map((s) => (
-                  <li key={`${s.topic_id}:${s.level}`}>
-                    {names[s.topic_id]} L{s.level}
-                    {!s.lesson && ' (no lesson)'}
+                  <li key={`${s.topic_id}:${s.level}`} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {names[s.topic_id]} L{s.level}
+                      {!s.lesson && ' (no lesson)'}
+                    </span>
+                    {s.unseen === 0 && <TopUpButton slug={r.slug} body={{ topic_id: s.topic_id, level: s.level }} label={`Write more for ${names[s.topic_id]} L${s.level}`} />}
                   </li>
                 ))}
                 {topups.length > 6 && <li>and {topups.length - 6} more</li>}
               </ul>
               <CopyLine text={r.commands.top_up} />
+              <p className="mt-2 text-xs text-muted">Claude Code reads the whole repo and writes lessons too; Write more asks for a few questions here, each checked against the code.</p>
             </>
           )}
         </Card>

@@ -26,6 +26,7 @@ Anything that fails is reported and left out; the rest is imported:
     uv run python -m swe_tutor.engine.repo_import --check data/repos/<slug>
 """
 
+import ast
 import difflib
 import hashlib
 import json
@@ -59,12 +60,27 @@ from swe_tutor.llm.schemas import GeneratedItem, LessonContent
 
 log = logging.getLogger(__name__)
 
-KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace", "impact", "planted_bug"}
+KINDS = {"mcq", "two_tier", "short", "scenario", "design", "review_diff", "locate", "trace", "impact", "planted_bug",
+         "commit_why", "revert_impact", "evolution", "change"}
+# A change task (add a feature, fix a bug, refactor): the files it starts from, at most this many
+# and this long in all, and how long it's meant to take.
+CHANGE_TASKS = ("feature", "bugfix", "refactor")
+MAX_CHANGE_FILES = 6
+MAX_CHANGE_LINES = 2000
+CHANGE_MINUTES = 25
+# The repo's tests as a change task runs them (runner/repo_runner.py): how long a run may take.
+TEST_TIMEOUT = 120
+MAX_TEST_TIMEOUT = 600
+# Questions on the repo's history, and the written kind each is stored and marked as: why a commit
+# was made, what reverting it now would break, how something evolved over several commits.
+HISTORY_KINDS = {"commit_why": "short", "revert_impact": "scenario", "evolution": "scenario"}
 # Kinds a lesson part's check questions may be (quick ones, as for any lesson).
 CHECK_KINDS = {"mcq", "two_tier", "short", "locate", "trace"}
 WRITTEN_KINDS = {"short", "scenario", "design", "review_diff", "impact"}
+AUTHORSHIP_KINDS = ("short", "scenario", "design")
 # A question's mode when it doesn't say: what kind of thing it practises.
-KIND_MODE = {"impact": "navigate", "planted_bug": "review", "review_diff": "review"}
+KIND_MODE = {"impact": "navigate", "change": "navigate", "planted_bug": "review", "review_diff": "review",
+             **dict.fromkeys(HISTORY_KINDS, "history")}
 # Interviewer exchanges: the round they're marked as, and their default time.
 EXCHANGE_MINUTES = {"knowledge": 6, "design": 15}
 # A real PR's diff, as a review question, stays readable: narrow it with pr.files when it's longer.
@@ -72,7 +88,7 @@ MAX_DIFF_LINES = 400
 # Where an impact question's symbol is used, as listed in its model answer.
 MAX_CALLERS = 30
 PROVENANCE = ("documented", "history", "inferred")
-TOPIC_KINDS = ("architecture", "module", "flow", "decision", "concept")
+TOPIC_KINDS = ("architecture", "module", "flow", "decision", "concept", "history")
 SEVERITIES = ("low", "medium", "high")
 # Repo tracks sort after the curriculum's and never compete with it for daily new topics.
 TRACK_ORDER = 1000
@@ -185,6 +201,30 @@ class CodeAtCommit:
 
     def diff(self, base: str, head: str, paths: list[str]) -> str | None:
         out = self._git("diff", "--no-color", f"{base}..{head}", "--", *paths)
+        return out.stdout if out.returncode == 0 else None
+
+    def commit_info(self, sha: str) -> dict[str, Any] | None:
+        """A commit as git has it: its full sha, date, subject and the files it changed (a root
+        commit's too). None if it isn't in the repo."""
+        if not self.has_commit(sha):
+            return None
+        out = self._git("show", "-s", "--format=%H%x00%cI%x00%s", sha)
+        full, date, subject = (out.stdout.strip().split("\x00") + ["", ""])[:3]
+        changed = self._git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", full)
+        return {"sha": full, "date": date, "subject": subject, "files": changed.stdout.splitlines()}
+
+    def is_ancestor(self, sha: str, of: str | None = None) -> bool:
+        """Whether a commit is `of` (the pinned one by default) or came before it."""
+        return self._git("merge-base", "--is-ancestor", sha, of or self.commit).returncode == 0
+
+    def commit_count(self) -> int:
+        """Commits up to the pinned one, merges aside (in a shallow clone, the ones fetched)."""
+        out = self._git("rev-list", "--count", "--no-merges", self.commit)
+        return int(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip().isdigit() else 0
+
+    def commit_diff(self, sha: str, paths: list[str]) -> str | None:
+        """What one commit changed (against its first parent; a root commit's whole content)."""
+        out = self._git("show", "--no-color", "--format=", "--first-parent", sha, "--", *paths)
         return out.stdout if out.returncode == 0 else None
 
 
@@ -489,10 +529,181 @@ def build_breakdown(files: RepoFiles, ground: Grounding, graph_topics: set[str])
         concepts.append({"topic_id": tid, "why": _text(c.get("why") if isinstance(c, dict) else ""),
                          "where": ground.refs(c.get("where") if isinstance(c, dict) else [], f"concepts[{i}].where")})
     out["concepts"] = concepts
+    out["history"] = build_history(p.get("history"), ground, {d["id"] for d in decisions})
+    out["tests"] = build_tests(p.get("tests"), ground)
     # A proposal the curriculum already has (added for this repo, or by anything else) counts as added.
     out["proposals"] = [{**pr, "status": "added" if pr["id"] in graph_topics else pr.get("status") or "proposed"}
                         for pr in p.get("proposals") or [] if isinstance(pr, dict) and pr.get("id")]
     return out
+
+
+def build_tests(raw: Any, ground: Grounding) -> dict[str, Any] | None:
+    """How the repo's own tests run, for change tasks: setup (run once, with network, when you
+    press Prepare: installing dependencies) and the command (run on each change, with none)."""
+    if not isinstance(raw, dict):
+        return None
+    command = _text(raw.get("command"))
+    if not command:
+        ground.error("tests", "tests needs a command (and usually a setup that installs what it needs)")
+        return None
+    try:
+        timeout = int(raw.get("timeout") or TEST_TIMEOUT)
+    except (TypeError, ValueError):
+        timeout = TEST_TIMEOUT
+    keep = [_clean(k) for k in raw.get("keep") or [".venv", "node_modules"] if _clean(k)]
+    return {"setup": _text(raw.get("setup")), "command": command, "timeout": max(5, min(timeout, MAX_TEST_TIMEOUT)),
+            "keep": keep}
+
+
+def _repo_path(path: str) -> str | None:
+    """A path inside the repo, as written relative to its root, or None if it would leave it (or
+    touch .git)."""
+    p = str(path or "").strip().replace("\\", "/")
+    parts = [x for x in p.split("/") if x not in ("", ".")]
+    if not p or p.startswith("/") or ".." in parts or not parts or parts[0] == ".git":
+        return None
+    return "/".join(parts)
+
+
+def _change(ground: Grounding, q: dict[str, Any], where: str) -> dict[str, Any] | None:
+    """A change task's own parts, checked: the task, the real files it starts from, and the
+    hidden checks run beside the repo's tests."""
+    task = _clean(q.get("task")).lower()
+    if task not in CHANGE_TASKS:
+        ground.error(where, f"task must be one of {', '.join(CHANGE_TASKS)}")
+        return None
+    raw_files = q.get("files") or []
+    if not raw_files or len(raw_files) > MAX_CHANGE_FILES:
+        ground.error(where, f"a change task needs the files it starts from: 1-{MAX_CHANGE_FILES} of them")
+        return None
+    files: dict[str, str] = {}
+    for i, f in enumerate(raw_files):
+        ref = ground.ref(f if isinstance(f, dict) else {"file": f}, f"{where}.files[{i}]")
+        if ref is None:
+            return None
+        if ref["file"].endswith("/"):
+            ground.error(where, f"files are files, not a folder: {ref['file']}")
+            return None
+        files[ref["file"]] = "\n".join(ground.code.lines(ref["file"]) or [])
+    if sum(t.count("\n") + 1 for t in files.values()) > MAX_CHANGE_LINES:
+        ground.error(where, f"its files are over {MAX_CHANGE_LINES} lines in all: start from fewer")
+        return None
+    checks = None
+    if q.get("checks"):
+        raw = q["checks"]
+        path = _repo_path(raw.get("file") if isinstance(raw, dict) else "")
+        text = str(raw.get("text") or "") if isinstance(raw, dict) else ""
+        if path is None or not text.strip():
+            ground.error(where, "checks needs {file, text}: a test file inside the repo, with its code")
+            return None
+        if path.endswith(".py"):
+            try:
+                ast.parse(text)
+            except SyntaxError as e:
+                ground.error(where, f"checks.text isn't valid Python: {e.msg} (line {e.lineno})")
+                return None
+        checks = {"file": path, "text": text}
+    follow_ups = [{"question": _text(f.get("question")), "answer": _text(f.get("answer")),
+                   "points": [_clean(p) for p in f.get("points") or [] if _clean(p)]}
+                  for f in (q.get("follow_ups") or [])[:3] if isinstance(f, dict) and _text(f.get("question"))]
+    return {"task": task, "files": files, "checks": checks, "plan": {"follow_ups": follow_ups},
+            "commit": ground.code.commit, "minutes": int(q.get("minutes") or CHANGE_MINUTES)}
+
+
+def build_history(raw: Any, ground: Grounding, decision_ids: set[str]) -> dict[str, Any] | None:
+    """The repo's history: every commit up to the pinned one, grouped into eras, each saying what
+    it did and why. Every sha is checked to be in that history, and its date, subject and the
+    files it changed come from git, never from the writer."""
+    if not isinstance(raw, dict):
+        return None
+    report = ground.report
+    eras, seen = [], set()
+    for i, e in enumerate(raw.get("eras") or []):
+        where = f"history.eras[{i}]"
+        if not isinstance(e, dict) or not e.get("id") or not e.get("name"):
+            ground.error(where, "an era needs an id and a name")
+            continue
+        commits = []
+        for j, c in enumerate(e.get("commits") or []):
+            cw = f"{where}.commits[{j}]"
+            sha = _clean(c.get("sha") if isinstance(c, dict) else c)
+            info = ground.code.commit_info(sha)
+            if info is None:
+                ground.error(cw, f"commit {sha or '(none)'} isn't in the repo")
+                continue
+            if not ground.code.is_ancestor(info["sha"]):
+                ground.error(cw, f"commit {sha} comes after the pinned commit (or off its branch): not its history")
+                continue
+            if info["sha"] in seen:
+                ground.error(cw, f"commit {sha} is listed twice")
+                continue
+            seen.add(info["sha"])
+            c = c if isinstance(c, dict) else {}
+            prov = _clean(c.get("provenance")).lower() or "history"
+            if prov not in PROVENANCE:
+                report.warnings.append(Problem("profile.yaml", cw, f"provenance '{prov}' unknown: shown as inferred"))
+                prov = "inferred"
+            pr = _clean(c.get("pr"))
+            commits.append({**info, "what": _text(c.get("what")), "why": _text(c.get("why")), "provenance": prov,
+                            **({"pr": pr} if pr.startswith("https://") else {})})
+        unknown = [d for d in e.get("decisions") or [] if _clean(d) not in decision_ids]
+        for d in unknown:
+            report.warnings.append(Problem("profile.yaml", where, f"decision '{d}' isn't in the breakdown"))
+        eras.append({"id": _clean(e["id"]), "name": _clean(e["name"]), "summary": _text(e.get("summary")),
+                     "decisions": [_clean(d) for d in e.get("decisions") or [] if _clean(d) in decision_ids],
+                     "commits": commits})
+    total = ground.code.commit_count()
+    if len(seen) < total:
+        report.warnings.append(Problem("profile.yaml", "history", f"{total - len(seen)} of {total} commits aren't in "
+                                       "any era: give each at least a one-line 'what'"))
+    return {"summary": _text(raw.get("summary")), "eras": eras, "covered": len(seen), "total": total}
+
+
+def _history_ask(ground: Grounding, q: dict[str, Any], ask: str, where: str) -> tuple[list[dict], str, str] | None:
+    """The commits a history question asks about, checked, and what goes under its prompt: one
+    commit's diff (why it was made; what reverting it breaks), or several as a timeline, oldest
+    first (how something evolved). Returns (commits, prompt text, a note for the model answer)."""
+    shas = [_clean(s) for s in q.get("commits") or []] if ask == "evolution" else \
+        ([_clean(q["commit"])] if q.get("commit") else [])
+    if ask == "evolution" and len(shas) < 2:
+        ground.error(where, "an evolution question needs at least two commits")
+        return None
+    if not shas:
+        ground.error(where, f"a {ask} question needs commit: the sha it asks about")
+        return None
+    commits = []
+    for sha in shas:
+        info = ground.code.commit_info(sha)
+        if info is None:
+            ground.error(where, f"commit {sha} isn't in the repo")
+            return None
+        if not ground.code.is_ancestor(info["sha"]):
+            ground.error(where, f"commit {sha} comes after the pinned commit")
+            return None
+        commits.append(info)
+    if ask == "evolution":
+        # Oldest first: a commit comes after every listed one that's its ancestor.
+        before = {c["sha"]: sum(ground.code.is_ancestor(o["sha"], c["sha"]) for o in commits) for c in commits}
+        commits.sort(key=lambda c: before[c["sha"]])
+        timeline = "\n".join(f"- {c['date'][:10]} `{c['sha'][:7]}` {c['subject']}" for c in commits)
+        return commits, f"\n\nThe commits, oldest first:\n\n{timeline}", ""
+    c = commits[0]
+    paths = [str(f).strip() for f in q.get("files") or [] if str(f).strip()]
+    diff = ground.code.commit_diff(c["sha"], paths)
+    if not diff or not diff.strip():
+        ground.error(where, "the commit's diff is empty" + (" for those files" if paths else ""))
+        return None
+    if diff.count("\n") > MAX_DIFF_LINES:
+        ground.error(where, f"the commit's diff is {diff.count(chr(10))} lines: narrow it with files (at most "
+                     f"{MAX_DIFF_LINES})")
+        return None
+    text = f"\n\nCommit `{c['sha'][:7]}` ({c['date'][:10]}): {c['subject']}\n\n```diff\n{diff.rstrip(chr(10))}\n```"
+    note = ""
+    if ask == "revert_impact":
+        still = [f for f in c["files"] if ground.code.lines(f) is not None]
+        note = "\n\nThis commit changed " + (", ".join(f"`{f}`" for f in still) + ", still in the code today."
+                                               if still else "files that are no longer in the code.")
+    return commits, text, note
 
 
 # ---------------------------------------------------------------- the track
@@ -531,7 +742,25 @@ def build_track(files: RepoFiles, report: ImportReport, base: list[TrackSpec], m
     for t in topics:
         if t.get("module") and t["module"] not in modules:
             report.warnings.append(Problem("track.yaml", t["id"], f"module '{t['module']}' isn't in the breakdown"))
+        _check_covers(t, profile, report)
     return data, track
+
+
+def _check_covers(topic: dict[str, Any], profile: dict[str, Any], report: ImportReport) -> None:
+    """A topic's `covers`: the breakdown's modules, flows, decisions and eras it teaches (the
+    Interview prep coverage map). Ids the breakdown lacks are left out, with a warning."""
+    if "covers" not in topic:
+        return
+    known = ({m["id"] for m in profile.get("architecture", {}).get("modules", [])}
+             | {f["id"] for f in profile.get("flows", [])} | {d["id"] for d in profile.get("decisions", [])}
+             | {e["id"] for e in (profile.get("history") or {}).get("eras", [])})
+    raw = topic["covers"] if isinstance(topic["covers"], list) else [topic["covers"]]
+    covers = [c for c in (_clean(x) for x in raw) if c]
+    unknown = [c for c in covers if c not in known]
+    if unknown:
+        report.warnings.append(Problem("track.yaml", topic.get("id", "topic"),
+                                       f"covers {', '.join(unknown)}: not a module, flow, decision or era"))
+    topic["covers"] = [c for c in covers if c in known]
 
 
 # ---------------------------------------------------------------- questions and lessons
@@ -658,6 +887,12 @@ def code_shas(ground: Grounding, q: dict[str, Any], where: str) -> list[str] | N
             if got is None:
                 return None
             shas.append(got["sha"])
+    if q.get("kind") == "change":  # the files a change task starts from
+        for f in q.get("files") or []:
+            lines = ground.code.lines(str(f.get("file") if isinstance(f, dict) else f))
+            if lines is None:
+                return None
+            shas.append(hashlib.sha1("\n".join(lines).encode()).hexdigest()[:12])
     return shas
 
 
@@ -714,6 +949,16 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
                 if (s := ground.snippet(raw, f"{where}.snippets[{i}]"))]
     if len(snippets) != len(q.get("snippets") or []):
         return None
+    if mode == "authorship":
+        # Own every line: explaining code you built with AI help, so it's said in words, about
+        # code that's quoted (walk me through it) or a decision in the breakdown (why this library).
+        if kind not in AUTHORSHIP_KINDS:
+            ground.error(where, f"an Own every line question is answered in words: {', '.join(AUTHORSHIP_KINDS)}")
+            return None
+        if not snippets and not q.get("decision"):
+            ground.error(where, "an Own every line question needs the code it asks about (snippets) or the "
+                         "decision it asks about (decision)")
+            return None
     decision = decisions.get(_clean(q.get("decision"))) if q.get("decision") else None
     if q.get("decision") and decision is None:
         report.warnings.append(Problem(file, where, f"decision '{q['decision']}' isn't in the breakdown"))
@@ -732,6 +977,15 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
     data_extra: dict[str, Any] = {}
     shas = [s["sha"] for s in snippets]
     lines: list[str] = []
+    if kind in HISTORY_KINDS:
+        asked = _history_ask(ground, q, kind, where)
+        if asked is None:
+            return None
+        commits, shown, note = asked
+        prompt += shown
+        reference += note
+        data_extra["history"] = {"ask": kind, "commits": [c["sha"] for c in commits]}
+        kind = HISTORY_KINDS[kind]  # marked as the written kind it is
     if kind == "locate":
         answers = []
         for i, a in enumerate(q.get("answers") or []):
@@ -801,16 +1055,23 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
             ground.error(where, "a review_diff here is built from the code: give diff: {file, start, end, after} or "
                          "pr: {url, base, head, raised}")
             return None
-    if kind in ("impact", "planted_bug") and not rubric:
+    if kind == "change":
+        change = _change(ground, q, where)
+        if change is None:
+            return None
+        data_extra.update(change)
+        shas += [hashlib.sha1(t.encode()).hexdigest()[:12] for t in change["files"].values()]
+        prompt += "\n\nStart from " + ", ".join(f"`{f}`" for f in change["files"]) + "."
+    if kind in ("impact", "planted_bug", "change") and not rubric:
         ground.error(where, f"a {kind} question needs a rubric: what a right explanation says")
         return None
-    if q.get("follow_ups"):
+    if q.get("follow_ups") and kind != "change":  # a change task's are asked of its plan
         if kind not in WRITTEN_KINDS:
             ground.error(where, "follow-ups need a written kind (short, scenario, design, impact, review_diff)")
             return None
-        if level < codebase.EXCHANGE_FROM:
-            report.warnings.append(Problem(file, where, f"follow-ups are asked from L{codebase.EXCHANGE_FROM}: below "
-                                           "that it's a normal question"))
+        if level < codebase.exchange_from(mode):
+            report.warnings.append(Problem(file, where, f"follow-ups are asked from L{codebase.exchange_from(mode)}: "
+                                           "below that it's a normal question"))
         rnd = "design" if kind == "design" else "knowledge"
         points = _points([{"point": r, "topic_id": t} for r, t in zip(rubric, rubric_topics, strict=True)],
                          graph_topics, file, f"{where}.rubric", report)
@@ -960,8 +1221,13 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
             return report
         own = {t.id for t in track.topics}
         extras = {t.get("id"): t for t in (files.track.get("topics") or []) if isinstance(t, dict)}
-        track_data = {"topics": [{"id": t.id, **{k: extras.get(t.id, {}).get(k) for k in ("kind", "module")},
+        track_data = {"topics": [{"id": t.id, **{k: extras.get(t.id, {}).get(k) for k in ("kind", "module", "covers")},
                                   "max_level": t.target_level} for t in track.topics]}
+        for t in track_data["topics"]:
+            if t.get("covers") is None:
+                t.pop("covers")
+            else:
+                _check_covers(t, breakdown, report)
         unknown = sorted(set(extras) - own)
         if unknown:
             report.warnings.append(Problem("track.yaml", "topics", f"not in track '{fold}': {', '.join(unknown)}"))
@@ -970,7 +1236,7 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
         if built is None:
             return report
         track_data, track = built
-    breakdown["topics"] = [{k: t.get(k) for k in ("id", "kind", "module", "max_level") if t.get(k) is not None}
+    breakdown["topics"] = [{k: t.get(k) for k in ("id", "kind", "module", "covers", "max_level") if t.get(k) is not None}
                            for t in track_data["topics"]]
     if repo is None:
         repo = Repo(slug=files.slug, name=track.name, modes=modes, state={}, profile={})

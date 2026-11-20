@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 from swe_tutor.capabilities import need
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
-from swe_tutor.db.models import Repo
-from swe_tutor.engine import codebase, mastery
+from swe_tutor.db.models import Item, Repo
+from swe_tutor.engine import codebase, codebase_prep, mastery
 from swe_tutor.engine.graph import Graph, load_graph
+from swe_tutor.runner import repo_runner
 
 router = APIRouter()
 
@@ -106,7 +107,7 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
         "past_work": past_work,
         "questions_by_mode": codebase.questions_by_mode(db, repo),
         "breakdown": {k: profile.get(k) for k in ("overview", "architecture", "flows", "decisions", "risks",
-                                                   "review_checklist")},
+                                                   "review_checklist", "history")},
         "proposals": profile.get("proposals", []),
         "topics": [topic(t) for t in codebase.repo_topics(graph, repo)],
         "concepts": concepts,
@@ -114,6 +115,8 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
         "modes_available": _modes(),
         "commands": commands(repo.slug, [f"{s['topic_id']}@{s['level']}" for s in stock if s["needs_topup"]]),
         "studies_topics": codebase.studies_topics(repo),
+        "tests": repo_runner.status(repo),
+        "prep": codebase_prep.overview(db, graph, repo, edges),
     }
 
 
@@ -129,6 +132,9 @@ class CodebasePatch(BaseModel):
     status: str | None = None
     # Link to an interview past-work entry (0: unlink): its Defend questions join application drills.
     application_id: int | None = None
+    # Interview prep: the task types it covers (switching on their modes), the interviewer's tone.
+    prep_tasks: list[str] | None = None
+    skeptical: bool | None = None
 
 
 @router.patch("/codebases/{slug}")
@@ -145,6 +151,11 @@ def update_codebase(slug: str, body: CodebasePatch, db: Session = Depends(get_db
         codebase.set_status(db, repo, body.status)
     if body.application_id is not None:
         codebase.link_past_work(db, repo, body.application_id or None)
+    if body.prep_tasks is not None or body.skeptical is not None:
+        try:
+            codebase_prep.set_prep(db, repo, body.prep_tasks, body.skeptical)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
     db.flush()
     write_note(db, repo)
     return detail(db, load_graph(db), repo)
@@ -183,6 +194,65 @@ def start_session(slug: str, body: StartBody, bg: BackgroundTasks, db: Session =
     return {"session_id": s.id, "steps": len(s.state["queue"])}
 
 
+@router.post("/codebases/{slug}/prep/session")
+def start_prep(slug: str, body: StartBody, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """An Interview prep session: the task types you picked, weakest first, at your rung."""
+    from swe_tutor.engine import prepare
+
+    repo = _repo(db, slug)
+    s = codebase_prep.start_prep(db, repo, body.minutes if body.minutes in codebase_prep.PREP_MINUTES else None)
+    if not s.state["queue"]:
+        db.rollback()
+        raise HTTPException(409, "Nothing to practise right now: every question you're ready for is answered right, "
+                            "or the bank needs a top-up (see Keeping it current on Learn).")
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "steps": len(s.state["queue"])}
+
+
+class TopupBody(BaseModel):
+    topic_id: str | None = None
+    level: int | None = None
+    task: str | None = None
+
+
+@router.post("/codebases/{slug}/topup")
+def top_up(slug: str, body: TopupBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A few more questions written in the app (a topic level that ran out, or a task type with
+    none), each kept only if it passes the import's checks against the code."""
+    from swe_tutor.llm.codebase_topup import TopupError, write
+
+    repo = _repo(db, slug)
+    try:
+        result = write(db, load_graph(db), repo, body.topic_id, body.level, body.task)
+    except TopupError as e:
+        raise HTTPException(422, str(e)) from e
+    db.commit()
+    return {"topup": result.as_dict(), **detail(db, load_graph(db), repo)}
+
+
+class MockBody(BaseModel):
+    minutes: int
+    tasks: list[str]
+
+
+@router.post("/codebases/{slug}/mock")
+def start_mock(slug: str, body: MockBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A timed mock interview: orient, your chosen tasks, a defend exchange, then the debrief."""
+    from swe_tutor.engine import codebase_mock
+
+    repo = _repo(db, slug)
+    try:
+        s = codebase_mock.start_mock(db, repo, body.minutes, body.tasks)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    if not s.state["queue"]:
+        db.rollback()
+        raise HTTPException(409, "No questions for those task types yet: ask Claude Code for a top-up.")
+    db.commit()
+    return {"session_id": s.id, "steps": len(s.state["queue"]), "dropped": s.state["mock"]["dropped"]}
+
+
 @router.post("/codebases/{slug}/diagnostic")
 def start_diagnostic(slug: str, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     """A quick diagnostic over the curriculum concepts this codebase relies on."""
@@ -194,6 +264,53 @@ def start_diagnostic(slug: str, bg: BackgroundTasks, db: Session = Depends(get_d
     if s.ended_at is None:
         bg.add_task(prepare.prepare_session, s.id)
     return {"session_id": s.id, "ended": s.ended_at is not None}
+
+
+@router.post("/codebases/{slug}/prepare")
+def prepare_tests(slug: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Make the repo's test environment for change tasks: a checkout at its commit, then its setup
+    (installing dependencies, so with network). Can take minutes."""
+    repo = _repo(db, slug)
+    db.commit()  # never hold a write lock through a long setup
+    result = repo_runner.prepare(repo)
+    return {"ok": result.ok, "output": result.output[-4000:], "tests": repo_runner.status(repo)}
+
+
+def _change_item(db: Session, item_id: int) -> Item:
+    item = db.get(Item, item_id)
+    if item is None or item.kind != "change":
+        raise HTTPException(404, "Not a change task")
+    return item
+
+
+class PlanBody(BaseModel):
+    plan: str
+    answered: list[dict[str, str]] = []
+
+
+@router.post("/codebases/change/{item_id}/plan")
+def change_plan(item_id: int, body: PlanBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Your plan for a change task, told to the interviewer: their next question on it, or none
+    (the editor opens)."""
+    from swe_tutor.engine.codebase_prep import skeptical_for
+
+    item = _change_item(db, item_id)
+    skeptical = skeptical_for(db, item)
+    db.commit()  # never hold a write lock during Claude calls
+    return {"follow_up": codebase.plan_follow_up(item, body.plan, body.answered, skeptical=skeptical)}
+
+
+class ChangeRunBody(BaseModel):
+    files: dict[str, str]
+
+
+@router.post("/codebases/change/{item_id}/run")
+def change_run(item_id: int, body: ChangeRunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Run the repo's tests and the task's hidden checks on your files (doesn't submit)."""
+    item = _change_item(db, item_id)
+    db.commit()
+    result = repo_runner.run(item, body.files)
+    return {**result.as_dict(), "diff": result.diff}
 
 
 @router.get("/codebases/{slug}/file")

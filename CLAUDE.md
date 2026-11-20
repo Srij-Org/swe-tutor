@@ -117,7 +117,9 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Its items have `repo_id`, and their `topic_id` is always one of its own track's (`rp-<slug>-...`,
   track `repo-<slug>`), or, for a repo folded into a curriculum track with `repo.track`, that track's
   (this app's repo folds into `codebase`).
-- For a `repo-` track nothing is written in the app: `prepare.needs` skips its topics;
+- For a `repo-` track sessions write nothing (the only in-app writer is the "Write more" button,
+  `llm/codebase_topup.py`, which keeps only questions passing `repo_import.build_item` and saves
+  them to `bank/app-topups.yaml`): `prepare.needs` skips its topics;
   `generate.select_item`/`select_retest`/`get_lesson` defer to its bank. Daily sessions never start a
   repo topic (reviews only) and the phone never sees one (`generate.phone_eligible`).
 - **Private repos**: `db/private.py` strips their content from every flush (items, lessons, attempts,

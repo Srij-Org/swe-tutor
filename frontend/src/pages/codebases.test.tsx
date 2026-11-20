@@ -44,6 +44,11 @@ beforeEach(() => {
       ],
       risks: [{ title: 'No table creation', severity: 'high', why: 'save fails.', what_to_check: 'Migrations.', where: [] }],
       review_checklist: ['Does a new endpoint validate its body?'],
+      history: { summary: 'Built in two steps.', covered: 2, total: 3, eras: [{ id: 'start', name: 'Getting orders in', summary: 'The first version.', decisions: ['sqlite'],
+        commits: [
+          { sha: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2', date: '2026-01-02T10:00:00+00:00', subject: 'first', files: ['app/api.py', 'app/db.py'], what: 'The order API.', why: '', provenance: 'history' },
+          { sha: 'b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3', date: '2026-01-05T10:00:00+00:00', subject: 'validate qty', files: ['app/orders.py'], what: 'Rejects a quantity below one.', why: 'Zero-item orders were being saved.', provenance: 'inferred', pr: 'https://github.com/acme/tinyshop/pull/7' },
+        ] }] },
     },
     past_work: [{ id: 9, company: 'Tinyshop', role: 'Past experience: an order API' }],
     questions_by_mode: { mastery: 5, defend: 2 },
@@ -55,6 +60,19 @@ beforeEach(() => {
     modes_available: MODES,
     commands: { add: '/codebase-profile <path>', update: '/codebase-profile update tinyshop', top_up: '/codebase-profile top-up tinyshop' },
     studies_topics: true,
+    tests: { configured: true, prepared: false, stale: false, command: 'uv run pytest -q', setup: 'uv sync', prepared_at: null },
+    prep: {
+      tasks: [], skeptical: true, set: false, lengths: [15, 30, 45], mock_lengths: [30, 45, 60],
+      task_types: [
+        { id: 'bugfix', name: 'Fix a bug', blurb: 'Find it, fix it.', mode: 'navigate', questions: 3, answered: 1, right: 1, score: 0.3 },
+        { id: 'defend', name: 'Defend the design', blurb: 'Grilled.', mode: 'defend', questions: 2, answered: 0, right: 0, score: 0 },
+        { id: 'history', name: 'Its history', blurb: 'Why each commit.', mode: 'history', questions: 0, answered: 0, right: 0, score: null },
+      ],
+      coverage: [
+        { kind: 'module', id: 'api', name: 'HTTP API', topics: [{ id: 'rp-tinyshop-architecture', name: 'Tinyshop architecture' }], edge: 1, target: 3, questions: 4, answered: 4, right: 4, score: 0.9 },
+        { kind: 'decision', id: 'sqlite', name: 'SQLite for storage', topics: [], edge: 0, target: 0, questions: 0, answered: 0, right: 0, score: null },
+      ],
+    },
   }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -66,13 +84,21 @@ beforeEach(() => {
         questions_added: 5, questions_retired: 0, stale: [], lessons_added: 1, errors: ["bank/q.yaml: questions[t9]: 'delete' isn't in 'app/db.py'"], warnings: [] }] })
     if (/\/codebases\/tinyshop$/.test(url) && method === 'GET') return json(detail)
     if (/\/codebases\/tinyshop$/.test(url) && method === 'PATCH') {
-      detail = { ...detail, ...(body.modes ? { modes: body.modes } : {}), ...(body.private !== undefined ? { private: body.private } : {}) }
+      detail = { ...detail, ...(body.modes ? { modes: body.modes } : {}), ...(body.private !== undefined ? { private: body.private } : {}),
+        ...(body.prep_tasks ? { prep: { ...detail.prep, set: true, tasks: body.prep_tasks } } : {}),
+        ...(body.skeptical !== undefined ? { prep: { ...detail.prep, set: true, skeptical: body.skeptical } } : {}) }
       return json(detail)
     }
     if (/\/codebases\/tinyshop\/file/.test(url))
       return json({ path: 'README.md', commit: 'abcdef1234567', lang: 'markdown', truncated: false,
         lines: ['# Tinyshop', '', 'An order API.', '', 'We use SQLite because one process serves everything.'] })
     if (/\/codebases\/tinyshop\/session$/.test(url)) return json({ session_id: 42, steps: 6 })
+    if (/\/codebases\/tinyshop\/prep\/session$/.test(url)) return json({ session_id: 43, steps: 4 })
+    if (/\/codebases\/tinyshop\/topup$/.test(url))
+      return json({ ...detail, topup: { topic_id: 'rp-tinyshop-architecture', level: 2, task: body.task ?? null, added: 2, rejected: ["bank/app-topups.yaml: questions[app-1]: 'refund' isn't in 'app/orders.py'"] } })
+    if (/\/codebases\/tinyshop\/mock$/.test(url)) return json({ session_id: 44, steps: 5, dropped: [] })
+    if (/\/codebases\/tinyshop\/prepare$/.test(url))
+      return json({ ok: true, output: '', tests: { ...detail.tests, prepared: true, prepared_at: '2026-11-19T10:00:00+00:00' } })
     if (/\/codebases\/tinyshop\/proposals$/.test(url)) return json({ ...detail, proposals: [], added: body.approve })
     return json({ detail: 'unexpected ' + url }, 404)
   }))
@@ -118,6 +144,23 @@ describe('a codebase', () => {
     expect(screen.getByText('Documented')).toBeTruthy()
     expect(screen.getByText('Inferred')).toBeTruthy()
   })
+  it('reads its history era by era, each commit with what it did and why', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'History' }))
+    expect(screen.getByText('Getting orders in')).toBeTruthy()
+    expect(screen.getByText(/2 of 3 commits/)).toBeTruthy()
+    expect(screen.getByText('Rejects a quantity below one.')).toBeTruthy()
+    expect(screen.getByText('Zero-item orders were being saved.')).toBeTruthy()
+    expect(screen.getByText('b2c3d4e')).toBeTruthy()
+    expect(screen.getByText('SQLite for storage')).toBeTruthy() // the decision this era shaped
+    expect(screen.getByText('Inferred')).toBeTruthy()
+  })
+  it('says when its profile has no history yet', async () => {
+    detail = { ...detail, breakdown: { ...detail.breakdown, history: null } }
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'History' }))
+    expect(screen.getByText(/No history in its profile/)).toBeTruthy()
+  })
   it('opens a quoted file at its lines', async () => {
     show('/codebases/tinyshop')
     fireEvent.click(await screen.findByRole('button', { name: /README.md:5/ }))
@@ -154,6 +197,63 @@ describe('a codebase', () => {
     expect(screen.getByText('/codebase-profile top-up tinyshop')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/proposals') && (c.body?.approve as string[])[0] === 'be-idem')).toBe(true))
+  })
+  it('prepares the test env its change tasks run', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    expect(screen.getByText('tests: uv run pytest -q')).toBeTruthy()
+    expect(screen.getByText(/Not prepared yet/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare test env' }))
+    expect(await screen.findByText('Ready, prepared 2026-11-19.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Prepare again' })).toBeTruthy()
+  })
+  it('prepares you for an interview on it: task types, readiness, coverage, then a prep session', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Interview prep' }))
+    expect(screen.getByText('30% · 1 of 3 right')).toBeTruthy() // unanswered questions count against you
+    expect(screen.getByText('Weakest first: Defend the design.')).toBeTruthy()
+    expect(screen.getByText('4 of 4 right')).toBeTruthy() // the HTTP API module, covered
+    expect(screen.getByText(/1 part with no topic or question yet/)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/Fix a bug/))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && (c.body?.prep_tasks as string[])?.[0] === 'bugfix')).toBe(true))
+    expect(await screen.findByText(/test env isn't prepared/)).toBeTruthy() // a change task picked
+    fireEvent.click(screen.getByLabelText(/Its history/))
+    expect(await screen.findByText(/No questions yet for: Its history/)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/Skeptical interviewer/))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body?.skeptical === false)).toBe(true))
+    fireEvent.change(screen.getByLabelText('Your past work'), { target: { value: '9' } })
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body?.application_id === 9)).toBe(true))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Length' })).getByRole('radio', { name: '45 min' }))
+    fireEvent.click(screen.getByRole('button', { name: /Start prep/ }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+    expect(calls.find((c) => c.url.endsWith('/prep/session'))?.body).toEqual({ minutes: 45 })
+  })
+  it('writes more questions in the app for a topic level that ran out, saying what failed the checks', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Write more for Tinyshop architecture L2' }))
+    expect(await screen.findByText('2 questions added')).toBeTruthy()
+    expect(screen.getByText('(1 left out)')).toBeTruthy()
+    expect(calls.find((c) => c.url.endsWith('/topup'))?.body).toEqual({ topic_id: 'rp-tinyshop-architecture', level: 2 })
+  })
+  it('writes questions for a task type with none, but leaves change tasks to Claude Code', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Interview prep' }))
+    expect(screen.queryByRole('button', { name: /Write more Fix a bug/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Write more Its history questions' }))
+    await screen.findByText('2 questions added')
+    expect(calls.find((c) => c.url.endsWith('/topup'))?.body).toEqual({ task: 'history' })
+  })
+  it('starts a timed mock with the tasks and length you choose', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Interview prep' }))
+    const group = screen.getByRole('group', { name: 'Mock tasks' })
+    expect(within(group).queryByRole('button', { name: 'Its history' })).toBeNull() // no questions to ask
+    fireEvent.click(within(group).getByRole('button', { name: 'Fix a bug' })) // off
+    fireEvent.click(screen.getByRole('radio', { name: '60 min' }))
+    fireEvent.click(screen.getByRole('button', { name: /Start mock/ }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+    expect(calls.find((c) => c.url.endsWith('/mock'))?.body).toEqual({ minutes: 60, tasks: ['defend'] })
   })
   it('starts a session on it', async () => {
     show('/codebases/tinyshop')

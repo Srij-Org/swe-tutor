@@ -23,6 +23,7 @@ import { island } from '../components/Island'
 import { CLOUD } from '../mode'
 import { typing } from '../focus'
 import { clearDrafts, sessionScope, stepScope } from '../drafts'
+import { MockClock } from '../components/session/Mock'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -383,7 +384,9 @@ export function SessionPage() {
 
   const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
   // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
-  const noTutor = step?.type === 'item' && step.interview?.ladder?.tutor === false && !step.step.answered && !answered
+  // No tutor in a timed mock until its debrief (as in the room); none on a ladder rung that forbids it.
+  const inMock = !!step && step.type !== 'complete' && !!step.progress.mock
+  const noTutor = inMock || (step?.type === 'item' && step.interview?.ladder?.tutor === false && !step.step.answered && !answered)
   const canEnd = !!step && step.type !== 'complete' && !ending
   const canBack = pastCount > 0 && !loading && !error && step?.type !== 'complete'
   // Focus mode: a few quiet seconds on an unanswered question and what's around it fades.
@@ -439,7 +442,17 @@ export function SessionPage() {
             <X className="h-5 w-5" />
           </button>
           <div className="flex-1">
-            {progress && inDrill(step) ? (
+            {progress?.mock ? (
+              <>
+                <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <MockClock mock={progress.mock} />
+                  <span className="text-xs text-muted">
+                    Question {Math.min(progress.done + 1, progress.total)} of {progress.total}
+                  </span>
+                </div>
+              </>
+            ) : progress && inDrill(step) ? (
               <p className="text-xs text-muted">
                 Interview drill · question {(progress.questions ?? progress.done) + 1} · end it whenever you like
               </p>

@@ -69,6 +69,7 @@ EXPECTED_SECONDS = {
     "trace": 150,
     "impact": 300,
     "planted_bug": 300,
+    "change": 1500,
 }
 
 
@@ -959,6 +960,8 @@ def item_payload(item: Item) -> dict[str, Any]:
         # Where the code it quotes is, so the page can open each file at those lines.
         p["repo"] = item.data.get("repo")
         p["snippets"] = [{k: s.get(k) for k in ("file", "start", "end")} for s in item.data.get("snippets", [])]
+    if item.kind == "change":  # the real files to start from; never its hidden checks
+        p.update(files=item.data.get("files", {}), task=item.data.get("task"), minutes=item.data.get("minutes"))
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
     if card := open_book.reference(item):  # the facts to look up, never the answer (llm/open_book.py)
@@ -1129,10 +1132,12 @@ def _take_next(
 
 def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
-    Catch-ups keep theirs (you asked to learn it)."""
+    Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
+    (chosen for a task type, at a level you've reached: engine/codebase_prep.py)."""
     return (
         step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
         and not step.get("catchup")
+        and not (step.get("prep") and step.get("item_id"))
         and not step.get("interview")
         and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
     )
@@ -1170,6 +1175,12 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
 
                 interview.refill(db, graph, s)
                 state = _state(s)
+            from swe_tutor.engine import codebase_mock
+
+            if codebase_mock.over(s):
+                # A timed mock's time is up: the answer you were on counted, nothing new starts.
+                end(db, s)
+                return {"type": "complete", "summary": s.summary}
             elsewhere = reviewed_elsewhere(db, s)
             queue = [
                 st
@@ -1435,6 +1446,10 @@ def _progress(s: StudySession) -> dict[str, int]:
     done = len(s.state.get("history", []))
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
     out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s))}
+    from swe_tutor.engine import codebase_mock
+
+    if codebase_mock.running(s):
+        out.update(past=0, mock=codebase_mock.clock(s))  # no looking back at marks until the debrief
     if s.kind == "interview":
         # A drill counts its questions, not the technique lessons (and their checks) in between.
         out["questions"] = sum(1 for h in s.state.get("history", []) if h.get("type") == "interview")
@@ -2064,6 +2079,10 @@ def end(db: Session, s: StudySession) -> StudySession:
         summary.update(_levels_moved(db, s))
         if first:
             _keep_follow_ups(db, attempts)
+        from swe_tutor.engine import codebase_mock
+
+        if codebase_mock.is_mock(s):
+            summary["mock"] = codebase_mock.debrief(db, s)
     s.summary = summary
     db.flush()
     if not caps()["vault"]:
