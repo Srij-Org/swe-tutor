@@ -149,6 +149,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 
 ## Installer (START-HERE.md, `scripts/install.sh`)
 
-For non-technical people, via `Install SWE Tutor.command`: downloads pinned, checksummed uv and Node
-into `.tools/`. Keep its versions in step with `.python-version`, pnpm's `packageManager` and the
-Node engine range. The API key is pasted in the app (`POST /settings/api-key` writes `.env`).
+For non-technical people, via `Install SWE Tutor.command` (Mac, `scripts/install.sh`) or `Install SWE
+Tutor.cmd` (Windows, `scripts/install.ps1`, plain ASCII, with `scripts/launch.ps1` behind its shortcuts):
+both download pinned, checksummed uv and Node into `.tools/`. The versions and checksums live only in
+`scripts/tools.lock` (`tests/test_installers.py`); keep them in step with `.python-version`, pnpm's
+`packageManager` and the Node engine range. The `Windows installer` workflow runs `install.ps1`. The API key is pasted in the app (`POST /settings/api-key` writes `.env`).

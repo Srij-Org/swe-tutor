@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 26.13.0 # in step with scripts/install.sh
+          node-version: 26.13.0 # in step with scripts/tools.lock (a test checks)
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 

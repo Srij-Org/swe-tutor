@@ -1,0 +1,62 @@
+# The Windows installer, run as a new user would: Windows PowerShell 5.1, the pinned tools downloaded
+# and checked against scripts/tools.lock, the shortcuts made, then the tutor started and quit.
+# Only when something it depends on changes, since Windows minutes cost double.
+name: Windows installer
+
+on:
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "Install SWE Tutor.cmd"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "frontend/package.json"
+      - "frontend/pnpm-lock.yaml"
+      - ".github/workflows/installer.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: windows installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Run the installer (as "Install SWE Tutor.cmd" does)
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -NoStart -FreshTools
+
+      - name: The Start menu and Desktop shortcuts exist
+        shell: powershell
+        run: |
+          foreach ($place in [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop')) {
+            $link = Join-Path $place 'SWE Tutor.lnk'
+            if (-not (Test-Path $link)) { throw "no shortcut at $link" }
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+            "$link -> $($target.TargetPath) $($target.Arguments)"
+          }
+
+      - name: The tutor starts, answers, and quits
+        shell: powershell
+        run: |
+          $env:TUTOR_DATA_DIR = Join-Path $env:RUNNER_TEMP 'tutor-data'
+          $env:TUTOR_VAULT_DIR = Join-Path $env:RUNNER_TEMP 'tutor-vault'
+          $env:TUTOR_PORT = '8765'
+          $url = 'http://127.0.0.1:8765'
+          $p = Start-Process .venv\Scripts\python.exe -ArgumentList '-m', 'swe_tutor', '--no-browser' -PassThru `
+            -RedirectStandardOutput tutor.log -RedirectStandardError tutor-errors.log
+          $deadline = (Get-Date).AddSeconds(300)
+          while ($true) {
+            try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "$url/api/health" | Out-Null; break } catch {}
+            if ($p.HasExited -or (Get-Date) -gt $deadline) { Get-Content tutor-errors.log -Tail 60; throw 'the tutor did not start' }
+            Start-Sleep -Seconds 2
+          }
+          "started; status: $((Invoke-RestMethod "$url/api/status") | ConvertTo-Json -Compress -Depth 2)"
+          Invoke-RestMethod -Method Post -Uri "$url/api/shutdown" -ContentType 'application/json' -Body '{"confirm": true}'
+          if (-not $p.WaitForExit(60000)) { throw 'the tutor did not stop after Quit' }
+          "stopped, exit code $($p.ExitCode)"
