@@ -6,7 +6,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from swe_tutor.desktop import documents_dir
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # Your API key and local overrides (gitignored). Tests point this at a temp file.
@@ -26,7 +29,8 @@ class Settings(BaseSettings):
     data_dir: Path = PROJECT_ROOT / "data"
     curriculum_dir: Path = PROJECT_ROOT / "curriculum"
     frontend_dist: Path = PROJECT_ROOT / "frontend" / "dist"
-    vault_dir: Path = Path.home() / "Documents" / "Obsidian" / "SWE Brain"
+    # In the real Documents folder (on Windows often inside OneDrive). A vault_dir you set is never moved.
+    vault_dir: Path = Field(default_factory=lambda: documents_dir() / "Obsidian" / "SWE Brain")
 
     # Rewrite the whole vault in the background on start when note formats changed.
     vault_sync_on_start: bool = True

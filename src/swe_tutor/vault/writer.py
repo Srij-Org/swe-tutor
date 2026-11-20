@@ -12,10 +12,13 @@ Ownership rules (so the tutor and the learner can both edit notes safely):
   map of what you know.
 """
 
+import errno
 import logging
 import os
 import re
 import subprocess
+import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -153,14 +156,22 @@ def vault_error() -> str | None:
     return _last_error
 
 
+def error_message(e: OSError, platform: str = sys.platform) -> str:
+    """What to tell you when the vault can't be written, with the setting to change where the OS blocks it."""
+    if platform == "darwin" and isinstance(e, PermissionError) and e.errno == errno.EPERM:  # privacy protection
+        return ("macOS is blocking access to your Obsidian vault folder. In System Settings → Privacy & "
+                "Security → Files and Folders, allow SWE Tutor to use your Documents folder, then quit and "
+                "reopen SWE Tutor.")
+    if platform == "win32" and isinstance(e, PermissionError):
+        return ("Windows is blocking SWE Tutor from your Obsidian vault folder. If Controlled folder access is on "
+                "(Windows Security → Virus & threat protection → Ransomware protection), choose \"Allow an app "
+                f"through Controlled folder access\" and add {sys.executable}, then quit and reopen SWE Tutor.")
+    return f"Couldn't write to your Obsidian vault: {e}"
+
+
 def record_error(e: OSError) -> None:
     global _last_error
-    if isinstance(e, PermissionError) and e.errno == 1:  # EPERM: macOS privacy protection
-        _last_error = ("macOS is blocking access to your Obsidian vault folder. In System Settings → Privacy & "
-                       "Security → Files and Folders, allow SWE Tutor to use your Documents folder, then quit and "
-                       "reopen SWE Tutor.")
-    else:
-        _last_error = f"Couldn't write to your Obsidian vault: {e}"
+    _last_error = error_message(e)
     log.warning("vault write failed: %s", e)
 
 
@@ -174,12 +185,27 @@ def _unstamped(text: str) -> str:
     return _STAMP.sub("", text)
 
 
+# Windows won't replace a file another program has open (Obsidian, antivirus, a sync client) for a
+# moment: try again after these pauses (seconds) before giving up.
+RETRY_DELAYS = (0.05, 0.1, 0.25, 0.5, 1.0)
+
+
 def _atomic_write(path: Path, text: str) -> None:
     """Write beside the file, then move it into place: a sync (iCloud) or a reader never sees a
     half-written note."""
     tmp = path.with_name(f".{path.name}.swe-tmp")
     tmp.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    try:
+        for delay in (*RETRY_DELAYS, None):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if delay is None:
+                    raise
+                time.sleep(delay)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class Vault:
