@@ -3,17 +3,17 @@
 import sys
 
 import swe_tutor
-from swe_tutor.runner import code_runner
+from swe_tutor.runner import code_runner, proc
 
 
 def test_no_resource_module_means_no_preexec_limits(monkeypatch):
-    # Windows has no `resource` module and subprocess rejects preexec_fn there: the timeout applies alone.
-    monkeypatch.setattr(code_runner, "resource", None)
-    assert code_runner._limits(5) is None
+    # Windows has no `resource` module and subprocess rejects preexec_fn there (a Job Object limits it).
+    monkeypatch.setattr(proc, "resource", None)
+    assert proc._rlimits(5, 1024) is None
 
 
 def test_runs_python_without_resource_limits(monkeypatch):
-    monkeypatch.setattr(code_runner, "resource", None)
+    monkeypatch.setattr(proc, "resource", None)
     r = code_runner.run_python("print('ok')")
     assert r.stdout.strip() == "ok" and r.returncode == 0
 

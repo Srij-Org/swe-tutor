@@ -17,6 +17,7 @@ from swe_tutor.engine import codebase, repo_import
 from swe_tutor.runner import repo_runner
 
 CURRICULUM = PROJECT_ROOT / "curriculum"
+PY = Path(sys.executable).as_posix()  # in a bash command: Git Bash reads C:/... but not backslashes
 
 CALC = """def add(a, b):
     return a - b
@@ -77,7 +78,7 @@ def profile(path: Path, sha: str, tests: dict | None = None) -> dict:
         "overview": {"one_line": "Arithmetic."},
         "tests": tests
         if tests is not None
-        else {"setup": "true", "command": f"{sys.executable} -m unittest discover -s tests -q", "timeout": 60},
+        else {"setup": "true", "command": f"{PY} -m unittest discover -s tests -q", "timeout": 60},
     }
 
 
@@ -234,7 +235,7 @@ def test_without_a_prepared_env_nothing_runs(db, calc):
 
 @needs_bash
 def test_a_slow_test_suite_times_out(db, calc):
-    tests = {"setup": "true", "command": f"{sys.executable} -c 'import time; time.sleep(30)'", "timeout": 2}
+    tests = {"setup": "true", "command": f"{PY} -c 'import time; time.sleep(30)'", "timeout": 2}
     report = do_import(db, calc, [task()], tests=tests)
     assert not report.errors
     repo = codebase.by_slug(db, "calc")

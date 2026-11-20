@@ -76,7 +76,9 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 - Shell and codebase runs use `find_bash()`. `sandbox-exec` stays Mac-only and the profile code
   doesn't change.
 - Wire up `shell_runner.available()`: when there's no bash, shell question kinds are skipped when
-  choosing kinds (`generate.kinds_for` and the bank picker), and the Settings page says why.
+  choosing kinds (`generate.kinds_for`), and a run says to install Git for Windows. Saying so on
+  the Settings page moves to phase 7, with the other wording.
+- Done on branch `claude/windows-runners` (2026-11-20).
 - Tests: the timeout kills a grandchild that holds the pipe open; memory over the cap fails;
   `find_bash` skips a fake WSL `bash.exe`.
 
