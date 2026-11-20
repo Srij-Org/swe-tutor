@@ -96,7 +96,8 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 - `vault/conflicts.py`: also find OneDrive's `Name-<PC name>.md` copies (and Dropbox's
   `Name (conflicted copy ...)`), still never deleting one.
 - Done on branch `claude/windows-vault` (2026-11-20). Quit is checked by calling `_stop_server` from a
-  thread under a test SIGINT handler: the real server takes ~30s to start, too slow for every test run.
+  thread under a test SIGINT handler, rather than starting a real server in the test run (the Windows
+  installer workflow starts the real server and quits it).
 
 ### 5. Installer and launcher
 - `Install SWE Tutor.cmd`: runs `scripts\install.ps1` with `-ExecutionPolicy Bypass` for that one
