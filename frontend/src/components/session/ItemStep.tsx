@@ -3,6 +3,7 @@ import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, Lightbul
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { islandError } from '../Island'
+import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
@@ -423,7 +424,7 @@ export function ItemStep({
                 {TYPED_KINDS.has(item.kind) && (
                   <span className="text-xs">
                     {' '}
-                    In the answer box, <kbd>⌘</kbd>
+                    In the answer box, <kbd>{modKey()}</kbd>
                     <kbd>↵</kbd> takes you here.
                   </span>
                 )}
