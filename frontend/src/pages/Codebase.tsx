@@ -11,6 +11,7 @@ import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseTests, type
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPrep'
+import { TopUpButton } from '../components/codebase/TopUp'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
 import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
@@ -666,14 +667,18 @@ function Learn({
               </p>
               <ul className="mt-1 space-y-0.5 text-xs text-muted">
                 {topups.slice(0, 6).map((s) => (
-                  <li key={`${s.topic_id}:${s.level}`}>
-                    {names[s.topic_id]} L{s.level}
-                    {!s.lesson && ' (no lesson)'}
+                  <li key={`${s.topic_id}:${s.level}`} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {names[s.topic_id]} L{s.level}
+                      {!s.lesson && ' (no lesson)'}
+                    </span>
+                    {s.unseen === 0 && <TopUpButton slug={r.slug} body={{ topic_id: s.topic_id, level: s.level }} label={`Write more for ${names[s.topic_id]} L${s.level}`} />}
                   </li>
                 ))}
                 {topups.length > 6 && <li>and {topups.length - 6} more</li>}
               </ul>
               <CopyLine text={r.commands.top_up} />
+              <p className="mt-2 text-xs text-muted">Claude Code reads the whole repo and writes lessons too; Write more asks for a few questions here, each checked against the code.</p>
             </>
           )}
         </Card>

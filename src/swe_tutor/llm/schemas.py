@@ -338,6 +338,10 @@ class OwnQuestion(BaseModel):
                                            "one per stage in order; behavioural: []")
 
 
+class TopupQuestions(BaseModel):
+    questions_yaml: str = Field(description="The questions as YAML: a list under the key questions")
+
+
 class FollowUpChoice(BaseModel):
     choice: int = Field(description="The number of the follow-up to ask, or -1 for none")
 

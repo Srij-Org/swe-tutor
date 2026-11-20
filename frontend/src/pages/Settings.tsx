@@ -33,6 +33,7 @@ const PURPOSES: [string, string][] = [
   ['delegate_impl', 'The agent that implements your specs'],
   ['interview_own', 'Preparing interview questions you add (Prepare now)'],
   ['interview_breakdown', 'Breaking a design question into small questions (Break it down)'],
+  ['codebase_topup', 'Writing codebase questions in the app (Write more)'],
 ]
 
 type Proposal = {

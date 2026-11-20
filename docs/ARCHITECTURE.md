@@ -495,6 +495,11 @@ in `api.ts`.
       and hides looking back; the answer endpoint passes replies through `codebase_mock.hold`
       (recorded, mark withheld; follow-ups pass); `session.end` puts `codebase_mock.debrief` in the
       summary, unreached questions counting 0.
+    - **Write more** (`llm/codebase_topup.py`, `POST /codebases/{slug}/topup`, purpose
+      `codebase_topup`, non-essential): a few questions for a topic level or a task type (its topic
+      chosen by `target`), written from that topic's code with line numbers; each goes through
+      `repo_import.build_item` before it's appended to `bank/app-topups.yaml` and the folder is
+      re-imported. Change tasks, lessons and PR capstones stay with the skill.
     - **Folding in**: `repo.track` puts a repo's breakdown and bank on a curriculum track that already
       exists, keeping its topics and your mastery. This app's own repo is folded into the `codebase`
       track ("Reading this tutor's code"), so that track's questions now include ones checked against

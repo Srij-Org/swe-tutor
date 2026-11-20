@@ -210,6 +210,27 @@ def start_prep(slug: str, body: StartBody, bg: BackgroundTasks, db: Session = De
     return {"session_id": s.id, "steps": len(s.state["queue"])}
 
 
+class TopupBody(BaseModel):
+    topic_id: str | None = None
+    level: int | None = None
+    task: str | None = None
+
+
+@router.post("/codebases/{slug}/topup")
+def top_up(slug: str, body: TopupBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A few more questions written in the app (a topic level that ran out, or a task type with
+    none), each kept only if it passes the import's checks against the code."""
+    from swe_tutor.llm.codebase_topup import TopupError, write
+
+    repo = _repo(db, slug)
+    try:
+        result = write(db, load_graph(db), repo, body.topic_id, body.level, body.task)
+    except TopupError as e:
+        raise HTTPException(422, str(e)) from e
+    db.commit()
+    return {"topup": result.as_dict(), **detail(db, load_graph(db), repo)}
+
+
 class MockBody(BaseModel):
     minutes: int
     tasks: list[str]

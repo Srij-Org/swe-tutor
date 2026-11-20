@@ -107,7 +107,9 @@ These are for people comfortable with a little more setup. You can ignore them e
   Learn tab. For an interview on a codebase, its **Interview prep** tab lets you pick the kinds of
   task you expect, shows how ready you are for each and how much of the code you've covered, and
   starts a session on your weakest ones with a skeptical interviewer. A **timed mock interview**
-  there runs the whole thing against one clock, with your marks saved for a debrief at the end. Interview questions you paste in
+  there runs the whole thing against one clock, with your marks saved for a debrief at the end.
+  When a codebase runs out of questions, **Write more** writes a few in the app (using API
+  credits), keeping only those that check out against the real code. Interview questions you paste in
   yourself (**My questions**) can be prepared inside the app instead. Before a system design
   question, a drill checks the **key terms** it depends on (what a 3PL is, what a token bucket
   does) with a short card and a quick question each, so you learn the subject before you're asked

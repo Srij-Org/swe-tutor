@@ -14,8 +14,9 @@ three files into `data/repos/<slug>/`, which the app imports with no model calls
 - a **bank** (`bank/*.yaml`) of lessons and questions quoting the real code, every path, symbol
   and quoted line checked at the pinned commit.
 
-Nothing about a repo is ever written in the app: when a topic's questions run out, its page asks
-for a top-up from Claude Code (`stock`). Marking and interviewer follow-ups still use the API.
+Sessions never write anything about a repo: when a topic's questions run out, its page asks for a
+top-up from Claude Code (`stock`), or "Write more" writes a few on request (llm/codebase_topup.py),
+kept only if they pass the import's checks. Marking and interviewer follow-ups use the API.
 
 **Modes** (any mix, changeable any time) say what you want from it. They set how deep its topics
 go (`MODE_TARGET`): the deepest switched-on mode wins. Breakdown and Concepts alone study none of

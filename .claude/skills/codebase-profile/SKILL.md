@@ -93,3 +93,7 @@ The command names the topic levels that ran out (`rp-<slug>-…@2`, copied from 
 with none named, ask the user to copy it from there). For each: a lesson if it has none, and about
 three new questions (new `import_key`s) on key concepts its existing questions cover least. Change
 nothing else. Check until clean.
+
+`bank/app-topups.yaml` holds questions written in the app ("Write more"), already checked. Keep it,
+never reuse its `app-…` keys, and on an update treat its questions like your own: rewrite or drop
+one whose quoted code changed.

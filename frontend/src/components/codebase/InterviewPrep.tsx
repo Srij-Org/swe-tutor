@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type CodebaseDetail, type CodebasePrep, type CodebaseTally, type CodebaseTaskType } from '../../api'
 import { plural } from '../../text'
+import { TopUpButton, WRITABLE_TASKS } from './TopUp'
 import { Button, Card, ErrorBox, LevelDots, ProgressBar, SectionHeader, Segmented, Toggle } from '../ui'
 
 const CHANGE_TASKS: CodebaseTaskType[] = ['feature', 'bugfix', 'refactor']
@@ -95,7 +96,8 @@ export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPat
           {needsTests && <p className="mt-3 text-sm text-muted">Its test env isn't prepared, so change tasks are marked on the change alone. Prepare it on Learn.</p>}
           {empty.length > 0 && (
             <p className="mt-2 text-sm text-muted">
-              No questions yet for: {empty.map((t) => t.name).join(', ')}. Ask Claude Code for a top-up (Learn, Keeping it current).
+              No questions yet for: {empty.map((t) => t.name).join(', ')}. Write some here, or ask Claude Code for a top-up (Learn,
+              Keeping it current){empty.some((t) => !WRITABLE_TASKS.includes(t.id)) && ', which writes change tasks: their hidden tests are checked there'}.
             </p>
           )}
           <ul className="mt-5 space-y-3">
@@ -109,6 +111,11 @@ export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPat
                   </span>
                 </div>
                 <ProgressBar value={t.score ?? 0} tone={tone(t) === 'good' ? 'good' : 'accent'} className="mt-1.5" />
+                {t.questions === 0 && WRITABLE_TASKS.includes(t.id) && (
+                  <div className="mt-1.5">
+                    <TopUpButton slug={r.slug} body={{ task: t.id }} label={`Write more ${t.name} questions`} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

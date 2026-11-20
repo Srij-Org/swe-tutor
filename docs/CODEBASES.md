@@ -22,6 +22,11 @@ uses the API.
 2. Press **Import** on the Codebases page (or restart the app).
 3. When the code moves on: `/codebase-profile update <slug>`. When a topic's questions run out,
    its page gives the command to copy: `/codebase-profile top-up <slug> <topic@level>…`.
+   **Write more** beside it (and beside a prep task type with no questions) asks Claude for a few
+   questions in the app instead (purpose `codebase_topup`, API credits). It sees that topic's code
+   with line numbers and the repo's own questions as examples; each question is put through the
+   import's checks, and only those that pass are saved, to `bank/app-topups.yaml`, then imported.
+   Change tasks, lessons and PR capstones still come from Claude Code.
 
 The slug is the folder name: lowercase letters, digits and dashes, and stable. Re-importing
 unchanged files changes nothing.

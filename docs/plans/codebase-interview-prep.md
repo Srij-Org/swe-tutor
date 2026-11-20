@@ -76,7 +76,7 @@ change it under time, and knowing its history and why each choice was made.
   → your chosen tasks → a defend exchange → a debrief, with one timer and the answers held back
   until the end.
 
-### 6. In-app top-up
+### 6. In-app top-up (done: `llm/codebase_topup.py`, Write more)
 - A new purpose, `codebase_topup`: a model in `settings_store`, an `EFFORT` entry, listed as
   `NON_ESSENTIAL`, and a label in Settings. It writes the same YAML shape, which goes through the
   same `repo_import` checks before anything is stored. Nothing ungrounded gets in.
