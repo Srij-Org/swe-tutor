@@ -118,17 +118,8 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
         report = root / "report.xml"
         try:
             proc = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    "-q",
-                    "-p",
-                    "no:cacheprovider",
-                    "--tb=short",
-                    f"--junitxml={report}",
-                    "test_solution.py",
-                ],
+                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
+                 f"--junitxml={report}", "test_solution.py"],
                 cwd=tmp,
                 capture_output=True,
                 text=True,
