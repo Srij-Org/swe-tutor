@@ -488,6 +488,13 @@ in `api.ts`.
       rung above the topic's edge; with nothing ready it is `codebase.plan_session`. Its skeptical
       interviewer is `prompts.FOLLOWUP_PICKER_SKEPTICAL` / `INTERVIEW_GRADER_SKEPTICAL`, separate
       constants so the others' cache prefixes are unchanged (`codebase_prep.skeptical_for`).
+    - **Timed mocks** (`engine/codebase_mock.py`, `POST /codebases/{slug}/mock`): a codebase session
+      with `state["mock"]` (length, deadline, dropped tasks): orient (locate, trace), one preset item
+      per chosen task, a defend exchange, each step with a minute `budget`. `session.current` ends it
+      once the deadline passes (the step on screen can still be answered); `_progress` adds its clock
+      and hides looking back; the answer endpoint passes replies through `codebase_mock.hold`
+      (recorded, mark withheld; follow-ups pass); `session.end` puts `codebase_mock.debrief` in the
+      summary, unreached questions counting 0.
     - **Folding in**: `repo.track` puts a repo's breakdown and bank on a curriculum track that already
       exists, keeping its topics and your mastery. This app's own repo is folded into the `codebase`
       track ("Reading this tutor's code"), so that track's questions now include ones checked against

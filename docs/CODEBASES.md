@@ -82,6 +82,22 @@ its **Interview prep** tab (`engine/codebase_prep.py`):
   reason only counts in full when it's tied to the code or to a trade-off with its cost. It applies
   to the repo's interviewer exchanges and change tasks' plan follow-ups, wherever they're asked.
 
+### Timed mocks
+
+**Timed mock interview** (same tab, `engine/codebase_mock.py`): choose 30, 45 or 60 minutes and the
+tasks. It goes as an interview would: two quick questions to orient (find where something lives,
+trace a request), one question for each task you chose (at the highest level you're ready for),
+then defending a design decision, then the debrief.
+
+- One timer from the start, shown in the session's header. When it runs out you can finish the
+  answer you're on; then the mock ends, and what's left counts as not reached (a mark of 0).
+- Your answers are marked as you send them (so your mastery moves as usual), but you only see
+  "Answer recorded" until the end: no marks, no tally, no looking back. The interviewer's
+  follow-ups and Run tests on a change task still work, as they would in the room.
+- The debrief: each question with its task, your mark, the feedback and your time against its
+  budget (a change task's is its `minutes`), the overall mark and your total time. Tasks that
+  didn't fit the length, or have no questions yet, are named.
+
 ## Your past work
 
 On one of your own repos (`owner: me`), the Learn or Interview prep tab can link it to an interview past-work entry.

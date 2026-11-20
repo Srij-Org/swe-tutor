@@ -219,6 +219,7 @@ def overview(db: Session, graph: Graph, repo: Repo, edges: dict[str, int] | None
         ],
         "coverage": coverage(graph, repo, edges, items, latest),
         "lengths": list(PREP_MINUTES),
+        "mock_lengths": [30, 45, 60],  # codebase_mock.MOCK_LENGTHS
     }
 
 

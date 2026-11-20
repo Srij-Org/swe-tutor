@@ -277,6 +277,34 @@ export type Progress = {
   past?: number
   /** Interview drills: questions done so far (lesson parts and their checks aren't counted). */
   questions?: number
+  /** A codebase's timed mock: its one timer (marks are held back until the debrief). */
+  mock?: MockClock
+}
+
+export type MockClock = { minutes: number; deadline: string; started_at: string }
+
+/** A timed mock's debrief (engine/codebase_mock.py): every question planned, answered or not. */
+export type MockDebrief = {
+  minutes: number
+  took: number
+  out_of_time: boolean
+  score: number | null
+  right: number
+  dropped: string[]
+  questions: {
+    task: string
+    item_id: number
+    kind: string
+    prompt: string
+    score: number
+    verdict: string | null
+    feedback: string
+    missing: string[]
+    minutes: number
+    budget: number | null
+    reached: boolean
+    tests: boolean | null
+  }[]
 }
 
 /** An idea a question relies on ("New to me"). phrase: where it appears in the question. */
@@ -385,6 +413,7 @@ export type SessionSummary = {
   unknown?: string[]
   uncertain?: string[]
   known_fraction?: number
+  mock?: MockDebrief
 }
 
 export type PromptCaseResult = { input: string; expected: string; output: string; passed: boolean; error?: string }
@@ -447,6 +476,8 @@ export type InterviewPointMark = {
 
 export type AnswerResult = {
   attempt_id?: number
+  /** A timed mock: recorded, its mark held back until the debrief. */
+  held?: boolean
   item_id?: number
   /** null for a question before a lesson: its answer is held back until after it. */
   score: number | null
@@ -1143,6 +1174,7 @@ export type CodebasePrep = {
   task_types: ({ id: CodebaseTaskType; name: string; blurb: string; mode: CodebaseMode } & CodebaseTally)[]
   coverage: ({ kind: 'module' | 'flow' | 'decision' | 'era'; id: string; name: string; topics: { id: string; name: string }[]; edge: number; target: number } & CodebaseTally)[]
   lengths: number[]
+  mock_lengths: number[]
 }
 
 export type CodebaseDetail = CodebaseSummary & {

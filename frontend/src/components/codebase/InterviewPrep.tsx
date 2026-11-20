@@ -3,7 +3,7 @@
 // covered, then practise the weakest first with a skeptical interviewer.
 import { useMutation } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Map as MapIcon, Play, Target } from 'lucide-react'
+import { Map as MapIcon, Play, Target, Timer } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type CodebaseDetail, type CodebasePrep, type CodebaseTally, type CodebaseTaskType } from '../../api'
@@ -113,6 +113,7 @@ export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPat
             ))}
           </ul>
         </Card>
+        <MockCard r={r} />
         <Coverage p={p} />
       </div>
       <div className="min-w-0 space-y-6">
@@ -148,6 +149,63 @@ export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPat
         </Card>
       </div>
     </div>
+  )
+}
+
+/** A timed mock: its length and the tasks it chains, between orienting and a defend exchange. */
+function MockCard({ r }: { r: CodebaseDetail }) {
+  const navigate = useNavigate()
+  const p = r.prep
+  const available = p.task_types.filter((t) => t.questions > 0)
+  const [minutes, setMinutes] = useState<number>(p.mock_lengths.includes(45) ? 45 : (p.mock_lengths[0] ?? 45))
+  const [tasks, setTasks] = useState<CodebaseTaskType[]>(() => {
+    const picked = available.filter((t) => p.tasks.includes(t.id)).map((t) => t.id)
+    return picked.length > 0 ? picked : available.map((t) => t.id)
+  })
+  const start = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<{ session_id: number }>(`/codebases/${r.slug}/mock`, { minutes, tasks }),
+    onSuccess: (res) => navigate(`/session/${res.session_id}`),
+  })
+  const flip = (t: CodebaseTaskType) => setTasks(tasks.includes(t) ? tasks.filter((x) => x !== t) : [...tasks, t])
+  return (
+    <Card className="p-5">
+      <SectionHeader
+        icon={Timer}
+        title="Timed mock interview"
+        subtitle="One timer. A couple of questions to orient, one question for each task you choose, then defending a design decision. Marks are held back until the debrief at the end."
+      />
+      {available.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Its bank has no task questions yet: ask Claude Code for a top-up.</p>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Mock tasks">
+            {available.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={tasks.includes(t.id)}
+                onClick={() => flip(t.id)}
+                className={clsx(
+                  'rounded-md border px-2.5 py-1 text-xs transition-colors',
+                  tasks.includes(t.id) ? 'border-accent bg-accent-soft text-accent' : 'border-border text-muted hover:text-text',
+                )}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Segmented label="Mock length" options={p.mock_lengths.map((m) => ({ value: m, label: `${m} min` }))} value={minutes} onChange={setMinutes} size="sm" />
+            <Button onClick={() => start.mutate()} loading={start.isPending} disabled={tasks.length === 0 || r.status === 'archived'}>
+              <Timer className="h-4 w-4" /> Start mock
+            </Button>
+          </div>
+          <p className="mt-2 text-xs text-muted">A change task takes about 25 minutes of it; what doesn't fit is left out, and the debrief says what.</p>
+          {start.error && <ErrorBox error={start.error} />}
+        </>
+      )}
+    </Card>
   )
 }
 

@@ -13,6 +13,7 @@ import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { stepScope, textKey, useDraft } from '../../drafts'
 import { StepPaused } from './paused'
+import { MockDebrief } from './Mock'
 import { Badge, Button, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
@@ -525,6 +526,8 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
         <RecapTile icon={CheckCircle2} label="right (80–85% is the sweet spot)" value={accuracy} suffix="%" delay={300} />
         <RecapTile icon={Clock} label="minutes" value={summary.minutes} delay={400} />
       </div>
+
+      {summary.mock && <MockDebrief debrief={summary.mock} />}
 
       {learned.length > 0 && (
         <section>

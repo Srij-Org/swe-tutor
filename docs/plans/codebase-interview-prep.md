@@ -71,7 +71,7 @@ change it under time, and knowing its history and why each choice was made.
   so existing cache prefixes stay as they are.
 - Optional link to an application, reusing `link_past_work`.
 
-### 5. Timed mocks
+### 5. Timed mocks (done: `engine/codebase_mock.py`, Timed mock interview on the Interview prep tab)
 - You choose a length (30/45/60) and the tasks. The mock chains them: orient (timed locate/trace)
   → your chosen tasks → a defend exchange → a debrief, with one timer and the answers held back
   until the end.

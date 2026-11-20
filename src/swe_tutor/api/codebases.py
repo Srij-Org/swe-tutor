@@ -210,6 +210,28 @@ def start_prep(slug: str, body: StartBody, bg: BackgroundTasks, db: Session = De
     return {"session_id": s.id, "steps": len(s.state["queue"])}
 
 
+class MockBody(BaseModel):
+    minutes: int
+    tasks: list[str]
+
+
+@router.post("/codebases/{slug}/mock")
+def start_mock(slug: str, body: MockBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A timed mock interview: orient, your chosen tasks, a defend exchange, then the debrief."""
+    from swe_tutor.engine import codebase_mock
+
+    repo = _repo(db, slug)
+    try:
+        s = codebase_mock.start_mock(db, repo, body.minutes, body.tasks)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    if not s.state["queue"]:
+        db.rollback()
+        raise HTTPException(409, "No questions for those task types yet: ask Claude Code for a top-up.")
+    db.commit()
+    return {"session_id": s.id, "steps": len(s.state["queue"]), "dropped": s.state["mock"]["dropped"]}
+
+
 @router.post("/codebases/{slug}/diagnostic")
 def start_diagnostic(slug: str, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     """A quick diagnostic over the curriculum concepts this codebase relies on."""

@@ -62,7 +62,7 @@ beforeEach(() => {
     studies_topics: true,
     tests: { configured: true, prepared: false, stale: false, command: 'uv run pytest -q', setup: 'uv sync', prepared_at: null },
     prep: {
-      tasks: [], skeptical: true, set: false, lengths: [15, 30, 45],
+      tasks: [], skeptical: true, set: false, lengths: [15, 30, 45], mock_lengths: [30, 45, 60],
       task_types: [
         { id: 'bugfix', name: 'Fix a bug', blurb: 'Find it, fix it.', mode: 'navigate', questions: 3, answered: 1, right: 1, score: 0.3 },
         { id: 'defend', name: 'Defend the design', blurb: 'Grilled.', mode: 'defend', questions: 2, answered: 0, right: 0, score: 0 },
@@ -94,6 +94,7 @@ beforeEach(() => {
         lines: ['# Tinyshop', '', 'An order API.', '', 'We use SQLite because one process serves everything.'] })
     if (/\/codebases\/tinyshop\/session$/.test(url)) return json({ session_id: 42, steps: 6 })
     if (/\/codebases\/tinyshop\/prep\/session$/.test(url)) return json({ session_id: 43, steps: 4 })
+    if (/\/codebases\/tinyshop\/mock$/.test(url)) return json({ session_id: 44, steps: 5, dropped: [] })
     if (/\/codebases\/tinyshop\/prepare$/.test(url))
       return json({ ok: true, output: '', tests: { ...detail.tests, prepared: true, prepared_at: '2026-11-19T10:00:00+00:00' } })
     if (/\/codebases\/tinyshop\/proposals$/.test(url)) return json({ ...detail, proposals: [], added: body.approve })
@@ -220,10 +221,21 @@ describe('a codebase', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body?.skeptical === false)).toBe(true))
     fireEvent.change(screen.getByLabelText('Your past work'), { target: { value: '9' } })
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.body?.application_id === 9)).toBe(true))
-    fireEvent.click(screen.getByRole('radio', { name: '45 min' }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Length' })).getByRole('radio', { name: '45 min' }))
     fireEvent.click(screen.getByRole('button', { name: /Start prep/ }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.find((c) => c.url.endsWith('/prep/session'))?.body).toEqual({ minutes: 45 })
+  })
+  it('starts a timed mock with the tasks and length you choose', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Interview prep' }))
+    const group = screen.getByRole('group', { name: 'Mock tasks' })
+    expect(within(group).queryByRole('button', { name: 'Its history' })).toBeNull() // no questions to ask
+    fireEvent.click(within(group).getByRole('button', { name: 'Fix a bug' })) // off
+    fireEvent.click(screen.getByRole('radio', { name: '60 min' }))
+    fireEvent.click(screen.getByRole('button', { name: /Start mock/ }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+    expect(calls.find((c) => c.url.endsWith('/mock'))?.body).toEqual({ minutes: 60, tasks: ['defend'] })
   })
   it('starts a session on it', async () => {
     show('/codebases/tinyshop')
