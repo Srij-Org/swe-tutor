@@ -4,6 +4,12 @@ The phone does **reviews**: multiple choice and one- or two-sentence answers abo
 code or calculations. Everything else (lessons, new topics, code, projects, the Obsidian vault)
 stays on the Mac.
 
+"The Mac" below is whichever computer runs SWE Tutor; a Windows PC works the same way. Its
+differences: the vault must be in a folder your phone's Obsidian can open (on an iPhone, iCloud
+Drive, which iCloud for Windows keeps in `C:\Users\<you>\iCloudDrive`: set `TUTOR_VAULT_DIR` to the
+vault's folder there), and conflict copies from OneDrive (`Name-PCNAME.md`) and Dropbox are listed
+as well as iCloud's (`vault/conflicts.py`).
+
 ## How it fits together
 
 ```

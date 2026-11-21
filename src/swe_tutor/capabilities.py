@@ -19,7 +19,7 @@ class MacOnly(RuntimeError):
     """Work that needs the Mac (running code, writing the vault, ...), asked of the phone's deployment."""
 
     def __init__(self, what: str):
-        super().__init__(f"{what} needs your Mac: it isn't available on the phone.")
+        super().__init__(f"{what} needs your computer: it isn't available on the phone.")
         self.what = what
 
 

@@ -9,6 +9,9 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 - Done (d9999a4): the app starts on Windows (`resource` is optional), Python answers run (timeout
   only, `SYSTEMROOT` passed through), and `tutor` restarts itself in UTF-8 mode.
 - Nothing has been run on a real Windows machine yet.
+- 2026-11-21: phases 1-7 are done (PRs #5-#10); CI runs every test and the real installer on
+  Windows. Not yet tried by hand on a Windows PC: installing Git through winget, the folder-location
+  warning, the starting page in a browser, the shortcuts, Obsidian links, Controlled folder access.
 - Still Mac- or Unix-only, found by reading the code:
 
 | Area | Today | On Windows |
@@ -96,7 +99,8 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 - `vault/conflicts.py`: also find OneDrive's `Name-<PC name>.md` copies (and Dropbox's
   `Name (conflicted copy ...)`), still never deleting one.
 - Done on branch `claude/windows-vault` (2026-11-20). Quit is checked by calling `_stop_server` from a
-  thread under a test SIGINT handler: the real server takes ~30s to start, too slow for every test run.
+  thread under a test SIGINT handler, rather than starting a real server in the test run (the Windows
+  installer workflow starts the real server and quits it, and checks it exits cleanly).
 
 ### 5. Installer and launcher
 - `Install SWE Tutor.cmd`: runs `scripts\install.ps1` with `-ExecutionPolicy Bypass` for that one
@@ -135,6 +139,11 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
   installers. PHONE.md covers a vault in OneDrive or iCloud for Windows.
 - Dev on Windows: `scripts/dev.ps1` (API plus Vite, like `make dev`) and the plain `uv`/`pnpm`
   commands behind each `make` target, listed in ARCHITECTURE. The Makefile stays for Mac and Linux.
+- Done on branch `claude/windows-wording` (2026-11-21): user-facing text says "your computer" (the
+  macOS-only vault message stays, shown only on a Mac); Settings says why shell questions are off
+  (`/api/status` `shell`) and how to start it again on this OS; START-HERE covers Windows step for
+  step; README, GUIDE and PHONE updated; `scripts/dev.ps1`, with the other commands listed in the
+  README rather than ARCHITECTURE. The installer workflow now requires Quit to exit cleanly.
 
 ## Not in scope
 - A signed `.msi` or a Microsoft Store package.

@@ -28,7 +28,7 @@ export function PhoneLayout() {
       <main className="vt-page with-tab-bar pt-safe mx-auto max-w-xl px-4">
         {budget?.exceeded && (
           <p className="mt-2 rounded-lg bg-bad-soft p-3 text-sm text-bad">
-            This month's budget is used up (${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)}). Raise it on your Mac.
+            This month's budget is used up (${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)}). Raise it on your computer.
           </p>
         )}
         <div key={location.pathname} className={canMorph() ? undefined : 'animate-page-in'}>

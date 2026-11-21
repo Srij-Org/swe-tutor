@@ -138,7 +138,7 @@ function AddCodebase({ command, folder }: { command: string; folder: string }) {
           Press <span className="text-text">Import</span>. Its files live in <code className="break-all text-xs">{folder}</code>.
         </li>
       </ol>
-      <p className="mt-4 text-xs text-faint">A work repo? Say so: it's marked private, and its code stays on this Mac.</p>
+      <p className="mt-4 text-xs text-faint">A work repo? Say so: it's marked private, and its code stays on this computer.</p>
     </Card>
   )
 }

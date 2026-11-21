@@ -120,7 +120,7 @@ describe("the phone's Today", () => {
       [/\/sessions\/7\/current$/, () => itemStep(item('mcq'), 'review')])
     open('/')
     expect(await screen.findByText('reviews due')).toBeTruthy()
-    expect(screen.getByText(/2 more reviews are due on your Mac/)).toBeTruthy()
+    expect(screen.getByText(/2 more reviews are due on your computer/)).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: '15 min' }))
     fireEvent.click(screen.getByText('Start review'))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/sessions/pocket'))).toBe(true))

@@ -34,7 +34,11 @@ function showPage() {
 }
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 
+let statusExtra: Record<string, unknown> = {}
+
 beforeEach(() => {
+  statusExtra = {}
+  vi.restoreAllMocks()
   puts = []
   posts = []
   stored = SETTINGS
@@ -47,7 +51,7 @@ beforeEach(() => {
     if (init?.method === 'POST') posts.push(url)
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'maths', name: 'Maths for ML' }, { id: 'python', name: 'Python' }], topics: [], edges: [] })
     if (url.endsWith('/settings')) return json(stored)
-    if (url.endsWith('/status')) return json({ api_key: true, vault_dir: '', vault_name: '', vault_exists: true, vault_error: null, onboarded: true, budget: { spent: 3, budget: 20, warn: false, exceeded: false } })
+    if (url.endsWith('/status')) return json({ api_key: true, vault_dir: '', vault_name: '', vault_exists: true, vault_error: null, onboarded: true, budget: { spent: 3, budget: 20, warn: false, exceeded: false }, ...statusExtra })
     if (url.endsWith('/curriculum/added')) return json([])
     return json({})
   }))
@@ -104,5 +108,37 @@ describe('Quit', () => {
     expect(posts.some((u) => u.endsWith('/shutdown'))).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: /Click again to quit/ }))
     await waitFor(() => expect(posts.some((u) => u.endsWith('/shutdown'))).toBe(true))
+  })
+})
+
+describe('This computer', () => {
+  const onPlatform = (platform: string) => vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+
+  it('tells a Windows user to start it again from the Start menu', async () => {
+    onPlatform('Win32')
+    showPage()
+    expect(await screen.findByText(/Stops the tutor running on this computer/)).toBeTruthy()
+    expect(screen.getByText(/Start menu/)).toBeTruthy()
+    expect(screen.queryByText(/Dock/)).toBeNull()
+  })
+
+  it('tells a Mac user to start it again from the Dock', async () => {
+    onPlatform('MacIntel')
+    showPage()
+    expect(await screen.findByText(/Dock or Applications/)).toBeTruthy()
+  })
+
+  it('says why shell questions are off when there is no bash', async () => {
+    statusExtra = { shell: false }
+    showPage()
+    expect(await screen.findByText(/Shell questions are off/)).toBeTruthy()
+    expect(screen.getByText(/Git for Windows/)).toBeTruthy()
+  })
+
+  it('says nothing about the shell when it works', async () => {
+    statusExtra = { shell: true }
+    showPage()
+    await screen.findByText(/Stops the tutor running/)
+    expect(screen.queryByText(/Shell questions are off/)).toBeNull()
   })
 })
