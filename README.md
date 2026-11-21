@@ -1,7 +1,7 @@
 # SWE Tutor
 
-A personal AI tutor for becoming a better, well-rounded software engineer. It runs on your own Mac,
-uses Claude to write lessons and questions and to mark your answers, and follows what learning
+A personal AI tutor for becoming a better, well-rounded software engineer. It runs on your own computer
+(a Mac, Windows or Linux), uses Claude to write lessons and questions and to mark your answers, and follows what learning
 research says works:
 
 - it finds the edge of what you know with a short quiz, then teaches the next thing you're ready for;
@@ -10,7 +10,7 @@ research says works:
 - it writes everything you learn into an [Obsidian](https://obsidian.md) notes folder you can browse.
 
 **New here, or not technical? Follow [START-HERE.md](START-HERE.md).** One installer sets everything
-up on a Mac, with no terminal knowledge. Then [docs/GUIDE.md](docs/GUIDE.md) explains the app.
+up on a Mac or a Windows PC, with no terminal knowledge. Then [docs/GUIDE.md](docs/GUIDE.md) explains the app.
 
 ## Documentation
 
@@ -26,12 +26,17 @@ up on a Mac, with no terminal knowledge. Then [docs/GUIDE.md](docs/GUIDE.md) exp
 
 ## Setup (once)
 
-The easy way, on a Mac with nothing installed: run `bash "Install SWE Tutor.command"`
-([scripts/install.sh](scripts/install.sh)). It downloads pinned, checksummed copies of uv (and so
-Python) and Node.js with pnpm into `.tools/` (or uses yours, if you have them), installs everything,
-builds the frontend, adds the launcher (below) and opens the app. Run it again to update.
+The easy way, with nothing installed: on a Mac (or Linux), run `bash "Install SWE Tutor.command"`
+([scripts/install.sh](scripts/install.sh)); on Windows, double-click `Install SWE Tutor.cmd`
+([scripts/install.ps1](scripts/install.ps1)). Each downloads pinned, checksummed copies of uv (and
+so Python) and Node.js with pnpm into `.tools/` (or uses yours, if you have them; the versions are in
+[scripts/tools.lock](scripts/tools.lock)), installs everything, builds the frontend, adds the
+launcher (below) and opens the app. Run it again to update. Windows also needs
+[Git for Windows](https://git-scm.com/download/win), which the installer offers to install: its Git
+Bash runs the shell questions.
 
-With uv and pnpm of your own:
+With uv and pnpm of your own (on Windows, which has no `make`, run the commands under `setup:` in
+the [Makefile](Makefile) yourself):
 
 ```bash
 make setup
@@ -46,8 +51,8 @@ Then write a few sentences in **About you** (on the Welcome page, later in Setti
 tracks you already know well: every lesson, question and grade is written with it in mind. Left
 empty, the tutor assumes no particular background.
 
-Optional: in Obsidian, choose **Open folder as vault** and pick `~/Documents/Obsidian/SWE Brain`
-(the tutor creates it on first start). The community plugins **Extended Graph** and **Iconic** and
+Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsidian/SWE Brain`
+(the tutor creates it on first start, in your Documents folder: on Windows, often inside OneDrive). The community plugins **Extended Graph** and **Iconic** and
 the **Minimal** theme are set up for you once you install them.
 
 ## Daily use
@@ -56,12 +61,14 @@ the **Minimal** theme are set up for you once you install them.
 make run
 ```
 
-This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews and
+(Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews and
 one coding question) and press **Start today's session**. `make launcher` adds a *SWE Tutor* app to
 `~/Applications` with a shortcut on the Desktop (the installer does this for you): it stays in the
 Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor. Use the shortcut
 rather than copying the app: a copy doesn't get the launcher's fixes. The first time, allow it to use
-your Documents folder when macOS asks, so it can update your Obsidian vault.
+your Documents folder when macOS asks, so it can update your Obsidian vault. On Windows the
+installer adds *SWE Tutor* to the Start menu and Desktop instead ([scripts/launch.ps1](scripts/launch.ps1)):
+it starts the tutor if it isn't running and opens it; Settings → Quit stops it.
 
 Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md).
 
@@ -100,6 +107,10 @@ make test-live      # a few real Claude calls (costs cents)
 make check          # lint + type-check + tests
 make build          # rebuild the frontend the app serves (frontend/dist)
 ```
+
+On Windows, which has no `make`: `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1` for
+`make dev`, and the commands under each target in the [Makefile](Makefile) for the rest (`uv run
+pytest`, `pnpm -C frontend test`, `uv run ruff check src tests scripts`, `pnpm -C frontend build`).
 
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Agents working in this repo also read
 [CLAUDE.md](CLAUDE.md).

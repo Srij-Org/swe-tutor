@@ -278,7 +278,7 @@ function CV({ hasCv }: { hasCv: boolean }) {
         <Button size="sm" onClick={() => save.mutate()} disabled={text === null} loading={save.isPending}>
           Save CV
         </Button>
-        <span className="text-xs text-faint">Kept on your Mac's side of the app, never shown on the phone.</span>
+        <span className="text-xs text-faint">Kept on your computer's side of the app, never shown on the phone.</span>
       </div>
     </Card>
   )

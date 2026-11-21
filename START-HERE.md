@@ -1,33 +1,44 @@
-# Start here: setting up SWE Tutor on your Mac
+# Start here: setting up SWE Tutor on your computer
 
 You don't need any technical knowledge for this. It takes about 15 to 30 minutes, and most of that
-is waiting while things download.
+is waiting while things download. The steps differ a little on a Mac and on Windows: follow the
+part for your computer.
 
 **You need:**
 
-- A Mac with macOS 13 (Ventura) or newer, about 3 GB of free space, and an internet connection.
-  (Windows isn't supported.)
+- **A Mac** with macOS 13 (Ventura) or newer, **or a Windows PC** with Windows 10 or 11. About 3 GB
+  of free space, and an internet connection.
 - An Anthropic account with some credit on it. SWE Tutor uses Claude to write your lessons and
   questions, and Anthropic charges a little for each one. Step 3 shows you how to set that up, with a
   monthly limit so it can't cost more than you choose.
 
-You won't need your Mac's password at any point.
+You won't need your computer's password at any point (on Windows, installing Git may ask for it; see
+step 2).
 
 ## 1. Put the SWE Tutor folder in your home folder
 
 If you were sent a GitHub link: open it, sign in, click the green **Code** button, then
-**Download ZIP**. Your Mac unzips it into your Downloads folder.
+**Download ZIP**.
 
-Then, in Finder:
+**On a Mac**, it unzips itself into your Downloads folder. Then, in Finder:
 
 1. Rename the folder to `swe-tutor`.
 2. Move it into your home folder (in Finder's menu bar, choose **Go → Home** to find it).
 
+**On Windows**, it lands in your Downloads folder as a ZIP file. In File Explorer:
+
+1. Right-click the ZIP file and choose **Extract All…**, then **Extract**.
+2. Rename the extracted folder to `swe-tutor`.
+3. Move it into your user folder (`C:\Users\your name`): type `%USERPROFILE%` into File Explorer's
+   address bar and press **Enter** to open it.
+
 Why: Downloads can get cleared out, and your Desktop and Documents folders are often synced to
-iCloud, which can remove files to save space. If you skip this, the installer offers to move the
-folder for you.
+iCloud or OneDrive, which can remove files to save space. If you skip this, the installer warns you
+(on a Mac it offers to move the folder for you).
 
 ## 2. Run the installer
+
+### On a Mac
 
 1. Open **Terminal**: press **⌘ Space**, type `Terminal`, then press **Return**. A window with text
    opens. That's normal.
@@ -36,7 +47,7 @@ folder for you.
    Terminal window. Its location appears after `bash `.
 4. Press **Return**.
 
-The installer explains each step as it goes. Along the way:
+Along the way:
 
 - If your Mac asks whether **Terminal** may access a folder, click **Allow**.
 - If a window asks to install the **command line developer tools**, click **Install**, then
@@ -45,8 +56,24 @@ The installer explains each step as it goes. Along the way:
   your web browser. If your Mac asks whether **SWE Tutor** may use your Documents folder, click
   **Allow**: it keeps your notes there.
 
+### On Windows
+
+1. Open your `swe-tutor` folder in File Explorer and double-click **Install SWE Tutor** (the file
+   called `Install SWE Tutor.cmd`). A window with text opens. That's normal.
+2. If a blue box says **Windows protected your PC**, click **More info**, then **Run anyway**.
+   Windows says this about any program it hasn't seen many people run.
+
+Along the way:
+
+- SWE Tutor needs **Git for Windows** (free). If you don't have it, the installer asks whether to
+  install it: type `y` and press **Enter**. Windows may ask whether to allow it to make changes:
+  click **Yes**. (If the installer can't do it, it shows a link: install Git from there with the
+  default options, then double-click **Install SWE Tutor** again.)
+- At the end it adds **SWE Tutor** to the Start menu and your Desktop, and opens SWE Tutor in your
+  web browser.
+
 If something goes wrong, the installer says so in red. Nothing will be broken, and it's always safe
-to run the installer again (steps 1 to 4 above).
+to run the installer again.
 
 ## 3. Connect Claude (your API key)
 
@@ -62,8 +89,8 @@ password that lets SWE Tutor use Claude on your account:
    straight away.
 4. Back on the welcome page, paste it into **Your API key** and click **Save key**.
 
-Treat the key like a password: don't share it. SWE Tutor keeps it only on your Mac. If you lose it,
-just create a new one and paste that in (**Settings → Claude API → Use a different key**).
+Treat the key like a password: don't share it. SWE Tutor keeps it only on your computer. If you lose
+it, just create a new one and paste that in (**Settings → Claude API → Use a different key**).
 
 ## 4. Tell it about you, then begin
 
@@ -81,13 +108,14 @@ keyboard shortcuts and what the words mean.
 
 ## Using it every day
 
-- **To start:** double-click **SWE Tutor** on your Desktop (or press **⌘ Space** and type
-  `SWE Tutor`). It opens in your web browser. Tip: drag it to your Dock.
-- **To stop:** right-click **SWE Tutor** in the Dock and choose **Quit** (or use **Settings → Quit**
-  in the app). Your progress is saved as you go.
+- **To start:** on a Mac, double-click **SWE Tutor** on your Desktop (or press **⌘ Space** and type
+  `SWE Tutor`); tip: drag it to your Dock. On Windows, open **SWE Tutor** from the Start menu or
+  your Desktop. It opens in your web browser.
+- **To stop:** use **Settings → Quit** in the app. On a Mac you can also right-click **SWE Tutor** in
+  the Dock and choose **Quit**. Your progress is saved as you go.
 - **Costs:** **Settings → Claude API** shows what you've spent this month and has a monthly budget
   you can lower. The limit you set on platform.claude.com is the hard stop.
-- **Your Mac must stay on** while you use it, and needs the internet (Claude runs online).
+- **Your computer must stay on** while you use it, and needs the internet (Claude runs online).
 
 ## Optional: your notes in Obsidian
 
@@ -97,32 +125,46 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
 
 ## If something goes wrong
 
-- **"Apple could not verify…" when you double-click the installer:** use the Terminal steps in
-  step 2 instead. They avoid that warning.
-- **"SWE Tutor didn't start":** click **Show log** to see why, or run the installer again, which
-  repairs most problems.
-- **"SWE Tutor can't open your Obsidian vault folder":** open **System Settings → Privacy &
+- **"Apple could not verify…" when you double-click the installer (Mac):** use the Terminal steps
+  in step 2 instead. They avoid that warning.
+- **"Windows protected your PC" (Windows):** click **More info**, then **Run anyway**.
+- **"SWE Tutor didn't start":** on a Mac, click **Show log** to see why. On Windows, the reason is
+  in `.tools\tutor-errors.log` inside your `swe-tutor` folder. Running the installer again repairs
+  most problems.
+- **"SWE Tutor can't open your Obsidian vault folder" (Mac):** open **System Settings → Privacy &
   Security → Files and Folders**, find **SWE Tutor**, and turn on **Documents Folder**. Then quit
   SWE Tutor and open it again.
+- **"Windows is blocking SWE Tutor from your Obsidian vault folder" (Windows):** Controlled folder
+  access is on. In **Windows Security → Virus & threat protection → Ransomware protection**, choose
+  **Allow an app through Controlled folder access** and add the program the message names. Then quit
+  SWE Tutor and open it again.
+- **"Shell questions are off" in Settings (Windows):** install
+  [Git for Windows](https://git-scm.com/download/win), then quit SWE Tutor and open it again.
 - **"Your Anthropic account has no API credits":** add credit at
   [platform.claude.com → Billing](https://platform.claude.com/settings/billing).
 - **The Desktop shortcut stopped working after you moved the folder:** run the installer again
   from the folder's new place.
-- **Anything else:** take a screenshot of the error (or of the Terminal window) and send it to
+- **Anything else:** take a screenshot of the error (or of the installer's window) and send it to
   whoever gave you SWE Tutor.
 
 ## Updating to a new version
 
-1. Quit SWE Tutor (right-click it in the Dock, then **Quit**).
+1. Quit SWE Tutor (**Settings → Quit**).
 2. Download the new version (step 1) and open its folder.
-3. Select everything in it (**⌘ A**) and drag it all into your `swe-tutor` folder. When asked, tick
-   **Apply to all** and click **Replace**. Your progress (the `data` folder) and your API key aren't in the download, so they're
-   kept.
+3. Select everything in it (**⌘ A** on a Mac, **Ctrl A** on Windows) and drag it all into your
+   `swe-tutor` folder. When asked, choose to replace the files (on a Mac, tick **Apply to all** and
+   click **Replace**; on Windows, click **Replace the files in the destination**). Your progress (the
+   `data` folder) and your API key aren't in the download, so they're kept.
 4. Run the installer again (step 2).
 
 ## Removing SWE Tutor
 
-Quit it, then move these to the Trash: your `swe-tutor` folder (this deletes your progress),
-**SWE Tutor** in your home folder's **Applications** folder, and the shortcut on your Desktop. Your
-notes stay in **Documents → Obsidian → SWE Brain** until you delete that too. You can also delete
-the API key on [platform.claude.com](https://platform.claude.com/settings/keys).
+Quit it, then delete your `swe-tutor` folder (this deletes your progress) and the shortcuts:
+
+- **On a Mac:** **SWE Tutor** in your home folder's **Applications** folder, and the shortcut on
+  your Desktop.
+- **On Windows:** **SWE Tutor** on your Desktop, and in the Start menu (right-click it there, choose
+  **More → Open file location**, and delete it in the folder that opens).
+
+Your notes stay in **Documents → Obsidian → SWE Brain** until you delete that too. You can also
+delete the API key on [platform.claude.com](https://platform.claude.com/settings/keys).

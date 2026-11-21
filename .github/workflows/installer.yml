@@ -61,9 +61,8 @@ jobs:
           # The launcher's starting page waits for this image to load.
           $icon = Invoke-WebRequest -UseBasicParsing "$url/icon-192.png"
           if ($icon.StatusCode -ne 200) { throw "the starting page's signal /icon-192.png answered $($icon.StatusCode)" }
-          # Before PR #7 (phase 4), Quit ended the process outright on Windows, which can cut this reply
-          # off; what matters here is that the tutor stops.
-          try { Invoke-RestMethod -Method Post -Uri "$url/api/shutdown" -ContentType 'application/json' -Body '{"confirm": true}' }
-          catch { "the connection closed as it quit: $($_.Exception.Message)" }
+          # Quit shuts down cleanly (signal.raise_signal, phase 4): the reply arrives and the exit code is 0.
+          Invoke-RestMethod -Method Post -Uri "$url/api/shutdown" -ContentType 'application/json' -Body '{"confirm": true}'
           if (-not $p.WaitForExit(60000)) { throw 'the tutor did not stop after Quit' }
-          "stopped, exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "the tutor stopped with exit code $($p.ExitCode), not 0: Quit didn't shut it down cleanly" }
+          'stopped cleanly'

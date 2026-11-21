@@ -102,7 +102,7 @@ export function CodebasePage() {
         </div>
         {r.private && (
           <Badge>
-            <Lock className="h-3 w-3" /> Private: its code stays on this Mac
+            <Lock className="h-3 w-3" /> Private: its code stays on this computer
           </Badge>
         )}
       </div>
@@ -651,7 +651,7 @@ function Learn({
               checked={r.private}
               onChange={onPrivate}
               label="Private"
-              description="Its code, and anything quoting it (questions, your answers, chats), stays on this Mac: never in the shared database, the phone or the vault's notes."
+              description="Its code, and anything quoting it (questions, your answers, chats), stays on this computer: never in the shared database, the phone or the vault's notes."
             />
           </div>
         </Card>

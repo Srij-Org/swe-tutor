@@ -8,6 +8,7 @@ import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageE
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { island } from '../components/Island'
 import { clearDraft, readDraft, writeDraft } from '../drafts'
+import { isMac } from '../platform'
 import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 
@@ -201,6 +202,12 @@ export function SettingsPage() {
 
       <Card className="mt-6">
         <SectionHeader icon={SlidersHorizontal} title="How the tutor works" subtitle="Which model does what, and what it does by itself." />
+        {s?.shell === false && (
+          <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">
+            Shell questions are off: there's no bash on this computer to run them in. On Windows, install Git for
+            Windows (it includes Git Bash), then quit and reopen SWE Tutor.
+          </p>
+        )}
         {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
         <details className="group mt-4 border border-border p-4">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
@@ -393,8 +400,8 @@ function QuitCard() {
         title="Quit"
         subtitle={
           <>
-            Stops the tutor running on this Mac. Your progress is saved. To start it again, click <em>SWE Tutor</em> in
-            the Dock or Applications.
+            Stops the tutor running on this computer. Your progress is saved. To start it again, open <em>SWE Tutor</em>{' '}
+            {isMac() ? 'from the Dock or Applications.' : 'from the Start menu or your Desktop.'}
           </>
         }
       />

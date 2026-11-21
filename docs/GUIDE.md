@@ -48,7 +48,7 @@ those are the mistakes most worth fixing.
 ### Keyboard
 
 `A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me ·
-`H` hint · `Enter` continue · `⌘↵` leave an answer box so those keys work · `?` every shortcut ·
+`H` hint · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
 `⌘K` jump to any page or topic · `M` the menu, then `1`-`9` for a page.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
@@ -117,7 +117,7 @@ These are for people comfortable with a little more setup. You can ignore them e
   with your marks. A term you've got in one drill counts in every other. Stuck on a design
   question? **Break it down** asks you a few small questions on the section you're on, then gives
   you the question back with your draft.
-- **Reviews on your phone**: the same app online, sharing one database with your Mac. Needs free
+- **Reviews on your phone**: the same app online, sharing one database with your computer. Needs free
   accounts on Supabase and Vercel; see [PHONE.md](PHONE.md).
 
 ## Common questions

@@ -64,18 +64,18 @@ export function MorePage() {
           <BookMarked className="h-4 w-4 text-accent" /> Obsidian notes
         </h2>
         <p className="text-sm text-muted">
-          Your Mac writes the notes; changes made here reach them the next time SWE Tutor runs on it.
+          Your computer writes the notes; changes made here reach them the next time SWE Tutor runs on it.
         </p>
         {sync && (
           <p className="text-sm">
-            {sync.last_synced_at ? `Last written by your Mac ${ago(sync.last_synced_at)}.` : 'Your Mac hasn’t written them yet.'}
+            {sync.last_synced_at ? `Last written by your computer ${ago(sync.last_synced_at)}.` : 'Your computer hasn’t written them yet.'}
             {sync.answers_waiting > 0 && ` ${sync.answers_waiting} answer${sync.answers_waiting === 1 ? '' : 's'} waiting.`}
           </p>
         )}
         {!!sync?.conflicts.length && (
           <div className="rounded-lg bg-warn-soft p-3 text-sm text-warn">
             <p className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="h-4 w-4" /> iCloud kept two copies of {sync.conflicts.length === 1 ? 'a note' : 'some notes'}
+              <AlertTriangle className="h-4 w-4" /> Your sync app kept two copies of {sync.conflicts.length === 1 ? 'a note' : 'some notes'}
             </p>
             <p className="mt-1">Copy anything you wrote into the real note, then delete the copy:</p>
             <ul className="mt-1 list-disc pl-5">
@@ -119,7 +119,7 @@ export function MorePage() {
 
       {budget && (
         <p className="border border-border bg-bg/85 p-4 text-sm text-muted">
-          ${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)} spent on Claude this month. The budget is set on your Mac.
+          ${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)} spent on Claude this month. The budget is set on your computer.
         </p>
       )}
 

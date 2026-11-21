@@ -106,7 +106,7 @@ def install(app: FastAPI) -> None:
         if not path.startswith("/api/"):
             return await call_next(request)
         if not cloud_allows(method, path):
-            return _deny(403, "mac_only", "That needs your Mac: it isn't available on the phone.")
+            return _deny(403, "mac_only", "That needs your computer: it isn't available on the phone.")
         settings = get_settings()
         if path != "/api/health" and not (settings.session_secret and settings.auth_password_hash):
             return _deny(503, "setup", "Sign-in isn't set up: add TUTOR_SESSION_SECRET and TUTOR_AUTH_PASSWORD_HASH to "
@@ -122,8 +122,8 @@ def install(app: FastAPI) -> None:
             if method != "GET" and not _same_origin(request):
                 return _deny(403, "origin", "That request didn't come from this site.")
         if path != "/api/health" and await run_in_threadpool(_schema_state) == "behind":
-            return _deny(503, "schema", "The database is waiting for an update from your Mac: start SWE Tutor "
-                                        "on the Mac once, then try again.")
+            return _deny(503, "schema", "The database is waiting for an update from your computer: start SWE "
+                                        "Tutor on your computer once, then try again.")
         response = await call_next(request)
         if path in ("/api/logout-all",):
             forget_epoch()

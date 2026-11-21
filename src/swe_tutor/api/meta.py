@@ -22,6 +22,7 @@ from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm.client import PRICES, budget_status, llm
+from swe_tutor.runner import shell_runner
 from swe_tutor.vault import catchup_sync
 
 log = logging.getLogger(__name__)
@@ -56,6 +57,8 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         "mode": s.mode,
         "capabilities": caps(),
         "vault_sync": catchup_sync.waiting(db),
+        # Shell questions need a bash (Git Bash on Windows): Settings says why they're off without one.
+        "shell": not cloud() and shell_runner.available(),
     }
 
 

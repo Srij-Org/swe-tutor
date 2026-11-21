@@ -893,8 +893,10 @@ export type StatusData = {
   vault_error: string | null
   onboarded: boolean
   budget: Budget
-  /** local: the Mac's app. cloud: the phone's deployment (reviews only). */
+  /** local: the app on your computer. cloud: the phone's deployment (reviews only). */
   mode?: 'local' | 'cloud'
+  /** Whether shell questions can run here: false with no bash (Windows without Git Bash). */
+  shell?: boolean
   capabilities?: Record<string, boolean>
   /** When the Mac last wrote the vault for changes made elsewhere (vault/catchup_sync.py). */
   vault_sync?: VaultSync
