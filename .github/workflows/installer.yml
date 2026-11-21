@@ -50,6 +50,7 @@ jobs:
           $url = 'http://127.0.0.1:8765'
           $p = Start-Process .venv\Scripts\python.exe -ArgumentList '-m', 'swe_tutor', '--no-browser' -PassThru `
             -RedirectStandardOutput tutor.log -RedirectStandardError tutor-errors.log
+          $null = $p.Handle  # PowerShell 5.1 only reports ExitCode for a process whose handle was read while it ran
           $deadline = (Get-Date).AddSeconds(300)
           while ($true) {
             # /api/status, as the launchers ask (/api/health is the phone deployment's only).
