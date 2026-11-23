@@ -1,5 +1,5 @@
-import { render } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { Markdown } from './Markdown'
 import { MathsNotation } from './math/notation'
 
@@ -32,5 +32,29 @@ describe('Markdown', () => {
     const { container } = render(<Markdown>{'It costs $5 to compute $2^{10}$, about $4h$ in total.'}</Markdown>)
     expect(container.querySelectorAll('.katex')).toHaveLength(2)
     expect(container.textContent).toContain('It costs $5 to compute')
+  })
+})
+
+describe('Markdown code blocks', () => {
+  it('label the language they were written in, and copy their code', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { container } = render(<Markdown>{'```python\nx = 1 < 2\nprint(x)\n```'}</Markdown>)
+    const bar = container.querySelector('.code-block-bar')!
+    expect(bar.textContent).toContain('python')
+    expect(container.querySelector('pre .hljs-number')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(writeText).toHaveBeenCalledWith('x = 1 < 2\nprint(x)')
+    expect(await screen.findByText('Copied')).toBeTruthy()
+  })
+
+  it('leave an unlabelled block unlabelled, even when its colours are guessed', () => {
+    const { container } = render(<Markdown>{'```\ndef f():\n    return 1\n```'}</Markdown>)
+    expect(container.querySelector('.code-block-bar span')?.textContent).toBe('')
+  })
+
+  it('keep inline code as it was', () => {
+    const { container } = render(<Markdown>{'Call `save()` here.'}</Markdown>)
+    expect(container.querySelector('.code-block')).toBeNull()
   })
 })
