@@ -599,6 +599,31 @@ main {
   font-size: 0.85rem;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
+/* A code block: a slim bar (its language, and Copy) on top of the code, as one panel. */
+.prose-tutor .code-block {
+  margin: 1.4em 0;
+  background: var(--code-bg);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.prose-tutor .code-block > pre {
+  margin: 0;
+  box-shadow: none;
+  padding-top: 0.6em;
+}
+.code-block-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--code-muted) 22%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--code-muted);
+  text-transform: lowercase;
+}
 .prose-tutor :where(h1, h2, h3, h4) {
   letter-spacing: -0.015em;
 }
@@ -877,54 +902,58 @@ mark.concept-mark.is-active {
   }
 }
 
-/* Code (highlight.js): warm, on the code ground (charcoal in the dark theme, paper in ash). */
+/* Code (highlight.js): full colour, one hue per role, on the code ground (charcoal in the dark theme,
+ * paper in ash). Every colour is at least 4.5:1 on its ground. CodeEditor.tsx uses the same. The
+ * brain's "red and orange only" rule is for light, not code. */
 .hljs {
   color: var(--code-text);
   background: transparent;
 }
 .hljs-comment,
 .hljs-quote {
-  color: #8f7568;
+  color: #7f848e;
   font-style: italic;
 }
 .hljs-keyword,
 .hljs-selector-tag,
 .hljs-doctag {
-  color: #ff7a5c;
+  color: #c678dd;
 }
 .hljs-string,
 .hljs-regexp,
 .hljs-template-tag,
 .hljs-template-variable {
-  color: #e6c06e;
+  color: #98c379;
 }
 .hljs-number,
 .hljs-literal,
 .hljs-symbol,
 .hljs-bullet {
-  color: #ffb48a;
+  color: #d19a66;
 }
 .hljs-title,
 .hljs-section,
 .hljs-title.function_ {
-  color: #ffae3d;
+  color: #61afef;
 }
 .hljs-built_in,
 .hljs-type,
 .hljs-title.class_,
 .hljs-class .hljs-title {
-  color: #ff9466;
+  color: #56b6c2;
 }
 .hljs-attr,
 .hljs-attribute,
-.hljs-property,
+.hljs-property {
+  color: #e06c75;
+}
 .hljs-variable,
 .hljs-params {
-  color: #f3c9b0;
+  color: var(--code-text);
 }
 .hljs-meta,
 .hljs-meta .hljs-keyword {
-  color: #9ccf8a;
+  color: #e5c07b;
 }
 .hljs-addition {
   color: #9ccf8a;
@@ -937,51 +966,51 @@ mark.concept-mark.is-active {
 .hljs-emphasis {
   font-style: italic;
 }
-/* Ash: code on paper, in rust and charcoal. */
+/* Ash: the same hues as darker inks, for paper. */
 :root[data-theme="light"] {
   .hljs-comment,
   .hljs-quote {
-    color: #8b8079;
+    color: #6b6460;
   }
   .hljs-keyword,
   .hljs-selector-tag,
   .hljs-doctag {
-    color: #b4441c;
+    color: #8a2fb0;
   }
   .hljs-string,
   .hljs-regexp,
   .hljs-template-tag,
   .hljs-template-variable {
-    color: #74581a;
+    color: #3d7020;
   }
   .hljs-number,
   .hljs-literal,
   .hljs-symbol,
   .hljs-bullet {
-    color: #9a4a1c;
+    color: #a04800;
   }
   .hljs-title,
   .hljs-section,
   .hljs-title.function_ {
-    color: #8c2f12;
+    color: #1d5cb8;
   }
   .hljs-built_in,
   .hljs-type,
   .hljs-title.class_,
   .hljs-class .hljs-title {
-    color: #a3401f;
+    color: #0b6b75;
   }
   .hljs-attr,
   .hljs-attribute,
-  .hljs-property,
-  .hljs-variable,
-  .hljs-params {
-    color: #5c3a2a;
+  .hljs-property {
+    color: #ab2734;
   }
   .hljs-meta,
-  .hljs-meta .hljs-keyword,
+  .hljs-meta .hljs-keyword {
+    color: #7d5c00;
+  }
   .hljs-addition {
-    color: #4b7a35;
+    color: #3d7020;
   }
   .hljs-deletion {
     color: #ad2a3a;

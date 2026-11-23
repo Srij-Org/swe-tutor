@@ -10,17 +10,17 @@ import { LEAVE_ANSWER } from './ui'
 self.MonacoEnvironment = { getWorker: () => new editorWorker() }
 loader.config({ monaco })
 
-// Warm editor themes: charcoal for Ember, paper for Ash; no blue in the code (index.css has the same
-// colours for highlighted code in lessons).
+// Editor themes: charcoal for Ember, paper for Ash, with code in full colour (index.css has the same
+// colours for highlighted code in lessons and the code viewer).
 monaco.editor.defineTheme('ember', {
   base: 'vs-dark',
   inherit: true,
   rules: [
-    { token: 'comment', foreground: '8f7568', fontStyle: 'italic' },
-    { token: 'keyword', foreground: 'ff7a5c' },
-    { token: 'string', foreground: 'e6c06e' },
-    { token: 'number', foreground: 'ffb48a' },
-    { token: 'type', foreground: 'ff9466' },
+    { token: 'comment', foreground: '7f848e', fontStyle: 'italic' },
+    { token: 'keyword', foreground: 'c678dd' },
+    { token: 'string', foreground: '98c379' },
+    { token: 'number', foreground: 'd19a66' },
+    { token: 'type', foreground: '56b6c2' },
     { token: 'identifier', foreground: 'f3e3d6' },
     { token: 'delimiter', foreground: 'c9a99a' },
   ],
@@ -45,11 +45,11 @@ monaco.editor.defineTheme('ember-light', {
   base: 'vs',
   inherit: true,
   rules: [
-    { token: 'comment', foreground: '8b8079', fontStyle: 'italic' },
-    { token: 'keyword', foreground: 'b4441c' },
-    { token: 'string', foreground: '74581a' },
-    { token: 'number', foreground: '9a4a1c' },
-    { token: 'type', foreground: 'a3401f' },
+    { token: 'comment', foreground: '6b6460', fontStyle: 'italic' },
+    { token: 'keyword', foreground: '8a2fb0' },
+    { token: 'string', foreground: '3d7020' },
+    { token: 'number', foreground: 'a04800' },
+    { token: 'type', foreground: '0b6b75' },
     { token: 'identifier', foreground: '1d1916' },
     { token: 'delimiter', foreground: '6b625b' },
   ],

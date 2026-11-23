@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowLeft, CircleAlert, Flame, Loader2 } from 'lucide-react'
+import { ArrowLeft, Check, CircleAlert, Copy, Flame, Loader2 } from 'lucide-react'
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -140,6 +140,29 @@ export function Dialog({ label, onClose, className, children }: { label: string;
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** A quiet text button that copies `text` (code, a path, a file:lines reference), saying so briefly. */
+export function CopyText({ text, label = 'Copy', className }: { text: string; label?: string; className?: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(t)
+  }, [copied])
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard?.writeText(text)
+        setCopied(true)
+      }}
+      className={clsx('inline-flex items-center gap-1 text-xs text-muted hover:text-text', className)}
+    >
+      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      <span aria-live="polite">{copied ? 'Copied' : label}</span>
+    </button>
   )
 }
 

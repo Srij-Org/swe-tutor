@@ -8,11 +8,29 @@ import remarkMath from 'remark-math'
 import { escapeLooseDollars } from './math/dollars'
 import { matricesToLatex, MathsNotation } from './math/notation'
 import { MermaidDiagram } from './MermaidDiagram'
+import { CopyText } from './ui'
 
 /** A phrase to mark in the rendered text (e.g. an idea a question relies on). */
 export type Mark = { text: string; key: string; active: boolean }
 
 type HNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HNode[] }
+
+/** Rehype plugin, run before highlighting (which guesses a language for unlabelled blocks): keep the
+ * language a code block was written with, to label it. */
+function rehypeCodeLang() {
+  return (tree: HNode) => {
+    const walk = (node: HNode) => {
+      if (node.tagName === 'code') {
+        const lang = /language-([\w+#.-]+)/.exec(String(node.properties?.className ?? ''))?.[1]
+        if (lang) node.properties = { ...node.properties, dataLang: lang }
+      }
+      node.children?.forEach(walk)
+    }
+    walk(tree)
+  }
+}
+
+const textOf = (n: HNode | undefined): string => (n?.type === 'text' ? (n.value ?? '') : (n?.children ?? []).map(textOf).join(''))
 
 /** Rehype plugin: wrap the first occurrence of each phrase in a <mark>, outside code and maths. */
 function rehypeMarks(marks: Mark[]) {
@@ -77,6 +95,7 @@ export function Markdown({
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[
           rehypeKatex,
+          rehypeCodeLang,
           [rehypeHighlight, { detect: true, ignoreMissing: true }],
           ...(marks?.length ? [rehypeMarks(marks)] : []),
         ]}
@@ -86,7 +105,17 @@ export function Markdown({
             if (code?.tagName === 'code' && String(code.properties?.className ?? '').includes('language-mermaid')) {
               return <MermaidDiagram code={(code.children ?? []).map((c) => c.value ?? '').join('')} />
             }
-            return <pre>{children}</pre>
+            if (code?.tagName !== 'code') return <pre>{children}</pre>
+            const lang = code.properties?.dataLang
+            return (
+              <div className="code-block">
+                <div className="code-block-bar">
+                  <span>{typeof lang === 'string' ? lang : ''}</span>
+                  <CopyText text={textOf(code).replace(/\n$/, '')} />
+                </div>
+                <pre>{children}</pre>
+              </div>
+            )
           },
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer">
