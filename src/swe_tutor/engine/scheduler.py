@@ -7,6 +7,8 @@ one question's answer.
 Implicit reviews (a simplified version of Math Academy's FIRe): successfully working on an
 advanced topic exercises its prerequisites. Prerequisite units that are due soon and heavily
 exercised (edge weight >= 0.5) get a "Good" review for free, which removes redundant reviews.
+Only once a level is confirmed by a spaced review of its own: before that, free credit would push
+its first real test further away, and it never counts as that test.
 """
 
 from collections import defaultdict
@@ -95,10 +97,57 @@ def ensure_unit(db: Session, topic_id: str, level: int, when: datetime | None = 
 
 
 def confirmed(unit: ReviewUnit | None) -> bool:
-    """Whether a learned level has held up over time: passed a spaced review (or was credited
-    by later work). Right answers just after a lesson show performance, which overstates
-    lasting learning (Soderstrom & Bjork, 2015); the first spaced review is the real test."""
-    return unit is not None and (unit.reps - unit.lapses >= 2 or unit.implicit_reps >= 1)
+    """Whether a learned level has held up over time: passed a spaced review of its own. Right
+    answers just after a lesson show performance, which overstates lasting learning (Soderstrom &
+    Bjork, 2015); the first spaced review is the real test. Implicit credit from later work moves
+    the schedule but never confirms (it used to: `reconcile_confirmed`)."""
+    return unit is not None and unit.reps - unit.lapses >= 2
+
+
+# 2: only a level's own spaced reviews confirm it (1: implicit credit counted too).
+CONFIRM_RULE = 2
+
+
+def _ever_held(db: Session, unit: ReviewUnit) -> bool:
+    """Whether the level's own reviews ever reached the confirmed line, replaying its log when a
+    lapse since could have taken it back below."""
+    if confirmed(unit):
+        return True
+    if unit.lapses == 0:
+        return False  # reps only grow, so it was always below the line
+    reps = lapses = 0
+    logs = select(ReviewLog).where(ReviewLog.topic_id == unit.topic_id, ReviewLog.level == unit.level,
+                                   ReviewLog.implicit.is_(False)).order_by(ReviewLog.reviewed_at)
+    for log in db.scalars(logs):
+        reps += 1
+        lapses += log.rating == int(Rating.Again)
+        if reps - lapses >= 2:
+            return True
+    return False
+
+
+def reconcile_confirmed(db: Session) -> list[tuple[str, int]]:
+    """Once per CONFIRM_RULE: a level recorded as confirmed that its own reviews never confirmed
+    (implicit credit alone did, under the old rule) gets an `unconfirmed` progress event, so the
+    Progress count matches what pages show. Its next passed review confirms it again."""
+    from swe_tutor.db.models import ProgressEvent
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import mastery
+
+    if (get_setting(db, "confirm_rule") or 0) >= CONFIRM_RULE:
+        return []
+    net: dict[tuple[str, int], int] = defaultdict(int)
+    for e in db.scalars(select(ProgressEvent).where(ProgressEvent.kind.in_(("confirmed", "unconfirmed")))):
+        net[(e.topic_id, e.level)] += 1 if e.kind == "confirmed" else -1
+    undone = []
+    for unit in db.scalars(select(ReviewUnit).order_by(ReviewUnit.topic_id, ReviewUnit.level)):
+        key = (unit.topic_id, unit.level)
+        if net[key] > 0 and not _ever_held(db, unit):
+            mastery.record_event(db, unit.topic_id, unit.level, "unconfirmed")
+            undone.append(key)
+    set_setting(db, "confirm_rule", CONFIRM_RULE)
+    db.flush()
+    return undone
 
 
 def ensure_units_for_learned(db: Session) -> list[tuple[str, int]]:
@@ -159,12 +208,13 @@ def knock_out_prerequisites(db: Session, graph: Graph, topic_id: str, when: date
                             level: int = 0) -> list[tuple[str, int]]:
     """Give implicit reviews to units a right answer at (topic_id, level) exercised that are due
     soon: the topic's own lower levels (an L2 answer uses the L1 knowledge) and its heavily
-    exercised prerequisites."""
+    exercised prerequisites. Only confirmed ones: an unconfirmed level keeps its own first spaced
+    review rather than having it pushed further away."""
     when = when or now_utc()
     done = []
     for lower in range(1, level):
         unit = db.get(ReviewUnit, (topic_id, lower))
-        if unit is not None and _as_utc(unit.due) <= when + KNOCKOUT_WINDOW:
+        if confirmed(unit) and _as_utc(unit.due) <= when + KNOCKOUT_WINDOW:
             review(db, unit, Rating.Good, when, implicit=True)
             done.append((topic_id, lower))
     for edge in graph.prereqs.get(topic_id, []):
@@ -172,7 +222,7 @@ def knock_out_prerequisites(db: Session, graph: Graph, topic_id: str, when: date
             continue
         for level in range(1, edge.required_level + 1):
             unit = db.get(ReviewUnit, (edge.prereq_id, level))
-            if unit is not None and _as_utc(unit.due) <= when + KNOCKOUT_WINDOW:
+            if confirmed(unit) and _as_utc(unit.due) <= when + KNOCKOUT_WINDOW:
                 review(db, unit, Rating.Good, when, implicit=True)
                 done.append((edge.prereq_id, level))
     return done

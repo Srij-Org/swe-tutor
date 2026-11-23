@@ -1,6 +1,6 @@
 // The menu (M, or Menu in the top frame): the pages, the brain's regions with how much of each is
-// lit, and your status, which the old sidebar held. It opens under the top frame; Esc or M closes
-// it, and 1-8 jump straight to a page.
+// lit, and your status, which the old sidebar held. It opens under the top frame; Esc, M or its own
+// Close put it away, Tab stays inside it, and the number keys jump straight to a page.
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
@@ -8,9 +8,9 @@ import { useEffect, useRef } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { api, type GraphData, type StatusData, type Today } from '../api'
 import { isRepoTrack } from '../brain/regions'
-import { typing } from '../focus'
+import { typing, useFocusTrap } from '../focus'
 import { NAV } from './nav'
-import { Frame, ProgressBar, StreakFlame } from './ui'
+import { Button, Frame, ProgressBar, StreakFlame } from './ui'
 
 export type Warning = { text: string; tone: 'warn' | 'bad'; to?: string }
 
@@ -57,6 +57,9 @@ export function Menu({
 }) {
   const navigate = useNavigate()
   const first = useRef<HTMLAnchorElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  // A modal layer: Tab cycles inside it (its own Close is the way out), never into the frame behind.
+  useFocusTrap(box, open)
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph'), enabled: open })
 
   useEffect(() => {
@@ -86,6 +89,7 @@ export function Menu({
   const t = today
   return (
     <div
+      ref={box}
       id="menu"
       role="dialog"
       aria-modal="true"
@@ -189,7 +193,12 @@ export function Menu({
             </Link>
           ))}
           {status && warns.length === 0 && <p className="font-mono text-xs text-good">all systems fine</p>}
-          <p className="pt-4 font-mono text-xs text-faint">esc to close · 1-{NAV.length} to jump</p>
+          <div className="flex items-center justify-between gap-3 pt-4">
+            <p className="font-mono text-xs text-faint">esc to close · 1-{NAV.length} to jump</p>
+            <Button type="button" variant="ghost" size="sm" className="shrink-0 whitespace-nowrap" onClick={onClose}>
+              Close menu
+            </Button>
+          </div>
         </section>
       </div>
     </div>

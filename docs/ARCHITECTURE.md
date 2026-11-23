@@ -42,10 +42,13 @@ in `api.ts`.
    all levels up to it are mastered. "Right" means a score of at least 0.8 everywhere (on screen,
    stats, the vault, the streak and review ratings: `mastery.CORRECT_SCORE`). A learned level
    only shows as confirmed (✅) once it has passed its first spaced review (`scheduler.confirmed`):
-   right answers just after a lesson overstate lasting learning (Soderstrom & Bjork, 2015).
+   right answers just after a lesson overstate lasting learning (Soderstrom & Bjork, 2015). Only a
+   review of the level itself counts: implicit credit from related work (knock-outs) moves a
+   confirmed level's next review but never confirms one, and isn't given before that first review
+   (levels it used to confirm were taken back once: `scheduler.reconcile_confirmed`).
    Each level's belief holds at most 12 pseudo-answers (`mastery.EVIDENCE_CAP`, about the last
    6 answers), so recent answers count most and old misses fade. A *partly right* answer (0.6
-   up to 0.8) is progress: it doesn't reset the streak, adds no re-test and can't pull a learned
+   up to 0.8, `mastery.PARTLY_SCORE`; amber on screen, the same line) is progress: it doesn't reset the streak, adds no re-test and can't pull a learned
    level down. A learned level survives one miss (it's marked `lapsed` and its review comes back
    soon); a second miss in a row loses it.
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
@@ -173,9 +176,9 @@ in `api.ts`.
     where it goes from there (reviews, topics built on it, the coding block, projects that use
     it) and offers L4/L5 as optional depth (`progression.projects_using`, `can_go_deeper`).
 
-12. **Projects** (`curriculum/projects.yaml`, `engine/project_path.py`): a fixed path of four
-    builds toward an AI product (a notes CLI, a notes API, search by meaning, an LLM tool over
-    your notes). The first is open from the start; each later one opens when its `unlock` topics
+12. **Projects** (`curriculum/projects.yaml`, `engine/project_path.py`): a fixed path of five
+    builds toward an AI product (a notes CLI, your AI-native workflow, a notes API, search by
+    meaning, an LLM tool over your notes). The first is open from the start; each later one opens when its `unlock` topics
     reach their levels and the one before is done. Today shows the active project's next
     milestone. Milestones are reviewed from your repo folder (`llm/projects.py`), which also
     credits the topics the code shows; Claude can still propose projects around your frontier.

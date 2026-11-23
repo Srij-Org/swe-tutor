@@ -4,8 +4,18 @@ Lets you click through every question type in the UI without an API key. Never p
 your real data directory; use it like:
 
     TUTOR_DATA_DIR=/tmp/tutor-demo/data TUTOR_VAULT_DIR="/tmp/tutor-demo/SWE Brain" \
-        uv run python scripts/dev_seed.py
+        uv run python scripts/dev_seed.py [--progress]
+
+`--progress` adds a few weeks of a plausible learner (levels learned and confirmed, reviews due,
+answers with confidence), so Today, Progress, Stats and the Map have something to show: the
+visual check before and after a UI change uses it.
 """
+
+import random
+import sys
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
 
 from swe_tutor.api.app import startup
 from swe_tutor.config import get_settings
@@ -49,6 +59,54 @@ ITEMS = [
 ]
 
 
+# (topic, highest level learned), roughly in the order they were learned.
+LEARNED = [("py-running-code", 3), ("py-values-types", 2), ("py-expressions", 1), ("tool-shell", 2),
+           ("tool-git-basics", 1), ("net-tcp-udp", 1), ("math-vectors", 2), ("math-distributions", 1),
+           ("dsa-arrays-hashing", 1), ("agt-prompting", 1), ("ai-llm-basics", 1)]
+
+
+def seed_progress(db) -> None:
+    from fsrs import Rating
+
+    from swe_tutor.db.models import Attempt, Mastery, ProgressEvent, StudySession
+    from swe_tutor.db.settings_store import set_setting
+    from swe_tutor.engine import scheduler
+    from swe_tutor.llm.grade import _verdict
+
+    rng = random.Random(7)
+    now = datetime.now(UTC)
+    set_setting(db, "onboarded", True)
+    for n, (topic_id, top) in enumerate(LEARNED):
+        for level in range(1, top + 1):
+            when = now - timedelta(days=26 - 2 * n - level)
+            db.add(Mastery(topic_id=topic_id, level=level, alpha=9.0, beta=1.0, direct_attempts=3, streak=3))
+            db.add(ProgressEvent(topic_id=topic_id, level=level, kind="learned", at=when))
+            unit = scheduler.ensure_unit(db, topic_id, level, when)
+            if n % 3:  # two in three have passed their first spaced review
+                scheduler.review(db, unit, Rating.Good, when + timedelta(days=3))
+                confirmed = db.scalars(select(ProgressEvent).where(ProgressEvent.topic_id == topic_id,
+                                                                   ProgressEvent.level == level,
+                                                                   ProgressEvent.kind == "confirmed")).one()
+                confirmed.at = when + timedelta(days=3)
+    items = list(db.scalars(select(Item).where(Item.topic_id == "py-running-code")))
+    for day in range(21, 0, -1):
+        if rng.random() < 0.35:
+            continue  # a day off
+        start = now - timedelta(days=day, hours=rng.randint(0, 4))
+        session = StudySession(kind="daily", started_at=start, ended_at=start + timedelta(minutes=45), state={},
+                               summary={})
+        db.add(session)
+        db.flush()
+        at = start
+        for _ in range(rng.randint(6, 14)):
+            at += timedelta(minutes=rng.randint(2, 4))
+            confidence = rng.randint(1, 4)
+            score = 1.0 if rng.random() < 0.45 + 0.12 * confidence else rng.choice([0.0, 0.5, 0.7])
+            db.add(Attempt(item_id=rng.choice(items).id, session_id=session.id, context="practice", response={},
+                           confidence=confidence, duration_ms=rng.randint(30, 240) * 1000, score=score,
+                           feedback={"verdict": _verdict(score)}, created_at=at))
+
+
 def main() -> None:
     settings = get_settings()
     assert "tutor.db" in str(settings.db_path) and "/Documents/" not in str(settings.data_dir), "use a temp TUTOR_DATA_DIR"
@@ -59,7 +117,11 @@ def main() -> None:
             base = {"choices": [], "answer_index": -1, "expected_output": "", "lines": [], "starter_code": "", "tests": "",
                     "reference_answer": "", "rubric": [], "explanation": ""}
             db.add(Item(topic_id="py-running-code", level=level, kind=kind, prompt=prompt, data={**base, **data}, model="dev-seed"))
-    print(f"Seeded demo lesson and {len(ITEMS)} items into {settings.db_path}")
+        if "--progress" in sys.argv:
+            db.flush()
+            seed_progress(db)
+    extra = " and a few weeks of progress" if "--progress" in sys.argv else ""
+    print(f"Seeded demo lesson and {len(ITEMS)} items{extra} into {settings.db_path}")
 
 
 if __name__ == "__main__":

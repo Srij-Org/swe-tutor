@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { islandError } from '../Island'
 import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
-import { api, CORRECT_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
+import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
@@ -669,7 +669,7 @@ export function FeedbackView({
 }) {
   const f = result.feedback
   const score = result.score ?? 0
-  const verdict = f.verdict ?? (score >= CORRECT_SCORE ? 'correct' : score >= 0.4 ? 'partially_correct' : 'incorrect')
+  const verdict = f.verdict ?? (score >= CORRECT_SCORE ? 'correct' : score >= PARTLY_SCORE ? 'partially_correct' : 'incorrect')
   const [disputing, setDisputing] = useState(false)
   const [reason, setReason] = useState('')
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)

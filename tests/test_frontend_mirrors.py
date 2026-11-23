@@ -1,0 +1,44 @@
+"""The frontend keeps copies of a few backend facts (thresholds, the names of question kinds).
+These tests read the TypeScript sources and keep the copies in step, so a new kind can't ship
+showing its raw code and the screen can't disagree with the engine about what "right" means."""
+
+import re
+import typing
+from pathlib import Path
+
+from swe_tutor.engine import mastery
+from swe_tutor.engine.session import EXPECTED_SECONDS
+from swe_tutor.llm.schemas import ItemKind
+
+FRONTEND = Path(__file__).resolve().parents[1] / "frontend" / "src"
+KINDS = set(typing.get_args(ItemKind))
+
+
+def _ts_number(path: Path, name: str) -> float:
+    match = re.search(rf"export const {name} = ([0-9.]+)", path.read_text())
+    assert match, f"{name} not found in {path.name}"
+    return float(match.group(1))
+
+
+def _ts_record_keys(path: Path, name: str) -> set[str]:
+    """The keys of an exported `Record<string, string>` object literal."""
+    body = re.search(rf"export const {name}: Record<string, string> = \{{(.*?)\n\}}", path.read_text(), re.S)
+    assert body, f"{name} not found in {path.name}"
+    return set(re.findall(r"(\w+):\s*'", body.group(1)))
+
+
+def test_the_screen_and_the_engine_share_one_meaning_of_right_and_partly_right():
+    api = FRONTEND / "api.ts"
+    assert _ts_number(api, "CORRECT_SCORE") == mastery.CORRECT_SCORE
+    # "Partly right" on screen is exactly the engine's: progress, no re-test, FSRS "Hard".
+    assert _ts_number(api, "PARTLY_SCORE") == mastery.PARTLY_SCORE == mastery.FORGOTTEN_BELOW
+
+
+def test_every_question_kind_has_a_name_on_screen():
+    """Without one, a question shows its raw code ("planted bug", "two tier")."""
+    assert KINDS - _ts_record_keys(FRONTEND / "labels.ts", "KIND_LABEL") == set()
+
+
+def test_every_question_kind_has_an_expected_time():
+    """It decides when an answer counts as slow (session._slow)."""
+    assert KINDS - EXPECTED_SECONDS.keys() == set()

@@ -92,11 +92,11 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
 
 
 def history(db: Session) -> dict[str, Any]:
-    """Every level learned, confirmed, lost or forgotten (inferred, then given up), on your own
-    calendar's days, oldest first. The Map's "since last week" (and the Progress replay) rebuild the
-    brain on a past day from today's by undoing what came after it. Depth only: past recall isn't
-    stored. Levels the diagnostic inferred have no event of their own: they count as held from the
-    start until they're forgotten."""
+    """Every level learned, confirmed (or unconfirmed: scheduler.reconcile_confirmed), lost or
+    forgotten (inferred, then given up), on your own calendar's days, oldest first. The Map's "since
+    last week" (and the Progress replay) rebuild the brain on a past day from today's by undoing
+    what came after it. Depth only: past recall isn't stored. Levels the diagnostic inferred have no
+    event of their own: they count as held from the start until they're forgotten."""
     events = db.scalars(select(ProgressEvent).order_by(ProgressEvent.at, ProgressEvent.id))
     return {
         "today": datetime.now().astimezone().date().isoformat(),

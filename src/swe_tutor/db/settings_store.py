@@ -85,6 +85,8 @@ DEFAULTS: dict[str, Any] = {
     "fsrs_fitted_reviews": 0,
     # Past answers re-scored under the current mastery rules (engine/rescore.py), crediting only.
     "rescore_version": 0,
+    # Confirmations recorded under the rule before this (engine/scheduler.py reconcile_confirmed).
+    "confirm_rule": 0,
     # The most the phone's deployment spends writing questions in a day (engine/prepare.py).
     "cloud_daily_generation_usd": 2.0,
     # Bumped by "Sign out everywhere": every phone sign-in from before stops working (api/auth.py).

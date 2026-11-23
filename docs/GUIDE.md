@@ -18,7 +18,9 @@ Almost everything is a question, because answering from memory is what makes thi
 - **Prerequisites**: some topics need others first. A topic opens once the topics it needs are deep
   enough. The set of topics you can start right now is your **frontier**.
 - **Reviews** are quick questions on things you've learned, timed so each comes back just as you're
-  about to forget it. A level only shows as confirmed (✅) after its first review.
+  about to forget it. A level only shows as confirmed (✅) after a review of that level itself goes
+  right. Getting a related question right moves a review's date, but never confirms it for you.
+  An answer is *partly right* (amber) from 0.6 up to 0.8: it keeps your run of right answers going.
 
 You don't need to manage any of this. Press **Start today's session** and the app picks for you.
 
@@ -68,7 +70,7 @@ does).
 | **Today** | Start a session, see what's due, your active project, and the brain of what you know |
 | **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
 | **Library** | Short videos and articles the tutor found for topics you're studying. Mark one done and you get a few questions on it later |
-| **Projects** | Four builds that tie the tracks together (a notes app in the terminal, then an API, then search by meaning, then an AI tool). Each milestone is reviewed from the code in your own folder |
+| **Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
 | **Stats** | Questions per day, how well your confidence matches your results, and what Claude has cost |
 | **Settings** | About you, your budget and weekly target, which Claude model does what, your notes, and the curriculum |

@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Item
-from swe_tutor.engine.mastery import CORRECT_SCORE
+from swe_tutor.engine.mastery import CORRECT_SCORE, PARTLY_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
@@ -32,7 +32,7 @@ class Outcome:
 
 
 def _verdict(score: float) -> str:
-    return "correct" if score >= CORRECT_SCORE else "partially_correct" if score >= 0.4 else "incorrect"
+    return "correct" if score >= CORRECT_SCORE else "partially_correct" if score >= PARTLY_SCORE else "incorrect"
 
 
 def _normalise_output(text: str) -> str:

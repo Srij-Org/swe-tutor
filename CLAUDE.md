@@ -34,7 +34,8 @@ for the phone). Frontend uses pnpm.
   A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
   `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
 - Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix.
-- "Right" is `mastery.CORRECT_SCORE` (0.8) everywhere; reference it rather than a literal.
+- "Right" is `mastery.CORRECT_SCORE` (0.8) and "partly right" is `mastery.PARTLY_SCORE` (0.6) everywhere;
+  reference them rather than literals (`api.ts` mirrors both; `tests/test_frontend_mirrors.py` checks).
 - Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without
   threads: queued jobs wait until a test calls `preparer.drain()`; conftest resets the queue.
 - Any query that picks bank questions filters `Item.application_id.is_(None)` (as
@@ -59,8 +60,9 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
 - **Curriculum**: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core
   concept); `tests/test_curriculum.py` validates both. Track ids that get special question kinds are
   in `generate.kinds_for`.
-- **Added topics** (catch-ups, research, interview proposals) live in `data/added-topics.yaml`, the
-  learner's data. Pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curriculum`
+- **Added topics**: catch-ups and interview proposals live in `data/added-topics.yaml`, the learner's
+  data; approved curriculum research goes in `curriculum/custom/added-topics.yaml`
+  (`llm/curriculum_research.py`). Pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curriculum`
   call that syncs the DB (tests pass none). `additions=` also loads each repo's
   `data/repos/*/imported-track.yaml`.
 - **Session step type**: handle it in `prepare.needs`/`readiness`/`step_key` (or a preset
@@ -144,7 +146,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Overlays use `Dialog` (`ui.tsx`); shortcut handlers use `typing()`/`acting()` (`focus.ts`).
 - Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a
   link styled as a button is a `LinkButton`.
-- Counts go through `plural()` (`text.ts`), question kinds through `kindLabel()` (`labels.ts`).
+- Counts go through `plural()` (`text.ts`), question kinds through `kindLabel()` (`labels.ts`; every
+  `ItemKind` needs a label, `tests/test_frontend_mirrors.py`).
 - Tones are `accent | muted | good | warn | bad` only: green, amber and red mean status.
 
 ## Installer (START-HERE.md, `scripts/install.sh`)
