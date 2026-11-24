@@ -1,6 +1,10 @@
 // What the browser has and jsdom doesn't, for component tests.
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+
+// findBy/waitFor give up after this long. The 1 s default is too tight on CI's slower machines
+// (Windows runners took 1.2 s on a session test): a real failure still fails, just later.
+configure({ asyncUtilTimeout: 5000 })
 
 afterEach(() => {
   cleanup()
