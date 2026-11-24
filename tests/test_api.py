@@ -445,6 +445,16 @@ def test_progression_shape(client):
     assert p["path"][0]["state"] == "available"  # the first project is open from the start
 
 
+def test_labs_lists_each_lab_and_a_session_needs_a_topic_started(client):
+    labs = client.get("/api/labs").json()["labs"]
+    sql = next(lab for lab in labs if lab["id"] == "sql")
+    assert [t["id"] for t in sql["topics"]] == ["db-sql-basics", "db-sql-joins"]
+    assert sql["ready"] is False and sql["questions"] == 0
+    r = client.post("/api/sessions/lab", json={"lab": "sql"})
+    assert r.status_code == 400 and "Relational model and SQL basics" in r.text
+    assert client.post("/api/sessions/lab", json={"lab": "nope"}).status_code == 404
+
+
 def test_pulse_has_what_every_page_shows_and_starts_no_writing(client):
     """The menu, the brain's callouts and the palette read /pulse: unlike /today it never queues
     the session's questions to be written ahead (that costs money, and only Today needs it)."""

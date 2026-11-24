@@ -60,7 +60,7 @@ KEEP_GOING_MINUTES = 15
 # back as an ordinary quick review (_requeue_review).
 TRANSFER_EVERY = 3
 TRANSFER_LEVEL = 3
-TRANSFER_KINDS = ("fix", "modify", "scenario", "numeric", "shell", "review_diff")
+TRANSFER_KINDS = ("fix", "modify", "scenario", "numeric", "shell", "sql", "review_diff")
 TRANSFER_MINUTES = 5
 
 
@@ -104,7 +104,8 @@ def review_step(graph: Graph, unit: ReviewUnit) -> dict[str, Any]:
     level, an application question (`kinds` the track asks that level in, `transfer`)."""
     step: dict[str, Any] = {"type": "review", "topic_id": unit.topic_id, "level": unit.level}
     if unit.level >= TRANSFER_LEVEL and unit.reps % TRANSFER_EVERY == 0:
-        offered = generate.kinds_for(graph.topics[unit.topic_id].track_id, unit.level)
+        topic = graph.topics[unit.topic_id]
+        offered = generate.kinds_for(topic.track_id, unit.level, lab=topic.lab)
         kinds = [k for k in TRANSFER_KINDS if k in offered]
         if kinds:
             step.update(kinds=kinds, transfer=True)
@@ -124,6 +125,7 @@ EXPECTED_SECONDS = {
     "modify": 600,
     "fix": 600,
     "shell": 420,
+    "sql": 300,
     "scenario": 600,
     "review_diff": 600,
     "design": 1200,
@@ -938,12 +940,59 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
     return s
 
 
+# Labs (Practice -> Labs): a topic's `lab:` makes its questions hands-on (Topic.lab). A lab session
+# practises the lab's learned topics with those questions, then teaches the next one you can start.
+LAB_KINDS = {"sql": ["sql"]}
+LAB_LEVEL_CAP = 3  # labs practise L1-L3; deeper levels are about trade-offs, asked in words
+LAB_QUESTIONS = 2  # on a learned topic's deepest lab level, plus one on the level below
+
+
+def lab_topics(graph: Graph, lab: str) -> list[Topic]:
+    """The lab's topics, in curriculum order."""
+    return sorted((t for t in graph.topics.values() if t.lab == lab),
+                  key=lambda t: (graph.tracks[t.track_id].order_index, t.order_index))
+
+
+def plan_lab(db: Session, graph: Graph, lab: str, minutes: int | None = None) -> list[dict[str, Any]]:
+    edges = mastery.topic_edges(db)
+    topics = lab_topics(graph, lab)
+    steps: list[dict[str, Any]] = []
+    for t in topics:
+        top = min(edges.get(t.id, 0), LAB_LEVEL_CAP)
+        if top >= 1:
+            levels = [top] * LAB_QUESTIONS + ([top - 1] if top > 1 else [])
+            steps += [{"type": "practice", "topic_id": t.id, "level": lvl, "kinds": LAB_KINDS[lab], "lab": lab}
+                      for lvl in levels]
+    open_now = {f.topic_id: f for f in compute_frontier(graph, edges)}
+    after = next((t for t in topics if t.id in open_now and edges.get(t.id, 0) < min(t.target_level, LAB_LEVEL_CAP)),
+                 None)
+    if after is not None:
+        steps += topic_block(db, after.id, open_now[after.id].level, stats.studied_lessons(db))
+    return fit_to_minutes(steps, minutes) if minutes else steps
+
+
+def start_lab(db: Session, lab: str, minutes: int | None = None) -> StudySession:
+    """A lab session (`plan_lab`). Nothing to do yet: says which topic to learn first."""
+    graph = load_graph(db)
+    if lab not in LAB_KINDS:
+        raise KeyError(lab)
+    steps = plan_lab(db, graph, lab, minutes)
+    if not steps:
+        first = lab_topics(graph, lab)[0]
+        raise ValueError(f"Nothing to practise yet: the lab starts with {first.name}, once its prerequisites are learned.")
+    s = StudySession(kind="focus", state={"queue": steps, "current": None, "history": [], "requeued": [],
+                                          "practice_counts": {}, "lab": lab})
+    db.add(s)
+    db.flush()
+    return s
+
+
 # Test out: two harder questions at a topic's target depth. Both right shows the levels below are
 # known (like the diagnostic's inference), so their lessons and practice are skipped; a miss
 # means learning it the usual way, which follows straight on. Long kinds (whole programs, design
 # write-ups) are left out: a test out should take minutes.
 TESTOUT_QUESTIONS = 2
-TESTOUT_SKIP_KINDS = ("code", "design", "shell", "review_diff", "prompt", "delegate")
+TESTOUT_SKIP_KINDS = ("code", "design", "shell", "sql", "review_diff", "prompt", "delegate")
 
 
 def start_testout(db: Session, topic_id: str) -> StudySession:
@@ -952,7 +1001,7 @@ def start_testout(db: Session, topic_id: str) -> StudySession:
     level = topic.target_level
     if mastery.topic_edges(db).get(topic_id, 0) >= level:
         raise ValueError("You already know this topic to its target depth")
-    kinds = [k for k in generate.kinds_for(topic.track_id, level) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
+    kinds = [k for k in generate.kinds_for(topic.track_id, level, lab=topic.lab) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
     queue = [
         {"type": "testout", "topic_id": topic_id, "level": level, "kinds": kinds, "n": i + 1}
         for i in range(TESTOUT_QUESTIONS)
@@ -1100,6 +1149,8 @@ def item_payload(item: Item) -> dict[str, Any]:
             {"input": c["input"], "expected": c["expected"]} for c in item.data.get("cases", []) if c.get("visible")
         ]
         p["check"] = item.data.get("check", "label")
+    if item.kind == "sql":  # the tables to query (the SQL that makes them); never the expected rows
+        p["starter_code"] = item.data.get("starter_code", "")
     if item.kind == "delegate" and item.data.get("starter_code"):  # the interface to specify
         p["starter_code"] = item.data["starter_code"]
     if item.kind in ("parsons", "trace"):
@@ -1123,7 +1174,8 @@ def item_payload(item: Item) -> dict[str, Any]:
 def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
     if step.get("kinds"):  # a step that asks for particular kinds (the coding block)
         return step["kinds"]
-    return generate.kinds_for_step(graph.topics[step["topic_id"]].track_id, step["type"], step["level"])
+    topic = graph.topics[step["topic_id"]]
+    return generate.kinds_for_step(topic.track_id, step["type"], step["level"], lab=topic.lab)
 
 
 def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[int]) -> Item | None:
@@ -1290,10 +1342,12 @@ def _take_next(
 def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
     Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
-    (chosen for a task type, at a level you've reached: engine/codebase_prep.py)."""
+    (chosen for a task type, at a level you've reached: engine/codebase_prep.py) and a lab's
+    (hands-on practice on levels you've learned is what a lab is for: `plan_lab`)."""
     return (
         step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
         and not step.get("catchup")
+        and not step.get("lab")
         and not (step.get("prep") and step.get("item_id"))
         and not step.get("interview")
         and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))

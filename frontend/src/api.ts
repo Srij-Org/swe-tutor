@@ -215,6 +215,7 @@ export type ItemPayload = {
     | 'modify'
     | 'fix'
     | 'shell'
+    | 'sql'
     | 'numeric'
     | 'scenario'
     | 'review_diff'
@@ -389,6 +390,18 @@ export type PastStep = { index: number; count: number } & (
   | { type: 'lesson'; step: StepInfo; topic: TopicRef; lesson: Lesson }
 )
 
+/** A query's result on an SQL question's tables (runner/sql_runner.py). */
+export type SqlRun = { columns: string[]; rows: unknown[][]; error: string; truncated: boolean }
+
+/** A hands-on lab (Practice -> Labs) and the topics it practises. */
+export type Lab = {
+  id: string
+  name: string
+  questions: number
+  ready: boolean
+  topics: { id: string; name: string; edge: number; target: number }[]
+}
+
 export type StepInfo = {
   type: string
   topic_id: string
@@ -471,6 +484,8 @@ export type Feedback = {
   diff?: string
   /** Shell questions: what your commands printed, what the check said, and the folder afterwards. */
   shell?: { stdout: string; stderr: string; check: string; files: string; error: string }
+  /** An SQL question: your query's result (or its error), and what's off about it. */
+  sql?: SqlRun & { note: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
   points?: InterviewPointMark[]
   /** Interview drills: the strictness stage it was marked at, time over budget, model answers to the follow-ups. */

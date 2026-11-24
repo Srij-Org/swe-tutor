@@ -19,7 +19,7 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import open_book, prompt_runner, prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
-from swe_tutor.runner import numeric, shell_runner
+from swe_tutor.runner import numeric, shell_runner, sql_runner
 from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
 
 log = logging.getLogger(__name__)
@@ -33,8 +33,9 @@ REVIEW_TRACKS = {"backend", "databases", "infra", "distributed", "data-eng", "ml
                  "frontend", "codebase", "systems", "networking"}
 
 
-def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
-    """Which question kinds suit a (track, level). The first kind is the most typical."""
+def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | None = None) -> list[str]:
+    """Which question kinds suit a (track, level), or a lab topic's level (`Topic.lab`). The first
+    kind is the most typical."""
     code = track_id in CODE_TRACKS
     if diagnostic:
         # Quick, auto-graded kinds keep the diagnostic fast and cheap.
@@ -43,6 +44,10 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
         if track_id in MATHS_TRACKS:
             return ["mcq", "numeric", "two_tier"]
         return ["mcq", "short"]
+    if lab == "sql" and level <= 3:
+        # SQL is learned by writing queries that run: one query on a throwaway database, marked on
+        # its result (runner/sql_runner.py), recall first at L1.
+        return {1: ["mcq", "sql", "short"], 2: ["sql", "two_tier", "short", "mcq"], 3: ["sql", "scenario", "short"]}[level]
     if track_id.startswith(REPO_TRACK_PREFIX):
         # A codebase you study (engine/codebase.py): where things are and the path a request takes
         # through them, then why they're built that way, then trade-offs and changes. Its
@@ -178,11 +183,11 @@ def phone_fit(item: Item, track_id: str) -> bool:
     return True
 
 
-def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
+def kinds_for_step(track_id: str, step_type: str, level: int, lab: str | None = None) -> list[str]:
     """The question kinds a session step can be served with."""
     if step_type == "diagnostic":
         return kinds_for(track_id, level, diagnostic=True)
-    kinds = kinds_for(track_id, level)
+    kinds = kinds_for(track_id, level, lab=lab)
     if step_type in ("review", "recall", "retest"):
         return quick_kinds(kinds)
     if step_type == "pretest":
@@ -190,7 +195,7 @@ def kinds_for_step(track_id: str, step_type: str, level: int) -> list[str]:
         return [k for k in ("mcq", "short") if k in kinds] or ["mcq"]
     if step_type == "try_first":
         # A try-first question should be answerable by reasoning, not a full program.
-        kinds = [k for k in kinds if k not in ("code", "shell")] or kinds
+        kinds = [k for k in kinds if k not in ("code", "shell", "sql")] or kinds
     return kinds
 
 
@@ -285,6 +290,9 @@ def check_key(g: GeneratedItem) -> bool:
     if not right:
         log.info("dropping %s: answered blind as %s/%s, keyed %s", g.kind, got.answer, got.reason, letters[g.answer_index])
     return right
+
+
+SQL_MAX_ROWS = 30  # an expected result small enough to read beside yours
 
 
 def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | None:
@@ -384,6 +392,22 @@ def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | No
             return None
         if shell_runner.run_task(g.starter_code, "", g.tests).passed:
             return None  # already done before any command
+    elif g.kind == "sql":
+        if not (g.starter_code.strip() and g.reference_answer.strip()):
+            return None
+        if problem := sql_runner.reference_problem(g.reference_answer):
+            log.info("dropping sql question: %s", problem)
+            return None
+        ref = sql_runner.run_query(g.starter_code, g.reference_answer)
+        if ref.setup_error or ref.error or ref.truncated or not 1 <= len(ref.rows) <= SQL_MAX_ROWS:
+            log.info("dropping sql question: %s", ref.setup_error or ref.error or f"{len(ref.rows)} rows")
+            return None
+        again = sql_runner.run_query(g.starter_code, g.reference_answer)
+        if not sql_runner.compare(ref.as_dict(), again, ordered=True).same:
+            return None  # the same query gave two answers
+        # The answer is the reference's result, worked out now: marking compares with it.
+        g.expected_output = json.dumps({"columns": ref.columns, "rows": ref.rows,
+                                        "ordered": sql_runner.sorts(g.reference_answer)})
     elif g.kind == "numeric":
         if numeric.parse_answer(g.expected_output) is None:
             return None
@@ -757,7 +781,7 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
     """The prompt for a question on the same idea as one you missed (or got right unsure)."""
     item = attempt.item
     topic = graph.topics[item.topic_id]
-    kinds = quick_kinds([item.kind] + [k for k in kinds_for(topic.track_id, item.level) if k != item.kind])
+    kinds = quick_kinds([item.kind] + [k for k in kinds_for(topic.track_id, item.level, lab=topic.lab) if k != item.kind])
     from swe_tutor.engine import mastery
 
     missed = attempt.score < mastery.CORRECT_SCORE or attempt.dont_know

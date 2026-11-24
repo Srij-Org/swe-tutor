@@ -17,7 +17,7 @@ from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import session as sess
 from swe_tutor.llm import generate, grade, tutor
 from swe_tutor.llm.client import LLMError
-from swe_tutor.runner import shell_runner
+from swe_tutor.runner import shell_runner, sql_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
 router = APIRouter()
@@ -83,6 +83,45 @@ def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
     return {"session_id": s.id}
+
+
+class StartLab(BaseModel):
+    lab: str
+    minutes: int | None = None
+
+
+@router.get("/labs")
+def labs(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Practice -> Labs: each lab, its topics and how deep you are in each, its questions so far,
+    and whether a session has anything to do yet."""
+    from sqlalchemy import func, select
+
+    from swe_tutor.curriculum.loader import LABS
+    from swe_tutor.engine.graph import load_graph
+
+    graph = load_graph(db)
+    edges = mastery.topic_edges(db)
+    out = []
+    for lab, name in LABS.items():
+        topics = sess.lab_topics(graph, lab)
+        questions = db.scalar(select(func.count(Item.id)).where(
+            Item.kind.in_(sess.LAB_KINDS[lab]), Item.topic_id.in_([t.id for t in topics]),
+            Item.application_id.is_(None), Item.retired.is_(False))) or 0
+        out.append({"id": lab, "name": name, "questions": questions, "ready": bool(sess.plan_lab(db, graph, lab)),
+                    "topics": [{"id": t.id, "name": t.name, "edge": edges.get(t.id, 0),
+                                "target": min(t.target_level, sess.LAB_LEVEL_CAP)} for t in topics]})
+    return {"labs": out}
+
+
+@router.post("/sessions/lab")
+def start_lab(body: StartLab, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A lab session: hands-on questions on its learned topics, then the next one to learn."""
+    if body.lab not in sess.LAB_KINDS:
+        raise HTTPException(404, "No such lab")
+    s = sess.start_lab(db, body.lab, body.minutes if body.minutes in (15, 30, 45) else None)
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "steps": len(s.state["queue"])}
 
 
 @router.post("/sessions/testout")
@@ -476,6 +515,20 @@ def run_shell(body: ShellBody, db: Session = Depends(get_db)) -> dict[str, Any]:
     run, files = shell_runner.run_commands(item.data.get("starter_code", ""), body.commands)
     return {"stdout": run.stdout, "stderr": run.stderr, "returncode": run.returncode, "timed_out": run.timed_out,
             "files": files}
+
+
+class SqlBody(BaseModel):
+    item_id: int
+    query: str
+
+
+@router.post("/sql/run")
+def run_sql(body: SqlBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Try your query on a fresh copy of an SQL question's tables (doesn't submit)."""
+    item = db.get(Item, body.item_id)
+    if item is None or item.kind != "sql":
+        raise HTTPException(404, "Not an SQL question")
+    return sql_runner.run_query(item.data.get("starter_code", ""), body.query).as_dict()
 
 
 class PromptBody(BaseModel):

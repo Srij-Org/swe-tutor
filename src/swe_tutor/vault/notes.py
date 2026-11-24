@@ -344,8 +344,8 @@ def _right_answer_parts(item: Item) -> str:
         parts.append(_fence("\n".join(d.get("lines", []))))
     elif d.get("reference_answer"):
         ref = d["reference_answer"]
-        lang = "bash" if item.kind == "shell" else "python"
-        parts.append(_fence(ref, lang) if item.kind in ("code", "modify", "fix", "shell") and "```" not in ref
+        lang = {"shell": "bash", "sql": "sql"}.get(item.kind, "python")
+        parts.append(_fence(ref, lang) if item.kind in ("code", "modify", "fix", "shell", "sql") and "```" not in ref
                      else _clip(ref, 4000))
     if d.get("rubric") and item.kind in ("short", "scenario", "design", "review_diff"):
         parts.append("**Key points:**\n" + "\n".join(f"- {r}" for r in d["rubric"]))

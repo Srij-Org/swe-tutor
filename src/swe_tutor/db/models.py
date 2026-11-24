@@ -69,6 +69,9 @@ class Topic(Base):
     # "New to you in a question on ..."). None for the curriculum's own topics.
     added_on: Mapped[str | None] = mapped_column(String, nullable=True)
     added_from: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A hands-on lab that practises it (curriculum `lab:`, one of loader.LABS): its questions run
+    # for real, e.g. SQL on a throwaway database. None for most topics.
+    lab: Mapped[str | None] = mapped_column(String, nullable=True)
 
     track: Mapped[Track] = relationship(back_populates="topics")
 

@@ -82,6 +82,12 @@ Kind-specific rules:
   tests is a bash check script that exits 0 only when the folder ends up right; reference_answer
   is the commands. Say exactly what should end up where. No network, no sudo, nothing outside
   the folder. For predict_output about the shell, put the commands in a ```bash block.
+- sql: a question answered with one SQLite query (SELECT or WITH). starter_code creates and fills
+  2-4 small tables (CREATE TABLE and INSERT, under 40 rows in all) with the rows a careless query
+  gets wrong: NULLs, ties, duplicates, a row with no match. reference_answer is the query; its
+  result is the answer, compared by value (column names aren't marked). Say exactly which columns
+  are wanted, in what order. ORDER BY only when the prompt asks for an order (then order is
+  marked); never LIMIT without ORDER BY; no random() or the current date.
 - numeric: a calculation or estimate with one answer: expected_output is the exact value or
   expression (0.25, 3/4, sqrt(2)/2), tolerance 0.01 (0.5 for estimates). Say the units or form
   expected. For maths and back-of-the-envelope engineering estimates.

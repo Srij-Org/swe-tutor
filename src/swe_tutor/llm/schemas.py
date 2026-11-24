@@ -12,6 +12,8 @@ ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify"
                    "scenario", "review_diff", "design", "two_tier", "prompt", "delegate",
                    # Situations matched to one of 2-3 easily confused ideas (curriculum/contrasts.yaml).
                    "contrast",
+                   # One SQLite query on the question's tables, marked on its result (the SQL lab).
+                   "sql",
                    # Codebase questions only (engine/repo_import.py): where something is, a flow in order, what
                    # a change breaks, and a real function with one line changed.
                    "locate", "trace", "impact", "planted_bug",
@@ -62,6 +64,7 @@ class GeneratedItem(BaseModel):
     starter_code: str = Field(description="code: function signature and docstring to start from; modify: the complete "
                                           "working program to change; fix: the complete program containing the bug; "
                                           "shell: a bash script creating the starting files ('' for an empty folder); "
+                                          "sql: the SQL that creates and fills the tables; "
                                           "otherwise ''")
     tests: str = Field(
         description="code/modify/fix: a pytest file that does `from solution import *`; shell: a bash script that exits "
@@ -69,7 +72,7 @@ class GeneratedItem(BaseModel):
     )
     reference_answer: str = Field(
         description="A model answer. code/modify/fix: the complete correct solution.py; shell: the commands; mcq: why "
-                    "the answer is right."
+                    "the answer is right; sql: the query."
     )
     rubric: list[str] = Field(description="Key points a full-credit answer must contain (short/scenario/design); else []")
     cases: list[PromptCase] = Field(default_factory=list, description="prompt only: 8-12 test cases, 2-3 visible; "
