@@ -57,6 +57,11 @@ beforeEach(() => {
     topics: [{ id: 'rp-tinyshop-architecture', name: 'Tinyshop architecture', summary: '', edge: 0, target: 3, state: 'locked', kind: 'architecture',
       needs: [{ topic_id: 'be-api-design', name: 'API design', level: 1 }] }],
     concepts: [{ id: 'be-api-design', name: 'API design', summary: '', edge: 1, target: 3, state: 'learning', needs: [], why: 'A REST endpoint.', where: [] }],
+    on_the_way: {
+      towards: { id: 'rp-tinyshop-architecture', name: 'Tinyshop architecture' },
+      steps: [{ id: 'net-http', name: 'HTTP', edge: 1, need: 2 }, { id: 'be-web-frameworks', name: 'Web frameworks', edge: 0, need: 2 }],
+      levels_left: 3,
+    },
     stock: [{ topic_id: 'rp-tinyshop-architecture', level: 2, questions: 0, unseen: 0, lesson: false, needs_topup: true }],
     modes_available: MODES,
     commands: { add: '/codebase-profile <path>', update: '/codebase-profile update tinyshop', top_up: '/codebase-profile top-up tinyshop' },
@@ -204,6 +209,14 @@ describe('a codebase', () => {
     expect(screen.getByText('/codebase-profile top-up tinyshop')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/proposals') && (c.body?.approve as string[])[0] === 'be-idem')).toBe(true))
+  })
+  it('shows what Study teaches before its first topic opens, and how far each has to go', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    expect(screen.getByText(/Before Tinyshop architecture opens, Study teaches these first.*3 levels to go/)).toBeTruthy()
+    const path = screen.getByRole('heading', { name: 'On the way' }).closest('.frame') as HTMLElement
+    expect(within(path).getAllByRole('link').map((a) => a.textContent)).toEqual(['HTTP', 'Web frameworks'])
+    expect(within(path).getByText('L1 of L2')).toBeTruthy()
   })
   it('prepares the test env its change tasks run', async () => {
     show('/codebases/tinyshop')

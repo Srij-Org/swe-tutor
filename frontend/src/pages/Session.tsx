@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, S
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step } from '../api'
+import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step, type StepInfo } from '../api'
 import { InterviewStep } from '../components/session/InterviewStep'
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
@@ -220,6 +220,8 @@ export function SessionPage() {
   }, [])
 
   const step = current.data
+  // In a codebase session, a prerequisite step names the codebase topic it's for.
+  const towards = step && 'step' in step ? (step.step as StepInfo | undefined)?.towards : undefined
   useTitle(step && step.type !== 'complete' ? `${step.topic.name}: session` : 'Session')
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
   // A finished session has nothing left to answer: any drafts it left (drafts.ts) go.
@@ -464,6 +466,7 @@ export function SessionPage() {
                 <p className="mt-1 text-xs text-muted">
                   Step {Math.min(progress.done + 1, progress.total)} of ~{progress.total}
                   {progress.minutes_left > 0 && ` · about ${progress.minutes_left} min left`}
+                  {towards && <> · on the way to <span className="text-text">{towards.name}</span></>}
                 </p>
               </>
             )}

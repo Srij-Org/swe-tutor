@@ -291,6 +291,27 @@ def test_with_nothing_of_its_own_open_a_repo_session_teaches_the_concepts_in_the
         set(load_graph(db).ancestors("be-api-design"))
 
 
+def test_its_page_shows_the_path_its_sessions_teach(db, code):
+    """With nothing of its own open, a session teaches the topics in the way: the page lists the same
+    ones (most fundamental first, with how far each has to go), and each step says what it's for."""
+    repo, _ = imported(db, code)
+    graph = load_graph(db)
+    edges = mastery.topic_edges(db)
+    way = codebase.on_the_way(graph, edges, repo)
+    assert way["towards"] == {"id": "rp-tinyshop-architecture", "name": graph.topics["rp-tinyshop-architecture"].name}
+    ids = [s["id"] for s in way["steps"]]
+    assert "be-api-design" in ids and not any(i.startswith("rp-") for i in ids)
+    for i, s in enumerate(way["steps"]):
+        assert s["edge"] < s["need"] and s["name"] == graph.topics[s["id"]].name
+        assert not graph.ancestors(s["id"]) & set(ids[i + 1:])  # nothing it builds on comes after it
+    assert way["levels_left"] == sum(s["need"] - s["edge"] for s in way["steps"])
+    steps = codebase.plan_session(db, graph, repo)
+    assert steps and {st["topic_id"] for st in steps} <= set(ids)
+    assert all(st["towards"] == way["towards"] for st in steps)
+    # Once everything in the way is deep enough, nothing is shown.
+    assert codebase.on_the_way(graph, {t: 5 for t in graph.topics if not t.startswith("rp-")}, repo) is None
+
+
 def test_an_empty_bank_writes_nothing_and_asks_for_a_top_up(db, code):
     from swe_tutor.engine import prepare
 
@@ -419,6 +440,7 @@ def test_codebases_api(client, code):
     assert [t["id"] for t in d["topics"]] == ["rp-tinyshop-architecture", "rp-tinyshop-orders"]
     assert d["breakdown"]["decisions"][1]["provenance"] == "inferred"
     assert {c["id"] for c in d["concepts"]} == {"be-api-design", "be-persistence"}
+    assert d["on_the_way"]["towards"]["id"] == "rp-tinyshop-architecture" and d["on_the_way"]["levels_left"] > 0
     f = client.get("/api/codebases/tinyshop/file", params={"path": "app/db.py"}).json()
     assert f["lines"][5] == "def save(order):" and f["commit"] == code[1]
     assert client.get("/api/codebases/tinyshop/file", params={"path": "nope.py"}).status_code == 404

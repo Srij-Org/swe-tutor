@@ -467,6 +467,28 @@ def as_exchange(step: dict[str, Any], item: Item) -> dict[str, Any]:
 # ---------------------------------------------------------------- sessions
 
 
+def next_own(graph: Graph, edges: dict[str, int], repo: Repo) -> str | None:
+    """The first of its own topics, in reading order, not yet at its depth: what its sessions work towards."""
+    return next((t for t in repo_topics(graph, repo) if edges.get(t, 0) < graph.topics[t].target_level), None)
+
+
+def on_the_way(graph: Graph, edges: dict[str, int], repo: Repo) -> dict[str, Any] | None:
+    """What stands between you and its next topic of its own: the curriculum topics its sessions
+    teach first (`plan_session`), most fundamental first, each with how deep it has to go. None
+    while its next topic is open (or it isn't studying its topics)."""
+    from swe_tutor.engine.frontier import path_order, path_to
+
+    if not studies_topics(repo) or (first := next_own(graph, edges, repo)) is None:
+        return None
+    need = {t: lvl for t, lvl in path_to(graph, edges, first).items() if not is_repo_topic(graph, t)}
+    if not need:
+        return None
+    steps = [{"id": t, "name": graph.topics[t].name, "edge": edges.get(t, 0), "need": need[t]}
+             for t in path_order(graph, need)]
+    return {"towards": {"id": first, "name": graph.topics[first].name}, "steps": steps,
+            "levels_left": sum(s["need"] - s["edge"] for s in steps)}
+
+
 def plan_session(db: Session, graph: Graph, repo: Repo, minutes: int | None = None) -> list[dict[str, Any]]:
     """A repo session: its topics' due reviews, then lessons and practice on the next of its own
     topics you can start, in reading order. While none can start yet (their concepts aren't deep
@@ -487,19 +509,24 @@ def plan_session(db: Session, graph: Graph, repo: Repo, minutes: int | None = No
     if studies_topics(repo):
         open_now = {f.topic_id: f for f in compute_frontier(graph, edges, track_filter=track_id(repo))}
         picks = [(t, open_now[t].level) for t in own if t in open_now][:SESSION_TOPICS]
+    towards = None
     if not picks:
         # Nothing of its own open yet: the concepts in the way of the first locked topic (or, in
         # Concepts mode alone, the concepts it uses that aren't deep enough yet).
-        first_locked = next((t for t in own if edges.get(t, 0) < graph.topics[t].target_level), None)
+        first_locked = next_own(graph, edges, repo)
         need = path_to(graph, edges, first_locked) if first_locked and studies_topics(repo) else {}
-        if not need:
+        if need:
+            towards = {"id": first_locked, "name": graph.topics[first_locked].name}
+        else:
             need = {t: graph.topics[t].target_level for t in concept_topics(graph, repo)
                     if edges.get(t, 0) < graph.topics[t].target_level}
         frontier = {f.topic_id: f for f in compute_frontier(graph, edges)}
         picks = [(t, frontier[t].level) for t in path_order(graph, need) if t in frontier
                  and not is_repo_topic(graph, t)][:CONCEPT_TOPICS]
     for topic_id, level in picks:
-        steps += sess.topic_block(db, topic_id, level, studied)
+        block = sess.topic_block(db, topic_id, level, studied)
+        # What it's for: a lesson on Python expressions in a News Analyser session says so.
+        steps += [{**st, "towards": towards} for st in block] if towards else block
     steps = [{**st, "repo": repo.slug} for st in steps]
     return sess.fit_to_minutes(steps, minutes) if minutes else steps
 

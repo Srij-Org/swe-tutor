@@ -129,7 +129,11 @@ each. Ways the app keeps that down:
 These are for people comfortable with a little more setup. You can ignore them entirely.
 
 - **Interviews** and **Codebases** are set up by [Claude Code](https://claude.com/claude-code)
-  (a separate tool) writing files that the app reads, which saves API credits. The guides are
+  (a separate tool) writing files that the app reads, which saves API credits. A codebase's
+  **Study** button teaches its own topics in reading order; until the first one can open, it
+  teaches the curriculum topics in the way (say, Python and HTTP before a FastAPI codebase), listed
+  under **On the way** on its Learn tab, and each of those steps says which codebase topic it's for.
+  The guides are
   [INTERVIEWS.md](INTERVIEWS.md) and [CODEBASES.md](CODEBASES.md). A codebase can set you change
   tasks, as in a live coding interview: you say your plan, answer a follow-up, then change the real
   code, and the repo's own tests run on your change once you've pressed **Prepare test env** on its
