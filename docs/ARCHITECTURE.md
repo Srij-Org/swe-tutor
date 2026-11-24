@@ -592,6 +592,22 @@ leaves shell questions out. Shell
 questions have a setup script (the starting files), your commands, and a check script whose exit
 status grades them; *Try it* runs your commands without submitting (`POST /api/shell/run`).
 
+## The SQL lab
+
+A topic's `lab: sql` (`Topic.lab`, from the curriculum) makes `sql` its main question kind at L1-L3
+(`generate.kinds_for`): one SQLite query on the question's own small tables, marked on its result.
+`runner/sql_runner.py` builds the tables in memory in a fresh `python -I` child (the same limits,
+and `sandbox-exec` on macOS with no network and no writes at all), then runs your query read-only:
+`PRAGMA query_only` and an authorizer that lets it read and nothing else (no ATTACH, PRAGMA, VACUUM
+INTO, extensions or random()), with caps on SQLite's work and the rows returned. When a question is
+written, its reference query is run twice and its result stored as the answer; a reference that
+can't define one answer (LIMIT without ORDER BY, the current date, random(), no rows) drops the
+question. Marking compares values, not column names, and order only when the reference sorts at
+the top level. *Run it* tries a query without submitting (`POST /api/sql/run`). Practice -> Labs
+(`GET /api/labs`, `POST /api/sessions/lab`, `session.start_lab`) practises the lab's learned topics
+with these questions (steps carry `kinds` and `lab`), then teaches the next lab topic you can start.
+Reviews, diagnostics and test-outs stay quick (no SQL), and the phone never asks one.
+
 ## Talking to Claude
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*

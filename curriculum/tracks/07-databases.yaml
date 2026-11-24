@@ -13,11 +13,13 @@ topics:
     name: Relational model and SQL basics
     summary: Tables, rows, columns and basic SELECT/INSERT/UPDATE/DELETE queries.
     prereqs: [py-values-types@2]
+    lab: sql
     concepts: [table, primary key, SELECT, WHERE, ORDER BY, INSERT, UPDATE]
   - id: db-sql-joins
     name: Joins, aggregation and subqueries
     summary: Combining tables with joins, GROUP BY aggregation, subqueries and CTEs.
     prereqs: [db-sql-basics@3]
+    lab: sql
     concepts: [inner/left join, GROUP BY, HAVING, subquery, CTE, window functions]
   - id: db-data-modelling
     name: Data modelling and normalisation

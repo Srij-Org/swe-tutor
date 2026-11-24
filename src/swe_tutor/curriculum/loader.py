@@ -61,6 +61,7 @@ class TopicSpec:
     levels: dict[str, str]
     prereqs: list[PrereqSpec] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
+    lab: str | None = None  # a hands-on lab that practises it (LABS)
     # Topics added after the track files (curriculum research, catch-ups): when, and why.
     added_on: str | None = None
     added_from: str | None = None
@@ -108,6 +109,7 @@ def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, 
         levels=levels,
         prereqs=[_parse_prereq(p, default_required) for p in t.get("prereqs", [])],
         files=[str(f) for f in t.get("files", [])],
+        lab=str(t["lab"]) if t.get("lab") else None,
         added_on=str(t["added"]) if t.get("added") else None,
         added_from=str(t["because"]) if t.get("because") else None,
     )
@@ -227,6 +229,8 @@ def validate(tracks: list[TrackSpec]) -> None:
             names.add(topic.name.lower())
             if not 1 <= topic.target_level <= 5:
                 raise CurriculumError(f"{topic.id}: target_level must be 1-5")
+            if topic.lab is not None and topic.lab not in LABS:
+                raise CurriculumError(f"{topic.id}: lab must be one of {', '.join(LABS)}")
             topics[topic.id] = topic
 
     for topic in topics.values():
@@ -294,6 +298,10 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
     if additions is not None:
         tracks += repo_tracks(additions.parent / "repos", tracks)
     return tracks
+
+
+# Hands-on labs (Practice -> Labs): a topic's `lab:` says its questions are done for real.
+LABS = {"sql": "SQL"}
 
 
 def is_repo_track(track_id: str | None) -> bool:
@@ -378,6 +386,7 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
             t.files = topic.files
             t.added_on = topic.added_on
             t.added_from = topic.added_from
+            t.lab = topic.lab
             db.add(t)
     db.flush()
 

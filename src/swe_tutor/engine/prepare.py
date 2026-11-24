@@ -353,7 +353,8 @@ class Need:
 def _step_kinds(graph: Graph, step: dict[str, Any]) -> list[str]:
     if step.get("kinds"):  # a step that asks for particular kinds (the coding block)
         return step["kinds"]
-    return generate.kinds_for_step(graph.topics[step["topic_id"]].track_id, step["type"], step["level"])
+    topic = graph.topics[step["topic_id"]]
+    return generate.kinds_for_step(topic.track_id, step["type"], step["level"], lab=topic.lab)
 
 
 def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[int]) -> list[Need]:

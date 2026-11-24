@@ -1,7 +1,8 @@
 import clsx from 'clsx'
 import { Play, RotateCcw } from 'lucide-react'
 import { lazy, Suspense, useState, type InputHTMLAttributes } from 'react'
-import { api, type ItemPayload, type PromptCaseResult } from '../../api'
+import { api, type ItemPayload, type PromptCaseResult, type SqlRun } from '../../api'
+import { plural } from '../../text'
 import { islandError } from '../Island'
 import { Markdown } from '../Markdown'
 import { AS_TYPED, Button } from '../ui'
@@ -327,6 +328,8 @@ export function ItemInput({
       return <CodeInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'shell':
       return <ShellInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'sql':
+      return <SqlInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'change':
       return <ChangeTaskInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'prompt':
@@ -717,6 +720,104 @@ function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dr
         </div>
       )}
       {result && !disabled && <ShellOutput run={result} />}
+    </div>
+  )
+}
+
+/** An SQL question: its tables (the SQL that made them), your query, and Run to see its result
+ * on a fresh copy without submitting. */
+function SqlInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<SqlRun | null>(null)
+  const run = async () => {
+    setRunning(true)
+    try {
+      setResult(await api.post<SqlRun>('/sql/run', { item_id: item.id, query: draft.text ?? '' }))
+    } catch (e) {
+      islandError(e)
+    } finally {
+      setRunning(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <details open className="text-sm">
+        <summary className="cursor-pointer font-medium text-muted">The tables</summary>
+        <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">{item.starter_code}</pre>
+      </details>
+      <label htmlFor={`sql-${item.id}`} className="block text-sm font-medium text-muted">
+        Your query (SQLite, one statement)
+      </label>
+      <textarea
+        {...AS_TYPED}
+        id={`sql-${item.id}`}
+        value={draft.text ?? ''}
+        disabled={disabled}
+        onChange={(e) => setDraft({ text: e.target.value })}
+        rows={7}
+        spellCheck={false}
+        placeholder="SELECT …"
+        className="w-full rounded-lg border border-border bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)] outline-none focus:border-accent"
+      />
+      {!disabled && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={run} loading={running} disabled={!draft.text?.trim()}>
+            <Play className="h-3.5 w-3.5" /> Run it
+          </Button>
+          <span className="text-xs text-muted">Runs on a fresh copy of the tables. Running doesn't submit.</span>
+        </div>
+      )}
+      {result && !disabled && <SqlTable run={result} label="Your result" />}
+    </div>
+  )
+}
+
+/** An SQL question's expected result (generate.validate_item stores it as JSON). */
+export function expectedSql(json: string): { run: SqlRun; ordered: boolean } {
+  const e = JSON.parse(json) as { columns: string[]; rows: unknown[][]; ordered?: boolean }
+  return { run: { columns: e.columns, rows: e.rows, error: '', truncated: false }, ordered: !!e.ordered }
+}
+
+/** A query's result as a table (NULLs shown as NULL), or its error. */
+export function SqlTable({ run, label }: { run: SqlRun; label: string }) {
+  if (run.error) {
+    return (
+      <div>
+        <p className="mb-1 text-xs font-medium text-muted">{label}</p>
+        <pre className="rounded-lg bg-surface-2 p-3 font-mono text-xs whitespace-pre-wrap text-bad">{run.error}</pre>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-muted">
+        {label} <span className="text-faint">· {plural(run.rows.length, 'row')}{run.truncated && ' (the first ones)'}</span>
+      </p>
+      <div className="max-h-64 overflow-auto border border-border">
+        <table className="w-full text-left font-mono text-xs">
+          <caption className="sr-only">{label}</caption>
+          <thead>
+            <tr>
+              {run.columns.map((c, i) => (
+                <th key={i} scope="col" className="border-b border-border bg-surface-2 px-2 py-1 font-medium text-muted">
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {run.rows.map((r, i) => (
+              <tr key={i} className="border-t border-border first:border-t-0">
+                {r.map((v, j) => (
+                  <td key={j} className="px-2 py-1">
+                    {v === null ? <span className="text-faint">NULL</span> : String(v)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

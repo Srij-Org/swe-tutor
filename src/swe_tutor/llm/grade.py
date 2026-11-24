@@ -1,5 +1,6 @@
 """Grading: automatic where the answer is checkable, Claude against a rubric otherwise."""
 
+import json
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -11,10 +12,10 @@ from swe_tutor.engine.mastery import CORRECT_SCORE, PARTLY_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
-from swe_tutor.runner import numeric, shell_runner
+from swe_tutor.runner import numeric, shell_runner, sql_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
-AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "contrast",
+AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "sql", "numeric", "two_tier", "contrast",
               "prompt",
               "delegate", "locate", "trace"}
 # A planted bug: finding the changed line is half the marks, saying what it breaks the other half.
@@ -313,6 +314,20 @@ def grade_shell(item: Item, response: dict) -> Outcome:
     })
 
 
+def grade_sql(item: Item, response: dict) -> Outcome:
+    """Run your query on a fresh copy of the tables and compare its rows with the expected ones."""
+    expected = json.loads(item.data["expected_output"])
+    run = sql_runner.run_query(item.data.get("starter_code", ""), response.get("text", ""))
+    if run.error or run.setup_error:
+        same, note = False, run.error or run.setup_error
+    else:
+        c = sql_runner.compare(expected, run, ordered=bool(expected.get("ordered")))
+        same, note = c.same, c.note
+    score = 1.0 if same else 0.0
+    return Outcome(score, "auto", {"verdict": _verdict(score), "sql": {**run.as_dict(), "note": note},
+                                   "expected_output": item.data["expected_output"], **_reveal(item)})
+
+
 def grade_numeric(item: Item, response: dict) -> Outcome:
     given, expected = response.get("text", ""), item.data["expected_output"]
     tolerance = item.data.get("tolerance") or numeric.DEFAULT_TOLERANCE
@@ -445,6 +460,8 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_code(item, response)
     if item.kind == "shell":
         return grade_shell(item, response)
+    if item.kind == "sql":
+        return grade_sql(item, response)
     if item.kind == "change":
         return grade_change(item, response)
     if item.kind == "numeric":

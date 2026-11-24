@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { islandError } from '../Island'
 import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
-import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type Step } from '../../api'
+import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
@@ -22,7 +22,7 @@ import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ChangeResult } from './ChangeTaskInput'
 import { HeldAnswer } from './Mock'
-import { draftText, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, TestList, toResponse, type Draft } from './ItemInputs'
+import { draftText, expectedSql, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, SqlTable, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
@@ -44,7 +44,7 @@ const ARMED_LABEL: Record<string, string> = {
 const MAX_HINTS = 4
 
 // Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
-const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell',
+const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql',
   'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
 
@@ -809,8 +809,9 @@ export function FeedbackView({
       )}
 
       {f.shell && <ShellOutput run={f.shell} check={f.shell.error || f.shell.check} />}
+      {f.sql && <SqlFeedback run={f.sql} expected={f.expected_output} />}
       {f.repo_tests && <ChangeResult run={f.repo_tests} diff={f.diff} />}
-      {f.expected_output !== undefined && (
+      {f.expected_output !== undefined && kind !== 'sql' && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>
           <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.expected_output || '(nothing)'}</pre>
@@ -945,6 +946,20 @@ export function FeedbackView({
             Dispute grade
           </Button>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** An SQL answer marked: what's off, then your result beside the expected one. */
+function SqlFeedback({ run, expected }: { run: SqlRun & { note: string }; expected?: string }) {
+  const want = expected ? expectedSql(expected) : null
+  return (
+    <div className="space-y-3">
+      {run.note && !run.error && <p className="text-sm">{run.note}</p>}
+      <div className="grid gap-3 md:grid-cols-2">
+        <SqlTable run={run} label="Your result" />
+        {want && <SqlTable run={want.run} label={want.ordered ? 'Expected, in this order' : 'Expected (in any order)'} />}
       </div>
     </div>
   )
