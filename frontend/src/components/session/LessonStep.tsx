@@ -1,8 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState, type ComponentType } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, errorText, type GraphData, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
@@ -14,7 +14,7 @@ import { MathTextarea } from '../math/MathTextarea'
 import { stepScope, textKey, useDraft } from '../../drafts'
 import { StepPaused } from './paused'
 import { MockDebrief } from './Mock'
-import { Badge, Button, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
+import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
 export type MasteredLevel = { topic: string; topicId: string; level: number }
@@ -601,12 +601,40 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       )}
       {/* The phone never writes the vault (the Mac does, the next time it runs). */}
       {!CLOUD && <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>}
-      <div className="flex justify-center gap-3">
-        <LinkButton variant="primary" to="/">
-          Back to Today
-        </LinkButton>
+      {/* Studying more is never blocked: another quarter hour of what comes next (on the Mac; the
+          phone has its own Another-few-minutes on its Today). */}
+      {!CLOUD && !diagnostic && !summary.mock ? (
+        <KeepGoing />
+      ) : (
+        <div className="flex justify-center gap-3">
+          <LinkButton variant="primary" to="/">
+            Back to Today
+          </LinkButton>
+          <LinkButton to="/map">See your map</LinkButton>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** "Keep going": a new session of what comes next (POST /sessions/daily with `more`), never empty. */
+function KeepGoing() {
+  const navigate = useNavigate()
+  const more = useMutation({
+    mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes: 15, more: true }),
+    onSuccess: (r) => navigate(`/session/${r.session_id}`),
+    meta: { inline: true },
+  })
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button variant="primary" autoFocus loading={more.isPending} onClick={() => more.mutate()}>
+          Keep going · 15 min
+        </Button>
+        <LinkButton to="/">Back to Today</LinkButton>
         <LinkButton to="/map">See your map</LinkButton>
       </div>
+      {more.isError && <ErrorBox error={more.error} onRetry={() => more.mutate()} />}
     </div>
   )
 }

@@ -75,9 +75,10 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     resting, _ = pace.levels(db, edges, now)
     started = study._in_progress_topics(db) if steer.held_back else set()
     # A codebase's own topics are started from its page, not suggested here.
-    frontier = [f for f in compute_frontier(graph, edges, goals=steer.goals)
-                if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)
-                and not is_repo_track(f.track_id)][:6]
+    full = [f for f in compute_frontier(graph, edges, goals=steer.goals) if not is_repo_track(f.track_id)]
+    wip = study.open_topics(db, full)
+    frontier = [f for f in full
+                if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)][:6]
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
     open_session = db.scalars(
         select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
@@ -103,6 +104,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "weekly_target_minutes": get_setting(db, "weekly_target_minutes"),
         "due_reviews": due,
         "due_tomorrow": due_tomorrow,
+        # The depth plan's limit on open topics: at it, sessions take started topics deeper.
+        "wip": {"open": wip[0], "limit": wip[1], "paused": wip[0] >= wip[1]} if wip else None,
         "frontier": [{"topic_id": f.topic_id, "name": graph.topics[f.topic_id].name, "level": f.level,
                       "target": graph.topics[f.topic_id].target_level,
                       "track": graph.tracks[f.track_id].name, "in_progress": f.in_progress,
@@ -169,7 +172,16 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             known = {t.id for t in db.scalars(select(Track))}
             if not isinstance(value, list) or any(t not in known for t in value):
                 raise ValueError("Strong tracks must be track ids from the curriculum")
+        if key == "depth_plan":
+            from swe_tutor.curriculum import depth
+
+            value = depth.validate(value, {t.id for t in db.scalars(select(Track))})
         set_setting(db, key, value)
+        if key == "depth_plan":  # every topic's target follows it
+            from swe_tutor.curriculum.loader import load_curriculum
+
+            settings = get_settings()
+            load_curriculum(db, settings.curriculum_dir, settings.added_topics_path)
     return {"settings": all_settings(db)}
 
 

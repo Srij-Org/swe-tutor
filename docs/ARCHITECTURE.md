@@ -53,9 +53,14 @@ in `api.ts`.
    soon); a second miss in a row loses it.
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
    level but which aren't at target depth yet. Ranked by track priority, how many topics they
-   unlock, and whether you've started them.
+   unlock, and whether you've started them. A topic's target comes from its `Topic` row, which
+   the learner's **depth plan** (`curriculum/depth.py`, setting `depth_plan`, Settings → Depth
+   plan) rewrites on every curriculum sync: a T-shape, with deep tracks lifted to L4/L5 and
+   weighted up, every other topic capped at L3 but never below what a topic built on it needs.
 4. **Diagnostic** (`engine/diagnostic.py`): asks about the topic that best splits the uncertain
    part of the graph, so a right answer settles all its ancestors and a wrong one its descendants.
+   A right multiple-choice answer, which a guess gets one time in four, settles only its own
+   topic (`diagnostic.settles_chain`); inferred levels get a review unit due within days.
 5. **Sessions** (`engine/session.py`): a queue of steps (review, lesson, try-first, practice,
    explain, remediation, recall: questions on a resource you marked done, written from its page,
    asked next session and again a week later). Answers update mastery, FSRS review schedules
@@ -89,10 +94,26 @@ in `api.ts`.
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for
-     everything that needs them lose their priority boost (`frontier.compute_frontier`).
+     everything that needs them lose their priority boost (`frontier.compute_frontier`). With a
+     depth plan, new topics wait while its `wip_limit` topics are open (started, below target),
+     except ones toward a goal, and sessions take the open ones deeper: the learner's T-shape
+     choice over the reserved place (never with nothing to learn: if every open topic rests, one
+     new one opens).
+   - **Prerequisites first** (`session.prerequisite_reviews`): a new topic's block is preceded by
+     reviews of up to two of its prerequisite levels that are learned but not yet confirmed by a
+     review of their own (and not reviewed in the last 20 hours). Unlocks stay fast; what you're
+     about to build on is retrieved first.
+   - **Keep going** (`POST /sessions/daily` with `more`, the end-of-session button): another
+     quarter hour, without a second coding block. No daily session is ever empty: when the plan
+     has nothing left, `session.keep_going_steps` takes a topic at its target a level deeper
+     (deep tracks first), else reviews early the levels due soonest. Struggle that rests a level
+     is counted in days, not sessions (`pace.STRUGGLE_DAYS`), since keeping going makes several.
    - **Test out** (`session.start_testout`): two hard questions at a topic's target depth; both
      right marks its levels known (like the diagnostic's inference), a miss leads into its
      normal block.
+   - **Disputes**: a won dispute also undoes what the miss set off (the failed review's rating and
+     lapse, the re-ask, the re-tests: `rescore.undo_miss_effects`). Each review keeps the recall
+     the schedule predicted (`feedback.predicted_recall`), to compare with what happened.
    - **Stale sessions** left open over 12 hours are ended on start-up and when a new daily
      session starts (`session.end_stale`), so their re-tests, study log and vault notes happen.
    - **Build tasks**: once you can write functions, every 5 levels learned add a small program
@@ -240,6 +261,13 @@ in `api.ts`.
     away (`open_book.leaks`: the right option, the expected output, or eight words in a row of the
     model answer). Open-book answers count in full (the card isn't a hint). Interview, codebase,
     drill and phone questions are never judged, and `phone_fit` keeps open-book ones off the phone.
+
+    **Auditing the marking** (`llm/grading_audit.py`, `scripts/grading_audit.py`, the
+    `grading-audit` skill): recent answers Claude marked point by point (and every disputed one)
+    are exported, re-judged point by point in a Claude Code session with no API credit, and
+    summarised: how often the stored judgements agree, which verdicts were too strict or too
+    lenient, and what each candidate scoring rule would make of the audit and of every stored
+    answer. It never writes the database; a change to the rules is made in code from what it shows.
 
 16. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
     Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`

@@ -96,7 +96,9 @@ def test_the_daily_plan_leaves_a_resting_level_out_and_reteaches_it_after(db, gr
     assert not any(s["topic_id"] == "py-running-code" and s["type"] in sess.BLOCK_TYPES
                    for s in sess.plan_daily(db, graph, consume_recall=False))
 
-    db.query(Attempt).update({Attempt.created_at: datetime.now(UTC) - timedelta(days=4)})
+    for a in db.query(Attempt):  # three days on: the rest is over (struggle is counted by days)
+        a.created_at = a.created_at - timedelta(days=3)
+    db.flush()
     steps = [s for s in sess.plan_daily(db, graph, consume_recall=False) if s["topic_id"] == "py-running-code"]
     assert steps[0]["type"] == "lesson" and steps[0]["reteach"]
     assert [s["type"] for s in steps[1:]] == ["practice"] * 3

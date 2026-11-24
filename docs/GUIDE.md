@@ -33,6 +33,15 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
 4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
+6. Before a new topic, you may get a quick review of something it builds on that you learned
+   recently but haven't been tested on since.
+7. At the end, **Keep going** gives you another 15 minutes of whatever is most useful next. There's
+   always something: if nothing new is ready, a topic goes a level deeper, or reviews come early.
+
+**Depth plan** (Settings): pick the areas you want to know deeply. They're taken to level 4 or 5;
+everything else stops at level 3 (apply). To stop your learning spreading thin, new topics wait
+while too many are half-finished (8 by default), and your sessions finish those instead. Today
+says when that's happening.
 
 While answering you rate your **confidence** (1 to 4). Being sure and wrong is flagged, because
 those are the mistakes most worth fixing.

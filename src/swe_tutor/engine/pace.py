@@ -1,6 +1,6 @@
 """Keeping new learning moving: levels that rest after a struggle, and the week's pace.
 
-A level that hasn't settled after practice in two sessions rests for a few days instead of taking
+A level that hasn't settled after practice on two days rests for a few days instead of taking
 a place in every session: new topics get that place, the gap spaces the practice out (spaced
 practice beats massed: Cepeda et al., 2006), and it comes back with a new lesson that teaches it
 another way, not more questions on what didn't work. Many answers on one level in a day rest it
@@ -20,7 +20,9 @@ from swe_tutor.engine import scheduler
 PRACTICE_CONTEXTS = ("practice", "check", "try_first", "retry")
 # Answers that show you've begun learning a topic (session._in_progress_topics).
 LEARNING_CONTEXTS = (*PRACTICE_CONTEXTS, "pretest", "remediation")
-STRUGGLE_SESSIONS = 2  # practised in this many sessions without settling: it rests
+# Practised on this many days without settling: it rests. Days, not sessions: "Keep going" makes
+# several sessions in one evening, and one evening's struggle is the daily cap's to handle.
+STRUGGLE_DAYS = 2
 REST = timedelta(days=3)
 LOOKBACK = timedelta(days=7)  # struggles older than this are forgotten
 DAILY_CAP = 8  # answers on one level in a day before it rests until tomorrow
@@ -45,22 +47,22 @@ def levels(db: Session, edges: dict[str, int],
     now = now or datetime.now(UTC)
     day = _day_start(now)
     rows = db.execute(
-        select(Item.topic_id, Item.level, Attempt.session_id, Attempt.created_at)
+        select(Item.topic_id, Item.level, Attempt.created_at)
         .join(Item, Item.id == Attempt.item_id)
         .where(Attempt.context.in_(PRACTICE_CONTEXTS), Attempt.created_at >= now - LOOKBACK)
         .order_by(Attempt.created_at)
     ).all()
     seen: dict[tuple[str, int], tuple[set, datetime, int]] = {}
-    for topic_id, level, session_id, at in rows:
+    for topic_id, level, at in rows:
         if level <= edges.get(topic_id, 0):
             continue
         at = scheduler._as_utc(at)
-        sessions, _, today = seen.get((topic_id, level), (set(), at, 0))
-        seen[(topic_id, level)] = (sessions | {session_id}, at, today + (at >= day))
+        days, _, today = seen.get((topic_id, level), (set(), at, 0))
+        seen[(topic_id, level)] = (days | {at.astimezone().date()}, at, today + (at >= day))
     resting: dict[tuple[str, int], Rest] = {}
     reteach: dict[tuple[str, int], str] = {}
-    for key, (sessions, last, today) in seen.items():
-        if len(sessions) >= STRUGGLE_SESSIONS:
+    for key, (days, last, today) in seen.items():
+        if len(days) >= STRUGGLE_DAYS:
             if now < last + REST:
                 resting[key] = Rest(last + REST, "struggle")
                 continue
