@@ -39,13 +39,15 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.16.9",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["live: calls the real Claude API (costs a few cents); run with -m live"]
-addopts = "-m 'not live'"
+# Tests run in parallel, one worker per CPU (pytest-xdist); `-n0` runs them in one process, e.g. under a debugger.
+addopts = "-m 'not live' -n auto"
 
 [tool.ruff]
 line-length = 120
