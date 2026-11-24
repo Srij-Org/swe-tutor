@@ -402,6 +402,9 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
                 )
                 edges += 1
     db.flush()
+    from swe_tutor.curriculum import depth
+
+    depth.apply(db, tracks)  # the learner's T-shape over the curriculum's targets
     return {
         "tracks": len(tracks),
         "topics": sum(len(t.topics) for t in tracks),

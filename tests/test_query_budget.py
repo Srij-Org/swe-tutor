@@ -19,7 +19,7 @@ BUDGETS = {
     "/api/stats": 25,
     "/api/topics/py-loops": 20,
     "/api/progression": 20,
-    "/api/prepare/status": 25,
+    "/api/prepare/status": 27,  # +2 fixed: the depth plan, and review units for new topics' prerequisites
     "/api/brain": 10,
     "/api/brain/history": 4,
     "/api/interviews": 5,

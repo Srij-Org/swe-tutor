@@ -87,6 +87,9 @@ DEFAULTS: dict[str, Any] = {
     "rescore_version": 0,
     # Confirmations recorded under the rule before this (engine/scheduler.py reconcile_confirmed).
     "confirm_rule": 0,
+    # The learner's T-shape (curriculum/depth.py): deep tracks, levels, and how many topics may be
+    # open before new ones wait. None: the curriculum's own targets and no limit.
+    "depth_plan": None,
     # The most the phone's deployment spends writing questions in a day (engine/prepare.py).
     "cloud_daily_generation_usd": 2.0,
     # Bumped by "Sign out everywhere": every phone sign-in from before stops working (api/auth.py).

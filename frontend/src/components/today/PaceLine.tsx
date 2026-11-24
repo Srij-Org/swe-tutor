@@ -1,8 +1,9 @@
 // How fast new learning is moving this week, and the levels taking a break after a struggle
 // (engine/pace.py): they come back with a new lesson instead of taking a place in every session.
-import { Moon, Sprout } from 'lucide-react'
+// With a depth plan, whether new topics are paused while too many are open.
+import { Layers, Moon, Sprout } from 'lucide-react'
 import { Link } from 'react-router'
-import type { Pace, Resting } from '../../api'
+import type { Pace, Resting, Wip } from '../../api'
 import { Odometer } from '../ui'
 
 const plural = (n: number, word: string) => (
@@ -19,7 +20,7 @@ function back(r: Resting, now: Date) {
   return r.reason === 'struggle' ? `back ${when} with a new lesson` : `back ${when}`
 }
 
-export function PaceLine({ pace, resting, now = new Date() }: { pace: Pace; resting: Resting[]; now?: Date }) {
+export function PaceLine({ pace, resting, wip, now = new Date() }: { pace: Pace; resting: Resting[]; wip?: Wip | null; now?: Date }) {
   return (
     <div className="mb-3 space-y-1.5 text-sm">
       <p className="flex items-center gap-2">
@@ -28,8 +29,18 @@ export function PaceLine({ pace, resting, now = new Date() }: { pace: Pace; rest
           This week: {plural(pace.new_topics, 'new topic')} · {plural(pace.levels, 'level')} learned
         </span>
       </p>
-      {!pace.new_recently && (
-        <p className="text-muted">No new topic in the last week. Sessions of 30 minutes or more always start one.</p>
+      {wip?.paused ? (
+        <p className="flex items-center gap-2 text-muted">
+          <Layers className="h-4 w-4" />
+          <span>
+            New topics wait while {wip.open} are open (your depth plan allows {wip.limit}): sessions take those deeper
+            first.
+          </span>
+        </p>
+      ) : (
+        !pace.new_recently && (
+          <p className="text-muted">No new topic in the last week. Sessions of 30 minutes or more always start one.</p>
+        )
       )}
       {resting.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">

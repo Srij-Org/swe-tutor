@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, Layers, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, type AddedTopic, type GraphData, type SettingsData, type StatusData } from '../api'
+import { api, type AddedTopic, type DepthPlan, type GraphData, type SettingsData, type StatusData } from '../api'
+import { isRepoTrack } from '../brain/regions'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { island } from '../components/Island'
@@ -129,6 +130,9 @@ export function SettingsPage() {
       <PageHeader icon={Settings} title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
 
       <AboutYouCard profile={draft.learner_profile} strong={draft.strong_tracks} />
+
+      {/* Compared with what the server holds, so it shows Saved once the save has landed. */}
+      <DepthPlanCard plan={saved?.depth_plan ?? null} />
 
       <Card className="mt-6">
         <SectionHeader
@@ -381,6 +385,74 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
       <div className="mt-4 flex items-center gap-3">
         <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
           Save about you
+        </Button>
+        {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
+        {save.error && <ErrorBox error={save.error} />}
+      </div>
+    </Card>
+  )
+}
+
+const PLAN_DEFAULTS: DepthPlan = { deep_tracks: [], deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 8 }
+
+/** The T-shape: which tracks go deep, and how many topics may be open before new ones wait. */
+export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
+  const qc = useQueryClient()
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const [on, setOn] = useState(plan !== null)
+  const [draft, setDraft] = useState<DepthPlan>(plan ?? PLAN_DEFAULTS)
+  const value = on ? draft : null
+  const changed = JSON.stringify(value) !== JSON.stringify(plan)
+  const save = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.put('/settings', { settings: { depth_plan: value } }),
+    // Every topic's target follows the plan: the map, Today and progress all change.
+    onSuccess: () => qc.invalidateQueries(),
+  })
+  const toggle = (id: string) =>
+    setDraft((d) => ({ ...d, deep_tracks: d.deep_tracks.includes(id) ? d.deep_tracks.filter((x) => x !== id) : [...d.deep_tracks, id] }))
+  const tracks = (graph.data?.tracks ?? []).filter((t) => !isRepoTrack(t.id) && t.id !== 'interviewing')
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={Layers}
+        title="Depth plan"
+        subtitle="A T-shape: a few areas taken deep, every other one to applying it. Started topics are finished before many new ones open."
+      />
+      <div className="mt-3">
+        <Toggle checked={on} onChange={setOn} label="Use a depth plan" description="Off: each topic aims at the depth the curriculum gives it." />
+      </div>
+      {on && (
+        <>
+          <p className="mt-4 text-sm font-medium">Deep areas</p>
+          <p className="text-xs text-muted">Taken to level {draft.deep_level} (analyse{draft.deep_level === 5 ? ', then design' : ''}) and put first. The rest stop at level {draft.breadth_level}, or deeper where a topic built on them needs it.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Deep areas">
+            {tracks.map((t) => (
+              <Chip key={t.id} active={draft.deep_tracks.includes(t.id)} onClick={() => toggle(t.id)}>
+                {t.name}
+              </Chip>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-6 text-sm">
+            <label className="flex items-center gap-2">
+              Deep to level
+              <select className="field px-2 py-1" value={draft.deep_level} onChange={(e) => setDraft({ ...draft, deep_level: Number(e.target.value) })}>
+                <option value={4}>4: analyse</option>
+                <option value={5}>5: design</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              Open topics at most
+              <input type="number" min={1} max={30} className="field w-16 px-2 py-1" value={draft.wip_limit}
+                onChange={(e) => setDraft({ ...draft, wip_limit: Math.max(1, Number(e.target.value) || 1) })} />
+            </label>
+          </div>
+          <p className="mt-1 text-xs text-muted">At the limit, sessions take started topics deeper instead of opening new ones. Studying more is never blocked: Keep going always has something next.</p>
+        </>
+      )}
+      <div className="mt-4 flex items-center gap-3">
+        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
+          Save depth plan
         </Button>
         {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
         {save.error && <ErrorBox error={save.error} />}

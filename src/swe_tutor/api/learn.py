@@ -37,6 +37,7 @@ def _session(db: Session, session_id: int) -> StudySession:
 class StartDaily(BaseModel):
     new_topics: int = sess.NEW_TOPICS_PER_SESSION
     minutes: int | None = None  # about how long (15: a minimum day); None: the full session
+    more: bool = False  # "Keep going" after a session: no second coding block today
 
 
 def _after_step(bg: BackgroundTasks, db: Session, session_id: int, step: dict[str, Any]) -> dict[str, Any]:
@@ -57,7 +58,7 @@ def _after_step(bg: BackgroundTasks, db: Session, session_id: int, step: dict[st
 @router.post("/sessions/daily")
 def start_daily(body: StartDaily, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     minutes = max(10, min(180, body.minutes)) if body.minutes else None
-    s = sess.start_daily(db, max(0, min(6, body.new_topics)), minutes)
+    s = sess.start_daily(db, max(0, min(6, body.new_topics)), minutes, more=body.more)
     db.commit()
     bg.add_task(prepare.prepare_session, s.id)
     return {"session_id": s.id, "steps": len(s.state["queue"])}
@@ -419,6 +420,12 @@ def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> di
     w = mastery.DIRECT_WEIGHT
     row.alpha = max(1.0, row.alpha - w * old + w * outcome.score)
     row.beta = max(1.0, row.beta - w * (1 - old) + w * (1 - outcome.score))
+    if old < mastery.CORRECT_SCORE <= outcome.score:
+        # It wasn't a miss after all: undo what the miss set off (the failed review's rating and
+        # lapse, the re-ask and the planned re-tests), as a re-score does.
+        from swe_tutor.engine import rescore
+
+        rescore.undo_miss_effects(db, [attempt])
     return {"score": outcome.score, "previous": old, "feedback": attempt.feedback}
 
 

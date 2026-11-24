@@ -125,8 +125,18 @@ def likely_next(graph: Graph, state: dict[str, Any], depth: int = 3, pending: st
     return out
 
 
-def record_result(graph: Graph, state: dict[str, Any], topic_id: str, correct: bool) -> list[tuple[str, int]]:
-    """Update the state after an answer.
+# Kinds a right answer to could be a lucky guess (one in four on multiple choice): it settles only
+# its own topic, not every topic under it, which stay to be asked about.
+GUESSABLE_KINDS = {"mcq"}
+
+
+def settles_chain(kind: str) -> bool:
+    return kind not in GUESSABLE_KINDS
+
+
+def record_result(graph: Graph, state: dict[str, Any], topic_id: str, correct: bool,
+                  chain: bool = True) -> list[tuple[str, int]]:
+    """Update the state after an answer. chain=False: a right answer settles only this topic.
 
     Returns the (topic_id, level) pairs that should be marked provisionally known, so the
     caller can apply them to the mastery table.
@@ -138,7 +148,7 @@ def record_result(graph: Graph, state: dict[str, Any], topic_id: str, correct: b
     probe = state["probe_level"]
     inferred: list[tuple[str, int]] = []
     if correct:
-        for t in {topic_id} | graph.ancestors(topic_id):
+        for t in {topic_id} | (graph.ancestors(topic_id) if chain else set()):
             unknown.discard(t)
             if t not in known:
                 known.add(t)

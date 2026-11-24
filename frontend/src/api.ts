@@ -138,8 +138,12 @@ export type PathProject = {
   project_id: number | null
 }
 
+/** The depth plan's limit on open topics (curriculum/depth.py): at it, sessions take started topics deeper. */
+export type Wip = { open: number; limit: number; paused: boolean }
+
 export type Today = {
   streak: number
+  wip?: Wip | null
   minutes_today: number
   minutes_this_week: number
   weekly_target_minutes: number
@@ -830,6 +834,8 @@ export type Stats = {
   streak: number
 }
 
+export type DepthPlan = { deep_tracks: string[]; deep_level: number; breadth_level: number; deep_weight: number; wip_limit: number }
+
 export type SettingsData = {
   settings: {
     models: Record<string, string>
@@ -845,6 +851,8 @@ export type SettingsData = {
     learner_profile: string
     /** Tracks you already have a strong background in: their lessons have you try first. */
     strong_tracks: string[]
+    /** The T-shape (curriculum/depth.py): deep tracks and levels, and how many topics may be open. */
+    depth_plan: DepthPlan | null
   }
   models_available: string[]
 }

@@ -34,6 +34,11 @@ for the phone). Frontend uses pnpm.
   A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
   `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
 - Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix.
+- Topic targets are read from `Topic.target_level` (the graph), never from the YAML: the learner's
+  depth plan (`curriculum/depth.py`, applied in `loader.sync_to_db`) rewrites them.
+- No daily session is empty: `session.start_daily` falls back to `keep_going_steps`. Code that
+  limits what comes next (caps, rests, the depth plan's open-topic limit) changes *what* is
+  offered, never stops the learner studying more.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) and "partly right" is `mastery.PARTLY_SCORE` (0.6) everywhere;
   reference them rather than literals (`api.ts` mirrors both; `tests/test_frontend_mirrors.py` checks).
 - Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without

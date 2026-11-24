@@ -48,6 +48,12 @@ MAX_PRACTICE_PER_LEVEL = 6
 REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
+# A new topic first reviews up to this many of its learned-but-unconfirmed prerequisites, ones not
+# reviewed in the last PULL_FORWARD_GAP: retrieve what you're about to build on (unlocks stay fast).
+PULL_FORWARD_MAX = 2
+PULL_FORWARD_GAP = timedelta(hours=20)
+# "Keep going" after a session, or a plan with nothing left: about this many minutes of what's next.
+KEEP_GOING_MINUTES = 15
 
 EXPECTED_SECONDS = {
     "mcq": 60,
@@ -542,18 +548,88 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
     return [steps[i] for n, u in enumerate(units) if n in kept for i in u]
 
 
-def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None) -> list:
+def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None,
+                wip: tuple[int, int] | None = None) -> list:
     """The topics a session teaches: at least one you haven't started (two in a 45-minute or
     full session), first so they come early, then started ones to take further. Without a
-    reserved place, topics you've started fill every slot and the frontier stops moving."""
+    reserved place, topics you've started fill every slot and the frontier stops moving.
+
+    `wip`: (topics open, the depth plan's limit). At the limit new topics wait, except ones toward
+    a goal, and the started ones go deeper instead: the learner's T-shape choice, overriding the
+    reserved place. Never so that nothing is left: if every open topic is resting, one new opens."""
     fresh = [f for f in frontier if not f.in_progress]
     started = [f for f in frontier if f.in_progress]
+    paused = wip is not None and wip[0] >= wip[1]
+    held = fresh
+    if paused:
+        fresh = [f for f in fresh if f.toward_goal]
     want_new = min(n, 2 if minutes is None or minutes >= 45 else 1)
     picks = pick_spaced(graph, fresh, want_new)
     picks += pick_spaced(graph, started, n - len(picks))
-    if len(picks) < n:  # not enough started ones: more new ones instead
+    if len(picks) < n and not paused:  # not enough started ones: more new ones instead
         picks += [f for f in pick_spaced(graph, fresh, n) if f not in picks][: n - len(picks)]
+    if not picks and paused:
+        picks = pick_spaced(graph, held, 1)
     return picks
+
+
+def open_topics(db: Session, frontier: list) -> tuple[int, int] | None:
+    """(topics started and below target, the depth plan's limit on them); None without a plan."""
+    plan = get_setting(db, "depth_plan")
+    if not plan:
+        return None
+    return sum(f.in_progress for f in frontier), plan["wip_limit"]
+
+
+def prerequisite_reviews(db: Session, graph: Graph, topic_id: str, now: datetime, queued: set[tuple[str, int]],
+                         units: dict[tuple[str, int], ReviewUnit] | None = None) -> list[dict[str, Any]]:
+    """Before a new topic: the prerequisite levels it needs that are learned but not yet confirmed
+    by a review of their own, not due (due ones are planned anyway) and not reviewed in the last
+    PULL_FORWARD_GAP, oldest review first, at most PULL_FORWARD_MAX. `units`: every review unit by
+    (topic, level), loaded once by a caller asking for several topics (a fixed number of queries)."""
+    if units is None:
+        units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))}
+    found = []
+    for edge in graph.prereqs.get(topic_id, []):
+        for level in range(1, edge.required_level + 1):
+            unit = units.get((edge.prereq_id, level))
+            if unit is None or scheduler.confirmed(unit) or (edge.prereq_id, level) in queued:
+                continue
+            if scheduler._as_utc(unit.due) <= now or scheduler._as_utc(unit.last_review) > now - PULL_FORWARD_GAP:
+                continue
+            found.append(unit)
+    found.sort(key=lambda u: scheduler._as_utc(u.last_review))
+    return [{"type": "review", "topic_id": u.topic_id, "level": u.level, "pulled_forward": True}
+            for u in found[:PULL_FORWARD_MAX]]
+
+
+def _deepen_candidates(db: Session, graph: Graph, edges: dict[str, int]) -> list[str]:
+    """Topics learned to their target that can go a level deeper: the depth plan's deep tracks
+    first, then the weightiest tracks."""
+    deep = set((get_setting(db, "depth_plan") or {}).get("deep_tracks", []))
+    out = [t for t, e in edges.items()
+           if t in graph.topics and graph.topics[t].target_level <= e < mastery.MAX_LEVEL
+           and not is_drill_topic(t) and not is_repo_track(graph.topics[t].track_id)]
+    return sorted(out, key=lambda t: (graph.topics[t].track_id not in deep,
+                                      -graph.tracks[graph.topics[t].track_id].weight, t))
+
+
+def keep_going_steps(db: Session, graph: Graph, minutes: int = KEEP_GOING_MINUTES) -> list[dict[str, Any]]:
+    """What comes next once the plan has nothing left: never empty while anything is learned. A
+    level deeper on a topic at its target (deep tracks first), else early reviews of levels due
+    soon, least recently reviewed first (FSRS takes early reviews in its stride)."""
+    edges = mastery.topic_edges(db)
+    resting, reteach = pace.levels(db, edges)
+    studied = stats.studied_lessons(db)
+    for topic_id in _deepen_candidates(db, graph, edges):
+        level = edges[topic_id] + 1
+        if (topic_id, level) not in resting:
+            return topic_block(db, topic_id, level, studied, reteach.get((topic_id, level)))
+    now = scheduler.now_utc()
+    soon = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now + EARLY_WITHIN).order_by(ReviewUnit.due))
+            if u.topic_id in graph.topics and scheduler._as_utc(u.last_review) <= now - PULL_FORWARD_GAP]
+    take = max(1, minutes // STEP_MINUTES["review"])
+    return [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]]
 
 
 def plan_daily(
@@ -562,9 +638,11 @@ def plan_daily(
     new_topics: int = NEW_TOPICS_PER_SESSION,
     consume_recall: bool = True,
     minutes: int | None = None,
+    coding: bool = True,
 ) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
-    minutes: trim it to about that long (fit_to_minutes); None is the full session."""
+    minutes: trim it to about that long (fit_to_minutes); None is the full session. coding=False
+    leaves out the coding block (a "Keep going" session: it's done once a day)."""
     from swe_tutor.engine import interview
 
     edges = mastery.topic_edges(db)
@@ -585,8 +663,9 @@ def plan_daily(
     ]
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
     resting, reteach = pace.levels(db, edges)
+    wip = open_topics(db, frontier)
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
-    picks = pick_topics(graph, frontier, new_topics, minutes)
+    picks = pick_topics(graph, frontier, new_topics, minutes, wip)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.
     # A catch-up left over from a diagnostic or an unfinished session comes first: it unblocks a question.
@@ -597,18 +676,27 @@ def plan_daily(
     steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
     review_chunks = [reviews[i : i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
-    coding = coding_block(db, graph)
+    coding_steps = coding_block(db, graph) if coding else []
+    now = scheduler.now_utc()
+    planned = {(r["topic_id"], r["level"]) for r in reviews}
+    units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))} if any(
+        not p.in_progress for p in picks) else {}
     for i in range(max(len(review_chunks), len(picks), 1)):
         if i < len(review_chunks):
             steps += review_chunks[i]
         if i < len(picks):
             pick = picks[i]
             block = topic_block(db, pick.topic_id, pick.level, studied, reteach.get((pick.topic_id, pick.level)))
-            steps += [{**st, "fresh": True} for st in block] if not pick.in_progress else block
+            if not pick.in_progress:
+                pulled = prerequisite_reviews(db, graph, pick.topic_id, now, planned, units)
+                planned |= {(st["topic_id"], st["level"]) for st in pulled}
+                steps += pulled + [{**st, "fresh": True} for st in block]
+            else:
+                steps += block
         if i == 0:
             # Early, so reviews never crowd it out; after the first topic, so a session you stop
             # early has still taught something new.
-            steps += coding
+            steps += coding_steps
     build = build_step(db, graph)
     steps += [build] if build else []
     return fit_to_minutes(steps, minutes) if minutes else steps
@@ -632,7 +720,10 @@ def end_stale(db: Session) -> int:
     return len(stale)
 
 
-def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None) -> StudySession:
+def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None,
+                more: bool = False) -> StudySession:
+    """A daily session. more: "Keep going" after one (no second coding block today). Never empty:
+    when the plan has nothing left, what comes next instead (keep_going_steps)."""
     from swe_tutor.db.models import Catchup
 
     end_stale(db)  # first, so their re-tests come into this session
@@ -646,7 +737,8 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
     s = StudySession(
         kind="daily",
         state={
-            "queue": plan_daily(db, graph, new_topics, minutes=minutes),
+            "queue": plan_daily(db, graph, new_topics, minutes=minutes, coding=not more)
+            or keep_going_steps(db, graph, minutes or KEEP_GOING_MINUTES),
             "current": None,
             "history": [],
             "requeued": [],
@@ -1714,7 +1806,8 @@ def apply_learning(
         correct = attempt.score >= mastery.CORRECT_SCORE and not taught and attempt.confidence != 1
         state = _state(s)
         d = state["diagnostic"]
-        inferred = diagnostic.record_result(graph, d, topic_id, correct)
+        # A right answer that could be a guess settles only its own topic (diagnostic.settles_chain).
+        inferred = diagnostic.record_result(graph, d, topic_id, correct, chain=diagnostic.settles_chain(item.kind))
         for t, lvl in inferred:
             mastery.infer_known(db, t, lvl)
             for l2 in range(1, lvl + 1):
@@ -1727,6 +1820,8 @@ def apply_learning(
     if step["type"] in ("review", "remediation", "recall"):
         unit = db.get(ReviewUnit, (topic_id, level))
         if unit is not None:
+            # What the schedule expected, kept to compare with what happened (predicted vs actual recall).
+            attempt.feedback = {**(attempt.feedback or {}), "predicted_recall": round(scheduler.retrievability(unit), 3)}
             rating = scheduler.rating_for(
                 attempt.score,
                 confidence=attempt.confidence,

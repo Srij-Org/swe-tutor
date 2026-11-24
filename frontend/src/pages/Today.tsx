@@ -281,7 +281,7 @@ export function TodayPage() {
               <h2 className="font-medium">Your frontier</h2>
               <span className="eyebrow text-muted">ready to learn now</span>
             </div>
-            {t.pace && <PaceLine pace={t.pace} resting={t.resting ?? []} />}
+            {t.pace && <PaceLine pace={t.pace} resting={t.resting ?? []} wip={t.wip} />}
             {(t.goals ?? []).length > 0 && (
               <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
                 <Target className="h-4 w-4 text-accent" />
