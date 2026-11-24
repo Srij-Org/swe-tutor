@@ -11,10 +11,12 @@
 #   -NoStart       set everything up, but don't open the tutor at the end
 #   -NoShortcuts   don't add SWE Tutor to the Start menu and Desktop
 #   -FreshTools    download the pinned tools even if you have your own (CI uses this)
+#   -WithMl        also install the machine-learning extra (PyTorch). The choice is saved in
+#                  .tools\extras, and later runs keep it, because a plain `uv sync` would remove it.
 #
 # Keep this file plain ASCII: Windows PowerShell 5.1 reads a file without a byte-order mark in the
 # system's legacy code page, so any other character would come out garbled.
-param([switch]$NoStart, [switch]$NoShortcuts, [switch]$FreshTools)
+param([switch]$NoStart, [switch]$NoShortcuts, [switch]$FreshTools, [switch]$WithMl)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest is many times slower drawing progress
@@ -54,6 +56,12 @@ function Ask($question) {
     if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $false }
     $answer = Read-Host "      $question [Y/n]"
     return -not ($answer -match '^[Nn]')
+}
+
+function AskNo($question) {
+    if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $false }
+    $answer = Read-Host "      $question [y/N]"
+    return $answer -match '^[Yy]'
 }
 
 # Run a program and stop if it fails (a native program's exit code doesn't stop PowerShell). No
@@ -171,8 +179,31 @@ if ((Test-Path $localUv) -and ((& $localUv --version) -match " $([regex]::Escape
     Remove-Item -Recurse -Force $tmp
     $Uv = $localUv
 }
+# The machine-learning extra is opt-in, and the answer is remembered: uv sync is exact, so a
+# later run without --extra ml would uninstall PyTorch.
+$Extras = Join-Path $Tools 'extras'
+$saved = Test-Path $Extras
+$with = $false
+if ($saved -and (Select-String -Path $Extras -Pattern '^ml$' -Quiet)) { $with = $true }
+if ($WithMl) { $with = $true }
+$interactive = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
+if (-not $saved -and -not $WithMl -and $interactive) {
+    if (AskNo 'Also install the machine-learning extra (PyTorch, a large download)? It lets the review scheduler learn from your own reviews.') {
+        $with = $true
+    }
+    New-Item -ItemType Directory -Force -Path $Tools | Out-Null
+    if ($with) { Set-Content -Path $Extras -Value 'ml' -Encoding ascii } else { Set-Content -Path $Extras -Value '' -Encoding ascii }
+} elseif ($WithMl) {
+    New-Item -ItemType Directory -Force -Path $Tools | Out-Null
+    Set-Content -Path $Extras -Value 'ml' -Encoding ascii
+}
 Say 'Installing Python and packages (the first time takes a few minutes)...'
-Run $Uv sync --directory $Root
+if ($with) {
+    Say 'Including the machine-learning extra.'
+    Run $Uv sync --directory $Root --extra ml
+} else {
+    Run $Uv sync --directory $Root
+}
 $Python = Join-Path $Root '.venv\Scripts\python.exe'
 Say "Done: $(& $Python --version)."
 

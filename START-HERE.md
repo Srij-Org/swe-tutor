@@ -75,6 +75,12 @@ Along the way:
 If something goes wrong, the installer says so in red. Nothing will be broken, and it's always safe
 to run the installer again.
 
+The installer also asks whether to add the machine-learning extra. That is PyTorch, a large
+download. It lets the review scheduler learn from your own reviews, and the machine-learning labs
+run on it. The answer is saved, so running the installer again keeps it. To add it without the
+question: `bash scripts/install.sh --with-ml` on Mac or Linux, or
+`powershell -File scripts\install.ps1 -WithMl` on Windows.
+
 ## 3. Connect Claude (your API key)
 
 Your browser now shows SWE Tutor's welcome page. Its first step asks for an **API key**, a long

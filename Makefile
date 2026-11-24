@@ -4,7 +4,7 @@
 export PATH := $(PATH):$(CURDIR)/.tools/bin:$(CURDIR)/.tools/node/bin:$(CURDIR)/.tools/pnpm/node_modules/.bin
 
 setup:
-	uv sync
+	@extra=; if grep -qx ml .tools/extras 2>/dev/null; then extra="--extra ml"; fi; uv sync $$extra
 	pnpm -C frontend install
 	pnpm -C frontend build
 

@@ -40,10 +40,11 @@ def use_parameters(parameters: list[float] | None) -> None:
     _scheduler = _make_scheduler(parameters)
 
 
-# Fitting FSRS to your own reviews needs the optional optimizer (PyTorch: `uv sync --extra fit`)
-# and at least this many reviews it learns from: ones a day or more after the card's previous
-# review. With fewer, py-fsrs hands back its defaults (its optimizer's mini-batch size). Refit
-# after REFIT_AFTER more.
+# Fitting FSRS to your own reviews needs the optional optimizer (PyTorch: `uv sync --extra ml`;
+# `fit` is the same extra). Remember the choice: a later `uv sync` without it removes PyTorch.
+# It also needs at least this many reviews it learns from: ones a day or more after the card's
+# previous review. With fewer, py-fsrs hands back its defaults (its optimizer's mini-batch size).
+# Refit after REFIT_AFTER more.
 MIN_REVIEWS_TO_FIT = 512
 REFIT_AFTER = 200
 

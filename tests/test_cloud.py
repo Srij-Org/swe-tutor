@@ -172,3 +172,11 @@ def test_without_sign_in_set_up_it_says_so(cloud, monkeypatch):
     r = cloud.get("/api/pocket/today")
     assert r.status_code == 503 and r.json()["code"] == "setup"
     assert cloud.get("/api/health").status_code == 200
+
+
+def test_torch_is_off_on_the_phone(monkeypatch):
+    from swe_tutor import capabilities
+
+    monkeypatch.setattr(capabilities, "cloud", lambda: True)
+    assert capabilities.caps()["torch"] is False
+    assert capabilities.torch_installed() is False

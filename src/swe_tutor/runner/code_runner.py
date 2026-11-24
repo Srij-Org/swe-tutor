@@ -65,6 +65,11 @@ def _env() -> dict[str, str]:
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONHASHSEED": "0",
+        # One thread: the CPU limit counts every thread, so a torch run on several would be stopped
+        # while it still had wall-clock time left.
+        "OMP_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
     }
     if "SYSTEMROOT" in os.environ:  # Windows: Python can't start without it
         env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
@@ -75,8 +80,22 @@ def _clip(text: str) -> str:
     return text if len(text) <= MAX_OUTPUT_CHARS else text[:MAX_OUTPUT_CHARS] + "\n... (output truncated)"
 
 
+# Importing torch is slow. An answer that does gets longer than the usual few seconds.
+TORCH_TIMEOUT = 60.0
+_TORCH_IMPORT = re.compile(r"(?m)^\s*(?:import torch\b|from torch\b)")
+
+
+def uses_torch(*texts: str) -> bool:
+    return any(_TORCH_IMPORT.search(t) for t in texts)
+
+
+def torch_timeout(timeout: float, *texts: str) -> float:
+    return max(timeout, TORCH_TIMEOUT) if uses_torch(*texts) else timeout
+
+
 def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
     need("runners", "Running code")
+    timeout = torch_timeout(timeout, code)
     with tempfile.TemporaryDirectory(prefix="tutor-run-") as tmp:
         path = Path(tmp) / "main.py"
         path.write_text(code, encoding="utf-8", newline="\n")
@@ -173,6 +192,7 @@ def _pytest(root: Path, test_file: str, timeout: float) -> TestResult:
 def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
     """Run a pytest file against solution.py and report per-test results."""
     need("runners", "Running code")
+    timeout = torch_timeout(timeout, solution, tests)
     with tempfile.TemporaryDirectory(prefix="tutor-test-") as tmp:
         root = Path(tmp)
         (root / "solution.py").write_text(solution, encoding="utf-8", newline="\n")
@@ -194,6 +214,7 @@ def run_project(files: dict[str, str], tests: str, timeout: float = 20.0) -> Tes
     need("runners", "Running code")
     if len(files) > MAX_PROJECT_FILES or not all(safe_path(p) for p in files):
         raise ValueError("files must be at most 8 relative paths inside the project")
+    timeout = torch_timeout(timeout, tests, *files.values())
     with tempfile.TemporaryDirectory(prefix="tutor-project-") as tmp:
         root = Path(tmp)
         for path, text in files.items():

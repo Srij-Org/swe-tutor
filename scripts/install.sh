@@ -9,6 +9,8 @@
 # caches of uv and pnpm. Tools you already have (uv, Node 22.13+, pnpm) are used instead.
 #
 #   --no-start   set everything up, but don't open the tutor at the end
+#   --with-ml    also install the machine-learning extra (PyTorch). The choice is saved in
+#                .tools/extras, and later runs keep it, because a plain `uv sync` would remove it.
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,10 +22,13 @@ NODE_VERSION="$(lock node)"
 uv_sha256() { lock "uv-$1.tar.gz"; }
 node_sha256() { lock "node-v$NODE_VERSION-$1.tar.gz"; }
 START=1
+WITH_ML=0
+ML_FLAG=0
 for arg in "$@"; do
     case "$arg" in
         --no-start) START=0 ;;
-        *) echo "Unknown option: $arg (the only one is --no-start)"; exit 2 ;;
+        --with-ml) ML_FLAG=1 ;;
+        *) echo "Unknown option: $arg (they are --no-start and --with-ml)"; exit 2 ;;
     esac
 done
 
@@ -59,6 +64,15 @@ ask() {
     printf '      %s [Y/n] ' "$1"
     read -r answer || return 1
     case "$answer" in [Nn]*) return 1 ;; *) return 0 ;; esac
+}
+
+# The same, defaulting to no.
+ask_no() {
+    local answer=""
+    [ -t 0 ] || return 1
+    printf '      %s [y/N] ' "$1"
+    read -r answer || return 1
+    case "$answer" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
 
 # version_at_least 22.14.0 22.13 → true. Compares up to three numeric parts.
@@ -196,8 +210,28 @@ else
     rm -rf "$TMP"
     UV="$TOOLS/bin/uv"
 fi
+# The machine-learning extra is opt-in, and the answer is remembered: `uv sync` is exact, so a
+# later run without --extra ml would uninstall PyTorch.
+EXTRAS="$TOOLS/extras"
+if [ -f "$EXTRAS" ] && grep -qx ml "$EXTRAS"; then WITH_ML=1; fi
+if [ "$ML_FLAG" = 1 ]; then WITH_ML=1; fi
+if [ ! -f "$EXTRAS" ] && [ "$ML_FLAG" = 0 ] && [ -t 0 ]; then
+    if ask_no "Also install the machine-learning extra (PyTorch, a large download)? It lets the review scheduler learn from your own reviews."; then
+        WITH_ML=1
+    fi
+    mkdir -p "$TOOLS"
+    if [ "$WITH_ML" = 1 ]; then printf 'ml\n' > "$EXTRAS"; else : > "$EXTRAS"; fi
+elif [ "$ML_FLAG" = 1 ]; then
+    mkdir -p "$TOOLS"
+    printf 'ml\n' > "$EXTRAS"
+fi
 say "Installing Python and packages (the first time takes a few minutes)..."
-"$UV" sync --directory "$ROOT"
+if [ "$WITH_ML" = 1 ]; then
+    say "Including the machine-learning extra."
+    "$UV" sync --directory "$ROOT" --extra ml
+else
+    "$UV" sync --directory "$ROOT"
+fi
 say "Done: $("$ROOT/.venv/bin/python" --version)."
 
 # ------------------------------------------------------------------ 4. Node.js and pnpm

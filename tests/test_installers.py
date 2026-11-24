@@ -88,3 +88,18 @@ def test_the_windows_icon_holds_every_size():
     # The packer round-trips: one 1x1 PNG in, a one-entry icon out.
     one = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + struct.pack(">II", 1, 1) + b"\x08\x06\x00\x00\x00"
     assert png_to_ico.pack([one])[:6] == struct.pack("<HHH", 0, 1, 1)
+
+
+def test_the_ml_extra_is_opt_in_remembered_and_kept_off_the_phone_and_ci():
+    """PyTorch is asked for ([y/N]), saved in .tools/extras, and passed to every later uv sync.
+    CI and the Vercel build install the plain set, so a pull request never downloads it."""
+    sh = (SCRIPTS / "install.sh").read_text(encoding="utf-8")
+    ps = (SCRIPTS / "install.ps1").read_text(encoding="utf-8")
+    assert "--with-ml" in sh and "[y/N]" in sh and "extras" in sh and "--extra ml" in sh
+    assert "-WithMl" in ps and "[y/N]" in ps and "extras" in ps and "--extra ml" in ps
+    setup = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert ".tools/extras" in setup and "--extra ml" in setup
+    pyproject = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'ml = ["torch>=' in pyproject and 'fit = ["swe-tutor[ml]"]' in pyproject
+    for name in ("scripts/vercel_build.sh", ".github/workflows/test.yml", ".github/workflows/installer.yml"):
+        assert "--extra" not in (PROJECT_ROOT / name).read_text(encoding="utf-8"), name

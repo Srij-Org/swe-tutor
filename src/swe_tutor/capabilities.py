@@ -27,9 +27,18 @@ def cloud() -> bool:
     return get_settings().mode == "cloud"
 
 
+def torch_installed() -> bool:
+    """PyTorch is the optional `ml` extra (pyproject.toml). The phone's deployment never has it."""
+    if cloud():
+        return False
+    import importlib.util
+
+    return importlib.util.find_spec("torch") is not None
+
+
 def caps() -> dict[str, bool]:
     on_mac = not cloud()
-    return {**{c: on_mac for c in MAC_ONLY}, "pocket": True, "cloud": not on_mac}
+    return {**{c: on_mac for c in MAC_ONLY}, "pocket": True, "cloud": not on_mac, "torch": torch_installed()}
 
 
 def need(capability: str, what: str) -> None:

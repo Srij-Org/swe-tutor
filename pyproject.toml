@@ -25,8 +25,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Fits the review scheduler to your own reviews once you have a few hundred (large: PyTorch).
-fit = ["fsrs[optimizer]>=6.3.2"]
+# The machine-learning extra (large: PyTorch). Fits the review scheduler to your own reviews, and
+# runs the machine-learning labs. `fit` is the same extra under its old name.
+ml = ["torch>=2.15", "fsrs[optimizer]>=6.3.2"]
+fit = ["swe-tutor[ml]"]
 
 [project.scripts]
 tutor = "swe_tutor:main"

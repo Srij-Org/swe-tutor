@@ -151,6 +151,9 @@ These are for people comfortable with a little more setup. You can ignore them e
   with your marks. A term you've got in one drill counts in every other. Stuck on a design
   question? **Break it down** asks you a few small questions on the section you're on, then gives
   you the question back with your draft.
+- **The machine-learning extra** (PyTorch) is a large optional download the installer asks about.
+  With it, the review scheduler can learn from your own reviews, and the machine-learning labs can
+  run real PyTorch. Your answer is kept, and later updates keep it too.
 - **Reviews on your phone**: the same app online, sharing one database with your computer. Needs free
   accounts on Supabase and Vercel; see [PHONE.md](PHONE.md).
 

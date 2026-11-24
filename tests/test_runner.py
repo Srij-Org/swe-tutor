@@ -47,3 +47,14 @@ def test_run_tests_syntax_error():
 def test_extract_code():
     md = "What does this print?\n\n```python\nx = 1\nprint(x)\n```\n"
     assert extract_code(md) == "x = 1\nprint(x)\n"
+
+
+def test_torch_answers_run_single_threaded_and_get_longer():
+    from swe_tutor.runner import code_runner
+
+    env = code_runner._env()
+    assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "1"
+    assert code_runner.uses_torch("import torch\n") and code_runner.uses_torch("from torch import nn\n")
+    assert not code_runner.uses_torch("import tortoise\n")
+    assert code_runner.torch_timeout(5, "import torch\n") == code_runner.TORCH_TIMEOUT
+    assert code_runner.torch_timeout(5, "print(1)\n") == 5

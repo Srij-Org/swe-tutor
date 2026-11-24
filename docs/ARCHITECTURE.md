@@ -684,7 +684,7 @@ missing point, never a misconception, and every rubric point is something the qu
 marking fair on 37 of 41 answers, and these two rules behind most of the unfair four.
 
 The review scheduler (FSRS) logs every review (`review_logs`). With the optional optimizer
-installed (`uv sync --extra fit`, PyTorch) and 512 reviews it can learn from (each a day or more
+installed (`uv sync --extra ml`, PyTorch; `fit` is the same extra) and 512 reviews it can learn from (each a day or more
 after that level's previous one: fewer, and py-fsrs returns its defaults, which are never saved as
 fitted), it fits its parameters to your own memory on start (`scheduler.fit_parameters`).
 Progress shows the overdue backlog (`stats.retention`), how long until every target at your
