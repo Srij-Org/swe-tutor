@@ -54,6 +54,26 @@ PULL_FORWARD_MAX = 2
 PULL_FORWARD_GAP = timedelta(hours=20)
 # "Keep going" after a session, or a plan with nothing left: about this many minutes of what's next.
 KEEP_GOING_MINUTES = 15
+# Every TRANSFER_EVERY-th review of a level at L3 or above (apply and up) asks you to use the idea
+# in a small new situation instead of recalling it: practice tests transfer better when they ask
+# for application (Pan & Rickard, 2018). Kinds a few minutes long, quickest first; a miss comes
+# back as an ordinary quick review (_requeue_review).
+TRANSFER_EVERY = 3
+TRANSFER_LEVEL = 3
+TRANSFER_KINDS = ("fix", "modify", "scenario", "numeric", "shell", "review_diff")
+TRANSFER_MINUTES = 5
+
+
+def review_step(graph: Graph, unit: ReviewUnit) -> dict[str, Any]:
+    """A review of a learned level: quick recall, or every TRANSFER_EVERY-th time at an applied
+    level, an application question (`kinds` the track asks that level in, `transfer`)."""
+    step: dict[str, Any] = {"type": "review", "topic_id": unit.topic_id, "level": unit.level}
+    if unit.level >= TRANSFER_LEVEL and unit.reps % TRANSFER_EVERY == 0:
+        offered = generate.kinds_for(graph.topics[unit.topic_id].track_id, unit.level)
+        kinds = [k for k in TRANSFER_KINDS if k in offered]
+        if kinds:
+            step.update(kinds=kinds, transfer=True)
+    return step
 
 EXPECTED_SECONDS = {
     "mcq": 60,
@@ -452,6 +472,8 @@ SHORT_NEW_MAX_REVIEWS = 2  # a 15-minute session with at most this many reviews 
 
 
 def _step_minutes(step: dict[str, Any]) -> float:
+    if step.get("transfer"):
+        return TRANSFER_MINUTES
     if step["type"] == "coding":
         return CODING_MINUTES.get(step.get("stage", ""), 8)
     return STEP_MINUTES.get(step["type"], 4)
@@ -647,10 +669,7 @@ def plan_daily(
 
     edges = mastery.topic_edges(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
-    reviews = [
-        {"type": "review", "topic_id": u.topic_id, "level": u.level}
-        for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)
-    ]
+    reviews = [review_step(graph, u) for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)

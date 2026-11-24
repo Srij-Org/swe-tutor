@@ -125,6 +125,11 @@ in `api.ts`.
      the output, Parsons, a number): a review checks recall, and mixing multiple choice with
      short answers works best (Adesope et al., 2017). Long scenario and design answers stay in
      practice. The screen suggests about 2 minutes and offers a hint or "I don't know" after 5.
+     Two in three, that is: every third review of a level at L3 or above is a **transfer review**
+     (`session.review_step`), a few-minute application question (fix, modify, a small scenario, a
+     number, a shell task or a code review, as the track asks that level), since practice tests
+     transfer better when they ask you to apply the idea (Pan & Rickard, 2018). The plan counts it
+     as 5 minutes, the overnight stock-up writes for it too, and a miss comes back as a quick review.
    - **The coding block**: every daily session has one, on the Python topic coded least
      recently: predict the output, then modify or fix working code, then (every other day)
      write your own
