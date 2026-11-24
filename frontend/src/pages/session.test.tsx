@@ -73,8 +73,12 @@ describe('Enter after an answer', () => {
     // On another control (here the shortcuts button), Enter is that control's own.
     fireEvent.keyDown(screen.getByRole('button', { name: 'Keyboard shortcuts' }), { key: 'Enter' })
     expect(moved).not.toHaveBeenCalled()
-    fireEvent.keyDown(document.body, { key: 'Enter' })
-    await waitFor(() => expect(moved).toHaveBeenCalled())
+    // The answer's key handler is installed just after the verdict paints: press until it's there
+    // (a person can't press that fast, but a test can, and once in a while got there first).
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      expect(moved).toHaveBeenCalled()
+    })
   })
 })
 
