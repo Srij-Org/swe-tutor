@@ -217,7 +217,8 @@ def progress(db: Session, graph: Graph) -> dict:
     attempts = list(db.scalars(select(Attempt).order_by(Attempt.id)))
     scored = _scored(attempts)
 
-    # Growth: levels learned (net of any lost) and confirmed by a spaced review, per day.
+    # Growth: levels learned (net of any lost) and confirmed by a spaced review (net of those
+    # confirmed by implicit credit alone before that stopped counting: scheduler.reconcile_confirmed), per day.
     events = list(db.scalars(select(ProgressEvent).order_by(ProgressEvent.at)))
     start = min([_local_day(e.at) for e in events] + [_local_day(a.created_at) for a in attempts[:1]] + [today])
     learned = confirmed = 0
@@ -229,7 +230,7 @@ def progress(db: Session, graph: Graph) -> dict:
     while d <= today:
         for e in by_day.get(d, []):
             learned += {"learned": 1, "lost": -1}.get(e.kind, 0)
-            confirmed += e.kind == "confirmed"
+            confirmed += {"confirmed": 1, "unconfirmed": -1}.get(e.kind, 0)
         growth.append({"day": d.isoformat(), "learned": max(0, learned), "confirmed": confirmed})
         d += timedelta(days=1)
     estimated = [e for e in events if e.estimated]

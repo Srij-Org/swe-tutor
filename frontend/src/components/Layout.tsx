@@ -128,7 +128,7 @@ export function Layout() {
           </button>
         </div>
       )}
-      {/* While the menu is open the page behind it is out of reach (Tab stays in the frame and the menu). */}
+      {/* While the menu is open the page behind it is out of reach (Tab stays inside the menu, which has its own Close). */}
       <main ref={main} id="content" tabIndex={-1} inert={menuOpen} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
         {/* Where a page was morphed in (transitions.ts), that is its entrance; otherwise it rises in. */}
         <div key={location.pathname} className={clsx('h-full', entersAlone() && 'animate-page-in')}>

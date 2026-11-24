@@ -72,6 +72,15 @@ def startup() -> None:
     except Exception:
         rescored = False
         log.exception("re-scoring past answers failed; nothing was changed")
+    try:
+        with session_scope() as db:
+            if unconfirmed := scheduler.reconcile_confirmed(db):
+                # Their notes and the dashboard still show them confirmed: rewritten below.
+                rescored = True
+                log.info("%d levels were confirmed only by implicit credit; now awaiting a review of their own: %s",
+                         len(unconfirmed), unconfirmed)
+    except Exception:
+        log.exception("reconciling confirmed levels failed; nothing was changed")
     log.info("curriculum loaded: %s", counts)
     threading.Thread(target=_fit_scheduler, name="fit-fsrs", daemon=True).start()
     if added:

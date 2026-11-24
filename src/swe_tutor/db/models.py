@@ -157,7 +157,7 @@ class ProgressEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     topic_id: Mapped[str] = mapped_column(String, index=True)
     level: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String)  # learned | confirmed | lost | forgotten
+    kind: Mapped[str] = mapped_column(String)  # learned | confirmed | unconfirmed | lost | forgotten
     estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # backfilled
     at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 

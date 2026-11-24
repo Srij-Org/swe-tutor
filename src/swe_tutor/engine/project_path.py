@@ -1,4 +1,4 @@
-"""The project path (curriculum/projects.yaml): four builds that open as you learn.
+"""The project path (curriculum/projects.yaml): five builds that open as you learn.
 
 Unlike proposed projects (llm/projects.py), these are fixed, so the first one is there from day
 one without asking. Starting one makes it an ordinary Project with milestones, reviewed from your

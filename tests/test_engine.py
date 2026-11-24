@@ -213,9 +213,12 @@ def test_correct_answer_infers_ancestors(graph):
 
 
 def test_review_unit_lifecycle_and_knockout(db, graph):
+    from fsrs import Rating
+
     now = scheduler.now_utc()
     unit = scheduler.ensure_unit(db, "py-loops", 3, now)
     assert scheduler._as_utc(unit.due) > now
+    scheduler.review(db, unit, Rating.Good, now)  # its own spaced review confirms it
     # Make it due tomorrow; working on a dependent topic should knock it out.
     unit.due = now + timedelta(days=1)
     edge = next(e for e in graph.prereqs["py-functions"] if e.prereq_id == "py-loops")
@@ -241,6 +244,9 @@ def test_rating_mapping():
     from swe_tutor.llm.grade import _verdict
 
     assert _verdict(0.8) == "correct" and _verdict(0.7) == "partially_correct"
+    # Partly right on screen is the engine's partly right: below 0.6 it's scheduled as forgotten.
+    assert _verdict(0.6) == "partially_correct" and _verdict(0.5) == "incorrect"
+    assert r(0.5, confidence=3, hints_used=0, assisted=False, slow=False) == Rating.Again
 
 
 def test_a_topic_is_reviewed_once_at_its_highest_due_level(db, graph):
@@ -248,6 +254,7 @@ def test_a_topic_is_reviewed_once_at_its_highest_due_level(db, graph):
 
     now = scheduler.now_utc()
     units = {level: scheduler.ensure_unit(db, "py-loops", level, now) for level in (1, 2)}
+    scheduler.review(db, units[1], Rating.Good, now)  # L1 confirmed by its own review
     for unit in units.values():
         unit.due = now - timedelta(hours=1)
     scheduler.ensure_unit(db, "tool-shell", 1, now).due = now - timedelta(hours=2)
@@ -361,4 +368,63 @@ def test_a_level_is_confirmed_by_its_first_spaced_review(db, graph):
     assert not scheduler.confirmed(unit)  # forgotten: still not confirmed
     scheduler.review(db, unit, Rating.Good, now + timedelta(days=3))
     assert scheduler.confirmed(unit)
+
+
+def test_implicit_credit_alone_never_confirms_a_level(db, graph):
+    """Credit from a right answer elsewhere reschedules a level, but only a spaced review of the
+    level itself shows it held up."""
+    from fsrs import Rating
+
+    now = scheduler.now_utc()
+    unit = scheduler.ensure_unit(db, "py-loops", 1, now)
+    scheduler.review(db, unit, Rating.Good, now + timedelta(days=2), implicit=True)
+    assert unit.implicit_reps == 1
+    assert not scheduler.confirmed(unit)
+
+
+def test_an_unconfirmed_level_keeps_its_first_real_review(db, graph):
+    """A free 'Good' from a dependent topic or a higher level would push the level's first spaced
+    review further away; until that review has happened, it isn't given."""
+    from fsrs import Rating
+
+    now = scheduler.now_utc()
+    prereq = scheduler.ensure_unit(db, "py-loops", 3, now)
+    due = now + timedelta(days=1)
+    prereq.due = due
+    assert scheduler.knock_out_prerequisites(db, graph, "py-functions", now) == []
+    assert prereq.implicit_reps == 0 and scheduler._as_utc(prereq.due) == due
+    # The same for a topic's own lower level: a passed L2 review leaves L1 its own first review.
+    units = {level: scheduler.ensure_unit(db, "tool-shell", level, now) for level in (1, 2)}
+    for u in units.values():
+        u.due = now - timedelta(hours=1)
+    scheduler.review(db, units[2], Rating.Good, now)
+    assert scheduler.knock_out_prerequisites(db, graph, "tool-shell", now, level=2) == []
+    assert ("tool-shell", 1) in [(u.topic_id, u.level) for u in scheduler.due_units(db, now)]
+
+
+def test_levels_confirmed_only_by_implicit_credit_are_unconfirmed_once(db, graph):
+    from fsrs import Rating
+
+    from swe_tutor.db.models import ProgressEvent
+    from swe_tutor.engine import stats
+
+    now = scheduler.now_utc()
+    # Confirmed under the old rule by implicit credit alone (with the event that recorded it).
+    implicit = scheduler.ensure_unit(db, "py-loops", 1, now)
+    implicit.implicit_reps = 1
+    db.add(ProgressEvent(topic_id="py-loops", level=1, kind="confirmed"))
+    # Confirmed by its own spaced review: stays confirmed.
+    real = scheduler.ensure_unit(db, "tool-shell", 1, now)
+    scheduler.review(db, real, Rating.Good, now + timedelta(days=3))
+    # Implicit credit but never confirmed: nothing to undo.
+    scheduler.ensure_unit(db, "py-functions", 1, now).implicit_reps = 1
+    db.flush()
+    assert scheduler.reconcile_confirmed(db) == [("py-loops", 1)]
+    assert scheduler.reconcile_confirmed(db) == []  # once per rule
+    assert [e.kind for e in db.query(ProgressEvent).filter_by(topic_id="py-loops")] == ["confirmed", "unconfirmed"]
+    assert stats.progress(db, graph)["hero"]["confirmed"] == 1
+    # Its next passed review confirms it again.
+    scheduler.review(db, implicit, Rating.Good, now + timedelta(days=4))
+    assert scheduler.confirmed(implicit)
+    assert stats.progress(db, graph)["hero"]["confirmed"] == 2
 

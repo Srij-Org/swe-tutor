@@ -1388,7 +1388,7 @@ def write_interview_note(db: Session, graph: Graph, app, vault: Vault | None = N
                 f"_Answer each one before you open it. Still to get right first ({misses})._"]
         for a, i in shown[:INTERVIEW_QUESTIONS_SHOWN]:
             meta = i.data.get("interview") or {}
-            mark = "✅" if a.score >= RIGHT else "🟡" if a.score >= 0.4 else "🔴"
+            mark = "✅" if a.score >= RIGHT else "🟡" if a.score >= mastery_mod.PARTLY_SCORE else "🔴"
             fb = a.feedback or {}
             model = fb.get("reference_answer") or i.data.get("reference_answer", "")
             if i.kind in ("code", "modify", "fix", "linkout") and model and "```" not in model:

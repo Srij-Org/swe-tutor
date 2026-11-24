@@ -72,8 +72,9 @@ const UNREACHABLE = CLOUD ? "Can't reach SWE Tutor. Check your connection, then 
 
 /** A score at or above this counts as right everywhere (engine/mastery.py CORRECT_SCORE). */
 export const CORRECT_SCORE = 0.8
-/** Below right but at or above this, an answer is shown as partly right (amber, not red). */
-export const PARTLY_SCORE = 0.4
+/** Below right but at or above this, an answer is partly right: amber on screen and progress for the engine
+ * (engine/mastery.py PARTLY_SCORE, its FORGOTTEN_BELOW line). Below it, a miss, scheduled as forgotten. */
+export const PARTLY_SCORE = 0.6
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),

@@ -6,7 +6,7 @@
 import clsx from 'clsx'
 import { CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, CORRECT_SCORE, errorText, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
+import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
@@ -710,10 +710,10 @@ export function InterviewMarks({
   const points = f.points ?? []
   const groups = new Map<number | null, InterviewPointMark[]>()
   for (const p of points) groups.set(p.under ?? null, [...(groups.get(p.under ?? null) ?? []), p])
-  const verdict = f.verdict === 'dont_know' ? "That's fine: here's how to answer it" : right ? 'A strong answer' : score >= 0.4 ? 'Partly there' : 'Not yet'
+  const verdict = f.verdict === 'dont_know' ? "That's fine: here's how to answer it" : right ? 'A strong answer' : score >= PARTLY_SCORE ? 'Partly there' : 'Not yet'
   return (
     <div className="animate-step-in space-y-4 border-t border-border pt-4">
-      <div className={clsx('flex flex-wrap items-center gap-3 border p-3', right ? 'border-good text-good' : score >= 0.4 ? 'border-warn text-warn' : 'border-bad text-bad')}>
+      <div className={clsx('flex flex-wrap items-center gap-3 border p-3', right ? 'border-good text-good' : score >= PARTLY_SCORE ? 'border-warn text-warn' : 'border-bad text-bad')}>
         {right ? <CheckCircle2 className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
         <span className="font-medium">{verdict}</span>
         <span className="ml-auto font-mono text-sm">{Math.round(score * 100)}%</span>

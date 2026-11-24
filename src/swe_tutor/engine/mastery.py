@@ -41,6 +41,9 @@ CORRECT_SCORE = 0.8
 # Below this, a review counts as forgotten (FSRS "Again"); between it and CORRECT_SCORE, as
 # remembered with difficulty ("Hard").
 FORGOTTEN_BELOW = 0.6
+# From here up to CORRECT_SCORE an answer is "partly right" everywhere: amber on screen, and
+# progress for the engine (no streak reset, no re-test, FSRS "Hard"). Below it, a miss.
+PARTLY_SCORE = FORGOTTEN_BELOW
 STREAK_TO_MASTER = 3
 # Each level's belief holds at most this much evidence (pseudo-answers; an answer weighs
 # DIRECT_WEIGHT, so about the last 6 answers). Past it, both counts shrink in proportion: the

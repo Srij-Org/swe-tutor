@@ -383,7 +383,8 @@ def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
 
     monkeypatch.setattr(grade.llm, "structured", judge)
     out = grade.grade(_written(), {"text": "git diff --staged, it shows staged stuff"})
-    assert out.score == 0.5 and out.feedback["verdict"] == "partially_correct"
+    # Half the points is under the partly-right line (mastery.PARTLY_SCORE), so not partly right.
+    assert out.score == 0.5 and out.feedback["verdict"] == "incorrect"
     # Stored exactly as before: each point with its text, and the hits and misses.
     assert [p["point"] for p in out.feedback["points"]] == RUBRIC
     assert out.feedback["rubric_hits"] == RUBRIC[:1] and out.feedback["missing"] == RUBRIC[1:]

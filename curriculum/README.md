@@ -8,9 +8,9 @@ it, a **level** (1-5) is how deep, and a **prerequisite** is a topic that must c
 |---|---|---|
 | `tracks/*.yaml` | One track each: its topics, levels and prerequisites | `tests/test_curriculum.py` |
 | `concepts.yaml` | Core concepts: ideas that cut across topics (every topic needs one) | `tests/test_curriculum.py` |
-| `projects.yaml` | The project path: four builds with milestones, opened by topic levels | `tests/test_practice_kinds.py` |
+| `projects.yaml` | The project path: five builds with milestones, opened by topic levels | `tests/test_practice_kinds.py` |
 | `leetcode/neetcode150.yaml` | LeetCode problems by pattern, mapped to DSA topics | |
-| `custom/added-topics.yaml` | A template for added topics. The learner's own live in `data/added-topics.yaml` | |
+| `custom/added-topics.yaml` | Topics added by approved curriculum research (`llm/curriculum_research.py`). Catch-ups and interview proposals, the learner's own, live in `data/added-topics.yaml` | |
 | `interview/` | Interview technique lessons, guides and practice | `uv run python -m swe_tutor.engine.method_import --check curriculum/interview` |
 
 The loader (`src/swe_tutor/curriculum/loader.py`) checks that ids are unique, every prerequisite

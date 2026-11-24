@@ -6,7 +6,7 @@ import { heatsOf } from './stage'
 
 /** "forgotten": a level the diagnostic only inferred, given up. Inferred levels have no event of their
  * own, so they count as held from the start until then. */
-export type BrainEvent = { topic: string; level: number; kind: 'learned' | 'confirmed' | 'lost' | 'forgotten'; day: string }
+export type BrainEvent = { topic: string; level: number; kind: 'learned' | 'confirmed' | 'unconfirmed' | 'lost' | 'forgotten'; day: string }
 export type BrainHistory = { today: string; events: BrainEvent[] }
 
 /** engine/brain.py's heat: depth (from a floor) times recall. */

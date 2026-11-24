@@ -1,5 +1,6 @@
 // The menu replaces the sidebar: M opens it under the top frame with the pages, the brain's regions
-// and your status; Esc closes it and hands focus back; 1-8 jump to a page. Warnings show there, and
+// and your status; Esc, M or its own Close put it away and hand focus back, Tab stays inside it, and the
+// number keys jump to a page. Warnings show there, and
 // once as island messages when the app opens.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -118,6 +119,29 @@ describe('the menu', () => {
     fireEvent.keyDown(window, { key: 'm' })
     expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Menu/ }))
+  })
+
+  it('keeps Tab inside it while open, and has a Close of its own', async () => {
+    // jsdom lays nothing out, so to the trap every control would look hidden: give them a parent box.
+    const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetParent')
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentNode } })
+    try {
+      show()
+      fireEvent.keyDown(window, { key: 'm' })
+      const menu = await screen.findByRole('dialog', { name: 'Menu' })
+      const close = within(menu).getByRole('button', { name: 'Close menu' })
+      const first = within(menu).getAllByRole('link')[0]
+      close.focus()
+      fireEvent.keyDown(close, { key: 'Tab' })
+      expect(document.activeElement).toBe(first)
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+      expect(document.activeElement).toBe(close)
+      fireEvent.click(close)
+      expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /Menu/ }))
+    } finally {
+      if (offsetParent) Object.defineProperty(HTMLElement.prototype, 'offsetParent', offsetParent)
+    }
   })
 
   it('puts the page behind it out of reach while open', async () => {
