@@ -141,6 +141,12 @@ export type PathProject = {
 /** The depth plan's limit on open topics (curriculum/depth.py): at it, sessions take started topics deeper. */
 export type Wip = { open: number; limit: number; paused: boolean }
 
+/** What every page shows (GET /pulse): Today's light numbers, without its paid writing-ahead. */
+export type Pulse = Pick<Today, 'streak' | 'minutes_today' | 'minutes_this_week' | 'weekly_target_minutes' | 'onboarded' | 'open_session' | 'frontier'> & {
+  /** Topics you could start or take further now. */
+  ready: number
+}
+
 export type Today = {
   streak: number
   wip?: Wip | null

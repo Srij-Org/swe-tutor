@@ -15,16 +15,14 @@ import './index.css'
 import { ApplicationPage } from './pages/Application'
 import { CrashedPage } from './pages/Crashed'
 import { CodebasePage } from './pages/Codebase'
-import { CodebasesPage } from './pages/Codebases'
 import { InterviewsPage } from './pages/Interviews'
-import { LibraryPage } from './pages/Library'
 import { MapPage } from './pages/MapPage'
 import { NotFoundPage } from './pages/NotFound'
-import { ProjectsPage } from './pages/Projects'
 import { SessionPage } from './pages/Session'
 import { SettingsPage } from './pages/Settings'
 import { StatsPage } from './pages/Stats'
-import { ProgressPage } from './pages/Progress'
+import { ProgressHub, ProgressPage } from './pages/Progress'
+import { Moved, PracticePage } from './pages/Practice'
 import { TodayPage } from './pages/Today'
 import { TopicPage } from './pages/TopicPage'
 import { WelcomePage } from './pages/Welcome'
@@ -70,14 +68,18 @@ const MAC_ROUTES = (
         <Route path="/welcome" element={<WelcomePage />} />
         <Route path="/map" element={<MapPage />} />
         <Route path="/topic/:id" element={<TopicPage />} />
-        <Route path="/library" element={<LibraryPage />} />
-        <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/progress" element={<ProgressPage />} />
-        <Route path="/stats" element={<StatsPage />} />
+        <Route path="/practice" element={<Moved to="/practice/library" />} />
+        <Route path="/practice/:tab" element={<PracticePage />} />
+        <Route path="/progress" element={<ProgressHub />} />
+        <Route path="/progress/:tab" element={<ProgressHub />} />
+        {/* Old addresses, kept working: the pages moved into Practice and Progress. */}
+        <Route path="/library" element={<Moved to="/practice/library" />} />
+        <Route path="/projects" element={<Moved to="/practice/projects" />} />
+        <Route path="/stats" element={<Moved to="/progress/memory" />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/interviews" element={<InterviewsPage />} />
         <Route path="/interviews/:id" element={<ApplicationPage />} />
-        <Route path="/codebases" element={<CodebasesPage />} />
+        <Route path="/codebases" element={<Moved to="/practice/codebases" />} />
         <Route path="/codebases/:slug" element={<CodebasePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

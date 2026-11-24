@@ -42,3 +42,12 @@ def test_every_question_kind_has_a_name_on_screen():
 def test_every_question_kind_has_an_expected_time():
     """It decides when an answer counts as slow (session._slow)."""
     assert KINDS - EXPECTED_SECONDS.keys() == set()
+
+
+def test_every_model_purpose_has_a_plain_english_name():
+    """Settings lists every purpose's model, and Progress' spend names each: both from labels.ts."""
+    from swe_tutor.db.settings_store import DEFAULTS
+
+    labels = (FRONTEND / "labels.ts").read_text()
+    named = set(re.findall(r"\['(\w+)', ['\"]", labels[labels.index("export const PURPOSES"):]))
+    assert set(DEFAULTS["models"]) - named == set()

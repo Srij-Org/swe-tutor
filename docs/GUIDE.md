@@ -87,17 +87,22 @@ does).
 
 ## The pages
 
+The main places are always in the rail on the left: **Today**, **Map**, **Practice**, **Progress**
+and **Interviews**, with **Settings** at the bottom. The menu (`M`, keys `1`-`9`) and search (`⌘K`)
+reach everything.
+
 | Page | What it's for |
 |---|---|
 | **Today** | Start a session, see what's due, your active project, and the brain of what you know |
 | **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
-| **Library** | Short videos and articles the tutor found for topics you're studying. Mark one done and you get a few questions on it later |
-| **Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder |
+| **Practice → Library** | Short videos and articles the tutor found for topics you're studying. Mark one done and you get a few questions on it later |
+| **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
-| **Stats** | Questions per day, how well your confidence matches your results, and what Claude has cost |
+| **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold, your weak spots |
+| **Progress → Spend** | What Claude has cost, by day and by what it was doing |
 | **Settings** | About you, your budget and weekly target, which Claude model does what, your notes, and the curriculum |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style (optional, see below) |
-| **Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it (optional, see below) |
+| **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it (optional, see below) |
 
 Each topic also has its own page (from the Map or `⌘K`): its levels, your notes, lessons, and
 **Test out** if you think you already know it (two hard questions; get both right and it's marked

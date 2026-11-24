@@ -315,7 +315,14 @@ in `api.ts`.
     sit off the ramp; there are no per-page hues (`Tone` is the accent, a quiet grey or a status),
     and `--faint` text is at least 4.5:1 on the page in both themes. Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
     for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
-    ⌘K, the time, Menu) replaces the sidebar; the full-screen menu (M) holds the pages (1-9), the
+    ⌘K, the time, Menu) and a slim **rail** (`components/Rail.tsx`: Today, Map, Practice, Progress,
+    Interviews, Settings; icons only below `lg`, gone below `sm`) carry navigation: hidden navigation
+    is found far less often (NN/g). Library, Projects and Codebases are tabs of **Practice**
+    (`/practice/:tab`), Stats is Progress's *Memory and calibration* and *Spend* tabs (`/progress/:tab`),
+    and the old addresses redirect. Pages other than Today read `GET /api/pulse` (streak, minutes, the
+    open session, the next topic), never `/today`, which starts the session's paid writing-ahead.
+    The brain is live only on Today, the Map and Progress (`BrainStage.liveHere`), a still frame
+    elsewhere. The full-screen menu (M) holds the pages (1-9), the
     regions (tracks, with how many topics are lit) and your status, and warnings also go up once
     as island messages when the app opens. Motion outside sessions is one orchestrated moment per
     page (a title decodes once: `DecodeTitle`) plus what answers your input; motion plays once
@@ -589,7 +596,7 @@ status grades them; *Try it* runs your commands without submitting (`POST /api/s
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*
 (e.g. `grade_deep`), which picks the model (Settings page) and effort level. Every call's
-tokens and cost go into `llm_calls`, which powers the Stats page and the monthly budget.
+tokens and cost go into `llm_calls`, which powers Progress → Spend and the monthly budget.
 
 Question kinds by track and level are in `generate.kinds_for`. Maths is quizzed by doing, never
 by prose: numbers and expressions to produce (checked with sympy, `runner/numeric.py`; the

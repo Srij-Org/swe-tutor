@@ -142,6 +142,36 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
+@router.get("/pulse")
+def pulse(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The few numbers every page shows (the menu, the brain's callouts, the palette), without
+    /today's side effect: that starts writing the session's questions ahead, which costs money and
+    only Today needs."""
+    graph = load_graph(db)
+    edges = mastery.topic_edges(db)
+    now = datetime.now(UTC)
+    ready = [f for f in compute_frontier(graph, edges) if not is_repo_track(f.track_id)]
+    nxt = ready[0] if ready else None
+    open_session = db.scalars(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
+                                   StudySession.kind.not_in(("pocket", "interview")))
+        .order_by(StudySession.started_at.desc())
+    ).first()
+    return {
+        "streak": stats.streak(db),
+        "minutes_today": stats.minutes_on(db, datetime.now().astimezone().date()),
+        "minutes_this_week": stats.minutes_this_week(db),
+        "weekly_target_minutes": get_setting(db, "weekly_target_minutes"),
+        "onboarded": bool(get_setting(db, "onboarded")),
+        "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
+        if open_session else None,
+        "ready": len(ready),  # topics you could start or take further now
+        "frontier": [{"topic_id": nxt.topic_id, "name": graph.topics[nxt.topic_id].name, "level": nxt.level,
+                      "target": graph.topics[nxt.topic_id].target_level, "track": graph.tracks[nxt.track_id].name,
+                      "in_progress": nxt.in_progress, "toward_goal": nxt.toward_goal}] if nxt else [],
+    }
+
+
 @router.get("/settings")
 def read_settings(db: Session = Depends(get_db)) -> dict[str, Any]:
     return {"settings": all_settings(db), "models_available": list(PRICES), "defaults": DEFAULTS}
