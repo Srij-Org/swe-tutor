@@ -54,6 +54,19 @@ def test_ci_uses_the_installers_node():
     assert set(re.findall(r"node-version: ([\d.]+)", workflow)) == {lock()["node"]}
 
 
+def test_ci_runs_macos_and_windows_for_every_file_that_branches_on_the_platform():
+    """CI runs Linux alone unless a change touches platform-specific code (macOS minutes count ten
+    times): a file that starts branching on the platform must join the workflow's list."""
+    workflow = (PROJECT_ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    listed = re.compile(re.search(r"grep -qE '(\^\(.*?\))'", workflow).group(1))
+    branches = re.compile(r"sys\.platform|os\.name\b|platform\.system|darwin|sandbox-exec")
+    files = [*(PROJECT_ROOT / "src").rglob("*.py"), *SCRIPTS.glob("*")]
+    missing = [str(f.relative_to(PROJECT_ROOT)) for f in files
+               if f.is_file() and branches.search(f.read_text(encoding="utf-8", errors="ignore"))
+               and not listed.match(str(f.relative_to(PROJECT_ROOT)).replace("\\", "/"))]
+    assert missing == [], f"add these to the platform list in .github/workflows/test.yml: {missing}"
+
+
 def test_windows_scripts_are_plain_ascii():
     # Windows PowerShell 5.1 reads a file without a byte-order mark in the legacy code page.
     for path in [*SCRIPTS.glob("*.ps1"), PROJECT_ROOT / "Install SWE Tutor.cmd"]:

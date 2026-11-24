@@ -1,66 +1,120 @@
-# The offline tests (pytest, then vitest) on macOS, Linux and Windows, for each pull request.
-# Pull requests only, since Windows minutes cost double (docs/plans/windows-support.md).
+# The offline tests (ruff, tsc, pytest, vitest) for each pull request.
+#
+# Minutes: on a private repo GitHub counts macOS minutes ten times and Windows twice, so a run on all
+# three cost ~85 of the plan's 2,000 a month (macOS ~50 of them, for 5 real minutes). So:
+# - Linux runs on every pull request: the tests are offline and mostly the same everywhere, and
+#   `make check` runs them on macOS on the Mac before each push.
+# - macOS and Windows run only after Linux passes, and only when the change touches code that
+#   behaves differently by platform (the runner's sandboxes, the desktop app, file locks and paths,
+#   the installers, dependencies), when the pull request has the `full-ci` label, or when started by
+#   hand (Actions -> Tests -> Run workflow; do that after changing this file, whose steps Linux runs).
+#   tests/test_installers.py checks the list below names every file that branches on the platform.
 name: Tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # As the app runs on Windows (it restarts itself in UTF-8 mode), and the tests' own reads need it.
+  PYTHONUTF8: "1"
+
 jobs:
-  test:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+  linux:
+    name: ubuntu-latest
+    # Labelling re-runs only for `full-ci`.
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # As the app runs on Windows (it restarts itself in UTF-8 mode), and the tests' own reads need it.
-      PYTHONUTF8: "1"
-    defaults:
-      run:
-        # Git Bash on Windows: with PowerShell, a multi-line step only fails if its last command does.
-        shell: bash
+    outputs:
+      platform: ${{ steps.changes.outputs.platform }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2 # the pull request's merge commit and the base it's merged into
+
+      - name: Does it touch platform-specific code?
+        id: changes
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "platform=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          echo "$changed"
+          # Keep in step with the files that branch on the platform (grep sys.platform, os.name, darwin).
+          if echo "$changed" | grep -qE '^(src/swe_tutor/runner/|src/swe_tutor/desktop\.py|src/swe_tutor/__init__\.py|src/swe_tutor/db/leases\.py|src/swe_tutor/vault/writer\.py|scripts/|Install SWE Tutor|pyproject\.toml|uv\.lock|\.python-version|frontend/package\.json|frontend/pnpm-lock\.yaml|Makefile)'; then
+            echo "platform=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "platform=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # The vault and codebase tests make git commits.
-      - name: Git identity
+      - &git
+        name: Git identity
+        shell: bash
         run: |
           git config --global user.name "SWE Tutor CI"
           git config --global user.email "ci@example.com"
-
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - &uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           enable-cache: true
-
-      - uses: pnpm/action-setup@v6
+      - &pnpm
+        uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
-
-      - uses: actions/setup-node@v5
+      - &node
+        uses: actions/setup-node@v5
         with:
           node-version: 26.13.0 # in step with scripts/tools.lock (a test checks)
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install
+      # Every step names bash: with PowerShell on Windows, a multi-line step only fails if its last
+      # command does.
+      - &install
+        name: Install
+        shell: bash
         run: |
           uv sync --frozen
           pnpm -C frontend install --frozen-lockfile
-
-      - name: Lint and typecheck
+      - &lint
+        name: Lint and typecheck
+        shell: bash
         run: |
           uv run ruff check src tests scripts
           pnpm -C frontend exec tsc -b
-
-      - name: Python tests
+      - &pytest
+        name: Python tests
+        shell: bash
         run: uv run pytest
-
-      - name: Frontend tests
+      - &vitest
+        name: Frontend tests
+        shell: bash
         run: pnpm -C frontend test
+
+  other-os:
+    name: ${{ matrix.os }}
+    needs: linux
+    if: >-
+      needs.linux.outputs.platform == 'true' ||
+      contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - *git
+      - *uv
+      - *pnpm
+      - *node
+      - *install
+      - *lint
+      - *pytest
+      - *vitest
