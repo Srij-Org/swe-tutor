@@ -512,9 +512,30 @@ def run_shell(body: ShellBody, db: Session = Depends(get_db)) -> dict[str, Any]:
     item = db.get(Item, body.item_id)
     if item is None or item.kind != "shell":
         raise HTTPException(404, "Not a shell question")
-    run, files = shell_runner.run_commands(item.data.get("starter_code", ""), body.commands)
+    run, files, repo = shell_runner.run_commands(item.data.get("starter_code", ""), body.commands)
     return {"stdout": run.stdout, "stderr": run.stderr, "returncode": run.returncode, "timed_out": run.timed_out,
-            "files": files}
+            "files": files, "repo": repo}
+
+
+class DebugBody(BaseModel):
+    item_id: int
+    files: dict[str, str]
+
+
+@router.post("/debug/run")
+def run_debug(body: DebugBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Run a debugging question's tests with your edits (doesn't submit)."""
+    from swe_tutor.runner import code_runner, repo_runner
+
+    item = db.get(Item, body.item_id)
+    if item is None or item.kind != "debug":
+        raise HTTPException(404, "Not a debugging question")
+    start = item.data.get("files") or {}
+    edits = {p: t for p, t in body.files.items() if p in start}
+    run = code_runner.run_project({**start, **edits}, item.data["tests"])
+    return {"ran": run.total > 0, "passed": run.total > 0 and run.passed == run.total and not run.error,
+            "returncode": None, "timed_out": run.timed_out, "output": run.output[-3000:], "error": run.error,
+            "diff": repo_runner.plain_diff(item, edits)}
 
 
 class SqlBody(BaseModel):

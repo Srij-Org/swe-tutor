@@ -136,33 +136,8 @@ function CodeStage({ item, draft, setDraft, disabled, answered }: { item: ItemPa
           ))}
         </details>
       )}
-      <div role="tablist" aria-label="Files" className="flex flex-wrap items-center gap-1 border-b border-border">
-        {paths.map((p) => (
-          <button
-            key={p}
-            type="button"
-            role="tab"
-            aria-selected={p === open}
-            onClick={() => setOpen(p)}
-            className={clsx('-mb-px border-b-2 px-2 py-1 font-mono text-xs', p === open ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text')}
-          >
-            {p}
-            {p in changed && <span className="ml-1 text-accent" aria-label="changed">•</span>}
-          </button>
-        ))}
-      </div>
-      {open && (
-        <Suspense fallback={<div className="h-[420px] rounded-lg border border-border bg-surface-2" />}>
-          <CodeEditor
-            key={open}
-            value={files[open] ?? ''}
-            language={language(open)}
-            onChange={(text) => setDraft({ ...draft, files: { ...files, [open]: text } })}
-            readOnly={disabled}
-            height={420}
-          />
-        </Suspense>
-      )}
+      <FilesEditor files={files} changed={changed} open={open} onOpen={setOpen} disabled={disabled}
+        onChange={(path, text) => setDraft({ ...draft, files: { ...files, [path]: text } })} />
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={run} loading={running} disabled={Object.keys(changed).length === 0}>
@@ -184,6 +159,100 @@ function CodeStage({ item, draft, setDraft, disabled, answered }: { item: ItemPa
         </div>
       )}
       {result && !disabled && <ChangeResult run={result} diff={result.diff} />}
+    </div>
+  )
+}
+
+/** Files as tabs (a dot on the ones you've changed) over an editor on the open one. */
+export function FilesEditor({ files, changed, open, onOpen, onChange, disabled }: {
+  files: Record<string, string>
+  changed: Record<string, string>
+  open: string
+  onOpen: (path: string) => void
+  onChange: (path: string, text: string) => void
+  disabled: boolean
+}) {
+  return (
+    <>
+      <div role="tablist" aria-label="Files" className="flex flex-wrap items-center gap-1 border-b border-border">
+        {Object.keys(files).map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            aria-selected={p === open}
+            onClick={() => onOpen(p)}
+            className={clsx('-mb-px border-b-2 px-2 py-1 font-mono text-xs', p === open ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text')}
+          >
+            {p}
+            {p in changed && <span className="ml-1 text-accent" aria-label="changed">•</span>}
+          </button>
+        ))}
+      </div>
+      {open && (
+        <Suspense fallback={<div className="h-[420px] rounded-lg border border-border bg-surface-2" />}>
+          <CodeEditor key={open} value={files[open] ?? ''} language={language(open)} onChange={(text) => onChange(open, text)} readOnly={disabled} height={420} />
+        </Suspense>
+      )}
+    </>
+  )
+}
+
+/** A debugging question: the failure as it happened, the failing test, the package to fix, Run
+ * tests (doesn't submit), and the root cause in your words. */
+export function DebugInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
+  const files = draft.files ?? item.files ?? {}
+  const [open, setOpen] = useState(Object.keys(files)[0] ?? '')
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<ChangeRun | null>(null)
+  const changed = changedFiles(item, { ...draft, files })
+  const run = async () => {
+    setRunning(true)
+    try {
+      setResult(await api.post<ChangeRun>('/debug/run', { item_id: item.id, files: changed }))
+    } catch (e) {
+      islandError(e)
+    } finally {
+      setRunning(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      {item.traceback && (
+        <div>
+          <p className="mb-1 text-sm font-medium text-muted">What the tests print now</p>
+          <pre className="max-h-64 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">{item.traceback}</pre>
+        </div>
+      )}
+      {item.test_file && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium text-muted">The failing test (test_debug.py)</summary>
+          <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-xs text-[var(--code-text)]">{item.test_file}</pre>
+        </details>
+      )}
+      <FilesEditor files={files} changed={changed} open={open} onOpen={setOpen} disabled={disabled}
+        onChange={(path, text) => setDraft({ ...draft, files: { ...files, [path]: text } })} />
+      {!disabled && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={run} loading={running} disabled={Object.keys(changed).length === 0}>
+            <Play className="h-3.5 w-3.5" /> Run tests
+          </Button>
+          <span className="text-xs text-muted">Runs the failing test on your fix. Doesn't submit.</span>
+        </div>
+      )}
+      {result && !disabled && <ChangeResult run={result} diff={result.diff} />}
+      <label htmlFor={`cause-${item.id}`} className="block text-sm font-medium text-muted">
+        The root cause: where the bug was and why it caused this (not just what you changed)
+      </label>
+      <textarea
+        {...AS_TYPED}
+        id={`cause-${item.id}`}
+        value={draft.text ?? ''}
+        disabled={disabled}
+        onChange={(e) => setDraft({ ...draft, files, text: e.target.value })}
+        rows={3}
+        className="w-full rounded-lg border border-border bg-surface p-3 text-sm outline-none focus:border-accent"
+      />
     </div>
   )
 }

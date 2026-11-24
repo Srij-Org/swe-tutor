@@ -216,6 +216,7 @@ export type ItemPayload = {
     | 'fix'
     | 'shell'
     | 'sql'
+    | 'debug'
     | 'numeric'
     | 'scenario'
     | 'review_diff'
@@ -254,6 +255,9 @@ export type ItemPayload = {
   first_line?: number
   /** A change task: the files it starts from (path to text), what kind of task, its time budget. */
   files?: Record<string, string>
+  /** A debugging question: the failing pytest file, and the real failure it printed. */
+  test_file?: string
+  traceback?: string
   task?: 'feature' | 'bugfix' | 'refactor'
   minutes?: number
   /** Open-book questions: a short Markdown card of the facts to look up (never the answer). Reading it is
@@ -481,7 +485,9 @@ export type Feedback = {
   repo_tests?: Omit<ChangeRun, 'diff'>
   diff?: string
   /** Shell questions: what your commands printed, what the check said, and the folder afterwards. */
-  shell?: { stdout: string; stderr: string; check: string; files: string; error: string }
+  shell?: { stdout: string; stderr: string; check: string; files: string; error: string; repo?: string }
+  /** A debugging question: the package's tests with your fix (the diff is in `diff`). */
+  debug?: Omit<ChangeRun, 'diff'>
   /** An SQL question: your query's result (or its error), and what's off about it. */
   sql?: SqlRun & { note: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */

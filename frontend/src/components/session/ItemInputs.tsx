@@ -7,7 +7,7 @@ import { islandError } from '../Island'
 import { Markdown } from '../Markdown'
 import { AS_TYPED, Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
-import { ChangeTaskInput, changedFiles } from './ChangeTaskInput'
+import { ChangeTaskInput, changedFiles, DebugInput } from './ChangeTaskInput'
 
 export type Draft = {
   /** A planted bug: the line picked (1-based within the code shown). */
@@ -57,6 +57,8 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
       return d.line !== undefined && !!d.text?.trim()
     case 'change':
       return d.stage === 'code' && Object.keys(changedFiles(item, d)).length > 0
+    case 'debug':
+      return Object.keys(changedFiles(item, d)).length > 0 && !!d.text?.trim()
     case 'code':
     case 'modify':
     case 'fix':
@@ -84,6 +86,8 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
       return { line: d.line, text: d.text ?? '' }
     case 'change':
       return { plan: d.plan ?? '', follow_ups: d.answered ?? [], files: changedFiles(item, d) }
+    case 'debug':
+      return { files: changedFiles(item, d), root_cause: d.text ?? '' }
     case 'code':
     case 'modify':
     case 'fix':
@@ -330,6 +334,8 @@ export function ItemInput({
       return <ShellInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'sql':
       return <SqlInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+    case 'debug':
+      return <DebugInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'change':
       return <ChangeTaskInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'prompt':
@@ -680,7 +686,7 @@ export function PromptCases({ cases, showOutput = true }: { cases: PromptCaseRes
   )
 }
 
-type ShellRun = { stdout: string; stderr: string; returncode: number; timed_out: boolean; files: string }
+type ShellRun = { stdout: string; stderr: string; returncode: number; timed_out: boolean; files: string; repo?: string }
 
 /** Commands for a shell task, with a way to try them in a fresh copy of the starting folder. */
 function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
@@ -822,7 +828,7 @@ export function SqlTable({ run, label }: { run: SqlRun; label: string }) {
   )
 }
 
-export function ShellOutput({ run, check }: { run: { stdout: string; stderr: string; files: string; timed_out?: boolean }; check?: string }) {
+export function ShellOutput({ run, check }: { run: { stdout: string; stderr: string; files: string; timed_out?: boolean; repo?: string }; check?: string }) {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div>
@@ -836,6 +842,12 @@ export function ShellOutput({ run, check }: { run: { stdout: string; stderr: str
         <p className="mb-1 text-xs font-medium text-muted">The folder afterwards</p>
         <pre className="max-h-56 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs">{run.files}</pre>
       </div>
+      {run.repo && (
+        <div className="md:col-span-2">
+          <p className="mb-1 text-xs font-medium text-muted">The repository afterwards (git log --graph, git status)</p>
+          <pre className="max-h-64 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs">{run.repo}</pre>
+        </div>
+      )}
       {check && (
         <div className="md:col-span-2">
           <p className="mb-1 text-xs font-medium text-muted">The check</p>

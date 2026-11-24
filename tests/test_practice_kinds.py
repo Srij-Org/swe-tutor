@@ -162,11 +162,11 @@ def test_shell_item_validates_and_grades():
 
 @needs_shell
 def test_shell_runs_in_its_own_folder(tmp_path: Path):
-    run, files = shell_runner.run_commands("touch a.txt", "pwd; ls")
+    run, files, _ = shell_runner.run_commands("touch a.txt", "pwd; ls")
     assert "a.txt" in run.stdout and files == "a.txt"
     if shell_runner.SANDBOX:  # macOS: writes outside the folder are refused
         outside = tmp_path / "escaped.txt"
-        run, _ = shell_runner.run_commands("", f"echo hi > {outside}")
+        run, _, _ = shell_runner.run_commands("", f"echo hi > {outside}")
         assert not outside.exists() and run.returncode != 0
 
 

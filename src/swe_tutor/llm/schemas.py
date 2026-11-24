@@ -14,6 +14,8 @@ ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify"
                    "contrast",
                    # One SQLite query on the question's tables, marked on its result (the SQL lab).
                    "sql",
+                   # A small package with a failing test: fix it and say the root cause (the debugging lab).
+                   "debug",
                    # Codebase questions only (engine/repo_import.py): where something is, a flow in order, what
                    # a change breaks, and a real function with one line changed.
                    "locate", "trace", "impact", "planted_bug",
@@ -36,6 +38,11 @@ class PromptCase(BaseModel):
     expected: str = Field(description="label: the label; json: a JSON object of the fields that must match; "
                                       "contains: required pieces of text separated by ' | '; regex: a full-match regex")
     visible: bool = Field(description="true for the 2-3 shown to the learner as examples; false for the hidden tests")
+
+
+class ProjectFile(BaseModel):
+    path: str = Field(description="A relative path such as shop/cart.py (no leading / and no ..)")
+    content: str = Field(description="The whole file")
 
 
 class ContrastCase(BaseModel):
@@ -79,6 +86,10 @@ class GeneratedItem(BaseModel):
                                     "otherwise []")
     check: str = Field(default="", description="prompt only: how outputs are checked: label, json, contains or regex; "
                        "otherwise ''")
+    files: list[ProjectFile] = Field(default_factory=list, description="debug only: the package, 2-4 Python files "
+                                     "with one realistic bug; otherwise []")
+    reference_files: list[ProjectFile] = Field(default_factory=list, description="debug only: the fixed version of "
+                                               "each file the fix changes (the same paths); otherwise []")
     contrast_cases: list[ContrastCase] = Field(default_factory=list, description="contrast only: 3-5 situations, "
                                                "every label used at least once; otherwise []")
     explanation: str = Field(description="Shown after answering: why the correct answer is correct, common traps")

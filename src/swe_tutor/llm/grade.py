@@ -308,7 +308,7 @@ def grade_shell(item: Item, response: dict) -> Outcome:
     score = 1.0 if result.passed else 0.0
     return Outcome(score, "auto", {
         "verdict": _verdict(score),
-        "shell": {"stdout": result.run.stdout[-3000:], "stderr": result.run.stderr[-2000:],
+        "shell": {"stdout": result.run.stdout[-3000:], "stderr": result.run.stderr[-2000:], "repo": result.repo[-3000:],
                   "check": result.check_output[-1500:], "files": result.files, "error": result.error},
         **_reveal(item),
     })
@@ -326,6 +326,33 @@ def grade_sql(item: Item, response: dict) -> Outcome:
     score = 1.0 if same else 0.0
     return Outcome(score, "auto", {"verdict": _verdict(score), "sql": {**run.as_dict(), "note": note},
                                    "expected_output": item.data["expected_output"], **_reveal(item)})
+
+
+# A debug answer: the tests decide most of it, the root cause in words the rest. Passing tests with a
+# root cause at least partly right is right (0.7 + 0.3 * 0.34 >= 0.8); failing tests never are.
+DEBUG_TESTS_SHARE = 0.7
+
+
+def grade_debug(item: Item, response: dict) -> Outcome:
+    """Run the package's tests with your edits (to its own files only), then mark the root cause."""
+    from swe_tutor.runner import code_runner, repo_runner
+
+    start = item.data.get("files") or {}
+    edits = {p: t for p, t in (response.get("files") or {}).items() if p in start}
+    run = code_runner.run_project({**start, **edits}, item.data["tests"])
+    passed = run.total > 0 and run.passed == run.total and not run.error
+    context = (f"The learner's fix {'passed' if passed else 'did not pass'} the tests. Mark only their root cause "
+               "against the rubric: where the bug is and why, not the fix's wording.")
+    cause = grade_with_claude(item, {"text": response.get("root_cause", "")}, deep=True, context=context)
+    score = round((DEBUG_TESTS_SHARE if passed else 0.0) + (1 - DEBUG_TESTS_SHARE) * cause.score, 3)
+    return Outcome(score, cause.graded_by, {
+        **cause.feedback,
+        "verdict": _verdict(score),
+        "debug": {"ran": run.total > 0, "passed": passed, "returncode": None, "timed_out": run.timed_out,
+                  "output": run.output[-3000:], "error": run.error},
+        "diff": repo_runner.plain_diff(item, edits),
+        **_reveal(item),
+    })
 
 
 def grade_numeric(item: Item, response: dict) -> Outcome:
@@ -462,6 +489,8 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_shell(item, response)
     if item.kind == "sql":
         return grade_sql(item, response)
+    if item.kind == "debug":
+        return grade_debug(item, response)
     if item.kind == "change":
         return grade_change(item, response)
     if item.kind == "numeric":

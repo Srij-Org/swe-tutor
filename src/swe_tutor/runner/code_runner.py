@@ -103,6 +103,41 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
         return _parse_junit(report, output)
 
 
+MAX_PROJECT_FILES = 8
+_SAFE_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*){0,3}")
+
+
+def safe_path(path: str) -> bool:
+    """A relative path inside the project folder: no leading /, no .., at most four parts."""
+    return bool(_SAFE_PATH.fullmatch(path)) and ".." not in path.split("/")
+
+
+def run_project(files: dict[str, str], tests: str, timeout: float = 20.0) -> TestResult:
+    """A small package's files and a pytest file (test_debug.py beside them), run like run_tests."""
+    need("runners", "Running code")
+    if len(files) > MAX_PROJECT_FILES or not all(safe_path(p) for p in files):
+        raise ValueError("files must be at most 8 relative paths inside the project")
+    with tempfile.TemporaryDirectory(prefix="tutor-project-") as tmp:
+        root = Path(tmp)
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8", newline="\n")
+        (root / "test_debug.py").write_text(tests, encoding="utf-8", newline="\n")
+        report = root / "report.xml"
+        try:
+            ran = proc.run(
+                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
+                 f"--junitxml={report}", "test_debug.py"],
+                cwd=tmp, timeout=timeout, env=_env(), cpu_seconds=int(timeout) + 1, memory_bytes=MEMORY_LIMIT_BYTES,
+            )
+        except subprocess.TimeoutExpired:
+            return TestResult(0, 0, [], "", True, f"Tests timed out after {timeout:.0f}s (infinite loop?)")
+        output = _clip((ran.stdout + ran.stderr).replace(tmp + os.sep, ""))
+        if not report.exists():
+            return TestResult(0, 0, [], output, False, "Tests could not run")
+        return _parse_junit(report, output)
+
+
 def _parse_junit(report: Path, output: str) -> TestResult:
     tree = ET.parse(report)
     cases = []

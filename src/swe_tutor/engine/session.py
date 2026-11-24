@@ -126,6 +126,7 @@ EXPECTED_SECONDS = {
     "fix": 600,
     "shell": 420,
     "sql": 300,
+    "debug": 600,
     "scenario": 600,
     "review_diff": 600,
     "design": 1200,
@@ -942,8 +943,18 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
 
 # Labs (Practice -> Labs): a topic's `lab:` makes its questions hands-on (Topic.lab). A lab session
 # practises the lab's learned topics with those questions, then teaches the next one you can start.
-LAB_KINDS = {"sql": ["sql"]}
+LAB_KINDS = {"sql": ["sql"], "git": ["shell"], "debug": ["debug", "shell"]}
 LAB_LEVEL_CAP = 3  # labs practise L1-L3; deeper levels are about trade-offs, asked in words
+LAB_MIN_LEVEL = {"debug": 2}  # a whole debugging task needs the topic's basics first
+
+
+def lab_kinds(graph: Graph, topic_id: str) -> list[str]:
+    """The hands-on kind a lab session asks on a topic: SQL for the SQL lab, shell tasks for git and
+    for incidents, debug tasks for code topics in the debugging lab."""
+    t = graph.topics[topic_id]
+    if t.lab == "debug":
+        return ["debug"] if t.track_id in generate.CODE_TRACKS else ["shell"]
+    return LAB_KINDS[t.lab][:1] if t.lab else []
 LAB_QUESTIONS = 2  # on a learned topic's deepest lab level, plus one on the level below
 
 
@@ -959,10 +970,10 @@ def plan_lab(db: Session, graph: Graph, lab: str, minutes: int | None = None) ->
     steps: list[dict[str, Any]] = []
     for t in topics:
         top = min(edges.get(t.id, 0), LAB_LEVEL_CAP)
-        if top >= 1:
-            levels = [top] * LAB_QUESTIONS + ([top - 1] if top > 1 else [])
-            steps += [{"type": "practice", "topic_id": t.id, "level": lvl, "kinds": LAB_KINDS[lab], "lab": lab}
-                      for lvl in levels]
+        if top >= max(1, LAB_MIN_LEVEL.get(lab, 1)):
+            levels = [top] * LAB_QUESTIONS + ([top - 1] if top - 1 >= LAB_MIN_LEVEL.get(lab, 1) else [])
+            steps += [{"type": "practice", "topic_id": t.id, "level": lvl, "kinds": lab_kinds(graph, t.id), "lab": lab}
+                      for lvl in levels if lvl >= 1]
     open_now = {f.topic_id: f for f in compute_frontier(graph, edges)}
     after = next((t for t in topics if t.id in open_now and edges.get(t.id, 0) < min(t.target_level, LAB_LEVEL_CAP)),
                  None)
@@ -992,7 +1003,7 @@ def start_lab(db: Session, lab: str, minutes: int | None = None) -> StudySession
 # means learning it the usual way, which follows straight on. Long kinds (whole programs, design
 # write-ups) are left out: a test out should take minutes.
 TESTOUT_QUESTIONS = 2
-TESTOUT_SKIP_KINDS = ("code", "design", "shell", "sql", "review_diff", "prompt", "delegate")
+TESTOUT_SKIP_KINDS = ("code", "design", "shell", "sql", "debug", "review_diff", "prompt", "delegate")
 
 
 def start_testout(db: Session, topic_id: str) -> StudySession:
@@ -1151,6 +1162,10 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["check"] = item.data.get("check", "label")
     if item.kind == "sql":  # the tables to query (the SQL that makes them); never the expected rows
         p["starter_code"] = item.data.get("starter_code", "")
+    if item.kind == "debug":  # the package, its failing test and the real failure; never the fix
+        p["files"] = item.data.get("files") or {}
+        p["test_file"] = item.data.get("tests", "")
+        p["traceback"] = item.data.get("expected_output", "")
     if item.kind == "delegate" and item.data.get("starter_code"):  # the interface to specify
         p["starter_code"] = item.data["starter_code"]
     if item.kind in ("parsons", "trace"):

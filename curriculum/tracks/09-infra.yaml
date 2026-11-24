@@ -56,6 +56,7 @@ topics:
     summary: Dashboards, SLOs, alerts and running an incident.
     prereqs: [be-observability@2, inf-deploy@2]
     target_level: 4
+    lab: debug
     concepts: [SLO, SLI, error budget, alerting, postmortem]
   - id: inf-cost
     name: Cloud cost awareness
