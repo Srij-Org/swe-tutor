@@ -170,6 +170,7 @@ export function Menu({
                   className="mt-2"
                   value={t.weekly_target_minutes ? t.minutes_this_week / t.weekly_target_minutes : 0}
                   tone={t.minutes_this_week >= t.weekly_target_minutes ? 'good' : 'accent'}
+                  label="This week's study against your target"
                 />
               </Frame>
             </>

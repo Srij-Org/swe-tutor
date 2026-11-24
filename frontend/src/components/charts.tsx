@@ -3,6 +3,9 @@
 // less, hotter is more) and, like the brain's seams, stopping at orange; lines drawn as a crisp core
 // in a faint halo, ending in a small ring like a topic's mark.
 
+import clsx from 'clsx'
+import type { ReactNode } from 'react'
+
 const MONO = "'Geist Mono Variable', ui-monospace, monospace"
 
 export const axisTick = { fill: 'var(--muted)', fontSize: 11, fontFamily: MONO }
@@ -88,5 +91,38 @@ export function ChartTooltip({
         </p>
       ))}
     </div>
+  )
+}
+
+/** A chart's plot, as one picture to a screen reader: `summary` says what it shows in words (the
+ * numbers are in the DataTable beside it). Recharts' own SVG is hidden behind it. */
+export function ChartBox({ summary, className, children }: { summary: string; className?: string; children: ReactNode }) {
+  return (
+    <div role="img" aria-label={summary} className={className}>
+      {children}
+    </div>
+  )
+}
+
+/** The numbers behind a chart, folded away under "Show as a table" (and read by screen readers). */
+export function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
+  if (!rows.length) return null
+  return (
+    <details className="mt-3 text-sm">
+      <summary className="cursor-pointer text-xs text-muted">Show as a table</summary>
+      <table className="mt-2 w-full text-left">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="text-xs text-muted">{head.map((x, j) => <th key={x} className={clsx('py-1 font-medium', j > 0 && 'text-right')}>{x}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className={clsx('border-t border-border')}>
+              {r.map((c, j) => <td key={j} className={clsx('py-1', j > 0 && 'text-right tabular-nums')}>{c}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   )
 }

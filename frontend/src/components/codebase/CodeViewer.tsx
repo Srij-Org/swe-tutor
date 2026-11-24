@@ -153,7 +153,7 @@ export function CodeViewer({ repo, r, onClose }: { repo: string; r: CodeRef; onC
                   )}
                   title={`Line ${s.line}`}
                 >
-                  <span className={clsx('w-3 shrink-0 text-[10px]', s.kind === 'class' ? 'text-[#56b6c2]' : 'text-[#61afef]')}>
+                  <span className={clsx('w-3 shrink-0 text-micro', s.kind === 'class' ? 'hljs-title class_' : 'hljs-title function_')}>
                     {s.kind === 'class' ? 'C' : 'ƒ'}
                   </span>
                   <span className="truncate">{s.name}</span>
@@ -161,7 +161,7 @@ export function CodeViewer({ repo, r, onClose }: { repo: string; r: CodeRef; onC
               ))}
             </nav>
           )}
-          <div ref={code} className="min-w-0 flex-1 overflow-auto bg-[var(--code-bg)] py-2 font-mono text-[13px] leading-5 text-[var(--code-text)]">
+          <div ref={code} className="min-w-0 flex-1 overflow-auto bg-[var(--code-bg)] py-2 font-mono text-compact leading-5 text-[var(--code-text)]">
             {file.isLoading && <div className="p-4"><Spinner label="Reading the file…" /></div>}
             {file.error && <div className="p-4"><ErrorBox error={file.error} onRetry={() => file.refetch()} /></div>}
             <div className="hljs min-w-max">

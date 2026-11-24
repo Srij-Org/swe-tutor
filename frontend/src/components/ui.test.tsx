@@ -2,7 +2,8 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import { DecodeTitle, Dialog, LinkButton, scramble, Segmented, useTwoStep } from './ui'
+import { expectAccessible } from '../test/axe'
+import { ArmedNote, DecodeTitle, Dialog, HEAT_RAMP, LinkButton, ProgressBar, scramble, Segmented, Tip, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -46,18 +47,75 @@ describe('useTwoStep (submit, skip and end take two presses)', () => {
     expect(b).not.toHaveBeenCalled()
     expect(result.current.armed).toBe('dk')
   })
-  it('disarms after a few seconds', () => {
+  it('has no time limit to confirm (WCAG 2.2.1), and Esc disarms', () => {
     vi.useFakeTimers()
     const action = vi.fn()
-    const { result } = renderHook(() => useTwoStep(5000))
+    const { result } = renderHook(() => useTwoStep())
     act(() => result.current.press('c3', action))
     act(() => {
-      vi.advanceTimersByTime(5001)
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(result.current.armed).toBe('c3')
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' })
     })
     expect(result.current.armed).toBeNull()
     act(() => result.current.press('c3', action))
     expect(action).not.toHaveBeenCalled() // the first press again, not the second
     vi.useRealTimers()
+  })
+  it('announces when armed, and is silent otherwise', () => {
+    const { rerender } = render(<ArmedNote armed={null} />)
+    expect(screen.getByRole('status').textContent).toBe('')
+    rerender(<ArmedNote armed="end" />)
+    expect(screen.getByRole('status').textContent).toMatch(/again to confirm/)
+  })
+})
+
+describe('ProgressBar', () => {
+  it('is a progressbar with its percentage when named', () => {
+    render(<ProgressBar value={0.426} label="Session progress" />)
+    const bar = screen.getByRole('progressbar', { name: 'Session progress' })
+    expect(bar.getAttribute('aria-valuenow')).toBe('43')
+  })
+  it('is hidden decoration when unnamed', () => {
+    const { container } = render(<ProgressBar value={0.5} />)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(container.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
+  })
+})
+
+describe('Tip (a hint keyboards and screen readers can reach)', () => {
+  it('describes what it wraps, opens on focus and closes with Esc', () => {
+    const { container } = render(<Tip text="Since you opened this session">3 right</Tip>)
+    const host = container.firstElementChild as HTMLElement
+    expect(host.tabIndex).toBe(0)
+    const tip = screen.getByRole('tooltip', { hidden: true })
+    expect(host.getAttribute('aria-describedby')).toBe(tip.id)
+    expect(tip.className).toContain('group-focus-within/tip:block')
+    fireEvent.keyDown(host, { key: 'Escape' })
+    expect(tip.className).not.toContain('group-focus-within/tip:block')
+    fireEvent.blur(host)
+    expect(tip.className).toContain('group-focus-within/tip:block')
+  })
+})
+
+describe('expectAccessible (the axe check page tests use)', () => {
+  it('catches what it should: an unnamed progressbar and an unlabelled field', async () => {
+    render(
+      <div>
+        <div role="progressbar" aria-valuenow={5} />
+        <input type="text" />
+      </div>,
+    )
+    await expect(expectAccessible()).rejects.toThrow()
+  })
+})
+
+describe('HEAT_RAMP', () => {
+  it('stops at orange: light never goes yellow', () => {
+    expect(HEAT_RAMP).not.toMatch(/heat-[56]/)
+    expect(HEAT_RAMP.trim().endsWith('var(--heat-4))')).toBe(true)
   })
 })
 

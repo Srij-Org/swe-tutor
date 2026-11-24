@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, Today } from '../api'
 import { TodayPage } from './Today'
+import { expectAccessible } from '../test/axe'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
@@ -61,6 +62,12 @@ describe('Today', () => {
     expect(screen.getByText(/9 reviews due, mixed across topics\. New: Generators\./)).toBeTruthy()
     expect(await screen.findByText('topics lit')).toBeTruthy()
     expect(screen.getByText('61')).toBeTruthy()
+  })
+
+  it('passes axe', async () => {
+    show()
+    await screen.findByText('topics lit')
+    await expectAccessible()
   })
 
   it('starts the session on Enter when nothing else has the keyboard', async () => {

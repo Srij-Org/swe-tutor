@@ -117,7 +117,7 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
         <Glyph state={t.state} />
         <span
           className={clsx(
-            'min-w-0 text-[13px] leading-tight font-medium',
+            'min-w-0 text-compact leading-tight font-medium',
             tier === 'near' ? 'line-clamp-2' : 'truncate',
             t.state === 'locked' ? 'text-muted' : 'text-text',
           )}
@@ -125,15 +125,15 @@ const TopicNode = memo(function TopicNode({ data, selected }: NodeProps<Node<Nod
           {t.name}
         </span>
         {t.state === 'frontier' && tier === 'near' && (
-          <span className="ml-auto shrink-0 rounded bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">Next</span>
+          <span className="ml-auto shrink-0 rounded bg-accent-soft px-1.5 text-micro font-semibold text-accent">Next</span>
         )}
         {t.state !== 'frontier' && tier === 'near' && isNew(t) && (
-          <span className="ml-auto shrink-0 rounded bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">New</span>
+          <span className="ml-auto shrink-0 rounded bg-accent-soft px-1.5 text-micro font-semibold text-accent">New</span>
         )}
       </div>
       {tier === 'near' && (
         <div className="flex items-center justify-between gap-2 pl-6">
-          <span className="truncate font-mono text-[10px] text-muted">{track.toLowerCase()}</span>
+          <span className="truncate font-mono text-micro text-muted">{track.toLowerCase()}</span>
           <LevelDots edge={t.edge} target={t.target} />
         </div>
       )}
@@ -184,7 +184,7 @@ const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Edge<EdgeDat
         <EdgeLabelRenderer>
           <span
             className={clsx(
-              'pointer-events-none absolute border bg-surface px-1.5 text-[10px] font-semibold',
+              'pointer-events-none absolute border bg-surface px-1.5 text-micro font-semibold',
               tone === 'unmet' ? 'border-warn/50 text-warn' : 'border-border text-muted',
             )}
             style={{ transform: `translate(-100%, -50%) translate(${end.x - 6}px, ${end.y - 12}px)` }}

@@ -144,7 +144,8 @@ function Ladder() {
                 </p>
               )}
               {k.marks.length > 0 && (
-                <p className="font-mono text-xs text-faint" title="Your latest results here, oldest first">
+                <p className="font-mono text-xs text-faint">
+                  <span className="sr-only">Your latest results here, oldest first: </span>
                   {k.marks.map((m) => `${Math.round(m * 100)}%`).join(' · ')}
                 </p>
               )}
@@ -312,7 +313,7 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
               aria-label={confirm.armed === e.label ? `Click again to remove ${e.label}` : `Remove ${e.label}`}
               title={confirm.armed === e.label ? 'Click again to remove' : 'Remove (two clicks)'}
               aria-pressed={confirm.armed === e.label}
-              className={clsx('p-0.5', confirm.armed === e.label ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
+              className={clsx('p-1', confirm.armed === e.label ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
               onClick={() => confirm.press(e.label, () => save.mutate(exclusions.filter((_, j) => j !== i)))}
             >
               <Trash2 className="h-4 w-4" />

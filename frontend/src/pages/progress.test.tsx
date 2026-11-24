@@ -10,6 +10,7 @@ import type { BrainHistory } from '../brain/replay'
 import { daysBefore } from '../brain/replay'
 import { dayRange } from '../components/progress/BrainReplay'
 import { ProgressPage } from './Progress'
+import { expectAccessible } from '../test/axe'
 
 const brainView = vi.hoisted(() => ({ drawable: true }))
 vi.mock('../brain/stage', async (original) => ({
@@ -92,6 +93,12 @@ describe('Progress', () => {
     expect(replay.getByText('+ Loops, Generators')).toBeTruthy()
     expect(replay.getByText((_, el) => el?.textContent === '3 levels, 2 topics lit')).toBeTruthy()
     expect(replay.getByText('First level learned')).toBeTruthy()
+  })
+
+  it('passes axe: charts, bars and the replay read as words', async () => {
+    show()
+    await screen.findByRole('slider', { name: 'Day' })
+    await expectAccessible()
   })
 
   it('plays from the first day, and pauses', async () => {

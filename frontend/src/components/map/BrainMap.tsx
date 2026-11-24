@@ -27,7 +27,7 @@ import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
 const CARD_PX = 384
 const CARD_GAP = 48
 
-const CHIP = 'inline-flex h-8 items-center gap-2 border px-2.5 text-[13px] transition-colors duration-150'
+const CHIP = 'inline-flex h-8 items-center gap-2 border px-2.5 text-compact transition-colors duration-150'
 
 export function BrainMap({
   g,
@@ -259,7 +259,7 @@ export function BrainMap({
                 aria-pressed={r.id === track}
                 onClick={() => chooseRegion(r.id)}
                 className={clsx(
-                  'flex w-full items-baseline justify-between gap-3 border-l py-1 pl-2.5 text-left text-[13px] transition-colors duration-150',
+                  'flex w-full items-baseline justify-between gap-3 border-l py-1 pl-2.5 text-left text-compact transition-colors duration-150',
                   r.id === track ? 'border-accent text-text' : 'border-transparent text-muted hover:border-border-strong hover:text-text',
                 )}
               >
@@ -275,6 +275,22 @@ export function BrainMap({
 
       <div className="pointer-events-auto absolute top-6 right-6 flex flex-wrap items-center justify-end gap-2 max-lg:top-24 max-lg:left-6 max-lg:justify-start">
         <MapSearch g={g} onPick={pick} />
+        {/* Below lg the region list folds away: the same choice as a menu, so it never needs a click on the brain. */}
+        <label className="lg:hidden">
+          <span className="sr-only">Region</span>
+          <select
+            value={track ?? ''}
+            onChange={(e) => (e.target.value ? chooseRegion(e.target.value) : onRegion(null))}
+            className="field h-8 bg-bg/85 px-2 text-sm"
+          >
+            <option value="">All regions</option>
+            {regions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.lit}/{r.topics.length})
+              </option>
+            ))}
+          </select>
+        </label>
         {fresh.length > 0 && (
           <button
             type="button"
@@ -547,7 +563,7 @@ export function WeekScrub({ brain, history }: { brain: BrainData; history: Brain
             }
             className="scrub w-full"
           />
-          <div className="flex justify-between font-mono text-[11px] text-muted">
+          <div className="flex justify-between font-mono text-label text-muted">
             {days.map((d, i) => (
               <span key={d} className={clsx('w-6 text-center', i === at && 'text-text')}>
                 {label(i)}

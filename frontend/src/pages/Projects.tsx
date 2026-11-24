@@ -454,7 +454,7 @@ function CodeLadder() {
             <p className="mt-0.5 text-xs font-medium text-muted">{s.where}</p>
             <p className="mt-2 flex-1 text-sm text-muted">{s.what}</p>
             <p className="mt-3 text-xs font-medium">{s.status}</p>
-            {s.progress !== null && <ProgressBar className="mt-1.5" value={s.progress} />}
+            {s.progress !== null && <ProgressBar className="mt-1.5" value={s.progress} label={`${s.title} progress`} />}
           </li>
         ))}
       </ol>

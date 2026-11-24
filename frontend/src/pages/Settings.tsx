@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import { api, type AddedTopic, type DepthPlan, type GraphData, type SettingsData, type StatusData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { PURPOSES } from '../labels'
-import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { island } from '../components/Island'
 import { clearDraft, readDraft, writeDraft } from '../drafts'
@@ -158,6 +158,7 @@ export function SettingsPage() {
                 className="mt-3"
                 value={Math.min(1, s.budget.spent / draft.monthly_budget_usd)}
                 tone={s.budget.exceeded ? 'bad' : s.budget.warn ? 'warn' : 'accent'}
+                label="Budget used this month"
               />
             )}
             <span className="mt-2 block text-xs text-muted">
@@ -654,9 +655,9 @@ export function AddedTopics() {
                       {confirm.armed === `remove:${t.id}` ? 'Remove for good?' : 'Remove'}
                     </Button>
                   ) : (
-                    <span className="shrink-0 text-xs text-muted" title="You've started it, so your history with it stays">
+                    <Tip className="shrink-0 text-xs text-muted" text="You've started it, so your history with it stays">
                       started
-                    </span>
+                    </Tip>
                   )}
                 </li>
               ))}

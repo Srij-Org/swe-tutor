@@ -396,7 +396,7 @@ function PlantedBugInput({ item, draft, setDraft, disabled }: { item: ItemPayloa
   const first = item.first_line ?? 1
   return (
     <div className="space-y-3">
-      <div role="radiogroup" aria-label="The changed line" className="overflow-x-auto rounded-lg bg-[var(--code-bg)] py-2 font-mono text-[13px] leading-6 text-[var(--code-text)]">
+      <div role="radiogroup" aria-label="The changed line" className="overflow-x-auto rounded-lg bg-[var(--code-bg)] py-2 font-mono text-compact leading-6 text-[var(--code-text)]">
         {(item.lines ?? []).map((line, i) => {
           const picked = draft.line === i + 1
           return (

@@ -137,7 +137,7 @@ export function NewToMePanel({
               >
                 <span
                   className={clsx(
-                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[10px]',
+                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-micro',
                     on ? 'border-accent bg-accent text-accent-fg' : 'border-border text-muted',
                   )}
                 >
@@ -221,7 +221,7 @@ export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart:
                   <p className="font-medium">
                     {st.topic}
                     {st.kind === 'new' && (
-                      <span className="ml-2 rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-fg">
+                      <span className="ml-2 rounded-md bg-accent px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wide text-accent-fg">
                         new topic
                       </span>
                     )}
@@ -275,7 +275,7 @@ export function CatchupBanner({ info, retry }: { info: CatchupInfo; retry: boole
           </span>
         </span>
       </div>
-      <ProgressBar value={(info.index - 1) / Math.max(1, info.total)} />
+      <ProgressBar value={(info.index - 1) / Math.max(1, info.total)} label="Catch-up progress" />
     </div>
   )
 }

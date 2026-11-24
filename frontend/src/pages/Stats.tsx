@@ -5,9 +5,10 @@ import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
 import { motionAllowed } from '../calm'
-import { axisTick, ChartTooltip, GRADUATION, GRID, rampAt, shortDay } from '../components/charts'
+import { axisTick, ChartBox, ChartTooltip, DataTable, GRADUATION, GRID, rampAt, shortDay } from '../components/charts'
 import { PURPOSE_LABEL } from '../labels'
-import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
+import { plural } from '../text'
+import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile, Tip } from '../components/ui'
 
 
 /** The whole page (the phone), or one of its halves as a Progress tab: memory and calibration, or spend. */
@@ -60,7 +61,10 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
       <>
       <Card className="mt-6">
         <SectionHeader icon={ListChecks} title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
-        <div className="mt-4 h-64">
+        <ChartBox
+          className="mt-4 h-64"
+          summary={`Questions per day over the last 30 days: ${q30} in all, ${s.activity.reduce((n, d) => n + d.reviews, 0)} of them reviews, on ${s.activity.filter((d) => d.questions).length} days.`}
+        >
           <ResponsiveContainer>
             <BarChart data={activity} barCategoryGap={2}>
               <CartesianGrid {...GRID} />
@@ -73,7 +77,12 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
               <Bar isAnimationActive={motionAllowed()} dataKey="Reviews" stackId="a" fill="var(--heat-2)" maxBarSize={18} stroke="var(--bg)" strokeWidth={1} />
             </BarChart>
           </ResponsiveContainer>
-        </div>
+        </ChartBox>
+        <DataTable
+          caption="Questions per day"
+          head={['Day', 'New learning', 'Reviews']}
+          rows={s.activity.filter((d) => d.questions).map((d) => [shortDay(d.day), d.questions - d.reviews, d.reviews])}
+        />
       </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -85,11 +94,12 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
           />
           <div className="mt-5 space-y-4">
             {s.calibration.map((c) => (
-              <div key={c.confidence} title={`${c.count} answers`}>
+              <div key={c.confidence}>
                 <div className="mb-1 flex justify-between text-sm">
                   <span>{c.label}</span>
                   <span className="text-muted">
-                    {c.accuracy === null ? 'no data' : `${Math.round(c.accuracy * 100)}% correct`} · {c.count}
+                    {c.accuracy === null ? 'no data' : `${Math.round(c.accuracy * 100)}% correct`} · {plural(c.count, 'answer')}
+                    <span className="sr-only">; well calibrated: {Math.round(c.expected * 100)}%</span>
                   </span>
                 </div>
                 <div className="relative h-2 bg-surface-2">
@@ -102,7 +112,7 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
                   <div
                     className="absolute -top-1.5 h-5 border-l border-dashed border-text/70"
                     style={{ left: `${c.expected * 100}%` }}
-                    aria-label={`well calibrated: ${Math.round(c.expected * 100)}%`}
+                    aria-hidden
                   />
                 </div>
               </div>
@@ -119,9 +129,9 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
                   <Link to={`/topic/${w.topic_id}`} className="truncate hover:text-accent">
                     {w.name}
                   </Link>
-                  <span className="text-muted tabular-nums" title="Recent misses, confident ones counted twice">
+                  <Tip className="shrink-0 text-muted tabular-nums" text="Recent misses, confident ones counted twice">
                     {w.weight} weighted {w.weight === 1 ? 'miss' : 'misses'}
-                  </span>
+                  </Tip>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden bg-surface-2">
                   <div className="h-full bg-bad/75" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
@@ -139,7 +149,10 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <SectionHeader icon={Coins} title="API spend per day" subtitle="Last 30 days, in US dollars." />
-          <div className="mt-4 h-48">
+          <ChartBox
+            className="mt-4 h-48"
+            summary={`API spend per day over the last 30 days: $${s.spend.by_day.reduce((n, d) => n + d.usd, 0).toFixed(2)} in all.`}
+          >
             <ResponsiveContainer>
               <BarChart data={s.spend.by_day} barCategoryGap={2}>
                 <CartesianGrid {...GRID} />
@@ -149,7 +162,12 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
                 <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--heat-3)" maxBarSize={18} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </ChartBox>
+          <DataTable
+            caption="API spend per day"
+            head={['Day', 'Spend']}
+            rows={s.spend.by_day.filter((d) => d.usd > 0).map((d) => [shortDay(d.day), `$${d.usd.toFixed(3)}`])}
+          />
         </Card>
         <Card>
           <SectionHeader icon={Receipt} title="This month by feature" />
