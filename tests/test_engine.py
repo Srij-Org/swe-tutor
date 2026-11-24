@@ -346,7 +346,7 @@ def test_reviews_are_logged_and_the_scheduler_fits_to_them(db, monkeypatch):
             return fitted
 
     monkeypatch.setitem(sys.modules, "fsrs.optimizer", types.SimpleNamespace(Optimizer=FakeOptimizer))
-    for i in range(scheduler.MIN_REVIEWS_TO_FIT):
+    for i in range(scheduler.MIN_REVIEWS_TO_FIT + 2):
         db.add(ReviewLog(topic_id="py-loops", level=1, rating=3, implicit=False, reviewed_at=now + timedelta(days=i)))
     db.flush()
     try:
@@ -428,3 +428,37 @@ def test_levels_confirmed_only_by_implicit_credit_are_unconfirmed_once(db, graph
     assert scheduler.confirmed(implicit)
     assert stats.progress(db, graph)["hero"]["confirmed"] == 2
 
+
+
+def test_fsrs_is_fitted_only_on_reviews_its_optimizer_learns_from(db, monkeypatch):
+    """py-fsrs learns only from reviews a day or more after the card's previous one, and below 512
+    of those it hands back its defaults: same-day repeats don't count, and defaults are never kept
+    as if they were yours."""
+    import sys
+    import types
+
+    from fsrs import Scheduler
+
+    from swe_tutor.db.models import ReviewLog
+    from swe_tutor.db.settings_store import get_setting
+
+    now = scheduler.now_utc()
+    for i in range(scheduler.MIN_REVIEWS_TO_FIT + 10):  # many reviews, all on one day
+        db.add(ReviewLog(topic_id="py-loops", level=1, rating=3, implicit=False, reviewed_at=now + timedelta(minutes=i)))
+    db.flush()
+    assert scheduler.spaced_reviews(list(db.query(ReviewLog))) == 0
+    assert scheduler.fit_parameters(db) is None
+
+    class DefaultsOptimizer:
+        def __init__(self, logs):
+            pass
+
+        def compute_optimal_parameters(self):
+            return list(Scheduler().parameters)
+
+    monkeypatch.setitem(sys.modules, "fsrs.optimizer", types.SimpleNamespace(Optimizer=DefaultsOptimizer))
+    for i in range(scheduler.MIN_REVIEWS_TO_FIT + 2):
+        db.add(ReviewLog(topic_id="tool-shell", level=1, rating=3, implicit=False, reviewed_at=now + timedelta(days=i)))
+    db.flush()
+    assert scheduler.fit_parameters(db) is None
+    assert get_setting(db, "fsrs_parameters") is None

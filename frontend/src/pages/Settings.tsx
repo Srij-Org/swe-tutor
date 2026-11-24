@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, Layers, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
+import { CalendarClock, CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, Layers, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type AddedTopic, type DepthPlan, type GraphData, type SettingsData, type StatusData } from '../api'
@@ -133,6 +133,8 @@ export function SettingsPage() {
 
       {/* Compared with what the server holds, so it shows Saved once the save has landed. */}
       <DepthPlanCard plan={saved?.depth_plan ?? null} />
+
+      <ReminderCard time={saved?.reminder_time ?? '19:00'} />
 
       <Card className="mt-6">
         <SectionHeader
@@ -389,6 +391,40 @@ export function AboutYouCard({ profile, strong, title = 'About you' }: { profile
         {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
         {save.error && <ErrorBox error={save.error} />}
       </div>
+    </Card>
+  )
+}
+
+/** A daily study reminder in your calendar: it goes off with the app closed, and reaches your phone if your calendar syncs. */
+export function ReminderCard({ time }: { time: string }) {
+  const qc = useQueryClient()
+  const [at, setAt] = useState(time)
+  const save = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.put('/settings', { settings: { reminder_time: at } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
+  })
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={CalendarClock}
+        title="Daily reminder"
+        subtitle="An event in your calendar each day, with an alert. It reminds you even when the tutor isn't open, and your phone gets it if your calendar syncs."
+      />
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+        <label className="flex items-center gap-2">
+          Remind me at
+          <input type="time" className="field px-2 py-1" value={at} onChange={(e) => setAt(e.target.value)} />
+        </label>
+        <Button size="sm" onClick={() => save.mutate()} loading={save.isPending} disabled={at === time}>
+          Save time
+        </Button>
+        <a className="text-accent underline-offset-4 hover:underline" href="/api/reminder.ics" download="swe-tutor-reminder.ics">
+          Add to Calendar
+        </a>
+      </div>
+      <p className="mt-2 text-xs text-muted">Changed the time? Add it again, and delete the old event from your calendar.</p>
+      {save.error && <ErrorBox error={save.error} />}
     </Card>
   )
 }

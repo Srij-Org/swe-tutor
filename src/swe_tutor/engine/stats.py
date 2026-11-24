@@ -9,8 +9,10 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.models import Attempt, Item, LLMCall, ReviewUnit, StudySession
-from swe_tutor.engine import mastery, scheduler
+from swe_tutor.db.settings_store import get_setting
+from swe_tutor.engine import difficulty, forecast, mastery, scheduler
 from swe_tutor.engine.graph import Graph
 
 
@@ -111,6 +113,9 @@ def retention(db: Session) -> dict:
         "reviews_30d": len(reviews),
         "review_success": round(sum(a.score >= mastery.FORGOTTEN_BELOW for a in reviews) / len(reviews), 3) if reviews else None,
         "units": len(units),
+        # The review backlog: due now, and how long the oldest has waited.
+        "overdue": len(late := [u for u in units if scheduler._as_utc(u.due) <= datetime.now(UTC)]),
+        "oldest_overdue_days": max(((datetime.now(UTC) - scheduler._as_utc(u.due)).days for u in late), default=0),
         "avg_retrievability": round(sum(scheduler.retrievability(u) for u in units) / len(units), 3) if units else None,
     }
 
@@ -124,7 +129,7 @@ def track_progress(db: Session, graph: Graph) -> list[dict]:
         levels = sum(min(edges.get(t, 0), graph.topics[t].target_level) for t in tids)
         target = sum(graph.topics[t].target_level for t in tids)
         out.append({"track_id": track.id, "name": track.name, "done": done, "total": len(tids),
-                    "depth_fraction": round(levels / target, 3) if target else 0})
+                    "depth_fraction": round(levels / target, 3) if target else 0, "levels_left": target - levels})
     return out
 
 
@@ -268,6 +273,21 @@ def progress(db: Session, graph: Graph) -> dict:
 
     best_week = max(({"week": w.isoformat(), **week_numbers(w)} for w in weeks), key=lambda w: w["minutes"])
 
+    # The pace forecast: levels left in the tracks the daily plan teaches (not interview drills or
+    # codebases), against net levels learned and minutes studied in the last few weeks.
+    tracks = track_progress(db, graph)
+    since = today - timedelta(weeks=forecast.RECENT_WEEKS)
+    recent: dict[str, int] = defaultdict(int)
+    for e in events:
+        if _local_day(e.at) > since and e.topic_id in graph.topics:
+            recent[graph.topics[e.topic_id].track_id] += {"learned": 1, "lost": -1}.get(e.kind, 0)
+    taught = {t["track_id"]: t["levels_left"] for t in tracks
+              if not is_drill_track(t["track_id"]) and not is_repo_track(t["track_id"])}
+    ahead = forecast.forecast(taught, {k: v for k, v in recent.items() if k in taught},
+                              sum(m for d, m in minutes.items() if d > since),
+                              get_setting(db, "weekly_target_minutes") or 0)
+    practice = [a for a in scored if a.context == "practice"][-difficulty.WINDOW * 2:]
+
     # Best and worst topics.
     units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))}
     levels: dict[str, list[mastery.Mastery]] = defaultdict(list)
@@ -348,7 +368,11 @@ def progress(db: Session, graph: Graph) -> dict:
         "best_week": best_week,
         "best": best,
         "worst": worst,
-        "tracks": track_progress(db, graph),
+        "tracks": tracks,
+        "forecast": ahead,
+        # How often first-go practice has been right lately, against the aim (engine/difficulty.py).
+        "practice_accuracy": {"recent": round(_pct_right(practice), 3) if len(practice) >= difficulty.MIN_ANSWERS
+                              else None, "aim": difficulty.TARGET},
         "milestones": milestones,
         "time_by_kind": time_by_kind(scored),
         "correct_score": mastery.CORRECT_SCORE,

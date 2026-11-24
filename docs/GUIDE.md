@@ -43,6 +43,14 @@ everything else stops at level 3 (apply). To stop your learning spreading thin, 
 while too many are half-finished (8 by default), and your sessions finish those instead. Today
 says when that's happening.
 
+**Ahead** (Progress) says how long until you reach every target: at the pace of your last four
+weeks, and at your weekly target. Practice questions get a little easier or harder to keep you
+right about 85% of the time, the level where learning is fastest; Progress shows where you are.
+
+**Daily reminder** (Settings): pick a time and press *Add to Calendar*. It's an event with an alert
+in your own calendar, so it reminds you even when the tutor isn't open, and reaches your phone if
+your calendar syncs.
+
 While answering you rate your **confidence** (1 to 4). Being sure and wrong is flagged, because
 those are the mistakes most worth fixing.
 

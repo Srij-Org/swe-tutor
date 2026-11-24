@@ -36,7 +36,7 @@ from swe_tutor.curriculum.loader import is_drill_topic, is_drill_track, is_repo_
 from swe_tutor.db import leases
 from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import diagnostic, leetcode, mastery, pace, prepare, scheduler, stats
+from swe_tutor.engine import diagnostic, difficulty, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
@@ -1094,14 +1094,20 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
 def target_difficulty(db: Session, step: dict[str, Any]) -> int:
     """How hard the next question should be (1-3). Learning is fastest when you get most, but not
     all, questions right (about 85%: Wilson et al., 2019), so practice starts easy after a lesson,
-    gets harder with each right answer in a row and eases off after a miss. The last question
-    before a level counts as learned is a hard one. Reviews and probes are medium."""
+    gets harder with each right answer in a row and eases off after a miss, nudged a step by how
+    often you've been right lately in the track (engine/difficulty.py). The last question before a
+    level counts as learned is a hard one. Reviews and probes are medium."""
     if step["type"] == "testout":
         return 3  # it's a test of whether you already know it well
     if step["type"] not in ("practice", "remediation"):
         return 2
     row = db.get(mastery.Mastery, (step["topic_id"], step["level"]))
-    return min(3, 1 + (row.streak if row else 0))
+    streak = row.streak if row else 0
+    if streak >= mastery.STREAK_TO_MASTER - 1:
+        return 3
+    topic = db.get(Topic, step["topic_id"])
+    nudge = difficulty.shift(difficulty.recent_accuracy(db, topic.track_id)) if topic else 0
+    return max(1, min(3, 1 + streak + nudge))
 
 
 def session_item_ids(s: StudySession) -> set[int]:

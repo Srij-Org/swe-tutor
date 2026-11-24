@@ -667,7 +667,18 @@ export type ProgressData = {
   best_week: WeekNumbers & { week: string }
   best: TopicProgressRow[]
   worst: TopicProgressRow[]
-  tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number }[]
+  tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number; levels_left: number }[]
+  /** When the targets are reached: at your recent pace, and at your weekly target (engine/forecast.py). */
+  forecast: {
+    levels_left: number
+    per_week: number
+    weeks_at_pace: number | null
+    minutes_per_level: number | null
+    weeks_at_target: number | null
+    tracks: { track_id: string; levels_left: number; per_week: number; weeks: number | null }[]
+  }
+  /** First-go practice right lately, against the aim (engine/difficulty.py). */
+  practice_accuracy: { recent: number | null; aim: number }
   milestones: { label: string; day: string }[]
   /** Last 30 days, slowest first. */
   time_by_kind: { kind: string; answers: number; median_minutes: number; right: number | null }[]
@@ -853,6 +864,8 @@ export type SettingsData = {
     strong_tracks: string[]
     /** The T-shape (curriculum/depth.py): deep tracks and levels, and how many topics may be open. */
     depth_plan: DepthPlan | null
+    /** When the daily calendar reminder goes off (HH:MM, your local time). */
+    reminder_time: string
   }
   models_available: string[]
 }

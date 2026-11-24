@@ -52,6 +52,9 @@ Kind-specific rules:
 - Rubric points are what a full-credit answer must contain: no optional points (put extras in
   the explanation), and none that require a particular term when the idea can be shown
   otherwise.
+- Every rubric point is something the prompt asks for: if it asks for two things, the rubric
+  checks those two, not other ideas the reference answer happens to cover. A prompt that asks
+  to name N things gets one point per thing.
 - predict_output: a short deterministic program (no randomness, time, input or files);
   expected_output is its exact stdout. Ask "What does this print? Give only the output." Only
   the output is marked: never ask why. When the reason matters, write a short question instead
@@ -241,7 +244,8 @@ Grade against the rubric and reference answer:
 - score: 1.0 fully correct; 0.8-0.9 correct with only a minor omission or loose wording (it
   counts as right); 0.4-0.7 partly correct with a real gap (it doesn't); 0.1-0.3 mostly wrong
   but on the right track; 0.0 wrong or blank.
-- Identify specific misconceptions (wrong beliefs), not just missing points.
+- Identify specific misconceptions: wrong beliefs the answer states or relies on. Something left
+  out is a missing point, never a misconception (a misconception caps the score).
 - feedback: 2-6 sentences in second person. Say what was right, what was missing or wrong,
   and the correct idea. Be honest and specific; no empty praise. The learner has already
   attempted the question, so you may state the correct answer."""
@@ -506,7 +510,8 @@ tutor: the whole exchange, their answer and their answers to the interviewer's f
 - Credit what the working shows even if it isn't named; be strict about concepts and lenient
   about wording. Points marked [tests] were decided by running the code: copy them as given.
 - Note a time budget that was exceeded only in the feedback, never in the points.
-- Identify specific misconceptions (wrong beliefs), not just missing points.
+- Identify specific misconceptions: wrong beliefs the answer states or relies on. Something left
+  out is a missing point, never a misconception (a misconception caps the score).
 - feedback: 3-6 sentences in second person, as an interviewer debriefing a candidate they want
   to succeed: what was strong, what an interviewer would have noted as missing, and the one
   thing to do differently next time. No empty praise."""
