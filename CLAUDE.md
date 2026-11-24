@@ -65,7 +65,8 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   NULL columns get a `server_default`. Migrations only add things (the phone may run a commit behind
   or ahead), and the new head goes in `db/schema_head.py` (a test checks).
 - **Curriculum**: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core
-  concept); `tests/test_curriculum.py` validates both. Track ids that get special question kinds are
+  concept); `tests/test_curriculum.py` validates both, and `curriculum/contrasts.yaml` (confusable pairs,
+  one per anchor topic, for the `contrast` kind). Track ids that get special question kinds are
   in `generate.kinds_for`.
 - **Added topics**: catch-ups and interview proposals live in `data/added-topics.yaml`, the learner's
   data; approved curriculum research goes in `curriculum/custom/added-topics.yaml`

@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
                    "scenario", "review_diff", "design", "two_tier", "prompt", "delegate",
+                   # Situations matched to one of 2-3 easily confused ideas (curriculum/contrasts.yaml).
+                   "contrast",
                    # Codebase questions only (engine/repo_import.py): where something is, a flow in order, what
                    # a change breaks, and a real function with one line changed.
                    "locate", "trace", "impact", "planted_bug",
@@ -34,11 +36,18 @@ class PromptCase(BaseModel):
     visible: bool = Field(description="true for the 2-3 shown to the learner as examples; false for the hidden tests")
 
 
+class ContrastCase(BaseModel):
+    text: str = Field(description="A short concrete situation (one or two sentences) that calls for exactly one of "
+                                  "the labels, without naming any label or its defining term")
+    answer_index: int = Field(description="Index into choices of the label this situation calls for")
+    why: str = Field(description="One sentence: what in the situation decides it")
+
+
 class GeneratedItem(BaseModel):
     kind: ItemKind
     difficulty: int = Field(description="1 easy, 2 medium, 3 hard (within the level)")
     prompt: str = Field(description="Markdown question. Put code in fenced ```python blocks.")
-    choices: list[str] = Field(description="mcq only: 3-5 options; otherwise []")
+    choices: list[str] = Field(description="mcq: 3-5 options; contrast: the labels given, in order; otherwise []")
     answer_index: int = Field(description="mcq/two_tier: index of the correct choice; otherwise -1")
     reasons: list[str] = Field(default_factory=list, description="two_tier only: 3-4 reasons why, one right and the "
                                "others each a specific misconception learners hold, written as a belief; otherwise []")
@@ -67,6 +76,8 @@ class GeneratedItem(BaseModel):
                                     "otherwise []")
     check: str = Field(default="", description="prompt only: how outputs are checked: label, json, contains or regex; "
                        "otherwise ''")
+    contrast_cases: list[ContrastCase] = Field(default_factory=list, description="contrast only: 3-5 situations, "
+                                               "every label used at least once; otherwise []")
     explanation: str = Field(description="Shown after answering: why the correct answer is correct, common traps")
     concepts: list[QuestionConcept] = Field(
         description="The 2-5 ideas a learner must already understand to answer, most basic first"

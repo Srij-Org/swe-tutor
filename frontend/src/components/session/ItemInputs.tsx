@@ -13,6 +13,8 @@ export type Draft = {
   line?: number
   choice?: number
   reason?: number
+  /** A contrast: the idea picked for each situation, by index. */
+  answers?: number[]
   output?: string
   lines?: string[]
   code?: string
@@ -43,6 +45,8 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
       return d.choice !== undefined
     case 'two_tier':
       return d.choice !== undefined && d.reason !== undefined
+    case 'contrast':
+      return (item.cases ?? []).length > 0 && (item.cases ?? []).every((_, i) => d.answers?.[i] !== undefined)
     case 'predict_output':
       return !!d.output?.trim()
     case 'parsons':
@@ -68,6 +72,8 @@ export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown>
       return { choice: d.choice }
     case 'two_tier':
       return { choice: d.choice, reason: d.reason }
+    case 'contrast':
+      return { answers: (item.cases ?? []).map((_, i) => d.answers?.[i] ?? null) }
     case 'predict_output':
       return { output: d.output ?? '' }
     case 'parsons':
@@ -93,6 +99,8 @@ export function draftText(item: ItemPayload, d: Draft): string {
     const answer = d.choice !== undefined ? `Leaning towards: ${item.choices?.[d.choice]}` : ''
     return d.reason !== undefined ? `${answer}\nBecause: ${item.reasons?.[d.reason]}` : answer
   }
+  if (item.kind === 'contrast')
+    return (item.cases ?? []).map((c, i) => `${c} -> ${d.answers?.[i] !== undefined ? item.choices?.[d.answers[i]] : '?'}`).join('\n')
   if (item.kind === 'parsons' || item.kind === 'trace') return (d.lines ?? []).join('\n')
   if (item.kind === 'planted_bug' && d.line !== undefined)
     return `Suspect line ${(item.first_line ?? 1) + d.line - 1}: ${item.lines?.[d.line - 1] ?? ''}\n${d.text ?? ''}`
@@ -105,6 +113,7 @@ export function draftText(item: ItemPayload, d: Draft): string {
 const MARKED: Record<string, string> = {
   mcq: 'Pick one option.',
   two_tier: 'Pick an answer, then the reason it holds. Both are marked.',
+  contrast: 'Match each situation to the idea it calls for: marked on how many you match.',
   predict_output: 'Only the output is marked: type exactly what it prints, line for line. No explanation needed.',
   numeric: 'Only the value is marked: a number or expression. No working needed.',
   parsons: 'Put every line in order; any order that behaves the same counts.',
@@ -199,6 +208,8 @@ export function ItemInput({
   disabled,
   correctChoice,
   correctReason,
+  correctCases,
+  caseWhy,
   topic,
   pickingReason = false,
   onPickAnswer,
@@ -209,6 +220,9 @@ export function ItemInput({
   disabled: boolean
   correctChoice?: number
   correctReason?: number
+  /** A contrast, once answered: the right idea for each situation, and what decides it. */
+  correctCases?: number[]
+  caseWhy?: string[]
   /** For the maths symbols most used in this topic. */
   topic?: { id: string; track_id: string }
   /** Two-tier: the letter keys pick the reason (an answer is picked), not the answer. */
@@ -270,6 +284,8 @@ export function ItemInput({
           </div>
         </div>
       )
+    case 'contrast':
+      return <ContrastInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} correct={correctCases} why={caseWhy} />
     case 'predict_output':
       return (
         <div>
@@ -729,3 +745,57 @@ export function ShellOutput({ run, check }: { run: { stdout: string; stderr: str
   )
 }
 
+
+/** A contrast: each situation, with a button per idea to match it to; once answered, the right
+ * idea in green (a wrong pick in red) and what in the situation decides it. */
+function ContrastInput({ item, draft, setDraft, disabled, correct, why }: {
+  item: ItemPayload
+  draft: Draft
+  setDraft: (d: Draft) => void
+  disabled: boolean
+  correct?: number[]
+  why?: string[]
+}) {
+  const labels = item.choices ?? []
+  const answers = draft.answers ?? []
+  const pick = (i: number, j: number) => {
+    const next = [...answers]
+    next[i] = j
+    setDraft({ ...draft, answers: next })
+  }
+  return (
+    <ol className="space-y-3">
+      {(item.cases ?? []).map((text, i) => (
+        <li key={i} className="border border-border p-3">
+          <p className="text-sm">
+            <span className="mr-1.5 font-mono text-xs text-muted">{i + 1}.</span>
+            {text}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Situation ${i + 1}`}>
+            {labels.map((label, j) => {
+              const picked = answers[i] === j
+              const right = correct !== undefined && correct[i] === j
+              const wrong = correct !== undefined && picked && correct[i] !== j
+              return (
+                <button
+                  key={j}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={picked}
+                  onClick={() => pick(i, j)}
+                  className={clsx(
+                    'border px-3 py-1 text-sm transition-colors duration-150',
+                    right ? 'border-good text-good' : wrong ? 'border-bad text-bad' : picked ? 'border-accent text-text' : 'border-border text-muted enabled:hover:text-text',
+                  )}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+          {correct !== undefined && why?.[i] && <p className="mt-2 text-xs text-muted">{why[i]}</p>}
+        </li>
+      ))}
+    </ol>
+  )
+}

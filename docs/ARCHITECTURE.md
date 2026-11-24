@@ -125,6 +125,19 @@ in `api.ts`.
      the output, Parsons, a number): a review checks recall, and mixing multiple choice with
      short answers works best (Adesope et al., 2017). Long scenario and design answers stay in
      practice. The screen suggests about 2 minutes and offers a hint or "I don't know" after 5.
+     Two in three, that is: every third review of a level at L3 or above is a **transfer review**
+     (`session.review_step`), a few-minute application question (fix, modify, a small scenario, a
+     number, a shell task or a code review, as the track asks that level), since practice tests
+     transfer better when they ask you to apply the idea (Pan & Rickard, 2018). The plan counts it
+     as 5 minutes, the overnight stock-up writes for it too, and a miss comes back as a quick review.
+     **Contrast reviews** (`session.contrast_reviews`, `curriculum/contrasts.yaml`): when topics in a
+     pair of easily confused ideas (TCP/UDP, SQL/NoSQL, prompting/RAG/fine-tuning...) have reviews due,
+     every topic in the pair is learned, and the pair hasn't come up in 14 days, their reviews become
+     one **contrast** question: 3-5 short situations, each matched to the idea it calls for, marked
+     by the share matched (`grade.grade_contrast`). Mixing similar items helps most when they're hard
+     to tell apart (Brunmair & Richter, 2019). The question lives at L1 of the pair's anchor topic,
+     the writer is told the labels (`generate._contrast_request`), a situation that names its
+     answer is dropped, and one answer rates every review it stood in for (`apply_learning`).
    - **The coding block**: every daily session has one, on the Python topic coded least
      recently: predict the output, then modify or fix working code, then (every other day)
      write your own

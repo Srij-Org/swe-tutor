@@ -35,6 +35,8 @@ def eligible(item: Item, track_id: str = "") -> bool:
     have no room for a card."""
     if item.application_id is not None or item.repo_id is not None:
         return False
+    if item.kind == "contrast":
+        return False  # telling ideas apart is the point: a card would do it for you
     if is_drill_topic(item.topic_id) or is_drill_track(track_id) or track_id.startswith(REPO_TRACK_PREFIX):
         return False
     return (item.data or {}).get("format") != "phone"

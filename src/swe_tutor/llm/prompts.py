@@ -52,6 +52,10 @@ Kind-specific rules:
 - Rubric points are what a full-credit answer must contain: no optional points (put extras in
   the explanation), and none that require a particular term when the idea can be shown
   otherwise.
+- contrast: the labels given in the request are `choices`, in that order. Write 3-5 short concrete
+  situations (contrast_cases), each calling for exactly one label, every label used at least once,
+  in mixed order. A situation never names a label or its defining term: the learner decides from
+  what the situation needs. The prompt asks which fits each one, in a sentence.
 - Every rubric point is something the prompt asks for: if it asks for two things, the rubric
   checks those two, not other ideas the reference answer happens to cover. A prompt that asks
   to name N things gets one point per thing.

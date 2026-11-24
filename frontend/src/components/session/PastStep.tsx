@@ -113,6 +113,8 @@ export function PastStepView({ data, backLabel, onCurrent }: { data: PastStep; b
         disabled
         correctChoice={result.feedback.correct_choice}
         correctReason={result.feedback.correct_reason}
+      correctCases={result.feedback.correct_cases}
+      caseWhy={result.feedback.case_why}
         topic={data.topic}
         pickingReason={false}
         onPickAnswer={() => {}}

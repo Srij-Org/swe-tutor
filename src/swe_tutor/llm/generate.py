@@ -101,7 +101,7 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False) -> list[str]:
 # Kinds answered in a couple of minutes. Reviews check recall: practice tests beat restudying
 # whatever their format, and a mix of multiple choice and short answers works best (Adesope et
 # al., 2017); long scenario or design write-ups belong in practice, not in every review.
-QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier", "locate", "trace")
+QUICK_KINDS = ("mcq", "short", "predict_output", "parsons", "numeric", "two_tier", "locate", "trace", "contrast")
 
 
 def quick_kinds(kinds: list[str]) -> list[str]:
@@ -397,6 +397,19 @@ def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | No
     elif g.kind in ("short", "scenario", "design"):
         if not g.rubric:
             return None
+    elif g.kind == "contrast":
+        labels, cases = g.choices, g.contrast_cases
+        if not 2 <= len(labels) <= 3 or not 3 <= len(cases) <= 5:
+            return None
+        if any(not 0 <= c.answer_index < len(labels) or not c.text.strip() for c in cases):
+            return None
+        if {c.answer_index for c in cases} != set(range(len(labels))):
+            return None  # every idea needs a situation, or one answer fits all
+        for c in cases:
+            words = set(re.findall(r"[a-z0-9]+", c.text.lower()))
+            if any(set(re.findall(r"[a-z0-9]+", label.lower())) <= words for label in labels):
+                log.info("dropping contrast question: a situation names its answer (%s)", c.text[:60])
+                return None
     return g
 
 
@@ -416,6 +429,7 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "tolerance": g.tolerance,
         "cases": [c.model_dump() for c in g.cases],
         "check": g.check,
+        "contrast_cases": [c.model_dump() for c in g.contrast_cases],
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
         "key_concept": g.key_concept.strip(),
     }
@@ -504,7 +518,19 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         f"questions must differ from each other in the same way.\n{avoid}"
         + coverage
         + (f"\n\n{PHONE_RULES}" if phone else "")
+        + _contrast_request(topic_id, kinds)
     )
+
+
+def _contrast_request(topic_id: str, kinds: list[str]) -> str:
+    """For contrast questions: the ideas to tell apart (one pair per topic, curriculum/contrasts.yaml)."""
+    from swe_tutor.curriculum import contrasts
+
+    pair = contrasts.for_anchor(topic_id) if "contrast" in kinds else None
+    if pair is None:
+        return ""
+    return (f"\n\nFor contrast questions, the labels to tell apart, in this order: {' | '.join(pair.labels)}. "
+            f"Why people mix them up: {pair.confused}")
 
 
 def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch: ItemBatch, model: str,
