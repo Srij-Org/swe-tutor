@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { liveHere } from '../brain/BrainStage'
 import { Moved } from '../pages/Practice'
 import { Layout } from './Layout'
+import { expectAccessible } from '../test/axe'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 let urls: string[]
@@ -53,6 +54,12 @@ describe('the shell', () => {
     }
     expect(within(rail).getByRole('link', { name: 'Map' }).getAttribute('aria-current')).toBe('page')
     expect(within(rail).getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('passes axe: the frame, the rail and the skip link', async () => {
+    show('/map')
+    await screen.findByTestId('where')
+    await expectAccessible()
   })
 
   it('reads /pulse on every page and never /today, which starts paid writing-ahead', async () => {

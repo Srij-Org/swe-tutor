@@ -11,7 +11,7 @@ import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
-import { AS_TYPED, Badge, Button } from '../ui'
+import { AS_TYPED, Badge, Button, Tip } from '../ui'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
@@ -508,9 +508,9 @@ export function SittingClock({ sitting, running }: { sitting: { started_at: stri
   const m = Math.max(0, Math.floor((now - started) / 60_000))
   const over = m >= sitting.minutes
   return (
-    <span className={clsx('ml-auto inline-flex items-center gap-1 font-mono', over ? 'text-warn' : 'text-faint')} title="The whole sitting, against the interview's time">
-      <Clock className="h-3.5 w-3.5" /> {m} / {sitting.minutes} min, whole question
-    </span>
+    <Tip text="The whole sitting, against the interview's time" className={clsx('ml-auto items-center gap-1 font-mono', over ? 'text-warn' : 'text-faint')}>
+      <Clock className="h-3.5 w-3.5" aria-hidden /> {m} / {sitting.minutes} min, whole question
+    </Tip>
   )
 }
 
@@ -530,9 +530,9 @@ export function SoftTimer({ elapsedMs, minutes }: { elapsedMs: number; minutes: 
   const m = Math.floor(elapsedMs / 60_000)
   const over = m >= minutes
   return (
-    <span className={clsx('ml-auto inline-flex items-center gap-1 font-mono', over ? 'text-warn' : 'text-faint')} title="The usual time for this in the interview: you're never cut off">
-      <Clock className="h-3.5 w-3.5" /> {m} / {minutes} min
-    </span>
+    <Tip text="The usual time for this in the interview: you're never cut off" className={clsx('ml-auto items-center gap-1 font-mono', over ? 'text-warn' : 'text-faint')}>
+      <Clock className="h-3.5 w-3.5" aria-hidden /> {m} / {minutes} min
+    </Tip>
   )
 }
 
@@ -737,10 +737,10 @@ export function InterviewMarks({
                   {p.note && <span className="block text-xs text-muted">{p.note}</span>}
                 </span>
                 {p.tier && (
-                  <span className="shrink-0 font-mono text-xs text-faint" title={p.counted === false ? 'Not counted yet: marking gets stricter as your marks improve' : undefined}>
+                  <Tip className="shrink-0 font-mono text-xs text-faint" text={p.counted === false ? 'Not counted yet: marking gets stricter as your marks improve' : undefined}>
                     {TIER[p.tier]}
                     {p.counted === false && ' · later'}
-                  </span>
+                  </Tip>
                 )}
               </li>
             ))}

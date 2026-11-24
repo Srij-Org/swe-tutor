@@ -18,7 +18,7 @@ import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../co
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
-import { ARMED, Button, ErrorBox, ProgressBar, Spinner, useTwoStep } from '../components/ui'
+import { ARMED, ArmedNote, Button, ErrorBox, ProgressBar, Spinner, Tip, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
 import { typing } from '../focus'
@@ -83,7 +83,7 @@ function Tally({ right, learned }: { right: number; learned: number }) {
   if (right < 1 && learned < 1) return null
   // Quiet: a readout that changes when you answer, and nothing that moves.
   return (
-    <span className="inline-flex items-center gap-3 font-mono text-xs text-muted tabular-nums" title="Since you opened this session">
+    <Tip className="items-center gap-3 font-mono text-xs text-muted tabular-nums" text="Since you opened this session">
       <span className="inline-flex items-center gap-1.5">
         <CheckCircle2 className="h-3.5 w-3.5" />
         <span className="text-text">{right}</span> right
@@ -94,7 +94,7 @@ function Tally({ right, learned }: { right: number; learned: number }) {
           <span className="text-heat-5">{learned}</span> {learned === 1 ? 'level' : 'levels'} learned
         </span>
       )}
-    </span>
+    </Tip>
   )
 }
 
@@ -125,7 +125,7 @@ function PhoneHeader({
         <div className="min-w-0 flex-1">
           {progress && (
             <>
-              <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
+              <ProgressBar value={progress.total ? progress.done / progress.total : 0} label="Session progress" />
               <p className="mt-1 text-xs text-muted tabular-nums">
                 {Math.min(progress.done + 1, progress.total)} of {progress.total}
                 {progress.minutes_left > 0 && ` · ~${progress.minutes_left} min`}
@@ -438,13 +438,15 @@ export function SessionPage() {
           />
         ) : (
         <header className="focus-dim relative z-10 flex items-center gap-4 border-b border-border bg-bg px-6 py-3">
-          <button onClick={exit} className="text-muted hover:text-text" aria-label="Leave session" title="Pause and leave">
-            <X className="h-5 w-5" />
-          </button>
+          <Tip text="Pause and leave" focusable={false}>
+            <button onClick={exit} className="grid h-8 w-8 place-items-center text-muted hover:text-text" aria-label="Pause and leave the session">
+              <X className="h-5 w-5" />
+            </button>
+          </Tip>
           <div className="flex-1">
             {progress?.mock ? (
               <>
-                <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
+                <ProgressBar value={progress.total ? progress.done / progress.total : 0} label="Mock interview progress" />
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <MockClock mock={progress.mock} />
                   <span className="text-xs text-muted">
@@ -458,7 +460,7 @@ export function SessionPage() {
               </p>
             ) : progress && (
               <>
-                <ProgressBar value={progress.total ? progress.done / progress.total : 0} />
+                <ProgressBar value={progress.total ? progress.done / progress.total : 0} label="Session progress" />
                 <p className="mt-1 text-xs text-muted">
                   Step {Math.min(progress.done + 1, progress.total)} of ~{progress.total}
                   {progress.minutes_left > 0 && ` · about ${progress.minutes_left} min left`}
@@ -467,6 +469,9 @@ export function SessionPage() {
             )}
           </div>
           {step?.type !== 'complete' && <Tally right={right} learned={mastered.length} />}
+          <ArmedNote armed={skipConfirm.armed ?? endConfirm.armed}>
+            {skipConfirm.armed ? 'Press Skip again to skip this question, or Esc to cancel.' : 'Press End session again to end it, or Esc to cancel.'}
+          </ArmedNote>
           {canBack && (
             <Button variant="ghost" size="sm" onClick={back} title="Go back a step to read it again (←)">
               <ArrowLeft className="h-4 w-4" /> Back

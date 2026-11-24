@@ -160,6 +160,15 @@
 
 /* Instrument corners: every rounded-* class in the app comes out (nearly) square, so panels read as
  * hairline frames rather than soft cards. rounded-full still means a circle (rings, dots, pills). */
+/* The small end of the type scale (Tailwind's own runs from text-xs, 12px, up): text-micro for tick
+ * labels and dots, text-label for the mono instrument labels, text-compact for dense lists. Use these,
+ * never text-[Npx]. */
+@theme {
+  --text-micro: 0.625rem;
+  --text-label: 0.6875rem;
+  --text-compact: 0.8125rem;
+}
+
 @theme {
   --radius-xs: 1px;
   --radius-sm: 2px;
@@ -700,6 +709,19 @@ mark.concept-mark.is-active {
   z-index: 60;
   translate: -50% 0;
   pointer-events: none;
+}
+/* On a narrow window under the Mac frame there's no room up top (the wordmark, Menu, a page's tabs):
+ * messages rise from the bottom edge instead. */
+@media (max-width: 639.98px) {
+  body:has(.vt-frame) .island-wrap {
+    top: auto;
+    bottom: 1rem;
+  }
+}
+/* Focus is never hidden (WCAG 2.4.11): scrolling to a focused control clears the session's sticky
+ * header and the phone's fixed answer bar. */
+#content {
+  scroll-padding-block: 5rem;
 }
 .island {
   display: flex;

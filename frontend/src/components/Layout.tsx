@@ -148,7 +148,7 @@ export function Layout() {
 }
 
 const HUD_BUTTON =
-  'inline-flex h-8 items-center gap-2 border border-border px-2.5 text-[13px] text-muted transition-colors duration-150 hover:border-border-strong hover:text-text'
+  'inline-flex h-8 items-center gap-2 border border-border px-2.5 text-compact text-muted transition-colors duration-150 hover:border-border-strong hover:text-text'
 
 /** The local time, as on an instrument panel. */
 function Clock() {

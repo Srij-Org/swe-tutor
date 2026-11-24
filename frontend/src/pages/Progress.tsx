@@ -28,7 +28,7 @@ import {
 import { kindLabel } from '../labels'
 import { api, type ProgressData, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
-import { axisTick, ChartTooltip, EndGlow, Fade, GRADUATION, GRID, rampAt, seamHalo, shortDay } from '../components/charts'
+import { axisTick, ChartBox, DataTable, ChartTooltip, EndGlow, Fade, GRADUATION, GRID, rampAt, seamHalo, shortDay } from '../components/charts'
 import { BrainReplay } from '../components/progress/BrainReplay'
 import { Button, Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
@@ -226,7 +226,7 @@ function GrowthChart({ p }: { p: ProgressData }) {
           </>
         }
       />
-      <div className="mt-4 h-64">
+      <ChartBox className="mt-4 h-64" summary={last ? `Levels learned over time: ${last.learned} learned now, ${last.confirmed} confirmed by review.` : 'Levels learned over time: none yet.'}>
         <ResponsiveContainer>
           <AreaChart data={p.growth} margin={{ right: 72, top: 8 }}>
             <defs>
@@ -251,7 +251,7 @@ function GrowthChart({ p }: { p: ProgressData }) {
               label={<EndLabel count={p.growth.length} text="Confirmed" dy={close ? 14 : 4} />} />
           </AreaChart>
         </ResponsiveContainer>
-      </div>
+      </ChartBox>
       {last && (
         <p className="mt-2 text-sm text-muted">
           Now: <span className="text-text">{last.learned} learned</span>, {last.confirmed} confirmed.
@@ -277,6 +277,14 @@ function EndLabel({ x, y, index, count, text, dy }: { x?: number; y?: number; in
   )
 }
 
+/** The accuracy chart in words: the latest week against the target. */
+function accuracySummary(p: ProgressData, target: number): string {
+  const weeks = p.accuracy_weekly.filter((w) => w.count && w.right !== null)
+  const lastWeek = weeks[weeks.length - 1]
+  if (!lastWeek) return 'Right first time by week: no answers yet.'
+  return `Right first time by week, against a target of ${target}%: latest week ${pct(lastWeek.right)} of ${lastWeek.count} questions, over ${weeks.length} weeks with answers.`
+}
+
 function AccuracyChart({ p }: { p: ProgressData }) {
   const data = p.accuracy_weekly.map((w) => ({ ...w, value: w.right === null ? null : Math.round(w.right * 100) }))
   const target = Math.round(p.correct_score * 100)
@@ -287,7 +295,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
         title="Right first time, by week"
         subtitle={`Your first try at each question (not pretests or diagnostics). Around ${target}% or a little above is the sweet spot: hard enough to be learning.`}
       />
-      <div className="mt-4 h-56">
+      <ChartBox className="mt-4 h-56" summary={accuracySummary(p, target)}>
         <ResponsiveContainer>
           <BarChart data={data} barCategoryGap={2}>
             <CartesianGrid {...GRID} />
@@ -309,7 +317,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
             </Bar>
           </BarChart>
         </ResponsiveContainer>
-      </div>
+      </ChartBox>
       <DataTable
         caption="Right first time by week"
         head={['Week of', 'Right', 'Questions']}
@@ -335,7 +343,7 @@ function Consistency({ p }: { p: ProgressData }) {
     <Card>
       <SectionHeader icon={CalendarCheck} title="Consistency" subtitle="Study time each day, last 12 weeks. A missed day is fine; it's the weeks that count." />
       <div className="mt-4 flex gap-3 overflow-x-auto">
-        <div className="grid grid-rows-7 gap-[2px] pt-0 text-[10px] leading-3 text-muted" aria-hidden>
+        <div className="grid grid-rows-7 gap-[2px] pt-0 text-micro leading-3 text-muted" aria-hidden>
           {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d, i) => (
             <span key={i} className="h-3.5">{d}</span>
           ))}
@@ -462,24 +470,3 @@ function Milestones({ p }: { p: ProgressData }) {
 }
 
 /** The chart's numbers as a table, for reading exact values (and screen readers). */
-function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
-  if (!rows.length) return null
-  return (
-    <details className="mt-3 text-sm">
-      <summary className="cursor-pointer text-xs text-muted">Show as a table</summary>
-      <table className="mt-2 w-full text-left">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="text-xs text-muted">{head.map((x, j) => <th key={x} className={clsx('py-1 font-medium', j > 0 && 'text-right')}>{x}</th>)}</tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} className={clsx('border-t border-border')}>
-              {r.map((c, j) => <td key={j} className={clsx('py-1', j > 0 && 'text-right tabular-nums')}>{c}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </details>
-  )
-}

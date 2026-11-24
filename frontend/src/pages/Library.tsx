@@ -211,7 +211,7 @@ function LeetCode() {
               <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
               <h2 className="font-semibold">{pattern}</h2>
               <div className="w-20 shrink-0">
-                <ProgressBar value={done / ps.length} />
+                <ProgressBar value={done / ps.length} label={`${pattern}: problems done`} />
               </div>
               <span className="text-xs text-muted tabular-nums">
                 {done}/{ps.length}

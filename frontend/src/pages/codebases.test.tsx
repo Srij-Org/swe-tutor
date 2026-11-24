@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodebaseDetail, CodebasesList, CodebaseSummary } from '../api'
 import { CodebasePage } from './Codebase'
 import { CodebasesPage } from './Codebases'
+import { expectAccessible } from '../test/axe'
 
 let calls: { url: string; method: string; body?: Record<string, unknown> }[]
 let summary: CodebaseSummary
@@ -144,6 +145,12 @@ describe('a codebase', () => {
     expect(screen.getByText('Documented')).toBeTruthy()
     expect(screen.getByText('Inferred')).toBeTruthy()
   })
+  it('passes axe, its decisions and where each came from included', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Decisions' }))
+    await expectAccessible()
+  })
+
   it('reads its history era by era, each commit with what it did and why', async () => {
     show('/codebases/tinyshop')
     fireEvent.click(await screen.findByRole('radio', { name: 'History' }))

@@ -47,7 +47,7 @@ export function PhoneLayout() {
               end={to === '/'}
               className={({ isActive }) =>
                 clsx(
-                  'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-[11px] font-medium transition-colors',
+                  'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-label font-medium transition-colors',
                   '[&>svg]:transition-transform [&>svg]:duration-150 [&>svg]:ease-settle active:[&>svg]:scale-90',
                   isActive ? 'text-accent' : 'text-muted',
                 )

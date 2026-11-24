@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, GraphData, GraphTopic } from '../api'
 import type { BrainHistory } from '../brain/replay'
 import { MapPage } from './MapPage'
+import { expectAccessible } from '../test/axe'
 
 const brainView = vi.hoisted(() => ({ drawable: true }))
 vi.mock('../brain/stage', async (original) => ({
@@ -97,6 +98,12 @@ describe('the Map', () => {
     expect(screen.getByRole('navigation', { name: 'Regions' })).toBeTruthy()
   })
 
+  it('passes axe', async () => {
+    show()
+    await screen.findByRole('navigation', { name: 'Regions' })
+    await expectAccessible()
+  })
+
   it('is the flat graph alone where the brain cannot be drawn', async () => {
     brainView.drawable = false
     show()
@@ -131,6 +138,15 @@ describe('the Map', () => {
     expect(screen.getByTestId('where').textContent).toBe('/map')
     fireEvent.click(within(regions).getByRole('button', { name: /Maths for ML/ }))
     expect(screen.getByTestId('where').textContent).toBe('/map?track=maths')
+  })
+
+  it('lets a narrow window choose a region from a menu, not only by clicking the brain', async () => {
+    show()
+    const menu = await screen.findByRole('combobox', { name: 'Region' })
+    fireEvent.change(menu, { target: { value: 'maths' } })
+    expect(screen.getByTestId('where').textContent).toBe('/map?track=maths')
+    fireEvent.change(menu, { target: { value: '' } })
+    expect(screen.getByTestId('where').textContent).toBe('/map')
   })
 
   it('search takes the arrow keys: Down moves through what was found, Enter opens that one', async () => {

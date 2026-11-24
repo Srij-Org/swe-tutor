@@ -558,18 +558,23 @@ export function PageError({ error, onRetry }: { error: unknown; onRetry?: () => 
 const BAR_TONE = { accent: '', good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad' }
 
 /** The heat ramp across a bar's full width: a short bar shows only its cool start, a full one ends
- * in gold. Status tones (good, warn, bad) stay plain. */
-export const HEAT_RAMP = 'linear-gradient(90deg, var(--heat-1), var(--heat-2) 25%, var(--heat-3) 55%, var(--heat-4) 80%, var(--heat-5))'
+ * at orange, like the brain (light never goes yellow). Status tones (good, warn, bad) stay plain. */
+export const HEAT_RAMP = 'linear-gradient(90deg, var(--heat-1), var(--heat-2) 30%, var(--heat-3) 65%, var(--heat-4))'
 
 function rampFill(v: number): CSSProperties {
   return { backgroundImage: HEAT_RAMP, backgroundSize: `${100 / Math.max(v, 0.01)}% 100%` }
 }
 
-export function ProgressBar({ value, className, tone = 'accent' }: { value: number; className?: string; tone?: keyof typeof BAR_TONE }) {
+/** A bar from 0 to 1. Named (`label`), it's a progressbar a screen reader announces with its
+ * percentage; unnamed, it's decoration beside text that already says the number, and hidden. */
+export function ProgressBar({ value, className, tone = 'accent', label }: { value: number; className?: string; tone?: keyof typeof BAR_TONE; label?: string }) {
   const entered = useEntered()
   const v = Math.max(0, Math.min(1, value))
+  const meaning = label
+    ? { role: 'progressbar', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(v * 100) }
+    : { 'aria-hidden': true }
   return (
-    <div className={clsx('h-1 w-full overflow-hidden bg-surface-2', className)}>
+    <div className={clsx('h-1 w-full overflow-hidden bg-surface-2', className)} {...meaning}>
       <div
         className={clsx('h-full transition-[width] duration-700 ease-settle', BAR_TONE[tone])}
         style={{ width: `${(entered ? v : 0) * 100}%`, ...(tone === 'accent' ? rampFill(v) : {}) }}
@@ -824,7 +829,7 @@ export function Empty({ title, children, icon }: { title: string; children?: Rea
 /** Five marks showing depth L1-L5: lit up to the edge, outlined at the target. */
 export function LevelDots({ edge, target }: { edge: number; target: number }) {
   return (
-    <span className="inline-flex items-center gap-1" title={`Edge L${edge} of target L${target}`}>
+    <span className="inline-flex items-center gap-1" role="img" aria-label={`Learned to L${edge} of a target of L${target}`}>
       {[1, 2, 3, 4, 5].map((l) => (
         <span
           key={l}
@@ -848,15 +853,18 @@ export const LEVEL_NAMES: Record<number, string> = {
 }
 
 /** Two-step actions, so a stray click can't submit: the first press of a key arms it (shown
- * highlighted), a second press of the same key within a few seconds does it. Pressing another
- * key arms that one instead. */
-export function useTwoStep(timeoutMs = 5000) {
+ * highlighted, and announced), a second press of the same key does it. Pressing another key arms
+ * that one instead; Esc disarms. There's no time limit to confirm (WCAG 2.2.1). */
+export function useTwoStep() {
   const [armed, setArmed] = useState<string | null>(null)
   useEffect(() => {
     if (armed === null) return
-    const timer = window.setTimeout(() => setArmed(null), timeoutMs)
-    return () => window.clearTimeout(timer)
-  }, [armed, timeoutMs])
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setArmed(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [armed])
   const press = (key: string, action: () => void) => {
     if (armed === key) {
       setArmed(null)
@@ -871,21 +879,66 @@ export function useTwoStep(timeoutMs = 5000) {
 /** The ring an armed two-step button wears. */
 export const ARMED = 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
 
+/** Says out loud that a two-step action is armed: a polite live region, empty while nothing is. */
+export function ArmedNote({ armed, children = 'Press it again to confirm, or Esc to cancel.' }: { armed: unknown; children?: ReactNode }) {
+  return (
+    <span role="status" className="sr-only">
+      {armed ? children : ''}
+    </span>
+  )
+}
+
 /** Fired when ⌘↵ leaves an answer box: Monaco handles its own keys, so the page never sees them. */
 export const LEAVE_ANSWER = 'tutor:leave-answer'
 
 /** A track's progress bar: the heat ramp while under way, green at its target (colour means status). */
 export function TrackBar({ name, value, right, title }: { name: string; value: number; right: string; title?: string }) {
   return (
-    <div title={title}>
+    <div>
       <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-        <span className="flex min-w-0 items-center gap-2">
+        <Tip text={title} className="min-w-0">
           <span className="truncate">{name}</span>
-        </span>
+        </Tip>
         <span className="shrink-0 font-mono text-xs text-muted tabular-nums">{right}</span>
       </div>
-      <ProgressBar value={value} tone={value >= 1 ? 'good' : 'accent'} className="h-1.5" />
+      <ProgressBar value={value} tone={value >= 1 ? 'good' : 'accent'} className="h-1.5" label={name} />
     </div>
+  )
+}
+
+/** A hint that a `title` would hide from keyboards, touch and screen readers: it shows on hover and
+ * on focus, stays while the pointer is over it, closes with Esc (WCAG 1.4.13), and describes what it
+ * wraps. `focusable={false}` when what it wraps is already a control. */
+export function Tip({ text, children, className, focusable = true }: { text?: ReactNode; children: ReactNode; className?: string; focusable?: boolean }) {
+  const id = useId()
+  const [closed, setClosed] = useState(false)
+  if (!text) return <span className={clsx('inline-flex', className)}>{children}</span>
+  return (
+    <span
+      className={clsx('group/tip relative inline-flex', className)}
+      tabIndex={focusable ? 0 : undefined}
+      aria-describedby={id}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !closed) {
+          e.stopPropagation()
+          setClosed(true)
+        }
+      }}
+      onMouseLeave={() => setClosed(false)}
+      onBlur={() => setClosed(false)}
+    >
+      {children}
+      <span
+        role="tooltip"
+        id={id}
+        className={clsx(
+          'absolute bottom-full left-0 z-40 mb-1.5 hidden w-max max-w-64 border border-border-strong bg-surface px-2 py-1 text-left text-xs leading-snug font-normal tracking-normal whitespace-normal text-text normal-case shadow-lift',
+          !closed && 'group-hover/tip:block group-focus-within/tip:block',
+        )}
+      >
+        {text}
+      </span>
+    </span>
   )
 }
 

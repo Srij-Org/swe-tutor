@@ -175,7 +175,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
             return (
               <div key={e.id}>
                 {header && (
-                  <p className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
+                  <p className="px-3 pt-2 pb-1 text-label font-medium tracking-wide text-muted uppercase">
                     {e.group === 'Topics' && !query.trim() ? 'Ready to learn now' : e.group}
                   </p>
                 )}
@@ -205,7 +205,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
             )
           })}
         </div>
-        <div className="flex gap-4 border-t border-border px-4 py-2 text-[11px] text-muted">
+        <div className="flex gap-4 border-t border-border px-4 py-2 text-label text-muted">
           <span>
             <kbd>↑</kbd> <kbd>↓</kbd> to move
           </span>

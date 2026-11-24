@@ -10,7 +10,7 @@ import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
-import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Tip, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -53,13 +53,29 @@ function isoDay(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+/** The week strip in words, up to today: "Monday 30 min, Tuesday no study, ...". */
+function weekWords(monday: Date, now: Date, byDay: Map<string, number>, minutesToday: number): string {
+  const days: string[] = []
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+    const iso = isoDay(d)
+    const isToday = iso === isoDay(now)
+    if (d > now && !isToday) break
+    const minutes = isToday ? Math.max(minutesToday, byDay.get(iso) ?? 0) : (byDay.get(iso) ?? 0)
+    days.push(`${WEEKDAYS[i]} ${minutes ? `${minutes} min` : 'no study'}`)
+  }
+  return days.join(', ')
+}
+
 /** Monday to Sunday of this week: a cell for each day, warmer the longer you studied, today outlined. */
 function WeekStrip({ days, minutesToday }: { days: { day: string; minutes: number }[]; minutesToday: number }) {
   const byDay = new Map(days.map((d) => [d.day, d.minutes]))
   const [now] = useState(() => new Date())
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
   return (
-    <div className="grid flex-1 grid-cols-7 gap-1.5" role="img" aria-label="Days studied this week">
+    <div className="grid flex-1 grid-cols-7 gap-1.5" role="img" aria-label={`Days studied this week: ${weekWords(monday, now, byDay, minutesToday)}`}>
       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, i) => {
         const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
         const iso = isoDay(d)
@@ -67,7 +83,7 @@ function WeekStrip({ days, minutesToday }: { days: { day: string; minutes: numbe
         const future = d > now && !isToday
         const minutes = isToday ? Math.max(minutesToday, byDay.get(iso) ?? 0) : (byDay.get(iso) ?? 0)
         return (
-          <div key={i} className="flex flex-col items-center gap-1.5" title={future ? undefined : `${minutes ? `${minutes} min` : 'No study'}`}>
+          <div key={i} className="flex flex-col items-center gap-1.5">
             <span
               className={clsx(
                 'h-6 w-full border',
@@ -76,7 +92,7 @@ function WeekStrip({ days, minutesToday }: { days: { day: string; minutes: numbe
               )}
               style={minutes > 0 ? { background: `var(--heat-${Math.min(5, 2 + Math.floor(minutes / 15))})` } : undefined}
             />
-            <span className={clsx('font-mono text-[11px]', isToday ? 'text-accent' : 'text-faint')}>{letter}</span>
+            <span className={clsx('font-mono text-label', isToday ? 'text-accent' : 'text-faint')}>{letter}</span>
           </div>
         )
       })}
@@ -215,7 +231,7 @@ export function TodayPage() {
                   Your {t.open_session.kind} session: step {t.open_session.done + 1} of ~{t.open_session.total}
                   {t.open_session.minutes_left > 0 && `, about ${t.open_session.minutes_left} min left`}.
                 </p>
-                <ProgressBar className="mt-3" value={t.open_session.total ? t.open_session.done / t.open_session.total : 0} />
+                <ProgressBar className="mt-3" value={t.open_session.total ? t.open_session.done / t.open_session.total : 0} label="Open session progress" />
                 <div className="mt-5 flex flex-wrap items-center gap-2">
                   <LengthPicker minutes={minutes} onChoose={chooseLength} />
                   <Button
@@ -314,7 +330,7 @@ export function TodayPage() {
                           {f.track.toLowerCase()} · L{f.level}
                           {f.in_progress && ' · in progress'}
                           {f.toward_goal && (
-                            <Badge tone="accent" className="ml-1 px-1.5 py-0 text-[10px]">
+                            <Badge tone="accent" className="ml-1 px-1.5 py-0 text-micro">
                               <Target className="h-3 w-3" /> goal
                             </Badge>
                           )}
@@ -494,11 +510,13 @@ function BrainCounter({ b, ready }: { b?: BrainData; ready: number }) {
   // How warm the brain is overall: the mean heat of every topic, marked on the heat bar.
   const mean = b.topics.reduce((a, t) => a + t.heat, 0) / Math.max(1, b.topics.length)
   return (
-    <div title="Each ember is a topic: the deeper you've learned it and the better you remember it, the hotter it glows.">
-      <p className="font-display text-7xl leading-none font-medium tracking-tight tabular-nums">
-        {b.summary.lit}
-        <span className="ml-2 text-lg text-faint">/ {b.summary.total}</span>
-      </p>
+    <div>
+      <Tip text="Each ember is a topic: the deeper you've learned it and the better you remember it, the hotter it glows.">
+        <p className="font-display text-7xl leading-none font-medium tracking-tight tabular-nums">
+          {b.summary.lit}
+          <span className="ml-2 text-lg text-faint">/ {b.summary.total}</span>
+        </p>
+      </Tip>
       <p className="eyebrow mt-1.5 text-muted">topics lit</p>
       <div className="mt-3 flex gap-5 font-mono text-xs text-muted">
         <span>
@@ -510,12 +528,13 @@ function BrainCounter({ b, ready }: { b?: BrainData; ready: number }) {
       </div>
       <div className="relative mt-3 h-[3px] w-56" style={{ backgroundImage: HEAT_RAMP }}>
         <span
-          title={`Mean heat ${Math.round(mean * 100)}%`}
+          role="img"
+          aria-label={`Mean heat ${Math.round(mean * 100)}%`}
           className="absolute -top-1.5 h-3 w-px bg-text"
           style={{ left: `${Math.min(100, mean * 100)}%` }}
         />
       </div>
-      <div className="mt-1 flex w-56 justify-between font-mono text-[11px] text-faint">
+      <div className="mt-1 flex w-56 justify-between font-mono text-label text-faint">
         <span>cold</span>
         <span>remembered</span>
       </div>

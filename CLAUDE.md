@@ -157,6 +157,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Counts go through `plural()` (`text.ts`), question kinds through `kindLabel()` (`labels.ts`; every
   `ItemKind` needs a label, `tests/test_frontend_mirrors.py`).
 - Tones are `accent | muted | good | warn | bad` only: green, amber and red mean status.
+- Hints are `Tip`s, not `title=`; small text is `text-micro`/`text-label`/`text-compact`; colours are CSS
+  variables (`tests/test_frontend_ratchets.py`). A new page's test calls `expectAccessible()` (`src/test/axe.ts`).
 
 ## Installer (START-HERE.md, `scripts/install.sh`)
 

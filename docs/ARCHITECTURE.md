@@ -314,7 +314,16 @@ in `api.ts`.
     Green, amber and red mean status only (right or at target, in progress, wrong) and
     sit off the ramp; there are no per-page hues (`Tone` is the accent, a quiet grey or a status),
     and `--faint` text is at least 4.5:1 on the page in both themes. Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
-    for lowercase instrument labels (`eyebrow`, `Telemetry`). A top frame (wordmark, where you are,
+    for lowercase instrument labels (`eyebrow`, `Telemetry`); below Tailwind's `text-xs` the scale is
+    `text-micro` / `text-label` / `text-compact` (10/11/13 px), never `text-[Npx]`. The heat ramp on
+    bars (`HEAT_RAMP`) ends at `--heat-4`, orange. Colours live in `index.css` as variables; only
+    Monaco's themes, the brain's three.js palette and the logo keep hex (`tests/test_frontend_ratchets.py`
+    holds those counts, hover-only `title=` hints and arbitrary px to ceilings that may only fall).
+    Accessibility is WCAG 2.2 AA: a named `ProgressBar` is a progressbar, each chart is one picture
+    with a summary in words (`ChartBox`) and its numbers under "Show as a table" (`DataTable`), hints
+    a mouse would hover are `Tip`s (focusable, closed with Esc, never `title=`), two-step actions have
+    no time limit (Esc disarms) and say they're armed, and the Map offers its regions as a menu where
+    the list folds away. Page tests run axe-core (`src/test/axe.ts`) on what jsdom can judge. A top frame (wordmark, where you are,
     ⌘K, the time, Menu) and a slim **rail** (`components/Rail.tsx`: Today, Map, Practice, Progress,
     Interviews, Settings; icons only below `lg`, gone below `sm`) carry navigation: hidden navigation
     is found far less often (NN/g). Library, Projects and Codebases are tabs of **Practice**

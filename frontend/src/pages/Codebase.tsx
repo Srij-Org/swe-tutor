@@ -14,7 +14,7 @@ import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPre
 import { TopUpButton } from '../components/codebase/TopUp'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
-import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Toggle } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
 import { plural } from '../text'
 import { CopyLine } from './Codebases'
 
@@ -146,9 +146,9 @@ function Evidence({ repo, items }: { repo: string; items: CodeEvidence[] }) {
         e.file ? (
           <CodeLink key={i} repo={repo} r={{ file: e.file, start: e.start, end: e.end, symbol: e.symbol }} />
         ) : e.commit ? (
-          <span key={i} className="inline-flex items-center gap-1 font-mono text-xs text-muted" title={e.note}>
-            <GitCommitHorizontal className="h-3 w-3" /> {e.commit.slice(0, 10)}
-          </span>
+          <Tip key={i} className="items-center gap-1 font-mono text-xs text-muted" text={e.note}>
+            <GitCommitHorizontal className="h-3 w-3" aria-hidden /> {e.commit.slice(0, 10)}
+          </Tip>
         ) : (
           <a key={i} href={e.pr ?? e.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
             <GitPullRequest className="h-3 w-3" /> {e.note || (e.pr ?? e.url)}
@@ -310,9 +310,9 @@ function Decisions({ r }: { r: CodebaseDetail }) {
         <Card key={d.id} className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <p className="font-medium">{d.title}</p>
-            <span title={PROVENANCE[d.provenance].title}>
+            <Tip text={PROVENANCE[d.provenance].title}>
               <Badge tone={PROVENANCE[d.provenance].tone}>{PROVENANCE[d.provenance].label}</Badge>
-            </span>
+            </Tip>
           </div>
           <div className="mt-2 space-y-2 text-sm">
             <Markdown>{d.decision}</Markdown>
@@ -409,9 +409,9 @@ function Commit({ c, url }: { c: CodebaseCommit; url: string | null }) {
         <p className="mt-1 flex flex-wrap items-baseline gap-2 text-muted">
           <span className="eyebrow">why</span>
           <span className="min-w-0 flex-1">{c.why}</span>
-          <span title={PROVENANCE[c.provenance].title}>
+          <Tip text={PROVENANCE[c.provenance].title}>
             <Badge tone={PROVENANCE[c.provenance].tone}>{PROVENANCE[c.provenance].label}</Badge>
-          </span>
+          </Tip>
         </p>
       )}
       <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
