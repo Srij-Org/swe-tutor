@@ -34,10 +34,15 @@ MAX_ARBITRARY_PX = 21
 
 def _sources() -> dict[str, str]:
     return {
-        str(f.relative_to(FRONTEND)): f.read_text()
+        # Forward slashes on every platform, as the allowlist is written (Windows gives backslashes).
+        f.relative_to(FRONTEND).as_posix(): f.read_text(encoding="utf-8")
         for f in [*FRONTEND.rglob("*.tsx"), *FRONTEND.rglob("*.ts")]
         if ".test." not in f.name and "test" not in f.relative_to(FRONTEND).parts
     }
+
+
+def test_paths_are_written_as_the_allowlist_writes_them():
+    assert "components/Ambience.tsx" in _sources()
 
 
 def test_hover_only_hints_do_not_come_back():
