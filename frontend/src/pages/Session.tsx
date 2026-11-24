@@ -34,7 +34,7 @@ const WIDE = '(min-width: 1024px)'
 /** Questions you work at (code, a design, a review, a prompt): a wide workspace with the tutor docked
  * beside. Everything else is read: lessons, explanations and short answers sit in a narrow column at
  * reading size, with the tutor sliding over when you ask for it. */
-const WORKSPACE = new Set(['code', 'modify', 'fix', 'shell', 'sql', 'design', 'review_diff', 'prompt', 'delegate'])
+const WORKSPACE = new Set(['code', 'modify', 'fix', 'shell', 'sql', 'debug', 'design', 'review_diff', 'prompt', 'delegate'])
 export function stepLayout(step: Step | undefined): 'workspace' | 'reading' {
   if (step?.type !== 'item') return 'reading'
   // Interview code, link-outs and system design (with its diagram) are worked at too.

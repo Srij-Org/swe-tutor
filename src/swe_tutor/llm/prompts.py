@@ -88,6 +88,14 @@ Kind-specific rules:
   result is the answer, compared by value (column names aren't marked). Say exactly which columns
   are wanted, in what order. ORDER BY only when the prompt asks for an order (then order is
   marked); never LIMIT without ORDER BY; no random() or the current date.
+- debug: a small Python package (files: 2-4 modules, 15-60 lines each, under one folder with an
+  __init__.py) with one realistic bug whose symptom shows up away from its cause (a wrong value
+  passed on, a shared default, an off-by-one in a helper, a wrong key). tests is a pytest file
+  importing the package by its folder name, with 1-3 tests that fail because of the bug.
+  reference_files hold the fixed version of each file the fix changes. The prompt describes the
+  symptom as a user would report it, never where the bug is; the app runs the tests and shows the
+  real failure. rubric: 1-2 points on the root cause (where and why, not the symptom).
+  reference_answer: the root cause and the fix in a few sentences.
 - numeric: a calculation or estimate with one answer: expected_output is the exact value or
   expression (0.25, 3/4, sqrt(2)/2), tolerance 0.01 (0.5 for estimates). Say the units or form
   expected. For maths and back-of-the-envelope engineering estimates.

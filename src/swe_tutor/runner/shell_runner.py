@@ -38,6 +38,7 @@ class ShellResult:
     check_output: str  # what the check script said
     files: str  # the folder afterwards
     error: str = ""
+    repo: str = ""  # a git repository's history and status afterwards ('' when there's none)
 
 
 def _profile(work: Path) -> str:
@@ -54,7 +55,12 @@ def _env(work: Path, bash_exe: str) -> dict[str, str]:
     return {**bash.windows_env(), "PATH": path, "HOME": str(work), "LANG": "en_US.UTF-8",
             "TERM": "dumb", "GIT_AUTHOR_NAME": "Learner", "GIT_AUTHOR_EMAIL": "learner@example.com",
             "GIT_COMMITTER_NAME": "Learner", "GIT_COMMITTER_EMAIL": "learner@example.com",
-            "GIT_CONFIG_NOSYSTEM": "1"}
+            "GIT_CONFIG_NOSYSTEM": "1",
+            # Git with no one to type into a prompt (the git lab): no pager, no editor, no password
+            # prompts, `main` for a new repository, no advice text in the output.
+            "GIT_PAGER": "cat", "PAGER": "cat", "GIT_EDITOR": "true", "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "init.defaultBranch", "GIT_CONFIG_VALUE_0": "main",
+            "GIT_CONFIG_KEY_1": "advice.detachedHead", "GIT_CONFIG_VALUE_1": "false"}
 
 
 def _bash(script: Path, work: Path, timeout: float = TIMEOUT) -> ShellRun:
@@ -82,6 +88,20 @@ def _listing(work: Path) -> str:
     return "\n".join(lines[:200]) or "(empty folder)"
 
 
+# Read-only: the commit graph and what's changed, for a folder that's a git repository.
+REPO_STATE = (
+    "if [ -d .git ]; then git log --graph --oneline --decorate --all -n 25 2>&1; echo; "
+    "git status --short --branch 2>&1; fi\n"
+)
+
+
+def _repo_state(work: Path, scripts: Path) -> str:
+    if not (work / ".git").is_dir():
+        return ""
+    (scripts / "state.sh").write_text(REPO_STATE, encoding="utf-8", newline="\n")
+    return _bash(scripts / "state.sh", work).stdout.strip()
+
+
 def _workspace(tmp: str) -> tuple[Path, Path]:
     root = Path(tmp).resolve()
     work, scripts = root / "work", root / "scripts"
@@ -90,8 +110,9 @@ def _workspace(tmp: str) -> tuple[Path, Path]:
     return work, scripts
 
 
-def run_commands(setup: str, commands: str) -> tuple[ShellRun, str]:
-    """Your commands in the starting folder: what they printed, and the folder afterwards."""
+def run_commands(setup: str, commands: str) -> tuple[ShellRun, str, str]:
+    """Your commands in the starting folder: what they printed, the folder afterwards, and a git
+    repository's history and status if it is one."""
     need("runners", "Running code")
     with tempfile.TemporaryDirectory(prefix="tutor-shell-") as tmp:
         work, scripts = _workspace(tmp)
@@ -99,7 +120,7 @@ def run_commands(setup: str, commands: str) -> tuple[ShellRun, str]:
         (scripts / "answer.sh").write_text(commands, encoding="utf-8", newline="\n")
         _bash(scripts / "setup.sh", work)
         run = _bash(scripts / "answer.sh", work)
-        return run, _listing(work)
+        return run, _listing(work), _repo_state(work, scripts)
 
 
 def run_task(setup: str, commands: str, check: str) -> ShellResult:
@@ -117,7 +138,7 @@ def run_task(setup: str, commands: str, check: str) -> ShellResult:
         run = _bash(scripts / "answer.sh", work)
         checked = _bash(scripts / "check.sh", work)
         return ShellResult(checked.returncode == 0 and not checked.timed_out, run,
-                           (checked.stdout + checked.stderr).strip(), _listing(work))
+                           (checked.stdout + checked.stderr).strip(), _listing(work), repo=_repo_state(work, scripts))
 
 
 def run_script(script: str) -> ShellRun:

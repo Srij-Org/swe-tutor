@@ -44,7 +44,7 @@ const ARMED_LABEL: Record<string, string> = {
 const MAX_HINTS = 4
 
 // Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
-const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql',
+const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql', 'debug',
   'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
 
@@ -811,6 +811,7 @@ export function FeedbackView({
       {f.shell && <ShellOutput run={f.shell} check={f.shell.error || f.shell.check} />}
       {f.sql && <SqlFeedback run={f.sql} expected={f.expected_output} />}
       {f.repo_tests && <ChangeResult run={f.repo_tests} diff={f.diff} />}
+      {f.debug && <ChangeResult run={f.debug} diff={f.diff} />}
       {f.expected_output !== undefined && kind !== 'sql' && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>

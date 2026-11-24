@@ -22,11 +22,13 @@ topics:
     name: Git basics
     summary: Repositories, staging, committing, diffs, history and .gitignore.
     prereqs: [tool-shell]
+    lab: git
     concepts: [init, add, commit, diff, log, .gitignore, working tree vs index]
   - id: tool-git-branching
     name: Branching and merging
     summary: Branches, merging, rebasing and resolving conflicts.
     prereqs: [tool-git-basics@3]
+    lab: git
     concepts: [branch, merge, rebase, conflict, HEAD]
   - id: tool-github
     name: GitHub workflow

@@ -5,7 +5,7 @@ export const KIND_LABEL: Record<string, string> = {
   mcq: 'Multiple choice', short: 'Short answer', predict_output: 'Predict the output', parsons: 'Put lines in order',
   numeric: 'Number or expression', code: 'Write code', modify: 'Change code', fix: 'Fix a bug', shell: 'Shell task',
   scenario: 'Scenario', review_diff: 'Code review', design: 'Design writing', explain: 'Explain it', prompt: 'Write a prompt',
-  two_tier: 'Which and why', contrast: 'Tell them apart', sql: 'SQL query', delegate: 'Spec it for an agent',
+  two_tier: 'Which and why', contrast: 'Tell them apart', sql: 'SQL query', debug: 'Find and fix the bug', delegate: 'Spec it for an agent',
   // Codebase questions
   locate: 'Find it in the code', trace: 'Trace the flow', impact: 'What a change breaks',
   planted_bug: 'Find the planted bug', change: 'Change the real code',

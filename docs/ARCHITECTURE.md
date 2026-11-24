@@ -617,6 +617,19 @@ the top level. *Run it* tries a query without submitting (`POST /api/sql/run`). 
 with these questions (steps carry `kinds` and `lab`), then teaches the next lab topic you can start.
 Reviews, diagnostics and test-outs stay quick (no SQL), and the phone never asks one.
 
+The **git lab** (`lab: git`) uses shell tasks: the writer gets git rules in the request
+(`generate._lab_request`: fixed commit dates, `git bisect run`, `--autosquash` with
+GIT_SEQUENCE_EDITOR, never an editor or `add -p`), the shell runner sets git up for no one at the
+keyboard (no pager, editor or prompts, `main` by default), and a task's feedback shows the
+repository afterwards (`git log --graph`, `git status`). The **debugging and incidents lab**
+(`lab: debug`) asks code topics the `debug` kind: a small package (`data["files"]`) with a failing
+pytest file, whose real failure is captured when it's written (`expected_output`, shown as the
+traceback) and whose fix (`reference_files`) must make it pass. `code_runner.run_project` runs it
+(relative paths only). An answer is your edits to the package's own files plus the root cause:
+the tests decide 70% and Claude marks the root cause against its rubric for the rest
+(`grade.DEBUG_TESTS_SHARE`), so failing tests are never right. Incident topics get log forensics
+as shell tasks and blameless postmortems as design questions (`LOG_RULES`, `POSTMORTEM_RULES`).
+
 ## Talking to Claude
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*

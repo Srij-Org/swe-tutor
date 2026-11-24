@@ -19,7 +19,7 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import open_book, prompt_runner, prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
-from swe_tutor.runner import numeric, shell_runner, sql_runner
+from swe_tutor.runner import code_runner, numeric, shell_runner, sql_runner
 from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
 
 log = logging.getLogger(__name__)
@@ -44,6 +44,16 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | No
         if track_id in MATHS_TRACKS:
             return ["mcq", "numeric", "two_tier"]
         return ["mcq", "short"]
+    if lab == "debug" and track_id in CODE_TRACKS:
+        # Debugging is learned by doing it (Michaeli & Romeike, 2019): a package with a failing test,
+        # the real traceback, a fix the tests check and a root cause in words.
+        return {1: ["mcq", "predict_output", "short"], 2: ["debug", "fix", "predict_output", "short"],
+                3: ["debug", "fix", "scenario"], 4: ["debug", "scenario", "review_diff"]}.get(level, ["design"])
+    if lab == "debug":
+        # Incidents: logs to search with the shell (log forensics), then a blameless postmortem.
+        kinds = {1: ["mcq", "short"], 2: ["shell", "short", "mcq"], 3: ["shell", "scenario", "short"],
+                 4: ["design", "scenario", "mcq"]}.get(level, ["design"])
+        return kinds if shell_runner.available() else [k for k in kinds if k != "shell"]
     if lab == "sql" and level <= 3:
         # SQL is learned by writing queries that run: one query on a throwaway database, marked on
         # its result (runner/sql_runner.py), recall first at L1.
@@ -195,7 +205,7 @@ def kinds_for_step(track_id: str, step_type: str, level: int, lab: str | None = 
         return [k for k in ("mcq", "short") if k in kinds] or ["mcq"]
     if step_type == "try_first":
         # A try-first question should be answerable by reasoning, not a full program.
-        kinds = [k for k in kinds if k not in ("code", "shell", "sql")] or kinds
+        kinds = [k for k in kinds if k not in ("code", "shell", "sql", "debug")] or kinds
     return kinds
 
 
@@ -293,6 +303,8 @@ def check_key(g: GeneratedItem) -> bool:
 
 
 SQL_MAX_ROWS = 30  # an expected result small enough to read beside yours
+DEBUG_MAX_FILES = 4
+DEBUG_TRACEBACK_CHARS = 4000
 
 
 def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | None:
@@ -408,6 +420,21 @@ def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | No
         # The answer is the reference's result, worked out now: marking compares with it.
         g.expected_output = json.dumps({"columns": ref.columns, "rows": ref.rows,
                                         "ordered": sql_runner.sorts(g.reference_answer)})
+    elif g.kind == "debug":
+        files = {f.path: f.content for f in g.files}
+        fixes = {f.path: f.content for f in g.reference_files}
+        if not (2 <= len(files) <= DEBUG_MAX_FILES and fixes and g.tests.strip() and g.rubric):
+            return None
+        if not all(code_runner.safe_path(p) and p.endswith(".py") for p in files) or not set(fixes) <= set(files):
+            return None
+        broken = code_runner.run_project(files, g.tests)
+        fixed = code_runner.run_project({**files, **fixes}, g.tests)
+        if broken.total == 0 or broken.passed == broken.total or fixed.total == 0 or fixed.passed != fixed.total:
+            log.info("dropping debug question: before %s/%s, fixed %s/%s", broken.passed, broken.total,
+                     fixed.passed, fixed.total)
+            return None
+        # What the learner starts from: the real failing run, not one the writer imagined.
+        g.expected_output = broken.output[-DEBUG_TRACEBACK_CHARS:]
     elif g.kind == "numeric":
         if numeric.parse_answer(g.expected_output) is None:
             return None
@@ -454,6 +481,8 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "cases": [c.model_dump() for c in g.cases],
         "check": g.check,
         "contrast_cases": [c.model_dump() for c in g.contrast_cases],
+        "files": {f.path: f.content for f in g.files},
+        "reference_files": {f.path: f.content for f in g.reference_files},
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
         "key_concept": g.key_concept.strip(),
     }
@@ -543,7 +572,50 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         + coverage
         + (f"\n\n{PHONE_RULES}" if phone else "")
         + _contrast_request(topic_id, kinds)
+        + _lab_request(topic, kinds)
     )
+
+
+GIT_RULES = """This is a git topic: its shell tasks are done in a real repository.
+- starter_code builds the repository: `git init -q`, then commits made with `git commit -qm`, each with
+  its own fixed GIT_AUTHOR_DATE and GIT_COMMITTER_DATE (for example
+  `GIT_AUTHOR_DATE=2026-01-05T10:00:00 GIT_COMMITTER_DATE=2026-01-05T10:00:00 git commit -qm "..."`), branches made
+  with `git switch -c`. The default branch is main.
+- Tasks worth doing for real: staging part of a change by file, amending a commit, undoing with restore or
+  revert, resolving a merge conflict (say what the merged file should contain), finding the commit that
+  broke a check with `git bisect run`, rebasing a branch onto main, folding fixups in with
+  `git rebase --autosquash` (with GIT_SEQUENCE_EDITOR=true), recovering a lost commit from `git reflog`.
+- No editor or prompt can be answered: never `git rebase -i` without GIT_SEQUENCE_EDITOR, never `add -p`,
+  never a commit without -m, never a remote or the network.
+- tests checks the repository itself (git log, git rev-parse, git status --porcelain, git show), not
+  the text the commands printed."""
+
+LOG_RULES = """This is an incidents topic: its shell tasks are log forensics. starter_code writes realistic
+logs (an access log, an app log with timestamps and request ids, 40-200 lines made with a loop or a
+heredoc) holding one incident: an error spike, a slow endpoint, one bad deploy, one noisy client. The
+task asks a question the logs answer (which endpoint, when it started, which request id, how many
+5xx) and says exactly what to write where (e.g. the answer alone in answer.txt). tests checks that file.
+The reference answer uses grep, awk, sort, uniq, cut or jq."""
+
+POSTMORTEM_RULES = """This is an incidents topic: its design questions are blameless postmortems. Give the
+incident's facts (alerts, a timeline of what was seen and done, the impact) and ask for the postmortem.
+rubric: a timeline, the impact in user terms, the root cause and the contributing factors (process
+and tooling, never a person to blame), detection and response, and 2-4 action items each with an owner
+role and a way to tell it worked."""
+
+
+def _lab_request(topic: Topic, kinds: list[str]) -> str:
+    """A lab topic's own rules for its hands-on kinds (in the request, so the cached system prompt
+    stays the same)."""
+    parts = []
+    if topic.lab == "git" and "shell" in kinds:
+        parts.append(GIT_RULES)
+    if topic.lab == "debug" and topic.track_id not in CODE_TRACKS:
+        if "shell" in kinds:
+            parts.append(LOG_RULES)
+        if "design" in kinds:
+            parts.append(POSTMORTEM_RULES)
+    return "".join(f"\n\n{p}" for p in parts)
 
 
 def _contrast_request(topic_id: str, kinds: list[str]) -> str:
@@ -766,6 +838,9 @@ def answer_text(item: Item, response: dict) -> str:
         return "\n".join(response.get("lines", []))
     if item.kind in ("code", "modify", "fix"):
         return response.get("code", "")
+    if item.kind == "debug":
+        changed = ", ".join(sorted(response.get("files") or {})) or "nothing"
+        return f"{response.get('root_cause', '')}\n\n(Changed: {changed})"
     return response.get("text", "")
 
 

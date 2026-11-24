@@ -2,7 +2,7 @@
 // it in the curriculum (`lab:`): SQL questions run your query on a throwaway database and mark its
 // result. A lab session practises what you've learned, then teaches the next topic you can start.
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Database, FlaskConical, Play } from 'lucide-react'
+import { Bug, Database, FlaskConical, GitBranch, Play } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Lab } from '../api'
 import { Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader } from '../components/ui'
@@ -12,6 +12,14 @@ const ABOUT: Record<string, { icon: typeof Database; blurb: string }> = {
   sql: {
     icon: Database,
     blurb: 'Write real queries against small tables full of the cases that catch people out: NULLs, ties, duplicates, rows with no match. Your query runs, and its result is marked.',
+  },
+  git: {
+    icon: GitBranch,
+    blurb: 'Real repositories in a throwaway folder: resolve a conflict, find the commit that broke something with git bisect, rebase, recover a lost commit from the reflog. A check reads the repository afterwards.',
+  },
+  debug: {
+    icon: Bug,
+    blurb: 'A small package whose test fails, with the real traceback: fix it, run the tests, and say the root cause. Then incidents: find what went wrong in a pile of logs, and write the postmortem.',
   },
 }
 

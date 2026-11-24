@@ -103,7 +103,7 @@ reach everything.
 | **Settings** | About you, your budget and weekly target, which Claude model does what, your notes, and the curriculum |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style (optional, see below) |
 | **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it (optional, see below) |
-| **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one |
+| **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one. The **Git lab** gives you a real repository to work on (a conflict, a commit to find with git bisect, a lost commit to recover) and shows the repository afterwards. The **Debugging and incidents lab** gives you a small package whose test fails, with the real traceback: fix it, **Run tests**, and say the root cause; then logs to search for what went wrong, and a postmortem to write |
 
 Each topic also has its own page (from the Map or `⌘K`): its levels, your notes, lessons, and
 **Test out** if you think you already know it (two hard questions; get both right and it's marked

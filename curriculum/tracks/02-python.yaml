@@ -123,6 +123,7 @@ topics:
     summary: Reading tracebacks, print debugging, the debugger, and systematically isolating bugs.
     prereqs: [py-errors]
     target_level: 4
+    lab: debug
     concepts: [traceback, breakpoint(), pdb, minimal reproduction, bisecting]
   - id: py-idioms
     name: Pythonic style and idioms
