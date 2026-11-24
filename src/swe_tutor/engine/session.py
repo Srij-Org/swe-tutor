@@ -64,6 +64,41 @@ TRANSFER_KINDS = ("fix", "modify", "scenario", "numeric", "shell", "review_diff"
 TRANSFER_MINUTES = 5
 
 
+# A pair of easily confused ideas is practised side by side at most this often.
+CONTRAST_EVERY = timedelta(days=14)
+
+
+def contrast_reviews(db: Session, graph: Graph, reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Due reviews of topics in a contrast pair (curriculum/contrasts.yaml) become one "tell them
+    apart" question, when every topic in the pair has a level learned and the pair hasn't been
+    practised in CONTRAST_EVERY. It takes the place of the first of them; answering it rates them
+    all (apply_learning). Transfer reviews stay as they are."""
+    from swe_tutor.curriculum import contrasts
+
+    pairs = [p for p in contrasts.pairs() if all(t in graph.topics for t in p.topics)]
+    plain = {st["topic_id"] for st in reviews if not st.get("kinds")}
+    pairs = [p for p in pairs if plain & set(p.topics)]
+    if not pairs:
+        return reviews
+    learned = set(db.scalars(select(ReviewUnit.topic_id).distinct()))
+    log = get_setting(db, "contrast_log") or {}
+    now = scheduler.now_utc()
+    out = list(reviews)
+    for p in pairs:
+        if not set(p.topics) <= learned:
+            continue
+        last = log.get(p.id)
+        if last and now - scheduler._as_utc(datetime.fromisoformat(last)) < CONTRAST_EVERY:
+            continue
+        mine = [i for i, st in enumerate(out) if st["topic_id"] in p.topics and not st.get("kinds")]
+        if not mine:
+            continue
+        step = {"type": "review", "topic_id": p.anchor, "level": 1, "kinds": ["contrast"], "contrast": p.id,
+                "units": [[out[i]["topic_id"], out[i]["level"]] for i in mine]}
+        out = [step if i == mine[0] else st for i, st in enumerate(out) if i == mine[0] or i not in mine]
+    return out
+
+
 def review_step(graph: Graph, unit: ReviewUnit) -> dict[str, Any]:
     """A review of a learned level: quick recall, or every TRANSFER_EVERY-th time at an applied
     level, an application question (`kinds` the track asks that level in, `transfer`)."""
@@ -78,6 +113,7 @@ def review_step(graph: Graph, unit: ReviewUnit) -> dict[str, Any]:
 EXPECTED_SECONDS = {
     "mcq": 60,
     "two_tier": 90,
+    "contrast": 150,
     "prompt": 420,
     "delegate": 600,
     "predict_output": 120,
@@ -669,7 +705,8 @@ def plan_daily(
 
     edges = mastery.topic_edges(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
-    reviews = [review_step(graph, u) for u in scheduler.interleave(scheduler.due_units(db, limit=REVIEW_CAP), graph)]
+    reviews = contrast_reviews(db, graph, [review_step(graph, u) for u in scheduler.interleave(
+        scheduler.due_units(db, limit=REVIEW_CAP), graph)])
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
@@ -1055,6 +1092,9 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["choices"] = item.data.get("choices", [])
     if item.kind == "two_tier":
         p["reasons"] = item.data.get("reasons", [])
+    if item.kind == "contrast":  # the labels to choose from, and the situations without their answers
+        p["choices"] = item.data.get("choices", [])
+        p["cases"] = [c["text"] for c in item.data.get("contrast_cases", [])]
     if item.kind == "prompt":  # the visible examples only; the hidden cases decide the score
         p["examples"] = [
             {"input": c["input"], "expected": c["expected"]} for c in item.data.get("cases", []) if c.get("visible")
@@ -1780,6 +1820,8 @@ def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
 
 # What answering shows that "New to me" holds back until the retry.
 REVEAL_KEYS = (
+    "correct_cases",
+    "case_why",
     "explanation",
     "reference_answer",
     "correct_choice",
@@ -1843,10 +1885,14 @@ def apply_learning(
         return effects
 
     if step["type"] in ("review", "remediation", "recall"):
-        unit = db.get(ReviewUnit, (topic_id, level))
-        if unit is not None:
+        # A contrast stands in for the reviews of every topic in its pair: it rates them all.
+        targets = [tuple(u) for u in step.get("units") or []] or [(topic_id, level)]
+        for unit in (db.get(ReviewUnit, t) for t in targets):
+            if unit is None:
+                continue
             # What the schedule expected, kept to compare with what happened (predicted vs actual recall).
-            attempt.feedback = {**(attempt.feedback or {}), "predicted_recall": round(scheduler.retrievability(unit), 3)}
+            if "predicted_recall" not in (attempt.feedback or {}):
+                attempt.feedback = {**(attempt.feedback or {}), "predicted_recall": round(scheduler.retrievability(unit), 3)}
             rating = scheduler.rating_for(
                 attempt.score,
                 confidence=attempt.confidence,
@@ -1856,7 +1902,12 @@ def apply_learning(
             )
             scheduler.review(db, unit, rating)
             effects["next_review"] = scheduler._as_utc(unit.due).isoformat()
-        if attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review":
+        if step.get("contrast"):
+            from swe_tutor.db.settings_store import set_setting
+
+            set_setting(db, "contrast_log", {**(get_setting(db, "contrast_log") or {}),
+                                             step["contrast"]: scheduler.now_utc().isoformat()})
+        elif attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review":
             _requeue_review(s, step)
 
     if attempt.score >= mastery.CORRECT_SCORE and step["type"] in (

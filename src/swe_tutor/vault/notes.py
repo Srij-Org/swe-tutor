@@ -295,6 +295,9 @@ def _question_parts(item: Item) -> str:
     if item.kind == "two_tier":
         # Lettered, as in the app.
         parts.append("_Why?_\n" + "\n".join(f"{chr(65 + i)}. {r}" for i, r in enumerate(item.data.get("reasons", []))))
+    elif item.kind == "contrast":
+        parts.append("_Which fits:_ " + " · ".join(item.data.get("choices", [])))
+        parts.append("\n".join(f"{i + 1}. {c['text']}" for i, c in enumerate(item.data.get("contrast_cases", []))))
     elif item.kind == "parsons":
         lines = list(item.data.get("lines", []))
         random.Random(item.id).shuffle(lines)
@@ -333,6 +336,10 @@ def _right_answer_parts(item: Item) -> str:
             parts.append(f"**Because ({chr(65 + r)}):** {reasons[r]}")
     elif item.kind in ("predict_output", "numeric"):
         parts.append(_fence(d.get("expected_output", ""), "text"))
+    elif item.kind == "contrast":
+        labels = d.get("choices", [])
+        parts.append("\n".join(f"{i + 1}. **{labels[c['answer_index']]}**" + (f": {c['why']}" if c.get("why") else "")
+                               for i, c in enumerate(d.get("contrast_cases", [])) if 0 <= c["answer_index"] < len(labels)))
     elif item.kind == "parsons":
         parts.append(_fence("\n".join(d.get("lines", []))))
     elif d.get("reference_answer"):
@@ -361,6 +368,10 @@ def _your_answer_md(item: Item, a: Attempt) -> str:
             parts.append(f"**Because ({reason + 1}):** {reasons[reason]}")
     elif item.kind == "predict_output":
         parts.append(_fence(r.get("output", ""), "text"))
+    elif item.kind == "contrast":
+        labels = item.data.get("choices", [])
+        parts.append("\n".join(f"{i + 1}. {labels[x] if isinstance(x, int) and 0 <= x < len(labels) else '(none)'}"
+                               for i, x in enumerate(r.get("answers") or [])))
     elif item.kind in ("code", "modify", "fix"):
         parts.append(f"{a.feedback.get('passed', 0)}/{a.feedback.get('total', 0)} tests passed\n\n{_fence(r.get('code', ''))}")
         if a.feedback.get("error"):

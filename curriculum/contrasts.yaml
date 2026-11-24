@@ -1,0 +1,76 @@
+# Ideas that are easy to confuse, practised side by side. Mixing similar items helps most when
+# they're hard to tell apart (Brunmair & Richter, 2019), so a review of any topic in a pair is
+# sometimes a "tell them apart" question instead: a few short situations, each to be matched to
+# the idea it calls for (the `contrast` question kind).
+#
+# anchor: the topic the contrast questions belong to (at most one pair per anchor); topics: every
+# topic whose reviews the contrast stands in for (the anchor among them); labels: the 2-3 ideas to
+# tell apart, as the learner would name them; confused: why people mix them up, for the writer.
+# tests/test_curriculum.py checks the ids. Format: curriculum/README.md.
+
+pairs:
+  - id: tcp-udp
+    anchor: net-tcp-udp
+    topics: [net-tcp-udp]
+    labels: [TCP, UDP]
+    confused: Both carry data between ports; which guarantees (order, delivery, connection) each gives, and what they cost.
+  - id: process-thread
+    anchor: sys-concurrency
+    topics: [sys-processes, sys-concurrency]
+    labels: [Separate processes, Threads in one process]
+    confused: Both run work concurrently; memory sharing, isolation, start-up cost and the GIL decide which fits.
+  - id: precision-recall
+    anchor: ml-evaluation
+    topics: [ml-evaluation]
+    labels: [Precision, Recall]
+    confused: Both are about positives; which mistake (false alarm or miss) a situation can't afford.
+  - id: sql-nosql
+    anchor: db-nosql
+    topics: [db-sql-basics, db-nosql]
+    labels: [Relational (SQL), Document or key-value (NoSQL)]
+    confused: Both store records; joins and transactions across entities versus one access pattern at scale.
+  - id: btree-lsm
+    anchor: db-storage-engines
+    topics: [db-storage-engines]
+    labels: [B-tree, LSM-tree]
+    confused: Both index sorted keys; read-heavy in place updates versus write-heavy appends and compaction.
+  - id: cache-writes
+    anchor: ds-caching
+    topics: [db-caching, ds-caching]
+    labels: [Cache-aside, Write-through, Write-back]
+    confused: All keep a cache beside a database; who writes the cache, when, and what is lost if it fails.
+  - id: strong-eventual
+    anchor: ds-consistency
+    topics: [ds-consistency]
+    labels: [Strong consistency, Eventual consistency]
+    confused: Both describe what reads see after a write; the cost in latency and availability of seeing it at once.
+  - id: delivery
+    anchor: ds-delivery-guarantees
+    topics: [ds-delivery-guarantees, ds-queues-streams]
+    labels: [At-most-once, At-least-once, Effectively exactly-once]
+    confused: All are promises about messages; whether a loss or a duplicate is the failure a situation can live with.
+  - id: authn-authz
+    anchor: be-auth
+    topics: [be-auth]
+    labels: [Authentication, Authorisation]
+    confused: Both happen on every request; who you are versus what you're allowed to do.
+  - id: hash-encrypt
+    anchor: sec-crypto-basics
+    topics: [sec-crypto-basics]
+    labels: [Hashing, Encryption, Encoding]
+    confused: All turn data into something else; whether it must come back, and whether that needs a key.
+  - id: batch-stream
+    anchor: de-streaming
+    topics: [de-batch, de-streaming]
+    labels: [Batch processing, Stream processing]
+    confused: Both transform data; bounded data on a schedule versus unbounded data as it arrives.
+  - id: prompt-rag-finetune
+    anchor: ai-fine-tuning
+    topics: [ai-prompting, ai-rag, ai-fine-tuning]
+    labels: [Better prompting, Retrieval (RAG), Fine-tuning]
+    confused: All improve a model's answers; missing instructions, missing knowledge or missing behaviour.
+  - id: merge-rebase
+    anchor: tool-git-branching
+    topics: [tool-git-branching]
+    labels: [Merge, Rebase]
+    confused: Both bring one branch's work into another; keeping history as it happened versus rewriting it as a line.

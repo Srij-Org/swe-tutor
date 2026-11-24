@@ -92,6 +92,8 @@ DEFAULTS: dict[str, Any] = {
     "depth_plan": None,
     # When the daily calendar reminder goes off, your local time (GET /api/reminder.ics).
     "reminder_time": "19:00",
+    # When each contrast pair was last practised (engine/session.py contrast_reviews): {pair id: ISO time}.
+    "contrast_log": {},
     # The most the phone's deployment spends writing questions in a day (engine/prepare.py).
     "cloud_daily_generation_usd": 2.0,
     # Bumped by "Sign out everywhere": every phone sign-in from before stops working (api/auth.py).

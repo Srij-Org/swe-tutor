@@ -14,7 +14,8 @@ from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, Rub
 from swe_tutor.runner import numeric, shell_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
-AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "prompt",
+AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric", "two_tier", "contrast",
+              "prompt",
               "delegate", "locate", "trace"}
 # A planted bug: finding the changed line is half the marks, saying what it breaks the other half.
 BUG_LINE_SHARE = 0.5
@@ -82,6 +83,20 @@ def grade_two_tier(item: Item, response: dict) -> Outcome:
         "correct_choice": d["answer_index"],
         "correct_reason": d["reason_index"],
         "misconceptions": misconceptions,
+        **_reveal(item),
+    })
+
+
+def grade_contrast(item: Item, response: dict) -> Outcome:
+    """The share of situations matched to the right idea; one left unanswered is a miss."""
+    cases = item.data.get("contrast_cases", [])
+    answers = response.get("answers") or []
+    right = [i < len(answers) and answers[i] == c["answer_index"] for i, c in enumerate(cases)]
+    score = sum(right) / len(cases) if cases else 0.0
+    return Outcome(score, "auto", {
+        "verdict": _verdict(score),
+        "correct_cases": [c["answer_index"] for c in cases],
+        "case_why": [c.get("why", "") for c in cases],
         **_reveal(item),
     })
 
@@ -410,6 +425,8 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_mcq(item, response)
     if item.kind == "two_tier":
         return grade_two_tier(item, response)
+    if item.kind == "contrast":
+        return grade_contrast(item, response)
     if item.kind == "prompt":
         return grade_prompt(item, response)
     if item.kind == "delegate":

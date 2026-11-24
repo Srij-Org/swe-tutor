@@ -33,11 +33,14 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
 4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
-6. Every third review of something you've learned to apply (level 3 and up) asks you to use it:
+6. Ideas that are easy to mix up (TCP and UDP, SQL and NoSQL, prompting, RAG and fine-tuning...)
+   sometimes come up together as **Tell them apart**: a few short situations, each to match to the
+   idea it calls for.
+7. Every third review of something you've learned to apply (level 3 and up) asks you to use it:
    fix a small bug, change some code or work through a short scenario, instead of just recalling it.
-7. Before a new topic, you may get a quick review of something it builds on that you learned
+8. Before a new topic, you may get a quick review of something it builds on that you learned
    recently but haven't been tested on since.
-8. At the end, **Keep going** gives you another 15 minutes of whatever is most useful next. There's
+9. At the end, **Keep going** gives you another 15 minutes of whatever is most useful next. There's
    always something: if nothing new is ready, a topic goes a level deeper, or reviews come early.
 
 **Depth plan** (Settings): pick the areas you want to know deeply. They're taken to level 4 or 5;

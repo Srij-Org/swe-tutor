@@ -214,3 +214,17 @@ def test_a_track_can_word_its_own_levels():
     levels = track.topics[0].levels
     assert (levels["1"], levels["3"]) == ("Recall Alpha", "own")  # a topic's own wording wins
     assert levels["2"].startswith("Explain") and "Alpha" in levels["2"]  # the generic ladder fills the rest
+
+
+def test_contrast_pairs_name_real_topics_and_one_pair_per_anchor():
+    from swe_tutor.curriculum import contrasts
+
+    tracks = read_tracks(PROJECT_ROOT / "curriculum")
+    topic_ids = {t.id for track in tracks for t in track.topics}
+    pairs = contrasts.read(PROJECT_ROOT / "curriculum")
+    assert len(pairs) >= 8
+    assert contrasts.problems(pairs, topic_ids) == []
+    bad = [contrasts.Pair("x", "nope", ("py-loops",), ("A",), ""), contrasts.Pair("x", "py-loops", ("py-loops",),
+                                                                               ("A", "B"), "")]
+    assert contrasts.problems(bad, topic_ids) == ["x: anchor nope isn't one of its topics",
+                                                "x: needs 2-3 different labels", "x: id used twice"]

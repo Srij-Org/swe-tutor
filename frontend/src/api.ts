@@ -214,6 +214,7 @@ export type ItemPayload = {
     | 'review_diff'
     | 'design'
     | 'two_tier'
+    | 'contrast'
     | 'prompt'
     | 'delegate'
     /** Interview drills: a reported LeetCode problem, solved there and pasted back. */
@@ -231,6 +232,8 @@ export type ItemPayload = {
   choices?: string[]
   /** Which-and-why questions: the reasons to choose from, after the answer. */
   reasons?: string[]
+  /** A contrast: the situations to match, in order. */
+  cases?: string[]
   /** Prompt problems: the visible example cases, and how outputs are checked. */
   examples?: { input: string; expected: string }[]
   check?: 'label' | 'json' | 'contains' | 'regex'
@@ -433,6 +436,9 @@ export type Feedback = {
   reference_answer?: string
   correct_choice?: number
   correct_reason?: number
+  /** A contrast: the right idea for each situation, and what decides it. */
+  correct_cases?: number[]
+  case_why?: string[]
   /** Prompt problems: your prompt run on each hidden case. */
   prompt_results?: PromptCaseResult[]
   /** Delegate: the code the agent wrote from your spec. */
