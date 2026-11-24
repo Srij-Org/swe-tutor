@@ -538,6 +538,9 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
   }
   return (
     <div className="space-y-3">
+      {item.security && (
+        <p className="text-sm text-muted">Hidden tests try the attack on your code and check it still does its job: block the attack without breaking it.</p>
+      )}
       <Suspense fallback={<div className="h-[340px] rounded-lg border border-border bg-surface-2" />}>
         <CodeEditor value={draft.code ?? ''} onChange={(code) => setDraft({ code })} readOnly={disabled} height={340} />
       </Suspense>

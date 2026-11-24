@@ -242,7 +242,9 @@ export function DebugInput({ item, draft, setDraft, disabled }: { item: ItemPayl
       )}
       {result && !disabled && <ChangeResult run={result} diff={result.diff} />}
       <label htmlFor={`cause-${item.id}`} className="block text-sm font-medium text-muted">
-        The root cause: where the bug was and why it caused this (not just what you changed)
+        {item.security
+          ? 'The vulnerability: what let the attack through, and why your change stops it'
+          : 'The root cause: where the bug was and why it caused this (not just what you changed)'}
       </label>
       <textarea
         {...AS_TYPED}

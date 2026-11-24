@@ -1,8 +1,9 @@
 id: security
 name: Security fundamentals
 description: >
-  Enough security to avoid the common disasters: threat modelling, the OWASP basics,
-  cryptography concepts, secrets and LLM-specific risks.
+  Enough security to avoid the common disasters: threat modelling, cryptography concepts, the
+  OWASP basics attacked and fixed for real in the security lab (injection, paths, SSRF, access
+  control, logins, prompt injection), secrets, the supply chain and LLM-specific risks.
 order: 15
 weight: 0.7
 diagnostic_level: 2
@@ -21,16 +22,74 @@ topics:
     concepts: [hash function, salt, symmetric encryption, public-key cryptography, signatures]
   - id: sec-web-vulns
     name: Common web vulnerabilities
-    summary: Injection, XSS, CSRF, broken access control and the OWASP Top 10.
+    summary: The OWASP Top 10 as a map, then cross-site scripting, CSRF and open redirects.
     prereqs: [sec-fundamentals, db-sql-basics@2, be-web-frameworks@1]
-    concepts: [SQL injection, XSS, CSRF, broken access control, SSRF]
+    lab: security
+    concepts: [OWASP Top 10, XSS, output encoding, CSRF, open redirect]
+    levels:
+      2: Fix a page that echoes input into HTML, or a form handler with no CSRF check, so the attack test fails and the page still works.
+      3: Find and fix a cross-site scripting or open-redirect hole that spans a few modules, and say what let it through.
+  - id: sec-injection
+    name: Injection
+    summary: SQL, shell and code injection - and why parameters and argument lists beat escaping.
+    prereqs: [sec-web-vulns, tool-shell@2]
+    lab: security
+    concepts: [SQL injection, parameterised queries, command injection, argument lists, eval and pickle]
+    levels:
+      2: Fix a query built with string formatting, or a shell command built from input, so the injection test fails and normal input still works.
+      3: Trace untrusted input across a small package to the place it becomes code or a query, and fix it there.
+  - id: sec-file-paths
+    name: Files, paths and uploads
+    summary: Path traversal, resolving paths before checking them, archive extraction and upload limits.
+    prereqs: [sec-web-vulns, py-files@2]
+    lab: security
+    concepts: [path traversal, canonical path, allowlisted directory, zip slip, upload validation]
+    levels:
+      2: Fix a file download that lets ../ (or an absolute path) escape its folder.
+      3: Fix traversal hidden in a multi-step flow (an archive extraction, a joined path checked before it was resolved).
+  - id: sec-ssrf
+    name: Server-side request forgery
+    summary: When your server fetches a URL someone gave it - allowlists, private addresses and redirects.
+    prereqs: [sec-web-vulns, net-dns@2]
+    lab: security
+    concepts: [SSRF, URL allowlist, private address ranges, cloud metadata endpoint, redirects]
+    levels:
+      2: Fix a URL fetcher so internal and metadata addresses are refused and allowed hosts still work.
+      3: Close an SSRF that goes round a naive check (a redirect, a decimal or IPv6 address, a hostname that resolves inside).
+  - id: sec-access-control
+    name: Broken access control
+    summary: Checking every object belongs to the caller - IDOR, deny by default, mass assignment, tenants.
+    prereqs: [sec-web-vulns, be-auth@2]
+    lab: security
+    concepts: [IDOR, object-level authorisation, deny by default, mass assignment, tenant isolation]
+    levels:
+      2: Fix a handler that returns or changes another user's record when given its id.
+      3: Find the one route in a small app that skips the ownership check, or lets a request set a field it shouldn't.
+  - id: sec-auth-attacks
+    name: Attacking logins and sessions
+    summary: Credential stuffing, brute force, timing leaks, guessable tokens and session fixation.
+    prereqs: [be-auth@2, sec-crypto-basics@2]
+    lab: security
+    concepts: [rate limiting, constant-time comparison, unguessable tokens, session fixation, credential stuffing]
+    levels:
+      2: Fix a login or reset flow that compares secrets with ==, makes tokens with random, or stores passwords unsalted.
+      3: Fix a session flow across modules (an id kept after login, a reset token that never expires, no lockout).
   - id: sec-secrets-access
     name: Secrets and access control
     summary: Managing secrets, rotating keys and least-privilege access.
     prereqs: [sec-fundamentals, be-config-secrets@2]
     concepts: [secret manager, key rotation, IAM policies, audit logs]
+  - id: sec-supply-chain
+    name: Supply chain security
+    summary: Trusting the code you didn't write - lockfiles and hashes, typosquatting, scanning, signed builds.
+    prereqs: [sec-fundamentals, tool-envs@2, inf-ci-cd@1]
+    concepts: [lockfile hashes, typosquatting, dependency scanning, SBOM, build provenance]
   - id: sec-llm-security
     name: LLM application security
     summary: Prompt injection, data leakage and securing tool-using agents.
     prereqs: [sec-fundamentals, ai-llm-apis@2]
+    lab: security
     concepts: [direct and indirect prompt injection, data exfiltration, sandboxing]
+    levels:
+      2: Fix an assistant (with a fake model) that lets text in a document trigger a tool call it shouldn't.
+      3: Fix an agent loop whose tool results can widen what it's allowed to do, or leak data into a link.

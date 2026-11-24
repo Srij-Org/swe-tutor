@@ -3,11 +3,12 @@
 This executes code you write on your own machine, so the goal is containment of mistakes
 (infinite loops, runaway memory), not a security sandbox: each run gets a fresh temp dir, a
 wall-clock timeout that ends everything the run started, a CPU-time limit and (where the OS
-enforces it) a memory limit (runner/proc.py).
+enforces it) a memory limit (runner/proc.py). Tests also run with the network off (`_pytest`).
 """
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from swe_tutor.capabilities import need
 from swe_tutor.runner import proc
 
 MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
+EXPLOIT_TEST = "test_exploit"
 MAX_OUTPUT_CHARS = 20_000
 
 
@@ -49,6 +51,12 @@ class TestResult:
     @property
     def score(self) -> float:
         return self.passed / self.total if self.total else 0.0
+
+    @property
+    def attacks(self) -> list[TestCase]:
+        """The security lab's exploit tests (test_exploit_...): each tries an attack and passes once
+        the attack fails."""
+        return [c for c in self.cases if c.name.split("[")[0].startswith(EXPLOIT_TEST)]
 
 
 def _env() -> dict[str, str]:
@@ -81,6 +89,87 @@ def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
         return RunResult(_clip(ran.stdout), _clip(stderr), ran.returncode, False)
 
 
+# Tests run with the network off. On macOS `sandbox-exec` denies it, and every write outside the
+# run's folder; everywhere, a pytest plugin refuses connections and name lookups beyond this
+# machine, so a question's code (a URL fetcher in the security lab, say) never reaches anything real.
+SANDBOX = shutil.which("sandbox-exec")
+GUARD_PLUGIN = "_tutor_no_network"
+NETWORK_GUARD = '''import ipaddress
+import socket
+
+_connect, _connect_ex, _getaddrinfo = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
+OFF = "The network is off while these tests run"
+
+
+def _local(host):
+    host = host.decode() if isinstance(host, bytes) else host
+    if host in (None, "", "localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(str(host).split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def _check(sock, address):
+    if sock.family in (socket.AF_INET, socket.AF_INET6) and not _local(address[0]):
+        raise OSError(OFF)
+
+
+def connect(self, address):
+    _check(self, address)
+    return _connect(self, address)
+
+
+def connect_ex(self, address):
+    _check(self, address)
+    return _connect_ex(self, address)
+
+
+def getaddrinfo(host, *args, **kwargs):
+    name = host.decode() if isinstance(host, bytes) else host
+    try:
+        ipaddress.ip_address(str(name).split("%")[0])  # an address, not a name: nothing to look up
+    except ValueError:
+        if not _local(name):
+            raise socket.gaierror(socket.EAI_NONAME, OFF) from None
+    return _getaddrinfo(host, *args, **kwargs)
+
+
+socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = connect, connect_ex, getaddrinfo
+socket.gethostbyname = lambda host: getaddrinfo(host, None, socket.AF_INET)[0][4][0]
+'''
+
+
+def _profile(root: Path) -> str:
+    return ("(version 1)(allow default)(deny network*)"
+            f'(deny file-write* (require-not (require-any (subpath "{root}") (literal "/dev/null") '
+            '(literal "/dev/dtracehelper"))))')
+
+
+def _pytest(root: Path, test_file: str, timeout: float) -> TestResult:
+    """Run one pytest file in `root` (a fresh temp folder), with the limits and the network off."""
+    root = root.resolve()
+    (root / f"{GUARD_PLUGIN}.py").write_text(NETWORK_GUARD, encoding="utf-8", newline="\n")
+    tmp = root / "tmp"  # pytest's tmp_path and tempfile land here, inside what may be written
+    tmp.mkdir(exist_ok=True)
+    report = root / "report.xml"
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", GUARD_PLUGIN, "--tb=short",
+           f"--junitxml={report}", test_file]
+    if SANDBOX:
+        cmd = [SANDBOX, "-p", _profile(root), *cmd]
+    env = {**_env(), "TMPDIR": str(tmp), "TEMP": str(tmp), "TMP": str(tmp)}
+    try:
+        ran = proc.run(cmd, cwd=root, timeout=timeout, env=env, cpu_seconds=int(timeout) + 1,
+                       memory_bytes=MEMORY_LIMIT_BYTES)
+    except subprocess.TimeoutExpired:
+        return TestResult(0, 0, [], "", True, f"Tests timed out after {timeout:.0f}s (infinite loop?)")
+    output = _clip((ran.stdout + ran.stderr).replace(str(root) + os.sep, ""))
+    if not report.exists():
+        return TestResult(0, 0, [], output, False, "Tests could not run")
+    return _parse_junit(report, output)
+
+
 def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
     """Run a pytest file against solution.py and report per-test results."""
     need("runners", "Running code")
@@ -88,19 +177,7 @@ def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
         root = Path(tmp)
         (root / "solution.py").write_text(solution, encoding="utf-8", newline="\n")
         (root / "test_solution.py").write_text(tests, encoding="utf-8", newline="\n")
-        report = root / "report.xml"
-        try:
-            ran = proc.run(
-                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
-                 f"--junitxml={report}", "test_solution.py"],
-                cwd=tmp, timeout=timeout, env=_env(), cpu_seconds=int(timeout) + 1, memory_bytes=MEMORY_LIMIT_BYTES,
-            )
-        except subprocess.TimeoutExpired:
-            return TestResult(0, 0, [], "", True, f"Tests timed out after {timeout:.0f}s (infinite loop?)")
-        output = _clip((ran.stdout + ran.stderr).replace(tmp + os.sep, ""))
-        if not report.exists():
-            return TestResult(0, 0, [], output, False, "Tests could not run")
-        return _parse_junit(report, output)
+        return _pytest(root, "test_solution.py", timeout)
 
 
 MAX_PROJECT_FILES = 8
@@ -123,19 +200,7 @@ def run_project(files: dict[str, str], tests: str, timeout: float = 20.0) -> Tes
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text, encoding="utf-8", newline="\n")
         (root / "test_debug.py").write_text(tests, encoding="utf-8", newline="\n")
-        report = root / "report.xml"
-        try:
-            ran = proc.run(
-                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short",
-                 f"--junitxml={report}", "test_debug.py"],
-                cwd=tmp, timeout=timeout, env=_env(), cpu_seconds=int(timeout) + 1, memory_bytes=MEMORY_LIMIT_BYTES,
-            )
-        except subprocess.TimeoutExpired:
-            return TestResult(0, 0, [], "", True, f"Tests timed out after {timeout:.0f}s (infinite loop?)")
-        output = _clip((ran.stdout + ran.stderr).replace(tmp + os.sep, ""))
-        if not report.exists():
-            return TestResult(0, 0, [], output, False, "Tests could not run")
-        return _parse_junit(report, output)
+        return _pytest(root, "test_debug.py", timeout)
 
 
 def _parse_junit(report: Path, output: str) -> TestResult:

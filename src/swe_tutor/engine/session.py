@@ -43,6 +43,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, open_book, prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import GradeResult
+from swe_tutor.runner import code_runner
 
 MAX_PRACTICE_PER_LEVEL = 6
 REVIEW_CAP = 15
@@ -943,17 +944,21 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
 
 # Labs (Practice -> Labs): a topic's `lab:` makes its questions hands-on (Topic.lab). A lab session
 # practises the lab's learned topics with those questions, then teaches the next one you can start.
-LAB_KINDS = {"sql": ["sql"], "git": ["shell"], "debug": ["debug", "shell"]}
+LAB_KINDS = {"sql": ["sql"], "git": ["shell"], "debug": ["debug", "shell"], "security": ["fix", "debug"]}
 LAB_LEVEL_CAP = 3  # labs practise L1-L3; deeper levels are about trade-offs, asked in words
-LAB_MIN_LEVEL = {"debug": 2}  # a whole debugging task needs the topic's basics first
+# A whole debugging task, or an attack to stop, needs the topic's basics first.
+LAB_MIN_LEVEL = {"debug": 2, "security": 2}
 
 
-def lab_kinds(graph: Graph, topic_id: str) -> list[str]:
+def lab_kinds(graph: Graph, topic_id: str, level: int = 1) -> list[str]:
     """The hands-on kind a lab session asks on a topic: SQL for the SQL lab, shell tasks for git and
-    for incidents, debug tasks for code topics in the debugging lab."""
+    for incidents, debug tasks for code topics in the debugging lab, and in the security lab one
+    file to make safe at L2, then a small package too from L3."""
     t = graph.topics[topic_id]
     if t.lab == "debug":
         return ["debug"] if t.track_id in generate.CODE_TRACKS else ["shell"]
+    if t.lab == "security":
+        return ["fix"] if level <= 2 else ["debug", "fix"]
     return LAB_KINDS[t.lab][:1] if t.lab else []
 LAB_QUESTIONS = 2  # on a learned topic's deepest lab level, plus one on the level below
 
@@ -972,7 +977,7 @@ def plan_lab(db: Session, graph: Graph, lab: str, minutes: int | None = None) ->
         top = min(edges.get(t.id, 0), LAB_LEVEL_CAP)
         if top >= max(1, LAB_MIN_LEVEL.get(lab, 1)):
             levels = [top] * LAB_QUESTIONS + ([top - 1] if top - 1 >= LAB_MIN_LEVEL.get(lab, 1) else [])
-            steps += [{"type": "practice", "topic_id": t.id, "level": lvl, "kinds": lab_kinds(graph, t.id), "lab": lab}
+            steps += [{"type": "practice", "topic_id": t.id, "level": lvl, "kinds": lab_kinds(graph, t.id, lvl), "lab": lab}
                       for lvl in levels if lvl >= 1]
     open_now = {f.topic_id: f for f in compute_frontier(graph, edges)}
     after = next((t for t in topics if t.id in open_now and edges.get(t.id, 0) < min(t.target_level, LAB_LEVEL_CAP)),
@@ -1181,6 +1186,8 @@ def item_payload(item: Item) -> dict[str, Any]:
         p.update(files=item.data.get("files", {}), task=item.data.get("task"), minutes=item.data.get("minutes"))
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
+    if item.kind in ("fix", "debug") and code_runner.EXPLOIT_TEST in item.data.get("tests", ""):
+        p["security"] = True  # an attack to stop (the security lab): its exploit tests stay hidden
     if card := open_book.reference(item):  # the facts to look up, never the answer (llm/open_book.py)
         p["reference"] = card
     return p
