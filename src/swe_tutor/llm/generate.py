@@ -54,6 +54,12 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | No
         kinds = {1: ["mcq", "short"], 2: ["shell", "short", "mcq"], 3: ["shell", "scenario", "short"],
                  4: ["design", "scenario", "mcq"]}.get(level, ["design"])
         return kinds if shell_runner.available() else [k for k in kinds if k != "shell"]
+    if lab == "security":
+        # Security is learned by attacking and fixing: code with a hole an exploit test proves, to
+        # make safe while its functional tests keep passing (the security lab); one file at L2, a
+        # small package from L3, then trade-offs in words.
+        return {1: ["mcq", "two_tier", "short"], 2: ["fix", "short", "two_tier"],
+                3: ["fix", "debug", "scenario", "review_diff"], 4: ["scenario", "review_diff", "mcq"]}.get(level, ["design"])
     if lab == "sql" and level <= 3:
         # SQL is learned by writing queries that run: one query on a throwaway database, marked on
         # its result (runner/sql_runner.py), recall first at L1.
@@ -307,10 +313,25 @@ DEBUG_MAX_FILES = 4
 DEBUG_TRACEBACK_CHARS = 4000
 
 
-def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | None:
+def exploit_problem(before: code_runner.TestResult) -> str:
+    """Why a security question's tests don't show an attack to stop ('' when they do): it needs
+    functional tests and exploit tests, the starting code passing every functional one and failing
+    an exploit one. (That the fix passes them all is checked like any fix.)"""
+    attacks = before.attacks
+    if not attacks or len(attacks) == len(before.cases):
+        return "it needs both functional and exploit tests"
+    if any(not c.passed for c in before.cases if c not in attacks):
+        return "the starting code already fails a functional test"
+    if all(c.passed for c in attacks):
+        return "the attack doesn't work on the starting code"
+    return ""
+
+
+def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't. offline: no model
     calls (questions written outside the app, engine/interview_import.py): multiple-choice keys
-    aren't answered blind again, and a delegate task's agent isn't run; code is still run."""
+    aren't answered blind again, and a delegate task's agent isn't run; code is still run.
+    exploit: a security lab fix or debug question, whose tests must show the attack (`exploit_problem`)."""
     if not g.prompt.strip():
         return None
     if g.kind == "mcq":
@@ -397,6 +418,9 @@ def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | No
             log.info("dropping %s item: reference %s/%s, starting code %s/%s", g.kind, fixed.passed, fixed.total,
                      before.passed, before.total)
             return None
+        if exploit and g.kind == "fix" and (problem := exploit_problem(before)):
+            log.info("dropping security fix: %s", problem)
+            return None
     elif g.kind == "shell":
         if not (g.tests.strip() and g.reference_answer.strip()):
             return None
@@ -432,6 +456,9 @@ def validate_item(g: GeneratedItem, offline: bool = False) -> GeneratedItem | No
         if broken.total == 0 or broken.passed == broken.total or fixed.total == 0 or fixed.passed != fixed.total:
             log.info("dropping debug question: before %s/%s, fixed %s/%s", broken.passed, broken.total,
                      fixed.passed, fixed.total)
+            return None
+        if exploit and (problem := exploit_problem(broken)):
+            log.info("dropping security debug question: %s", problem)
             return None
         # What the learner starts from: the real failing run, not one the writer imagined.
         g.expected_output = broken.output[-DEBUG_TRACEBACK_CHARS:]
@@ -604,10 +631,35 @@ and tooling, never a person to blame), detection and response, and 2-4 action it
 role and a way to tell it worked."""
 
 
+SECURITY_RULES = """This is a security lab topic: its fix and debug questions are an attack to stop, run for real
+with the network off.
+- tests holds two sorts of test. Functional tests (test_...) check what the code is for, with ordinary input;
+  the starting code passes them all. Exploit tests (named test_exploit_...) each try one attack and assert it
+  fails (no other user's rows, no file outside the folder, no request to an internal address, no tool call the
+  user didn't ask for); on the starting code at least one fails. The fixed code passes every test. Questions
+  that don't behave like this are thrown away.
+- Everything is local and repeatable: SQL on sqlite3 ":memory:"; files under pytest's tmp_path; shell commands
+  through subprocess with harmless programs (echo, ls), the proof of injection a file the attack would create
+  in the working folder. A URL fetcher takes its fetch function (and any DNS resolver) as a parameter, and the
+  tests pass fakes that record what was asked: never the real network. An LLM feature calls a fake model, a
+  small function in the code that obeys any instruction it finds in its input (say, it calls send_email when
+  the text asks it to), so the exploit test shows injected text taking control.
+- The fix is the standard defence for the topic: parameters or argument lists rather than escaping; resolving
+  a path, then checking it's inside the folder; an allowlist of schemes and hosts, refusing private, loopback
+  and link-local addresses; an ownership check on every object; hmac.compare_digest and the secrets module;
+  output encoding; tools allowed per task, with untrusted text kept as data. A blocklist of bad strings must
+  not pass: include a variant of the attack that gets round the obvious filter.
+- The prompt says what the code is for and the kind of attack to stop (a fix; its tests stay hidden) or what a
+  tester reported (debug), never the line or the fix. rubric: what let the attack through and why the fix
+  stops it (for debug, where it was too). reference_answer: the hole and the fix in a few sentences."""
+
+
 def _lab_request(topic: Topic, kinds: list[str]) -> str:
     """A lab topic's own rules for its hands-on kinds (in the request, so the cached system prompt
     stays the same)."""
     parts = []
+    if topic.lab == "security" and {"fix", "debug"} & set(kinds):
+        parts.append(SECURITY_RULES)
     if topic.lab == "git" and "shell" in kinds:
         parts.append(GIT_RULES)
     if topic.lab == "debug" and topic.track_id not in CODE_TRACKS:
@@ -634,10 +686,12 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
     """Validate Claude's questions and add the good ones to the bank. Phone questions are tagged
     (data.format) and kept only if they really fit a phone."""
     rows = []
+    topic = db.get(Topic, topic_id)
+    security = topic is not None and topic.lab == "security"
     for g in batch.items:
         if g.kind not in kinds:
             continue
-        valid = validate_item(g)
+        valid = validate_item(g, exploit=security)
         if valid is not None:
             row = _to_row(topic_id, level, valid, model)
             if phone:

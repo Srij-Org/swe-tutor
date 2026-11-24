@@ -13,7 +13,7 @@ from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
 from swe_tutor.runner import numeric, shell_runner, sql_runner
-from swe_tutor.runner.code_runner import run_python, run_tests
+from swe_tutor.runner.code_runner import TestResult, run_python, run_tests
 
 AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "sql", "numeric", "two_tier", "contrast",
               "prompt",
@@ -22,6 +22,8 @@ AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shel
 BUG_LINE_SHARE = 0.5
 # A change task whose tests fail is never right, however good the change reads.
 CHANGE_FAILED_CAP = 0.5
+# A security fix the attack still gets through is never even partly right, whatever else passes.
+EXPLOIT_OPEN_CAP = 0.5
 
 log = logging.getLogger(__name__)
 
@@ -250,10 +252,17 @@ def grade_planted_bug(item: Item, response: dict) -> Outcome:
     return Outcome(score, why.graded_by, {**why.feedback, "verdict": _verdict(score), **reveal})
 
 
+def _exploit(result: TestResult) -> dict[str, Any]:
+    """For a security question (it has exploit tests): whether your code still lets the attack through."""
+    attacks = result.attacks
+    return {"exploit": "open" if any(not c.passed for c in attacks) else "blocked"} if attacks else {}
+
+
 def grade_code(item: Item, response: dict) -> Outcome:
     result = run_tests(response.get("code", ""), item.data["tests"])
     tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
-    score = result.score
+    exploit = _exploit(result)
+    score = min(result.score, EXPLOIT_OPEN_CAP) if exploit.get("exploit") == "open" else result.score
     return Outcome(round(score, 3), "auto", {
         "verdict": _verdict(score),
         "tests": tests,
@@ -261,6 +270,7 @@ def grade_code(item: Item, response: dict) -> Outcome:
         "total": result.total,
         "error": result.error or ("Timed out" if result.timed_out else ""),
         "output": result.output[-4000:],
+        **exploit,
         **_reveal(item),
     })
 
@@ -342,7 +352,9 @@ def grade_debug(item: Item, response: dict) -> Outcome:
     run = code_runner.run_project({**start, **edits}, item.data["tests"])
     passed = run.total > 0 and run.passed == run.total and not run.error
     context = (f"The learner's fix {'passed' if passed else 'did not pass'} the tests. Mark only their root cause "
-               "against the rubric: where the bug is and why, not the fix's wording.")
+               "against the rubric: where the bug is and why, not the fix's wording."
+               + (" The bug is a security hole: what let the attack through."
+                  if code_runner.EXPLOIT_TEST in item.data["tests"] else ""))
     cause = grade_with_claude(item, {"text": response.get("root_cause", "")}, deep=True, context=context)
     score = round((DEBUG_TESTS_SHARE if passed else 0.0) + (1 - DEBUG_TESTS_SHARE) * cause.score, 3)
     return Outcome(score, cause.graded_by, {
@@ -350,6 +362,7 @@ def grade_debug(item: Item, response: dict) -> Outcome:
         "verdict": _verdict(score),
         "debug": {"ran": run.total > 0, "passed": passed, "returncode": None, "timed_out": run.timed_out,
                   "output": run.output[-3000:], "error": run.error},
+        **_exploit(run),
         "diff": repo_runner.plain_diff(item, edits),
         **_reveal(item),
     })

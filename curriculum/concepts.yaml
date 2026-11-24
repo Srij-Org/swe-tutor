@@ -317,15 +317,15 @@ concepts:
   - id: dependencies
     name: Dependency management
     definition: "Using other people's code safely - declaring, pinning, isolating and updating dependencies."
-    topics: [tool-envs, py-modules, inf-docker, eng-build-vs-buy]
+    topics: [tool-envs, py-modules, inf-docker, eng-build-vs-buy, sec-supply-chain]
   - id: authn-authz
     name: Identity and access
     definition: "Proving who someone is, then deciding what they're allowed to do."
-    topics: [be-auth, sec-secrets-access, net-tls, sec-web-vulns, inf-cloud-basics]
+    topics: [be-auth, sec-secrets-access, net-tls, sec-web-vulns, inf-cloud-basics, sec-access-control, sec-auth-attacks]
   - id: least-privilege
     name: Secrets and least privilege
     definition: "Giving every person, service and AI tool only the access it needs, and keeping credentials out of code."
-    topics: [sec-secrets-access, be-config-secrets, sec-fundamentals, ai-safety-guardrails, inf-cloud-basics]
+    topics: [sec-secrets-access, be-config-secrets, sec-fundamentals, ai-safety-guardrails, inf-cloud-basics, sec-access-control]
   - id: cryptography
     name: Cryptography
     definition: "Hashing, encryption and signatures - the maths that keeps data private and proves who sent it."
@@ -333,11 +333,13 @@ concepts:
   - id: threats
     name: Threats and attacks
     definition: "Thinking like an attacker - what can go wrong, how likely it is and how to defend."
-    topics: [sec-fundamentals, sec-web-vulns, sec-llm-security, ai-safety-guardrails]
+    topics: [sec-fundamentals, sec-web-vulns, sec-llm-security, ai-safety-guardrails, sec-injection, sec-ssrf, sec-auth-attacks,
+             sec-supply-chain]
   - id: input-validation
     name: Input validation
     definition: "Never trusting data from outside your code - check it, constrain it, escape it."
-    topics: [be-validation, sec-web-vulns, ai-safety-guardrails, de-data-quality, sec-llm-security]
+    topics: [be-validation, sec-web-vulns, ai-safety-guardrails, de-data-quality, sec-llm-security, sec-injection,
+             sec-file-paths, sec-ssrf]
   - id: privacy-compliance
     name: Privacy and compliance
     definition: "Handling people's data lawfully and provably - retention, access controls and audits."

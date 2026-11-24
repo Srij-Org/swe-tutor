@@ -590,6 +590,10 @@ in `api.ts`.
 it, a 10-second timeout and the same resource limits as Python answers. On macOS,
 `sandbox-exec` also denies all network access and any write outside that folder.
 
+Python tests (`code_runner.run_tests`, `run_project`) run with the network off too: `sandbox-exec`
+on macOS (writes kept inside the run's folder, `TMPDIR` among them), and on every OS a pytest plugin
+(`NETWORK_GUARD`) that refuses connections and name lookups beyond this machine.
+
 Every runner (Python, shell, a codebase's tests) starts its command through `runner/proc.py`,
 which ends everything the command started when it times out, not just the command itself. On Mac
 and Linux the CPU and memory limits are rlimits, and the command gets its own process group, which
@@ -629,6 +633,17 @@ traceback) and whose fix (`reference_files`) must make it pass. `code_runner.run
 the tests decide 70% and Claude marks the root cause against its rubric for the rest
 (`grade.DEBUG_TESTS_SHARE`), so failing tests are never right. Incident topics get log forensics
 as shell tasks and blameless postmortems as design questions (`LOG_RULES`, `POSTMORTEM_RULES`).
+
+The **security lab** (`lab: security`, seven of the security track's eleven topics) asks `fix` (one
+file, from L2) and `debug` (a small package, from L3) questions that are an attack to stop. Their
+tests are of two sorts: functional tests, and exploit tests (`test_exploit_...`) that each try an
+attack and pass once it fails. A question is kept only if the starting code passes every
+functional test and fails an exploit test, and the fix passes them all
+(`generate.exploit_problem`, switched on in `store_items` for the lab's topics). The writer's rules
+(`SECURITY_RULES`) keep everything offline: SQL in memory, files under `tmp_path`, a URL fetcher
+given a fake fetch function, a fake model that obeys injected text. A fix the attack still gets
+through is never even partly right (`grade.EXPLOIT_OPEN_CAP`), and feedback says whether it was
+blocked (`exploit`). The payload says a question is one (`security`), never its tests.
 
 ## Talking to Claude
 

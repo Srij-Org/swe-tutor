@@ -811,6 +811,11 @@ export function FeedbackView({
       {f.shell && <ShellOutput run={f.shell} check={f.shell.error || f.shell.check} />}
       {f.sql && <SqlFeedback run={f.sql} expected={f.expected_output} />}
       {f.repo_tests && <ChangeResult run={f.repo_tests} diff={f.diff} />}
+      {f.exploit && (
+        <p className="text-sm">
+          <Badge tone={f.exploit === 'blocked' ? 'good' : 'bad'}>{f.exploit === 'blocked' ? 'Attack blocked' : 'The attack still works'}</Badge>
+        </p>
+      )}
       {f.debug && <ChangeResult run={f.debug} diff={f.diff} />}
       {f.expected_output !== undefined && kind !== 'sql' && (
         <div>

@@ -258,6 +258,8 @@ export type ItemPayload = {
   /** A debugging question: the failing pytest file, and the real failure it printed. */
   test_file?: string
   traceback?: string
+  /** A fix or debugging question in the security lab: hidden exploit tests try an attack on your code. */
+  security?: boolean
   task?: 'feature' | 'bugfix' | 'refactor'
   minutes?: number
   /** Open-book questions: a short Markdown card of the facts to look up (never the answer). Reading it is
@@ -490,6 +492,8 @@ export type Feedback = {
   shell?: { stdout: string; stderr: string; check: string; files: string; error: string; repo?: string }
   /** A debugging question: the package's tests with your fix (the diff is in `diff`). */
   debug?: Omit<ChangeRun, 'diff'>
+  /** A security question: whether your code still lets the attack through. */
+  exploit?: 'open' | 'blocked'
   /** An SQL question: your query's result (or its error), and what's off about it. */
   sql?: SqlRun & { note: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
