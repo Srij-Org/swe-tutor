@@ -119,3 +119,22 @@ describe('interview technique in the brain', () => {
     for (const p of before.placed.filter((p) => p.track !== 'distributed')) expect(b.byId.get(p.id)?.pos).toEqual(p.pos)
   })
 })
+
+describe('machine learning in the brain', () => {
+  const curriculum = Array.from({ length: 18 }, (_, i) => ({ id: i === 12 ? 'mlops' : `t${i}`, order: i }))
+  const mine = (track: string, n: number) => Array.from({ length: n }, (_, k) => ({ id: `${track}-${k}`, track_id: track }))
+  const base = curriculum.flatMap((t) => mine(t.id, 8))
+  const b = place([...curriculum, { id: 'ml', order: 20 }], [...base, ...mine('ml', 6)], [])
+
+  it('shares the MLOps lobe instead of taking one of its own', () => {
+    const region = b.lobeOfTrack.get('mlops')
+    expect(b.lobeOfTrack.get('ml')).toEqual(region)
+    for (const p of b.placed.filter((p) => p.track === 'ml')) expect(lobeOf(p.dir, p.side)).toBe(region!.lobe)
+  })
+
+  it('leaves every other track where it was', () => {
+    const before = place(curriculum, base, [])
+    for (const t of curriculum) expect(b.lobeOfTrack.get(t.id)).toEqual(before.lobeOfTrack.get(t.id))
+    for (const p of before.placed.filter((p) => p.track !== 'mlops')) expect(b.byId.get(p.id)?.pos).toEqual(p.pos)
+  })
+})

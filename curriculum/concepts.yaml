@@ -101,7 +101,8 @@ concepts:
   - id: linear-algebra
     name: Vectors and linear algebra
     definition: "Vectors, matrices and linear maps - the language of embeddings, neural networks and much of ML."
-    topics: [math-vectors, math-matrices, math-linear-maps, math-eigen, py-numpy, ml-pytorch, ai-embeddings, dsa-math-geometry]
+    topics: [math-vectors, math-matrices, math-linear-maps, math-eigen, py-numpy, ml-pytorch, ai-embeddings, dsa-math-geometry,
+             ml-attention, ml-cnn, ml-pytorch-depth]
   - id: similarity
     name: Similarity and distance
     definition: "Measuring how alike two things are, e.g. cosine similarity between embeddings."
@@ -117,7 +118,8 @@ concepts:
   - id: gradient-optimisation
     name: Gradients and optimisation
     definition: "Following the slope of a loss function downhill to fit a model's parameters."
-    topics: [math-derivatives, math-gradients, math-optimisation, math-linear-regression, ml-pytorch, ml-fundamentals, ai-fine-tuning]
+    topics: [math-derivatives, math-gradients, math-optimisation, math-linear-regression, ml-pytorch, ml-fundamentals, ai-fine-tuning,
+             ml-autograd, ml-optimisers]
   - id: information-entropy
     name: Information and entropy
     definition: "Measuring information and surprise - behind compression, cross-entropy loss and perplexity."
@@ -125,7 +127,8 @@ concepts:
   - id: training-generalisation
     name: Model training and generalisation
     definition: "Fitting models that work on new data rather than memorising the training set."
-    topics: [ml-fundamentals, ml-pytorch, ml-evaluation, ai-fine-tuning, ml-distributed-training, math-linear-regression, ml-data-labelling]
+    topics: [ml-fundamentals, ml-pytorch, ml-evaluation, ai-fine-tuning, ml-distributed-training, math-linear-regression, ml-data-labelling,
+             ml-linear-models, ml-trees, ml-generalisation, ml-mlp, ml-training-dynamics, ml-optimisers, ml-sequences]
   - id: evaluation-metrics
     name: Evaluation and metrics
     definition: "Deciding what 'good' means for a system and measuring it, offline and in production."
@@ -133,7 +136,7 @@ concepts:
   - id: data-quality
     name: Data quality and labelling
     definition: "Making sure the data feeding a system is correct, complete, fresh and labelled consistently."
-    topics: [de-data-quality, ml-data-labelling, ml-features, be-validation, ml-evaluation]
+    topics: [de-data-quality, ml-data-labelling, ml-features, be-validation, ml-evaluation, ml-feature-engineering]
   - id: embeddings
     name: Vector embeddings
     definition: "Representing text, images or users as vectors so that similar things end up close together."
@@ -155,7 +158,7 @@ concepts:
   - id: inference-serving
     name: Inference and serving
     definition: "Running trained models for real users - batching, latency, hardware and cost."
-    topics: [ml-serving, ai-cost-latency, ai-llm-apis, sys-gpus, ml-model-registry, iv-design-ml]
+    topics: [ml-serving, ai-cost-latency, ai-llm-apis, sys-gpus, ml-model-registry, iv-design-ml, ml-model-optimisation, ml-system-design]
   - id: learner-modelling
     name: Spaced repetition and learner modelling
     definition: "How this tutor estimates what you know and schedules reviews - probability applied to your own memory."

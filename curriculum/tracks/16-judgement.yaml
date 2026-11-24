@@ -3,7 +3,7 @@ name: Engineering judgement
 description: >
   The decisions that make a good engineer: scoping work, writing designs, choosing
   technology, managing technical debt and shipping often without breaking things.
-order: 17
+order: 18
 weight: 0.9
 diagnostic_level: 2
 default_target_level: 4

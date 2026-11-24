@@ -645,6 +645,14 @@ given a fake fetch function, a fake model that obeys injected text. A fix the at
 through is never even partly right (`grade.EXPLOIT_OPEN_CAP`), and feedback says whether it was
 blocked (`exploit`). The payload says a question is one (`security`), never its tests.
 
+The **machine-learning track** (`ml`, `curriculum/tracks/12a-ml.yaml`) holds the models. Four topics
+moved off MLOps with their ids kept (`ml-fundamentals`, `ml-pytorch`, `ml-evaluation`,
+`ml-distributed-training`), so mastery stays. L2-L3 are NumPy from scratch; `lab: torch` (PyTorch
+basics and PyTorch in practice) asks for real `torch` code only when the `ml` extra is installed
+(`capabilities.torch_installed`), and numbers otherwise. Distributed training is numbers and
+one-process simulations (`ML_DISTRIBUTED_RULES`): no workers, no `torch.distributed`. The track
+shares MLOps's lobe (`sharedRegion`, `frontend/src/brain/regions.ts`), since every lobe is taken.
+
 ## Talking to Claude
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*

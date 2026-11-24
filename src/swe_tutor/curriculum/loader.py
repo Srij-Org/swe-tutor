@@ -301,7 +301,7 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
 
 
 # Hands-on labs (Practice -> Labs): a topic's `lab:` says its questions are done for real.
-LABS = {"sql": "SQL", "git": "Git", "debug": "Debugging and incidents", "security": "Security"}
+LABS = {"sql": "SQL", "git": "Git", "debug": "Debugging and incidents", "security": "Security", "torch": "PyTorch"}
 
 
 def is_repo_track(track_id: str | None) -> bool:

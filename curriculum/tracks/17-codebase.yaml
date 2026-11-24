@@ -4,7 +4,7 @@ description: >
   A guided reading of the app you study with: a real full-stack Python + React codebase with a
   database, an LLM layer, background work and tests. Each topic unlocks once you've learned the
   ideas it relies on, and its lessons and questions are built from the actual source files.
-order: 18
+order: 19
 weight: 0.8
 diagnostic_level: 2
 default_target_level: 3

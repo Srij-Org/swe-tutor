@@ -40,7 +40,7 @@ topics:
     levels:                   # optional; missing levels use the track's or the generic ladder
       4: What changes from 2M to 2T rows ...
     files: [src/swe_tutor/db/models.py]    # optional: real files lessons draw on (codebase track)
-    lab: sql                  # optional: sql, git, debug or security (loader.LABS): a hands-on lab practises it, for real
+    lab: sql                  # optional: sql, git, debug, security or torch (loader.LABS): a hands-on lab practises it, for real
 ```
 
 Generic depth ladder (used when a level isn't written out):

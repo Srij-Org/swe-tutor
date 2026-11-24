@@ -4,7 +4,7 @@ description: >
   How to answer interview questions: the sections of a system design answer and how a coding
   interview runs. Taught only inside interview drills (engine/ladder.py), section by section,
   before the full-length questions; never in daily sessions or on the phone.
-order: 19
+order: 20
 weight: 0.1
 diagnostic_level: 2
 default_target_level: 3

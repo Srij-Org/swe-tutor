@@ -944,10 +944,10 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
 
 # Labs (Practice -> Labs): a topic's `lab:` makes its questions hands-on (Topic.lab). A lab session
 # practises the lab's learned topics with those questions, then teaches the next one you can start.
-LAB_KINDS = {"sql": ["sql"], "git": ["shell"], "debug": ["debug", "shell"], "security": ["fix", "debug"]}
+LAB_KINDS = {"sql": ["sql"], "git": ["shell"], "debug": ["debug", "shell"], "security": ["fix", "debug"], "torch": ["code", "numeric"]}
 LAB_LEVEL_CAP = 3  # labs practise L1-L3; deeper levels are about trade-offs, asked in words
 # A whole debugging task, or an attack to stop, needs the topic's basics first.
-LAB_MIN_LEVEL = {"debug": 2, "security": 2}
+LAB_MIN_LEVEL = {"debug": 2, "security": 2, "torch": 2}
 
 
 def lab_kinds(graph: Graph, topic_id: str, level: int = 1) -> list[str]:
@@ -959,6 +959,9 @@ def lab_kinds(graph: Graph, topic_id: str, level: int = 1) -> list[str]:
         return ["debug"] if t.track_id in generate.CODE_TRACKS else ["shell"]
     if t.lab == "security":
         return ["fix"] if level <= 2 else ["debug", "fix"]
+    if t.lab == "torch":
+        # Code only when PyTorch is installed; otherwise the lab asks the idea as a number.
+        return [generate.kinds_for(t.track_id, level, lab="torch")[0]]
     return LAB_KINDS[t.lab][:1] if t.lab else []
 LAB_QUESTIONS = 2  # on a learned topic's deepest lab level, plus one on the level below
 

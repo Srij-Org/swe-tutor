@@ -4,7 +4,7 @@ description: >
   Enough security to avoid the common disasters: threat modelling, cryptography concepts, the
   OWASP basics attacked and fixed for real in the security lab (injection, paths, SSRF, access
   control, logins, prompt injection), secrets, the supply chain and LLM-specific risks.
-order: 15
+order: 16
 weight: 0.7
 diagnostic_level: 2
 default_target_level: 3

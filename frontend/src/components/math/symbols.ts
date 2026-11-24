@@ -166,6 +166,7 @@ const BY_TRACK: Record<string, MathSymbol[]> = {
   dsa: pick('O', 'Ologn', 'Onlogn', 'On2', 'bigTheta', 'log2', 'floor', 'ceil', 'sum', 'pow', 'leq', 'infty'),
   'ai-eng': pick('softmax', 'sum', 'exp', 'log', 'cossim', 'dot', 'norm', 'theta', 'P', 'argmax', 'tau', 'approx'),
   mlops: pick('E', 'Var', 'hat', 'bar', 'sigma', 'mu', 'loss', 'argmin', 'eta', 'leq', 'approx', 'Delta'),
+  ml: pick('E', 'Var', 'hat', 'bar', 'sigma', 'mu', 'loss', 'argmin', 'eta', 'leq', 'approx', 'Delta'),
   'data-eng': pick('sum', 'O', 'times', 'approx', 'leq', 'geq', 'pow', 'frac', 'log', 'Delta', 'to', 'in'),
   distributed: pick('O', 'approx', 'times', 'frac', 'pow', 'leq', 'geq', 'll', 'gg', 'sum', 'Delta', 'to'),
 }

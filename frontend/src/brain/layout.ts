@@ -231,7 +231,7 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 function home(id: string, side: number, lobe: number, cluster?: string): Vec3 {
   const rand = seeded(Math.floor(hash(id, 5) * 2 ** 31))
   if (cluster) {
-    // A track sharing a lobe (a codebase, interview technique) gathers round a spot of its own in it.
+    // A track sharing a lobe (a codebase, interview technique, machine learning) gathers round a spot of its own in it.
     const anchor = lobeDirection(lobe, 0.15 + 0.7 * hash(cluster, 1), hash(cluster, 2), side)
     for (let tries = 0; tries < 200; tries++) {
       const r = sphereDir(rand)
@@ -263,7 +263,7 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
     // spreads over both halves instead of lighting one.
     lobeOfTrack.set(t.id, { side: i % 2 ? 1 : -1, lobe: Math.floor(i / 2) % LOBES_PER_SIDE })
   })
-  // Codebases you study, and interview technique, share the lobe of the track they belong with.
+  // Codebases you study, interview technique and machine learning share the lobe of the track they belong with.
   for (const t of order) {
     const shared = sharedRegion(t.id)
     if (shared) lobeOfTrack.set(t.id, lobeOfTrack.get(shared) ?? { side: 1, lobe: LOBES_PER_SIDE - 1 })

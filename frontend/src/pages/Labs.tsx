@@ -2,7 +2,7 @@
 // it in the curriculum (`lab:`): SQL questions run your query on a throwaway database and mark its
 // result; security questions run exploit tests against your fix. A lab session practises what you've learned, then teaches the next topic you can start.
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Bug, Database, FlaskConical, GitBranch, Play, ShieldAlert } from 'lucide-react'
+import { Bug, Cpu, Database, FlaskConical, GitBranch, Play, ShieldAlert } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Lab } from '../api'
 import { Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader } from '../components/ui'
@@ -24,6 +24,10 @@ const ABOUT: Record<string, { icon: typeof Database; blurb: string }> = {
   security: {
     icon: ShieldAlert,
     blurb: 'Code with a hole in it: injection, path traversal, SSRF, another user\'s data, a guessable token, a prompt injection. Exploit tests try the attack for real, offline: make it fail without breaking what the code is for, then say what let it through.',
+  },
+  torch: {
+    icon: Cpu,
+    blurb: 'A real PyTorch training loop on the CPU: a tiny model, tensors the question builds itself, tests that run in a few seconds. It needs the machine-learning extra installed.',
   },
 }
 

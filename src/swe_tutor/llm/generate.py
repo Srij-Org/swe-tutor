@@ -43,6 +43,8 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | No
             return ["predict_output", "mcq"]
         if track_id in MATHS_TRACKS:
             return ["mcq", "numeric", "two_tier"]
+        if track_id == "ml":
+            return ["mcq", "numeric", "short"]
         return ["mcq", "short"]
     if lab == "debug" and track_id in CODE_TRACKS:
         # Debugging is learned by doing it (Michaeli & Romeike, 2019): a package with a failing test,
@@ -60,6 +62,21 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | No
         # small package from L3, then trade-offs in words.
         return {1: ["mcq", "two_tier", "short"], 2: ["fix", "short", "two_tier"],
                 3: ["fix", "debug", "scenario", "review_diff"], 4: ["scenario", "review_diff", "mcq"]}.get(level, ["design"])
+    if lab == "torch":
+        # PyTorch is learned by training a tiny model for real, on one CPU. Without the optional
+        # extra installed there is nothing to run, so the same ideas are asked as numbers.
+        from swe_tutor.capabilities import torch_installed
+
+        kinds = {1: ["mcq", "numeric", "short"], 2: ["code", "numeric", "short"],
+                 3: ["code", "numeric", "scenario"], 4: ["scenario", "numeric", "review_diff"]}.get(level, ["design"])
+        return [k for k in kinds if k != "code" or torch_installed()]
+    if track_id == "ml":
+        # The models themselves, from scratch in NumPy (Xie, Loksa and Ko: read, then write a
+        # little). Torch stays on the torch lab. Distributed training is numbers and one-process
+        # simulations: the request forbids real workers.
+        return {1: ["mcq", "numeric", "short"], 2: ["code", "numeric", "predict_output", "short"],
+                3: ["code", "numeric", "scenario"], 4: ["scenario", "numeric", "review_diff"],
+                5: ["design"]}.get(level, ["design"])
     if lab == "sql" and level <= 3:
         # SQL is learned by writing queries that run: one query on a throwaway database, marked on
         # its result (runner/sql_runner.py), recall first at L1.
@@ -137,7 +154,7 @@ PHONE_KINDS = ("mcq", "two_tier", "short")
 # A concept question is good evidence of recall and understanding, weak evidence of applying a
 # skill. So hands-on tracks (code, the shell, maths) are reviewed on the phone up to L2 only, and
 # the rest up to L4; deeper reviews wait for the Mac.
-PHONE_SHALLOW_TRACKS = CODE_TRACKS | SHELL_TRACKS | MATHS_TRACKS | {"codebase"}
+PHONE_SHALLOW_TRACKS = CODE_TRACKS | SHELL_TRACKS | MATHS_TRACKS | {"codebase", "ml"}
 PHONE_MAX_RUBRIC = 2
 PHONE_RULES = """These questions are answered on a phone, away from a computer:
 - Ask about ideas: what something is, why it's used, when to choose it, how two things differ, what goes wrong.
@@ -654,10 +671,30 @@ with the network off.
   stops it (for debug, where it was too). reference_answer: the hole and the fix in a few sentences."""
 
 
+ML_NUMPY_RULES = """This is a machine-learning topic, done from scratch. code questions use only the Python
+standard library and numpy: one function or a short script, under 40 lines, no network, no GPU and
+no torch. tests is pytest. numeric questions have one number or expression as the answer."""
+
+ML_TORCH_RULES = """This is a PyTorch lab topic. code questions import torch and train or run a tiny model
+on tensors the question builds itself (no downloads, no files to fetch). Use CPU only: never
+.cuda() and never a device check that skips the test. One process, so never torch.distributed and
+never multiprocessing. tests is pytest and finishes in a few seconds on CPU."""
+
+ML_DISTRIBUTED_RULES = """Distributed training is asked as numbers and single-process simulations only:
+a formula, an estimate, or one small Python function that simulates a step on plain numbers or
+numpy. Never start worker processes, never torch.distributed, never a GPU."""
+
+
 def _lab_request(topic: Topic, kinds: list[str]) -> str:
     """A lab topic's own rules for its hands-on kinds (in the request, so the cached system prompt
     stays the same)."""
     parts = []
+    if topic.track_id == "ml" and topic.id == "ml-distributed-training":
+        parts.append(ML_DISTRIBUTED_RULES)
+    elif topic.lab == "torch" and "code" in kinds:
+        parts.append(ML_TORCH_RULES)
+    elif topic.track_id == "ml" and "code" in kinds:
+        parts.append(ML_NUMPY_RULES)
     if topic.lab == "security" and {"fix", "debug"} & set(kinds):
         parts.append(SECURITY_RULES)
     if topic.lab == "git" and "shell" in kinds:

@@ -3,7 +3,7 @@ name: AI and LLM engineering
 description: >
   Building products on foundation models: LLM APIs, embeddings, retrieval, agents, evals and
   the cost/latency tradeoffs of inference. The highest-priority track for your goals.
-order: 14
+order: 15
 weight: 1.5
 diagnostic_level: 2
 default_target_level: 3

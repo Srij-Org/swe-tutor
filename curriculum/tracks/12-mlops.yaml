@@ -1,30 +1,15 @@
 id: mlops
 name: ML engineering and MLOps
 description: >
-  Taking models from notebook to production: training pipelines, experiment tracking,
-  serving, monitoring and the infrastructure around them. A priority track for your goals.
-order: 13
+  Taking a trained model to production: data and labelling, training pipelines, experiment
+  tracking, serving, monitoring and the machines around them. The models themselves are the
+  Machine learning track.
+order: 14
 weight: 1.4
 diagnostic_level: 2
 default_target_level: 3
 default_required_level: 2
 topics:
-  - id: ml-fundamentals
-    name: ML fundamentals
-    summary: Supervised learning, train/validation/test splits, overfitting and baselines.
-    prereqs: [math-linear-regression@2, py-numpy@2]
-    concepts: [supervised learning, train/val/test split, overfitting, regularisation, baseline]
-  - id: ml-pytorch
-    name: PyTorch basics
-    summary: Tensors, autograd, modules and writing a training loop.
-    prereqs: [ml-fundamentals, py-classes, math-gradients@2]
-    concepts: [tensor, autograd, nn.Module, optimiser, training loop, device]
-  - id: ml-evaluation
-    name: Model evaluation and metrics
-    summary: Choosing metrics, validation strategy, leakage and offline vs online evaluation.
-    prereqs: [ml-fundamentals, math-statistics@2]
-    target_level: 4
-    concepts: [precision/recall, ROC-AUC, cross-validation, data leakage, online vs offline metrics]
   - id: ml-data-labelling
     name: Data collection and labelling
     summary: Getting training data, labelling workflows and label quality.
@@ -63,9 +48,3 @@ topics:
     prereqs: [ml-serving@2, ml-evaluation@2, be-observability@1]
     target_level: 4
     concepts: [data drift, concept drift, performance monitoring, alerting, feedback loops]
-  - id: ml-distributed-training
-    name: GPU infrastructure and distributed training
-    summary: Data and model parallelism, mixed precision and GPU utilisation at a high level.
-    prereqs: [ml-pytorch, sys-gpus]
-    target_level: 2
-    concepts: [data parallelism, model parallelism, mixed precision, GPU utilisation]

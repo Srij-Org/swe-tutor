@@ -1,0 +1,109 @@
+id: ml
+name: Machine learning
+description: >
+  Classical models, then neural nets from scratch in NumPy, then PyTorch where it earns its
+  place. Distributed training stays numbers and single-process simulations. Taking a model to
+  production is the MLOps track.
+order: 13
+weight: 1.4
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: ml-fundamentals
+    name: ML fundamentals
+    summary: Supervised learning, train/validation/test splits, overfitting and baselines.
+    prereqs: [math-linear-regression@2, py-numpy@2]
+    concepts: [supervised learning, train/val/test split, overfitting, regularisation, baseline]
+  - id: ml-linear-models
+    name: Linear models
+    summary: Linear and logistic regression as models - the loss, a baseline, and when a line is enough.
+    prereqs: [ml-fundamentals, math-gradients@2]
+    concepts: [linear regression, logistic regression, loss, baseline]
+  - id: ml-trees
+    name: Trees and ensembles
+    summary: Decision trees, bagging, random forests and boosting, and what each is for.
+    prereqs: [ml-fundamentals, math-statistics@2]
+    concepts: [decision tree, bagging, random forest, boosting]
+  - id: ml-generalisation
+    name: Bias, variance and regularisation
+    summary: Why a model misses, the bias-variance trade-off, and regularisation as a lever.
+    prereqs: [ml-linear-models]
+    concepts: [bias, variance, regularisation, underfitting, overfitting]
+  - id: ml-feature-engineering
+    name: Feature engineering
+    summary: Turning raw columns into features a classical model can use, and the leaks that sneak in.
+    prereqs: [ml-fundamentals, math-statistics@1]
+    concepts: [feature, encoding, scaling, leakage]
+  - id: ml-evaluation
+    name: Model evaluation and metrics
+    summary: Choosing metrics, validation strategy, leakage and offline vs online evaluation.
+    prereqs: [ml-fundamentals, math-statistics@2]
+    target_level: 4
+    concepts: [precision/recall, ROC-AUC, cross-validation, data leakage, online vs offline metrics]
+  - id: ml-autograd
+    name: Autograd from scratch
+    summary: Reverse-mode differentiation on a small graph, in NumPy, before any framework.
+    prereqs: [ml-fundamentals, math-gradients@2, py-numpy@2]
+    concepts: [computation graph, reverse mode, chain rule, gradient]
+  - id: ml-mlp
+    name: Multilayer perceptrons
+    summary: Layers, activations and a forward and backward pass for a small network.
+    prereqs: [ml-autograd, ml-linear-models]
+    concepts: [layer, activation, forward pass, backprop]
+  - id: ml-optimisers
+    name: Optimisers
+    summary: SGD, momentum and Adam - what each changes, and the step size.
+    prereqs: [ml-autograd, math-optimisation@2]
+    concepts: [SGD, momentum, Adam, learning rate]
+  - id: ml-training-dynamics
+    name: Training dynamics
+    summary: Loss curves, overfitting as it happens, learning-rate schedules and when to stop.
+    prereqs: [ml-mlp, ml-optimisers, ml-generalisation]
+    concepts: [loss curve, learning-rate schedule, early stopping, overfitting]
+  - id: ml-cnn
+    name: Convolutional networks
+    summary: Convolutions, pooling and why weight sharing fits images.
+    prereqs: [ml-mlp]
+    concepts: [convolution, channel, pooling, weight sharing]
+  - id: ml-sequences
+    name: Sequence models
+    summary: Recurrent nets for sequences, and where the hidden state helps and hurts.
+    prereqs: [ml-mlp]
+    concepts: [recurrent network, hidden state, vanishing gradient, sequence]
+  - id: ml-attention
+    name: Attention and transformers
+    summary: Attention, then the transformer block - what each piece is for.
+    prereqs: [ml-sequences, math-linear-maps@2]
+    concepts: [attention, query key value, transformer block, positional encoding]
+  - id: ml-pytorch
+    name: PyTorch basics
+    summary: Tensors, autograd, modules and a real training loop on the CPU.
+    prereqs: [ml-autograd, py-classes@2]
+    lab: torch
+    concepts: [tensor, autograd, nn.Module, optimiser, training loop, device]
+  - id: ml-pytorch-depth
+    name: PyTorch in practice
+    summary: Datasets, saving and loading, and a custom module, still on one CPU process.
+    prereqs: [ml-pytorch@2, ml-mlp]
+    lab: torch
+    concepts: [Dataset, DataLoader, state_dict, custom module]
+  - id: ml-model-optimisation
+    name: Making models smaller
+    summary: Quantisation, distillation and pruning - what you give up for a smaller, faster model.
+    prereqs: [ml-pytorch@2, ml-evaluation@2]
+    concepts: [quantisation, distillation, pruning, latency]
+  - id: ml-distributed-training
+    name: Distributed training
+    summary: Data and model parallelism, mixed precision and GPU use, as numbers and small simulations.
+    prereqs: [ml-pytorch, sys-gpus]
+    target_level: 2
+    concepts: [data parallelism, model parallelism, mixed precision, GPU utilisation]
+  - id: ml-system-design
+    name: ML system design
+    summary: Designing a whole training and serving setup for a stated model, data size and latency.
+    prereqs: [ml-training-dynamics, ml-evaluation@3, ml-distributed-training, ml-serving@2]
+    target_level: 5
+    concepts: [training setup, serving, data size, latency budget]
+    levels:
+      5: Design training and serving for a stated model, data size and latency, and defend each trade-off.
