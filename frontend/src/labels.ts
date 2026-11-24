@@ -11,5 +11,44 @@ export const KIND_LABEL: Record<string, string> = {
   planted_bug: 'Find the planted bug', change: 'Change the real code',
 }
 
+/** What each model purpose is for, in plain words (Settings' model choices, Progress' spend). */
+export const PURPOSES: [string, string][] = [
+  ['generate_items', 'Writing practice questions'],
+  ['generate_diagnostic', 'Diagnostic questions'],
+  ['lesson', 'Lessons'],
+  ['tutor', 'Tutor chat and hints'],
+  ['grade', 'Grading short answers (L1-L2)'],
+  ['grade_deep', 'Grading L3+, design answers and explanations'],
+  ['resources', 'Finding resources (the web search)'],
+  ['resources_extract', 'Listing the resources a search found'],
+  ['projects', 'Project proposals'],
+  ['code_review', 'Code reviews'],
+  ['curriculum_research', 'Curriculum research'],
+  ['breakdown', "Breaking a question into its ideas ('New to me')"],
+  ['catchup_plan', 'Planning catch-ups and new topics'],
+  ['note_check', 'Checking your notes for accuracy'],
+  ['check_key', 'Checking answer keys (answering new questions blind)'],
+  ['check_key_confirm', 'Confirming a key the first check disagreed with'],
+  ['open_book', 'Choosing open-book questions and writing their reference cards'],
+  ['run_learner_prompt', 'Running your prompts (prompt problems)'],
+  ['delegate_impl', 'The agent that implements your specs'],
+  ['interview_own', 'Preparing interview questions you add (Prepare now)'],
+  ['interview_breakdown', 'Breaking a design question into small questions (Break it down)'],
+  ['codebase_topup', 'Writing codebase questions in the app (Write more)'],
+  ['interview_research', "Searching the web for a company's current interviews"],
+  ['interview_structure', 'Turning that research into an interview profile'],
+  ['interview_write', "Writing interview questions when an application's run out"],
+  ['interview_followup', "Choosing the interviewer's next follow-up"],
+  ['interviewer', 'The interviewer answering your clarifying questions'],
+  ['grade_interview', 'Marking a whole interview exchange'],
+  ['interview_pair', 'The AI pair in AI-assisted coding drills'],
+]
+
+/** Spend by purpose: the model purposes, plus overnight batches (written at half price). */
+export const PURPOSE_LABEL: Record<string, string> = {
+  ...Object.fromEntries(PURPOSES),
+  batch: 'Questions written overnight (half price)',
+}
+
 /** `kind`, named: its label, or the code with its underscores as spaces if it's one this list hasn't met. */
 export const kindLabel = (kind: string) => KIND_LABEL[kind] ?? kind.replace(/_/g, ' ')

@@ -443,3 +443,17 @@ def test_progression_shape(client):
     assert {"coding", "build", "path"} <= p.keys()
     assert p["build"]["gate"]["level"] == 3 and p["build"]["every"] > 0
     assert p["path"][0]["state"] == "available"  # the first project is open from the start
+
+
+def test_pulse_has_what_every_page_shows_and_starts_no_writing(client):
+    """The menu, the brain's callouts and the palette read /pulse: unlike /today it never queues
+    the session's questions to be written ahead (that costs money, and only Today needs it)."""
+    from swe_tutor.engine.prepare import preparer
+
+    before = preparer.status()["queued"]
+    p = client.get("/api/pulse").json()
+    assert {"streak", "minutes_today", "minutes_this_week", "weekly_target_minutes", "onboarded", "open_session",
+            "frontier"} <= p.keys()
+    assert len(p["frontier"]) <= 1 and preparer.status()["queued"] == before
+    client.get("/api/today")
+    assert preparer.status()["queued"] > before  # Today does start it

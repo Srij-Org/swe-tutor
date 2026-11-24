@@ -3,11 +3,12 @@ import clsx from 'clsx'
 import { Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
-import { api, errorText, type StatusData, type Today } from '../api'
+import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
 import { Menu, warnings } from './Menu'
 import { NAV } from './nav'
+import { Rail } from './Rail'
 import { typing } from '../focus'
 import { useBaseTitle } from '../title'
 import { modKey } from '../platform'
@@ -19,7 +20,8 @@ let warned = false
 
 export function Layout() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: 60_000 })
-  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
+  // Not /today: that starts writing the session's questions ahead (paid), which only Today should.
+  const pulse = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: 60_000 })
   const [paletteOpen, setPalette] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   // One layer at a time: opening the palette puts the menu away (its keys would act on what you type).
@@ -31,7 +33,8 @@ export function Layout() {
   const location = useLocation()
   const arrivedBy = useNavigationType()
   const main = useRef<HTMLElement>(null)
-  const page = NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)))
+  const page = NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to))) ??
+    (location.pathname.startsWith('/progress') ? NAV.find((n) => n.to === '/progress') : undefined)
 
   useBaseTitle(page?.label)
 
@@ -129,13 +132,16 @@ export function Layout() {
         </div>
       )}
       {/* While the menu is open the page behind it is out of reach (Tab stays inside the menu, which has its own Close). */}
+      <div className="flex min-h-0 flex-1">
+      <Rail />
       <main ref={main} id="content" tabIndex={-1} inert={menuOpen} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
         {/* Where a page was morphed in (transitions.ts), that is its entrance; otherwise it rises in. */}
         <div key={location.pathname} className={clsx('h-full', entersAlone() && 'animate-page-in')}>
           <Outlet />
         </div>
       </main>
-      <Menu open={menuOpen} onClose={closeMenu} status={status.data} today={today.data} />
+      </div>
+      <Menu open={menuOpen} onClose={closeMenu} status={status.data} today={pulse.data} />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />
     </div>
   )

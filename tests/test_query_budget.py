@@ -15,6 +15,7 @@ from swe_tutor.config import get_settings
 
 BUDGETS = {
     "/api/today": 45,
+    "/api/pulse": 15,
     "/api/progress": 20,
     "/api/stats": 25,
     "/api/topics/py-loops": 20,

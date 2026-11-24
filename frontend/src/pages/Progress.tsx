@@ -8,7 +8,9 @@ import { plural } from '../text'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, Mountain, NotebookPen, Play, RotateCcw, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { PageTabs } from '../components/PageTabs'
+import { StatsPage } from './Stats'
 import {
   Area,
   AreaChart,
@@ -45,6 +47,26 @@ function Change({ now, before, format }: { now: number | null; before: number | 
     <span>
       {diff > 0 ? '▲' : '▼'} {format(Math.abs(diff))} on last week
     </span>
+  )
+}
+
+const PROGRESS_TABS = [
+  { to: '/progress', label: 'Growth', end: true },
+  { to: '/progress/memory', label: 'Memory and calibration' },
+  { to: '/progress/spend', label: 'Spend' },
+]
+
+/** Progress: how far you've come (Growth), how well it's held (Memory, the old Stats page) and
+ * what it cost (Spend), as tabs with their own addresses. The phone shows Growth alone. */
+export function ProgressHub() {
+  const { tab } = useParams()
+  const page = tab === undefined ? <ProgressPage /> : tab === 'memory' ? <StatsPage part="memory" /> : tab === 'spend' ? <StatsPage part="spend" /> : null
+  if (!page) return <Navigate to="/progress" replace />
+  return (
+    <>
+      <PageTabs label="Progress" tabs={PROGRESS_TABS} />
+      {page}
+    </>
   )
 }
 

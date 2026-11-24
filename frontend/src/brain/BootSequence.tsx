@@ -2,14 +2,14 @@
 // checklist reads the real systems behind it. About two seconds; any key or click skips it.
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
-import type { BrainData, StatusData, Today } from '../api'
+import type { BrainData, Pulse, StatusData } from '../api'
 import { bootTimes } from './framing'
 import { sharedRegion } from './regions'
 
 export type BootLine = { key: string; text: string; tone: 'ok' | 'warm' | 'warn' }
 
 /** What the boot reads out: the map, what's lit, what's cooling, what's ready, and the systems. */
-export function bootLines(b?: BrainData, t?: Today, s?: StatusData): BootLine[] {
+export function bootLines(b?: BrainData, t?: Pick<Pulse, 'ready'>, s?: StatusData): BootLine[] {
   const lines: BootLine[] = []
   if (b) {
     lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.filter((t) => !sharedRegion(t.id)).length} regions`, tone: 'ok' })
@@ -21,7 +21,7 @@ export function bootLines(b?: BrainData, t?: Today, s?: StatusData): BootLine[] 
       tone: b.summary.cooling ? 'warm' : 'ok',
     })
   }
-  if (t) lines.push({ key: 'frontier', text: `${t.frontier.length} ready to start`, tone: 'ok' })
+  if (t) lines.push({ key: 'frontier', text: `${t.ready} ready to start`, tone: 'ok' })
   if (s) {
     lines.push({ key: 'claude', text: s.api_key ? 'connected' : 'no api key', tone: s.api_key ? 'ok' : 'warn' })
     lines.push({ key: 'vault', text: s.vault_error ? 'not updating' : 'synced', tone: s.vault_error ? 'warn' : 'ok' })

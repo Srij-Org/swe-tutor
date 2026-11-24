@@ -44,7 +44,7 @@ beforeEach(() => {
     vi.fn(async (url: string) => {
       if (url.endsWith('/status')) return json(STATUS)
       if (url.endsWith('/graph')) return json(GRAPH)
-      if (url.endsWith('/today')) return json(TODAY)
+      if (url.endsWith('/pulse')) return json(TODAY)
       return json({})
     }),
   )

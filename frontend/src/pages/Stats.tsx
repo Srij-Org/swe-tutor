@@ -6,26 +6,14 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api, type Stats } from '../api'
 import { motionAllowed } from '../calm'
 import { axisTick, ChartTooltip, GRADUATION, GRID, rampAt, shortDay } from '../components/charts'
+import { PURPOSE_LABEL } from '../labels'
 import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
-const PURPOSE_LABEL: Record<string, string> = {
-  generate_items: 'Writing questions',
-  generate_diagnostic: 'Diagnostic questions',
-  lesson: 'Lessons',
-  tutor: 'Tutor chat',
-  grade: 'Grading',
-  grade_deep: 'Grading (deep)',
-  resources: 'Finding resources',
-  projects: 'Project proposals',
-  code_review: 'Code reviews',
-  curriculum_research: 'Curriculum research',
-  batch: 'Overnight stock-up (half price)',
-  breakdown: "Question breakdowns ('New to me')",
-  catchup_plan: 'Catch-up plans',
-  note_check: 'Checking your notes',
-}
 
-export function StatsPage() {
+/** The whole page (the phone), or one of its halves as a Progress tab: memory and calibration, or spend. */
+export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' } = {}) {
+  const memory = part !== 'spend'
+  const spending = part !== 'memory'
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
   if (stats.isLoading) return <Loading width={PAGE_WIDE} />
   if (stats.error) return <PageError error={stats.error} onRetry={() => stats.refetch()} />
@@ -40,22 +28,36 @@ export function StatsPage() {
     <div className={CLOUD ? 'py-4' : PAGE_WIDE}>
       <PageHeader
         icon={BarChart3}
-        title="Stats"
+        title={part === 'memory' ? 'Memory and calibration' : part === 'spend' ? 'Spend' : 'Stats'}
         subtitle={
-          <>
-            Whether your confidence matches your results, memory and costs. For how far you've come, see{' '}
-            <Link to="/progress" className="text-accent hover:underline">Progress</Link>.
-          </>
+          part === 'memory' ? (
+            'Whether your confidence matches your results, how well reviews hold, and your weak spots.'
+          ) : part === 'spend' ? (
+            'What Claude has cost, by day and by what it was doing.'
+          ) : (
+            <>
+              Whether your confidence matches your results, memory and costs. For how far you've come, see{' '}
+              <Link to="/progress" className="text-accent hover:underline">Progress</Link>.
+            </>
+          )
         }
       />
 
       <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatTile icon={ListChecks} label="Questions, last 30 days" value={q30.toLocaleString()} />
-        <StatTile icon={Repeat} label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
-        <StatTile icon={Brain} label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
-        <StatTile icon={Wallet} label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
+        {memory && (
+          <>
+            <StatTile icon={ListChecks} label="Questions, last 30 days" value={q30.toLocaleString()} />
+            <StatTile icon={Repeat} label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
+            <StatTile icon={Brain} label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
+          </>
+        )}
+        {spending && (
+          <StatTile icon={Wallet} label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
+        )}
       </div>
 
+      {memory && (
+      <>
       <Card className="mt-6">
         <SectionHeader icon={ListChecks} title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
         <div className="mt-4 h-64">
@@ -130,8 +132,10 @@ export function StatsPage() {
           </ul>
         </Card>
       </div>
+      </>
+      )}
 
-
+      {spending && (
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <SectionHeader icon={Coins} title="API spend per day" subtitle="Last 30 days, in US dollars." />
@@ -171,6 +175,7 @@ export function StatsPage() {
           </table>
         </Card>
       </div>
+      )}
     </div>
   )
 }

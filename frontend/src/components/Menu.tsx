@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
-import { api, type GraphData, type StatusData, type Today } from '../api'
+import { api, type GraphData, type Pulse, type StatusData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { typing, useFocusTrap } from '../focus'
 import { NAV } from './nav'
@@ -53,7 +53,7 @@ export function Menu({
   open: boolean
   onClose: () => void
   status?: StatusData
-  today?: Today
+  today?: Pulse
 }) {
   const navigate = useNavigate()
   const first = useRef<HTMLAnchorElement>(null)

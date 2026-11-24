@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { api, type BrainData, type StatusData, type Today } from '../api'
+import { api, type BrainData, type Pulse, type StatusData } from '../api'
 import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
@@ -31,6 +31,10 @@ const CALLOUT_TONE: Record<Callout['kind'], string> = { hot: 'var(--heat-4)', co
 /** Lobe labels show while the pointer is over the brain on Today (the left of the window). */
 const overBrain = (x: number, y: number) => x < window.innerWidth * 0.6 && y > 56
 
+/** Where the brain carries information (Today, the Map, Progress) it moves; elsewhere it's a still
+ * frame: decoration shouldn't cost a laptop's battery. */
+export const liveHere = (path: string) => path === '/' || path.startsWith('/map') || path.startsWith('/progress')
+
 export function BrainStage() {
   const canDraw = useBrainDrawable()
   const light = useLightTheme() // the scene is built for a theme (light on charcoal, or colour on paper)
@@ -42,7 +46,7 @@ export function BrainStage() {
     enabled: canDraw,
     staleTime: 60_000,
   })
-  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today'), enabled: canDraw })
+  const today = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), enabled: canDraw })
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), enabled: canDraw })
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
@@ -66,7 +70,7 @@ export function BrainStage() {
       const d = latest.current
       if (gone || !canvas.current || !d) return
       made = new BrainScene(canvas.current, place(d.tracks, d.topics, d.edges), heatsOf(d), d.edges)
-      made.live = motionAllowed()
+      made.live = motionAllowed() && liveHere(window.location.pathname)
       setScene(made)
       publishScene(made)
     })
@@ -91,12 +95,19 @@ export function BrainStage() {
   useEffect(() => {
     if (!scene) return
     const calm = () => {
-      scene.live = motionAllowed()
+      scene.live = motionAllowed() && liveHere(window.location.pathname)
       scene.wake()
     }
     window.addEventListener('tutor:calm', calm)
     return () => window.removeEventListener('tutor:calm', calm)
   }, [scene])
+
+  // Moving between pages: live on Today, the Map and Progress, a still frame elsewhere.
+  useEffect(() => {
+    if (!scene) return
+    scene.live = motionAllowed() && liveHere(location.pathname)
+    scene.wake()
+  }, [scene, location.pathname])
 
   // The boot, once per opening: only with motion on and a brain ready in time.
   useEffect(() => {

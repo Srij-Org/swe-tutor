@@ -2,7 +2,7 @@
 // doing what it would on the page (Enter starting a session, M opening the menu).
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { BrainData, StatusData, Today } from '../api'
+import type { BrainData, StatusData } from '../api'
 import { BootSequence, bootLines } from './BootSequence'
 import { BrainStage } from './BrainStage'
 import { BOOT_AT, bootTimes } from './framing'
@@ -17,7 +17,7 @@ const BRAIN = {
   summary: { lit: 2, total: 3, cooling: 1 },
 } as unknown as BrainData
 const STATUS = { api_key: false, vault_error: null, budget: { spent: 3.2, budget: 20, warn: false, exceeded: false } } as StatusData
-const TODAY = { frontier: [{}, {}] } as unknown as Today
+const TODAY = { ready: 2 }
 
 describe('the boot', () => {
   it('reads out the map, what is lit and cooling, and the systems', () => {

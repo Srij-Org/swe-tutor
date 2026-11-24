@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { CornerDownLeft, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
-import { api, type GraphData, type GraphTopic, type Today } from '../api'
+import { api, type GraphData, type GraphTopic, type Pulse } from '../api'
 import { savedLength } from '../sessionLength'
 import { useFocusTrap, useRestoreFocus } from '../focus'
 import { islandError } from './Island'
@@ -73,7 +73,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   useRestoreFocus()
   useFocusTrap(dialog)
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
+  const today = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse') })
 
   const entries = useMemo(() => {
     const go = (to: string) => () => {
