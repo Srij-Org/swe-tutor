@@ -48,6 +48,13 @@ describe('the session header', () => {
     expect(screen.getByText(/about 20 min left/)).toBeTruthy()
   })
 
+  it('says which codebase topic a prerequisite step is on the way to', async () => {
+    routes.push([/\/current$/, () => ({ ...step, step: { ...step.step, towards: { id: 'rp-x-architecture', name: 'News Analyser architecture' } } })])
+    open()
+    expect(await screen.findByText(/on the way to/)).toBeTruthy()
+    expect(screen.getByText('News Analyser architecture')).toBeTruthy()
+  })
+
   it('offers Skip only until you answer', async () => {
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)])
     open()

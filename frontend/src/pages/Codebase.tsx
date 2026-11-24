@@ -7,7 +7,7 @@ import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FlaskCo
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, type CodebaseCommit, type CodebaseDetail, type CodebaseTests, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
+import { api, type CodebaseCommit, type CodebaseDetail, type CodebasePath, type CodebaseTests, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPrep'
@@ -521,6 +521,33 @@ function Risks({ r }: { r: CodebaseDetail }) {
   )
 }
 
+/** What Study teaches first: the topics between you and its next own topic, so progress made in its
+ * sessions shows here even before that topic opens. */
+function OnTheWay({ path }: { path: CodebasePath }) {
+  return (
+    <Card className="p-5">
+      <SectionHeader
+        icon={RouteIcon}
+        title="On the way"
+        subtitle={`Before ${path.towards.name} opens, Study teaches these first, most fundamental first: ${plural(path.levels_left, 'level')} to go. They're curriculum topics, so they count everywhere.`}
+      />
+      <ol className="mt-4 space-y-2.5">
+        {path.steps.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-baseline gap-3 text-sm">
+            <Link to={`/topic/${s.id}`} className="min-w-0 flex-1 font-medium hover:text-accent">
+              {s.name}
+            </Link>
+            <span className="font-mono text-xs text-muted tabular-nums">
+              L{s.edge} of L{s.need}
+            </span>
+            <LevelDots edge={s.edge} target={s.need} />
+          </li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
 function Learn({
   r,
   onModes,
@@ -595,6 +622,7 @@ function Learn({
             </div>
           )}
         </Card>
+        {r.on_the_way && <OnTheWay path={r.on_the_way} />}
         <Card className="p-5">
           <SectionHeader
             icon={FolderGit2}

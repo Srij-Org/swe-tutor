@@ -406,6 +406,8 @@ export type StepInfo = {
   n?: number
   /** A change to make yourself, right after delegating to an agent. */
   after_delegate?: boolean
+  /** In a codebase session, the codebase topic this step is on the way to (it's a prerequisite). */
+  towards?: { id: string; name: string } | null
   /** Interview drills on the ladder (engine/ladder.py): the rung it was asked at, and whether it
    * closes its unit (false: more sections of the same question follow). */
   rung?: number
@@ -1213,6 +1215,12 @@ export type CodebasePrep = {
   mock_lengths: number[]
 }
 
+export type CodebasePath = {
+  towards: { id: string; name: string }
+  steps: { id: string; name: string; edge: number; need: number }[]
+  levels_left: number
+}
+
 export type CodebaseDetail = CodebaseSummary & {
   breakdown: CodebaseBreakdown
   tests: CodebaseTests
@@ -1222,6 +1230,9 @@ export type CodebaseDetail = CodebaseSummary & {
   proposals: { id: string; name: string; summary: string; status?: string; rationale?: string }[]
   topics: CodebaseTopic[]
   concepts: (CodebaseTopic & { why: string; where: CodeEvidence[] })[]
+  /** What its sessions teach before its next own topic opens: curriculum topics in neither list,
+   * most fundamental first (null while that topic is open). */
+  on_the_way: CodebasePath | null
   stock: { topic_id: string; level: number; questions: number; unseen: number; lesson: boolean; needs_topup: boolean }[]
   modes_available: CodebaseModeInfo[]
   commands: CodebaseCommands

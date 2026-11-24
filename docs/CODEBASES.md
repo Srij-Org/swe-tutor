@@ -83,6 +83,10 @@ its **Interview prep** tab (`engine/codebase_prep.py`):
 - **Start prep**: the picked task types, weakest first, two questions each, each after its lesson if
   you haven't studied it. A question waits until you're one rung below it on its topic; with
   nothing ready yet, the session is the repo's usual one (the concepts in the way, then L1 up).
+  The concepts in the way are the whole prerequisite path to its first topic not yet at depth
+  (`codebase.on_the_way`, the same one `plan_session` teaches): the Learn tab lists it under
+  **On the way** with how far each topic has to go, and each step it adds carries `towards`, shown
+  in the session header ("on the way to News Analyser architecture").
 - **Skeptical interviewer** (on by default): follow-ups push on your least supported claim, and a
   reason only counts in full when it's tied to the code or to a trade-off with its cost. It applies
   to the repo's interviewer exchanges and change tasks' plan follow-ups, wherever they're asked.

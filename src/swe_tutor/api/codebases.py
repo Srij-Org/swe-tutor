@@ -111,6 +111,8 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
         "proposals": profile.get("proposals", []),
         "topics": [topic(t) for t in codebase.repo_topics(graph, repo)],
         "concepts": concepts,
+        # The topics its sessions teach before its next own topic opens (not in either list above).
+        "on_the_way": codebase.on_the_way(graph, edges, repo),
         "stock": stock,
         "modes_available": _modes(),
         "commands": commands(repo.slug, [f"{s['topic_id']}@{s['level']}" for s in stock if s["needs_topup"]]),
