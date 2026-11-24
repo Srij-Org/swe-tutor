@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -172,6 +172,8 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             known = {t.id for t in db.scalars(select(Track))}
             if not isinstance(value, list) or any(t not in known for t in value):
                 raise ValueError("Strong tracks must be track ids from the curriculum")
+        if key == "reminder_time" and not (isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value)):
+            raise ValueError("The reminder time is HH:MM, like 19:30")
         if key == "depth_plan":
             from swe_tutor.curriculum import depth
 
@@ -259,6 +261,17 @@ def _stop_server() -> None:
     # As if Ctrl+C were pressed: uvicorn's own handler shuts down cleanly. Not os.kill(pid, SIGINT),
     # which on Windows ends the process outright.
     signal.raise_signal(signal.SIGINT)
+
+
+@router.get("/reminder.ics")
+def reminder(request: Request, db: Session = Depends(get_db)) -> Response:
+    """A daily study reminder for your calendar: it goes off even with the app closed, and a synced
+    calendar takes it to your phone (engine/forecast.py reminder_ics)."""
+    from swe_tutor.engine import forecast
+
+    ics = forecast.reminder_ics(get_setting(db, "reminder_time") or "19:00", str(request.base_url))
+    return Response(ics, media_type="text/calendar",
+                    headers={"Content-Disposition": 'attachment; filename="swe-tutor-reminder.ics"'})
 
 
 @router.get("/stats")

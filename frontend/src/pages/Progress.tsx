@@ -4,6 +4,7 @@
 // lighting up (BrainReplay), and the charts follow below it.
 
 import { CLOUD } from '../mode'
+import { plural } from '../text'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, Mountain, NotebookPen, Play, RotateCcw, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
@@ -106,9 +107,55 @@ export function ProgressPage() {
           <Milestones p={p} />
         </div>
 
+        <Forecast p={p} />
         <TimeByKind p={p} />
       </div>
     </div>
+  )
+}
+
+/** A number of weeks as words: "about 6 weeks", "about 14 months". */
+export function horizon(weeks: number | null): string {
+  if (weeks === null) return 'not yet known'
+  if (weeks === 0) return 'reached'
+  if (weeks < 9) return `about ${plural(Math.max(1, Math.round(weeks)), 'week')}`
+  return `about ${plural(Math.round(weeks / 4.35), 'month')}`
+}
+
+/** How long until every target (the depth plan's, if you have one): at your recent pace and at your weekly target. */
+function Forecast({ p }: { p: ProgressData }) {
+  const f = p.forecast
+  if (!f || f.levels_left === 0) return null
+  const names = new Map(p.tracks.map((t) => [t.track_id, t.name]))
+  const acc = p.practice_accuracy
+  return (
+    <Card className="mt-6">
+      <SectionHeader icon={TrendingUp} title="Ahead" subtitle={`${f.levels_left} levels to every target. From the last four weeks: ${f.per_week} levels a week.`} />
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div>
+          <p className="eyebrow text-muted">at your recent pace</p>
+          <p className="mt-1 font-display text-xl font-medium">{horizon(f.weeks_at_pace)}</p>
+        </div>
+        <div>
+          <p className="eyebrow text-muted">at your weekly target</p>
+          <p className="mt-1 font-display text-xl font-medium">{horizon(f.weeks_at_target)}</p>
+          {f.minutes_per_level && <p className="text-xs text-muted">about {f.minutes_per_level} minutes a level lately</p>}
+        </div>
+        <div>
+          <p className="eyebrow text-muted">practice right lately</p>
+          <p className="mt-1 font-display text-xl font-medium">{acc.recent === null ? 'not enough yet' : `${Math.round(acc.recent * 100)}%`}</p>
+          <p className="text-xs text-muted">aim: about {Math.round(acc.aim * 100)}%; questions get easier or harder to keep you near it</p>
+        </div>
+      </div>
+      <ul className="mt-5 space-y-1 text-sm">
+        {f.tracks.slice(0, 6).map((t) => (
+          <li key={t.track_id} className="flex justify-between gap-4">
+            <span>{names.get(t.track_id) ?? t.track_id}</span>
+            <span className="font-mono text-xs text-muted">{t.levels_left} levels · {horizon(t.weeks)}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 

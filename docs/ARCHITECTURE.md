@@ -84,7 +84,10 @@ in `api.ts`.
      as known well (`strong_tracks`), and elsewhere only from L3 once the level below was mastered
      directly (`session.choose_style`; expertise reversal: worked examples first for novices).
    - **Difficulty** follows performance: practice starts easy and gets harder with each right
-     answer in a row (`session.target_difficulty`, aiming at roughly 85% right).
+     answer in a row (`session.target_difficulty`), nudged a step harder or easier by how often
+     your latest practice in the track was right (`engine/difficulty.py`: above 90% harder, below
+     75% easier, aiming at roughly 85%). The last question before a level counts as learned is
+     always a hard one.
    - **Mixing**: once a topic's practice is going well (2 right in a row), its remaining questions
      alternate with reviews and other topics being practised (`session._mix_in`).
    - **Re-tests**: a miss brings a new question on the same idea at the end of the session and
@@ -602,11 +605,18 @@ shuffled (the writer put the right answer first 68% of the time), with questions
 explanation names options by position or whose answer is far longer than the rest. Written
 answers are graded rubric point by rubric point (met / partly / not), and the score is worked out
 from those (`grade.rubric_score`); an answer that also states a misconception can't count as
-right.
+right. A misconception is a wrong belief the answer states or relies on; something left out is a
+missing point, never a misconception, and every rubric point is something the question asks for
+(one point per item when it asks to name several). The first grading audit (2026-11) found the
+marking fair on 37 of 41 answers, and these two rules behind most of the unfair four.
 
-The review scheduler (FSRS) logs every review (`review_logs`). With a few hundred and the
-optional optimizer installed (`uv sync --extra fit`, PyTorch), it fits its parameters to your
-own memory on start (`scheduler.fit_parameters`). A passed review of a level also counts for the
+The review scheduler (FSRS) logs every review (`review_logs`). With the optional optimizer
+installed (`uv sync --extra fit`, PyTorch) and 512 reviews it can learn from (each a day or more
+after that level's previous one: fewer, and py-fsrs returns its defaults, which are never saved as
+fitted), it fits its parameters to your own memory on start (`scheduler.fit_parameters`).
+Progress shows the overdue backlog (`stats.retention`), how long until every target at your
+recent pace and at your weekly target (`engine/forecast.py`), and a daily calendar reminder is
+served as `GET /api/reminder.ics` (Settings → Daily reminder): it works with the app closed. A passed review of a level also counts for the
 levels below it, and a topic is reviewed once per session, at its highest due level.
 
 ## Data ownership

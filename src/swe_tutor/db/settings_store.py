@@ -90,6 +90,8 @@ DEFAULTS: dict[str, Any] = {
     # The learner's T-shape (curriculum/depth.py): deep tracks, levels, and how many topics may be
     # open before new ones wait. None: the curriculum's own targets and no limit.
     "depth_plan": None,
+    # When the daily calendar reminder goes off, your local time (GET /api/reminder.ics).
+    "reminder_time": "19:00",
     # The most the phone's deployment spends writing questions in a day (engine/prepare.py).
     "cloud_daily_generation_usd": 2.0,
     # Bumped by "Sign out everywhere": every phone sign-in from before stops working (api/auth.py).

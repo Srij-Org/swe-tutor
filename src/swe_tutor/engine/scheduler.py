@@ -40,9 +40,11 @@ def use_parameters(parameters: list[float] | None) -> None:
     _scheduler = _make_scheduler(parameters)
 
 
-# Fitting FSRS to your own reviews needs a few hundred of them to beat its defaults, and the
-# optional optimizer (PyTorch: `uv sync --extra fit`). Refit after this many more.
-MIN_REVIEWS_TO_FIT = 400
+# Fitting FSRS to your own reviews needs the optional optimizer (PyTorch: `uv sync --extra fit`)
+# and at least this many reviews it learns from: ones a day or more after the card's previous
+# review. With fewer, py-fsrs hands back its defaults (its optimizer's mini-batch size). Refit
+# after REFIT_AFTER more.
+MIN_REVIEWS_TO_FIT = 512
 REFIT_AFTER = 200
 
 KNOCKOUT_MIN_WEIGHT = 0.5
@@ -254,6 +256,18 @@ def interleave(units: list[ReviewUnit], graph: Graph) -> list[ReviewUnit]:
     return out
 
 
+def spaced_reviews(logs: list[ReviewLog]) -> int:
+    """Reviews FSRS's optimizer learns from: each a day or more after its card's previous review."""
+    last: dict[tuple[str, int], datetime] = {}
+    count = 0
+    for log in sorted(logs, key=lambda x: _as_utc(x.reviewed_at)):
+        key, at = (log.topic_id, log.level), _as_utc(log.reviewed_at)
+        if key in last and (at - last[key]).days > 0:
+            count += 1
+        last[key] = at
+    return count
+
+
 def fit_parameters(db: Session) -> list[float] | None:
     """Fit FSRS to your own reviews, when there are enough new ones and the optimizer is
     installed; the fitted parameters are saved and used from then on. Implicit reviews (credit
@@ -261,7 +275,7 @@ def fit_parameters(db: Session) -> list[float] | None:
     from swe_tutor.db.settings_store import get_setting, set_setting
 
     logs = list(db.scalars(select(ReviewLog).where(ReviewLog.implicit.is_(False)).order_by(ReviewLog.reviewed_at)))
-    if len(logs) < MIN_REVIEWS_TO_FIT or len(logs) - (get_setting(db, "fsrs_fitted_reviews") or 0) < REFIT_AFTER:
+    if spaced_reviews(logs) < MIN_REVIEWS_TO_FIT or len(logs) - (get_setting(db, "fsrs_fitted_reviews") or 0) < REFIT_AFTER:
         return None
     try:
         from fsrs.optimizer import Optimizer
@@ -275,6 +289,8 @@ def fit_parameters(db: Session) -> list[float] | None:
     history = [FSRSLog(card_id=cards[(log.topic_id, log.level)], rating=Rating(log.rating),
                        review_datetime=_as_utc(log.reviewed_at), review_duration=None) for log in logs]
     parameters = list(Optimizer(history).compute_optimal_parameters())
+    if parameters == list(Scheduler().parameters):
+        return None  # its defaults: nothing learned from you yet, so nothing to keep
     set_setting(db, "fsrs_parameters", parameters)
     set_setting(db, "fsrs_fitted_reviews", len(logs))
     use_parameters(parameters)
