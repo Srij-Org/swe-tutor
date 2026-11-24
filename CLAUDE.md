@@ -55,7 +55,9 @@ for the phone). Frontend uses pnpm.
 `make test` (pytest in parallel via pytest-xdist, then vitest; keep it fast and offline, and keep each
 test independent: no shared files, ports or state outside `tmp_path` and the conftest fixtures; `-n0`
 runs pytest in one process, for a debugger), `make check` (ruff + tsc + tests),
-`make build`, `make dev` (API :8765 with reload + Vite :5173). Frontend tests sit beside the code
+`make build`, `make dev` (API :8765 with reload + Vite :5173). CI (`.github/workflows/test.yml`) runs Linux on each
+pull request, and macOS and Windows only for platform-specific files, the `full-ci` label or a run by
+hand: macOS minutes count ten times, so run `make check` locally before pushing. Frontend tests sit beside the code
 (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic, and components driven
 like a user (keys, clicks) against a faked `fetch`. A new page, step type or question kind gets one.
 

@@ -50,7 +50,7 @@ interviews, the Quit button and the shortcuts shown on screen. Linux comes along
 ## Phases (each one ships on its own, with tests and docs)
 
 ### 1. Windows CI first
-- `.github/workflows/test.yml`: `macos-latest`, `ubuntu-latest` and `windows-latest` running
+- `.github/workflows/test.yml` (since 2026-11: Linux always; macOS and Windows for platform-specific changes): `macos-latest`, `ubuntu-latest` and `windows-latest` running
   `uv run pytest` and `pnpm -C frontend test`.
 - Mark tests that need `sandbox-exec` as Mac-only. Find every other test that assumes POSIX
   (paths, `bash`, signals) and fix it or mark it. Done: the Windows job is green, so every later
