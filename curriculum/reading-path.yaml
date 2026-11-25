@@ -1,0 +1,66 @@
+# Classics to read before one real repository (Practice → Codebases). Each chapter is a folder of
+# https://github.com/aosabook/500lines. The code is 2015 Python, so a chapter is read, traced and
+# defended: Breakdown, Concepts, mastery, Navigate, Defend and Critique. Git history and change
+# tasks stay off (engine/reading_path.py).
+book: 500 Lines or Less
+url: https://github.com/aosabook/500lines
+chapters:
+  - id: web-server
+    title: A Simple Web Server
+    author: Greg Wilson
+    folder: web-server
+    weeks: 2
+    why: A small HTTP server, read from the socket up to the response.
+    topics: [net-http, net-tcp-udp]
+  - id: data-store
+    title: "DBDB: Dog Bed Database"
+    author: Taavi Burns
+    folder: data-store
+    weeks: 3
+    why: A key-value store, from the pages on disk up to the API.
+    topics: [db-storage-engines, dsa-trees]
+  - id: crawler
+    title: A Web Crawler With asyncio Coroutines
+    author: A. Jesse Jiryu Davis and Guido van Rossum
+    folder: crawler
+    weeks: 3
+    why: One event loop fetching many pages, and where a coroutine waits.
+    topics: [py-async, net-http]
+  - id: ci
+    title: A Continuous Integration System
+    author: Malini Das
+    folder: ci
+    weeks: 2
+    why: A service that runs a project's tests whenever the code changes.
+    topics: [tool-pytest, tool-test-design]
+  - id: cluster
+    title: Clustering by Consensus
+    author: Dustin J. Mitchell
+    folder: cluster
+    weeks: 3
+    why: Several machines agreeing on one view, and what a failure does to that.
+    topics: [ds-consensus, ds-failure]
+  - id: ocr
+    title: Optical Character Recognition
+    author: Marina Samuel
+    folder: ocr
+    weeks: 2
+    why: A small neural net that reads handwritten digits, trained in plain Python.
+    topics: [ml-fundamentals, ml-mlp]
+  - id: template-engine
+    title: A Template Engine
+    author: Ned Batchelder
+    folder: template-engine
+    weeks: 2
+    why: Turning a template into calls, then into a page.
+    topics: [py-functions, py-classes]
+  - id: interpreter
+    title: A Python Interpreter Written in Python
+    author: Allison Kaptur
+    folder: interpreter
+    weeks: 3
+    why: How a Python function actually runs, one bytecode at a time.
+    topics: [sys-how-code-runs, py-running-code]
+later:
+  title: One real repository
+  why: A repository in a deep area, chosen when these chapters are underway.

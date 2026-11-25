@@ -78,6 +78,20 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
 11. Tell the user what you wrote (topics, questions, lessons, proposals), anything you couldn't
     ground, and to press **Import** on the Codebases page.
 
+## Reading path
+
+When the argument is `reading <id>` (an id from `curriculum/reading-path.yaml`), profile that one
+chapter of https://github.com/aosabook/500lines. Same files as Add, with these limits, which the
+import enforces:
+
+- Slug `500lines-<id>`, `repo.reading: <id>`, `repo.scope` the chapter's `folder`, `repo.owner: others`,
+  `repo.location` the book URL. A shallow clone is enough. Read only that folder.
+- `repo.modes`: breakdown, concepts, mastery, navigate, defend, critique.
+- Navigate questions are locate, trace and impact. Write no `change` questions and no `tests:` block:
+  the code is 2015 Python and has no test env on 3.13.
+- Write no `history:` and no history questions (`commit_why`, `revert_impact`, `evolution`).
+- Map the chapter's `topics` as the concepts its own topics require.
+
 ## Update
 
 Read `data/repos/<slug>/profile.yaml` for the old commit. Pull or re-read the repo, pin the new

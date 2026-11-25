@@ -13,6 +13,7 @@ it, a **level** (1-5) is how deep, and a **prerequisite** is a topic that must c
 | `leetcode/neetcode150.yaml` | LeetCode problems by pattern, mapped to DSA topics | |
 | `custom/added-topics.yaml` | Topics added by approved curriculum research (`llm/curriculum_research.py`). Catch-ups and interview proposals, the learner's own, live in `data/added-topics.yaml` | |
 | `interview/` | Interview technique lessons, guides and practice | `uv run python -m swe_tutor.engine.method_import --check curriculum/interview` |
+| `reading-path.yaml` | Eight chapters of 500 Lines or Less to read before one real repository, mapped to topics | `tests/test_reading_path.py` |
 
 The loader (`src/swe_tutor/curriculum/loader.py`) checks that ids are unique, every prerequisite
 exists and the graph has no cycles.

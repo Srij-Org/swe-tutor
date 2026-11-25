@@ -84,7 +84,19 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ url, method, body })
-    if (/\/codebases$/.test(url)) return json({ codebases: [summary], modes: MODES, folder: '/data/repos', commands: detail.commands })
+    if (/\/codebases$/.test(url)) return json({
+      codebases: [summary], modes: MODES, folder: '/data/repos', commands: detail.commands,
+      reading_path: {
+        book: '500 Lines or Less', url: 'https://github.com/aosabook/500lines',
+        chapters: [
+          { id: 'web-server', title: 'A Simple Web Server', author: 'Greg Wilson', folder: 'web-server', weeks: 2,
+            why: 'A small HTTP server.', topics: [{ id: 'net-http', name: 'HTTP' }],
+            command: '/codebase-profile reading web-server', status: 'next', slug: null },
+          { id: 'later', title: 'One real repository', author: '', folder: '', weeks: 0,
+            why: 'Chosen when the chapters are underway.', topics: [], command: null, status: 'later', slug: null },
+        ],
+      },
+    })
     if (/\/codebases\/import$/.test(url))
       return json({ folder: '/data/repos', reports: [{ slug: 'tinyshop', created: true, updated: false, unchanged: false, topics: 2,
         questions_added: 5, questions_retired: 0, stale: [], lessons_added: 1, errors: ["bank/q.yaml: questions[t9]: 'delete' isn't in 'app/db.py'"], warnings: [] }] })
@@ -133,6 +145,15 @@ describe('the list', () => {
     expect(await screen.findByText('Tinyshop')).toBeTruthy()
     expect(screen.getByText('A small order API.')).toBeTruthy()
     expect(screen.getByText('/codebase-profile <path>')).toBeTruthy()
+  })
+  it('shows the reading path, the next chapter and its command', async () => {
+    show('/codebases')
+    expect(await screen.findByRole('region', { name: 'Reading path' })).toBeTruthy()
+    expect(screen.getByText('A Simple Web Server')).toBeTruthy()
+    expect(screen.getByText('/codebase-profile reading web-server')).toBeTruthy()
+    expect(screen.getByText('Next')).toBeTruthy()
+    expect(screen.getByText('One real repository')).toBeTruthy()
+    await expectAccessible()
   })
   it('imports, and says what failed', async () => {
     show('/codebases')

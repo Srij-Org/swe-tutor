@@ -500,6 +500,13 @@ in `api.ts`.
 21. **Codebases** (`engine/codebase.py`, `api/codebases.py`, the Codebases page, key 9;
     [CODEBASES.md](CODEBASES.md) has the file format). Point the tutor at a repo, read why it's built
     the way it is, and learn it like anything else: the concepts it uses, then the code itself.
+    - **Reading path** (`curriculum/reading-path.yaml`, `engine/reading_path.py`, the top of the Codebases
+      page). Eight chapters of [500 Lines or Less](https://github.com/aosabook/500lines), each a folder,
+      mapped to curriculum topics, about two or three weeks, then one real repository chosen later.
+      The page shows which chapter is next and the `/codebase-profile reading <id>` command. A chapter
+      is studied as Breakdown, Concepts, mastery, Navigate, Defend and Critique. The import refuses
+      git history and change tasks (`reading_path.problems`): the code is 2015 Python, with no test
+      env on 3.13. It shares the codebases' lobe once imported, like any other repo.
     - **Written outside the app.** A Claude Code run (the `codebase-profile` skill) reads the repo at
       one commit and writes `data/repos/<slug>/`: the breakdown (overview, architecture with a reading
       order, flows, a decision log, risks and a review checklist), its own track of topics, and a bank

@@ -13,7 +13,7 @@ from swe_tutor.capabilities import need
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Item, Repo
-from swe_tutor.engine import codebase, codebase_prep, mastery
+from swe_tutor.engine import codebase, codebase_prep, mastery, reading_path
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.runner import repo_runner
 
@@ -60,8 +60,11 @@ def list_codebases(db: Session = Depends(get_db)) -> dict[str, Any]:
     graph = load_graph(db)
     edges = mastery.topic_edges(db)
     repos = list(db.scalars(select(Repo).order_by(Repo.status, Repo.created_at.desc())))
-    return {"codebases": [codebase.summary(db, graph, r, edges) for r in repos], "modes": _modes(),
-            "folder": str(get_settings().repos_dir), "commands": commands()}
+    summaries = [codebase.summary(db, graph, r, edges) for r in repos]
+    names = {t.id: t.name for t in graph.topics.values()}
+    return {"codebases": summaries, "modes": _modes(),
+            "folder": str(get_settings().repos_dir), "commands": commands(),
+            "reading_path": reading_path.listing(names, summaries, {r.id: r.state or {} for r in repos})}
 
 
 @router.post("/codebases/import")
@@ -114,7 +117,7 @@ def detail(db: Session, graph: Graph, repo: Repo) -> dict[str, Any]:
         # The topics its sessions teach before its next own topic opens (not in either list above).
         "on_the_way": codebase.on_the_way(graph, edges, repo),
         "stock": stock,
-        "modes_available": _modes(),
+        "modes_available": [m for m in _modes() if m["id"] not in reading_path.banned_for(repo.state)],
         "commands": commands(repo.slug, [f"{s['topic_id']}@{s['level']}" for s in stock if s["needs_topup"]]),
         "studies_topics": codebase.studies_topics(repo),
         "tests": repo_runner.status(repo),
@@ -146,7 +149,10 @@ def update_codebase(slug: str, body: CodebasePatch, db: Session = Depends(get_db
         unknown = [m for m in body.modes if m not in codebase.MODES]
         if unknown:
             raise HTTPException(422, f"Unknown modes: {', '.join(unknown)}")
-        codebase.set_modes(db, repo, body.modes)
+        try:
+            codebase.set_modes(db, repo, body.modes)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     if body.private is not None and body.private != repo.private:
         codebase.set_private(db, repo, body.private)
     if body.status is not None:

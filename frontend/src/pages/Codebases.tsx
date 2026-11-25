@@ -2,11 +2,11 @@
 // Each one's files are written by a Claude Code run and imported here with no API calls
 // (docs/CODEBASES.md); its page (pages/Codebase.tsx) holds the breakdown and starts sessions.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
+import { BookOpen, Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { plural } from '../text'
-import { api, type CodebasesList, type CodebaseSummary } from '../api'
+import { api, type CodebasesList, type CodebaseSummary, type ReadingPath } from '../api'
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
 
 export type ImportReport = {
@@ -50,6 +50,7 @@ export function CodebasesPage() {
       />
       {importer.error && <ErrorBox error={importer.error} />}
       {importer.data && <ImportReports reports={importer.data.reports} folder={importer.data.folder} />}
+      {list.data!.reading_path && <ReadingPathSection path={list.data!.reading_path} />}
       <div className="grid gap-6 lg:grid-cols-3">
         <section aria-label="Your codebases" className="space-y-3 lg:col-span-2">
           {active.length === 0 ? (
@@ -73,6 +74,60 @@ export function CodebasesPage() {
         <AddCodebase command={commands.add} folder={folder} />
       </div>
     </div>
+  )
+}
+
+const READING_STATUS: Record<ReadingPath['chapters'][number]['status'], { label: string; tone: 'accent' | 'good' | 'neutral' }> = {
+  next: { label: 'Next', tone: 'accent' },
+  reading: { label: 'In progress', tone: 'accent' },
+  done: { label: 'Done', tone: 'good' },
+  waiting: { label: 'Queued', tone: 'neutral' },
+  later: { label: 'Chosen later', tone: 'neutral' },
+}
+
+/** Eight chapters of 500 Lines or Less, then one real repository. Each command is for Claude Code. */
+function ReadingPathSection({ path }: { path: ReadingPath }) {
+  return (
+    <section aria-label="Reading path" className="mb-8">
+      <SectionHeader
+        icon={BookOpen}
+        title="Reading path"
+        subtitle={`${path.book}, one chapter at a time, then one real repository. Copy a chapter's command into Claude Code. The code is from 2015, so each chapter stays on reading it, finding your way through it, and defending the design.`}
+      />
+      <ol className="mt-4 space-y-3">
+        {path.chapters.map((ch, i) => {
+          const status = READING_STATUS[ch.status]
+          return (
+            <li key={ch.id}>
+              <Card className="p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      <span className="mr-2 font-mono text-xs text-faint">{ch.status === 'later' ? '—' : i + 1}</span>
+                      {ch.title}
+                    </p>
+                    <p className="text-sm text-muted">{ch.why}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ch.weeks > 0 && <span className="text-xs text-faint">About {plural(ch.weeks, 'week')}</span>}
+                    <Badge tone={status.tone}>{status.label}</Badge>
+                    {ch.slug && (
+                      <Link to={`/codebases/${ch.slug}`} className="text-sm text-accent">
+                        Open
+                      </Link>
+                    )}
+                  </div>
+                </div>
+                {ch.topics.length > 0 && (
+                  <p className="mt-2 text-xs text-faint">{ch.topics.map((t) => t.name).join(' · ')}</p>
+                )}
+                {ch.command && <CopyLine text={ch.command} />}
+              </Card>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
   )
 }
 

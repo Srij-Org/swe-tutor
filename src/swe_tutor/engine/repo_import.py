@@ -54,7 +54,7 @@ from swe_tutor.curriculum.loader import (
     validate,
 )
 from swe_tutor.db.models import Item, Lesson, Repo
-from swe_tutor.engine import codebase
+from swe_tutor.engine import codebase, reading_path
 from swe_tutor.llm import generate
 from swe_tutor.llm.schemas import GeneratedItem, LessonContent
 
@@ -945,6 +945,10 @@ def build_item(files: RepoFiles, repo_id: int | None, q: dict[str, Any], file: s
     if mode not in codebase.QUESTION_MODES:
         ground.error(where, f"mode must be one of {', '.join(codebase.QUESTION_MODES)}")
         return None
+    if reading_path.chapter_id((files.profile.get("repo") or {}).get("reading")) and (
+            kind in reading_path.BANNED_KINDS or mode in reading_path.BANNED_MODES):
+        ground.error(where, "a reading chapter is read, traced and defended: this question is a change or from git history")
+        return None
     snippets = [s for i, raw in enumerate(q.get("snippets") or [])
                 if (s := ground.snippet(raw, f"{where}.snippets[{i}]"))]
     if len(snippets) != len(q.get("snippets") or []):
@@ -1195,6 +1199,13 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
         report.unchanged = True
         return report
     meta = files.profile.get("repo") or {}
+    modes_now = [m for m in ((repo.modes if repo is not None else None) or meta.get("modes") or codebase.DEFAULT_MODES)
+                 if m in codebase.MODES]
+    reading = reading_path.chapter_id(meta.get("reading"))
+    for msg in reading_path.problems(meta.get("reading"), modes_now, files.profile, [q for _, q in files.questions]):
+        report.errors.append(Problem("profile.yaml", "repo.reading", msg))
+    if reading and report.errors:
+        return report
     source, location, path = resolve_path(files)
     code = CodeAtCommit(path, _clean(meta.get("commit")))
     if (why := code.valid()) is not None:
@@ -1272,8 +1283,9 @@ def import_repo(db: Session, folder: Path, curriculum_dir: Path, additions: Path
     report.topics = len(topics)
     decisions = {d["id"]: d for d in breakdown["decisions"]}
     _import_bank(db, repo, files, code, report, caps, graph_topics, decisions, graph)
-    repo.state = {**{k: v for k, v in (repo.state or {}).items() if k != "track"}, "import_hash": files.digest,
-                  **({"track": fold} if fold else {})}
+    kept = {k: v for k, v in (repo.state or {}).items() if k not in ("track", "reading")}
+    repo.state = {**kept, "import_hash": files.digest, **({"track": fold} if fold else {}),
+                  **({"reading": reading} if reading else {})}
     repo.imported_at = datetime.now(UTC)
     db.flush()
     return report

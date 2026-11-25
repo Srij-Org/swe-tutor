@@ -1144,7 +1144,28 @@ export type CodebaseSummary = {
 
 export type CodebaseCommands = { add: string; update: string; top_up: string }
 
-export type CodebasesList = { codebases: CodebaseSummary[]; modes: CodebaseModeInfo[]; folder: string; commands: CodebaseCommands }
+export type ReadingChapter = {
+  id: string
+  title: string
+  author: string
+  folder: string
+  weeks: number
+  why: string
+  topics: { id: string; name: string }[]
+  command: string | null
+  status: 'next' | 'reading' | 'done' | 'waiting' | 'later'
+  slug: string | null
+}
+
+export type ReadingPath = { book: string; url: string; chapters: ReadingChapter[] }
+
+export type CodebasesList = {
+  codebases: CodebaseSummary[]
+  modes: CodebaseModeInfo[]
+  folder: string
+  commands: CodebaseCommands
+  reading_path?: ReadingPath
+}
 
 export type Snippet = { file: string; start: number; end: number; text: string; lang: string }
 

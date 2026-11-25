@@ -51,6 +51,14 @@ Every question has a `mode` (mastery by default). A mastery question is served w
 repo's topics are studied; a Navigate, Code review, Git history, Own every line, Defend or
 Critique question only while its mode is on. The page shows how many questions each mode has.
 
+The **reading path** (`curriculum/reading-path.yaml`) is eight chapters of
+[500 Lines or Less](https://github.com/aosabook/500lines), then one real repository chosen later.
+The Codebases page shows the next chapter and `/codebase-profile reading <id>`. A chapter's
+`repo.reading` is its id, its `scope` is the chapter folder, and its slug is `500lines-<id>`.
+Its modes are breakdown, concepts, mastery, navigate, defend and critique. Leave out `history`,
+`tests` and any `change` or history question: the code is 2015 Python, so a chapter is read,
+traced and defended. The import refuses the rest (`reading_path.problems`).
+
 From L4, a written question with `follow_ups` is an **interviewer exchange** (it runs through
 interview drills' machinery, `engine/interview.py`): your answer, up to three follow-ups the
 interviewer picks, then one mark for all of it. Defend and Critique questions are usually these.

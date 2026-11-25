@@ -254,7 +254,13 @@ def decide_proposals(db: Session, repo: Repo, approve: list[str], dismiss: list[
 
 def set_modes(db: Session, repo: Repo, modes: list[str]) -> list[str]:
     """Switch modes. The repo's topics go as deep as the deepest mode now asks (its imported track
-    and the topics' rows both, so the next curriculum sync keeps it)."""
+    and the topics' rows both, so the next curriculum sync keeps it). A reading-path chapter keeps
+    git history and Own every line off."""
+    from swe_tutor.engine import reading_path
+
+    banned = [m for m in modes if m in reading_path.banned_for(repo.state)]
+    if banned:
+        raise ValueError("Git history and Own every line stay off for a reading chapter.")
     repo.modes = [m for m in MODES if m in set(modes)]
     apply_targets(db, repo)
     db.flush()
