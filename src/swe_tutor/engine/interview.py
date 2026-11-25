@@ -872,11 +872,12 @@ def pending(s: "StudySession") -> list[dict[str, Any]]:
 
 def refill(db: Session, graph: Graph, s: "StudySession") -> None:
     """Keep QUEUE_AHEAD interview steps queued, so a drill never runs dry."""
+    from swe_tutor.engine import mock
     from swe_tutor.engine import session as study
 
     app = application_of(db, s)
-    if app is None or s.ended_at is not None:
-        return
+    if app is None or s.ended_at is not None or mock.is_mock(s):
+        return  # a mock asks only what it planned (engine/interview_mock.py)
     state = study._state(s)
     state["queue"] = fresh_units(state, ladder_state(db))
     for _ in range(4):

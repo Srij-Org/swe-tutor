@@ -185,9 +185,9 @@ def answer(session_id: int, body: Answer, bg: BackgroundTasks, db: Session = Dep
         raise ValueError("confidence must be 1-4")
     result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know, body.hints_used,
                          unfamiliar=body.unfamiliar, refresh_notes=False)
-    from swe_tutor.engine import codebase_mock
+    from swe_tutor.engine import mock
 
-    result = codebase_mock.hold(s, result)  # a timed mock's marks wait for its debrief
+    result = mock.hold(s, result)  # a timed mock's marks wait for its debrief
     db.commit()
     # Obsidian notes (topic, mistakes, dashboard) after the reply: up to a second you'd otherwise wait.
     if result.get("item_id"):

@@ -397,7 +397,9 @@ export function SessionPage() {
   )
   const boot =
     step && step.type !== 'complete' && !moved && step.progress.done === 0 && step.step.type !== 'diagnostic'
-      ? inDrill(step)
+      ? step.progress.mock
+        ? `> mock interview ${sessionId} · ${step.progress.mock.minutes} min · ready`
+        : inDrill(step)
         ? `> interview drill ${sessionId} · open-ended · ready`
         : `> session ${sessionId} · ${step.progress.total} steps${step.progress.minutes_left ? ` · ~${step.progress.minutes_left} min` : ''} · ready`
       : null

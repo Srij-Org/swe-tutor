@@ -62,6 +62,13 @@ describe('the shell', () => {
     await expectAccessible()
   })
 
+  it('gives each part of the frame its own view-transition name (a shared one aborts every page change)', () => {
+    show('/map')
+    const names = [...document.querySelectorAll('[class*="vt-"]')].flatMap((el) => [...el.classList].filter((c) => c.startsWith('vt-')))
+    expect(names.length).toBeGreaterThan(1)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
   it('reads /pulse on every page and never /today, which starts paid writing-ahead', async () => {
     show('/map')
     await waitFor(() => expect(urls.some((u) => u.endsWith('/pulse'))).toBe(true))

@@ -55,6 +55,13 @@ describe('the session header', () => {
     expect(screen.getByText('News Analyser architecture')).toBeTruthy()
   })
 
+  it("opens a timed mock with its own banner, not an open-ended drill's", async () => {
+    const soon = new Date(Date.now() + 60 * 60_000).toISOString()
+    routes.push([/\/current$/, () => ({ ...step, progress: { done: 0, total: 6, minutes_left: 60, mock: { minutes: 60, deadline: soon, started_at: new Date().toISOString() } } })])
+    open()
+    expect(await screen.findByText(/> mock interview 1 · 60 min · ready/)).toBeTruthy()
+  })
+
   it('offers Skip only until you answer', async () => {
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)])
     open()

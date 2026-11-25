@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router'
 import { plural } from '../text'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
 import clsx from 'clsx'
+import { MockInterview } from '../components/interviews/MockInterview'
 import { MyQuestions } from '../components/interviews/MyQuestions'
 import { ARMED, AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
 
@@ -87,6 +88,7 @@ export function InterviewsPage() {
           <NewApplication />
         </div>
         <div className="space-y-6">
+          <MockInterview applications={applications} />
           <CV hasCv={has_cv} />
           <Exclusions exclusions={exclusions} />
         </div>
