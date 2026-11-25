@@ -77,14 +77,43 @@ ML design questions carry `interview.ml: true`.
 
 Once drills have written some questions, **Timed mock interview** (on the Interviews page) runs a
 sitting as an interview would: the rounds you choose, in order (a few role-knowledge questions, one
-coding question whose hidden tests decide it, then one system design question asked whole, every
-section in turn), against one timer of 45, 60 or 90 minutes. The questions come from the application
+coding question whose hidden tests decide it, an AI-allowed coding round if you choose one (see
+below), then one system design question asked whole, every section in turn), against one timer of
+45, 60 or 90 minutes. The questions come from the application
 you pick, then the built-in practice questions (or only those). Nothing is written on the spot, so a
 round with no questions yet, or one that doesn't fit the length, is left out and the debrief says so.
 While it runs, answers are marked but the marks wait; when time is up you may finish the answer
 you're on. The debrief lists every question by round with its mark, feedback and time against its
 budget, counting one not reached as 0. (`engine/interview_mock.py` plans it; the timer, the held-back
 marks and the debrief are shared with codebase mocks in `engine/mock.py`.)
+
+## AI-allowed rounds
+
+Some companies now let you use an AI coding assistant in the coding interview. To practise that,
+pick **AI-allowed coding** among a mock's rounds. You get a small project of a few files and a
+task (add retries to a client, add expiry to a cache), with an **AI assistant** button beside it.
+Ask it anything, have it write code: using it is allowed and is never a hint. Edit the files
+yourself or paste in what it wrote, add tests of your own if you like, and press **Run tests** as
+often as you want (it runs the visible tests and yours; it doesn't submit). Then write a short
+explanation of what you changed, how you checked it, and what you'd still worry about, and submit.
+
+It's marked on four things: how you **broke the task down** before handing pieces to the
+assistant, how you **steered** it (clear asks, catching what it got wrong), how you **checked**
+the work (your test runs count), and your **explanation**. Hidden tests decide whether the code
+works, and failing any of them caps the mark at 70%. It counts in full towards *Coding with
+agents* and *Verifying AI output*, and at half weight towards the problem's own topic. An
+AI-allowed round takes about 40 minutes, so it fits a 45-minute mock on its own.
+
+When a company's coding rounds allow AI (the **AI allowed** box on its profile), the same **AI
+assistant** button is there in its coding drills too; there your chat with it is marked on the
+question's AI-use points, and the answer counts at half weight because the AI helped.
+
+The tasks ship in `curriculum/interview/practice/ai-round.yaml`: a coding question with
+`interview.ai_round: true`, the project in `files`, the solution's changed files in
+`reference_files`, hidden `tests` (run beside the files as `test_debug.py`) that the project fails
+and the solution passes, and visible `interview.example_tests`. Check them with
+`uv run python -m swe_tutor.engine.method_import --check curriculum/interview`. They're marked by
+the `grade_ai_round` model purpose (Settings → Models).
 
 ## Key terms: the subject before the question
 

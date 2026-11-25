@@ -99,7 +99,7 @@ def debrief(db: Session, s: StudySession) -> dict[str, Any]:
         f = a.feedback or {}
         rows.append(
             {
-                "task": h.get("prep") or h.get("round"),
+                "task": h.get("prep") or h.get("mock_round") or h.get("round"),
                 "item_id": item.id,
                 "kind": item.kind,
                 "prompt": item.prompt[:280],
@@ -118,7 +118,7 @@ def debrief(db: Session, s: StudySession) -> dict[str, Any]:
         if item is not None:
             rows.append(
                 {
-                    "task": st.get("prep") or st.get("round"),
+                    "task": st.get("prep") or st.get("mock_round") or st.get("round"),
                     "item_id": item.id,
                     "kind": item.kind,
                     "prompt": item.prompt[:280],

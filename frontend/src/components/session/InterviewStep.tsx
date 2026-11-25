@@ -4,7 +4,7 @@
 // Design and coding questions climb the interview ladder (engine/ladder.py): on the lower rungs a
 // guide or checklist sits beside the question, and the top rung is one timed sitting with no help.
 import clsx from 'clsx'
-import { CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
+import { Bot, CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
@@ -16,6 +16,7 @@ import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
 import { HeldAnswer } from './Mock'
+import { AiAssistant, AiRoundAnswer, aiRoundResponse, projectText } from './AiRound'
 
 const CodeEditor = lazy(() => import('../CodeEditor'))
 
@@ -55,7 +56,7 @@ export function provenanceLabel(info: InterviewInfo): string {
   }
 }
 
-type Answer = Draft & { approach?: string; complexity?: string; edge_cases?: string; diagram?: string }
+type Answer = Draft & { approach?: string; complexity?: string; edge_cases?: string; diagram?: string; own_tests?: string }
 
 /** A coding question asked for the plan only (the ladder's first coding rung): no code. */
 const planOnly = (info: InterviewInfo) => info.ladder?.mode === 'plan'
@@ -99,9 +100,13 @@ export function InterviewStep({
   const info = data.interview!
   const kind = item.kind
   const plan = planOnly(info)
+  // An AI-allowed round: a project to change with the assistant, not one function.
+  const ai = info.ai_round ?? null
+  const aiItem = ai ? { ...item, files: ai.files } : item
   // Back after "Break it down": the draft you had when you pressed it.
   const start = (): Answer =>
-    (data.step.held_answer as Answer | undefined) ?? (CODE.includes(kind) && !plan ? { code: item.starter_code ?? '' } : {})
+    (data.step.held_answer as Answer | undefined) ??
+    (ai ? { files: ai.files } : CODE.includes(kind) && !plan ? { code: item.starter_code ?? '' } : {})
   // Each turn of the exchange is kept if you click away before sending it (drafts.ts): the answer,
   // until it's sent (a follow-up already asked means it was), then each follow-up's reply.
   const [answer, setAnswer, clearAnswer] = useDraft<Answer>(
@@ -123,6 +128,7 @@ export function InterviewStep({
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
   const [askOpen, setAskOpen] = useState(false)
+  const [pairOpen, setPairOpen] = useState(false)
   const [breaking, setBreaking] = useState(false)
   // A key term's check (engine/key_terms.py): a new term's card first, then put away while you
   // answer (on screen, it would answer the question for you), and back with the marks.
@@ -168,10 +174,12 @@ export function InterviewStep({
     }
   }
 
+  // An AI round is ready once you've explained it (the files are what they are).
+  const ready = ai ? !!answer.text?.trim() : answerReady(kind, answer, plan)
   const submitMain = (conf: number) => {
-    if (!answerReady(kind, answer, plan)) return
+    if (!ready) return
     setConfidence(conf)
-    send(toResponse(kind, answer, plan), conf)
+    send(ai ? aiRoundResponse(aiItem, answer) : toResponse(kind, answer, plan), conf)
   }
 
   // Stuck on a design question: small questions on its section first, then this one again.
@@ -272,7 +280,12 @@ export function InterviewStep({
             <Button size="sm" variant="ghost" onClick={() => setAskOpen((o) => !o)} aria-expanded={askOpen}>
               <MessageCircleQuestion className="h-4 w-4" /> Ask the interviewer
             </Button>
-            {info.ladder?.tutor !== false && (
+            {info.ai_allowed && (
+              <Button size="sm" variant="ghost" onClick={() => setPairOpen((o) => !o)} aria-expanded={pairOpen}>
+                <Bot className="h-4 w-4" /> AI assistant
+              </Button>
+            )}
+            {info.ladder?.tutor !== false && !ai && (
               <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
                 Hint{hints > 0 && ` (${hints})`}
               </Button>
@@ -288,11 +301,16 @@ export function InterviewStep({
           <div className="h-72 border border-border">
             <TutorPanel
               tutor={interviewer}
+              title="Interviewer"
+              intro="Ask about the problem: inputs, limits, what to return. The interviewer answers as they would in the room."
               placeholder="Ask a clarifying question…"
               note="Clarifying questions are free: the interviewer answers about the problem, never with hints."
               onClose={() => setAskOpen(false)}
             />
           </div>
+        )}
+        {pairOpen && !result && (
+          <AiAssistant itemId={item.id} draft={ai ? projectText(answer.files ?? ai.files) : (answer.code ?? '')} onClose={() => setPairOpen(false)} />
         )}
 
         {data.step.answered && !result ? (
@@ -302,6 +320,8 @@ export function InterviewStep({
               Next question
             </Button>
           </div>
+        ) : ai ? (
+          <AiRoundAnswer item={item} info={ai} sessionId={sessionId} draft={answer} setDraft={set} disabled={!!result} />
         ) : (
           <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result} />
         )}
@@ -340,7 +360,7 @@ export function InterviewStep({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted">Submit as</span>
             {CONFIDENCE.map((c) => (
-              <Button key={c.value} size="sm" disabled={!answerReady(kind, answer, plan)} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
+              <Button key={c.value} size="sm" disabled={!ready} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
                 {c.label}
               </Button>
             ))}

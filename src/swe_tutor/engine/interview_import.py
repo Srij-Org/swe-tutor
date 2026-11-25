@@ -373,6 +373,11 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
             report.errors.append(Problem(file, where, "a linkout's prompt is a pointer to the problem, never its "
                                          "statement (400 characters at most)"))
             return None
+    # An AI-allowed round's task (engine/interview.py is_ai_round): a small project, not one function.
+    ai = bool(meta.get("ai_round"))
+    if ai and (problem := check_ai_round(q, rnd, kind, run_code)):
+        report.errors.append(Problem(file, where, problem))
+        return None
     fields = {
         "kind": "code" if kind == "linkout" else kind, "difficulty": q.get("difficulty", 2),
         "prompt": (f"[{linkout['title']}]({linkout['url']}) on LeetCode. "
@@ -391,14 +396,14 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
     except ValidationError as e:
         report.errors.append(Problem(file, where, f"doesn't fit the question format: {e.errors()[0]['msg']}"))
         return None
-    if linkout is None and (run_code or kind not in ("code", "modify", "fix")):
+    if linkout is None and not ai and (run_code or kind not in ("code", "modify", "fix")):
         checked = generate.validate_item(g, offline=offline)
         if checked is None:
             report.errors.append(Problem(file, where, f"failed the {kind} checks: {CHECKS.get(kind, CHECKS['short'])}"))
             return None
         g = checked
     example_tests = str(meta.get("example_tests") or "")
-    if example_tests.strip() and kind in ("code", "modify", "fix") and run_code:
+    if example_tests.strip() and kind in ("code", "modify", "fix") and run_code and not ai:
         from swe_tutor.runner.code_runner import run_tests
 
         result = run_tests(g.reference_answer, example_tests)
@@ -409,13 +414,15 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
     if linkout:
         row.kind = "linkout"
     row.application_id = app_id
+    if ai:  # the project to start from, and the solution's changed files (never shown before marking)
+        row.data = {**row.data, "files": dict(q["files"]), "reference_files": dict(q["reference_files"])}
     row.data = {**row.data, **({"import_key": key} if key else {}), "interview": {
         "round": rnd, "style": meta.get("style") or ("staged" if q.get("set") else
                                                       "quick" if kind in ("mcq", "two_tier") else "explain"),
         "stage": stage if q.get("set") else None, "set": _clean(q.get("set")) or None,
         **{k: meta[k] for k in ("slot_topic", "debrief_text", "givens", "ml", "original", "context", "own_id")
            if meta.get(k)},
-        **({"section": int(section)} if section is not None else {}),
+        **({"section": int(section)} if section is not None else {}), **({"ai_round": True} if ai else {}),
         **({"term": term} if term else {}), **({"needs": needs} if needs else {}),
         **({"term_notes": notes} if notes else {}),
         "provenance": provenance, "source": source if isinstance(source, dict) else {},
@@ -423,6 +430,39 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
         "minutes": int(meta.get("minutes") or interview.DEFAULT_MINUTES[rnd]), "linkout": linkout,
     }}
     return row
+
+
+def check_ai_round(q: dict[str, Any], rnd: Any, kind: Any, run_code: bool) -> str | None:
+    """What's wrong with an AI round's task, or None: a coding question with a small project
+    (`files`), the solution's changed files (`reference_files`), hidden `tests` the start fails and
+    the solution passes, and visible `interview.example_tests` the solution passes."""
+    from swe_tutor.runner import code_runner
+
+    files, ref = q.get("files"), q.get("reference_files")
+    tests, examples = str(q.get("tests") or ""), str((q.get("interview") or {}).get("example_tests") or "")
+    if rnd != "coding" or kind != "code":
+        return "an AI round (interview.ai_round) is a coding question of kind code"
+    if not isinstance(files, dict) or not files or not all(isinstance(t, str) for t in files.values()):
+        return "an AI round needs files: the project to start from (path: text)"
+    if len(files) > code_runner.MAX_PROJECT_FILES or not all(code_runner.safe_path(p) for p in files):
+        return f"files: at most {code_runner.MAX_PROJECT_FILES} relative paths inside the project"
+    if not isinstance(ref, dict) or not ref or not set(ref) <= set(files):
+        return "reference_files: the solution's changed files, each one of files"
+    if not tests.strip() or not examples.strip():
+        return "an AI round needs hidden tests and visible interview.example_tests"
+    if not run_code:
+        return None
+
+    def passes(r: Any) -> bool:
+        return r.total > 0 and r.passed == r.total and not r.error
+
+    if passes(code_runner.run_project(files, tests)):
+        return "the starting files already pass the hidden tests"
+    if not passes(code_runner.run_project({**files, **ref}, tests)):
+        return "the reference files fail the hidden tests"
+    if not passes(code_runner.run_project({**files, **ref}, examples)):
+        return "the reference files fail the example_tests"
+    return None
 
 
 # ---------------------------------------------------------------- importing

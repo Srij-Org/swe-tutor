@@ -233,6 +233,21 @@ def break_down(session_id: int, body: BreakDown, bg: BackgroundTasks, db: Sessio
     return _after_step(bg, db, session_id, step)
 
 
+class AiRoundRun(BaseModel):
+    files: dict[str, str] = {}
+    tests: str = ""  # tests you wrote, run with the visible ones
+
+
+@router.post("/sessions/{session_id}/ai-round/run")
+def run_ai_round(session_id: int, body: AiRoundRun, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Run an AI-allowed round's visible tests on your files (doesn't submit; each run is marked)."""
+    from swe_tutor.engine import interview
+
+    out = interview.run_ai_round(db, _session(db, session_id), body.files, body.tests)
+    db.commit()
+    return out
+
+
 @router.get("/sessions/{session_id}/past/{index}")
 def past_step(session_id: int, index: int, db: Session = Depends(get_db)) -> dict[str, Any]:
     """A step you've already done, to look back at (read-only)."""

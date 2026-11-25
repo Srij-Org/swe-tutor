@@ -1,0 +1,419 @@
+# AI-allowed coding rounds (docs/INTERVIEWS.md, "AI-allowed round"): a small project to change with
+# an AI assistant beside you, asked only in a timed mock's AI round. Each task is a coding question
+# with `interview.ai_round: true`, the project in `files`, the solution's changed files in
+# `reference_files`, hidden `tests` (run with run_project, as test_debug.py beside the files) that
+# the start fails and the solution passes, and visible `interview.example_tests`.
+# Marked by llm/interview.py grade_ai_round: decomposition, steering, verification, explanation;
+# the hidden tests cap the mark. Statements are written for this app, not copied.
+questions:
+  - import_key: ai-retry-backoff
+    round: coding
+    topic_id: be-resilience
+    kind: code
+    difficulty: 2
+    prompt: >-
+      This small client fetches a URL through a transport (anything with `get(url)`). Today
+      `fetch` in `client/fetch.py` calls the transport once. Make it retry **transient** failures:
+      at most `max_attempts` calls in all, waiting `base_delay` seconds before the first retry,
+      then twice that, and so on, never more than `max_delay`, always through the injected
+      `sleep`. Never retry a `PermanentError`. When every attempt fails, raise the last
+      `TransientError`. A `max_attempts` below 1 is a `ValueError`.
+
+
+      Use the AI assistant as you would at work. When you're done, explain what you changed, how
+      you checked it, and what you'd still worry about.
+    files:
+      client/__init__.py: ""
+      client/errors.py: |
+        class TransientError(Exception):
+            """A failure worth retrying: a timeout, a 503, a dropped connection."""
+
+
+        class PermanentError(Exception):
+            """A failure retrying won't fix: a 400, a 404, bad credentials."""
+      client/fetch.py: |
+        """Fetching a resource through a transport (anything with .get(url) -> str)."""
+        import time
+
+        from client.errors import PermanentError, TransientError  # noqa: F401
+
+
+        def fetch(url, transport, max_attempts=3, base_delay=0.1, max_delay=2.0, sleep=time.sleep):
+            """The body at url. Calls the transport once: retries are still to be written."""
+            return transport.get(url)
+    reference_files:
+      client/fetch.py: |
+        """Fetching a resource through a transport (anything with .get(url) -> str)."""
+        import time
+
+        from client.errors import TransientError
+
+
+        def fetch(url, transport, max_attempts=3, base_delay=0.1, max_delay=2.0, sleep=time.sleep):
+            """The body at url, retrying transient failures with capped exponential backoff."""
+            if max_attempts < 1:
+                raise ValueError("max_attempts must be at least 1")
+            for attempt in range(max_attempts):
+                try:
+                    return transport.get(url)
+                except TransientError:
+                    if attempt == max_attempts - 1:
+                        raise
+                    sleep(min(max_delay, base_delay * 2**attempt))
+    reference_answer: |
+      Read `errors.py` first: the two error types decide what is retried. Then a loop over
+      attempts that returns on success, lets `PermanentError` through untouched (it isn't caught),
+      and on a `TransientError` either re-raises it (the last attempt: no sleep after it) or
+      sleeps `min(max_delay, base_delay * 2**attempt)` and tries again.
+
+      ```python
+      def fetch(url, transport, max_attempts=3, base_delay=0.1, max_delay=2.0, sleep=time.sleep):
+          if max_attempts < 1:
+              raise ValueError("max_attempts must be at least 1")
+          for attempt in range(max_attempts):
+              try:
+                  return transport.get(url)
+              except TransientError:
+                  if attempt == max_attempts - 1:
+                      raise
+                  sleep(min(max_delay, base_delay * 2**attempt))
+      ```
+
+      The edges worth a test each: success first time (no sleep), a permanent error (no retry), giving
+      up (the last error, not a new one, and no sleep after it), the cap on the delay, and
+      `max_attempts=1`. An assistant often catches `Exception` (retrying permanent errors), sleeps
+      after the final attempt, or raises a fresh error that hides the real one. In production you'd
+      add jitter so many clients don't retry in step.
+    tests: |
+      import pytest
+
+      from client.errors import PermanentError, TransientError
+      from client.fetch import fetch
+
+
+      class Script:
+          def __init__(self, *outcomes):
+              self.outcomes = list(outcomes)
+              self.calls = 0
+
+          def get(self, url):
+              self.calls += 1
+              outcome = self.outcomes.pop(0)
+              if isinstance(outcome, Exception):
+                  raise outcome
+              return outcome
+
+
+      def test_first_try_no_sleep():
+          slept, t = [], Script("ok")
+          assert fetch("u", t, sleep=slept.append) == "ok"
+          assert t.calls == 1 and slept == []
+
+
+      def test_retries_transient_with_backoff():
+          slept, t = [], Script(TransientError(), TransientError(), "ok")
+          assert fetch("u", t, sleep=slept.append) == "ok"
+          assert slept == [0.1, 0.2]
+
+
+      def test_permanent_not_retried():
+          slept, t = [], Script(PermanentError("404"), "ok")
+          with pytest.raises(PermanentError):
+              fetch("u", t, sleep=slept.append)
+          assert t.calls == 1 and slept == []
+
+
+      def test_gives_up_with_the_last_error():
+          last = TransientError("third")
+          slept, t = [], Script(TransientError(), TransientError(), last, "never")
+          with pytest.raises(TransientError) as e:
+              fetch("u", t, sleep=slept.append)
+          assert e.value is last
+          assert t.calls == 3 and len(slept) == 2
+
+
+      def test_delay_is_capped():
+          slept, t = [], Script(*[TransientError() for _ in range(5)], "ok")
+          fetch("u", t, max_attempts=6, base_delay=1.0, max_delay=3.0, sleep=slept.append)
+          assert slept == [1.0, 2.0, 3.0, 3.0, 3.0]
+
+
+      def test_one_attempt_means_no_retry():
+          t = Script(TransientError(), "ok")
+          with pytest.raises(TransientError):
+              fetch("u", t, max_attempts=1, sleep=lambda s: None)
+          assert t.calls == 1
+
+
+      def test_bad_max_attempts():
+          with pytest.raises(ValueError):
+              fetch("u", Script("ok"), max_attempts=0, sleep=lambda s: None)
+    explanation: A loop over attempts that catches only TransientError, re-raises on the last attempt, and sleeps a capped, doubling delay between tries.
+    interview:
+      ai_round: true
+      minutes: 40
+      example_tests: |
+        from client.errors import TransientError
+        from client.fetch import fetch
+
+
+        class Flaky:
+            def __init__(self):
+                self.calls = 0
+
+            def get(self, url):
+                self.calls += 1
+                if self.calls == 1:
+                    raise TransientError("503")
+                return "body"
+
+
+        def test_example_one_retry():
+            slept = []
+            assert fetch("https://example.test", Flaky(), sleep=slept.append) == "body"
+            assert slept == [0.1]
+
+  - import_key: ai-lru-ttl
+    round: coding
+    topic_id: db-caching
+    kind: code
+    difficulty: 2
+    prompt: >-
+      `cache/lru.py` is a working least-recently-used cache. Add expiry: `LRUCache(capacity,
+      ttl=None, clock=None)` gives every entry a default time to live in seconds (`None`: never
+      expires), and `put(key, value, ttl=None)` can override it for one entry. An entry expires
+      once `clock.now()` reaches its put time plus its ttl: `get` then returns the default and
+      drops it. When the cache is full, expired entries go before any live one is evicted, and
+      `len(cache)` counts live entries only. A ttl of 0 or less is a `ValueError`. With no clock,
+      use `SystemClock` from `cache/clock.py`.
+
+
+      Use the AI assistant as you would at work. When you're done, explain what you changed, how
+      you checked it, and what you'd still worry about.
+    files:
+      cache/__init__.py: ""
+      cache/clock.py: |
+        """Clocks: the real one, and one tests can move by hand."""
+        import time
+
+
+        class SystemClock:
+            def now(self):
+                return time.monotonic()
+
+
+        class ManualClock:
+            def __init__(self, start=0.0):
+                self.t = start
+
+            def now(self):
+                return self.t
+
+            def advance(self, seconds):
+                self.t += seconds
+      cache/lru.py: |
+        """A least-recently-used cache."""
+        from collections import OrderedDict
+
+
+        class LRUCache:
+            def __init__(self, capacity, ttl=None, clock=None):
+                if capacity < 1:
+                    raise ValueError("capacity must be at least 1")
+                self.capacity = capacity
+                self.ttl = ttl  # not used yet
+                self.clock = clock
+                self._data = OrderedDict()
+
+            def get(self, key, default=None):
+                if key not in self._data:
+                    return default
+                self._data.move_to_end(key)
+                return self._data[key]
+
+            def put(self, key, value, ttl=None):
+                self._data[key] = value
+                self._data.move_to_end(key)
+                if len(self._data) > self.capacity:
+                    self._data.popitem(last=False)
+
+            def __len__(self):
+                return len(self._data)
+    reference_files:
+      cache/lru.py: |
+        """A least-recently-used cache whose entries can expire."""
+        from collections import OrderedDict
+
+        from cache.clock import SystemClock
+
+
+        class LRUCache:
+            def __init__(self, capacity, ttl=None, clock=None):
+                if capacity < 1:
+                    raise ValueError("capacity must be at least 1")
+                if ttl is not None and ttl <= 0:
+                    raise ValueError("ttl must be positive")
+                self.capacity = capacity
+                self.ttl = ttl
+                self.clock = clock or SystemClock()
+                self._data = OrderedDict()  # key -> (value, expires_at or None)
+
+            def _expired(self, entry):
+                return entry[1] is not None and self.clock.now() >= entry[1]
+
+            def _purge(self):
+                for key in [k for k, e in self._data.items() if self._expired(e)]:
+                    del self._data[key]
+
+            def get(self, key, default=None):
+                entry = self._data.get(key)
+                if entry is None:
+                    return default
+                if self._expired(entry):
+                    del self._data[key]
+                    return default
+                self._data.move_to_end(key)
+                return entry[0]
+
+            def put(self, key, value, ttl=None):
+                ttl = self.ttl if ttl is None else ttl
+                if ttl is not None and ttl <= 0:
+                    raise ValueError("ttl must be positive")
+                self._data[key] = (value, None if ttl is None else self.clock.now() + ttl)
+                self._data.move_to_end(key)
+                if len(self._data) > self.capacity:
+                    self._purge()
+                while len(self._data) > self.capacity:
+                    self._data.popitem(last=False)
+
+            def __len__(self):
+                self._purge()
+                return len(self._data)
+    reference_answer: |
+      Store each value with its expiry time (`None` for never), computed from the injected clock at
+      `put`. `get` checks the expiry before it touches the recency order, and drops an expired entry.
+      On overflow, purge expired entries first and only then evict the least recently used; `len`
+      purges before counting.
+
+      ```python
+      def put(self, key, value, ttl=None):
+          ttl = self.ttl if ttl is None else ttl
+          if ttl is not None and ttl <= 0:
+              raise ValueError("ttl must be positive")
+          self._data[key] = (value, None if ttl is None else self.clock.now() + ttl)
+          self._data.move_to_end(key)
+          if len(self._data) > self.capacity:
+              self._purge()
+          while len(self._data) > self.capacity:
+              self._data.popitem(last=False)
+      ```
+
+      The edges worth a test each: the exact moment of expiry (`>=`), a per-entry ttl overriding the
+      default, an expired entry being evicted ahead of a live least-recently-used one, and `len`
+      after expiry. An assistant often reads `time.time()` directly (untestable, and wrong across
+      clock changes), refreshes the expiry on `get`, or purges by scanning on every call. Purging is
+      O(n) here; at scale you'd keep a heap of expiry times or expire lazily.
+    tests: |
+      import pytest
+
+      from cache.clock import ManualClock
+      from cache.lru import LRUCache
+
+
+      def test_plain_lru_still_works():
+          cache = LRUCache(2)
+          cache.put("a", 1)
+          cache.put("b", 2)
+          assert cache.get("a") == 1
+          cache.put("c", 3)
+          assert cache.get("b") is None
+          assert cache.get("a") == 1 and cache.get("c") == 3
+
+
+      def test_expires_at_its_ttl():
+          clock = ManualClock()
+          cache = LRUCache(2, ttl=10, clock=clock)
+          cache.put("a", 1)
+          clock.advance(9)
+          assert cache.get("a") == 1
+          clock.advance(1)
+          assert cache.get("a") is None
+
+
+      def test_per_entry_ttl_overrides_default():
+          clock = ManualClock()
+          cache = LRUCache(3, ttl=10, clock=clock)
+          cache.put("a", 1, ttl=1)
+          cache.put("b", 2)
+          clock.advance(2)
+          assert cache.get("a") is None
+          assert cache.get("b") == 2
+
+
+      def test_no_ttl_never_expires():
+          clock = ManualClock()
+          cache = LRUCache(2, clock=clock)
+          cache.put("a", 1)
+          clock.advance(10**6)
+          assert cache.get("a") == 1
+
+
+      def test_expired_go_before_live_lru():
+          clock = ManualClock()
+          cache = LRUCache(2, clock=clock)
+          cache.put("a", 1, ttl=1)
+          cache.put("b", 2)
+          assert cache.get("a") == 1  # b is now the least recently used
+          clock.advance(2)
+          cache.put("c", 3)
+          assert cache.get("b") == 2
+          assert cache.get("c") == 3
+
+
+      def test_len_counts_live_only():
+          clock = ManualClock()
+          cache = LRUCache(3, clock=clock)
+          cache.put("a", 1, ttl=1)
+          cache.put("b", 2)
+          clock.advance(2)
+          assert len(cache) == 1
+
+
+      def test_default_for_missing_and_expired():
+          clock = ManualClock()
+          cache = LRUCache(2, ttl=1, clock=clock)
+          missing = object()
+          assert cache.get("x", missing) is missing
+          cache.put("a", 1)
+          clock.advance(1)
+          assert cache.get("a", missing) is missing
+
+
+      def test_bad_ttl():
+          with pytest.raises(ValueError):
+              LRUCache(2, ttl=0)
+          with pytest.raises(ValueError):
+              LRUCache(2, clock=ManualClock()).put("a", 1, ttl=-1)
+
+
+      def test_system_clock_by_default():
+          cache = LRUCache(2, ttl=60)
+          cache.put("a", 1)
+          assert cache.get("a") == 1
+    explanation: Each value is stored with its expiry from the injected clock; get drops expired entries, and a full cache purges expired entries before evicting the least recently used.
+    interview:
+      ai_round: true
+      minutes: 40
+      example_tests: |
+        from cache.clock import ManualClock
+        from cache.lru import LRUCache
+
+
+        def test_example_expiry():
+            clock = ManualClock()
+            cache = LRUCache(2, ttl=10, clock=clock)
+            cache.put("a", 1)
+            clock.advance(5)
+            assert cache.get("a") == 1
+            clock.advance(5)
+            assert cache.get("a") is None

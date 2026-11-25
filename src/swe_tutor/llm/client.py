@@ -73,6 +73,7 @@ EFFORT: dict[str, str] = {
     "interviewer": "low",
     "grade_interview": "medium",
     "interview_pair": "low",
+    "grade_ai_round": "medium",
     "codebase_topup": "low",
 }
 

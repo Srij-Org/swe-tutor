@@ -102,6 +102,8 @@ export function TutorPanel({
   topic,
   note,
   takeFocus,
+  title = 'Tutor',
+  intro,
 }: {
   tutor: TutorThread
   draft?: string
@@ -113,6 +115,9 @@ export function TutorPanel({
   note?: string
   /** You opened it (rather than a coding step docking it): the input takes the keyboard. */
   takeFocus?: boolean
+  /** Who you're talking to (the interviewer, the AI assistant), and what to say before you've asked. */
+  title?: string
+  intro?: string
 }) {
   const [input, setInput] = useState('')
   const root = useRef<HTMLDivElement>(null)
@@ -156,10 +161,10 @@ export function TutorPanel({
     <div ref={root} className="flex h-full flex-col" onKeyDown={onEsc}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-medium">
-          <Bot className="h-4 w-4 text-accent" /> Tutor
+          <Bot className="h-4 w-4 text-accent" /> {title}
         </div>
         {onClose && (
-          <button onClick={onClose} className="text-muted hover:text-text" aria-label="Close tutor">
+          <button onClick={onClose} className="text-muted hover:text-text" aria-label={`Close ${title.toLowerCase()}`}>
             <X className="h-4 w-4" />
           </button>
         )}
@@ -171,12 +176,15 @@ export function TutorPanel({
           following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
         }}
       >
-        {tutor.messages.length === 0 && (
-          <p className="text-sm text-muted">
-            Stuck? Ask a question or press <kbd>H</kbd> for a hint. The tutor guides you step by step instead of giving
-            the answer away: working it out is what makes it stick.
-          </p>
-        )}
+        {tutor.messages.length === 0 &&
+          (intro !== undefined ? (
+            <p className="text-sm text-muted">{intro}</p>
+          ) : (
+            <p className="text-sm text-muted">
+              Stuck? Ask a question or press <kbd>H</kbd> for a hint. The tutor guides you step by step instead of giving
+              the answer away: working it out is what makes it stick.
+            </p>
+          ))}
         {tutor.messages.map((m, i) =>
           m.role === 'user' ? (
             <div key={i} className="ml-8 animate-rise rounded-lg rounded-br-sm bg-accent-soft px-3 py-2 text-sm">

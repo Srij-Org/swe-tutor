@@ -19,8 +19,16 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm import generate, grade, prompts
 from swe_tutor.llm.client import LLMError, llm
-from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice, InterviewBatch, OwnQuestion, RubricGrade, RubricPoint
-from swe_tutor.runner.code_runner import run_tests
+from swe_tutor.llm.schemas import (
+    AiRoundGrade,
+    AnswerGrade,
+    FollowUpChoice,
+    InterviewBatch,
+    OwnQuestion,
+    RubricGrade,
+    RubricPoint,
+)
+from swe_tutor.runner.code_runner import run_project, run_tests
 
 log = logging.getLogger(__name__)
 
@@ -388,6 +396,8 @@ def answer_text(item: Item, response: dict[str, Any]) -> str:
             parts.append(f"{label}:\n{v}" if label else v)
     if response.get("code"):
         parts.append(f"Code:\n```python\n{response['code']}\n```")
+    for path, text in (response.get("files") or {}).items():  # an AI round's changed files
+        parts.append(f"{path}:\n```python\n{text}\n```")
     if not parts:
         return generate.answer_text(item, response)
     return "\n\n".join(parts)
@@ -554,6 +564,80 @@ def points_score(points: list[dict[str, Any]], misconceptions: list[str] | None 
         points=[RubricPoint(point=p["point"], met=p["met"], note=p.get("note", "")) for p in points]))
 
 
+# ---------------------------------------------------------------- an AI-allowed round
+
+# What an AI-allowed coding round (engine/interview.py is_ai_round) is marked on, in order: how you
+# used the assistant, not how much you typed. The hidden tests cap the mark.
+AI_ROUND_POINTS = (
+    ("decomposition", "Broke the task into steps before handing pieces to the AI"),
+    ("steering", "Steered the AI: clear specs, caught and corrected what it got wrong"),
+    ("verification", "Checked the work yourself: ran tests, tried edge cases, read the code"),
+    ("explanation", "Explained what changed, why, and where the risk is"),
+)
+AI_ROUND_CHAT_TURNS = 30
+
+
+def ai_round_edits(item: Item, files: dict[str, Any]) -> dict[str, str]:
+    """Your changes to an AI round's project: its own files only, and only those you changed."""
+    start = item.data.get("files") or {}
+    return {p: str(t) for p, t in (files or {}).items() if p in start and str(t).rstrip("\n") != start[p].rstrip("\n")}
+
+
+def grade_ai_round(item: Item, response: dict[str, Any], pair: list[dict[str, str]], runs: list[dict[str, Any]],
+                   budget_minutes: float | None = None, elapsed_ms: int | None = None,
+                   dont_know: bool = False) -> grade.Outcome:
+    """Mark an AI-allowed coding round: the hidden tests run on your files, then Claude judges
+    decomposition, steering, verification (from your runs of the tests) and your explanation, from
+    your chat with the assistant. Failing any hidden test caps the mark at TESTS_FAIL_CAP.
+    `verification` in the feedback is that point's own score (agt-verification's evidence)."""
+    over = None
+    if budget_minutes and elapsed_ms and elapsed_ms / 60000 > budget_minutes:
+        over = {"minutes": round(elapsed_ms / 60000, 1), "budget": budget_minutes}
+    extra = {"ai_round": True, "round": "coding", "pair_used": bool(pair), "runs": len(runs), "over_time": over,
+             "stage": 3, "plan_only": False, "follow_up_answers": []}
+    if dont_know:
+        out = grade.grade(item, {}, dont_know=True)
+        out.feedback.update(extra, points=[], evidence_points=[], verification=0.0)
+        return out
+    edits = ai_round_edits(item, response.get("files") or {})
+    result = run_project({**(item.data.get("files") or {}), **edits}, item.data["tests"])
+    tests = {"tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
+             "passed": result.passed, "total": result.total,
+             "error": result.error or ("Timed out" if result.timed_out else ""), "output": result.output[-4000:]}
+    tests_ok = result.total > 0 and result.passed == result.total and not result.error
+    history = "\n".join(
+        f"{n + 1}. {r.get('passed', 0)}/{r.get('total', 0)} passed"
+        + (" (with tests they wrote)" if r.get("own_tests") else " (the visible examples)")
+        + (f", error: {r['error'][:200]}" if r.get("error") else "")
+        for n, r in enumerate(runs)) or "They never ran the tests."
+    chat = "\n".join(f"{m['role']}: {m['content'][:1500]}" for m in pair[-AI_ROUND_CHAT_TURNS:]) or \
+        "They didn't use the assistant."
+    changed = "\n\n".join(f"{p}:\n```python\n{t[:6000]}\n```" for p, t in edits.items()) or "No files changed."
+    prompt = (f"The task:\n{item.prompt}\n\nThe project's files: {', '.join(sorted(item.data.get('files') or {}))}"
+              f"\n\nTheir chat with the AI assistant:\n{chat}\n\nTheir test runs, in order:\n{history}"
+              f"\n\nThe files they changed, as submitted:\n{changed}"
+              f"\n\nHidden tests: {result.passed}/{result.total} passed"
+              + (f" ({tests['error'][:300]})" if tests["error"] else "")
+              + f"\n\nTheir explanation:\n{str(response.get('text') or '').strip()[:4000] or '(none)'}"
+              f"\n\nModel approach:\n{item.data.get('reference_answer', '')}"
+              + (f"\n\nTime: {over['minutes']} minutes against a budget of {over['budget']}." if over else ""))
+    judged = llm.structured("grade_ai_round", prompts.AI_ROUND_GRADER, prompt, AiRoundGrade, max_tokens=4000)
+    marked = [{"point": text, "dimension": dim, "topic_id": None, "tier": 1, "under": None,
+               "met": getattr(judged, dim).met, "note": getattr(judged, dim).note, "counted": True}
+              for dim, text in AI_ROUND_POINTS]
+    score = points_score(marked)
+    verification = points_score([p for p in marked if p["dimension"] == "verification"])
+    if not tests_ok:
+        score, verification = min(score, TESTS_FAIL_CAP), min(verification, TESTS_FAIL_CAP)
+    return grade.Outcome(round(score, 3), "claude", {
+        "verdict": grade._verdict(score), "feedback": judged.feedback, "points": marked,
+        "rubric_hits": [p["point"] for p in marked if p["met"] == "yes"],
+        "missing": [p["point"] for p in marked if p["met"] != "yes"],
+        "misconceptions": [], **tests, **extra, **grade._reveal(item),
+        "verification": round(verification, 3), "evidence_points": [],
+    })
+
+
 def is_right(score: float) -> bool:
     return score >= CORRECT_SCORE
 
@@ -563,6 +647,8 @@ def is_right(score: float) -> bool:
 
 def pair_context(item: Item, draft: str) -> str:
     """What the AI pair sees: the problem and your code so far (it may write code: that's allowed)."""
+    if item.data.get("files"):  # an AI round's project: the draft is its files, each headed by its path
+        return f"The task:\n{item.prompt}\n\nThe candidate's project as it is now:\n{draft[:16000]}"
     return f"The problem:\n{item.prompt}\n\nThe candidate's code so far:\n```python\n{draft[:8000]}\n```"
 
 

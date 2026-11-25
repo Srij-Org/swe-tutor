@@ -155,6 +155,16 @@ class PointJudgement(BaseModel):
     note: str = Field(description="One short line: what in the answer meets it, or what's missing or wrong")
 
 
+class AiRoundGrade(BaseModel):
+    """An AI-allowed coding round (llm/interview.py grade_ai_round), judged on how the AI was used."""
+
+    decomposition: PointJudgement = Field(description="Split the task into steps rather than pasting it whole")
+    steering: PointJudgement = Field(description="Clear specs to the assistant; caught and corrected its mistakes")
+    verification: PointJudgement = Field(description="Checked the work: ran tests, edge cases, read the code")
+    explanation: PointJudgement = Field(description="Explained what changed, why, and the risks, in their own words")
+    feedback: str = Field(description="Markdown feedback addressed to the learner (second person)")
+
+
 class AnswerGrade(BaseModel):
     """A grade with only what the app uses: each numbered rubric point judged in order (not copied
     out again), misconceptions and feedback. The app works out the score and the rest from these.

@@ -19,6 +19,7 @@ export const TASK_LABEL: Record<string, string> = {
   // A general interview mock's rounds (engine/interview_mock.py)
   knowledge: 'Role knowledge',
   coding: 'Coding',
+  ai: 'AI-allowed coding',
   design: 'System design',
 }
 

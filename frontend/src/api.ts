@@ -566,7 +566,10 @@ export type InterviewInfo = {
   minutes: number
   round_minutes: number
   can_run_code: boolean
+  /** An AI assistant is allowed (the company's coding rounds allow one, or an AI round). */
   ai_allowed: boolean
+  /** An AI-allowed round's project: changed with the assistant, marked on how you used it. */
+  ai_round?: AiRoundInfo | null
   has_examples: boolean
   /** How these questions are marked: shown the first time you do this round type. */
   primer: string | null
@@ -1003,6 +1006,10 @@ export type Progression = {
 // ---------------------------------------------------------------- interview prep
 
 export type InterviewRound = 'coding' | 'design' | 'knowledge'
+
+/** An AI-allowed round (engine/interview.py is_ai_round): the files to start from, the visible tests,
+ * and how often you've run them so far. */
+export type AiRoundInfo = { files: Record<string, string>; example_tests: string; runs: number }
 
 export const ROUND_NAMES: Record<InterviewRound, string> = {
   coding: 'Coding',
