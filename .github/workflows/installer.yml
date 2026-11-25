@@ -1,18 +1,11 @@
 # The Windows installer, run as a new user would: Windows PowerShell 5.1, the pinned tools downloaded
 # and checked against scripts/tools.lock, the shortcuts made, then the tutor started and quit.
-# Only when something it depends on changes, since Windows minutes cost double.
+# Only when started by hand (Actions -> Windows installer -> Run workflow), after changing something it
+# depends on (scripts/, the .cmd, pyproject.toml, uv.lock, the frontend's package files), since pull
+# requests spend no Actions minutes and a Mac can't run it.
 name: Windows installer
 
 on:
-  pull_request:
-    paths:
-      - "scripts/**"
-      - "Install SWE Tutor.cmd"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "frontend/package.json"
-      - "frontend/pnpm-lock.yaml"
-      - ".github/workflows/installer.yml"
   workflow_dispatch:
 
 concurrency:
