@@ -21,7 +21,7 @@ from swe_tutor.engine import codebase, interview, leetcode, mastery, pace, prepa
 from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
-from swe_tutor.llm.client import PRICES, budget_status, llm
+from swe_tutor.llm.client import PRICES, budget_status, claude_ready, llm
 from swe_tutor.runner import shell_runner
 from swe_tutor.vault import catchup_sync
 
@@ -48,6 +48,8 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         vault_exists = False
     return {
         "api_key": bool(s.anthropic_api_key),
+        # Claude can be asked: a key, or the Claude subscription chosen (llm/client.py claude_ready).
+        "claude_ready": claude_ready(db),
         "vault_dir": str(s.vault_dir),
         "vault_name": s.vault_name,
         "vault_exists": vault_exists,
@@ -131,7 +133,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
                     "milestones_total": len(project.milestones)} if project else None,
         "path_next": {k: path_next[k] for k in ("key", "title", "pitch", "est_hours")} if path_next else None,
         "budget": budget_status(),
-        "api_key": bool(get_settings().anthropic_api_key),
+        "api_key": claude_ready(db),  # Claude can be asked: a key or the subscription
         "onboarded": bool(get_setting(db, "onboarded")),
         "topics_done": sum(1 for t, e in edges.items() if e >= graph.topics[t].target_level),
         "topics_total": len(graph.topics),
@@ -194,6 +196,10 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             unknown = [m for m in value.values() if m not in PRICES]
             if unknown:
                 raise ValueError(f"Unknown model(s): {', '.join(unknown)}")
+        if key == "claude_backend" and value not in ("api", "subscription"):
+            raise ValueError("Claude answers through 'api' or 'subscription'")
+        if key == "subscription_fallback" and not isinstance(value, bool):
+            raise ValueError("Falling back to API credits is on or off")
         if key == "generation_concurrency" and not (isinstance(value, int) and 1 <= value <= 8):
             raise ValueError("Questions written in parallel must be between 1 and 8")
         if key == "learner_profile" and not (isinstance(value, str) and len(value) <= MAX_PROFILE_CHARS):
@@ -209,6 +215,11 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
 
             value = depth.validate(value, {t.id for t in db.scalars(select(Track))})
         set_setting(db, key, value)
+        if key == "claude_backend":
+            from swe_tutor.llm import claude_code
+
+            claude_code.reset()  # switched (back) on: try the subscription at once
+            prepare.preparer.unblock()
         if key == "depth_plan":  # every topic's target follows it
             from swe_tutor.curriculum.loader import load_curriculum
 
@@ -229,6 +240,16 @@ def json_only(request: Request) -> None:
     site can still send a body with no Content-Type, which FastAPI would read as JSON.)"""
     if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
         raise HTTPException(415, "Send JSON")
+
+
+@router.get("/settings/claude-code")
+def claude_code_status() -> dict[str, Any]:
+    """Whether Claude Code is installed and signed in, for "Use my Claude subscription"."""
+    from swe_tutor.capabilities import need
+    from swe_tutor.llm import claude_code
+
+    need("settings_edit", "Using your Claude subscription")
+    return claude_code.status()
 
 
 @router.post("/settings/reload-key")

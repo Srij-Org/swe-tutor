@@ -895,6 +895,10 @@ export type SettingsData = {
     monthly_budget_usd: number
     weekly_target_minutes: number
     server_side_fallbacks: boolean
+    /** subscription: answers come from Claude Code on your Claude account (the Mac only); api: API credits. */
+    claude_backend: 'api' | 'subscription'
+    /** When the subscription can't answer (usage limit, signed out), use API credits if there's a key. */
+    subscription_fallback: boolean
     vault_git_autocommit: boolean
     auto_find_resources: boolean
     generation_concurrency: number
@@ -950,6 +954,8 @@ export type BrainData = {
 
 export type StatusData = {
   api_key: boolean
+  /** Claude can be asked: an API key, or your Claude subscription chosen in Settings. */
+  claude_ready?: boolean
   vault_dir: string
   vault_name: string
   vault_exists: boolean
@@ -965,6 +971,9 @@ export type StatusData = {
   /** When the Mac last wrote the vault for changes made elsewhere (vault/catchup_sync.py). */
   vault_sync?: VaultSync
 }
+
+/** Claude Code on this computer (GET /settings/claude-code), for "Use my Claude subscription". */
+export type ClaudeCodeStatus = { installed: boolean; signed_in: boolean; method: string | null; limited_minutes: number }
 
 export type VaultSync = { last_synced_at: string | null; answers_waiting: number; conflicts: string[] }
 

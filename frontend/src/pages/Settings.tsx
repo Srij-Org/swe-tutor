@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CalendarClock, CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, Layers, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
+import { BadgeCheck, CalendarClock, CheckCircle2, ChevronRight, Cpu, FlaskConical, KeyRound, Layers, NotebookPen, Power, RefreshCw, Settings, SlidersHorizontal, UserRound, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, type AddedTopic, type DepthPlan, type GraphData, type SettingsData, type StatusData } from '../api'
+import { api, type AddedTopic, type ClaudeCodeStatus, type DepthPlan, type GraphData, type SettingsData, type StatusData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { PURPOSES } from '../labels'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
@@ -35,7 +35,7 @@ type Proposal = {
 /** Settings edits not yet saved are kept under this draft key. */
 const UNSAVED = 'settings'
 /** The settings Save sends (About you saves itself; appearance is this browser's own). */
-const SAVED_KEYS = ['models', 'monthly_budget_usd', 'weekly_target_minutes', 'server_side_fallbacks', 'vault_git_autocommit', 'auto_find_resources', 'overnight_batches', 'generation_concurrency'] as const
+const SAVED_KEYS = ['models', 'monthly_budget_usd', 'weekly_target_minutes', 'server_side_fallbacks', 'claude_backend', 'subscription_fallback', 'vault_git_autocommit', 'auto_find_resources', 'overnight_batches', 'generation_concurrency'] as const
 
 /** What differs between the form and what's saved (models count once, however many changed). */
 function unsaved(draft: SettingsData['settings'], saved: SettingsData['settings']): Partial<SettingsData['settings']> {
@@ -76,6 +76,8 @@ export function SettingsPage() {
           monthly_budget_usd: Number(draft!.monthly_budget_usd),
           weekly_target_minutes: Number(draft!.weekly_target_minutes),
           server_side_fallbacks: draft!.server_side_fallbacks,
+          claude_backend: draft!.claude_backend,
+          subscription_fallback: draft!.subscription_fallback,
           vault_git_autocommit: draft!.vault_git_autocommit,
           auto_find_resources: draft!.auto_find_resources,
           overnight_batches: draft!.overnight_batches,
@@ -140,6 +142,14 @@ export function SettingsPage() {
           <RefreshCw className="h-4 w-4" /> Reload key from .env
         </Button>
       </Card>
+
+      {s?.mode !== 'cloud' && (
+        <SubscriptionCard
+          on={draft.claude_backend === 'subscription'}
+          fallback={draft.subscription_fallback}
+          onChange={(on, fallback) => setDraft({ ...draft, claude_backend: on ? 'subscription' : 'api', subscription_fallback: fallback })}
+        />
+      )}
 
       <Card className="mt-6">
         <SectionHeader icon={Wallet} title="Budget and study target" subtitle="What you'll spend on Claude each month at most, and how much you aim to study each week." />
@@ -670,3 +680,51 @@ export function AddedTopics() {
   )
 }
 
+
+/** "Use my Claude subscription": Claude Code, signed in to your Claude account, answers instead of
+ * API credits (llm/claude_code.py). Saved with the page's Save, like the toggles below it. */
+export function SubscriptionCard({ on, fallback, onChange }: { on: boolean; fallback: boolean; onChange: (on: boolean, fallback: boolean) => void }) {
+  const cli = useQuery({ queryKey: ['claude-code'], queryFn: () => api.get<ClaudeCodeStatus>('/settings/claude-code') })
+  const c = cli.data
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={BadgeCheck}
+        title="Your Claude subscription"
+        subtitle="Questions, lessons, marking and the tutor come from Claude Code signed in to your Claude account, using your plan's usage instead of API credits. On this computer only: the phone keeps using the API."
+        action={c && (c.signed_in ? <Badge tone="good">signed in</Badge> : <Badge tone="warn">{c.installed ? 'signed out' : 'not installed'}</Badge>)}
+      />
+      {cli.error && <ErrorBox error={cli.error} />}
+      {c && !c.installed && (
+        <p className="mt-3 text-sm text-muted">
+          Claude Code isn't installed on this computer. Install it from claude.com/claude-code, sign in, then press Check again.
+        </p>
+      )}
+      {c?.installed && !c.signed_in && (
+        <p className="mt-3 text-sm text-muted">
+          Claude Code isn't signed in. Open Terminal, run <code>claude auth login</code>, sign in to your Claude account, then press Check again.
+        </p>
+      )}
+      {c && c.limited_minutes > 0 && (
+        <p className="mt-3 text-sm text-warn">Your usage limit was reached: the subscription is tried again in about {plural(c.limited_minutes, 'minute')}.</p>
+      )}
+      <div className="mt-3 grid gap-1 sm:grid-cols-2">
+        <Toggle
+          checked={on}
+          onChange={(v) => onChange(v, fallback)}
+          label="Use my Claude subscription"
+          description="Each answer takes a few seconds longer than the API. Web searches for resources still use API credits."
+        />
+        <Toggle
+          checked={fallback}
+          onChange={(v) => onChange(on, v)}
+          label="Use API credits when it can't answer"
+          description="At your usage limit, or if Claude Code signs out. Off: writing ahead pauses until the subscription answers again."
+        />
+      </div>
+      <Button size="sm" variant="ghost" className="mt-2" onClick={() => cli.refetch()} loading={cli.isFetching}>
+        <RefreshCw className="h-4 w-4" /> Check again
+      </Button>
+    </Card>
+  )
+}

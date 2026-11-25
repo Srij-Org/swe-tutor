@@ -27,7 +27,7 @@ from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import mastery, scheduler
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, prompts
-from swe_tutor.llm.client import _price, budget_status, friendly_error, llm, text_of
+from swe_tutor.llm.client import _price, budget_status, friendly_error, llm, subscription_on, text_of
 from swe_tutor.llm.schemas import ItemBatch, LessonContent
 
 log = logging.getLogger(__name__)
@@ -138,6 +138,8 @@ def _submit(scope: str) -> str | None:
     if not get_settings().anthropic_api_key:
         return None
     with session_scope() as db:
+        if scope == "mac" and subscription_on(db):
+            return None  # the Mac's questions are written on the subscription; the phone's still need the API
         if not get_setting(db, "overnight_batches") or pending(db, scope):
             return None
         if budget_status()["exceeded"]:

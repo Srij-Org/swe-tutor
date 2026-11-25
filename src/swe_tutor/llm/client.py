@@ -5,6 +5,8 @@ Responsibilities:
 - structured outputs via Pydantic, streaming for chat, web search for resource finding
 - server-side refusal fallbacks (on by default; can be switched off in Settings)
 - log every call's tokens and cost, and enforce the monthly budget
+- on the Mac, optionally answer through Claude Code on the learner's Claude subscription instead
+  of API credits (`claude_backend` setting, llm/claude_code.py), falling back to the API or pausing
 """
 
 import logging
@@ -12,17 +14,18 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any, TypeVar
 
 import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import LLMCall
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.llm import prompts
+from swe_tutor.llm import claude_code, prompts
 
 log = logging.getLogger(__name__)
 
@@ -107,6 +110,10 @@ class RateLimited(LLMError):
     pass
 
 
+class SubscriptionUnavailable(LLMError):
+    """The Claude subscription was chosen, but Claude Code can't answer (not installed or signed in)."""
+
+
 def _api_message(e: anthropic.APIError) -> str:
     """The human-readable message inside an API error body (not the raw JSON)."""
     body = getattr(e, "body", None)
@@ -181,6 +188,24 @@ def budget_status() -> dict[str, float | bool]:
         budget = float(get_setting(db, "monthly_budget_usd"))
     spent = month_spend()
     return {"spent": round(spent, 4), "budget": budget, "warn": spent >= 0.8 * budget, "exceeded": spent >= budget}
+
+
+def subscription_on(db: Any = None) -> bool:
+    """Calls go through Claude Code on the learner's subscription (Settings), never on the phone's
+    deployment (Vercel has no Claude Code)."""
+    from swe_tutor.capabilities import cloud
+
+    if cloud():
+        return False
+    if db is None:
+        with session_scope() as own:
+            return get_setting(own, "claude_backend") == "subscription"
+    return get_setting(db, "claude_backend") == "subscription"
+
+
+def claude_ready(db: Any) -> bool:
+    """Claude can be asked: an API key, or the subscription chosen."""
+    return bool(get_settings().anthropic_api_key) or subscription_on(db)
 
 
 def text_of(message: Any) -> str:
@@ -297,6 +322,55 @@ class LLM:
         self._check_stop(message)
         return message
 
+    # ------------------------------------------------------------ Claude subscription
+
+    def _route(self) -> tuple[bool, bool]:
+        """(use the subscription, fall back to the API when it can't answer)."""
+        with session_scope() as db:
+            on = subscription_on(db)
+            fallback = bool(get_setting(db, "subscription_fallback"))
+        return on, fallback
+
+    def _unavailable(self, purpose: str, model: str, fallback: bool, e: Exception, started: float) -> None:
+        """The subscription couldn't answer: return to use the API instead, or raise."""
+        self._log(purpose, model, error=f"subscription: {e}", started=started)
+        if fallback and get_settings().anthropic_api_key:
+            log.info("subscription unavailable for %s, using the API: %s", purpose, e)
+            return
+        if isinstance(e, claude_code.UsageLimit):
+            raise RateLimited(f"{e} To carry on now, switch Settings → Claude to API credits.") from e
+        raise SubscriptionUnavailable(
+            f"{e} Run `claude auth login` in Terminal to sign in to your Claude account, or switch "
+            "Settings → Claude back to API credits.") from e
+
+    def _log_subscription(self, purpose: str, model: str, result: dict[str, Any], started: float) -> None:
+        """Tokens as Claude Code reports them, at no cost: the subscription pays."""
+        u = result.get("usage") or {}
+        usage = SimpleNamespace(
+            input_tokens=u.get("input_tokens", 0), output_tokens=u.get("output_tokens", 0),
+            cache_read_input_tokens=u.get("cache_read_input_tokens", 0),
+            cache_creation_input_tokens=u.get("cache_creation_input_tokens", 0), server_tool_use=None)
+        self._log(purpose, model, SimpleNamespace(usage=usage, model=model), price_factor=0.0, started=started)
+
+    def _subscription(self, purpose: str, fallback: bool, call) -> Any:
+        """Run `call(model, effort)` (which returns (value, result)) on the subscription. None:
+        it couldn't answer and the API should."""
+        model, effort, _ = self._config(purpose)
+        started = time.perf_counter()
+        try:
+            value, result = call(model, effort)
+        except claude_code.Unavailable as e:
+            self._unavailable(purpose, model, fallback, e, started)
+            return None
+        except claude_code.Refusal as e:
+            self._log(purpose, model, error=f"refused: {e}", started=started)
+            raise Refused(f"Claude declined this request: {e}. Try rephrasing.") from e
+        except claude_code.CallFailed as e:
+            self._log(purpose, model, error=str(e), started=started)
+            raise LLMError(f"Claude Code: {e}") from e
+        self._log_subscription(purpose, model, result, started)
+        return value
+
     def batch_params(self, purpose: str, system: str, prompt: str, output: type[BaseModel],
                      max_tokens: int = 16000) -> dict[str, Any]:
         """Message params for one Message Batches request: same model, effort and system prompt as a
@@ -323,6 +397,17 @@ class LLM:
         messages: list[dict[str, Any]] | None = None,
     ) -> T:
         """One request whose reply is validated against a Pydantic model."""
+        on, fallback = self._route()
+        if on:
+            convo = messages or [{"role": "user", "content": prompt}]
+            schema = anthropic.transform_schema(output)
+            got = self._subscription(purpose, fallback, lambda model, effort: claude_code.structured(
+                model, effort, self._system(system), convo, schema))
+            if got is not None:
+                try:
+                    return output.model_validate(got)
+                except ValidationError as e:
+                    raise LLMError("Claude's reply was cut off or malformed. Try again.") from e
         model, kwargs = self._common(purpose, system, max_tokens)
         kwargs["messages"] = messages or [{"role": "user", "content": prompt}]
         kwargs["output_format"] = output
@@ -335,8 +420,18 @@ class LLM:
         """A plain-text request, optionally with server tools (e.g. web search).
 
         Server-tool turns can pause mid-way (stop_reason "pause_turn"); we resume them by
-        sending the paused assistant turn back, up to a few times.
+        sending the paused assistant turn back, up to a few times. With server tools it always uses
+        the API, whose search results callers read from the message (the subscription has none).
         """
+        on, fallback = self._route()
+        if on and not tools:
+            def call(model: str, effort: str) -> tuple[str, dict[str, Any]]:
+                result = claude_code.run(model, effort, self._system(system), messages)
+                return str(result.get("result") or ""), result
+
+            got = self._subscription(purpose, fallback, call)
+            if got is not None:
+                return CallResult(text=got, message=None)
         model, kwargs = self._common(purpose, system, max_tokens)
         if tools:
             kwargs["tools"] = tools
@@ -352,6 +447,31 @@ class LLM:
 
     def stream(self, purpose: str, system: str, messages: list[dict[str, Any]], max_tokens: int = 8000) -> Iterator[str]:
         """Stream text chunks (for the tutor chat and lessons)."""
+        on, fallback = self._route()
+        if on:
+            model, effort, _ = self._config(purpose)
+            started = time.perf_counter()
+            done: list[dict[str, Any]] = []
+            sent = False
+            try:
+                for chunk in claude_code.stream(model, effort, self._system(system), messages, done):
+                    sent = True
+                    yield chunk
+            except claude_code.Unavailable as e:
+                if sent:
+                    self._log(purpose, model, error=f"subscription: {e}", started=started)
+                    raise LLMError(f"Claude Code stopped part-way: {e}") from e
+                self._unavailable(purpose, model, fallback, e, started)  # returns only to use the API
+            except claude_code.Refusal as e:
+                self._log(purpose, model, error=f"refused: {e}", started=started)
+                yield "\n\n_(Claude declined to continue this reply. Try rephrasing your question.)_"
+                return
+            except claude_code.CallFailed as e:
+                self._log(purpose, model, error=str(e), started=started)
+                raise LLMError(f"Claude Code: {e}") from e
+            else:
+                self._log_subscription(purpose, model, done[0] if done else {}, started)
+                return
         model, kwargs = self._common(purpose, system, max_tokens)
         kwargs["messages"] = messages
         started = time.perf_counter()

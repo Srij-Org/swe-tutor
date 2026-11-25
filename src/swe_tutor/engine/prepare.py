@@ -37,7 +37,7 @@ from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, mastery
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate
-from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, RateLimited
+from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, RateLimited, SubscriptionUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -156,7 +156,7 @@ class Preparer:
                 self._paused_until = time.monotonic() + RATE_LIMIT_PAUSE
             self.last_error = str(e)
             retry = job.retries < 1
-        except (NoCredits, NoAPIKey) as e:
+        except (NoCredits, NoAPIKey, SubscriptionUnavailable) as e:
             log.warning("preparation stopped: %s", e)
             self.clear()
             with self._cv:

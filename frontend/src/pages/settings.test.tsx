@@ -14,6 +14,7 @@ let posts: string[]
 const SETTINGS = {
   settings: {
     models: { grade: 'claude-sonnet-5-5' }, monthly_budget_usd: 20, weekly_target_minutes: 300, server_side_fallbacks: true,
+    claude_backend: 'api', subscription_fallback: true,
     vault_git_autocommit: false, auto_find_resources: true, generation_concurrency: 3, overnight_batches: true, onboarded: true,
     learner_profile: '', strong_tracks: [],
   },
@@ -35,9 +36,11 @@ function showPage() {
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 
 let statusExtra: Record<string, unknown> = {}
+let claudeCode = { installed: true, signed_in: false, method: null, limited_minutes: 0 }
 
 beforeEach(() => {
   statusExtra = {}
+  claudeCode = { installed: true, signed_in: false, method: null, limited_minutes: 0 }
   vi.restoreAllMocks()
   puts = []
   posts = []
@@ -50,6 +53,7 @@ beforeEach(() => {
     }
     if (init?.method === 'POST') posts.push(url)
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'maths', name: 'Maths for ML' }, { id: 'python', name: 'Python' }], topics: [], edges: [] })
+    if (url.endsWith('/settings/claude-code')) return json(claudeCode)
     if (url.endsWith('/settings')) return json(stored)
     if (url.endsWith('/status')) return json({ api_key: true, vault_dir: '', vault_name: '', vault_exists: true, vault_error: null, onboarded: true, budget: { spent: 3, budget: 20, warn: false, exceeded: false }, ...statusExtra })
     if (url.endsWith('/curriculum/added')) return json([])
@@ -98,6 +102,33 @@ describe('unsaved settings', () => {
     expect(budget.value).toBe('20')
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
     expect(puts).toHaveLength(0)
+  })
+})
+
+describe('Your Claude subscription', () => {
+  it('says how to sign in, and Save switches answers to the subscription', async () => {
+    showPage()
+    expect(await screen.findByText(/claude auth login/)).toBeTruthy()
+    expect(screen.getByText('signed out')).toBeTruthy()
+    fireEvent.click(screen.getByText('Use my Claude subscription'))
+    fireEvent.click(screen.getByText("Use API credits when it can't answer"))
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toMatchObject({ settings: { claude_backend: 'subscription', subscription_fallback: false } })
+  })
+
+  it('shows when it is signed in', async () => {
+    claudeCode = { installed: true, signed_in: true, method: null, limited_minutes: 0 }
+    showPage()
+    expect(await screen.findByText('signed in')).toBeTruthy()
+    expect(screen.queryByText(/claude auth login/)).toBeNull()
+  })
+
+  it('is not offered on the phone', async () => {
+    statusExtra = { mode: 'cloud' }
+    showPage()
+    await screen.findByLabelText(/Monthly budget/)
+    expect(screen.queryByText('Your Claude subscription')).toBeNull()
   })
 })
 
