@@ -664,3 +664,27 @@ def test_a_finished_codebase_session_says_which_codebase_so_keep_going_continues
     assert sess.end(db, prep).summary["repo"]["prep"] is True
     daily = sess.end(db, sess.start_daily(db))
     assert "repo" not in daily.summary
+
+
+def test_a_study_session_teaches_up_to_four_topics_topping_up_with_the_concepts_it_uses(db, code, monkeypatch):
+    """A chain of prerequisites often has only one topic open at a time: the session doesn't stop
+    there, the other open concepts the codebase relies on fill it, after the path's."""
+    from swe_tutor.engine import frontier
+
+    repo, _ = imported(db, code)
+    graph = load_graph(db)
+    concepts = codebase.concept_topics(graph, repo)
+    for t in concepts:  # their groundwork known, so the concepts themselves are open
+        for a in graph.ancestors(t):
+            if a not in concepts:
+                mastery.infer_known(db, a, graph.topics[a].target_level)
+    db.flush()
+    edges = mastery.topic_edges(db)
+    open_concepts = [t for t in concepts if t in {f.topic_id for f in frontier.compute_frontier(graph, edges)}]
+    assert len(open_concepts) >= 2
+    one = open_concepts[0]
+    monkeypatch.setattr(frontier, "path_to", lambda *_: {one: 1})  # only one topic on the way, open
+    taught = list(dict.fromkeys(st["topic_id"] for st in codebase.plan_session(db, graph, repo)))
+    assert taught[0] == one  # the way to its first topic comes first
+    assert taught == open_concepts[: codebase.CONCEPT_TOPICS]  # then the other open concepts it uses
+    assert codebase.CONCEPT_TOPICS == codebase.SESSION_TOPICS == 4
