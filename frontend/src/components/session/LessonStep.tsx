@@ -604,7 +604,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       {/* Studying more is never blocked: another quarter hour of what comes next (on the Mac; the
           phone has its own Another-few-minutes on its Today). */}
       {!CLOUD && !diagnostic && !summary.mock ? (
-        <KeepGoing />
+        <KeepGoing repo={summary.repo} />
       ) : (
         <div className="flex justify-center gap-3">
           <LinkButton variant="primary" to="/">
@@ -617,24 +617,44 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   )
 }
 
-/** "Keep going": a new session of what comes next (POST /sessions/daily with `more`), never empty. */
-function KeepGoing() {
+/** "Keep going": a new session of what comes next (POST /sessions/daily with `more`), never empty.
+ * After a codebase session it carries on with that codebase (its next batch, or more of its
+ * interview prep), with the daily plan a click away. */
+function KeepGoing({ repo }: { repo?: SessionSummary['repo'] }) {
   const navigate = useNavigate()
+  const go = (r: { session_id: number }) => navigate(`/session/${r.session_id}`)
   const more = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes: 15, more: true }),
-    onSuccess: (r) => navigate(`/session/${r.session_id}`),
+    onSuccess: go,
     meta: { inline: true },
   })
+  const same = useMutation({
+    mutationFn: () => api.post<{ session_id: number }>(`/codebases/${repo!.slug}/${repo!.prep ? 'prep/' : ''}session`, {}),
+    onSuccess: go,
+    meta: { inline: true },
+  })
+  const failed = same.error ?? more.error
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap justify-center gap-3">
-        <Button variant="primary" autoFocus loading={more.isPending} onClick={() => more.mutate()}>
-          Keep going · 15 min
-        </Button>
+        {repo ? (
+          <>
+            <Button variant="primary" autoFocus loading={same.isPending} onClick={() => same.mutate()}>
+              Keep going on {repo.name}
+            </Button>
+            <Button loading={more.isPending} onClick={() => more.mutate()}>
+              Something else · 15 min
+            </Button>
+          </>
+        ) : (
+          <Button variant="primary" autoFocus loading={more.isPending} onClick={() => more.mutate()}>
+            Keep going · 15 min
+          </Button>
+        )}
         <LinkButton to="/">Back to Today</LinkButton>
         <LinkButton to="/map">See your map</LinkButton>
       </div>
-      {more.isError && <ErrorBox error={more.error} onRetry={() => more.mutate()} />}
+      {failed && <ErrorBox error={failed} onRetry={() => (same.error ? same : more).mutate()} />}
     </div>
   )
 }

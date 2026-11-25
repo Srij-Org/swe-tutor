@@ -107,7 +107,9 @@ in `api.ts`.
      review of their own (and not reviewed in the last 20 hours). Unlocks stay fast; what you're
      about to build on is retrieved first.
    - **Keep going** (`POST /sessions/daily` with `more`, the end-of-session button): another
-     quarter hour, without a second coding block. No daily session is ever empty: when the plan
+     quarter hour, without a second coding block. After a codebase session (`summary["repo"]`,
+     set in `session.end`) the button starts that codebase's next batch instead (its Study or its
+     prep endpoint), with the daily continuation as a second button. No daily session is ever empty: when the plan
      has nothing left, `session.keep_going_steps` takes a topic at its target a level deeper
      (deep tracks first), else reviews early the levels due soonest. Struggle that rests a level
      is counted in days, not sessions (`pace.STRUGGLE_DAYS`), since keeping going makes several.

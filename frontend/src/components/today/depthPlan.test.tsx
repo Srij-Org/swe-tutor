@@ -18,6 +18,7 @@ beforeEach(() => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'ai-eng', name: 'AI and LLM engineering' }, { id: 'python', name: 'Python' }, { id: 'repo-x', name: 'X' }], topics: [], edges: [] })
     if (url.endsWith('/sessions/daily')) return json({ session_id: 42, steps: 5 })
+    if (url.includes('/codebases/')) return json({ session_id: 43, steps: 4 })
     if (url.endsWith('/today')) return json({ streak: 0 })
     return json({})
   }))
@@ -77,6 +78,20 @@ describe('the end of a session', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep going · 15 min' }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.find((c) => c.url.endsWith('/sessions/daily'))?.body).toEqual({ minutes: 15, more: true })
+  })
+  it('after a codebase session, keeps going on that codebase', async () => {
+    const repo = { slug: 'news-analyser', name: 'News Analyser', prep: false }
+    wrap(<CompleteView summary={{ ...summary, repo }} />)
+    expect(screen.getByRole('button', { name: 'Something else · 15 min' })).toBeTruthy() // the daily plan stays a click away
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser' }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+    expect(calls.find((c) => c.method === 'POST')?.url).toMatch(/\/codebases\/news-analyser\/session$/)
+  })
+  it('after interview prep on a codebase, keeps going with its prep', async () => {
+    wrap(<CompleteView summary={{ ...summary, repo: { slug: 'news-analyser', name: 'News Analyser', prep: true } }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser' }))
+    expect(await screen.findByText('Session page')).toBeTruthy()
+    expect(calls.find((c) => c.method === 'POST')?.url).toMatch(/\/codebases\/news-analyser\/prep\/session$/)
   })
   it('not after a diagnostic', () => {
     wrap(<CompleteView summary={{ ...summary, known: [] } as SessionSummary} />)

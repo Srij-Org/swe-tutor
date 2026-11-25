@@ -34,7 +34,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from swe_tutor.capabilities import caps
 from swe_tutor.curriculum.loader import is_drill_topic, is_drill_track, is_repo_track
 from swe_tutor.db import leases
-from swe_tutor.db.models import Attempt, Explanation, Item, Resource, ReviewUnit, StudySession, Topic
+from swe_tutor.db.models import Attempt, Explanation, Item, Repo, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, difficulty, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
@@ -2334,6 +2334,9 @@ def end(db: Session, s: StudySession) -> StudySession:
 
         if mock.is_mock(s):
             summary["mock"] = mock.debrief(db, s)
+        elif s.kind == "codebase" and (repo := db.scalar(select(Repo).where(Repo.slug == s.state.get("repo")))):
+            # Its end screen's Keep going carries on with the same codebase (and the same kind of session).
+            summary["repo"] = {"slug": repo.slug, "name": repo.name, "prep": bool(s.state.get("prep"))}
     s.summary = summary
     db.flush()
     if not caps()["vault"]:
