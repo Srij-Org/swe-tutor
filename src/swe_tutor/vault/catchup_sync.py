@@ -86,9 +86,14 @@ def _conflicts(db: Session) -> list[str]:
     from swe_tutor.engine.graph import load_graph
     from swe_tutor.vault import conflicts, notes
 
+    root = notes.get_vault().root
+    # Without the list of real notes the scan finds at least every copy, so when it finds none
+    # (nearly always) the topics needn't be fetched from the shared database every ten minutes.
+    if not conflicts.scan(root):
+        return []
     graph = load_graph(db)
     real = {notes.topic_rel(t) for t in graph.topics.values()}
-    return conflicts.scan(notes.get_vault().root, real)
+    return conflicts.scan(root, real)
 
 
 def run_now() -> dict[str, int]:

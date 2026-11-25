@@ -121,6 +121,27 @@ def test_the_phone_changes_only_its_own_settings(cloud):
     assert r.status_code == 403 and r.json()["code"] == "mac_only"
 
 
+def test_a_tick_with_nothing_new_skips_planning(cloud, monkeypatch):
+    """The tick runs every ten minutes, and planning reads much of the shared database (metered
+    as egress), so it plans only when something changed or a new part of the day began."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import StudySession
+    from swe_tutor.engine import prepare
+    from swe_tutor.llm import batch
+
+    planned = []
+    monkeypatch.setattr(batch, "collect_batches", lambda **_: 0)
+    monkeypatch.setattr(prepare, "prepare_planned", lambda: planned.append(1) or 0)
+    tick = lambda: cloud.post("/api/cron/tick", headers={"Authorization": "Bearer cron-secret"})  # noqa: E731
+    assert tick().json() == {"collected": 0, "prepared": 0}
+    assert tick().json()["unchanged"] is True
+    assert planned == [1]
+    with session_scope() as db:  # a session started (on the phone, say): the next tick plans again
+        db.add(StudySession(kind="pocket", state={}))
+    assert "unchanged" not in tick().json()
+    assert planned == [1, 1]
+
+
 def test_scheduled_calls_need_the_cron_secret(cloud):
     assert cloud.get("/api/cron/daily").status_code == 401
     assert cloud.get("/api/cron/daily", headers={"Authorization": "Bearer nope"}).status_code == 401

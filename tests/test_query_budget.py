@@ -120,3 +120,56 @@ def test_pages_make_a_fixed_number_of_queries(client, tmp_path):
     for path, budget in BUDGETS.items():
         assert big[path] <= budget, f"{path}: {big[path]} queries (budget {budget})"
         assert big[path] <= small[path] + 2, f"{path} grows with history: {small[path]} -> {big[path]} queries"
+
+
+# What the free Supabase plan meters is egress: every byte a query returns. Columns that hold an
+# answer, its feedback or a question's text are most of the database, and these are asked for all
+# the time (the menu every few minutes, the status bar), so they read only small columns. (A whole
+# Attempt row also brings its question: the relationship is selectin.)
+HEAVY = ("attempts.response", "attempts.feedback", "items.prompt", "items.data", "repos.profile,",
+         "study_sessions.state")
+FREQUENT = ("/api/pulse", "/api/status")
+
+
+def test_frequent_calls_read_no_answers_or_questions(client):
+    from sqlalchemy import event
+
+    from swe_tutor.db.base import get_engine
+
+    _seed(3)
+    seen: list[str] = []
+    listener = lambda conn, cursor, statement, *rest: seen.append(" ".join(statement.split()))  # noqa: E731
+    event.listen(get_engine(), "before_cursor_execute", listener)
+    try:
+        for path in FREQUENT:
+            seen.clear()
+            assert client.get(path).status_code == 200
+            # (the open session's state is one row, and needed to show where it's up to)
+            heavy = [s for s in seen if any(col in s for col in HEAVY) and "study_sessions.ended_at IS NULL" not in s]
+            assert heavy == [], f"{path} reads large columns: {heavy}"
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", listener)
+
+
+def test_studied_lessons_sees_new_and_open_sessions_after_caching(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import StudySession
+    from swe_tutor.engine import stats
+
+    now = datetime.now(UTC)
+    with session_scope() as db:
+        db.add(StudySession(kind="daily", started_at=now, ended_at=now,
+                            state={"history": [{"type": "lesson", "topic_id": "py-loops", "level": 1}]}))
+        open_one = StudySession(kind="daily", started_at=now, state={"history": [], "current": None})
+        db.add(open_one)
+        db.flush()
+        open_id = open_one.id
+    with session_scope() as db:
+        assert stats.studied_lessons(db) == {("py-loops", 1)}
+    with session_scope() as db:  # the open session moves on to a lesson; a new one ends with another
+        db.get(StudySession, open_id).state = {"history": [], "current": {"type": "lesson", "topic_id": "py-conditionals",
+                                                                          "level": 2}}
+        db.add(StudySession(kind="daily", started_at=now, ended_at=now,
+                            state={"history": [{"type": "lesson", "topic_id": "tool-shell", "level": 1}]}))
+    with session_scope() as db:
+        assert stats.studied_lessons(db) == {("py-loops", 1), ("py-conditionals", 2), ("tool-shell", 1)}

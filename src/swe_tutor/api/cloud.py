@@ -157,12 +157,43 @@ def cron_daily() -> dict[str, Any]:
     return {"leases_pruned": leases.prune()}
 
 
+# The tick plans again within the same few hours only if something changed: reviews come due as the
+# day goes on, so each window gets one look even when nothing else happens.
+TICK_WINDOW_HOURS = 3
+
+
+def tick_mark(db) -> dict[str, Any]:
+    """What the next phone session's plan depends on, in a few tiny queries: new answers, questions
+    and sessions, a session ending, and the time of day (in windows)."""
+    from datetime import datetime
+
+    from sqlalchemy import func, select
+
+    from swe_tutor.db.models import Attempt, Item, StudySession
+
+    now = datetime.now().astimezone()
+    ended = db.scalar(select(func.max(StudySession.ended_at)))
+    return {"attempt": db.scalar(select(func.coalesce(func.max(Attempt.id), 0))),
+            "item": db.scalar(select(func.coalesce(func.max(Item.id), 0))),
+            "session": db.scalar(select(func.coalesce(func.max(StudySession.id), 0))),
+            "ended": ended.isoformat() if ended else "",
+            "window": f"{now.date().isoformat()} {now.hour // TICK_WINDOW_HOURS}"}
+
+
 @router.post("/cron/tick")
 def cron_tick() -> dict[str, Any]:
     """Every few minutes (Supabase pg_cron): collect overnight phone questions, then make sure the
-    next phone session's questions are written."""
+    next phone session's questions are written. Planning reads much of the database, which the free
+    plan counts as egress, so a tick where nothing changed since the last one stops here."""
+    from swe_tutor.db.settings_store import get_setting, set_setting
     from swe_tutor.engine import prepare
     from swe_tutor.llm import batch
 
     collected = batch.collect_batches(scope="phone", budget_s=120.0)
-    return {"collected": collected, "prepared": prepare.prepare_planned()}
+    with session_scope() as db:
+        if not collected and get_setting(db, "cloud_tick_mark") == tick_mark(db):
+            return {"collected": 0, "prepared": 0, "unchanged": True}
+    prepared = prepare.prepare_planned()
+    with session_scope() as db:
+        set_setting(db, "cloud_tick_mark", tick_mark(db))  # after: the questions it wrote count as seen
+    return {"collected": collected, "prepared": prepared}

@@ -2,12 +2,14 @@
 
 import itertools
 import statistics
+import weakref
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, load_only
 
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.models import Attempt, Item, LLMCall, ReviewUnit, StudySession
@@ -21,7 +23,8 @@ def _local_day(dt: datetime) -> date:
 
 
 def streak(db: Session) -> int:
-    days = {_local_day(a.created_at) for a in db.scalars(select(Attempt).where(
+    # Times only: a whole Attempt row brings its answer, feedback and question (every page asks this).
+    days = {_local_day(at) for at in db.scalars(select(Attempt.created_at).where(
         Attempt.created_at >= datetime.now(UTC) - timedelta(days=400)))}
     today = datetime.now().astimezone().date()
     start = today if today in days else today - timedelta(days=1)
@@ -60,7 +63,9 @@ def minutes_by_session(db: Session, sessions: list[StudySession]) -> dict[int, i
 
 
 def _sessions_since(db: Session, since: datetime) -> list[StudySession]:
-    return list(db.scalars(select(StudySession).where(StudySession.started_at >= since)))
+    """Sessions started since then, with their times only (a session's saved state is large)."""
+    return list(db.scalars(select(StudySession).where(StudySession.started_at >= since)
+                           .options(load_only(StudySession.id, StudySession.started_at, StudySession.ended_at))))
 
 
 def minutes_on(db: Session, day: date) -> int:
@@ -163,14 +168,31 @@ def spend(db: Session, days: int = 30) -> dict:
     }
 
 
+# Lessons in each finished session, by database: a finished session's steps don't change, so the
+# Mac fetches its state once, not on every daily plan, note and page (each a trip to the shared one).
+_LESSONS_IN: "weakref.WeakKeyDictionary[Engine, dict[tuple[int, datetime | None], frozenset]]" = (
+    weakref.WeakKeyDictionary())
+
+
+def _lessons_in(state: dict) -> frozenset[tuple[str, int]]:
+    steps = [*state.get("history", []), state.get("current") or {}]
+    return frozenset((step["topic_id"], step["level"]) for step in steps if step.get("type") == "lesson")
+
+
 def studied_lessons(db: Session) -> set[tuple[str, int]]:
     """(topic, level) of lessons you've opened in a session. A lesson isn't shown again once
-    studied, and lessons written ahead of time get no vault note until then."""
-    seen = set()
-    for s in db.scalars(select(StudySession)):
-        for step in [*s.state.get("history", []), s.state.get("current") or {}]:
-            if step.get("type") == "lesson":
-                seen.add((step["topic_id"], step["level"]))
+    studied, and lessons written ahead of time get no vault note until then. Only sessions not
+    seen finished before are fetched whole (an open one each time: it may move on)."""
+    known = _LESSONS_IN.setdefault(db.get_bind().engine, {})
+    sessions = db.execute(select(StudySession.id, StudySession.ended_at)).all()
+    fetch = [sid for sid, ended in sessions if ended is None or (sid, ended) not in known]
+    if fetch:
+        for sid, ended, state in db.execute(select(StudySession.id, StudySession.ended_at, StudySession.state)
+                                            .where(StudySession.id.in_(fetch))):
+            known[(sid, ended)] = _lessons_in(state or {})
+    seen: set[tuple[str, int]] = set()
+    for sid, ended in sessions:
+        seen |= known.get((sid, ended), frozenset())
     return seen
 
 

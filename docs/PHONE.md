@@ -37,7 +37,9 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
   are written for the phone and tagged `format: phone`. They're written:
   - overnight by the Mac's batch, for reviews due in the next three days (half price);
   - after each answer on the phone (background, up to a minute);
-  - every 10 minutes by Supabase pg_cron calling `/api/cron/tick`.
+  - every 10 minutes by Supabase pg_cron calling `/api/cron/tick`. A tick plans only when
+    something changed since the last one (new answers, questions or sessions) or a new three-hour
+    part of the day began; otherwise it makes four tiny queries and stops.
 
   Leases (`db/leases.py`) stop the Mac and the phone writing the same thing. The phone spends at
   most `cloud_daily_generation_usd` ($2) a day on writing questions.
@@ -46,6 +48,11 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
   it starts, and every 10 minutes, the Mac rewrites the notes for whatever changed on the phone
   (`vault/catchup_sync.py`). If iCloud keeps two copies of a note (you edited it on the phone
   while the Mac rewrote it), Settings lists the copy; nothing is ever deleted for you.
+- **Egress.** Supabase's free plan meters every byte the database sends back (5.5 GB a month), and
+  the Mac reads the same database too. So the calls made over and over read only small columns:
+  the menu's `/api/pulse` (every 5 minutes while the app is in view), `/api/status`, the tick and
+  the Mac's catch-up (`tests/test_query_budget.py` checks the first two never fetch answers or
+  question text). Supabase's Usage page shows the month so far.
 - **Backups.** Supabase's free tier has none to download, so the Mac snapshots the database
   daily into `data/backups/tutor-YYYYMMDD.db` (two weeks, plus six month-starts). Any snapshot
   is a database the Mac can run on.
