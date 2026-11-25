@@ -83,9 +83,10 @@ STATUSES = ("active", "archived")
 # A question you've answered comes back only once it's been this long (reviews of a repo topic
 # when its bank has nothing new): reusing it sooner would just test remembering the answer.
 REUSE_AFTER_DAYS = 14
-# Topics taught in one repo session, and concept topics on the way when none of its own are open yet.
-SESSION_TOPICS = 2
-CONCEPT_TOPICS = 2
+# Topics taught in one repo session, and concept topics on the way when none of its own are open yet
+# (topped up with other open concepts it uses when fewer than that are open on the way).
+SESSION_TOPICS = 4
+CONCEPT_TOPICS = 4
 
 
 def slugify(text: str) -> str:
@@ -504,9 +505,9 @@ def on_the_way(graph: Graph, edges: dict[str, int], repo: Repo) -> dict[str, Any
 
 def plan_session(db: Session, graph: Graph, repo: Repo, minutes: int | None = None) -> list[dict[str, Any]]:
     """A repo session: its topics' due reviews, then lessons and practice on the next of its own
-    topics you can start, in reading order. While none can start yet (their concepts aren't deep
-    enough), lessons on the concept topics in the way instead: those are curriculum topics, taught
-    as usual."""
+    topics you can start (up to SESSION_TOPICS), in reading order. While none can start yet (their
+    concepts aren't deep enough), lessons on the concept topics in the way instead, then other open
+    concepts it uses (up to CONCEPT_TOPICS in all): those are curriculum topics, taught as usual."""
     from swe_tutor.engine import scheduler, stats
     from swe_tutor.engine import session as sess
     from swe_tutor.engine.frontier import compute_frontier, path_order, path_to
@@ -534,8 +535,12 @@ def plan_session(db: Session, graph: Graph, repo: Repo, minutes: int | None = No
             need = {t: graph.topics[t].target_level for t in concept_topics(graph, repo)
                     if edges.get(t, 0) < graph.topics[t].target_level}
         frontier = {f.topic_id: f for f in compute_frontier(graph, edges)}
-        picks = [(t, frontier[t].level) for t in path_order(graph, need) if t in frontier
-                 and not is_repo_topic(graph, t)][:CONCEPT_TOPICS]
+        on_way = [t for t in path_order(graph, need) if t in frontier and not is_repo_topic(graph, t)]
+        # A chain of prerequisites often has only one or two open at a time: the other open concepts
+        # the codebase relies on (not yet at their depth) fill the session after them.
+        others = [t for t in concept_topics(graph, repo) if t in frontier and t not in on_way
+                  and edges.get(t, 0) < graph.topics[t].target_level]
+        picks = [(t, frontier[t].level) for t in (on_way + others)[:CONCEPT_TOPICS]]
     for topic_id, level in picks:
         block = sess.topic_block(db, topic_id, level, studied)
         # What it's for: a lesson on Python expressions in a News Analyser session says so.
