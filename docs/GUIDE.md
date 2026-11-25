@@ -124,6 +124,13 @@ each. Ways the app keeps that down:
 - Questions for tomorrow are written overnight at half price.
 - **Settings → Claude API** shows this month's spending and a monthly budget the app stops at.
 - The spend limit you set on platform.claude.com is the hard stop.
+- **Settings → Your Claude subscription**: if you pay for Claude (Pro or Max) and have
+  [Claude Code](https://claude.com/claude-code) on this computer, the app can use your plan
+  instead of API credits. Run `claude auth login` in Terminal once, press **Check again**,
+  switch on **Use my Claude subscription** and save. Each answer takes a few seconds longer, it
+  uses your plan's usage, and when you hit your usage limit it switches to API credits for a
+  while (or waits, if you turn that off). The phone, and web searches for resources, still use
+  API credits.
 
 ## The optional extras
 

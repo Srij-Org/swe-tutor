@@ -671,6 +671,19 @@ shares MLOps's lobe (`sharedRegion`, `frontend/src/brain/regions.ts`), since eve
 (e.g. `grade_deep`), which picks the model (Settings page) and effort level. Every call's
 tokens and cost go into `llm_calls`, which powers Progress → Spend and the monthly budget.
 
+**On the learner's Claude subscription** (`claude_backend: "subscription"`, Mac only): the same
+`structured`/`text`/`stream` calls run the `claude` command instead (`llm/claude_code.py`):
+print mode with the purpose's model and effort, the app's system prompt from a file, no tools,
+settings, hooks or MCP servers, an empty temp folder, and no API key in the child's environment
+(it would bill the API). Structured replies use `--json-schema` and come back validated against
+the same Pydantic model; a conversation is sent as one transcript; streams read `stream-json`
+text deltas. Two run at once. Calls are logged with their tokens at $0, so the budget doesn't
+apply. A usage limit (HTTP 429) stops subscription calls for 15 minutes; then, and when Claude
+Code is signed out, `subscription_fallback` uses the API if there's a key, else raises
+`RateLimited`/`SubscriptionUnavailable` and the writers pause. Calls with server tools (web
+search) stay on the API, whose result blocks their callers read, and the Mac's overnight batch
+isn't sent (the phone's still is).
+
 Question kinds by track and level are in `generate.kinds_for`. Maths is quizzed by doing, never
 by prose: numbers and expressions to produce (checked with sympy, `runner/numeric.py`; the
 chain rule is tested by differentiating compositions and backpropagating through small graphs),

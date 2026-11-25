@@ -31,6 +31,9 @@ for the phone). Frontend uses pnpm.
   dir and the real vault (`~/Documents/Obsidian/SWE Brain`).
 - Claude calls go only through `llm/client.py` (per-purpose model routing, cost log, budget,
   server-side refusal fallbacks). Defaults: Sonnet 5.5 for routine work, Opus 5.5 for judgement.
+  With `claude_backend: "subscription"` (Mac only) the same calls run Claude Code on the learner's
+  Claude account (`llm/claude_code.py`); new call paths go through `structured`/`text`/`stream` so
+  both backends serve them.
   A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
   `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
 - Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix.

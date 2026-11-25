@@ -66,6 +66,12 @@ DEFAULTS: dict[str, Any] = {
     # days, Lally et al., 2010). 420 is about an hour a day.
     "weekly_target_minutes": 420,
     "server_side_fallbacks": True,
+    # "subscription": on the Mac, Claude answers through Claude Code signed in to your Claude
+    # account (llm/claude_code.py), not API credits. "api": the API key in .env.
+    "claude_backend": "api",
+    # When the subscription can't answer (usage limit, signed out), use API credits if there's a key;
+    # off: wait until it can.
+    "subscription_fallback": True,
     "vault_git_autocommit": True,
     # Search for resources in the background when a new topic's lesson starts. Off by default: the
     # topic page's Find resources button searches when you want them (each search is $0.05-0.10).

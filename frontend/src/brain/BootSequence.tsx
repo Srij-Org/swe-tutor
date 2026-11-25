@@ -23,7 +23,8 @@ export function bootLines(b?: BrainData, t?: Pick<Pulse, 'ready'>, s?: StatusDat
   }
   if (t) lines.push({ key: 'frontier', text: `${t.ready} ready to start`, tone: 'ok' })
   if (s) {
-    lines.push({ key: 'claude', text: s.api_key ? 'connected' : 'no api key', tone: s.api_key ? 'ok' : 'warn' })
+    const ready = s.claude_ready ?? s.api_key
+    lines.push({ key: 'claude', text: ready ? 'connected' : 'no api key', tone: ready ? 'ok' : 'warn' })
     lines.push({ key: 'vault', text: s.vault_error ? 'not updating' : 'synced', tone: s.vault_error ? 'warn' : 'ok' })
     lines.push({
       key: 'budget',
