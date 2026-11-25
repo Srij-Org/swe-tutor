@@ -805,6 +805,7 @@ mark.concept-mark.is-active {
 }
 .vt-page { view-transition-name: page; }
 .vt-frame { view-transition-name: frame; }
+.vt-rail { view-transition-name: rail; } /* every name once on a page, or the transition aborts */
 ::view-transition-old(page) {
   animation: vt-out 0.26s cubic-bezier(0.33, 0, 0.67, 1) both;
 }

@@ -310,6 +310,27 @@ def decide_proposals(app_id: int, body: ProposalsBody, db: Session = Depends(get
     return {**detail(db, app), "added": added}
 
 
+class MockBody(BaseModel):
+    application_id: int | None = None  # none: the built-in practice questions
+    minutes: int
+    rounds: list[str]
+
+
+@router.post("/interviews/mock")
+def start_mock(body: MockBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A timed mock interview: knowledge, coding and design rounds in one sitting, then the debrief."""
+    from swe_tutor.engine import interview_mock
+
+    need("interviews", "Interview prep")
+    app = _app(db, body.application_id) if body.application_id is not None else None
+    try:
+        s = interview_mock.start_mock(db, app, body.minutes, body.rounds)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    db.commit()
+    return {"session_id": s.id, "steps": len(s.state["queue"]), "dropped": s.state["mock"]["dropped"]}
+
+
 @router.post("/interviews/{app_id}/drill")
 def start_drill(app_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Start an open-ended drill for the application (an open drill ends first)."""

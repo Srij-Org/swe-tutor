@@ -1,4 +1,4 @@
-// A codebase's timed mock (engine/codebase_mock.py): its one timer in the session header, the
+// A timed mock (engine/mock.py: a codebase's or a general interview's): its one timer in the session header, the
 // "recorded" reply in place of marks while it runs, and the debrief at the end.
 import clsx from 'clsx'
 import { CheckCircle2, Clock, Timer } from 'lucide-react'
@@ -16,6 +16,10 @@ export const TASK_LABEL: Record<string, string> = {
   authorship: 'Explain code you built with AI help',
   history: 'Its history',
   navigate: 'Find your way round',
+  // A general interview mock's rounds (engine/interview_mock.py)
+  knowledge: 'Role knowledge',
+  coding: 'Coding',
+  design: 'System design',
 }
 
 /** mm:ss, or h:mm:ss over an hour. */

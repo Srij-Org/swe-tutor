@@ -73,6 +73,19 @@ A practice question asking for one section of a design answer is a design questi
 with `interview.section` (0-4) and `interview.givens` (what the earlier sections settled). Built-in
 ML design questions carry `interview.ml: true`.
 
+## Timed mock interviews
+
+Once drills have written some questions, **Timed mock interview** (on the Interviews page) runs a
+sitting as an interview would: the rounds you choose, in order (a few role-knowledge questions, one
+coding question whose hidden tests decide it, then one system design question asked whole, every
+section in turn), against one timer of 45, 60 or 90 minutes. The questions come from the application
+you pick, then the built-in practice questions (or only those). Nothing is written on the spot, so a
+round with no questions yet, or one that doesn't fit the length, is left out and the debrief says so.
+While it runs, answers are marked but the marks wait; when time is up you may finish the answer
+you're on. The debrief lists every question by round with its mark, feedback and time against its
+budget, counting one not reached as 0. (`engine/interview_mock.py` plans it; the timer, the held-back
+marks and the debrief are shared with codebase mocks in `engine/mock.py`.)
+
 ## Key terms: the subject before the question
 
 A design question leans on words you may not know yet: a rate limiter needs token buckets and 429
