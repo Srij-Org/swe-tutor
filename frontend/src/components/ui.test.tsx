@@ -98,6 +98,28 @@ describe('Tip (a hint keyboards and screen readers can reach)', () => {
     fireEvent.blur(host)
     expect(tip.className).toContain('group-focus-within/tip:block')
   })
+
+  it('stays on screen: opens below when there is no room above, and moves in from the right edge', () => {
+    // A hint at the very top of the window (the session's "12 right" line) used to open above it, off screen.
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+    vi.stubGlobal('innerWidth', 1000)
+    vi.stubGlobal('innerHeight', 800)
+    const { container } = render(<Tip text="Since you opened this session">12 right</Tip>)
+    const host = container.firstElementChild as HTMLElement
+    const tip = screen.getByRole('tooltip', { hidden: true })
+    host.getBoundingClientRect = () => rect(900, 4, 80, 18)
+    tip.getBoundingClientRect = () => rect(900, -30, 220, 30)
+    fireEvent.mouseEnter(host)
+    expect(tip.className).toContain('top-full')
+    expect(tip.className).not.toContain('bottom-full')
+    expect(parseFloat(tip.style.left)).toBeLessThanOrEqual(1000 - 8 - 220 - 900) // pulled in from the right
+    host.getBoundingClientRect = () => rect(100, 400, 80, 18)
+    fireEvent.focus(host)
+    expect(tip.className).toContain('bottom-full') // room above: above, as before
+    expect(tip.style.left).toBe('0px')
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('expectAccessible (the axe check page tests use)', () => {

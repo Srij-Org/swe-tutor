@@ -906,18 +906,41 @@ export function TrackBar({ name, value, right, title }: { name: string; value: n
   )
 }
 
+type TipPlace = { below: boolean; left: number }
+const TIP_GAP = 6 // mb-1.5 / mt-1.5
+const TIP_MARGIN = 8 // the closest a hint comes to the window's edge
+
+/** Where a hint goes: above its anchor unless that runs off the top, lined up with the anchor's
+ * left edge unless that runs off a side (`left` is relative to the anchor). */
+export function tipPlace(anchor: DOMRect, tip: { width: number; height: number }, viewWidth: number): TipPlace {
+  const below = anchor.top - TIP_GAP - tip.height < TIP_MARGIN
+  const overRight = anchor.left + tip.width - (viewWidth - TIP_MARGIN)
+  return { below, left: Math.max(-Math.max(0, overRight), TIP_MARGIN - anchor.left) }
+}
+
 /** A hint that a `title` would hide from keyboards, touch and screen readers: it shows on hover and
  * on focus, stays while the pointer is over it, closes with Esc (WCAG 1.4.13), and describes what it
  * wraps. `focusable={false}` when what it wraps is already a control. */
 export function Tip({ text, children, className, focusable = true }: { text?: ReactNode; children: ReactNode; className?: string; focusable?: boolean }) {
   const id = useId()
   const [closed, setClosed] = useState(false)
+  const tipRef = useRef<HTMLSpanElement>(null)
+  const [place, setPlace] = useState<TipPlace>({ below: false, left: 0 })
   if (!text) return <span className={clsx('inline-flex', className)}>{children}</span>
+  // Measured as it opens (CSS shows it on hover or focus): a hint at the top of the window opens
+  // below instead, and one near a side moves in, so it's always on screen.
+  const fit = (e: { currentTarget: HTMLElement }) => {
+    const box = tipRef.current?.getBoundingClientRect()
+    if (!box?.width) return // not shown yet
+    setPlace(tipPlace(e.currentTarget.getBoundingClientRect(), box, window.innerWidth))
+  }
   return (
     <span
       className={clsx('group/tip relative inline-flex', className)}
       tabIndex={focusable ? 0 : undefined}
       aria-describedby={id}
+      onMouseEnter={fit}
+      onFocus={fit}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !closed) {
           e.stopPropagation()
@@ -931,8 +954,11 @@ export function Tip({ text, children, className, focusable = true }: { text?: Re
       <span
         role="tooltip"
         id={id}
+        ref={tipRef}
+        style={{ left: place.left }}
         className={clsx(
-          'absolute bottom-full left-0 z-40 mb-1.5 hidden w-max max-w-64 border border-border-strong bg-surface px-2 py-1 text-left text-xs leading-snug font-normal tracking-normal whitespace-normal text-text normal-case shadow-lift',
+          place.below ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
+          'absolute z-40 hidden w-max max-w-64 border border-border-strong bg-surface px-2 py-1 text-left text-xs leading-snug font-normal tracking-normal whitespace-normal text-text normal-case shadow-lift',
           !closed && 'group-hover/tip:block group-focus-within/tip:block',
         )}
       >
