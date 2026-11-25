@@ -2,7 +2,9 @@
 
 You pick a length (MOCK_LENGTHS) and the rounds. The mock asks them in an interview's order:
 **knowledge** (a few quick role questions), then one **coding** question whose hidden tests decide
-it, then one **design** question asked whole, every section in turn. Questions come from the
+it, then an **AI-allowed coding** round if you choose one (a small project changed with the AI
+assistant beside you, from the practice bank: llm/interview.py grade_ai_round marks it), then one
+**design** question asked whole, every section in turn. Questions come from the
 application's own bank first, then the built-in practice bank (or the practice bank alone, with no
 application), never written on the spot: a timer can't wait for a writer. A round that doesn't
 fit the length, or has nothing written for it yet, is left out and named in the debrief.
@@ -22,20 +24,23 @@ from swe_tutor.db.models import Item, JobApplication, StudySession
 from swe_tutor.engine import interview, ladder
 
 MOCK_LENGTHS = (45, 60, 90)
-ROUND_ORDER = ("knowledge", "coding", "design")
+ROUND_ORDER = ("knowledge", "coding", "ai", "design")
 KNOWLEDGE_QUESTIONS = 3
 # Kinds a mock can't ask in the app: a link out to LeetCode is answered elsewhere.
 NOT_IN_A_MOCK = ("linkout",)
 
 
 def _bank(db: Session, app: JobApplication, rnd: str) -> list[Item]:
-    """An application's unanswered questions for a round, first in a design set (or alone)."""
+    """An application's unanswered questions for a round, first in a design set (or alone). The
+    AI round ("ai") asks coding questions written for it (interview.is_ai_round), and only it does."""
     answered = interview._answered_ids(db, app.id)
     rows = db.scalars(select(Item).where(Item.application_id == app.id, Item.retired.is_(False)).order_by(Item.id))
     out = []
     for i in rows:
         meta = i.data.get("interview") or {}
-        if meta.get("round") != rnd or i.id in answered or i.kind in NOT_IN_A_MOCK:
+        if meta.get("round") != ("coding" if rnd == "ai" else rnd) or i.id in answered or i.kind in NOT_IN_A_MOCK:
+            continue
+        if interview.is_ai_round(i) != (rnd == "ai"):
             continue
         if meta.get("term"):
             continue  # a key-term check (a card, then a one-minute question): drills teach those
@@ -68,7 +73,9 @@ def _round_steps(
     db: Session, owner: JobApplication, rnd: str, picks: list[Item], app: JobApplication | None
 ) -> list[dict[str, Any]]:
     if rnd != "design":
-        return [interview._step(owner, i, mock=True, budget=_minutes(app, i, rnd)) for i in picks]
+        # (The debrief names an AI round as one: its questions are coding ones.)
+        return [interview._step(owner, i, mock=True, budget=_minutes(app, i, rnd), **({"mock_round": rnd} if rnd == "ai" else {}))
+                for i in picks]
     first = picks[0]
     stages = interview.set_items(db, first)
     ordered = [stages[k] for k in sorted(stages)]

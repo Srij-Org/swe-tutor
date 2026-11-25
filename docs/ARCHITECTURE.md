@@ -467,8 +467,13 @@ in `api.ts`.
       correctness (a failing test caps the score at 0.7); Run shows only the visible examples,
       and only if the company's interviews run code. Clarifying questions go to the interviewer
       (`interviewer:` thread, in character, never a hint); tutor hints count as hints. In
-      AI-allowed rounds an AI pair (`pair:` thread) may write code: its chat is marked (`ai_use`)
-      and the answer counts at half weight. Technique is marked once its round's primer has been
+      AI-allowed rounds an AI pair (`pair:` thread, the step's **AI assistant** panel, never a hint)
+      may write code: its chat is marked (`ai_use`) and the answer counts at half weight. A mock's
+      **AI round** (`interview.ai_round` items, practice bank only, never in drills) is a multi-file
+      project run with `run_project`: `POST /sessions/{id}/ai-round/run` keeps each test run on the
+      step, and `grade_ai_round` (Opus, essential) marks decomposition, steering, verification and
+      explanation, capped by the hidden tests; it counts in full on `agt-coding-with-agents` and
+      `agt-verification`, half on the problem's topic. Technique is marked once its round's primer has been
       shown. The model answer is always shown; a miss brings the lesson for its weakest topic,
       then a similar question, and the problem comes back later rather than now.
     - **Your past work** is an entry whose profile has `experience: true`: deep dives on what you

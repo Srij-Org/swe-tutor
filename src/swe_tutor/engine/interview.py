@@ -502,7 +502,7 @@ def pick_next(db: Session, graph: Graph, s: "StudySession", app: JobApplication,
 
     answered = _answered_ids(db, app.id)
     bank = [i for i in db.scalars(select(Item).where(Item.application_id == app.id, Item.retired.is_(False)))
-            if i.id not in answered and i.id not in exclude]
+            if i.id not in answered and i.id not in exclude and not is_ai_round(i)]
     has_cv = bool(cv_text(db).strip())
     cv_due = has_cv and own_work_due
     waiting = False  # a design unit is waiting on key-term checks already queued
@@ -691,7 +691,13 @@ def practice_bank(db: Session, app: JobApplication, exclude: set[int]) -> list["
         return []
     answered = _answered_ids(db, practice.id)
     return [i for i in db.scalars(select(Item).where(Item.application_id == practice.id, Item.retired.is_(False)))
-            if i.id not in answered and i.id not in exclude]
+            if i.id not in answered and i.id not in exclude and not is_ai_round(i)]
+
+
+def is_ai_round(item: "Item") -> bool:
+    """An AI-allowed coding round's task (curriculum/interview/practice/ai-round.yaml): a small
+    project changed with the AI assistant beside you, asked only in a mock's AI round."""
+    return bool((item.data.get("interview") or {}).get("ai_round"))
 
 
 def ladder_pick(db: Session, app: JobApplication, rnd: str, pool: list["Item"], state: dict[str, Any],
@@ -1018,7 +1024,8 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
     seen = list(get_setting(db, "interview_primers_seen") or [])
     primer = None
     climbing = ladder_payload(db, s, step, item, app)
-    if rnd not in seen and climbing is None:  # (on the ladder, the technique is taught in lessons)
+    # (On the ladder, the technique is taught in lessons; an AI round's task says how it's marked.)
+    if rnd not in seen and climbing is None and not is_ai_round(item):
         primer = PRIMERS.get(rnd)
         set_setting(db, "interview_primers_seen", seen + [rnd])
     exchange = [t for t in step.get("exchange", []) if t["by"] == "interviewer"]
@@ -1035,7 +1042,10 @@ def payload(db: Session, s: "StudySession", step: dict[str, Any], item: "Item") 
         "codebase": repo_name,
         "source": meta.get("source") or {}, "experience": app.company if app and is_experience(app) else None,
         "minutes": meta.get("minutes") or info["minutes"], "round_minutes": info["minutes"],
-        "can_run_code": info["can_run_code"], "ai_allowed": info["ai_allowed"],
+        "can_run_code": info["can_run_code"], "ai_allowed": info["ai_allowed"] or is_ai_round(item),
+        # An AI-allowed round: the project to change, its visible tests, and how often you've run them.
+        "ai_round": {"files": item.data.get("files") or {}, "example_tests": meta.get("example_tests") or "",
+                     "runs": len(step.get("runs") or [])} if is_ai_round(item) else None,
         "has_examples": bool(meta.get("example_tests")), "primer": primer,
         "follow_ups": [{"n": t["n"], "text": t["text"]} for t in exchange],
         "max_follow_ups": min(MAX_FOLLOW_UPS, len(meta.get("follow_ups") or [])),
@@ -1154,7 +1164,8 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     from swe_tutor.engine.codebase_prep import skeptical_for
 
     skeptical = skeptical_for(db, item)
-    if not dont_know and not plan_only and item.kind not in marker.QUICK_KINDS and asked < MAX_FOLLOW_UPS:
+    ai = is_ai_round(item)
+    if not dont_know and not plan_only and not ai and item.kind not in marker.QUICK_KINDS and asked < MAX_FOLLOW_UPS:
         db.commit()  # never hold a write lock during a Claude call
         n = marker.pick_followup(item, exchange, skeptical=skeptical)
         if n is not None:
@@ -1178,10 +1189,14 @@ def submit(db: Session, s: "StudySession", step: dict[str, Any], response: dict[
     pair = pair_chat(db, item.id, step.get("served_at"))
     db.commit()
     # Technique points count once you've been taught it: by the primer, or on the ladder by its lessons.
-    outcome = marker.grade_interview(item, exchange, stage, technique=rnd in seen or step.get("rung") is not None,
-                                     budget_minutes=(item.data.get("interview") or {}).get("minutes") or info["minutes"],
-                                     elapsed_ms=elapsed, dont_know=dont_know, pair=pair, plan_only=plan_only,
-                                     skeptical=skeptical)
+    budget = (item.data.get("interview") or {}).get("minutes") or info["minutes"]
+    if ai:  # the AI pair is allowed: never a hint, and how you used it is what's marked
+        outcome = marker.grade_ai_round(item, response, pair, step.get("runs") or [], budget_minutes=budget,
+                                        elapsed_ms=elapsed, dont_know=dont_know)
+    else:
+        outcome = marker.grade_interview(item, exchange, stage, technique=rnd in seen or step.get("rung") is not None,
+                                         budget_minutes=budget, elapsed_ms=elapsed, dont_know=dont_know, pair=pair,
+                                         plan_only=plan_only, skeptical=skeptical)
     attempt = Attempt(item_id=item.id, session_id=s.id, context="interview", response={"exchange": exchange},
                       dont_know=dont_know, confidence=confidence, duration_ms=elapsed, score=outcome.score,
                       feedback=outcome.feedback, hints_used=hints_used, assisted=bool(step.get("assisted")),
@@ -1236,6 +1251,8 @@ def evidence(graph: Graph, item: "Item", attempt: "Attempt") -> list[dict[str, A
     from swe_tutor.llm import interview as marker
 
     fb = attempt.feedback or {}
+    if fb.get("ai_round"):
+        return ai_round_evidence(graph, item, attempt)
     if attempt.dont_know or not fb.get("points"):
         return [{"topic_id": item.topic_id, "level": item.level, "score": float(attempt.score), "primary": True}]
     by_topic: dict[str, list[dict[str, Any]]] = {}
@@ -1255,6 +1272,56 @@ def evidence(graph: Graph, item: "Item", attempt: "Attempt") -> list[dict[str, A
     return out
 
 
+# An AI-allowed round counts in full on working with an agent and on checking its work (its
+# verification point's own score), and at half weight on the problem's own topic.
+AI_ROUND_TOPICS = (("agt-coding-with-agents", "score"), ("agt-verification", "verification"))
+
+
+def ai_round_evidence(graph: Graph, item: "Item", attempt: "Attempt") -> list[dict[str, Any]]:
+    fb = attempt.feedback or {}
+    score = float(attempt.score)
+    out = [{"topic_id": t, "level": evidence_level(graph, t, ROUND_LEVEL["coding"]),
+            "score": round(score if key == "score" else float(fb.get(key) or 0.0), 3),
+            "primary": n == 0, "full": True}
+           for n, (t, key) in enumerate(AI_ROUND_TOPICS) if t in graph.topics]
+    if item.topic_id in graph.topics and item.topic_id not in {e["topic_id"] for e in out}:
+        out.append({"topic_id": item.topic_id, "level": item.level, "score": round(score, 3), "primary": not out})
+    return out
+
+
+def run_ai_round(db: Session, s: "StudySession", files: dict[str, str], own_tests: str = "") -> dict[str, Any]:
+    """Run an AI round's visible tests (and any you wrote) on your files, without submitting. Each
+    run is kept on the step: the marker judges verification from them."""
+    from swe_tutor.db.models import Item
+    from swe_tutor.engine import session as study
+    from swe_tutor.llm import interview as marker
+    from swe_tutor.runner import code_runner
+
+    state = study._state(s)
+    step = state.get("current") or {}
+    item = db.get(Item, step["item_id"]) if step.get("type") == "interview" and step.get("item_id") else None
+    if item is None or not is_ai_round(item) or step.get("answered"):
+        raise ValueError("There's no AI-allowed round in progress to run")
+    tests = "\n\n".join(t for t in ((item.data.get("interview") or {}).get("example_tests") or "", own_tests)
+                        if t.strip())
+    edits = marker.ai_round_edits(item, files)
+    db.commit()  # never hold a write lock while the tests run
+    run = code_runner.run_project({**(item.data.get("files") or {}), **edits}, tests)
+    error = run.error or ("Timed out" if run.timed_out else "")
+    runs = [*(step.get("runs") or []), {"at": datetime.now(UTC).isoformat(), "passed": run.passed,
+                                         "total": run.total, "error": error[:300],
+                                         "own_tests": bool(own_tests.strip())}][-MAX_AI_RUNS:]
+    state = study._state(s)
+    state["current"] = {**state["current"], "runs": runs}
+    study._save(s, state)
+    return {"ran": run.total > 0, "passed": run.total > 0 and run.passed == run.total and not run.error,
+            "timed_out": run.timed_out, "output": run.output[-3000:], "error": error,
+            "count": {"passed": run.passed, "total": run.total}, "runs": len(runs)}
+
+
+MAX_AI_RUNS = 40
+
+
 def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], item: "Item", attempt: "Attempt") -> dict[str, Any]:
     """Mastery, the problem's own review schedule, the round's strictness, and (after a miss)
     teaching: the lesson for the weakest topic behind it, then a fresh similar question."""
@@ -1272,8 +1339,8 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
     for e in evs:
         ev = mastery.attempt_evidence(e["score"], confidence=attempt.confidence, hints_used=attempt.hints_used,
                                       assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice")
-        if e.get("technique"):
-            pass  # what the ladder teaches: counted in full
+        if e.get("technique") or e.get("full"):
+            pass  # what the ladder teaches, and what an AI round is about: counted in full
         elif (not e["primary"] and not step.get("repo")) or paired or guided:
             # (A codebase's own exchange counts on the concepts it shows at full weight, as its other
             # questions do: engine/codebase.py concept_evidence.)

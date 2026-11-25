@@ -42,6 +42,7 @@ export const PURPOSES: [string, string][] = [
   ['interviewer', 'The interviewer answering your clarifying questions'],
   ['grade_interview', 'Marking a whole interview exchange'],
   ['interview_pair', 'The AI pair in AI-assisted coding drills'],
+  ['grade_ai_round', 'Marking an AI-allowed coding round'],
 ]
 
 /** Spend by purpose: the model purposes, plus overnight batches (written at half price). */

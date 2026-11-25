@@ -534,6 +534,37 @@ tutor: the whole exchange, their answer and their answers to the interviewer's f
   to succeed: what was strong, what an interviewer would have noted as missing, and the one
   thing to do differently next time. No empty praise."""
 
+# An AI-allowed coding round (llm/interview.py grade_ai_round): a multi-file task done with an AI
+# assistant. The hidden tests decide whether it works; this marks how the learner got there.
+AI_ROUND_GRADER = f"""\
+You mark an AI-allowed coding round in a mock technical interview for a personal
+software-engineering tutor. The candidate had a small multi-file project, a task, and an AI coding
+assistant they were allowed to use freely. You see the task, their chat with the assistant, every
+time they ran tests (and what passed), their final files, the hidden tests' result, and their
+explanation of what they did.
+
+{LEARNER}
+
+Judge four things, each "yes", "partly" or "no" with a one-line note pointing at what shows it:
+- decomposition: they split the task into steps before or while delegating (read the code first,
+  named the pieces, asked for one change at a time) rather than pasting the whole task in.
+- steering: they gave the assistant clear specs and constraints, caught what it got wrong or
+  overreached on, and corrected it, keeping the design theirs.
+- verification: they checked the work themselves: ran the tests, added or asked for tests of edge
+  cases, read the code, and ran again after changes. Use the run history; a single run at the end
+  with no sign of reading the code is at most "partly". Never running anything is "no".
+- explanation: their explanation says what changed and why, where the risk is, and what they would
+  check next, in their own words, consistent with the files.
+
+Using the assistant is allowed and never counts against them by itself; letting it decide
+everything unchecked does. Judge the chat and the runs, not how much code they typed. An empty chat
+is fine if the files and runs show the work: then judge decomposition and steering on the
+explanation and the code.
+
+feedback: 3-6 sentences in second person, as an interviewer debriefing a candidate they want to
+succeed: what was strong, what an interviewer would have noted, and the one thing to do
+differently next time with an AI in the room. No empty praise."""
+
 # Codebases (llm/codebase_topup.py): more questions on a repo, written in the app when its bank runs
 # out. The import's checks (engine/repo_import.py) decide what's kept.
 CODEBASE_TOPUP = f"""\

@@ -10,26 +10,29 @@ import { api, ROUND_NAMES, type ApplicationSummary, type InterviewRound } from '
 import { Button, Card, ErrorBox, SectionHeader, Segmented } from '../ui'
 
 const LENGTHS = [45, 60, 90] // interview_mock.MOCK_LENGTHS
-const ROUNDS: InterviewRound[] = ['knowledge', 'coding', 'design']
+// interview_mock.ROUND_ORDER: "ai" is an AI-allowed coding round (a small project, the AI assistant beside you).
+type MockRound = InterviewRound | 'ai'
+const ROUNDS: MockRound[] = ['knowledge', 'coding', 'ai', 'design']
+const ROUND_LABEL: Record<MockRound, string> = { ...ROUND_NAMES, ai: 'AI-allowed coding' }
 
 export function MockInterview({ applications }: { applications: ApplicationSummary[] }) {
   const navigate = useNavigate()
   const ready = applications.filter((a) => a.status === 'active' && a.reviewed && !a.experience)
   const [appId, setAppId] = useState<number | null>(ready[0]?.id ?? null)
   const [minutes, setMinutes] = useState(60)
-  const [rounds, setRounds] = useState<InterviewRound[]>(['knowledge', 'coding'])
+  const [rounds, setRounds] = useState<MockRound[]>(['knowledge', 'coding'])
   const start = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/interviews/mock', { application_id: appId, minutes, rounds }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
-  const flip = (r: InterviewRound) => setRounds(rounds.includes(r) ? rounds.filter((x) => x !== r) : [...rounds, r])
+  const flip = (r: MockRound) => setRounds(rounds.includes(r) ? rounds.filter((x) => x !== r) : [...rounds, r])
   return (
     <Card className="p-5">
       <SectionHeader
         icon={Timer}
         title="Timed mock interview"
-        subtitle="One sitting, one timer: a few knowledge questions, a coding question whose tests decide it, a whole design question. Marks wait for the debrief at the end."
+        subtitle="One sitting, one timer: a few knowledge questions, a coding question whose tests decide it, an AI-allowed coding round if you want one, a whole design question. Marks wait for the debrief at the end."
       />
       <label className="mt-4 block text-sm">
         <span className="text-muted">Questions from</span>
@@ -58,7 +61,7 @@ export function MockInterview({ applications }: { applications: ApplicationSumma
               rounds.includes(r) ? 'border-accent bg-accent-soft text-accent' : 'border-border text-muted hover:text-text',
             )}
           >
-            {ROUND_NAMES[r]}
+            {ROUND_LABEL[r]}
           </button>
         ))}
       </div>
@@ -68,7 +71,9 @@ export function MockInterview({ applications }: { applications: ApplicationSumma
           <Timer className="h-4 w-4" /> Start mock
         </Button>
       </div>
-      <p className="mt-2 text-xs text-muted">A coding question takes about 25 minutes and a design question about 35; what doesn't fit is left out, and the debrief says what.</p>
+      <p className="mt-2 text-xs text-muted">
+        A coding question takes about 25 minutes, an AI-allowed round about 40 and a design question about 35; what doesn't fit is left out, and the debrief says what.
+      </p>
       {start.error && <ErrorBox error={start.error} />}
     </Card>
   )

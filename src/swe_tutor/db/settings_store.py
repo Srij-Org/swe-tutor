@@ -50,6 +50,7 @@ DEFAULTS: dict[str, Any] = {
         "interviewer": SONNET,  # answering your clarifying questions, in character
         "grade_interview": OPUS,  # marking a whole exchange
         "interview_pair": SONNET,  # the AI pair in AI-assisted coding drills
+        "grade_ai_round": OPUS,  # marking an AI-allowed coding round: how you used the AI, and the result
         # Codebase questions written in the app when its bank runs out (llm/codebase_topup.py); most
         # come from Claude Code (the codebase-profile skill). Each is checked against the code.
         "codebase_topup": SONNET,
