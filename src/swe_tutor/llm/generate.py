@@ -935,12 +935,19 @@ def answer_text(item: Item, response: dict) -> str:
     return response.get("text", "")
 
 
+def retest_item_ids(db: Session, attempt_id: int, exclude: set[int] | None = None) -> list[int]:
+    """The ids of questions written to re-test an answer that you haven't answered yet (ids only:
+    checking whether one is ready shouldn't fetch whole questions from the shared database)."""
+    ids = list(db.scalars(select(Item.id).where(Item.data["retest_of"].as_integer() == attempt_id,
+                                                Item.retired.is_(False)).order_by(Item.id)))
+    answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_(ids)))) if ids else set()
+    return [i for i in ids if i not in answered and i not in (exclude or set())]
+
+
 def retest_items(db: Session, attempt_id: int, exclude: set[int] | None = None) -> list[Item]:
     """Questions written to re-test an answer that you haven't answered yet."""
-    rows = list(db.scalars(select(Item).where(Item.data["retest_of"].as_integer() == attempt_id,
-                                              Item.retired.is_(False))))
-    answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([r.id for r in rows]))))
-    return [r for r in rows if r.id not in answered and r.id not in (exclude or set())]
+    ids = retest_item_ids(db, attempt_id, exclude)
+    return list(db.scalars(select(Item).where(Item.id.in_(ids)).order_by(Item.id))) if ids else []
 
 
 def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, list[str]]:

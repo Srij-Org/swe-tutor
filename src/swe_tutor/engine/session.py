@@ -472,10 +472,11 @@ def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
         return []
     last: dict[str, datetime] = {}  # when each topic was last in a coding block
     made = datetime.min.replace(tzinfo=UTC)  # when you last wrote code from scratch in one
-    for a in db.scalars(select(Attempt).join(Item).where(Item.topic_id.in_(learned), Attempt.context == "coding")):
-        when = scheduler._as_utc(a.created_at)
-        last[a.item.topic_id] = max(last.get(a.item.topic_id, when), when)
-        if a.item.kind == "code":
+    for at, topic_id, kind in db.execute(select(Attempt.created_at, Item.topic_id, Item.kind).join(Item)
+                                         .where(Item.topic_id.in_(learned), Attempt.context == "coding")):
+        when = scheduler._as_utc(at)
+        last[topic_id] = max(last.get(topic_id, when), when)
+        if kind == "code":
             made = max(made, when)
     writable = [t for t in learned if edges[t] >= 2]  # changing and writing code needs L2 (explain) first
     oldest = datetime.min.replace(tzinfo=UTC)

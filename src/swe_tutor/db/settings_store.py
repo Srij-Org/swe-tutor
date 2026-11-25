@@ -98,6 +98,8 @@ DEFAULTS: dict[str, Any] = {
     "cloud_daily_generation_usd": 2.0,
     # Bumped by "Sign out everywhere": every phone sign-in from before stops working (api/auth.py).
     "auth_epoch": 0,
+    # What the phone's last scheduled tick planned from; an unchanged tick skips planning (api/cloud.py).
+    "cloud_tick_mark": {},
     # How far the Mac has written the vault for changes made elsewhere (vault/catchup_sync.py).
     "vault_sync": {},
     # Topics you've chosen to work toward: the daily plan takes the path to them first (engine/frontier.py).

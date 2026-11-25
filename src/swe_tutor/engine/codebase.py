@@ -162,14 +162,21 @@ def concept_topics(graph: Graph, repo: Repo) -> list[str]:
     """The curriculum topics this repo relies on: the breakdown's concepts, and any proposals of
     its you approved."""
     profile = repo.profile or {}
-    ids = [c.get("topic_id") for c in profile.get("concepts", [])]
-    ids += [p.get("id") for p in profile.get("proposals", []) if p.get("status") == "added"]
+    return _concept_ids(graph, profile.get("concepts"), profile.get("proposals"))
+
+
+def _concept_ids(graph: Graph, concepts: list | None, proposals: list | None) -> list[str]:
+    ids = [c.get("topic_id") for c in concepts or []]
+    ids += [p.get("id") for p in proposals or [] if p.get("status") == "added"]
     return list(dict.fromkeys(t for t in ids if t in graph.topics and not is_repo_topic(graph, t)))
 
 
 def concept_goals(db: Session, graph: Graph) -> list[str]:
-    """Every active repo's concept topics: they join your goals while it's active."""
-    return list(dict.fromkeys(t for r in active(db) for t in concept_topics(graph, r)))
+    """Every active repo's concept topics: they join your goals while it's active. Only the two
+    parts of each profile it needs: a whole profile is large, and every daily plan asks this."""
+    rows = db.execute(select(Repo.profile["concepts"], Repo.profile["proposals"])
+                      .where(Repo.status == "active").order_by(Repo.created_at))
+    return list(dict.fromkeys(t for concepts, proposals in rows for t in _concept_ids(graph, concepts, proposals)))
 
 
 def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev: mastery.Evidence) -> list[str]:

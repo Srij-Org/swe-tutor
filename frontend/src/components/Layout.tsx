@@ -21,7 +21,9 @@ let warned = false
 export function Layout() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: 60_000 })
   // Not /today: that starts writing the session's questions ahead (paid), which only Today should.
-  const pulse = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: 60_000 })
+  // Every 5 minutes (and on coming back to the window): each call reads the shared database, which
+  // the free plan meters as egress.
+  const pulse = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: 300_000 })
   const [paletteOpen, setPalette] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   // One layer at a time: opening the palette puts the menu away (its keys would act on what you type).

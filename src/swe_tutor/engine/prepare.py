@@ -405,7 +405,7 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
             if generate.cached_lesson(db, need.topic_id, need.level, since=need.since) is None:
                 missing.append(need)
         elif need.kind == "retest":
-            if not generate.retest_items(db, need.attempt_id, exclude):
+            if not generate.retest_item_ids(db, need.attempt_id, exclude):
                 missing.append(need)
         elif need.kind == "build":
             if not generate.build_items(db, list(need.topics), exclude):
@@ -437,7 +437,7 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
         elif step["type"] == "lesson":
             out.append(generate.cached_lesson(db, step["topic_id"], step["level"], since=step.get("reteach")) is not None)
         elif step["type"] == "retest" and not step.get("item_id"):
-            out.append(bool(generate.retest_items(db, step["of"], exclude)))
+            out.append(bool(generate.retest_item_ids(db, step["of"], exclude)))
         elif step["type"] == "build" and not step.get("item_id"):
             out.append(bool(generate.build_items(db, step["topics"], exclude)))
         elif step["type"] == "interview" and not step.get("item_id"):
@@ -513,7 +513,7 @@ def _write_retest(attempt_id: int, exclude: frozenset[int] = frozenset()) -> Non
         graph = load_graph(db)
         if attempt is None or attempt.item.topic_id not in graph.topics:
             return
-        if not generate.retest_items(db, attempt_id, set(exclude)):
+        if not generate.retest_item_ids(db, attempt_id, set(exclude)):
             generate.write_retest(db, graph, attempt)
 
 
