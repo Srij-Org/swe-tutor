@@ -1,20 +1,21 @@
-# The offline tests (ruff, tsc, pytest, vitest) for each pull request.
+# The offline tests (ruff, tsc, pytest, vitest), on GitHub's machines: only when started by hand
+# (Actions -> Tests -> Run workflow), so pull requests spend no Actions minutes. The check that gates a
+# merge is `make check` on the Mac, before the pull request is opened; then it is merged straight away.
 #
-# Minutes: on a private repo GitHub counts macOS minutes ten times and Windows twice, so a run on all
-# three cost ~85 of the plan's 2,000 a month (macOS ~50 of them, for 5 real minutes). So:
-# - Linux runs on every pull request: the tests are offline and mostly the same everywhere, and
-#   `make check` runs them on macOS on the Mac before each push.
-# - macOS and Windows run only after Linux passes, and only when the change touches code that
-#   behaves differently by platform (the runner's sandboxes, the desktop app, file locks and paths,
-#   the installers, dependencies), when the pull request has the `full-ci` label, or when started by
-#   hand (Actions -> Tests -> Run workflow; do that after changing this file, whose steps Linux runs).
-#   tests/test_installers.py checks the list below names every file that branches on the platform.
+# A run is Linux alone unless you pick "all", which adds macOS and Windows after Linux passes: worth
+# it after changing code that behaves differently by platform (the runner's sandboxes, the desktop
+# app, file locks and paths, the installers, dependencies). On a private repo GitHub counts macOS
+# minutes ten times and Windows twice.
 name: Tests
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: "linux alone, or all (adds macOS and Windows)"
+        type: choice
+        options: [linux, all]
+        default: linux
 
 concurrency:
   group: tests-${{ github.ref }}
@@ -27,30 +28,10 @@ env:
 jobs:
   linux:
     name: ubuntu-latest
-    # Labelling re-runs only for `full-ci`.
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      platform: ${{ steps.changes.outputs.platform }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2 # the pull request's merge commit and the base it's merged into
-
-      - name: Does it touch platform-specific code?
-        id: changes
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "platform=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          changed=$(git diff --name-only HEAD^1 HEAD)
-          echo "$changed"
-          # Keep in step with the files that branch on the platform (grep sys.platform, os.name, darwin).
-          if echo "$changed" | grep -qE '^(src/swe_tutor/runner/|src/swe_tutor/desktop\.py|src/swe_tutor/__init__\.py|src/swe_tutor/db/leases\.py|src/swe_tutor/vault/writer\.py|scripts/|Install SWE Tutor|pyproject\.toml|uv\.lock|\.python-version|frontend/package\.json|frontend/pnpm-lock\.yaml|Makefile)'; then
-            echo "platform=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "platform=false" >> "$GITHUB_OUTPUT"
-          fi
 
       # The vault and codebase tests make git commits.
       - &git
@@ -99,9 +80,7 @@ jobs:
   other-os:
     name: ${{ matrix.os }}
     needs: linux
-    if: >-
-      needs.linux.outputs.platform == 'true' ||
-      contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: inputs.platforms == 'all'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

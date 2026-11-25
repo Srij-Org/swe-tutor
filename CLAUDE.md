@@ -55,9 +55,9 @@ for the phone). Frontend uses pnpm.
 `make test` (pytest in parallel via pytest-xdist, then vitest; keep it fast and offline, and keep each
 test independent: no shared files, ports or state outside `tmp_path` and the conftest fixtures; `-n0`
 runs pytest in one process, for a debugger), `make check` (ruff + tsc + tests),
-`make build`, `make dev` (API :8765 with reload + Vite :5173). CI (`.github/workflows/test.yml`) runs Linux on each
-pull request, and macOS and Windows only for platform-specific files, the `full-ci` label or a run by
-hand: macOS minutes count ten times, so run `make check` locally before pushing. Frontend tests sit beside the code
+`make build`, `make dev` (API :8765 with reload + Vite :5173). CI is local: `make check` on the Mac
+gates every pull request, which is merged as soon as it passes. GitHub Actions run only by hand
+(`.github/workflows/test.yml`, `installer.yml`), so pull requests spend no Actions minutes. Frontend tests sit beside the code
 (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic, and components driven
 like a user (keys, clicks) against a faked `fetch`. A new page, step type or question kind gets one.
 
@@ -168,4 +168,4 @@ For non-technical people, via `Install SWE Tutor.command` (Mac, `scripts/install
 Tutor.cmd` (Windows, `scripts/install.ps1`, plain ASCII, with `scripts/launch.ps1` behind its shortcuts):
 both download pinned, checksummed uv and Node into `.tools/`. The versions and checksums live only in
 `scripts/tools.lock` (`tests/test_installers.py`); keep them in step with `.python-version`, pnpm's
-`packageManager` and the Node engine range. The `Windows installer` workflow runs `install.ps1`. The API key is pasted in the app (`POST /settings/api-key` writes `.env`).
+`packageManager` and the Node engine range. The `Windows installer` workflow (run by hand, after changing what it depends on) runs `install.ps1`. The API key is pasted in the app (`POST /settings/api-key` writes `.env`).
