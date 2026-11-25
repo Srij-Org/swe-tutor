@@ -42,6 +42,8 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    recently but haven't been tested on since.
 9. At the end, **Keep going** gives you another 15 minutes of whatever is most useful next. There's
    always something: if nothing new is ready, a topic goes a level deeper, or reviews come early.
+   After a codebase session it's **Keep going on <the codebase>**: its next batch, without going back
+   to its page (Something else gives you the daily plan instead).
 
 **Depth plan** (Settings): pick the areas you want to know deeply. They're taken to level 4 or 5;
 everything else stops at level 3 (apply). To stop your learning spreading thin, new topics wait

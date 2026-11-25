@@ -449,6 +449,8 @@ export type SessionSummary = {
   uncertain?: string[]
   known_fraction?: number
   mock?: MockDebrief
+  /** A codebase session's codebase: its Keep going carries on with it (prep: interview prep on it). */
+  repo?: { slug: string; name: string; prep: boolean }
 }
 
 export type PromptCaseResult = { input: string; expected: string; output: string; passed: boolean; error?: string }

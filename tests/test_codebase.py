@@ -651,3 +651,16 @@ def test_an_unreadable_bank_file_retires_nothing(db, code):
     report = do_import(db, codebase.repo_dir("tinyshop"))
     assert report.errors and report.questions_retired == 0
     assert db.scalar(select(Item.id).where(Item.repo_id == repo.id, Item.retired.is_(True))) is None
+
+
+def test_a_finished_codebase_session_says_which_codebase_so_keep_going_continues_it(db, code):
+    """Its end screen's Keep going starts the next batch of the same codebase, not a daily session."""
+    from swe_tutor.engine import codebase_prep
+
+    repo, _ = imported(db, code)
+    s = sess.end(db, codebase.start_session(db, repo))
+    assert s.summary["repo"] == {"slug": repo.slug, "name": repo.name, "prep": False}
+    prep = codebase_prep.start_prep(db, repo)
+    assert sess.end(db, prep).summary["repo"]["prep"] is True
+    daily = sess.end(db, sess.start_daily(db))
+    assert "repo" not in daily.summary
