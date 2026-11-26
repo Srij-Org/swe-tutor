@@ -75,7 +75,7 @@ those are the mistakes most worth fixing.
 
 `A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me ·
 `H` hint · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
-`⌘K` jump to any page or topic · `M` the menu, then `1`-`9` for a page.
+`⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `M` the menu, then `1`-`9` for a page.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
 
