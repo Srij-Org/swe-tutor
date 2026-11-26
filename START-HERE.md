@@ -61,7 +61,8 @@ Along the way:
 1. Open your `swe-tutor` folder in File Explorer and double-click **Install SWE Tutor** (the file
    called `Install SWE Tutor.cmd`). A window with text opens. That's normal.
 2. If a blue box says **Windows protected your PC**, click **More info**, then **Run anyway**.
-   Windows says this about any program it hasn't seen many people run.
+   Windows says this about any program it hasn't seen many people run. If instead a box asks
+   **Do you want to run this file?**, click **Run**.
 
 Along the way:
 
@@ -77,9 +78,12 @@ to run the installer again.
 
 The installer also asks whether to add the machine-learning extra. That is PyTorch, a large
 download. It lets the review scheduler learn from your own reviews, and the machine-learning labs
-run on it. The answer is saved, so running the installer again keeps it. To add it without the
-question: `bash scripts/install.sh --with-ml` on Mac or Linux, or
-`powershell -File scripts\install.ps1 -WithMl` on Windows.
+run on it. The answer is saved, so running the installer again keeps it. To add it later:
+
+- **On a Mac:** do step 2 again, but before pressing **Return** type a space and `--with-ml` after
+  the installer's location.
+- **On Windows:** open your `swe-tutor` folder in File Explorer, click the address bar at the top,
+  type `cmd /c "Install SWE Tutor.cmd" -WithMl` and press **Enter**.
 
 ## 3. Connect Claude (your API key)
 
@@ -125,7 +129,8 @@ keyboard shortcuts and what the words mean.
 
 ## Optional: your notes in Obsidian
 
-SWE Tutor writes notes about everything you learn into **Documents → Obsidian → SWE Brain**. To
+SWE Tutor writes notes about everything you learn into **Documents → Obsidian → SWE Brain** (on
+Windows, if OneDrive backs up your Documents folder, it's the Documents folder inside OneDrive). To
 browse them as a linked map, install [Obsidian](https://obsidian.md) (free), choose
 **Open folder as vault**, and pick that folder.
 
@@ -133,7 +138,8 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
 
 - **"Apple could not verify…" when you double-click the installer (Mac):** use the Terminal steps
   in step 2 instead. They avoid that warning.
-- **"Windows protected your PC" (Windows):** click **More info**, then **Run anyway**.
+- **"Windows protected your PC" (Windows):** click **More info**, then **Run anyway**. For **Do you
+  want to run this file?**, click **Run**.
 - **"SWE Tutor didn't start":** on a Mac, click **Show log** to see why. On Windows, the reason is
   in `.tools\tutor-errors.log` inside your `swe-tutor` folder. Running the installer again repairs
   most problems.
