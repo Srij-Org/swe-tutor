@@ -1,5 +1,7 @@
 """Grading: automatic where the answer is checkable, Claude against a rubric otherwise."""
 
+import ast
+import copy
 import json
 import logging
 from dataclasses import dataclass, field
@@ -15,9 +17,23 @@ from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, Rub
 from swe_tutor.runner import numeric, shell_runner, sql_runner
 from swe_tutor.runner.code_runner import TestResult, run_python, run_tests
 
-AUTO_KINDS = {"mcq", "predict_output", "parsons", "code", "modify", "fix", "shell", "sql", "numeric", "two_tier", "contrast",
-              "prompt",
-              "delegate", "locate", "trace"}
+AUTO_KINDS = {
+    "mcq",
+    "predict_output",
+    "parsons",
+    "code",
+    "modify",
+    "fix",
+    "shell",
+    "sql",
+    "numeric",
+    "two_tier",
+    "contrast",
+    "prompt",
+    "delegate",
+    "locate",
+    "trace",
+}
 # A planted bug: finding the changed line is half the marks, saying what it breaks the other half.
 BUG_LINE_SHARE = 0.5
 # A change task whose tests fail is never right, however good the change reads.
@@ -59,11 +75,15 @@ def _reveal(item: Item) -> dict[str, Any]:
 def grade_mcq(item: Item, response: dict) -> Outcome:
     choice = response.get("choice")
     correct = choice == item.data["answer_index"]
-    return Outcome(1.0 if correct else 0.0, "auto", {
-        "verdict": "correct" if correct else "incorrect",
-        "correct_choice": item.data["answer_index"],
-        **_reveal(item),
-    })
+    return Outcome(
+        1.0 if correct else 0.0,
+        "auto",
+        {
+            "verdict": "correct" if correct else "incorrect",
+            "correct_choice": item.data["answer_index"],
+            **_reveal(item),
+        },
+    )
 
 
 # Which-and-why: the right answer for a wrong reason is partly right (progress, not mastery).
@@ -79,15 +99,20 @@ def grade_two_tier(item: Item, response: dict) -> Outcome:
     reason_ok = reason == d["reason_index"]
     score = 1.0 if answer_ok and reason_ok else TWO_TIER_RIGHT_ANSWER_ONLY if answer_ok else 0.0
     reasons = d.get("reasons", [])
-    misconceptions = [reasons[reason]] if (not reason_ok and isinstance(reason, int)
-                                           and 0 <= reason < len(reasons)) else []
-    return Outcome(score, "auto", {
-        "verdict": _verdict(score),
-        "correct_choice": d["answer_index"],
-        "correct_reason": d["reason_index"],
-        "misconceptions": misconceptions,
-        **_reveal(item),
-    })
+    misconceptions = (
+        [reasons[reason]] if (not reason_ok and isinstance(reason, int) and 0 <= reason < len(reasons)) else []
+    )
+    return Outcome(
+        score,
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "correct_choice": d["answer_index"],
+            "correct_reason": d["reason_index"],
+            "misconceptions": misconceptions,
+            **_reveal(item),
+        },
+    )
 
 
 def grade_contrast(item: Item, response: dict) -> Outcome:
@@ -96,12 +121,16 @@ def grade_contrast(item: Item, response: dict) -> Outcome:
     answers = response.get("answers") or []
     right = [i < len(answers) and answers[i] == c["answer_index"] for i, c in enumerate(cases)]
     score = sum(right) / len(cases) if cases else 0.0
-    return Outcome(score, "auto", {
-        "verdict": _verdict(score),
-        "correct_cases": [c["answer_index"] for c in cases],
-        "case_why": [c.get("why", "") for c in cases],
-        **_reveal(item),
-    })
+    return Outcome(
+        score,
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "correct_cases": [c["answer_index"] for c in cases],
+            "case_why": [c.get("why", "") for c in cases],
+            **_reveal(item),
+        },
+    )
 
 
 def grade_prompt(item: Item, response: dict) -> Outcome:
@@ -111,13 +140,26 @@ def grade_prompt(item: Item, response: dict) -> Outcome:
     hidden = [c for c in item.data.get("cases", []) if not c.get("visible")]
     results = prompt_runner.run_cases(response.get("text", ""), hidden, item.data.get("check", "label"))
     score = sum(r.passed for r in results) / len(results) if results else 0.0
-    return Outcome(round(score, 3), "auto", {
-        "verdict": _verdict(score),
-        "prompt_results": [{"input": r.input, "expected": r.expected, "output": r.output[:1500], "passed": r.passed,
-                            "error": r.error} for r in results],
-        "passed": sum(r.passed for r in results), "total": len(results),
-        **_reveal(item),
-    })
+    return Outcome(
+        round(score, 3),
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "prompt_results": [
+                {
+                    "input": r.input,
+                    "expected": r.expected,
+                    "output": r.output[:1500],
+                    "passed": r.passed,
+                    "error": r.error,
+                }
+                for r in results
+            ],
+            "passed": sum(r.passed for r in results),
+            "total": len(results),
+            **_reveal(item),
+        },
+    )
 
 
 def grade_delegate(item: Item, response: dict) -> Outcome:
@@ -130,15 +172,20 @@ def grade_delegate(item: Item, response: dict) -> Outcome:
         return Outcome(0.0, "auto", {"verdict": "incorrect", "error": str(e), **_reveal(item)})
     result = run_tests(code, item.data["tests"])
     score = result.score
-    return Outcome(round(score, 3), "auto", {
-        "verdict": _verdict(score),
-        "agent_code": code[-8000:],
-        "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
-        "passed": result.passed, "total": result.total,
-        "error": result.error or ("Timed out" if result.timed_out else ""),
-        "output": result.output[-3000:],
-        **_reveal(item),
-    })
+    return Outcome(
+        round(score, 3),
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "agent_code": code[-8000:],
+            "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
+            "passed": result.passed,
+            "total": result.total,
+            "error": result.error or ("Timed out" if result.timed_out else ""),
+            "output": result.output[-3000:],
+            **_reveal(item),
+        },
+    )
 
 
 # Words after the output that make it an explanation rather than more output.
@@ -162,23 +209,160 @@ def grade_predict_output(item: Item, response: dict) -> Outcome:
     else:
         exp_lines, giv_lines = expected.splitlines(), given.splitlines()
         score = 0.5 * _lcs(exp_lines, giv_lines) / max(1, len(exp_lines))
-    return Outcome(round(score, 3), "auto", {
-        "verdict": _verdict(score),
-        "expected_output": item.data["expected_output"],
-        **_reveal(item),
-    })
+    return Outcome(
+        round(score, 3),
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "expected_output": item.data["expected_output"],
+            **_reveal(item),
+        },
+    )
+
+
+# Calls that only read their arguments: two statements calling them can still swap.
+_PURE_CALLS = {
+    "abs",
+    "all",
+    "any",
+    "bool",
+    "dict",
+    "divmod",
+    "enumerate",
+    "float",
+    "frozenset",
+    "int",
+    "isinstance",
+    "len",
+    "list",
+    "max",
+    "min",
+    "range",
+    "repr",
+    "reversed",
+    "round",
+    "set",
+    "sorted",
+    "str",
+    "sum",
+    "tuple",
+    "zip",
+}
+_BARRIERS = (
+    ast.Return,
+    ast.Raise,
+    ast.Break,
+    ast.Continue,
+    ast.Global,
+    ast.Nonlocal,
+    ast.Yield,
+    ast.YieldFrom,
+    ast.Await,
+    ast.Import,
+    ast.ImportFrom,
+    ast.Delete,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+)
+_BODIES = ("body", "orelse", "handlers", "finalbody")
+
+
+def _base_name(node: ast.AST) -> str | None:
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _effects(stmt: ast.stmt) -> tuple[set[str], set[str], bool]:
+    """Names a statement (with everything inside it) reads and writes, and whether it must keep its
+    place: a return, a raise, a call that may print or change state, and the like. Conservative: a
+    method call on a name writes that name."""
+    reads: set[str] = set()
+    writes: set[str] = set()
+    fixed = False
+    for node in ast.walk(stmt):
+        if isinstance(node, _BARRIERS):
+            fixed = True
+        elif isinstance(node, ast.Name):
+            (writes if isinstance(node.ctx, (ast.Store, ast.Del)) else reads).add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            writes.add(node.name)
+        elif isinstance(node, ast.AugAssign) and (name := _base_name(node.target)):
+            reads.add(name)
+        elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            if name := _base_name(node):
+                writes.add(name)
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute) and (name := _base_name(node.func)):
+                writes.add(name)
+            elif not (isinstance(node.func, ast.Name) and node.func.id in _PURE_CALLS):
+                fixed = True
+    return reads, writes, fixed
+
+
+def _header(stmt: ast.stmt) -> str:
+    """A statement without its nested blocks, to match it across the two programs."""
+    shell = copy.copy(stmt)
+    for name in _BODIES:
+        if hasattr(shell, name):
+            setattr(shell, name, [])
+    return ast.dump(shell)
+
+
+def _same_block(given: list[ast.stmt], correct: list[ast.stmt]) -> bool:
+    """The same statements in each block, in an order that only swaps statements that don't touch
+    each other's names (and never one that must keep its place)."""
+    if len(given) != len(correct):
+        return False
+    order: list[int] = []  # given position -> correct position
+    for g in given:
+        match = next(
+            (
+                i
+                for i, c in enumerate(correct)
+                if i not in order
+                and _header(c) == _header(g)
+                and all(_same_block(getattr(g, f, []), getattr(c, f, [])) for f in _BODIES)
+            ),
+            None,
+        )
+        if match is None:
+            return False
+        order.append(match)
+    effects = [_effects(c) for c in correct]
+    for x in range(len(order)):
+        for y in range(x + 1, len(order)):
+            first, second = order[y], order[x]  # in the correct program; given has them the other way round
+            if first > second:
+                continue
+            (r1, w1, f1), (r2, w2, f2) = effects[first], effects[second]
+            if f1 or f2 or w1 & (r2 | w2) or w2 & r1:
+                return False
+    return True
+
+
+def same_program(given: list[str], correct: list[str]) -> bool:
+    """Whether a reordering of a Parsons program's lines does exactly what the correct order does,
+    judged from its structure, so it works when the program prints nothing (one function)."""
+    try:
+        return _same_block(ast.parse("\n".join(given)).body, ast.parse("\n".join(correct)).body)
+    except SyntaxError:
+        return False
 
 
 def grade_parsons(item: Item, response: dict) -> Outcome:
     correct = item.data["lines"]
     given = response.get("lines", [])
-    if given == correct:
+    if given == correct or (sorted(given) == sorted(correct) and same_program(given, correct)):
         score = 1.0
     else:
         # A different order that behaves identically (same output, no error) also counts.
         a, b = run_python("\n".join(given), timeout=3), run_python("\n".join(correct), timeout=3)
         same = a.returncode == 0 and not a.timed_out and a.stdout == b.stdout and a.stdout.strip()
-        score = 1.0 if same and sorted(given) == sorted(correct) else round(0.6 * _lcs(given, correct) / len(correct), 3)
+        score = (
+            1.0 if same and sorted(given) == sorted(correct) else round(0.6 * _lcs(given, correct) / len(correct), 3)
+        )
     return Outcome(score, "auto", {"verdict": _verdict(score), "correct_lines": correct, **_reveal(item)})
 
 
@@ -213,8 +397,9 @@ def grade_locate(item: Item, response: dict) -> Outcome:
             score = 1.0
             break
         score = max(score, LOCATE_FILE_ONLY)
-    return Outcome(score, "auto", {"verdict": _verdict(score), "accepted": item.data.get("answers", []),
-                                   **_reveal(item)})
+    return Outcome(
+        score, "auto", {"verdict": _verdict(score), "accepted": item.data.get("answers", []), **_reveal(item)}
+    )
 
 
 def grade_trace(item: Item, response: dict) -> Outcome:
@@ -245,9 +430,13 @@ def grade_planted_bug(item: Item, response: dict) -> Outcome:
     if not item.data.get("rubric"):
         return Outcome(1.0, "auto", {"verdict": "correct", **reveal})
     found_at = item.data.get("start", 1) + item.data.get("bug_line", 1) - 1
-    why = grade_with_claude(item, {"text": text}, deep=True,
-                            context=f"The code (line {found_at} was changed; it really says "
-                                    f"`{item.data.get('original', '').strip()}`):\n{bug_code(item)}")
+    why = grade_with_claude(
+        item,
+        {"text": text},
+        deep=True,
+        context=f"The code (line {found_at} was changed; it really says "
+        f"`{item.data.get('original', '').strip()}`):\n{bug_code(item)}",
+    )
     score = round(BUG_LINE_SHARE + (1 - BUG_LINE_SHARE) * why.score, 3)
     return Outcome(score, why.graded_by, {**why.feedback, "verdict": _verdict(score), **reveal})
 
@@ -263,16 +452,20 @@ def grade_code(item: Item, response: dict) -> Outcome:
     tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
     exploit = _exploit(result)
     score = min(result.score, EXPLOIT_OPEN_CAP) if exploit.get("exploit") == "open" else result.score
-    return Outcome(round(score, 3), "auto", {
-        "verdict": _verdict(score),
-        "tests": tests,
-        "passed": result.passed,
-        "total": result.total,
-        "error": result.error or ("Timed out" if result.timed_out else ""),
-        "output": result.output[-4000:],
-        **exploit,
-        **_reveal(item),
-    })
+    return Outcome(
+        round(score, 3),
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "tests": tests,
+            "passed": result.passed,
+            "total": result.total,
+            "error": result.error or ("Timed out" if result.timed_out else ""),
+            "output": result.output[-4000:],
+            **exploit,
+            **_reveal(item),
+        },
+    )
 
 
 def change_answer(response: dict, diff: str) -> str:
@@ -296,19 +489,36 @@ def grade_change(item: Item, response: dict) -> Outcome:
     run = repo_runner.run(item, files)
     tests = {**run.as_dict(), "output": run.output[-3000:]}
     if run.error and not run.diff and not run.ran and "Not run" not in run.error:
-        return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": run.error, "repo_tests": tests, **_reveal(item)})
+        return Outcome(
+            0.0, "auto", {"verdict": "incorrect", "feedback": run.error, "repo_tests": tests, **_reveal(item)}
+        )
     if not run.diff.strip():
-        return Outcome(0.0, "auto", {"verdict": "incorrect", "feedback": "No change made to the code.", "repo_tests": tests,
-                                     "diff": "", **_reveal(item)})
+        return Outcome(
+            0.0,
+            "auto",
+            {
+                "verdict": "incorrect",
+                "feedback": "No change made to the code.",
+                "repo_tests": tests,
+                "diff": "",
+                **_reveal(item),
+            },
+        )
     if run.ran:
-        context = ("The tests passed (the repo's own and the task's hidden checks)." if run.passed else
-                   f"The tests failed{' (timed out)' if run.timed_out else ''}. Their output ends:\n{run.output[-2500:]}")
+        context = (
+            "The tests passed (the repo's own and the task's hidden checks)."
+            if run.passed
+            else f"The tests failed{' (timed out)' if run.timed_out else ''}. Their output ends:\n{run.output[-2500:]}"
+        )
     else:
         context = f"The tests weren't run ({run.error}). Mark the plan and the change on the rubric as written."
     out = grade_with_claude(item, {"text": change_answer(response, run.diff)}, deep=True, context=context)
     score = min(out.score, CHANGE_FAILED_CAP) if run.ran and not run.passed else out.score
-    return Outcome(round(score, 3), out.graded_by, {**out.feedback, "verdict": _verdict(score), "repo_tests": tests,
-                                                    "diff": run.diff})
+    return Outcome(
+        round(score, 3),
+        out.graded_by,
+        {**out.feedback, "verdict": _verdict(score), "repo_tests": tests, "diff": run.diff},
+    )
 
 
 def grade_shell(item: Item, response: dict) -> Outcome:
@@ -316,12 +526,22 @@ def grade_shell(item: Item, response: dict) -> Outcome:
     commands = response.get("text", "")
     result = shell_runner.run_task(item.data.get("starter_code", ""), commands, item.data["tests"])
     score = 1.0 if result.passed else 0.0
-    return Outcome(score, "auto", {
-        "verdict": _verdict(score),
-        "shell": {"stdout": result.run.stdout[-3000:], "stderr": result.run.stderr[-2000:], "repo": result.repo[-3000:],
-                  "check": result.check_output[-1500:], "files": result.files, "error": result.error},
-        **_reveal(item),
-    })
+    return Outcome(
+        score,
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "shell": {
+                "stdout": result.run.stdout[-3000:],
+                "stderr": result.run.stderr[-2000:],
+                "repo": result.repo[-3000:],
+                "check": result.check_output[-1500:],
+                "files": result.files,
+                "error": result.error,
+            },
+            **_reveal(item),
+        },
+    )
 
 
 def grade_sql(item: Item, response: dict) -> Outcome:
@@ -334,8 +554,16 @@ def grade_sql(item: Item, response: dict) -> Outcome:
         c = sql_runner.compare(expected, run, ordered=bool(expected.get("ordered")))
         same, note = c.same, c.note
     score = 1.0 if same else 0.0
-    return Outcome(score, "auto", {"verdict": _verdict(score), "sql": {**run.as_dict(), "note": note},
-                                   "expected_output": item.data["expected_output"], **_reveal(item)})
+    return Outcome(
+        score,
+        "auto",
+        {
+            "verdict": _verdict(score),
+            "sql": {**run.as_dict(), "note": note},
+            "expected_output": item.data["expected_output"],
+            **_reveal(item),
+        },
+    )
 
 
 # A debug answer: the tests decide most of it, the root cause in words the rest. Passing tests with a
@@ -351,21 +579,36 @@ def grade_debug(item: Item, response: dict) -> Outcome:
     edits = {p: t for p, t in (response.get("files") or {}).items() if p in start}
     run = code_runner.run_project({**start, **edits}, item.data["tests"])
     passed = run.total > 0 and run.passed == run.total and not run.error
-    context = (f"The learner's fix {'passed' if passed else 'did not pass'} the tests. Mark only their root cause "
-               "against the rubric: where the bug is and why, not the fix's wording."
-               + (" The bug is a security hole: what let the attack through."
-                  if code_runner.EXPLOIT_TEST in item.data["tests"] else ""))
+    context = (
+        f"The learner's fix {'passed' if passed else 'did not pass'} the tests. Mark only their root cause "
+        "against the rubric: where the bug is and why, not the fix's wording."
+        + (
+            " The bug is a security hole: what let the attack through."
+            if code_runner.EXPLOIT_TEST in item.data["tests"]
+            else ""
+        )
+    )
     cause = grade_with_claude(item, {"text": response.get("root_cause", "")}, deep=True, context=context)
     score = round((DEBUG_TESTS_SHARE if passed else 0.0) + (1 - DEBUG_TESTS_SHARE) * cause.score, 3)
-    return Outcome(score, cause.graded_by, {
-        **cause.feedback,
-        "verdict": _verdict(score),
-        "debug": {"ran": run.total > 0, "passed": passed, "returncode": None, "timed_out": run.timed_out,
-                  "output": run.output[-3000:], "error": run.error},
-        **_exploit(run),
-        "diff": repo_runner.plain_diff(item, edits),
-        **_reveal(item),
-    })
+    return Outcome(
+        score,
+        cause.graded_by,
+        {
+            **cause.feedback,
+            "verdict": _verdict(score),
+            "debug": {
+                "ran": run.total > 0,
+                "passed": passed,
+                "returncode": None,
+                "timed_out": run.timed_out,
+                "output": run.output[-3000:],
+                "error": run.error,
+            },
+            **_exploit(run),
+            "diff": repo_runner.plain_diff(item, edits),
+            **_reveal(item),
+        },
+    )
 
 
 def grade_numeric(item: Item, response: dict) -> Outcome:
@@ -398,8 +641,10 @@ def _settle_contradiction(item: Item, given: str, stored: str) -> tuple[bool, st
         item.data = {**item.data, "expected_output": given.strip(), "corrected_from": stored}
         flag_modified(item, "data")
         log.warning("item %s: stored answer %s was wrong, corrected to %s", item.id, stored, given)
-        return True, (f"Right. The answer stored with this question said {stored}, which disagreed with its own "
-                      "worked solution; solved again from scratch it's yours, so the question has been corrected.")
+        return True, (
+            f"Right. The answer stored with this question said {stored}, which disagreed with its own "
+            "worked solution; solved again from scratch it's yours, so the question has been corrected."
+        )
     item.retired = True
     log.warning("item %s: stored answer %s disagrees with its working; retired", item.id, stored)
     return False, ""
@@ -413,8 +658,9 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
     prompt = (
         f"Question (depth L{item.level}, kind {item.kind}):\n{item.prompt}\n\n"
         + (f"{context}\n\n" if context else "")
-        + "Rubric (key points):\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rubric)) +
-        f"\n\nReference answer:\n{item.data.get('reference_answer', '')}\n\n"
+        + "Rubric (key points):\n"
+        + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rubric))
+        + f"\n\nReference answer:\n{item.data.get('reference_answer', '')}\n\n"
         f"Learner's answer:\n{answer}"
     )
     purpose = "grade_deep" if deep else "grade"
@@ -425,19 +671,29 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
         result = llm.structured(purpose, prompts.GRADER, prompt, RubricGrade, max_tokens=4000)
     else:
         points = [RubricPoint(point=r, met=p.met, note=p.note) for r, p in zip(rubric, lean.points, strict=False)]
-        result = RubricGrade(score=lean.score, verdict="incorrect", feedback=lean.feedback, points=points,
-                             rubric_hits=[p.point for p in points if p.met == "yes"],
-                             missing=[p.point for p in points if p.met != "yes"], misconceptions=lean.misconceptions)
+        result = RubricGrade(
+            score=lean.score,
+            verdict="incorrect",
+            feedback=lean.feedback,
+            points=points,
+            rubric_hits=[p.point for p in points if p.met == "yes"],
+            missing=[p.point for p in points if p.met != "yes"],
+            misconceptions=lean.misconceptions,
+        )
     score = rubric_score(result)
-    return Outcome(round(score, 3), "claude", {
-        "verdict": _verdict(score),
-        "feedback": result.feedback,
-        "points": [p.model_dump() for p in result.points],
-        "rubric_hits": result.rubric_hits,
-        "missing": result.missing,
-        "misconceptions": result.misconceptions,
-        **_reveal(item),
-    })
+    return Outcome(
+        round(score, 3),
+        "claude",
+        {
+            "verdict": _verdict(score),
+            "feedback": result.feedback,
+            "points": [p.model_dump() for p in result.points],
+            "rubric_hits": result.rubric_hits,
+            "missing": result.missing,
+            "misconceptions": result.misconceptions,
+            **_reveal(item),
+        },
+    )
 
 
 POINT_CREDIT = {"yes": 1.0, "partly": 0.5, "no": 0.0}
@@ -466,16 +722,28 @@ def rubric_score(result: RubricGrade) -> float:
 
 def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
     if dont_know:
-        return Outcome(0.0, "auto", {"verdict": "dont_know", **_reveal(item),
-                                     **({"expected_output": item.data["expected_output"]}
-                                        if item.kind in ("predict_output", "numeric") else {}),
-                                     **({"correct_choice": item.data["answer_index"]} if item.kind in ("mcq", "two_tier") else {}),
-                                     **({"correct_reason": item.data["reason_index"]} if item.kind == "two_tier" else {}),
-                                     **({"correct_lines": item.data["lines"]} if item.kind in ("parsons", "trace")
-                                        else {}),
-                                     **({"accepted": item.data.get("answers", [])} if item.kind == "locate" else {}),
-                                     **({"bug_line": item.data.get("bug_line"), "original": item.data.get("original", "")}
-                                        if item.kind == "planted_bug" else {})})
+        return Outcome(
+            0.0,
+            "auto",
+            {
+                "verdict": "dont_know",
+                **_reveal(item),
+                **(
+                    {"expected_output": item.data["expected_output"]}
+                    if item.kind in ("predict_output", "numeric")
+                    else {}
+                ),
+                **({"correct_choice": item.data["answer_index"]} if item.kind in ("mcq", "two_tier") else {}),
+                **({"correct_reason": item.data["reason_index"]} if item.kind == "two_tier" else {}),
+                **({"correct_lines": item.data["lines"]} if item.kind in ("parsons", "trace") else {}),
+                **({"accepted": item.data.get("answers", [])} if item.kind == "locate" else {}),
+                **(
+                    {"bug_line": item.data.get("bug_line"), "original": item.data.get("original", "")}
+                    if item.kind == "planted_bug"
+                    else {}
+                ),
+            },
+        )
     if item.kind == "mcq":
         return grade_mcq(item, response)
     if item.kind == "two_tier":
