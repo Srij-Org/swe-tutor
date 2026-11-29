@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
 import { SessionReadiness } from '../components/Preparation'
+import { soYouCan } from '../components/session/Catchup'
 import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
@@ -214,7 +215,7 @@ export function TodayPage() {
               <div>
                 <p className="font-medium">Catch-up waiting: {waiting.data[0].concepts.join(', ') || 'a few new ideas'}</p>
                 <p className="text-muted">
-                  So you can answer “{waiting.data[0].gist}”. It starts your next session (~{waiting.data[0].minutes} min).
+                  {soYouCan(waiting.data[0])}. It starts your next session (~{waiting.data[0].minutes} min).
                 </p>
               </div>
             </div>

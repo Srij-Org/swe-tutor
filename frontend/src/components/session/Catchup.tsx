@@ -1,39 +1,58 @@
-// "New to me": pick the ideas in a question you've never met, get a short catch-up on them,
-// then answer the question for real.
+// "New to me": pick the ideas in a question (or a lesson part) you've never met, get a short
+// catch-up on them, then answer the question for real (or read the part again).
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowRight, BookOpen, Check, Puzzle, RotateCcw, Sparkles } from 'lucide-react'
+import { ArrowRight, BookOpen, Check, ListChecks, Puzzle, RotateCcw, Sparkles } from 'lucide-react'
 import { useContext, useEffect, useState } from 'react'
 import { api, type CatchupInfo, type CatchupPlan, type Concept } from '../../api'
+import { typing } from '../../focus'
 import { Button, ErrorBox, ProgressBar } from '../ui'
 import { StepPaused } from './paused'
 
-/** Which ideas in the question are new to you. The question above highlights them too. */
+/** What the catch-up comes back to: a question you answered, or one part of a lesson (part
+ * null: a lesson written before lessons came in parts). */
+export type NewToMeSource =
+  | { kind: 'item'; itemId: number; attemptId: number }
+  | { kind: 'lesson'; lessonId: number; part: number | null }
+
+/** "So you can answer …" for a question, "So you can follow …" for a lesson part. */
+export const soYouCan = (c: { from?: 'question' | 'lesson'; gist: string }) =>
+  `So you can ${c.from === 'lesson' ? 'follow' : 'answer'} “${c.gist}”`
+
+/** Which ideas in the question (or lesson part) are new to you. A question above highlights them too. */
 export function NewToMePanel({
   sessionId,
-  itemId,
-  attemptId,
+  source,
   diagnostic,
   selected,
   setSelected,
   onConcepts,
   onPlanned,
   onShowAnswer,
+  onCancel,
 }: {
   sessionId: number
-  itemId: number
-  attemptId: number
+  source: NewToMeSource
   diagnostic: boolean
   selected: Set<string>
   setSelected: (s: Set<string>) => void
-  onConcepts: (c: Concept[]) => void
+  onConcepts?: (c: Concept[]) => void
   onPlanned: (plan: CatchupPlan) => void
-  onShowAnswer: () => void
+  /** A question's answer, shown instead of a catch-up. */
+  onShowAnswer?: () => void
+  /** A lesson part's: close the panel. */
+  onCancel?: () => void
 }) {
+  const lesson = source.kind === 'lesson'
   const breakdown = useQuery({
-    queryKey: ['breakdown', itemId],
-    queryFn: () => api.get<{ concepts: Concept[] }>(`/items/${itemId}/breakdown`),
+    queryKey: lesson ? ['lesson-breakdown', source.lessonId, source.part] : ['breakdown', source.itemId],
+    queryFn: () =>
+      api.get<{ concepts: Concept[] }>(
+        lesson
+          ? `/lesson-breakdown/${source.lessonId}${source.part === null ? '' : `?part=${source.part}`}`
+          : `/items/${source.itemId}/breakdown`,
+      ),
     staleTime: Infinity,
   })
   const concepts = breakdown.data?.concepts ?? []
@@ -43,7 +62,7 @@ export function NewToMePanel({
   const count = selected.size + (extra.trim() ? 1 : 0)
 
   useEffect(() => {
-    if (breakdown.data) onConcepts(breakdown.data.concepts)
+    if (breakdown.data) onConcepts?.(breakdown.data.concepts)
   }, [breakdown.data, onConcepts])
 
   const toggle = (name: string) => {
@@ -60,7 +79,7 @@ export function NewToMePanel({
     try {
       onPlanned(
         await api.post<CatchupPlan>(`/sessions/${sessionId}/catchup`, {
-          attempt_id: attemptId,
+          ...(lesson ? { lesson_id: source.lessonId, part: source.part } : { attempt_id: source.attemptId }),
           unknown: [...selected],
           extra,
         }),
@@ -104,18 +123,19 @@ export function NewToMePanel({
         <div>
           <h3 className="font-semibold">Which parts are new to you?</h3>
           <p className="text-sm text-muted">
-            Tick anything you haven't met before, or tap it in the question. The tutor teaches those first, then brings
-            this question back{diagnostic ? ' at the start of your next session' : ''}.
+            {lesson
+              ? "Tick anything this part takes for granted that you haven't met before. The tutor teaches those first, then brings this part back."
+              : `Tick anything you haven't met before, or tap it in the question. The tutor teaches those first, then brings this question back${diagnostic ? ' at the start of your next session' : ''}.`}
           </p>
         </div>
       </div>
 
       {breakdown.isLoading && (
-        <div className="grid gap-2 sm:grid-cols-2" aria-label="Breaking the question into its ideas">
+        <div className="grid gap-2 sm:grid-cols-2" aria-label={`Breaking the ${lesson ? 'part' : 'question'} into its ideas`}>
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="shimmer h-16" />
           ))}
-          <p className="text-xs text-muted sm:col-span-2">Breaking the question into its ideas…</p>
+          <p className="text-xs text-muted sm:col-span-2">Breaking the {lesson ? 'part' : 'question'} into its ideas…</p>
         </div>
       )}
       {breakdown.error != null && <ErrorBox error={breakdown.error} onRetry={() => breakdown.refetch()} />}
@@ -170,15 +190,22 @@ export function NewToMePanel({
           {building ? 'Planning your catch-up…' : `Build my catch-up${count ? ` (${count})` : ''}`}
           {!building && <kbd className="border-current/30 bg-transparent text-current">↵</kbd>}
         </Button>
-        <Button variant="ghost" size="sm" onClick={onShowAnswer} disabled={building}>
-          Just show me the answer
-        </Button>
+        {onShowAnswer && (
+          <Button variant="ghost" size="sm" onClick={onShowAnswer} disabled={building}>
+            Just show me the answer
+          </Button>
+        )}
+        {onCancel && (
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={building}>
+            Never mind
+          </Button>
+        )}
       </div>
     </div>
   )
 }
 
-const STEP_ICON = { new: Sparkles, topic: BookOpen, retry: RotateCcw }
+const STEP_ICON = { new: Sparkles, topic: BookOpen, retry: RotateCcw, revisit: RotateCcw, waiting: ListChecks }
 
 /** The plan: what you'll learn, in order, then the question again. */
 export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart: () => void }) {
@@ -199,7 +226,7 @@ export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart:
         <h3 className="flex items-center gap-2 font-semibold">
           <Puzzle className="h-5 w-5 text-accent" /> Your catch-up · ~{plan.minutes} min
         </h3>
-        <p className="text-sm text-muted">So you can answer “{plan.gist}”.</p>
+        <p className="text-sm text-muted">{soYouCan(plan)}.</p>
       </div>
       <ol className="relative space-y-3 border-l border-accent/30 pl-6">
         {plan.steps.map((st, i) => {
@@ -216,6 +243,10 @@ export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart:
               </span>
               {st.kind === 'retry' ? (
                 <p className="font-medium">Back to this question</p>
+              ) : st.kind === 'revisit' ? (
+                <p className="font-medium">Back to this part, to read it again</p>
+              ) : st.kind === 'waiting' ? (
+                <p className="font-medium">Then the question you were on</p>
               ) : (
                 <>
                   <p className="font-medium">
@@ -253,8 +284,18 @@ export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart:
   )
 }
 
-/** A thin strip on every catch-up step, and a welcome back on the retry. */
-export function CatchupBanner({ info, retry }: { info: CatchupInfo; retry: boolean }) {
+/** A thin strip on every catch-up step, and a welcome back on the retry (or the lesson part, read again). */
+export function CatchupBanner({ info, retry, revisit = false }: { info: CatchupInfo; retry: boolean; revisit?: boolean }) {
+  if (revisit)
+    return (
+      <div className="flex items-start gap-3 rounded-lg border border-good/30 bg-good-soft p-3 text-sm">
+        <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-good" />
+        <span>
+          <strong>Back to the part that was new to you.</strong> You've now covered {info.covered.join(', ')}. Read it
+          again: it should follow on from what you just learned.
+        </span>
+      </div>
+    )
   if (retry)
     return (
       <div className="flex items-start gap-3 rounded-lg border border-good/30 bg-good-soft p-3 text-sm">
@@ -271,11 +312,72 @@ export function CatchupBanner({ info, retry }: { info: CatchupInfo; retry: boole
         <span className="flex min-w-0 items-center gap-1.5 text-accent">
           <Puzzle className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">
-            Catch-up {info.index}/{info.total} · so you can answer “{info.gist}”
+            Catch-up {info.index}/{info.total} · {soYouCan(info).replace('So', 'so')}
           </span>
         </span>
       </div>
       <ProgressBar value={(info.index - 1) / Math.max(1, info.total)} label="Catch-up progress" />
     </div>
+  )
+}
+
+/** "Some of this was new to me" under a lesson part: the button, then the same panel and plan
+ * as a question's. `open` is the caller's, so it can hold its own keys while the panel is up. */
+export function LessonNewToMe({
+  sessionId,
+  lessonId,
+  part,
+  open,
+  setOpen,
+  onStart,
+  shortcut = false,
+}: {
+  sessionId: number
+  lessonId: number
+  part: number | null
+  open: boolean
+  setOpen: (open: boolean) => void
+  onStart: () => void
+  /** N opens it (the lesson step; not a lesson reopened above a question, where N is the question's). */
+  shortcut?: boolean
+}) {
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [plan, setPlan] = useState<CatchupPlan | null>(null)
+  const paused = useContext(StepPaused)
+  useEffect(() => {
+    if (!shortcut || open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (paused || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault()
+        setOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [shortcut, open, paused, setOpen])
+
+  if (plan) return <CatchupPlanCard plan={plan} onStart={onStart} />
+  if (open)
+    return (
+      <NewToMePanel
+        sessionId={sessionId}
+        source={{ kind: 'lesson', lessonId, part }}
+        diagnostic={false}
+        selected={selected}
+        setSelected={setSelected}
+        onPlanned={setPlan}
+        onCancel={() => setOpen(false)}
+      />
+    )
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+    >
+      <Puzzle className="h-3.5 w-3.5" /> Some of this was new to me
+      {shortcut && <kbd>N</kbd>}
+    </button>
   )
 }

@@ -85,11 +85,13 @@ export const api = {
 }
 
 /** Stream the tutor's reply (server-sent events over a POST). */
+/** Stream a tutor reply; resolves with the stored reply's id (what "Add to the lesson" keeps). */
 export async function streamChat(
-  body: { thread: string; message: string; draft?: string; hint_level?: number },
+  body: { thread: string; message: string; draft?: string; hint_level?: number; lesson_id?: number; part?: number | null },
   onText: (chunk: string) => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<{ message_id?: number }> {
+  const out: { message_id?: number } = {}
   const res = await fetch('/api/tutor/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -112,11 +114,16 @@ export async function streamChat(
       const data = JSON.parse(line.slice(5))
       if (data.error) throw new ApiError(data.error, 502)
       if (data.text) onText(data.text)
+      if (data.done && typeof data.message_id === 'number') out.message_id = data.message_id
     }
   }
+  return out
 }
 
 // ---------------------------------------------------------------- types
+
+/** A tutor answer kept under a lesson part ("Add to the lesson"). `part` is the part's skill. */
+export type Clarification = { id: number; topic_id: string; level: number; part: string; question: string; answer: string; created_at: string }
 
 export type Budget = { spent: number; budget: number; warn: boolean; exceeded: boolean }
 
@@ -332,14 +339,25 @@ export type MockDebrief = {
 export type Concept = { name: string; what: string; phrase: string }
 
 /** Where you are in a catch-up (the detour to learn what a question needed). */
-export type CatchupInfo = { id: number; gist: string; index: number; total: number; covered: string[]; concepts: string[] }
+export type CatchupInfo = {
+  id: number
+  gist: string
+  /** What it comes back to: a question, or a lesson part. */
+  from?: 'question' | 'lesson'
+  index: number
+  total: number
+  covered: string[]
+  concepts: string[]
+}
 
 export type CatchupPlan = {
   catchup_id: number
   gist: string
   minutes: number
   saved_for_later: boolean
-  steps: { kind: 'new' | 'topic' | 'retry'; topic_id: string; topic: string; track: string; level: number; practice: number }[]
+  from?: 'question' | 'lesson'
+  /** revisit: the lesson part it came from; waiting: the question you were on behind it. */
+  steps: { kind: 'new' | 'topic' | 'retry' | 'revisit' | 'waiting'; topic_id: string; topic: string; track: string; level: number; practice: number }[]
 }
 
 export type Step =
@@ -349,6 +367,7 @@ export type Step =
       step: StepInfo
       topic: TopicRef
       lesson: Lesson
+      lesson_id: number
       style: string
       progress: Progress
       catchup?: CatchupInfo | null
@@ -416,6 +435,8 @@ export type StepInfo = {
   answered?: boolean
   /** Which part of the lesson (lesson and check steps). */
   part?: number
+  /** A lesson part back again after its catch-up ("New to me"). */
+  revisit?: boolean
   /** A check that repeats the question asked before the lesson. */
   pretest?: boolean
   /** The coding block's stage. */

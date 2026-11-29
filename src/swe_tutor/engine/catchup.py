@@ -14,10 +14,15 @@ knowledge component at a time):
    whatever the diagnostic inferred). The steps (a lesson and practice per topic, most
    fundamental first, then the original question again) go to the front of the session. A
    diagnostic can't hold lessons, so there they wait for the next session.
+
+A lesson part can be new to you too (create_for_lesson): its ideas come from
+generate.lesson_breakdown, the plan and topics are the same, and the part itself comes back
+afterwards (a "revisit" lesson step pinned to that lesson), then the session carries on.
 """
 
 import logging
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,7 +34,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.concepts import read_concepts
 from swe_tutor.curriculum.loader import CurriculumError, is_drill_track, read_tracks, sync_to_db
-from swe_tutor.db.models import Attempt, Catchup, Item, StudySession
+from swe_tutor.db.models import Attempt, Catchup, Item, Lesson, StudySession
 from swe_tutor.engine import diagnostic, mastery
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, prompts
@@ -54,12 +59,48 @@ def question_gist(text: str, limit: int = 70) -> str:
     return "this question"
 
 
+@dataclass(frozen=True)
+class Source:
+    """What a catch-up comes back to: a question, or one part of a lesson."""
+
+    topic_id: str
+    level: int
+    text: str  # what Claude reads when planning
+    kind: str  # "question" | "lesson part"
+
+    @classmethod
+    def of_item(cls, item: Item) -> "Source":
+        return cls(item.topic_id, item.level, item.prompt, "question")
+
+    @classmethod
+    def of_lesson(cls, lesson: Lesson, part: int | None) -> "Source":
+        return cls(lesson.topic_id, lesson.level, generate.part_text(lesson.content, part), "lesson part")
+
+
+def part_name(lesson: Lesson | None, part: int | None) -> str:
+    """The skill a lesson part teaches, or the lesson's title (a lesson without parts)."""
+    if lesson is None:
+        return "this lesson"
+    parts = lesson.content.get("parts") or []
+    if part is not None and 0 <= part < len(parts):
+        return parts[part].get("skill", "").strip() or f"part {part + 1}"
+    return lesson.content.get("title", "").strip() or "this lesson"
+
+
+def source_gist(db: Session, c: Catchup) -> str:
+    """What the catch-up is for, in a few words: the question's first line, or the lesson part."""
+    if c.item_id is not None:
+        item = db.get(Item, c.item_id)
+        return question_gist(item.prompt) if item else "this question"
+    return part_name(db.get(Lesson, c.lesson_id) if c.lesson_id else None, c.part)
+
+
 # ---------------------------------------------------------------- planning
 
 
-def plan(graph: Graph, item: Item, unfamiliar: list[dict[str, str]]) -> list[CatchupTopic]:
+def plan(graph: Graph, source: Source, unfamiliar: list[dict[str, str]]) -> list[CatchupTopic]:
     """For each unfamiliar idea: the topic that teaches it, or a new topic (one Claude call)."""
-    topic = graph.topics[item.topic_id]
+    topic = graph.topics[source.topic_id]
     outline = []
     for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
         if is_drill_track(track.id):
@@ -68,7 +109,7 @@ def plan(graph: Graph, item: Item, unfamiliar: list[dict[str, str]]) -> list[Cat
             f"- {t}: {graph.topics[t].name}" for t in graph.track_topics(track.id)))
     concept_names = ", ".join(c.name for c in read_concepts(get_settings().curriculum_dir))
     request = (
-        f"The question (topic {topic.id}: {topic.name}, depth L{item.level}):\n{item.prompt}\n\n"
+        f"The {source.kind} (topic {topic.id}: {topic.name}, depth L{source.level}):\n{source.text}\n\n"
         "Ideas in it that are new to the learner:\n"
         + "\n".join(f"- {c['name']}" + (f": {c['what']}" if c.get("what") else "") for c in unfamiliar)
         + "\n\nThe curriculum (track id: name, then topic ids and names):\n\n" + "\n\n".join(outline)
@@ -81,15 +122,15 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48] or "topic"
 
 
-def _new_topic_entries(graph: Graph, item: Item, planned: list[CatchupTopic]) -> tuple[list[dict], list[tuple]]:
+def _new_topic_entries(graph: Graph, source: Source, planned: list[CatchupTopic]) -> tuple[list[dict], list[tuple]]:
     """Turn the plan into (new topic entries, [(topic_id or new id, level, is_new, concept)])."""
     by_name = {t.name.lower(): t.id for t in graph.topics.values()}
     concept_names = {c.name.lower() for c in read_concepts(get_settings().curriculum_dir)}
-    off_limits = {item.topic_id} | graph.descendants(item.topic_id)  # would make a prerequisite cycle
+    off_limits = {source.topic_id} | graph.descendants(source.topic_id)  # would make a prerequisite cycle
     used_ids = set(graph.topics)
     entries, chosen = [], []
     for p in planned:
-        level = max(1, min(2, p.level, item.level))
+        level = max(1, min(2, p.level, source.level))
         if p.existing_topic_id in graph.topics:
             chosen.append((p.existing_topic_id, level, False, p.concept))
             continue
@@ -111,8 +152,9 @@ def _new_topic_entries(graph: Graph, item: Item, planned: list[CatchupTopic]) ->
             "concepts": [k for k in p.new_key_terms if k.strip()][:5],
             "prereqs": [x for x in dict.fromkeys(p.new_prereq_ids) if x in graph.topics and x not in off_limits],
             "target_level": 2,
-            "required_by": [{"id": item.topic_id, "level": level}],
-            "added": f"{datetime.now(UTC):%Y-%m-%d}", "because": f"New to you in a question on {graph.topics[item.topic_id].name}",
+            "required_by": [{"id": source.topic_id, "level": level}],
+            "added": f"{datetime.now(UTC):%Y-%m-%d}",
+            "because": f"New to you in a {'question' if source.kind == 'question' else 'lesson'} on {graph.topics[source.topic_id].name}",
         })
         chosen.append((topic_id, level, True, p.concept))
     return entries, chosen
@@ -158,10 +200,7 @@ def _order(graph: Graph, chosen: list[tuple]) -> list[tuple]:
     return sorted(best.values(), key=lambda c: (len(graph.ancestors(c[0]) & set(ids)), ids.index(c[0])))
 
 
-def create(db: Session, s: StudySession, attempt: Attempt, unknown: list[str], extra: str = "") -> Catchup:
-    """Plan and start a catch-up for the question this attempt was on."""
-    graph = load_graph(db)
-    item = attempt.item
+def _depth(db: Session, s: StudySession) -> int:
     cur = s.state.get("current") or {}
     depth = 1
     if cur.get("catchup"):
@@ -169,17 +208,28 @@ def create(db: Session, s: StudySession, attempt: Attempt, unknown: list[str], e
         depth = (parent.depth if parent else 1) + 1
     if depth > MAX_DEPTH:
         raise ValueError("You're already two catch-ups deep. Finish this one first, or ask the tutor about it.")
+    return depth
 
-    concepts = generate.breakdown(db, graph, item)
-    unfamiliar = [c for c in concepts if c["name"] in unknown]
+
+def _unfamiliar(concepts: list[dict], unknown: list[str], extra: str) -> list[dict]:
+    picked = [c for c in concepts if c["name"] in unknown]
     if extra.strip():
-        unfamiliar.append({"name": " ".join(extra.split())[:80], "what": "", "phrase": ""})
-    if not unfamiliar:
+        picked.append({"name": " ".join(extra.split())[:80], "what": "", "phrase": ""})
+    if not picked:
         raise ValueError("Tick at least one idea that's new to you (or describe it).")
-    db.commit()  # never hold a write lock during a Claude call
-    planned = plan(graph, item, unfamiliar)
+    return picked
 
-    entries, chosen = _new_topic_entries(graph, item, planned)
+
+def _build(db: Session, s: StudySession, source: Source, concepts: list[dict], unknown: list[str], extra: str,
+           depth: int, back: list[dict[str, Any]], **origin: Any) -> Catchup:
+    """Plan the catch-up, add any new topics, and queue it: a lesson and practice per topic, then
+    `back` (the steps that return to where it came from)."""
+    unfamiliar = _unfamiliar(concepts, unknown, extra)
+    db.commit()  # never hold a write lock during a Claude call
+    planned = plan(load_graph(db), source, unfamiliar)
+
+    graph = load_graph(db)
+    entries, chosen = _new_topic_entries(graph, source, planned)
     added = {e["id"] for e in add_topics(db, entries)}
     graph = load_graph(db)
     chosen = [c for c in chosen if c[0] in graph.topics and (not c[2] or c[0] in added)]
@@ -189,19 +239,20 @@ def create(db: Session, s: StudySession, attempt: Attempt, unknown: list[str], e
 
     ordered = _order(graph, chosen)
     taught = ordered[:MAX_TOPICS]
-    c = Catchup(session_id=s.id, item_id=item.id, attempt_id=attempt.id, topic_id=item.topic_id, extra=extra.strip(),
-                depth=depth, status="pending" if s.kind == "diagnostic" else "active",
+    c = Catchup(session_id=s.id, topic_id=source.topic_id, extra=extra.strip(), depth=depth,
+                status="pending" if s.kind == "diagnostic" else "active",
                 concepts=[{**con, "unknown": con["name"] in unknown,
                            "topic_id": next((t for t, _, _, name in chosen if name == con["name"]), "")}
                           for con in concepts] + ([{"name": extra.strip(), "what": "", "unknown": True, "topic_id": ""}]
-                                                  if extra.strip() else []))
+                                                  if extra.strip() else []),
+                **origin)
     db.add(c)
     db.flush()
     steps: list[dict[str, Any]] = []
     for topic_id, level, _new, _ in taught:
         base = {"topic_id": topic_id, "level": level, "catchup": c.id}
         steps += [{"type": "lesson", "style": "worked", **base}] + [{"type": "practice", **base}] * PRACTICE_PER_TOPIC
-    steps.append({"type": "retry", "topic_id": item.topic_id, "level": item.level, "item_id": item.id, "catchup": c.id})
+    steps += [{**st, "catchup": c.id} for st in back]
     c.steps = [dict(st) for st in steps]
 
     state = s.state
@@ -219,6 +270,38 @@ def create(db: Session, s: StudySession, attempt: Attempt, unknown: list[str], e
     return c
 
 
+def create(db: Session, s: StudySession, attempt: Attempt, unknown: list[str], extra: str = "") -> Catchup:
+    """Plan and start a catch-up for the question this attempt was on."""
+    item = attempt.item
+    depth = _depth(db, s)
+    concepts = generate.breakdown(db, load_graph(db), item)
+    back = [{"type": "retry", "topic_id": item.topic_id, "level": item.level, "item_id": item.id}]
+    return _build(db, s, Source.of_item(item), concepts, unknown, extra, depth, back,
+                  item_id=item.id, attempt_id=attempt.id)
+
+
+def create_for_lesson(db: Session, s: StudySession, lesson: Lesson, part: int | None, unknown: list[str],
+                      extra: str = "") -> Catchup:
+    """Plan and start a catch-up for a lesson part that was new to you. Afterwards that part
+    comes back (the same lesson, pinned), then whatever was next. Opened from a lesson reopened
+    above an unanswered question, that question comes back after the part too. The lesson's own
+    topic keeps its level: you're only just learning it."""
+    depth = _depth(db, s)
+    concepts = generate.lesson_breakdown(db, load_graph(db), lesson, part)
+    back: list[dict[str, Any]] = [{"type": "lesson", "topic_id": lesson.topic_id, "level": lesson.level,
+                                   "style": lesson.style, "part": part, "lesson_id": lesson.id, "revisit": True}]
+    cur = s.state.get("current") or {}
+    if s.kind != "diagnostic" and cur.get("item_id") and not cur.get("answered") and cur.get("type") != "lesson":
+        back.append({k: v for k, v in cur.items() if k not in ("served_at", "catchup")} | {"waiting": True})
+    c = _build(db, s, Source.of_lesson(lesson, part), concepts, unknown, extra, depth, back,
+               lesson_id=lesson.id, part=part)
+    if len(back) > 1:  # the question waits behind the catch-up instead of being answered now
+        s.state = {**s.state, "current": None}
+        flag_modified(s, "state")
+        db.flush()
+    return c
+
+
 def describe(db: Session, graph: Graph, c: Catchup) -> dict[str, Any]:
     """The plan, as the learner sees it."""
     new_ids = {e["id"] for e in _added_entries()}
@@ -226,15 +309,17 @@ def describe(db: Session, graph: Graph, c: Catchup) -> dict[str, Any]:
     minutes = 0
     for st in c.steps:
         minutes += MINUTES.get(st["type"], 3)
-        if st["type"] == "practice" and steps and steps[-1]["topic_id"] == st["topic_id"]:
+        if st["type"] == "practice" and not st.get("waiting") and steps and steps[-1]["topic_id"] == st["topic_id"]:
             steps[-1]["practice"] += 1
             continue
         t = graph.topics.get(st["topic_id"])
-        steps.append({"kind": "retry" if st["type"] == "retry" else ("new" if st["topic_id"] in new_ids else "topic"),
+        kind = ("retry" if st["type"] == "retry" else "revisit" if st.get("revisit") else "waiting" if st.get("waiting")
+                else "new" if st["topic_id"] in new_ids else "topic")
+        steps.append({"kind": kind,
                       "topic_id": st["topic_id"], "topic": t.name if t else st["topic_id"],
                       "track": graph.tracks[t.track_id].name if t else "", "level": st["level"], "practice": 0})
     return {"catchup_id": c.id, "steps": steps, "minutes": minutes, "saved_for_later": c.status == "pending",
-            "gist": question_gist(db.get(Item, c.item_id).prompt)}
+            "gist": source_gist(db, c), "from": "question" if c.item_id is not None else "lesson"}
 
 
 def _added_entries() -> list[dict]:
@@ -260,8 +345,9 @@ def progress(db: Session, s: StudySession, step: dict[str, Any]) -> dict[str, An
     left = sum(1 for q in s.state.get("queue", []) if q.get("catchup") == c.id)
     graph = load_graph(db)
     covered = list(dict.fromkeys(graph.topics[st["topic_id"]].name for st in c.steps
-                                 if st["type"] != "retry" and st["topic_id"] in graph.topics))
-    return {"id": c.id, "gist": question_gist(db.get(Item, c.item_id).prompt), "index": done + 1,
+                                 if st["type"] != "retry" and not st.get("revisit") and st["topic_id"] in graph.topics))
+    return {"id": c.id, "gist": source_gist(db, c), "from": "question" if c.item_id is not None else "lesson",
+            "index": done + 1,
             "total": done + 1 + left, "covered": covered, "concepts": [x["name"] for x in c.concepts if x.get("unknown")]}
 
 
@@ -278,9 +364,11 @@ def park_unfinished(db: Session, s: StudySession) -> None:
         remaining = ([cur] if cur.get("catchup") == c.id and not cur.get("answered") else []) + [
             q for q in s.state.get("queue", []) if q.get("catchup") == c.id]
         if remaining:
-            # Questions chosen in advance (the retry, a lesson's checks) stay chosen; others are picked again.
+            # Questions chosen in advance (the retry, a lesson's checks, a question waiting behind a
+            # lesson part) stay chosen; others are picked again.
             c.steps = [{k: v for k, v in st.items() if k not in ("item_id", "served_at", "answered", "attempt_id")} | (
-                {"item_id": st["item_id"]} if st["type"] in ("retry", "check") else {}) for st in remaining]
+                {"item_id": st["item_id"]} if st["type"] in ("retry", "check") or st.get("waiting") else {})
+                for st in remaining]
             c.status = "pending"
         else:
             finish(db, c.id)

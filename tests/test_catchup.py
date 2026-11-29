@@ -249,3 +249,111 @@ def test_only_plain_phrases_from_the_question_are_highlighted():
     assert usable_phrase("$r = y - X\\hat{w}$", prompt) == ""  # maths is rendered: can't be matched
     assert usable_phrase("fit", prompt) == "fit" and usable_phrase("`fit`", prompt) == ""
     assert usable_phrase("not in it", prompt) == ""
+
+
+# ---------------------------------------------------------------- a lesson part that was new to you
+
+
+def _at_lesson(db):
+    """A focus session on the lesson's first part (after the question before it)."""
+    from swe_tutor.db.models import Lesson
+
+    s = sess.start_focus(db, "py-loops")
+    sess.current(db, s)
+    sess.submit(db, s, {"choice": 1}, 2, 5_000)
+    step = sess.advance(db, s)
+    assert step["type"] == "lesson" and step["step"]["part"] == 0, step
+    return s, db.get(Lesson, step["lesson_id"])
+
+
+def test_a_lesson_part_new_to_me_teaches_the_gaps_then_brings_the_part_back(db, graph, planner, learner_data):
+    planner["topics"] = [_existing("Comparisons", "py-conditionals")]
+    s, lesson = _at_lesson(db)
+    before = {(m.topic_id, m.level): (m.p_mastery, m.status) for m in db.query(Mastery).filter_by(topic_id="py-loops")}
+    after_lesson = [dict(st) for st in s.state["queue"]]
+
+    c = catchup.create_for_lesson(db, s, lesson, 0, ["Comparisons"])
+    assert c.item_id is None and c.lesson_id == lesson.id and c.part == 0 and c.topic_id == "py-loops"
+    assert lesson.content["parts"][0]["concepts"][0]["name"] == "Comparisons"  # cached on the part
+    queue = s.state["queue"]
+    assert [st["type"] for st in queue[:4]] == ["lesson", "practice", "practice", "lesson"]
+    assert queue[3] | {} == {"type": "lesson", "topic_id": "py-loops", "level": 1, "style": lesson.style, "part": 0,
+                             "lesson_id": lesson.id, "revisit": True, "catchup": c.id}
+    assert queue[4:] == after_lesson  # then the lesson carries on: its check, then practice
+    plan = catchup.describe(db, load_graph(db), c)
+    assert [st["kind"] for st in plan["steps"]] == ["topic", "revisit"] and plan["from"] == "lesson"
+    assert plan["gist"] == lesson.content["parts"][0]["skill"]
+    # Only the ideas' topics are reset; the lesson's own topic is untouched.
+    assert {(m.topic_id, m.level): (m.p_mastery, m.status)
+            for m in db.query(Mastery).filter_by(topic_id="py-loops")} == before
+
+    step = sess.advance(db, s)
+    assert step["type"] == "lesson" and step["topic"]["id"] == "py-conditionals" and step["catchup"]["from"] == "lesson"
+    for _ in range(20):
+        if step["type"] == "lesson" and step["step"].get("revisit"):
+            break
+        if step["type"] == "item":
+            sess.submit(db, s, {"choice": 0}, 3, 20_000)
+        step = sess.advance(db, s)
+    assert step["lesson_id"] == lesson.id and step["step"]["part"] == 0
+    assert step["catchup"]["covered"] == ["Conditionals"]
+    assert db.get(Catchup, c.id).status == "active"
+    step = sess.advance(db, s)  # read again: done
+    assert db.get(Catchup, c.id).status == "done"
+    assert step["type"] == "item" and step["context"] == "check"
+
+
+def test_from_a_lesson_reopened_above_a_question_the_question_comes_back_after_the_part(
+        db, graph, planner, learner_data):
+    planner["topics"] = [_existing("Comparisons", "py-conditionals")]
+    s, lesson = _at_lesson(db)
+    step = sess.advance(db, s)  # the check on part 1: reopen the lesson above it
+    assert step["type"] == "item" and not s.state["current"].get("answered")
+    question = step["item"]["id"]
+
+    c = catchup.create_for_lesson(db, s, lesson, 0, ["Comparisons"])
+    assert s.state["current"] is None
+    tagged = [st for st in s.state["queue"] if st.get("catchup") == c.id]
+    assert [st.get("revisit") or st.get("waiting") for st in tagged[-2:]] == [True, True]
+    assert tagged[-1]["item_id"] == question
+    assert [st["kind"] for st in catchup.describe(db, load_graph(db), c)["steps"]] == ["topic", "revisit", "waiting"]
+
+    sess.advance(db, s)
+    sess.current(db, s)
+    sess.end(db, s)  # mid catch-up: the rest (with the same question) leads the next session
+    c = db.get(Catchup, c.id)
+    assert c.status == "pending" and c.steps[-1]["item_id"] == question and c.steps[-2]["lesson_id"] == lesson.id
+    assert "item_id" not in c.steps[0]  # catch-up practice is picked again
+
+
+def test_a_lesson_catch_up_respects_the_depth_limit(db, graph, planner, learner_data):
+    planner["topics"] = [_existing("Comparisons", "py-conditionals")]
+    s, lesson = _at_lesson(db)
+    c = catchup.create_for_lesson(db, s, lesson, 0, ["Comparisons"])
+    c.depth = catchup.MAX_DEPTH
+    s.state = {**s.state, "current": dict(s.state["queue"][0])}
+    with pytest.raises(ValueError, match="two catch-ups deep"):
+        catchup.create_for_lesson(db, s, lesson, 0, ["Comparisons"])
+    with pytest.raises(ValueError, match="no such part"):
+        from swe_tutor.llm import generate
+
+        generate.lesson_breakdown(db, graph, lesson, 9)
+
+
+def test_the_vault_shows_a_lesson_part_that_was_new(db, graph, planner, learner_data, tmp_path):
+    from swe_tutor.vault import notes
+    from swe_tutor.vault.writer import Vault
+
+    planner["topics"] = [_existing("Comparisons", "py-conditionals")]
+    s, lesson = _at_lesson(db)
+    catchup.create_for_lesson(db, s, lesson, 0, ["Comparisons"])
+    vault = Vault(tmp_path / "v")
+    vault.ensure()
+    graph = load_graph(db)
+    notes.write_topic_note(db, graph, "py-loops", vault)
+    text = vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
+    skill = lesson.content["parts"][0]["skill"]
+    assert "## 🧩 New to me in its lessons" in text and f"Part 1 ({skill}) was new to you" in text
+    assert "Conditionals" in text.split("New to me in its lessons")[1]
+    section, *_ = notes._session_section(db, graph, s)
+    assert f"for the lesson part “{skill}”" in section and "in progress" in section

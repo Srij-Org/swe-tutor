@@ -181,21 +181,47 @@ them; they'll pick which ideas they've never met.
   answer. phrase: plain words copied exactly from the question where it appears (never a
   formula or code; '' if it only appears in one, or is implicit)."""
 
+LESSON_BREAKDOWN = f"""\
+You break one part of a lesson into the ideas a learner must already understand to follow it,
+for a personal software-engineering tutor. The learner has said some of this part is new to
+them; they'll pick which ideas they've never met.
+
+{LEARNER}
+
+- List 2-6 ideas the part takes for granted, most basic first: terms, notations, techniques or
+  background facts it uses without teaching. Leave out the skill the part itself teaches.
+- name: 2-5 words. what: one plain-English line saying what it is.
+- phrase: always ''."""
+
 CATCHUP_PLANNER = f"""\
 You plan a catch-up for a personal software-engineering tutor. The learner couldn't start a
-question because some ideas in it were new to them. For each unfamiliar idea, decide what to
-teach before they retry the question.
+question, or follow a part of a lesson, because some ideas in it were new to them. For each
+unfamiliar idea, decide what to teach before they come back to it.
 
 {LEARNER}
 
 - Prefer an existing curriculum topic whenever one teaches the idea (even as a part of it):
-  give its id and the depth level needed to answer the question (1 recall, 2 explain).
+  give its id and the depth level needed to answer the question or follow the part (1 recall,
+  2 explain).
 - Only when no topic covers it, define a new topic for the curriculum: the track it fits, a
   short kebab-case id starting with that track's usual prefix, a name that is not an existing
   topic or concept name, a one-sentence summary, 2-5 key terms, and the existing topics it
-  builds on (never the question's own topic or anything that depends on it).
+  builds on (never the question's or lesson's own topic or anything that depends on it).
 - Keep new topics focused and teachable in one short lesson; merge ideas that belong together.
 - Order the list from most fundamental to least."""
+
+CLARIFIER = f"""\
+You turn a short exchange with a tutor into a note the learner keeps under a lesson part, for a
+personal software-engineering tutor. Something in the part wasn't obvious to them; they asked,
+the tutor answered, and they want the clarified version kept.
+
+{LEARNER}
+
+- question: what they were really asking, in one clear sentence in their own voice.
+- answer_md: a direct, self-contained answer they can reread without the chat, at most about
+  120 words of markdown. Explain rather than ask questions back; keep the tutor's examples when
+  they help; stay consistent with the lesson part. Never add anything the exchange and the part
+  don't support."""
 
 NOTE_CHECKER = f"""\
 You check a short note a learner wrote in their own words, usually right after getting a

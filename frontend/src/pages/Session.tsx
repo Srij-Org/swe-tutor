@@ -18,6 +18,7 @@ import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../co
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
+import type { KeepTarget } from '../components/session/Clarifications'
 import { ARMED, ArmedNote, Button, ErrorBox, ProgressBar, Spinner, Tip, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
@@ -263,6 +264,24 @@ export function SessionPage() {
   // beside Obsidian), so it starts open only where it fits.
   const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
   const { setOpen: setTutorOpen } = tutor
+  // A lesson reopened above the question on screen, so a tutor reply can be kept in it.
+  const [reopened, setReopened] = useState<{ lessonId: number; level: number; parts: string[] } | null>(null)
+  // "Add to the lesson": on a lesson part (or a lesson reopened above a question), each tutor reply
+  // can be kept under a part of it.
+  const keep: KeepTarget | undefined =
+    viewing !== null || !step
+      ? undefined
+      : step.type === 'lesson'
+        ? {
+            topicId: step.topic.id,
+            level: step.step.level,
+            lessonId: step.lesson_id,
+            parts: (step.lesson.parts ?? []).map((p) => p.skill),
+            partIndex: step.lesson.parts?.length ? (step.step.part ?? 0) : null,
+          }
+        : step.type === 'item' && reopened
+          ? { topicId: step.topic.id, level: reopened.level, lessonId: reopened.lessonId, parts: reopened.parts, partIndex: null }
+          : undefined
   // Whether you opened the tutor yourself (its input then takes the keyboard), not a coding step docking it.
   const [tutorByHand, setTutorByHand] = useState(false)
   // Each step opens with the tutor where it belongs: docked beside a workspace (on a wide window),
@@ -590,7 +609,11 @@ export function SessionPage() {
               <div key={stepKey} className="animate-step-in" hidden={viewing !== null}>
                 {(step.type === 'item' || step.type === 'lesson') && step.catchup && (
                   <div className="mb-5">
-                    <CatchupBanner info={step.catchup} retry={step.type === 'item' && step.context === 'retry'} />
+                    <CatchupBanner
+                      info={step.catchup}
+                      retry={step.type === 'item' && step.context === 'retry'}
+                      revisit={step.type === 'lesson' && !!step.step.revisit}
+                    />
                   </div>
                 )}
                 {step.type === 'item' && step.interview && (
@@ -614,12 +637,14 @@ export function SessionPage() {
                     onAnswered={onAnswered}
                     onContinue={() => go('next')}
                     onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
+                    onLessonShown={setReopened}
                   />
                 )}
                 {step.type === 'lesson' && (
                   <LessonStep
-                    key={`${step.topic.id}:${step.step.level}:${step.step.part ?? 0}`}
+                    key={`${step.topic.id}:${step.step.level}:${step.step.part ?? 0}:${step.step.revisit ? 'again' : ''}`}
                     data={step}
+                    sessionId={sessionId}
                     onContinue={() => go('next')}
                   />
                 )}
@@ -648,6 +673,7 @@ export function SessionPage() {
             hintLevel={draft.hintLevel}
             onClose={() => tutor.setOpen(false)}
             takeFocus={tutorByHand}
+            keep={keep}
             topic={looked?.topic ?? step.topic}
             note={
               looked || step.type !== 'item' || answered || step.step.answered

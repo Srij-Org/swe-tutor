@@ -27,6 +27,7 @@ export const PURPOSES: [string, string][] = [
   ['breakdown', "Breaking a question into its ideas ('New to me')"],
   ['catchup_plan', 'Planning catch-ups and new topics'],
   ['note_check', 'Checking your notes for accuracy'],
+  ['clarify', 'Tidying a tutor answer to keep in a lesson'],
   ['check_key', 'Checking answer keys (answering new questions blind)'],
   ['check_key_confirm', 'Confirming a key the first check disagreed with'],
   ['open_book', 'Choosing open-book questions and writing their reference cards'],

@@ -184,6 +184,20 @@ in `api.ts`.
    fundamental first, then the original question (a `retry` step) go to the front of the
    session; the answer stays hidden until then. A diagnostic keeps them for the next session,
    and an unfinished catch-up carries over when a session ends.
+   A **lesson part** can be "new to me" too (`create_for_lesson`; the catch-up has `lesson_id`
+   and `part` instead of `item_id`). Its ideas come from `generate.lesson_breakdown` (cached on
+   the part), the plan and topics are the same, and the lesson's own topic keeps its level. The
+   part comes back afterwards as a `revisit` lesson step pinned to that lesson, which finishes the
+   catch-up. Opened from a lesson reopened above an unanswered question, that question (marked
+   `waiting`) follows the part. The topic note lists such parts under "New to me in its lessons".
+
+   **Kept tutor answers** (`engine/clarifications.py`, table `clarifications`). On a lesson step
+   the tutor is shown the part being read (`tutor.lesson_context`), and each reply gets "Add to the
+   lesson": `draft` turns the exchange into a question and an answer (purpose `clarify`, nothing
+   saved), the learner edits it, and `create` keeps it, keyed by topic, level and part skill, so
+   a rewritten lesson keeps it (ones whose part is gone show at the lesson's end). They show as
+   dropdowns under their part (`components/session/Clarifications.tsx`) and reach lesson and
+   question writers through `notes.for_claude`. A private repo's are kept local (`db/private.py`).
 
 9. **Notes in your own words** (`engine/notes.py`, table `learner_notes`). After a miss, the
    feedback offers to note what you missed, prompted by the rubric points you missed (else the

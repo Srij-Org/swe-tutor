@@ -357,7 +357,7 @@ def _drop_unused_removed_topics(db: Session, current: set[str]) -> None:
 
     users = [getattr(models, name) for name in ("Mastery", "ReviewUnit", "Item", "Lesson", "Explanation",
                                                  "Resource", "LeetCodeProblem", "LearnerNote", "ProgressEvent",
-                                                 "ReviewLog", "Catchup")]
+                                                 "ReviewLog", "Catchup", "Clarification")]
     for topic in db.scalars(select(Topic).where(Topic.id.not_in(current))):
         if not any(db.scalars(select(m.topic_id).where(m.topic_id == topic.id).limit(1)).first() for m in users):
             db.delete(topic)

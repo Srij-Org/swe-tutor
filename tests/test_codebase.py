@@ -205,6 +205,19 @@ def test_answers_and_chats_on_a_private_repo_stay_local(db, code):
     assert db.scalars(select(ChatMessage)).one().content == "what does save(order) do?"
 
 
+def test_a_kept_tutor_answer_on_a_private_repo_stays_local(db, code):
+    from swe_tutor.engine import clarifications
+
+    repo, _ = imported(db, code, private=True)
+    item = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)))
+    clarifications.create(db, item.topic_id, 1, "Saving", "What does save(order) return?", "The new `order.id`.")
+    raw = db.execute(text("SELECT question, answer FROM clarifications")).one()
+    assert "save(order)" not in raw[0] + raw[1] and "order.id" not in raw[1]
+    db.expire_all()
+    kept = clarifications.for_lesson(db, item.topic_id, 1)[0]
+    assert kept.question == "What does save(order) return?" and kept.answer == "The new `order.id`."
+
+
 def test_making_a_repo_private_moves_what_is_already_stored(db, code):
     repo, _ = imported(db, code)
     item = db.scalars(select(Item).where(Item.repo_id == repo.id)).first()

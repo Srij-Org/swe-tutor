@@ -6,17 +6,31 @@ them as context on every turn; the system prompt tells Claude never to exceed th
 """
 
 from collections.abc import Iterator
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.base import session_scope
-from swe_tutor.db.models import Attempt, ChatMessage, Item, Topic
+from swe_tutor.db.models import Attempt, ChatMessage, Item, Lesson, Topic
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
 
 HISTORY_TURNS = 20
 MAX_HINT_LEVEL = 4
+
+
+def lesson_context(db: Session, lesson_id: int | None, part: int | None) -> str:
+    """The lesson part on screen, so a question about it is answered about what they're reading."""
+    from swe_tutor.llm.generate import part_text
+
+    lesson = db.get(Lesson, lesson_id) if lesson_id else None
+    if lesson is None:
+        return ""
+    parts = lesson.content.get("parts") or []
+    if part is not None and not 0 <= part < len(parts):
+        return ""
+    return f"They are reading this lesson part (L{lesson.level}):\n{part_text(lesson.content, part)}"
 
 
 def _context(db: Session, thread: str, draft: str, hint_level: int) -> str:
@@ -86,10 +100,14 @@ def history(db: Session, thread: str) -> list[ChatMessage]:
     return list(reversed(rows))
 
 
-def chat(thread: str, message: str, draft: str = "", hint_level: int = 0) -> Iterator[str]:
-    """Stream the tutor's reply and store both turns."""
+def chat(thread: str, message: str, draft: str = "", hint_level: int = 0, lesson_id: int | None = None,
+         part: int | None = None, saved: dict[str, Any] | None = None) -> Iterator[str]:
+    """Stream the tutor's reply and store both turns. On a lesson (`lesson_id`, `part`) the
+    tutor sees the part being read. `saved` gets the stored reply's `message_id`."""
     with session_scope() as db:
         context = _context(db, thread, draft, hint_level)
+        if thread.startswith("topic:"):
+            context = "\n\n".join(c for c in (context, lesson_context(db, lesson_id, part)) if c)
         past = [{"role": m.role, "content": m.content} for m in history(db, thread)]
         db.add(ChatMessage(thread=thread, role="user", content=message, hint_level=hint_level or None))
     turn = f"[Context]\n{context}\n[/Context]\n\n{message}" if context else message
@@ -107,7 +125,11 @@ def chat(thread: str, message: str, draft: str = "", hint_level: int = 0) -> Ite
     finally:
         if reply:
             with session_scope() as db:
-                db.add(ChatMessage(thread=thread, role="assistant", content="".join(reply)))
+                row = ChatMessage(thread=thread, role="assistant", content="".join(reply))
+                db.add(row)
+                db.flush()
+                if saved is not None:
+                    saved["message_id"] = row.id
             _save_to_vault(thread)
 
 

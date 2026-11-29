@@ -1074,6 +1074,47 @@ def breakdown(db: Session, graph: Graph, item: Item) -> list[dict]:
     return concepts
 
 
+def part_text(content: dict, part: int | None) -> str:
+    """A lesson part as plain text for Claude: its skill, explanation and worked example (the
+    whole lesson for one written before lessons came in parts)."""
+    if part is None:
+        body = [content.get("title", ""), content.get("explanation_md", "")]
+        worked = content.get("worked_example") or {}
+    else:
+        p = content["parts"][part]
+        body = [f"Part {part + 1}: {p.get('skill', '')}", p.get("explanation_md", "")]
+        worked = p.get("worked_example") or {}
+    if worked.get("problem"):
+        body += ["Worked example:", worked["problem"]] + [st.get("step", "") for st in worked.get("steps", [])]
+        body.append(worked.get("final_answer", ""))
+    return "\n\n".join(x.strip() for x in body if x and x.strip())
+
+
+def lesson_breakdown(db: Session, graph: Graph, lesson, part: int | None) -> list[dict]:
+    """The ideas a lesson part takes for granted (for "New to me" on a lesson): worked out the
+    first time it's asked for and cached on the part."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    content = lesson.content
+    parts = content.get("parts") or []
+    if part is not None and not 0 <= part < len(parts):
+        raise ValueError("That lesson has no such part.")
+    holder = parts[part] if part is not None else content
+    if holder.get("concepts"):
+        return holder["concepts"]
+    topic = graph.topics[lesson.topic_id]
+    prompt = f"Topic: {topic.name} - {topic.summary}\nLevel: L{lesson.level}\n\nThe lesson part:\n{part_text(content, part)}"
+    result = llm.structured("breakdown", prompts.LESSON_BREAKDOWN, prompt, Breakdown, max_tokens=2000)
+    concepts = [{**c.model_dump(), "phrase": ""} for c in result.concepts[:6]]
+    if part is None:
+        lesson.content = {**content, "concepts": concepts}
+    else:
+        lesson.content = {**content, "parts": [{**p, "concepts": concepts} if i == part else p for i, p in enumerate(parts)]}
+    flag_modified(lesson, "content")
+    db.flush()
+    return concepts
+
+
 # ---------------------------------------------------------------- questions about a finished resource
 
 RESOURCE_KINDS = ["short", "mcq"]

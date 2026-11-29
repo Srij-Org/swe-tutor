@@ -150,6 +150,24 @@ class LearnerNote(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
+class Clarification(Base):
+    """Something in a lesson part that wasn't obvious, asked of the tutor and kept ("Add to the
+    lesson", engine/clarifications.py): shown folded under that part from then on. Keyed by topic,
+    level and the part's skill, so a rewritten lesson keeps it."""
+
+    __tablename__ = "clarifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(String, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    part: Mapped[str] = mapped_column(String, default="", server_default="")  # "" : a lesson without parts
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class ProgressEvent(Base):
     """A level learned, confirmed by its first spaced review, or lost: the Progress tab's history.
     "forgotten": a level the diagnostic only inferred, given up (counted by nothing; it keeps the
@@ -394,17 +412,21 @@ class LLMCall(Base):
 
 
 class Catchup(Base):
-    """A detour to learn the ideas a question relied on that the learner had never met.
+    """A detour to learn the ideas a question or a lesson part relied on that the learner had
+    never met.
 
     Created from "New to me": the unfamiliar concepts become lessons and practice on existing
-    or newly added topics, then the original question comes back.
+    or newly added topics, then the original question (or lesson part) comes back.
     """
 
     __tablename__ = "catchups"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     session_id: Mapped[int | None] = mapped_column(ForeignKey("study_sessions.id"), nullable=True)
-    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
+    # The question it came from, or None for one from a lesson part (lesson_id, part).
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id"), nullable=True)
+    lesson_id: Mapped[int | None] = mapped_column(ForeignKey("lessons.id"), nullable=True)
+    part: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: a lesson without parts
     attempt_id: Mapped[int | None] = mapped_column(ForeignKey("attempts.id"), nullable=True)
     topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"))
     # [{"name", "what", "unknown", "topic_id", "level", "new"}]
