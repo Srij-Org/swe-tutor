@@ -136,6 +136,29 @@ def set_goal(topic_id: str, body: GoalBody, db: Session = Depends(get_db)) -> di
     return {"goals": goals}
 
 
+@router.get("/goals")
+def list_goals(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Every goal steering daily sessions, in one place: the topics you made goals, and the ones
+    active codebases and job applications add while they're active (engine/interview.steering)."""
+    from swe_tutor.engine import codebase, interview
+
+    g = load_graph(db)
+    edges = mastery.topic_edges(db)
+
+    def row(tid: str) -> dict[str, Any]:
+        t = g.topics[tid]
+        return {"id": tid, "name": t.name, "track": g.tracks[t.track_id].name, "edge": edges.get(tid, 0),
+                "target": t.target_level, "to_go": len(path_to(g, edges, tid))}
+
+    automatic = [{"kind": "codebase", "name": r.name, "link": f"/codebases/{r.slug}",
+                  "topics": [row(t) for t in codebase.concept_topics(g, r)]} for r in codebase.active(db)]
+    automatic += [{"kind": "application", "name": f"{a.company}: {a.role}", "link": f"/interviews/{a.id}",
+                   "topics": [row(t) for t in interview.focus_topics(a) if t in g.topics]}
+                  for a in interview.active(db) if not interview.is_own(a)]
+    return {"own": [row(t) for t in get_setting(db, "goals") or [] if t in g.topics],
+            "automatic": [a for a in automatic if a["topics"]]}
+
+
 # ---------------------------------------------------------------- resources
 
 

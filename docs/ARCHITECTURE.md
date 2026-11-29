@@ -99,7 +99,9 @@ in `api.ts`.
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for
      everything that needs them lose their priority boost (`frontier.compute_frontier`). With a
      depth plan, new topics wait while its `wip_limit` topics are open (started, below target),
-     except ones toward a goal, and sessions take the open ones deeper: the learner's T-shape
+     except ones toward a goal (the `goals` setting, set from a topic's page, listed with the
+     ones codebases and applications add by `GET /api/goals` in Settings → Your goals), and
+     sessions take the open ones deeper: the learner's T-shape
      choice over the reserved place (never with nothing to learn: if every open topic rests, one
      new one opens).
    - **Prerequisites first** (`session.prerequisite_reviews`): a new topic's block is preceded by

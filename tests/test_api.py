@@ -549,3 +549,27 @@ def test_pulse_has_what_every_page_shows_and_starts_no_writing(client):
     assert len(p["frontier"]) <= 1 and preparer.status()["queued"] == before
     client.get("/api/today")
     assert preparer.status()["queued"] > before  # Today does start it
+
+
+def test_goals_lists_yours_and_the_ones_applications_add(client):
+    from datetime import UTC, datetime
+
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import JobApplication
+
+    assert client.get("/api/goals").json() == {"own": [], "automatic": []}
+    client.put("/api/topics/py-functions/goal", json={"on": True})
+    with session_scope() as db:
+        a = JobApplication(company="Acme", role="Backend engineer", reviewed_at=datetime.now(UTC),
+                           profile={"focus": [{"topic_id": "db-indexes"}]})
+        db.add(a)
+        db.flush()
+        aid = a.id
+    g = client.get("/api/goals").json()
+    [own] = g["own"]
+    assert own["id"] == "py-functions" and own["name"] == "Functions" and own["to_go"] > 0 and own["track"]
+    [app] = g["automatic"]
+    assert app["kind"] == "application" and app["name"] == "Acme: Backend engineer" and app["link"] == f"/interviews/{aid}"
+    assert [t["id"] for t in app["topics"]] == ["db-indexes"]
+    client.put("/api/topics/py-functions/goal", json={"on": False})
+    assert client.get("/api/goals").json()["own"] == []

@@ -313,6 +313,15 @@ export type Progress = {
 
 export type SessionTally = { right: number; learned: number }
 
+/** A topic a goal points at (GET /api/goals), and how far you are from it. */
+export type GoalTopic = { id: string; name: string; track: string; edge: number; target: number; to_go: number }
+
+/** Every goal steering daily sessions: yours, and those an active codebase or application adds. */
+export type Goals = {
+  own: GoalTopic[]
+  automatic: { kind: 'codebase' | 'application'; name: string; link: string; topics: GoalTopic[] }[]
+}
+
 export type MockClock = { minutes: number; deadline: string; started_at: string }
 
 /** A timed mock's debrief (engine/codebase_mock.py): every question planned, answered or not. */
