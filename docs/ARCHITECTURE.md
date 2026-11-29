@@ -357,7 +357,9 @@ in `api.ts`.
     included) as macOS's Reduce motion does.
     Inside a session nothing moves unless you act (`SessionLight`): a still, low warm glow; when an
     answer is marked, one flare of the window's edge under a second (warm when right, cooling to
-    ash when not, gold for a level learned); a quiet tally in plain Geist, no HUD. Its layout
+    ash when not, gold for a level learned); a quiet tally in plain Geist, no HUD (right answers and
+    levels learned, kept in the session's `state["tally"]` by `session.submit`, so leaving and
+    resuming carries on from it and a catch-up's steps count too). Its layout
     follows the step (`stepLayout`): questions you work at (code, modify, fix, shell, design,
     review a diff, prompt, delegate) get a wide workspace with the tutor docked beside; lessons,
     explanations and the rest are read, in a column of about 68 characters a size up, with the

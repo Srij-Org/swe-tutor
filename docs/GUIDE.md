@@ -33,6 +33,8 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
 4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
+   Beside the progress bar, a count of what you got right and the levels you learned keeps adding
+   up for the whole session, catch-ups included, even if you close it with × and pick it up later.
 6. Ideas that are easy to mix up (TCP and UDP, SQL and NoSQL, prompting, RAG and fine-tuning...)
    sometimes come up together as **Tell them apart**: a few short situations, each to match to the
    idea it calls for.

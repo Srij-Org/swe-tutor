@@ -307,7 +307,11 @@ export type Progress = {
   questions?: number
   /** A codebase's timed mock: its one timer (marks are held back until the debrief). */
   mock?: MockClock
+  /** What the session has added up to so far, kept with it (so resuming carries on, catch-ups included). */
+  tally?: SessionTally
 }
+
+export type SessionTally = { right: number; learned: number }
 
 export type MockClock = { minutes: number; deadline: string; started_at: string }
 
@@ -573,6 +577,8 @@ export type AnswerResult = {
   teaching?: { topic_id: string; level: number; name: string }
   /** Interview drills: levels this answer learned, on any topic it touched. */
   learned?: { topic_id: string; level: number; name: string }[]
+  /** The session's running count after this answer. */
+  tally?: SessionTally
 }
 
 export type InterviewInfo = {

@@ -1674,7 +1674,7 @@ def minutes_left(s: StudySession) -> int:
     return round(sum(minutes(st) for st in left))
 
 
-def _progress(s: StudySession) -> dict[str, int]:
+def _progress(s: StudySession) -> dict[str, Any]:
     if s.kind == "diagnostic":
         d = s.state["diagnostic"]
         return {
@@ -1685,7 +1685,8 @@ def _progress(s: StudySession) -> dict[str, int]:
         }
     done = len(s.state.get("history", []))
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
-    out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s))}
+    out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s)),
+           "tally": tally(s)}
     from swe_tutor.engine import mock
 
     if mock.running(s):
@@ -1798,7 +1799,54 @@ def submit(
 ) -> dict[str, Any]:
     """Grade an answer. unfamiliar ("New to me") counts as "I don't know"; the reply then leaves
     out the answer, which comes back after the catch-up. refresh_notes=False leaves updating the
-    vault to the caller (the API does it after replying, so you aren't kept waiting for it)."""
+    vault to the caller (the API does it after replying, so you aren't kept waiting for it). The
+    reply carries the session's running count (`tally`)."""
+    step_type = (s.state.get("current") or {}).get("type")
+    result = _submit(db, s, response, confidence, duration_ms, dont_know, hints_used, unfamiliar, refresh_notes)
+    _count_answer(db, s, step_type, result)
+    return {**result, "tally": tally(s)}
+
+
+def tally(s: StudySession) -> dict[str, int]:
+    """What the session has added up to so far: right answers and levels learned. Kept in the
+    session (not the page), so leaving and resuming carries on from it; a catch-up's steps are the
+    session's own, so they count too. It only ever counts up."""
+    t = s.state.get("tally") or {}
+    return {"right": t.get("right", 0), "learned": len(t.get("learned", []))}
+
+
+def _count_answer(db: Session, s: StudySession, step_type: str | None, result: dict[str, Any]) -> None:
+    from swe_tutor.engine import mock
+
+    if step_type == "explain" or mock.running(s):  # a mock's marks wait for its debrief
+        return
+    score = result.get("score")
+    right = score is not None and score >= mastery.CORRECT_SCORE
+    level = (result.get("mastery") or {}).get("level")
+    item = db.get(Item, result["item_id"]) if result.get("item_id") else None
+    learned = bool(result.get("newly_mastered")) and step_type != "interview" and item is not None and level
+    if not right and not learned:
+        return
+    state = _state(s)
+    t = state.setdefault("tally", {"right": 0, "learned": []})
+    t["right"] = t.get("right", 0) + right
+    if learned and [item.topic_id, level] not in t.setdefault("learned", []):
+        t["learned"].append([item.topic_id, level])
+    _save(s, state)
+    db.flush()
+
+
+def _submit(
+    db: Session,
+    s: StudySession,
+    response: dict[str, Any],
+    confidence: int | None,
+    duration_ms: int | None,
+    dont_know: bool,
+    hints_used: int,
+    unfamiliar: bool,
+    refresh_notes: bool,
+) -> dict[str, Any]:
     dont_know = dont_know or unfamiliar
     state = _state(s)
     step = state.get("current")

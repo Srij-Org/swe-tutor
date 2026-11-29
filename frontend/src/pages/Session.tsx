@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, S
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, ApiError, CORRECT_SCORE, type AnswerResult, type PastStep, type SessionSummary, type Step, type StepInfo } from '../api'
+import { api, ApiError, type AnswerResult, type PastStep, type SessionSummary, type Step, type StepInfo } from '../api'
 import { InterviewStep } from '../components/session/InterviewStep'
 import { ItemStep } from '../components/session/ItemStep'
 import { WaitingForStep } from '../components/Preparation'
@@ -84,7 +84,7 @@ function Tally({ right, learned }: { right: number; learned: number }) {
   if (right < 1 && learned < 1) return null
   // Quiet: a readout that changes when you answer, and nothing that moves.
   return (
-    <Tip className="items-center gap-3 font-mono text-xs text-muted tabular-nums" text="Since you opened this session">
+    <Tip className="items-center gap-3 font-mono text-xs text-muted tabular-nums" text="This session so far, catch-ups included">
       <span className="inline-flex items-center gap-1.5">
         <CheckCircle2 className="h-3.5 w-3.5" />
         <span className="text-text">{right}</span> right
@@ -197,8 +197,8 @@ export function SessionPage() {
   const [moved, setMoved] = useState(false) // past the first step: the boot line has had its moment
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
   const endConfirm = useTwoStep() // and so does ending the session
-  // Kept in the page only, so a reload mid-session starts them again.
-  const [right, setRight] = useState(0)
+  // Levels learned since the page opened, by name, for the end screen when its summary has none.
+  // The running count beside the progress bar comes from the session itself (`progress.tally`).
   const [mastered, setMastered] = useState<MasteredLevel[]>([])
   const [showKeys, setShowKeys] = useState(false)
   const closeKeys = useCallback(() => setShowKeys(false), [])
@@ -381,8 +381,8 @@ export function SessionPage() {
   const onAnswered = (r: AnswerResult) => {
     setAnswered(true)
     qc.invalidateQueries({ queryKey: ['status'] })
-    const verdict = r.feedback.verdict
-    if (r.score !== null && r.score >= CORRECT_SCORE && verdict !== 'pretest') setRight((n) => n + 1)
+    const tally = r.tally
+    if (tally) qc.setQueryData<Step>(key, (s) => (s && s.type !== 'complete' ? { ...s, progress: { ...s.progress, tally } } : s))
     if (r.newly_mastered && r.mastery && step?.type === 'item') {
       setTimeout(() => signal('learned'), 650) // after the right answer's own flare has gone
       const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
@@ -492,7 +492,7 @@ export function SessionPage() {
               </>
             )}
           </div>
-          {step?.type !== 'complete' && <Tally right={right} learned={mastered.length} />}
+          {step?.type !== 'complete' && <Tally right={progress?.tally?.right ?? 0} learned={progress?.tally?.learned ?? 0} />}
           <ArmedNote armed={skipConfirm.armed ?? endConfirm.armed}>
             {skipConfirm.armed ? 'Press Skip again to skip this question, or Esc to cancel.' : 'Press End session again to end it, or Esc to cancel.'}
           </ArmedNote>

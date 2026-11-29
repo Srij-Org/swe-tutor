@@ -373,6 +373,11 @@ def test_new_to_me_over_http(client, monkeypatch):
     assert "explanation" in client.post(f"/api/attempts/{r['attempt_id']}/reveal").json()
     step = client.post(f"/api/sessions/{sid}/next").json()
     assert step["type"] == "lesson" and step["topic"]["id"] == "py-conditionals" and step["catchup"]["total"] == 4
+    practice = client.post(f"/api/sessions/{sid}/next").json()
+    assert practice["type"] == "item" and practice["catchup"]
+    right = client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 0}, "confidence": 3}).json()
+    assert right["tally"]["right"] == 1  # a catch-up's answers count in the session's running count
+    assert client.get(f"/api/sessions/{sid}/current").json()["progress"]["tally"]["right"] == 1
 
 
 def test_new_to_me_on_a_lesson_part_over_http(client, monkeypatch):

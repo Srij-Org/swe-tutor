@@ -658,3 +658,35 @@ def test_a_retired_question_chosen_in_advance_is_replaced(db, graph, fake_llm):
     db.flush()
     step = sess.current(db, s)
     assert step["type"] == "item" and step["item"]["id"] != old.id
+
+
+def test_the_running_count_is_kept_with_the_session(db, graph, fake_llm):
+    """The "N right · N levels learned" beside the progress bar: kept in the session, so leaving
+    and resuming carries on from it. A question before its lesson and a miss don't add to it."""
+    s = sess.start_focus(db, "py-running-code")
+    past_pretest(db, s)
+    sess.advance(db, s)  # the lesson
+    assert answer(db, s)["tally"] == {"right": 1, "learned": 0}
+    sess.advance(db, s)
+    r = answer(db, s)
+    assert r["newly_mastered"] and r["tally"] == {"right": 2, "learned": 1}
+    db.commit()
+    db.expire_all()  # left and resumed: a fresh read of the session
+    assert sess.current(db, db.get(type(s), s.id))["progress"]["tally"] == {"right": 2, "learned": 1}
+
+
+def test_a_mock_s_held_marks_add_nothing_to_the_running_count(db, graph, fake_llm, monkeypatch):
+    from swe_tutor.engine import mock
+
+    monkeypatch.setattr(mock, "running", lambda s: True)
+    s = sess.start_focus(db, "py-running-code")
+    past_pretest(db, s)
+    sess.advance(db, s)
+    assert answer(db, s)["tally"] == {"right": 0, "learned": 0}
+
+
+def test_a_miss_adds_nothing_to_the_running_count(db, graph, fake_llm):
+    s = sess.start_focus(db, "py-running-code")
+    past_pretest(db, s)
+    sess.advance(db, s)
+    assert answer(db, s, correct=False)["tally"] == {"right": 0, "learned": 0}
