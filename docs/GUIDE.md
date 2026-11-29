@@ -68,12 +68,20 @@ those are the mistakes most worth fixing.
 - **New to me** (`N`) means the question uses ideas you haven't met. You tick which ones, and the
   tutor teaches those first, then brings the question back. If an idea isn't in the curriculum
   yet, it adds a topic for it.
+- **Some of this was new to me** under a lesson part (`N`) works the same way for a lesson that
+  takes for granted something you haven't met. You tick the ideas, learn them first, and then
+  that part comes back for you to read again. You'll find it on a reopened lesson above a question too.
+- **Add to the lesson**: ask the tutor about anything in a lesson that wasn't obvious. Under each
+  reply there's an "Add to the lesson" button. The tutor tidies the exchange into a clear question
+  and answer, and you can edit it before saving. It then stays folded under that part of the
+  lesson every time you read it (edit or delete it there). Later lessons and questions on the
+  topic take it into account.
 - **Skip** a question that's broken or unclear (click twice). **Dispute** a mark you think is wrong,
   and it's checked again.
 
 ### Keyboard
 
-`A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me ·
+`A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
 `H` hint · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
 `⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `M` the menu, then `1`-`9` for a page.
 

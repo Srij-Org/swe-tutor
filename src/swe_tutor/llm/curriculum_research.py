@@ -132,7 +132,8 @@ def in_use(db: Session, topic_id: str) -> bool:
     from swe_tutor.db import models
 
     users = [getattr(models, name) for name in ("Mastery", "ReviewUnit", "Item", "Lesson", "Explanation",
-                                                 "Resource", "LearnerNote", "ProgressEvent", "ReviewLog", "Catchup")]
+                                                 "Resource", "LearnerNote", "ProgressEvent", "ReviewLog", "Catchup",
+                                                 "Clarification")]
     return any(db.scalars(select(m.topic_id).where(m.topic_id == topic_id).limit(1)).first() for m in users)
 
 

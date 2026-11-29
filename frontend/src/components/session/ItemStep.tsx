@@ -55,6 +55,7 @@ export function ItemStep({
   onAnswered,
   onContinue,
   onDraftChange,
+  onLessonShown,
 }: {
   data: ItemStepData
   sessionId: number
@@ -62,6 +63,8 @@ export function ItemStep({
   onAnswered: (result: AnswerResult) => void
   onContinue: () => void
   onDraftChange: (text: string, hintLevel: number) => void
+  /** The lesson reopened above this question (null once closed): the tutor can keep a reply in it. */
+  onLessonShown?: (shown: { lessonId: number; level: number; parts: string[] } | null) => void
 }) {
   const { item } = data
   // Kept if you click away before submitting (another step, page or tab, a reload): drafts.ts.
@@ -106,6 +109,8 @@ export function ItemStep({
   const [concepts, setConcepts] = useState<Concept[]>([])
   const [unknown, setUnknown] = useState<Set<string>>(new Set())
   const [plan, setPlan] = useState<CatchupPlan | null>(null)
+  // "New to me" on a part of the lesson reopened above: its panel and plan have the keys.
+  const [lessonCatchup, setLessonCatchup] = useState(false)
   const onConcepts = useCallback((c: Concept[]) => setConcepts(c), [])
   const toggleUnknown = (name: string) => {
     const next = new Set(unknown)
@@ -193,7 +198,7 @@ export function ItemStep({
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
       if (paused) return // looking back at an earlier step
-      if (newToMe || plan) return // the panel and the plan have their own keys
+      if (newToMe || plan || lessonCatchup) return // the panel and the plan have their own keys
       if (result) {
         // Not on a button, link or disclosure: there Enter is that control's own (Save note, Dispute grade).
         if (e.key === 'Enter' && (!acting(e.target) || (mod && typing(e.target)))) {
@@ -288,7 +293,15 @@ export function ItemStep({
         )}
       </div>
 
-      {showLesson && <LessonPanel topic={data.topic} level={item.level} onClose={() => setShowLesson(false)} />}
+      {showLesson && (
+        <LessonPanel
+          topic={data.topic}
+          level={item.level}
+          onClose={() => setShowLesson(false)}
+          newToMe={{ sessionId, onStart: onContinue, onOpenChange: setLessonCatchup }}
+          onShown={onLessonShown}
+        />
+      )}
       {myNotes && !result && (
         <section className="space-y-2 rounded-xl border border-accent/30 p-4">
           <p className="text-xs text-muted">Your notes, lower levels first. Looking counts like a hint for this answer.</p>
@@ -494,8 +507,7 @@ export function ItemStep({
       ) : newToMe && result.attempt_id ? (
         <NewToMePanel
           sessionId={sessionId}
-          itemId={item.id}
-          attemptId={result.attempt_id}
+          source={{ kind: 'item', itemId: item.id, attemptId: result.attempt_id }}
           diagnostic={isDiagnostic}
           selected={unknown}
           setSelected={setUnknown}

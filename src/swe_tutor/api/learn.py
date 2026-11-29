@@ -357,6 +357,68 @@ def edit_note(note_id: int, body: NoteEdit, db: Session = Depends(get_db)) -> di
     return learner_notes.as_dict(db, note)
 
 
+# ---------------------------------------------------------------- tutor answers kept in a lesson
+
+
+class ClarifyDraftBody(BaseModel):
+    message_id: int  # the tutor's reply
+    lesson_id: int | None = None
+    part: int | None = None
+
+
+class NewClarification(BaseModel):
+    topic_id: str
+    level: int
+    part: str = ""  # the lesson part's skill ("" : a lesson without parts)
+    question: str
+    answer: str
+
+
+class ClarificationEdit(BaseModel):
+    question: str | None = None
+    answer: str | None = None
+    archived: bool | None = None
+
+
+@router.post("/clarifications/draft")
+def draft_clarification(body: ClarifyDraftBody, db: Session = Depends(get_db)) -> dict[str, str]:
+    """A tutor reply as a clear question and answer, to edit before keeping it (nothing saved)."""
+    from swe_tutor.engine import clarifications
+
+    return clarifications.draft(db, body.message_id, body.lesson_id, body.part)
+
+
+@router.post("/clarifications")
+def add_clarification(body: NewClarification, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.engine import clarifications
+
+    if not 1 <= body.level <= 5:
+        raise HTTPException(400, "Level must be 1-5")
+    c = clarifications.create(db, body.topic_id, body.level, body.part, body.question, body.answer)
+    db.commit()
+    return clarifications.as_dict(c)
+
+
+@router.patch("/clarifications/{clarification_id}")
+def edit_clarification(clarification_id: int, body: ClarificationEdit, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.db.models import Clarification
+    from swe_tutor.engine import clarifications
+
+    c = db.get(Clarification, clarification_id)
+    if c is None:
+        raise HTTPException(404, "Not found")
+    clarifications.update(db, c, body.question, body.answer, body.archived)
+    db.commit()
+    return clarifications.as_dict(c)
+
+
+@router.get("/topics/{topic_id}/clarifications")
+def topic_clarifications(topic_id: str, level: int | None = None, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    from swe_tutor.engine import clarifications
+
+    return [clarifications.as_dict(c) for c in clarifications.for_lesson(db, topic_id, level)]
+
+
 @router.post("/sessions/{session_id}/notes-opened")
 def notes_opened(session_id: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     """Your notes for the current practice question (opening them counts like a hint)."""
@@ -382,8 +444,30 @@ def item_breakdown(item_id: int, db: Session = Depends(get_db)) -> dict[str, Any
     return {"concepts": generate.breakdown(db, load_graph(db), item)}
 
 
+@router.get("/lesson-breakdown/{lesson_id}")
+def lesson_breakdown(lesson_id: int, part: int | None = None, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The ideas a lesson part takes for granted, for picking which are new to you (no `part`:
+    a lesson written before lessons came in parts)."""
+    from swe_tutor.db.models import Lesson
+    from swe_tutor.engine.graph import load_graph
+    from swe_tutor.llm import generate
+
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None:
+        raise HTTPException(404, "Lesson not found")
+    db.commit()  # never hold a write lock during a Claude call
+    concepts = generate.lesson_breakdown(db, load_graph(db), lesson, part)
+    db.commit()
+    return {"concepts": concepts}
+
+
 class CatchupBody(BaseModel):
-    attempt_id: int
+    """From a question (attempt_id) or from a lesson part (lesson_id, and part unless the lesson
+    has none)."""
+
+    attempt_id: int | None = None
+    lesson_id: int | None = None
+    part: int | None = None
     unknown: list[str] = []
     extra: str = ""
 
@@ -391,14 +475,23 @@ class CatchupBody(BaseModel):
 @router.post("/sessions/{session_id}/catchup")
 def start_catchup(session_id: int, body: CatchupBody, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Plan a catch-up on the ideas that were new to you and put it at the front of the session."""
+    from swe_tutor.db.models import Lesson
     from swe_tutor.engine import catchup
     from swe_tutor.engine.graph import load_graph
 
     s = _session(db, session_id)
-    attempt = db.get(Attempt, body.attempt_id)
-    if attempt is None or attempt.session_id != s.id:
-        raise HTTPException(404, "Answer not found in this session")
-    c = catchup.create(db, s, attempt, body.unknown, body.extra)
+    if body.attempt_id is not None:
+        attempt = db.get(Attempt, body.attempt_id)
+        if attempt is None or attempt.session_id != s.id:
+            raise HTTPException(404, "Answer not found in this session")
+        c = catchup.create(db, s, attempt, body.unknown, body.extra)
+    elif body.lesson_id is not None:
+        lesson = db.get(Lesson, body.lesson_id)
+        if lesson is None:
+            raise HTTPException(404, "Lesson not found")
+        c = catchup.create_for_lesson(db, s, lesson, body.part, body.unknown, body.extra)
+    else:
+        raise HTTPException(400, "Say which answer or lesson part was new to you")
     graph = load_graph(db)
     plan = catchup.describe(db, graph, c)
     db.commit()
@@ -488,26 +581,32 @@ class ChatBody(BaseModel):
     message: str
     draft: str = ""
     hint_level: int = 0
+    # On a lesson step: the lesson and part on screen, which the tutor is shown.
+    lesson_id: int | None = None
+    part: int | None = None
 
 
 @router.post("/tutor/chat")
 def chat(body: ChatBody) -> StreamingResponse:
-    """Server-sent events: `data: {"text": ...}` chunks, then `data: {"done": true}`."""
+    """Server-sent events: `data: {"text": ...}` chunks, then `data: {"done": true, "message_id": ...}`
+    (the stored reply, which "Add to the lesson" refers to)."""
 
     def events():
+        saved: dict[str, Any] = {}
         try:
-            for chunk in tutor.chat(body.thread, body.message, body.draft, max(0, min(4, body.hint_level))):
+            for chunk in tutor.chat(body.thread, body.message, body.draft, max(0, min(4, body.hint_level)),
+                                    lesson_id=body.lesson_id, part=body.part, saved=saved):
                 yield f"data: {json.dumps({'text': chunk})}\n\n"
         except LLMError as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
-        yield f"data: {json.dumps({'done': True})}\n\n"
+        yield f"data: {json.dumps({'done': True, **saved})}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
 @router.get("/tutor/history")
 def chat_history(thread: str, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    return [{"role": m.role, "content": m.content, "created_at": m.created_at.isoformat()}
+    return [{"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at.isoformat()}
             for m in tutor.history(db, thread)]
 
 

@@ -1,5 +1,6 @@
 """HTTP-level smoke tests with a temporary data dir and vault, and a fake Claude."""
 
+import json
 import os
 
 import pytest
@@ -372,6 +373,82 @@ def test_new_to_me_over_http(client, monkeypatch):
     assert "explanation" in client.post(f"/api/attempts/{r['attempt_id']}/reveal").json()
     step = client.post(f"/api/sessions/{sid}/next").json()
     assert step["type"] == "lesson" and step["topic"]["id"] == "py-conditionals" and step["catchup"]["total"] == 4
+
+
+def test_new_to_me_on_a_lesson_part_over_http(client, monkeypatch):
+    from swe_tutor.engine import catchup
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import CatchupTopic
+
+    concepts = [{"name": "Comparisons", "what": "Checking if values match", "phrase": ""}]
+    asked = []
+    monkeypatch.setattr(generate, "lesson_breakdown", lambda db, graph, lesson, part: asked.append(part) or concepts)
+    monkeypatch.setattr(catchup, "plan", lambda graph, source, unfamiliar: [CatchupTopic(
+        concept="Comparisons", existing_topic_id="py-conditionals", level=1, new_track_id="", new_id="", new_name="",
+        new_summary="", new_key_terms=[], new_prereq_ids=[])])
+    sid = client.post("/api/sessions/focus", json={"topic_id": "py-loops"}).json()["session_id"]
+    client.get(f"/api/sessions/{sid}/current")
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 1})
+    lesson = client.post(f"/api/sessions/{sid}/next").json()
+    assert lesson["type"] == "lesson"
+    lid = lesson["lesson_id"]
+    assert client.get(f"/api/lesson-breakdown/{lid}?part=0").json()["concepts"] == concepts and asked == [0]
+    assert client.get("/api/lesson-breakdown/99999").status_code == 404
+    assert client.post(f"/api/sessions/{sid}/catchup", json={"unknown": ["Comparisons"]}).status_code == 400
+    plan = client.post(f"/api/sessions/{sid}/catchup",
+                       json={"lesson_id": lid, "part": 0, "unknown": ["Comparisons"]}).json()
+    assert [st["kind"] for st in plan["steps"]] == ["topic", "revisit"] and plan["from"] == "lesson"
+    step = client.post(f"/api/sessions/{sid}/next").json()
+    assert step["topic"]["id"] == "py-conditionals" and step["catchup"]["from"] == "lesson"
+    assert client.get("/api/catchups?status=active").json()[0]["gist"] == plan["gist"]
+
+
+def test_keeping_a_tutor_answer_over_http(client, monkeypatch):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Lesson
+    from swe_tutor.engine import clarifications
+    from swe_tutor.llm import tutor
+    from swe_tutor.llm.schemas import ClarificationDraft
+
+    with session_scope() as db:
+        lesson = Lesson(topic_id="tool-shell", level=1, style="worked", content={
+            "title": "Redirection", "hook": "", "key_takeaways": [], "common_mistakes": [],
+            "parts": [{"skill": "Appending", "explanation_md": "PART-TEXT about >>", "worked_example": {}}]})
+        db.add(lesson)
+        db.flush()
+        lid = lesson.id
+    sent = []
+
+    def stream(purpose, system, messages):
+        sent.append(messages[-1]["content"])
+        yield "It creates the file."
+
+    monkeypatch.setattr(tutor.llm, "stream", stream)
+    events = client.post("/api/tutor/chat", json={"thread": "topic:tool-shell", "message": "missing file?",
+                                                   "lesson_id": lid, "part": 0}).text
+    assert "PART-TEXT about >>" in sent[0]  # the tutor sees the part being read
+    done = json.loads(events.strip().split("\n\n")[-1][5:])
+    assert done["done"] and isinstance(done["message_id"], int)
+    history = client.get("/api/tutor/history?thread=topic:tool-shell").json()
+    assert history[-1]["id"] == done["message_id"]
+
+    monkeypatch.setattr(clarifications.llm, "structured",
+                        lambda *a, **k: ClarificationDraft(question="What if the file is missing?", answer_md="It's created."))
+    draft = client.post("/api/clarifications/draft", json={"message_id": done["message_id"], "lesson_id": lid,
+                                                           "part": 0}).json()
+    assert draft == {"question": "What if the file is missing?", "answer": "It's created."}
+    assert client.get("/api/topics/tool-shell/clarifications?level=1").json() == []  # a draft isn't kept
+    assert client.post("/api/clarifications", json={"topic_id": "tool-shell", "level": 1, "part": "Appending",
+                                                    "question": " ", "answer": "x"}).status_code == 400
+    kept = client.post("/api/clarifications", json={"topic_id": "tool-shell", "level": 1, "part": "Appending",
+                                                    **draft}).json()
+    assert kept["part"] == "Appending"
+    edited = client.patch(f"/api/clarifications/{kept['id']}", json={"answer": "It's created, empty."}).json()
+    assert edited["answer"] == "It's created, empty."
+    assert [c["id"] for c in client.get("/api/topics/tool-shell/clarifications?level=1").json()] == [kept["id"]]
+    client.patch(f"/api/clarifications/{kept['id']}", json={"archived": True})
+    assert client.get("/api/topics/tool-shell/clarifications?level=1").json() == []
+    assert client.patch("/api/clarifications/99999", json={"archived": True}).status_code == 404
 
 
 def test_notes_over_http(client):

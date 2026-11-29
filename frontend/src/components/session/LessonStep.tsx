@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
-import { useCallback, useContext, useEffect, useState, type ComponentType } from 'react'
+import { useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, errorText, type GraphData, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
@@ -14,6 +14,8 @@ import { MathTextarea } from '../math/MathTextarea'
 import { stepScope, textKey, useDraft } from '../../drafts'
 import { StepPaused } from './paused'
 import { MockDebrief } from './Mock'
+import { LessonNewToMe } from './Catchup'
+import { byPart, PartClarifications, useClarifications } from './Clarifications'
 import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
@@ -22,7 +24,7 @@ export type MasteredLevel = { topic: string; topicId: string; level: number }
 type LessonData = Extract<Step, { type: 'lesson' }>
 type ExplainData = Extract<Step, { type: 'explain' }>
 
-export function LessonStep({ data, onContinue }: { data: LessonData; onContinue: () => void }) {
+export function LessonStep({ data, sessionId, onContinue }: { data: LessonData; sessionId: number; onContinue: () => void }) {
   const { lesson } = data
   const parts = lesson.parts ?? []
   const index = data.step.part ?? 0
@@ -32,11 +34,29 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
   // own mount (keyed by the session page), so this starts empty.
   const [lookingBack, setLookingBack] = useState<number | null>(null)
   const paused = useContext(StepPaused)
+  // "Some of this was new to me": while its panel (then its plan) is up, Enter is theirs.
+  const [catchingUp, setCatchingUp] = useState(false)
+  // Tutor answers you kept under this lesson's parts ("Add to the lesson").
+  const kept = byPart(useClarifications(data.topic.id, data.step.level).data ?? [], parts.map((p) => p.skill))
+  const newToMe = (p: number | null) =>
+    !CLOUD && (
+      <div>
+        <LessonNewToMe
+          sessionId={sessionId}
+          lessonId={data.lesson_id}
+          part={p}
+          open={catchingUp}
+          setOpen={setCatchingUp}
+          onStart={onContinue}
+          shortcut={lookingBack === null}
+        />
+      </div>
+    )
 
   // Enter continues, as it does after a question (not while writing a note).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (paused || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
+      if (paused || catchingUp || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
       if (acting(e.target)) return // Enter there is that control's own (a button, a link, a note)
       e.preventDefault()
       if (lookingBack !== null) setLookingBack(null)
@@ -44,7 +64,7 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lookingBack, onContinue, paused])
+  }, [lookingBack, onContinue, paused, catchingUp])
 
   if (lookingBack !== null && parts[lookingBack])
     return (
@@ -109,6 +129,9 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
           {index === 0 && <LessonIntro lesson={lesson} tryFirst={data.style === 'try_first'} />}
           {index > 0 && <h2 className="text-xl font-semibold">{part.skill}</h2>}
           <PartView part={part} />
+          <PartClarifications items={kept.of(part.skill)} />
+          {last && <PartClarifications items={kept.leftover} heading="From earlier versions of this lesson" />}
+          {newToMe(index)}
           <NoteComposer key={index} topic={data.topic} level={data.step.level} part={part.skill} title="Add to my notes" />
           {last && <WrapUp lesson={lesson} />}
           {last && data.video && <VideoSuggestion video={data.video} />}
@@ -117,6 +140,8 @@ export function LessonStep({ data, onContinue }: { data: LessonData; onContinue:
       ) : (
         <>
           <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+          <PartClarifications items={[...kept.whole, ...kept.leftover]} />
+          {newToMe(null)}
           {data.video && <VideoSuggestion video={data.video} />}
           {data.leetcode && <LeetCodeSuggestion problem={data.leetcode} />}
         </>
@@ -180,13 +205,53 @@ function LeetCodeSuggestion({ problem }: { problem: LeetCodeProblem }) {
   )
 }
 
-/** A lesson you studied before, reopened above a practice question. */
-export function LessonPanel({ topic, level, onClose }: { topic: TopicRef; level: number; onClose: () => void }) {
+/** A lesson you studied before, reopened above a practice question. Each part can be "new to
+ * me" too (`newToMe`): its catch-up comes first, then the part, then the question you were on. */
+export function LessonPanel({
+  topic,
+  level,
+  onClose,
+  newToMe,
+  onShown,
+}: {
+  topic: TopicRef
+  level: number
+  onClose: () => void
+  newToMe?: { sessionId: number; onStart: () => void; onOpenChange: (open: boolean) => void }
+  /** Told which lesson is open (null once closed), so the tutor can keep a reply under one of its parts. */
+  onShown?: (shown: { lessonId: number; level: number; parts: string[] } | null) => void
+}) {
   const lesson = useQuery({
     queryKey: ['lesson', topic.id, level],
-    queryFn: () => api.get<{ lesson: Lesson }>(`/lessons/${topic.id}/${level}`),
+    queryFn: () => api.get<{ lesson: Lesson; lesson_id: number }>(`/lessons/${topic.id}/${level}`),
     staleTime: Infinity,
   })
+  // Which part's panel is open (-1: a lesson without parts); one at a time.
+  const [open, setOpen] = useState<number | null>(null)
+  const onOpenChange = newToMe?.onOpenChange
+  useEffect(() => {
+    onOpenChange?.(open !== null)
+  }, [open, onOpenChange])
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange])
+  const lessonId = lesson.data?.lesson_id
+  const skills = (lesson.data?.lesson.parts ?? []).map((p) => p.skill)
+  const skillKey = skills.join('\n')
+  useEffect(() => {
+    if (lessonId !== undefined) onShown?.({ lessonId, level, parts: skillKey ? skillKey.split('\n') : [] })
+  }, [lessonId, level, skillKey, onShown])
+  useEffect(() => () => onShown?.(null), [onShown])
+  const kept = byPart(useClarifications(topic.id, level).data ?? [], skills)
+  const button = (p: number) =>
+    newToMe && lessonId !== undefined && !CLOUD && (open === null || open === p) ? (
+      <LessonNewToMe
+        sessionId={newToMe.sessionId}
+        lessonId={lessonId}
+        part={p < 0 ? null : p}
+        open={open === p}
+        setOpen={(o) => setOpen(o ? p : null)}
+        onStart={newToMe.onStart}
+      />
+    ) : null
   return (
     <section className="rounded-xl border border-accent/30 p-5">
       <div className="mb-4 flex items-center gap-2">
@@ -204,7 +269,25 @@ export function LessonPanel({ topic, level, onClose }: { topic: TopicRef; level:
       </div>
       {lesson.isPending && <p className="text-sm text-muted">Opening the lesson…</p>}
       {lesson.error && <p className="text-sm text-bad">Couldn't open the lesson: {errorText(lesson.error)}</p>}
-      {lesson.data && <LessonBody lesson={lesson.data.lesson} topic={topic} />}
+      {lesson.data && (
+        <LessonBody
+          lesson={lesson.data.lesson}
+          topic={topic}
+          afterPart={(i) => (
+            <>
+              <PartClarifications items={kept.of(skills[i])} />
+              {button(i)}
+            </>
+          )}
+        />
+      )}
+      {lesson.data && (
+        <div className="mt-4 space-y-3">
+          <PartClarifications items={[...kept.whole, ...kept.leftover]}
+            heading={skills.length && kept.leftover.length ? 'From earlier versions of this lesson' : undefined} />
+          {!skills.length && button(-1)}
+        </div>
+      )}
     </section>
   )
 }
@@ -321,7 +404,18 @@ function WrapUp({ lesson }: { lesson: Lesson }) {
 }
 
 /** The whole lesson at once (reopened, or one written before lessons came in parts). */
-export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson; topic: TopicRef; tryFirst?: boolean }) {
+export function LessonBody({
+  lesson,
+  topic,
+  tryFirst = false,
+  afterPart,
+}: {
+  lesson: Lesson
+  topic: TopicRef
+  tryFirst?: boolean
+  /** Shown under each part (its "new to me" button, when reopened above a question). */
+  afterPart?: (index: number) => ReactNode
+}) {
   return (
     <div className="space-y-6">
       <LessonIntro lesson={lesson} tryFirst={tryFirst} />
@@ -332,6 +426,7 @@ export function LessonBody({ lesson, topic, tryFirst = false }: { lesson: Lesson
               {i + 1}. {part.skill}
             </h3>
             <PartView part={part} />
+            {afterPart?.(i)}
           </section>
         ))
       ) : (

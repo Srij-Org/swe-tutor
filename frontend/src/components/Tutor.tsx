@@ -1,12 +1,14 @@
-import { Bot, Send, Square, X } from 'lucide-react'
+import { BookmarkPlus, Bot, Send, Square, X } from 'lucide-react'
 import { useRestoreFocus } from '../focus'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorText, streamChat } from '../api'
 import { Markdown } from './Markdown'
 import { MathTextarea } from './math/MathTextarea'
+import { KeepCard, type KeepTarget } from './session/Clarifications'
 import { Button, TypingDots } from './ui'
 
-export type ChatMsg = { role: 'user' | 'assistant'; content: string }
+/** `id`: the stored message (a reply has one once it's finished). */
+export type ChatMsg = { role: 'user' | 'assistant'; content: string; id?: number }
 
 export type TutorThread = ReturnType<typeof useTutor>
 
@@ -35,7 +37,7 @@ export function useTutor(thread: string | null, openAtStart = false) {
       // the question you just sent (and the reply being written under it).
       .then((h) => {
         if (cancelled) return
-        const past = h.map((m) => ({ role: m.role, content: m.content }))
+        const past = h.map((m) => ({ role: m.role, content: m.content, id: m.id }))
         setMessages((now) => (now.length ? now : past))
       })
       .catch(() => {})
@@ -48,7 +50,7 @@ export function useTutor(thread: string | null, openAtStart = false) {
   /** Ask the tutor. False if it wasn't taken (a reply is still coming, or there's no thread): nothing
    * was sent, so nothing should be charged or cleared for it. */
   const send = useCallback(
-    (message: string, opts: { draft?: string; hintLevel?: number } = {}): boolean => {
+    (message: string, opts: { draft?: string; hintLevel?: number; lessonId?: number; part?: number | null } = {}): boolean => {
       if (!thread || busy) return false
       const ctl = new AbortController()
       stream.current = ctl
@@ -58,8 +60,8 @@ export function useTutor(thread: string | null, openAtStart = false) {
       setMessages((m) => [...m, { role: 'user', content: message }, { role: 'assistant', content: '' }])
       void (async () => {
         try {
-          await streamChat(
-            { thread, message, draft: opts.draft ?? '', hint_level: opts.hintLevel ?? 0 },
+          const { message_id } = await streamChat(
+            { thread, message, draft: opts.draft ?? '', hint_level: opts.hintLevel ?? 0, lesson_id: opts.lessonId, part: opts.part },
             (chunk) => {
               if (ctl.signal.aborted) return
               setMessages((m) => {
@@ -70,6 +72,11 @@ export function useTutor(thread: string | null, openAtStart = false) {
             },
             ctl.signal,
           )
+          if (message_id !== undefined && !ctl.signal.aborted)
+            setMessages((m) => {
+              const last = m[m.length - 1]
+              return last?.role === 'assistant' ? [...m.slice(0, -1), { ...last, id: message_id }] : m
+            })
         } catch (e) {
           if (!ctl.signal.aborted) {
             setError(errorText(e))
@@ -104,6 +111,7 @@ export function TutorPanel({
   takeFocus,
   title = 'Tutor',
   intro,
+  keep,
 }: {
   tutor: TutorThread
   draft?: string
@@ -118,8 +126,12 @@ export function TutorPanel({
   /** Who you're talking to (the interviewer, the AI assistant), and what to say before you've asked. */
   title?: string
   intro?: string
+  /** On a lesson: each reply can be kept under a part of it ("Add to the lesson"). */
+  keep?: KeepTarget
 }) {
   const [input, setInput] = useState('')
+  // The reply being kept (its card shows under it).
+  const [keeping, setKeeping] = useState<number | null>(null)
   const root = useRef<HTMLDivElement>(null)
   useRestoreFocus(!!takeFocus)
   useEffect(() => {
@@ -145,7 +157,7 @@ export function TutorPanel({
   const sent = useRef('')
   const submit = () => {
     const text = input.trim()
-    if (!text || !tutor.send(text, { draft, hintLevel })) return
+    if (!text || !tutor.send(text, { draft, hintLevel, lessonId: keep?.lessonId, part: keep?.partIndex })) return
     sent.current = text
     following.current = true
     setInput('')
@@ -193,6 +205,18 @@ export function TutorPanel({
           ) : (
             <div key={i} className="mr-4 animate-rise text-sm">
               {m.content ? <Markdown className="prose-sm!">{m.content}</Markdown> : <TypingDots className="py-2" />}
+              {keep && m.id !== undefined &&
+                (keeping === m.id ? (
+                  <KeepCard target={keep} messageId={m.id} onDone={() => setKeeping(null)} />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setKeeping(m.id!)}
+                    className="mt-1 inline-flex items-center gap-1 text-xs text-muted hover:text-accent"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" /> Add to the lesson
+                  </button>
+                ))}
             </div>
           ),
         )}

@@ -34,7 +34,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from swe_tutor.capabilities import caps
 from swe_tutor.curriculum.loader import is_drill_topic, is_drill_track, is_repo_track
 from swe_tutor.db import leases
-from swe_tutor.db.models import Attempt, Explanation, Item, Repo, Resource, ReviewUnit, StudySession, Topic
+from swe_tutor.db.models import Attempt, Explanation, Item, Lesson, Repo, Resource, ReviewUnit, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, difficulty, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
@@ -1462,17 +1462,20 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
 
         notes = read_my_notes(graph.topics[step["topic_id"]])
         db.commit()  # never hold a write lock during a Claude call
-        prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"], step.get("reteach")))
-        lesson = generate.get_lesson(
-            db,
-            graph,
-            edges,
-            step["topic_id"],
-            step["level"],
-            step.get("style", "worked"),
-            notes,
-            since=step.get("reteach"),
-        )
+        # A part coming back after its catch-up shows the very lesson it came from.
+        lesson = db.get(Lesson, step["lesson_id"]) if step.get("lesson_id") else None
+        if lesson is None:
+            prepare.wait_for(prepare.lesson_key(step["topic_id"], step["level"], step.get("reteach")))
+            lesson = generate.get_lesson(
+                db,
+                graph,
+                edges,
+                step["topic_id"],
+                step["level"],
+                step.get("style", "worked"),
+                notes,
+                since=step.get("reteach"),
+            )
         if step.get("part") is None and lesson.content.get("parts"):
             step = _lay_out_lesson(s, step, lesson)
             progress = _progress(s)
@@ -2259,6 +2262,10 @@ def advance(db: Session, s: StudySession) -> dict[str, Any]:
         state.setdefault("history", []).append({**step})
     state["current"] = None
     _save(s, state)
+    if step and step.get("revisit") and step.get("catchup"):
+        from swe_tutor.engine import catchup
+
+        catchup.finish(db, step["catchup"])  # the lesson part it was for, read again
     db.flush()
     return current(db, s)
 

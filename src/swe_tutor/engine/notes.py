@@ -158,10 +158,14 @@ def check(note_id: int) -> None:
 
 
 def for_claude(db: Session, topic_id: str, up_to_level: int | None = None) -> str:
-    """Your notes, for a lesson or question writer to build on."""
+    """Your notes, and the tutor answers you kept in its lessons, for a lesson or question writer
+    to build on."""
+    from swe_tutor.engine import clarifications
+
+    kept = clarifications.for_claude(db, topic_id, up_to_level)
     notes = notes_for(db, topic_id, up_to_level)
     if not notes:
-        return ""
+        return kept
     lines = [f"- L{n.level}: {' '.join(n.text.split())[:400]}" for n in notes[:12]]
     return ("\nThe learner's own notes on this topic, in their words (often written after a mistake: build on "
-            "them, and target what they show the learner mixes up):\n" + "\n".join(lines) + "\n")
+            "them, and target what they show the learner mixes up):\n" + "\n".join(lines) + "\n") + kept

@@ -138,7 +138,7 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   `generate.select_item`/`select_retest`/`get_lesson` defer to its bank. Daily sessions never start a
   repo topic (reviews only) and the phone never sees one (`generate.phone_eligible`).
 - **Private repos**: `db/private.py` strips their content from every flush (items, lessons, attempts,
-  chats, notes, explanations, repos). Change those tables through the ORM only; a bulk
+  chats, notes, clarifications, explanations, repos). Change those tables through the ORM only; a bulk
   `update()`/`insert()` bypasses the guard and sends private code to the shared database.
 
 ## The ember brain (`engine/brain.py` heat, `frontend/src/brain/`)

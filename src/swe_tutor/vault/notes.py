@@ -425,11 +425,36 @@ def _self_test(item: Item, history: list[Attempt], chat: list[ChatMessage], sour
     return "\n\n".join(parts)
 
 
+def _caught_up_topics(c: Catchup) -> list[str]:
+    """The topics a catch-up taught (not the question or lesson part it went back to)."""
+    return [st["topic_id"] for st in c.steps if st["type"] != "retry" and not st.get("revisit") and not st.get("waiting")]
+
+
+def catchup_part_name(lesson: Lesson | None, part: int | None) -> str:
+    from swe_tutor.engine.catchup import part_name
+
+    return part_name(lesson, part)
+
+
+def _lesson_catchups_md(db: Session, graph: Graph, topic_id: str) -> list[str]:
+    """Lesson parts that were new to you, and the topics caught up on for them."""
+    rows = []
+    for c in db.scalars(select(Catchup).where(Catchup.topic_id == topic_id, Catchup.lesson_id.is_not(None))
+                        .order_by(Catchup.created_at)):
+        lesson = db.get(Lesson, c.lesson_id)
+        topics = [graph.topics[t] for t in dict.fromkeys(_caught_up_topics(c)) if t in graph.topics]
+        if lesson is None or not topics:
+            continue
+        where = f"Part {c.part + 1} ({catchup_part_name(lesson, c.part)})" if c.part is not None else "The lesson"
+        rows.append(f"- **L{lesson.level}** · {where} was new to you: caught up on {', '.join(link(t) for t in topics)}")
+    return ["", "## 🧩 New to me in its lessons", *rows] if rows else []
+
+
 def _caught_up_links(db: Session, graph: Graph, attempt_ids: list[int]) -> dict[int, str]:
     """{attempt id: links to the topics its catch-up taught} for "New to me" answers."""
     out = {}
     for c in db.scalars(select(Catchup).where(Catchup.attempt_id.in_(attempt_ids))):
-        topics = dict.fromkeys(st["topic_id"] for st in c.steps if st["type"] != "retry" and st["topic_id"] in graph.topics)
+        topics = dict.fromkeys(t for t in _caught_up_topics(c) if t in graph.topics)
         out[c.attempt_id] = ", ".join(link(graph.topics[t]) for t in topics)
     return out
 
@@ -710,6 +735,8 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         for lvl in sorted({lvl for lvl, _ in takeaways}):
             out += ["", f"**L{lvl} {LEVEL_NAMES.get(lvl, '')}** · {aliased(lesson_name(topic, lvl), 'lesson')}"]
             out += [f"- {t}" for level, t in takeaways if level == lvl]
+    if not private:
+        out += _lesson_catchups_md(db, graph, topic_id)
 
     if attempts:
         by_item: dict[int, list[Attempt]] = {}
@@ -1218,8 +1245,16 @@ def _session_section(db: Session, graph: Graph, s: StudySession) -> tuple[str, i
     if mcs:
         lines.append("- **Misconceptions spotted:** " + "; ".join(mcs))
     for c in db.scalars(select(Catchup).where(Catchup.session_id == s.id)):
-        topics = [graph.topics[t] for t in dict.fromkeys(st["topic_id"] for st in c.steps if st["type"] != "retry")
-                  if t in graph.topics]
+        topics = [graph.topics[t] for t in dict.fromkeys(_caught_up_topics(c)) if t in graph.topics]
+        if c.item_id is None:  # from a lesson part: it comes back to be read again
+            outcome = "✅ then read it again" if c.status == "done" else (
+                "continues next session" if c.status == "pending" else "in progress")
+            lesson = db.get(Lesson, c.lesson_id) if c.lesson_id else None
+            what = f"the lesson part “{catchup_part_name(lesson, c.part)}”"
+            if lesson is not None and lesson.topic_id in graph.topics:
+                what += f" in {link(graph.topics[lesson.topic_id])}"
+            lines.append(f"- **🧩 Caught up on** {', '.join(link(t) for t in topics)} for {what}: {outcome}")
+            continue
         retry = next((a for a in reversed(attempts) if a.context == "retry" and a.item_id == c.item_id), None)
         outcome = "✅ then answered it" if retry and retry.score >= RIGHT else "retried, still learning" if retry else (
             "continues next session" if c.status == "pending" else "in progress")

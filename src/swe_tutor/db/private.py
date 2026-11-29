@@ -3,8 +3,9 @@
 The Mac's database is the shared Supabase Postgres (docs/PHONE.md), so anything stored in it
 leaves the machine. For a codebase marked private (`Repo.private`, engine/codebase.py), everything
 that could quote its code is kept instead in a local SQLite file, `data/repos/<slug>/private.db`:
-the breakdown, question and lesson text, your answers, the marker's feedback, tutor chats, notes
-and explanations. The shared rows keep only ids, references, hashes, scores and timings.
+the breakdown, question and lesson text, your answers, the marker's feedback, tutor chats, notes,
+kept tutor answers ("Add to the lesson") and explanations. The shared rows keep only ids,
+references, hashes, scores and timings.
 
 It's enforced in one place, here, at the ORM, so no code path can write private content to the
 shared database by accident:
@@ -284,6 +285,17 @@ class _NoteGuard(_TextGuard):
         return known[0] if known else (_item_slug(session, obj.item_id) or _topic_slug(session, obj.topic_id))
 
 
+class _ClarificationGuard(_TextGuard):
+    fields = ("question", "answer")
+    text_field = "answer"
+    prefix = "clarification"
+    empty = {"question": ""}
+
+    def slug(self, session: Session, obj: Any) -> str | None:
+        known = parse_text_marker(obj.answer)
+        return known[0] if known else _topic_slug(session, obj.topic_id)
+
+
 class _ExplanationGuard(_TextGuard):
     fields = ("text", "feedback")
     text_field = "text"
@@ -313,10 +325,11 @@ class _RepoGuard(_Guard):
 
 
 def _guards() -> dict[type, _Guard]:
-    from swe_tutor.db.models import Attempt, ChatMessage, Explanation, Item, LearnerNote, Lesson, Repo
+    from swe_tutor.db.models import Attempt, ChatMessage, Clarification, Explanation, Item, LearnerNote, Lesson, Repo
 
     return {Item: _ItemGuard(), Lesson: _LessonGuard(), Attempt: _AttemptGuard(), ChatMessage: _ChatGuard(),
-            LearnerNote: _NoteGuard(), Explanation: _ExplanationGuard(), Repo: _RepoGuard()}
+            LearnerNote: _NoteGuard(), Clarification: _ClarificationGuard(), Explanation: _ExplanationGuard(),
+            Repo: _RepoGuard()}
 
 
 _GUARDS: dict[type, _Guard] = {}

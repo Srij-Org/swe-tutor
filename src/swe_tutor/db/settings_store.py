@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
         "note_check": SONNET,  # is a note in your own words accurate?
+        "clarify": SONNET,  # a tutor answer, tidied to keep in the lesson ("Add to the lesson")
         # Answering each new multiple-choice question blind, to check its key: a fast model, and when it
         # disagrees with the key, a stronger one before the question is dropped (llm/generate.py).
         "check_key": HAIKU,

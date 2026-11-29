@@ -183,6 +183,11 @@ class NoteCheck(BaseModel):
                                      "addressed to the learner as 'you'. '' if ok")
 
 
+class ClarificationDraft(BaseModel):
+    question: str = Field(description="The learner's question, clearly worded in their voice, one sentence")
+    answer_md: str = Field(description="A self-contained answer in markdown, at most about 120 words")
+
+
 class WorkedStep(BaseModel):
     subgoal: str = Field(default="", description="A short label (2-5 words) for the purpose of this step, "
                          "e.g. 'Set up the accumulator'; reuse the same label for the same purpose across examples")
