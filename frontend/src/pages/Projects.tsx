@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, BookMarked, Check, Circle, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
+import { Archive, BookMarked, Check, ChevronRight, Circle, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
@@ -42,7 +42,6 @@ export function ProjectsPage() {
           </Button>
         }
       />
-      <CodeLadder />
 
       {propose.isPending && <p className="mb-4 text-sm text-muted">Designing projects around your frontier (about a minute)…</p>}
       {propose.error && <div className="mb-4"><ErrorBox error={propose.error} /></div>}
@@ -103,6 +102,8 @@ export function ProjectsPage() {
           </ul>
         </section>
       )}
+
+      <CodeLadder />
     </div>
   )
 }
@@ -438,12 +439,18 @@ function CodeLadder() {
     },
   ]
   return (
-    <Card className="mb-8">
-      <SectionHeader
-        icon={TrendingUp}
-        title="How your code gets harder"
-        subtitle="Three stages, from questions in a session to real tools you build. The first two come to you; projects you start when you're ready."
-      />
+    // Background, not something to act on: below your projects, and folded until you want it.
+    <Card className="mt-10">
+      <details className="group">
+      <summary className="flex cursor-pointer list-none items-start gap-3">
+        <SectionHeader
+          className="flex-1"
+          icon={TrendingUp}
+          title="How your code gets harder"
+          subtitle="Three stages, from questions in a session to real tools you build. The first two come to you; projects you start when you're ready."
+        />
+        <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
+      </summary>
       <ol className="mt-5 grid gap-4 md:grid-cols-3">
         {steps.map((s, i) => (
           <li key={s.title} className="flex flex-col rounded-lg border border-border bg-surface-2/40 p-4">
@@ -480,6 +487,7 @@ function CodeLadder() {
           </li>
           <li>One project at a time. Want something off the path? Propose projects designs three around your frontier.</li>
         </ul>
+      </details>
       </details>
     </Card>
   )

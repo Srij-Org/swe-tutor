@@ -153,6 +153,12 @@ describe('the list', () => {
     expect(screen.getByText('/codebase-profile reading web-server')).toBeTruthy()
     expect(screen.getByText('Next')).toBeTruthy()
     expect(screen.getByText('One real repository')).toBeTruthy()
+    // The chapter you're on shows; the others fold away, each listed once.
+    expect(screen.getByText('A Simple Web Server').closest('details')).toBeNull()
+    expect(screen.getByText('One real repository').closest('details')).not.toBeNull()
+    // Your codebases come before the path.
+    const yours = screen.getByRole('region', { name: 'Your codebases' })
+    expect(yours.compareDocumentPosition(screen.getByRole('region', { name: 'Reading path' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await expectAccessible()
   })
   it('imports, and says what failed', async () => {

@@ -46,6 +46,12 @@ beforeEach(() => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined })
     if (/\/projects$/.test(url)) return json([project])
     if (/\/projects\/path$/.test(url)) return json([])
+    if (/\/progression$/.test(url))
+      return json({
+        coding: { topics: 2, writable: 2, answers: 5, make_due: false, last_make: null },
+        build: { gate: { id: 'py', name: 'Python basics', level: 2, have: 1 }, open: false, every: 4, since_last: 0, done: 0 },
+        path: [],
+      })
     if (/\/milestones\/\d+\/(status|review)$/.test(url)) return json({ ...project })
     return json({}, 500)
   }))
@@ -97,5 +103,15 @@ describe('writing while building', () => {
     fireEvent.click(await screen.findByText('Add and list'))
     expect(screen.getByText('Plain text, one note per line.')).toBeTruthy()
     expect(screen.getByText('"fix stuff" says nothing; say what changed and why.')).toBeTruthy()
+  })
+})
+
+describe('the Projects page', () => {
+  it('puts your project first, and folds how your code gets harder away below it', async () => {
+    show()
+    const yours = await screen.findByText('Notes in the terminal')
+    const ladder = await screen.findByText('How your code gets harder')
+    expect(yours.compareDocumentPosition(ladder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(ladder.closest('details')!.open).toBe(false)
   })
 })
