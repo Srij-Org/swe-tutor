@@ -1,6 +1,8 @@
 import { CLOUD } from '../mode'
+import clsx from 'clsx'
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, Brain, Coins, Gauge, ListChecks, Receipt, Repeat, TrendingDown, Wallet } from 'lucide-react'
+import { BarChart3, Brain, Coins, Gauge, ListChecks, Receipt, Repeat, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, type Stats } from '../api'
@@ -8,13 +10,13 @@ import { motionAllowed } from '../calm'
 import { axisTick, ChartBox, ChartTooltip, DataTable, GRADUATION, GRID, rampAt, shortDay } from '../components/charts'
 import { PURPOSE_LABEL } from '../labels'
 import { plural } from '../text'
-import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile, Tip } from '../components/ui'
+import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
 
-/** The whole page (the phone), or one of its halves as a Progress tab: memory and calibration, or spend. */
-export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' } = {}) {
-  const memory = part !== 'spend'
-  const spending = part !== 'memory'
+/** The whole page (the phone), or its memory half as Progress's *Memory and calibration* tab. On the
+ * Mac, spend lives in Settings beside the budget (`SpendCharts`); topics needing work are on Progress. */
+export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' } = {}) {
+  const spending = part === 'all'
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
   if (stats.isLoading) return <Loading width={PAGE_WIDE} />
   if (stats.error) return <PageError error={stats.error} onRetry={() => stats.refetch()} />
@@ -22,19 +24,15 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
   const q30 = s.activity.reduce((n, d) => n + d.questions, 0)
   const activity = s.activity.map((d) => ({ day: d.day, 'New learning': d.questions - d.reviews, Reviews: d.reviews }))
   const pct = (x: number | null) => (x === null ? '-' : `${Math.round(x * 100)}%`)
-  const maxWeak = Math.max(1, ...s.weak_spots.map((w) => w.weight))
-  const maxSpend = Math.max(1e-9, ...Object.values(s.spend.by_purpose))
 
   return (
     <div className={CLOUD ? 'py-4' : PAGE_WIDE}>
       <PageHeader
         icon={BarChart3}
-        title={part === 'memory' ? 'Memory and calibration' : part === 'spend' ? 'Spend' : 'Stats'}
+        title={part === 'memory' ? 'Memory and calibration' : 'Stats'}
         subtitle={
           part === 'memory' ? (
-            'Whether your confidence matches your results, how well reviews hold, and your weak spots.'
-          ) : part === 'spend' ? (
-            'What Claude has cost, by day and by what it was doing.'
+            'Whether your confidence matches your results, and how well reviews hold.'
           ) : (
             <>
               Whether your confidence matches your results, memory and costs. For how far you've come, see{' '}
@@ -44,21 +42,15 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
         }
       />
 
-      <div className="stagger grid grid-cols-2 gap-4 md:grid-cols-4">
-        {memory && (
-          <>
-            <StatTile icon={ListChecks} label="Questions, last 30 days" value={q30.toLocaleString()} />
-            <StatTile icon={Repeat} label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
-            <StatTile icon={Brain} label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
-          </>
-        )}
+      <div className={clsx('stagger grid grid-cols-2 gap-4', spending ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+        <StatTile icon={ListChecks} label="Questions, last 30 days" value={q30.toLocaleString()} />
+        <StatTile icon={Repeat} label="Review success, 30 days" value={pct(s.retention.review_success)} note={`${s.retention.reviews_30d} reviews`} />
+        <StatTile icon={Brain} label="Average recall probability" value={pct(s.retention.avg_retrievability)} note={`${s.retention.units} memory units`} />
         {spending && (
           <StatTile icon={Wallet} label="Spend this month" value={`$${s.spend.month_total.toFixed(2)}`} note={`of $${s.budget.budget.toFixed(0)} budget`} />
         )}
       </div>
 
-      {memory && (
-      <>
       <Card className="mt-6">
         <SectionHeader icon={ListChecks} title="Questions per day" subtitle="New learning vs reviews over the last 30 days." />
         <ChartBox
@@ -85,8 +77,7 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
         />
       </Card>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
+      <Card className="mt-6">
           <SectionHeader
             icon={Gauge}
             title="Confidence calibration"
@@ -118,82 +109,69 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' | 'spend' 
               </div>
             ))}
           </div>
-        </Card>
+      </Card>
 
-        <Card>
-          <SectionHeader icon={TrendingDown} title="Weak spots" subtitle="Topics with the most recent mistakes (confident mistakes count double)." />
-          <ul className="mt-4 space-y-2.5 text-sm">
-            {s.weak_spots.map((w) => (
-              <li key={w.topic_id}>
-                <div className="flex justify-between gap-2">
-                  <Link to={`/topic/${w.topic_id}`} className="truncate hover:text-accent">
-                    {w.name}
-                  </Link>
-                  <Tip className="shrink-0 text-muted tabular-nums" text="Recent misses, confident ones counted twice">
-                    {w.weight} weighted {w.weight === 1 ? 'miss' : 'misses'}
-                  </Tip>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden bg-surface-2">
-                  <div className="h-full bg-bad/75" style={{ width: `${(w.weight / maxWeak) * 100}%` }} />
-                </div>
-              </li>
-            ))}
-            {s.weak_spots.length === 0 && <li className="text-muted">No recent mistakes.</li>}
-          </ul>
-        </Card>
-      </div>
-      </>
-      )}
-
-      {spending && (
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <SectionHeader icon={Coins} title="API spend per day" subtitle="Last 30 days, in US dollars." />
-          <ChartBox
-            className="mt-4 h-48"
-            summary={`API spend per day over the last 30 days: $${s.spend.by_day.reduce((n, d) => n + d.usd, 0).toFixed(2)} in all.`}
-          >
-            <ResponsiveContainer>
-              <BarChart data={s.spend.by_day} barCategoryGap={2}>
-                <CartesianGrid {...GRID} />
-                <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} interval={4} />
-                <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
-                <Tooltip content={<ChartTooltip format={(v) => `$${v.toFixed(3)}`} />} cursor={{ fill: 'var(--surface-2)' }} />
-                <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--heat-3)" maxBarSize={18} />
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartBox>
-          <DataTable
-            caption="API spend per day"
-            head={['Day', 'Spend']}
-            rows={s.spend.by_day.filter((d) => d.usd > 0).map((d) => [shortDay(d.day), `$${d.usd.toFixed(3)}`])}
-          />
-        </Card>
-        <Card>
-          <SectionHeader icon={Receipt} title="This month by feature" />
-          <table className="mt-3 w-full text-sm">
-            <tbody>
-              {Object.entries(s.spend.by_purpose)
-                .sort((a, b) => b[1] - a[1])
-                .map(([k, v]) => (
-                  <tr key={k} className="border-b border-border last:border-0">
-                    <td className="py-1.5">
-                      {PURPOSE_LABEL[k] ?? k}
-                      <ProgressBar value={v / maxSpend} className="mt-1 h-1" />
-                    </td>
-                    <td className="py-1.5 pl-3 text-right align-top text-muted tabular-nums">${v.toFixed(2)}</td>
-                  </tr>
-                ))}
-              {Object.keys(s.spend.by_purpose).length === 0 && (
-                <tr>
-                  <td className="text-muted">No API calls yet.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </Card>
-      </div>
-      )}
+      {spending && <SpendCharts s={s} />}
     </div>
   )
+}
+
+/** What Claude has cost: per day for the last 30 days, and this month by feature. In Settings beside
+ * the budget (`stacked`, inside its card), and on the phone's Stats page as cards of their own. */
+export function SpendCharts({ s, stacked = false }: { s: Stats; stacked?: boolean }) {
+  const maxSpend = Math.max(1e-9, ...Object.values(s.spend.by_purpose))
+  const Box = stacked ? Plain : Card
+  return (
+    <div className={clsx('mt-6 grid gap-6', !stacked && 'lg:grid-cols-3')}>
+      <Box className={stacked ? undefined : 'lg:col-span-2'}>
+        <SectionHeader as={stacked ? 'h3' : undefined} icon={Coins} title="API spend per day" subtitle="Last 30 days, in US dollars." />
+        <ChartBox
+          className="mt-4 h-48"
+          summary={`API spend per day over the last 30 days: $${s.spend.by_day.reduce((n, d) => n + d.usd, 0).toFixed(2)} in all.`}
+        >
+          <ResponsiveContainer>
+            <BarChart data={s.spend.by_day} barCategoryGap={2}>
+              <CartesianGrid {...GRID} />
+              <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} interval={4} />
+              <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `$${v}`} />
+              <Tooltip content={<ChartTooltip format={(v) => `$${v.toFixed(3)}`} />} cursor={{ fill: 'var(--surface-2)' }} />
+              <Bar isAnimationActive={motionAllowed()} dataKey="usd" name="Spend" fill="var(--heat-3)" maxBarSize={18} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartBox>
+        <DataTable
+          caption="API spend per day"
+          head={['Day', 'Spend']}
+          rows={s.spend.by_day.filter((d) => d.usd > 0).map((d) => [shortDay(d.day), `$${d.usd.toFixed(3)}`])}
+        />
+      </Box>
+      <Box>
+        <SectionHeader as={stacked ? 'h3' : undefined} icon={Receipt} title="This month by feature" />
+        <table className="mt-3 w-full text-sm">
+          <tbody>
+            {Object.entries(s.spend.by_purpose)
+              .sort((a, b) => b[1] - a[1])
+              .map(([k, v]) => (
+                <tr key={k} className="border-b border-border last:border-0">
+                  <td className="py-1.5">
+                    {PURPOSE_LABEL[k] ?? k}
+                    <ProgressBar value={v / maxSpend} className="mt-1 h-1" />
+                  </td>
+                  <td className="py-1.5 pl-3 text-right align-top text-muted tabular-nums">${v.toFixed(2)}</td>
+                </tr>
+              ))}
+            {Object.keys(s.spend.by_purpose).length === 0 && (
+              <tr>
+                <td className="text-muted">No API calls yet.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Box>
+    </div>
+  )
+}
+
+function Plain({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={className}>{children}</div>
 }

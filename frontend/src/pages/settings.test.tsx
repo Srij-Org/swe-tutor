@@ -1,12 +1,12 @@
-// Settings: "About you" (your background in your own words and the tracks you know well, saved for
-// every prompt the tutor sends), the bar that says what isn't saved yet, and Quit taking two presses.
+// Settings: how the app runs. The bar that says what isn't saved yet, spending beside the budget,
+// the Claude subscription, and Quit taking two presses. (About you and the rest of your plan: plan.test.)
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { IslandHost } from '../components/Island'
 import { readDraft } from '../drafts'
-import { AboutYouCard, SettingsPage } from './Settings'
+import { SettingsPage } from './Settings'
 
 let puts: unknown[]
 let posts: string[]
@@ -56,25 +56,9 @@ beforeEach(() => {
     if (url.endsWith('/settings/claude-code')) return json(claudeCode)
     if (url.endsWith('/settings')) return json(stored)
     if (url.endsWith('/status')) return json({ api_key: true, vault_dir: '', vault_name: '', vault_exists: true, vault_error: null, onboarded: true, budget: { spent: 3, budget: 20, warn: false, exceeded: false }, ...statusExtra })
-    if (url.endsWith('/curriculum/added')) return json([])
+    if (url.endsWith('/stats')) return json({ spend: { by_day: [{ day: '2026-11-20', usd: 0.42 }], by_purpose: { grade: 0.3 }, month_total: 0.42 } })
     return json({})
   }))
-})
-
-describe('About you', () => {
-  it('saves what you wrote and the tracks you know well', async () => {
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AboutYouCard profile="" strong={[]} />
-      </QueryClientProvider>,
-    )
-    const save = screen.getByText('Save about you').closest('button')!
-    expect(save.disabled).toBe(true) // nothing changed yet
-    fireEvent.change(screen.getByLabelText('About you'), { target: { value: '  Strong maths, new to code.  ' } })
-    fireEvent.click(await screen.findByText('Maths for ML'))
-    fireEvent.click(save)
-    await waitFor(() => expect(puts).toEqual([{ settings: { learner_profile: 'Strong maths, new to code.', strong_tracks: ['maths'] } }]))
-  })
 })
 
 describe('unsaved settings', () => {
@@ -102,6 +86,17 @@ describe('unsaved settings', () => {
     expect(budget.value).toBe('20')
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
     expect(puts).toHaveLength(0)
+  })
+})
+
+describe('Spending', () => {
+  it('shows what Claude cost beside the budget, and nothing about your plan', async () => {
+    showPage()
+    expect(await screen.findByRole('img', { name: /API spend per day over the last 30 days: \$0\.42 in all/ })).toBeTruthy()
+    expect(screen.getByLabelText(/Monthly budget/)).toBeTruthy()
+    expect(screen.queryByLabelText(/Weekly study target/)).toBeNull()
+    expect(screen.queryByLabelText('About you')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Plan' }).getAttribute('href')).toBe('/plan')
   })
 })
 

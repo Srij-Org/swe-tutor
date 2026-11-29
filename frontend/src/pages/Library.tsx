@@ -2,35 +2,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookOpen, CalendarClock, Check, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
 import { useDraft } from '../drafts'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
 import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
 
+/** Practice → Library: resources found for your frontier topics. */
 export function LibraryPage() {
-  const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'leetcode' ? 'leetcode' : 'resources'
   return (
     <div className={PAGE}>
-      <PageHeader
-        icon={Library}
-        title="Library"
-        subtitle="Resources found for your frontier topics, and LeetCode practice mapped to the patterns you've learned."
-        actions={
-          <Segmented
-            label="Library section"
-            value={tab}
-            onChange={(t) => setParams(t === 'resources' ? {} : { tab: t })}
-            options={[
-              { value: 'resources', label: 'Resources' },
-              { value: 'leetcode', label: 'LeetCode' },
-            ]}
-          />
-        }
-      />
-      {tab === 'resources' ? <Resources /> : <LeetCode />}
+      <PageHeader icon={Library} title="Library" subtitle="Videos, articles and courses found for your frontier topics." />
+      <Resources />
+    </div>
+  )
+}
+
+/** Practice → LeetCode: problems mapped to the patterns you've learned. */
+export function LeetCodePage() {
+  return (
+    <div className={PAGE}>
+      <PageHeader icon={Code2} title="LeetCode" subtitle="Problems mapped to the patterns you've learned, and the ones due to re-solve." />
+      <LeetCode />
     </div>
   )
 }

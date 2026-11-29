@@ -1,4 +1,4 @@
-// "Your goals" in Settings: your goals with how far each is and a Remove button, the ones a
+// "Your goals" in Plan: your goals with how far each is and a Remove button, the ones a
 // codebase or interview adds, and a way in when there are none, against a faked server.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -20,7 +20,7 @@ const show = () =>
 
 const topic = (id: string, name: string, edge = 0, to_go = 0) => ({ id, name, track: 'Python', edge, target: 3, to_go })
 
-describe('your goals in Settings', () => {
+describe('your goals in Plan', () => {
   it('lists yours with how far each is, and Remove stops working toward one', async () => {
     let goals: Goals = {
       own: [topic('py-functions', 'Functions', 0, 3), topic('py-loops', 'Loops', 3)],

@@ -11,7 +11,7 @@ import { Loading, PageError, PageHeader, Segmented } from '../components/ui'
 
 /** The knowledge map: your brain in 3D where it can be drawn, and the flat prerequisite graph (T
  * switches; the graph is the only view without WebGL or in the light theme). `?track=` is a region
- * picked in the menu: the brain flies to its lobe, the graph opens on that track. */
+ * picked from its regions: the brain flies to its lobe, the graph opens on that track. */
 export function MapPage() {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const drawable = useBrainDrawable()
@@ -23,7 +23,7 @@ export function MapPage() {
   useEffect(() => {
     if (!drawable) return
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.getElementById('menu')) return
+      if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
       setFlat((f) => !f)
     }
     window.addEventListener('keydown', onKey)

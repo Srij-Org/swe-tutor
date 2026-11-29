@@ -1,21 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Search } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
-import { Menu, warnings } from './Menu'
 import { NAV } from './nav'
 import { Rail } from './Rail'
+import { warnings } from './warnings'
 import { typing } from '../focus'
 import { useBaseTitle } from '../title'
 import { modKey } from '../platform'
 import { entersAlone } from '../transitions'
 import { BrainStage } from '../brain/BrainStage'
 
-/** Warnings go up as island messages once each time the app opens, since the menu is out of sight. */
+/** Warnings go up as island messages once each time the app opens. */
 let warned = false
 
 export function Layout() {
@@ -23,20 +23,14 @@ export function Layout() {
   // Not /today: that starts writing the session's questions ahead (paid), which only Today should.
   // Every 5 minutes (and on coming back to the window): each call reads the shared database, which
   // the free plan meters as egress.
-  const pulse = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: 300_000 })
-  const [paletteOpen, setPalette] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  // One layer at a time: opening the palette puts the menu away (its keys would act on what you type).
-  const setPaletteOpen = useCallback((open: boolean) => {
-    if (open) setMenuOpen(false)
-    setPalette(open)
-  }, [])
-  const menuButton = useRef<HTMLButtonElement>(null)
+  // Kept fresh here for ⌘K and the brain, which read it from the cache.
+  useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: 300_000 })
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const navigate = useNavigate()
   const location = useLocation()
   const arrivedBy = useNavigationType()
   const main = useRef<HTMLElement>(null)
-  const page = NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to))) ??
-    (location.pathname.startsWith('/progress') ? NAV.find((n) => n.to === '/progress') : undefined)
+  const page = NAV.find((n) => n.match(location.pathname))
 
   useBaseTitle(page?.label)
 
@@ -63,23 +57,20 @@ export function Layout() {
     return () => el.removeEventListener('scroll', save)
   }, [location.key, location.pathname, arrivedBy])
 
-  const closeMenu = useCallback(() => {
-    setMenuOpen(false)
-    menuButton.current?.focus()
-  }, [])
-
+  // The number keys jump to the rail's pages, in its order. Not while you type (a digit is text), and
+  // not with ⌘K or another dialog open: its own keys come first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
-      if (e.key === 'm' || e.key === 'M') {
-        e.preventDefault()
-        if (menuOpen) closeMenu()
-        else setMenuOpen(true)
-      }
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || paletteOpen) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      const to = /^[1-9]$/.test(e.key) ? NAV[Number(e.key) - 1]?.to : undefined
+      if (!to) return
+      e.preventDefault()
+      navigate(to)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menuOpen, closeMenu])
+  }, [navigate, paletteOpen])
 
   useEffect(() => {
     if (warned || !status.data) return
@@ -94,7 +85,7 @@ export function Layout() {
       </a>
       {/* The ember brain, behind every page: forward on Today, a small glyph elsewhere. */}
       <BrainStage />
-      {/* The top frame: the wordmark and where you are, then search, the time and the menu. */}
+      {/* The top frame: the wordmark and where you are, then search and the time. */}
       <header className="vt-frame relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg px-6">
         <div className="flex min-w-0 items-baseline gap-3">
           <NavLink to="/" className="font-display text-sm font-semibold whitespace-nowrap">
@@ -111,17 +102,6 @@ export function Layout() {
             </span>
           </button>
           <Clock />
-          <button
-            ref={menuButton}
-            type="button"
-            onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
-            aria-expanded={menuOpen}
-            aria-controls="menu"
-            className={clsx(HUD_BUTTON, menuOpen && 'border-accent text-text')}
-          >
-            {menuOpen ? 'Close' : 'Menu'}
-            <kbd className="max-sm:hidden">M</kbd>
-          </button>
         </div>
       </header>
       {/* The app behind this window isn't answering: say so on every page, until it does. */}
@@ -133,17 +113,15 @@ export function Layout() {
           </button>
         </div>
       )}
-      {/* While the menu is open the page behind it is out of reach (Tab stays inside the menu, which has its own Close). */}
       <div className="flex min-h-0 flex-1">
       <Rail />
-      <main ref={main} id="content" tabIndex={-1} inert={menuOpen} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
+      <main ref={main} id="content" tabIndex={-1} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
         {/* Where a page was morphed in (transitions.ts), that is its entrance; otherwise it rises in. */}
         <div key={location.pathname} className={clsx('h-full', entersAlone() && 'animate-page-in')}>
           <Outlet />
         </div>
       </main>
       </div>
-      <Menu open={menuOpen} onClose={closeMenu} status={status.data} today={pulse.data} />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />
     </div>
   )

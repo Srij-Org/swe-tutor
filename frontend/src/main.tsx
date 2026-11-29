@@ -17,6 +17,7 @@ import { CrashedPage } from './pages/Crashed'
 import { CodebasePage } from './pages/Codebase'
 import { InterviewsPage } from './pages/Interviews'
 import { MapPage } from './pages/MapPage'
+import { PlanPage } from './pages/Plan'
 import { NotFoundPage } from './pages/NotFound'
 import { SessionPage } from './pages/Session'
 import { SettingsPage } from './pages/Settings'
@@ -76,6 +77,7 @@ const MAC_ROUTES = (
         <Route path="/library" element={<Moved to="/practice/library" />} />
         <Route path="/projects" element={<Moved to="/practice/projects" />} />
         <Route path="/stats" element={<Moved to="/progress/memory" />} />
+        <Route path="/plan" element={<PlanPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/interviews" element={<InterviewsPage />} />
         <Route path="/interviews/:id" element={<ApplicationPage />} />
@@ -87,7 +89,7 @@ const MAC_ROUTES = (
   </>
 )
 
-/** A page that throws shows the crash page inside its layout (the top frame and menu stay); a throw in
+/** A page that throws shows the crash page inside its layout (the top frame and rail stay); a throw in
  * a layout or a session takes the whole window. Nothing ever leaves a blank screen. */
 const ROUTES = <Route errorElement={<CrashedPage full />}>{CLOUD ? PHONE_ROUTES : MAC_ROUTES}</Route>
 

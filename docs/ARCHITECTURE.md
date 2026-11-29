@@ -100,7 +100,7 @@ in `api.ts`.
      everything that needs them lose their priority boost (`frontier.compute_frontier`). With a
      depth plan, new topics wait while its `wip_limit` topics are open (started, below target),
      except ones toward a goal (the `goals` setting, set from a topic's page, listed with the
-     ones codebases and applications add by `GET /api/goals` in Settings → Your goals), and
+     ones codebases and applications add by `GET /api/goals` in Plan → Your goals), and
      sessions take the open ones deeper: the learner's T-shape
      choice over the reserved place (never with nothing to learn: if every open topic rests, one
      new one opens).
@@ -320,7 +320,7 @@ in `api.ts`.
     as colour; zoomed out they collapse to bars. Search (`/`), `F` frontier, `0` whole map,
     state filters that dim rather than hide, a minimap.
 
-18. **Design rules** (`frontend/src/index.css`, `components/ui.tsx`, `components/Menu.tsx`): the
+18. **Design rules** (`frontend/src/index.css`, `components/ui.tsx`, `components/nav.ts`): the
     "ember brain" look. Smoked charcoal with hairline frames whose corners are drawn brighter
     (`Frame`, which every `Card` is), no rounded cards (the radius tokens are near zero) and no
     shadows except on floating things. One blackbody ramp (`--heat-0`..`--heat-6`, ash to
@@ -342,16 +342,21 @@ in `api.ts`.
     a mouse would hover are `Tip`s (focusable, closed with Esc, never `title=`), two-step actions have
     no time limit (Esc disarms) and say they're armed, and the Map offers its regions as a menu where
     the list folds away. Page tests run axe-core (`src/test/axe.ts`) on what jsdom can judge. A top frame (wordmark, where you are,
-    ⌘K, the time, Menu) and a slim **rail** (`components/Rail.tsx`: Today, Map, Practice, Progress,
-    Interviews, Settings; icons only below `lg`, gone below `sm`) carry navigation: hidden navigation
-    is found far less often (NN/g). Library, Projects and Codebases are tabs of **Practice**
-    (`/practice/:tab`), Stats is Progress's *Memory and calibration* and *Spend* tabs (`/progress/:tab`),
-    and the old addresses redirect. Pages other than Today read `GET /api/pulse` (streak, minutes, the
+    ⌘K, the time) and a slim **rail** (`components/Rail.tsx` drawing `nav.ts` `NAV`: Today, Map,
+    Practice, Progress, Interviews, Plan, Settings; icons only below `lg`, at every width) carry
+    navigation: hidden navigation is found far less often (NN/g). The rail is the only list of pages
+    (keys 1-7 jump to them, in `Layout`); ⌘K searches those, the tabs inside them (`nav.ts`
+    `TAB_PAGES`) and topics. Each thing lives in one place: Library, LeetCode, Projects, Codebases and
+    Labs are tabs of **Practice** (`/practice/:tab`), Stats is Progress's *Memory and calibration* tab
+    (`/progress/memory`; topics needing work only on Growth), **Plan** (`/plan`) holds what you're
+    learning toward (About you, goals, the depth plan, weekly target and reminder, curriculum
+    research), and **Settings** how the app runs (Claude, spending beside the budget, models, the
+    vault, appearance, Quit). Today keeps the streak and the week; Plan lists goals. The old
+    addresses redirect (`Moved`; `/progress/spend` to Settings, `?tab=leetcode` to its tab). Pages other than Today read `GET /api/pulse` (streak, minutes, the
     open session, the next topic), never `/today`, which starts the session's paid writing-ahead.
     The brain is live only on Today, the Map and Progress (`BrainStage.liveHere`), a still frame
-    elsewhere. The full-screen menu (M) holds the pages (1-9), the
-    regions (tracks, with how many topics are lit) and your status, and warnings also go up once
-    as island messages when the app opens. Motion outside sessions is one orchestrated moment per
+    elsewhere. Warnings (`components/warnings.ts`) go up once as island messages when the app
+    opens, and each shows beside its setting in Settings. Motion outside sessions is one orchestrated moment per
     page (a title decodes once: `DecodeTitle`) plus what answers your input; motion plays once
     (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't shake (errors are framed as
     information, Keith & Frese, 2008), the session counts right answers without a resetting
@@ -370,15 +375,15 @@ in `api.ts`.
     with a soft chime if sound is on. No GPU shader library: the phone's light is a still gradient.
     How the app behaves, in shared pieces rather than per page:
     - **Failures are never silent or blank.** A page that throws shows `pages/Crashed.tsx` (inside
-      its layout, so the frame and menu stay). A mutation that fails raises an island message
+      its layout, so the frame and rail stay). A mutation that fails raises an island message
       (`queryClient.ts`) unless it draws its error beside its button and says so with
       `meta: { inline: true }`. `ErrorBox`/`PageError` say what failed in a sentence
       (`api.errorText`: never "Bad Gateway" or a validation list as JSON), link to the fix for a
       billing or API-key error, and offer Try again; the layout shows a banner while the app
       can't be reached.
     - **Focus** (`focus.ts`): one `:focus-visible` ring; a layer over the page (`Dialog`, the
-      command palette, the shortcuts overlay) holds Tab and gives focus back; the menu makes the
-      page behind it `inert`; shortcuts use `typing()`, and a page-wide "Enter continues" uses
+      command palette, the shortcuts overlay) holds Tab and gives focus back;
+      shortcuts use `typing()`, and a page-wide "Enter continues" uses
       `acting()` so Enter on a button stays that button's.
     - **Navigation** (`Layout.tsx`, `title.ts`, `transitions.ts`): a new page opens at its top and
       takes the keyboard, Back and Forward return to where you were, the tab is titled by the page
@@ -444,7 +449,7 @@ in `api.ts`.
     a card (the 2D graph's `TopicDetails`, plus recall) docks on the right with a leader to its
     mark, while the brain slides into the part of the window left clear, as near as lets the
     whole chain show there. Regions (tracks, also
-    from the menu's `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
+    from `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
     the only view without WebGL. "Since last week" scrubs the brain back up to
     seven days: `GET /api/brain/history` lists levels learned, lost and forgotten (inferred by the
     diagnostic, then given up: counted by nothing else) by day, and `brain/replay.ts` rebuilds a
@@ -689,7 +694,7 @@ shares MLOps's lobe (`sharedRegion`, `frontend/src/brain/regions.ts`), since eve
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*
 (e.g. `grade_deep`), which picks the model (Settings page) and effort level. Every call's
-tokens and cost go into `llm_calls`, which powers Progress → Spend and the monthly budget.
+tokens and cost go into `llm_calls`, which powers Settings → Spending and the monthly budget.
 
 **On the learner's Claude subscription** (`claude_backend: "subscription"`, Mac only): the same
 `structured`/`text`/`stream` calls run the `claude` command instead (`llm/claude_code.py`):
@@ -836,4 +841,4 @@ colours. Study time counts activity, with gaps over 15 minutes counted as breaks
   `llm/grade.py`, its rules in `prompts.ITEM_RULES`, and `labels.kindLabel` plus a step test in
   the frontend.
 - A new page: a file in `frontend/src/pages/`, its route in `main.tsx`, an entry in
-  `components/nav.ts` if it belongs in the menu, and a page test beside it.
+  `components/nav.ts` if it belongs in the rail (or `TAB_PAGES` for a tab, so ⌘K finds it), and a page test beside it.

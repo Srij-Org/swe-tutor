@@ -1,5 +1,5 @@
-// Progress → Memory and calibration and → Spend (the old Stats page): each chart says what it shows in
-// words, with its numbers a table away, and the calibration marks are read out, not just drawn.
+// Progress → Memory and calibration, and the phone's whole Stats page with spend: each chart says what
+// it shows in words, with its numbers a table away, and the calibration marks are read out, not just drawn.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => json(STATS)))
 })
 
-function show(part: 'memory' | 'spend') {
+function show(part: 'memory' | 'all') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
@@ -48,13 +48,16 @@ describe('Memory and calibration', () => {
     expect(screen.getByText('Show as a table')).toBeTruthy()
     expect(screen.getByText(/well calibrated: 75%/)).toBeTruthy()
     expect(screen.getByText(/30 answers/)).toBeTruthy()
+    // Topics needing work are on Progress → Growth, and spend in Settings: not here as well.
+    expect(screen.queryByText('Weak spots')).toBeNull()
+    expect(screen.queryByText('API spend per day')).toBeNull()
     await expectAccessible()
   })
 })
 
-describe('Spend', () => {
+describe('Spend on the phone', () => {
   it('says the spend chart in words and names each purpose', async () => {
-    show('spend')
+    show('all')
     expect(await screen.findByRole('img', { name: /API spend per day over the last 30 days: \$0\.42 in all/ })).toBeTruthy()
     expect(screen.getByText('Questions written overnight (half price)')).toBeTruthy()
     await expectAccessible()

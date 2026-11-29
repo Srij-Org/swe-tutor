@@ -21,9 +21,12 @@ const TODAY = {
 const BRAIN = { tracks: [], topics: [], edges: [], summary: { lit: 61, total: 224, cooling: 9 } } as unknown as BrainData
 
 let posted: string[]
+let today: Today
+const fetchToday = (t: Today) => (today = t)
 
 beforeEach(() => {
   posted = []
+  today = TODAY
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -31,7 +34,7 @@ beforeEach(() => {
         posted.push(url)
         return json({ session_id: 42 })
       }
-      if (url.endsWith('/today')) return json(TODAY)
+      if (url.endsWith('/today')) return json(today)
       if (url.endsWith('/brain')) return json(BRAIN)
       if (url.includes('/catchups')) return json([])
       if (url.endsWith('/graph')) return json({ tracks: [], topics: [], edges: [] })
@@ -62,6 +65,15 @@ describe('Today', () => {
     expect(screen.getByText(/9 reviews due, mixed across topics\. New: Generators\./)).toBeTruthy()
     expect(await screen.findByText('topics lit')).toBeTruthy()
     expect(screen.getByText('61')).toBeTruthy()
+  })
+
+  it('shows the streak with the week, links to Practice, and leaves listing goals to Plan', async () => {
+    fetchToday({ ...TODAY, goals: [{ id: 'py-gen', name: 'Generators', edge: 0, target: 3, to_go: 0 }] } as unknown as Today)
+    show()
+    expect(await screen.findByText('3 days in a row')).toBeTruthy()
+    expect(screen.queryByText('Working toward')).toBeNull()
+    expect(screen.getByRole('link', { name: 'All' }).getAttribute('href')).toBe('/practice/leetcode')
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/practice/projects')
   })
 
   it('passes axe', async () => {

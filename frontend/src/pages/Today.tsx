@@ -11,7 +11,8 @@ import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
-import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Tip, useTwoStep } from '../components/ui'
+import { plural } from '../text'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StreakFlame, Tip, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -158,7 +159,7 @@ export function TodayPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       if (document.activeElement && document.activeElement !== document.body) return
-      if (document.getElementById('menu') || !today.data?.onboarded || start.isPending) return
+      if (!today.data?.onboarded || start.isPending) return
       e.preventDefault()
       if (open) navigate(`/session/${open.id}`)
       else if (today.data.api_key) start.mutate() // without a key there's nothing to start (the page says so)
@@ -195,8 +196,8 @@ export function TodayPage() {
               <DecodeTitle text={greeting()} />
             </h1>
             {week && (
-              // One headline number: this week's levels, a number that moves when you study. The streak
-              // and the week's minutes are in the menu, and the days in the second layer.
+              // One headline number: this week's levels, a number that moves when you study. The streak,
+              // the week's minutes and its days are in the second layer.
               <Link to="/progress" className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent">
                 <TrendingUp className="h-4 w-4" /> {week.learned} {week.learned === 1 ? 'level' : 'levels'} learned this week
               </Link>
@@ -299,25 +300,6 @@ export function TodayPage() {
               <span className="eyebrow text-muted">ready to learn now</span>
             </div>
             {t.pace && <PaceLine pace={t.pace} resting={t.resting ?? []} wip={t.wip} />}
-            {(t.goals ?? []).length > 0 && (
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                <Target className="h-4 w-4 text-accent" />
-                <span className="text-muted">Working toward</span>
-                {t.goals.map((g) => (
-                  <Link
-                    key={g.id}
-                    to={`/topic/${g.id}`}
-                    className="border border-accent/40 px-2 py-0.5 text-accent hover:border-accent"
-                    title={g.to_go ? `${g.to_go} topic${g.to_go === 1 ? '' : 's'} still in the way` : 'Ready to learn'}
-                  >
-                    {g.name}
-                    <span className="ml-1.5 text-xs opacity-75">
-                      {g.edge >= g.target ? 'reached' : g.to_go ? `${g.to_go} to go` : 'ready'}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
             {t.frontier.length ? (
               <Frame className="!p-0">
                 <ul>
@@ -381,6 +363,13 @@ export function TodayPage() {
           <div className="flex flex-wrap items-end justify-between gap-6">
             <WeekStrip days={progress.data?.daily_minutes ?? []} minutesToday={t.minutes_today} />
             <div className="text-right">
+              {/* The streak only once there is one: "0 days" reads as a scolding, not a fact. */}
+              {t.streak > 0 && (
+                <p className="mb-2 flex items-center justify-end gap-1.5 font-mono text-xs text-muted">
+                  <StreakFlame lit={t.minutes_today > 0} className="h-4 w-4" />
+                  {plural(t.streak, 'day')} in a row
+                </p>
+              )}
               <p className="eyebrow text-muted">this week</p>
               <p className="font-display text-xl font-medium tabular-nums">
                 {t.minutes_this_week} <span className="font-mono text-xs font-normal text-faint">of {t.weekly_target_minutes} min</span>
@@ -395,7 +384,7 @@ export function TodayPage() {
             as="h3"
             icon={Code2}
             title="LeetCode"
-            action={<Link to="/library?tab=leetcode" className="text-xs text-accent hover:underline">All</Link>}
+            action={<Link to="/practice/leetcode" className="text-xs text-accent hover:underline">All</Link>}
           />
           {t.leetcode_due > 0 && (
             <p className="mt-2 text-sm">
@@ -428,7 +417,7 @@ export function TodayPage() {
             as="h3"
             icon={FolderKanban}
             title="Project"
-            action={<Link to="/projects" className="text-xs text-accent hover:underline">Open</Link>}
+            action={<Link to="/practice/projects" className="text-xs text-accent hover:underline">Open</Link>}
           />
           {t.project ? (
             <div className="mt-2 text-sm">
@@ -473,7 +462,7 @@ export function TodayPage() {
               </Button>
               <p className="mt-2 text-xs text-muted">
                 Built in your own editor, between sessions; each milestone is reviewed from your folder.{' '}
-                <Link to="/projects" className="text-accent hover:underline">
+                <Link to="/practice/projects" className="text-accent hover:underline">
                   How it works
                 </Link>
               </p>

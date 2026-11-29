@@ -1,16 +1,17 @@
-// Practice: the things to work on beyond the daily session, in one place. Library (resources and
-// LeetCode), Projects (builds in your own folder), Codebases (real code to read and change) and Labs
+// Practice: the things to work on beyond the daily session, in one place. Library (resources),
+// LeetCode (problems by pattern), Projects (builds in your own folder), Codebases (real code to read and change) and Labs
 // (practice that runs for real, such as SQL).
 // Interviews stay their own place: they have a different goal.
 import { Navigate, useLocation, useParams } from 'react-router'
 import { PageTabs } from '../components/PageTabs'
 import { CodebasesPage } from './Codebases'
 import { LabsPage } from './Labs'
-import { LibraryPage } from './Library'
+import { LeetCodePage, LibraryPage } from './Library'
 import { ProjectsPage } from './Projects'
 
 const TABS = [
   { to: '/practice/library', label: 'Library' },
+  { to: '/practice/leetcode', label: 'LeetCode' },
   { to: '/practice/projects', label: 'Projects' },
   { to: '/practice/codebases', label: 'Codebases' },
   { to: '/practice/labs', label: 'Labs' },
@@ -18,7 +19,10 @@ const TABS = [
 
 export function PracticePage() {
   const { tab } = useParams()
-  const page = tab === 'library' ? <LibraryPage /> : tab === 'projects' ? <ProjectsPage /> : tab === 'codebases' ? <CodebasesPage /> : tab === 'labs' ? <LabsPage /> : null
+  const { search } = useLocation()
+  // LeetCode was a section of the Library (?tab=leetcode): that address opens its own tab now.
+  if (tab === 'library' && new URLSearchParams(search).get('tab') === 'leetcode') return <Navigate to="/practice/leetcode" replace />
+  const page = tab === 'library' ? <LibraryPage /> : tab === 'leetcode' ? <LeetCodePage /> : tab === 'projects' ? <ProjectsPage /> : tab === 'codebases' ? <CodebasesPage /> : tab === 'labs' ? <LabsPage /> : null
   if (!page) return <Navigate to="/practice/library" replace />
   return (
     <>

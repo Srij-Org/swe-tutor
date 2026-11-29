@@ -154,7 +154,7 @@ export function BrainMap({
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !typing(e.target) && !document.getElementById('menu')) backRef.current()
+      if (e.key === 'Escape' && !typing(e.target)) backRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -450,7 +450,7 @@ function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }
   const matches = s ? g.topics.filter((t) => t.name.toLowerCase().includes(s)).slice(0, 8) : []
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || typing(e.target) || document.getElementById('menu')) return
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || typing(e.target)) return
       e.preventDefault()
       input.current?.focus()
     }
