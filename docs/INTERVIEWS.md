@@ -26,7 +26,7 @@ button exists but costs credits.
      ```bash
      uv run python -m swe_tutor.engine.interview_import --check data/interviews/profiles
      ```
-3. Start the app, or press **Import** on the Interviews page. New files become applications; a
+3. Start the app, or press **Import profiles** on the Interviews page (its Applications tab). New files become applications; a
    changed file updates its application, unless you've edited that profile in the app (then your
    edits win and the import reports a conflict); questions are added once each.
 
@@ -53,7 +53,7 @@ it has none left.
 You start where your existing marks place you (never above rung 3), move up after two good results
 in a row (`CORRECT_SCORE`), and back a rung after two poor ones (below half marks). At rung 1 of
 design, each section needs one good answer. A result is a coding problem, or a unit of design: a
-section, a few sections, or a whole question. You can choose a rung on the Interviews page. Rungs
+section, a few sections, or a whole question. You can choose a rung on Interviews → Practice. Rungs
 1-3 can be left part-way: the question picks up from the next section in a later drill. Role
 knowledge questions are short already and aren't on the ladder.
 
@@ -75,7 +75,7 @@ ML design questions carry `interview.ml: true`.
 
 ## Timed mock interviews
 
-Once drills have written some questions, **Timed mock interview** (on the Interviews page) runs a
+Once drills have written some questions, **Timed mock interview** (on Interviews → Practice) runs a
 sitting as an interview would: the rounds you choose, in order (a few role-knowledge questions, one
 coding question whose hidden tests decide it, an AI-allowed coding round if you choose one (see
 below), then one system design question asked whole, every section in turn), against one timer of
@@ -225,7 +225,7 @@ profile. Its coding problems stay in its own drills.
 ## My questions
 
 Questions you collect yourself (from an interview you sat, a friend, a list) go in "My questions" on
-the Interviews page (`engine/own_questions.py`): paste one, one with a note about it, or several at
+Interviews → Practice (`engine/own_questions.py`): paste one, one with a note about it, or several at
 once. The paste is split into a review list on your Mac (no API calls), where you fix the split, each
 question's round and its note. Then, for the whole paste:
 
@@ -253,7 +253,7 @@ with `set: own-<id>`).
 ## Rules for the writer
 
 - **Only what today's interviews ask.** Follow the research and the job description. Leave out the
-  exclusion list (Interviews page; by default: shell and terminal commands, tool trivia such as git
+  exclusion list (Interviews → CV and scope; by default: shell and terminal commands, tool trivia such as git
   and editor features, exact syntax and API recall, maths derivations unless the role is ML-heavy and
   the research says they're asked).
 - **No behavioural rounds or questions.** The import drops them.

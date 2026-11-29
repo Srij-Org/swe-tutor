@@ -27,6 +27,8 @@ const PAGES: [RegExp, (m: RegExpExecArray) => Fetch[]][] = [
   [/^\/plan$/, () => [settings, [['goals'], '/goals'], [['added-topics'], '/curriculum/added']]],
   [/^\/settings$/, () => [settings, status, [['stats'], '/stats']]],
   [/^\/interviews$/, () => [[['interviews'], '/interviews']]],
+  [/^\/interviews\/practice$/, () => [[['interviews'], '/interviews'], [['interviews', 'ladder'], '/interviews/ladder'], [['interviews', 'own'], '/interviews/own']]],
+  [/^\/interviews\/cv$/, () => [[['interviews'], '/interviews'], [['interviews', 'cv'], '/interviews/cv']]],
   [/^\/interviews\/(\d+)$/, (m) => [[['interview', m[1]], `/interviews/${m[1]}`]]],
   [/^\/codebases\/([\w-]+)$/, (m) => [[['codebase', m[1]], `/codebases/${m[1]}`]]],
   [/^\/more$/, () => [status, settings]],

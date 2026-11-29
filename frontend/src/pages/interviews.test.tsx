@@ -9,6 +9,7 @@ import { publishScene } from '../brain/stage'
 import type { BrainScene } from '../brain/scene'
 import { ApplicationPage } from './Application'
 import { InterviewsPage } from './Interviews'
+import { expectAccessible } from '../test/axe'
 
 let calls: { url: string; method: string; body?: Record<string, unknown> }[]
 let list: InterviewsList
@@ -122,6 +123,8 @@ function show(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/interviews" element={<InterviewsPage />} />
+          <Route path="/interviews/practice" element={<InterviewsPage tab="practice" />} />
+          <Route path="/interviews/cv" element={<InterviewsPage tab="cv" />} />
           <Route path="/interviews/:id" element={<ApplicationPage />} />
           <Route path="/session/:id" element={<p>Session page</p>} />
         </Routes>
@@ -131,6 +134,27 @@ function show(path: string) {
 }
 
 describe('the Interviews page', () => {
+  it('splits into Applications, Practice and CV and scope, each its own address, and passes axe', async () => {
+    show('/interviews')
+    await screen.findByText('Acme AI')
+    const tabs = screen.getByRole('navigation', { name: 'Interviews' })
+    expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Applications', 'Practice', 'CV and scope'])
+    expect(within(tabs).getByRole('link', { name: 'Applications' }).getAttribute('aria-current')).toBe('page')
+    // Each tab holds its own part, and only that.
+    expect(screen.queryByRole('region', { name: 'Interview ladder' })).toBeNull()
+    expect(screen.queryByLabelText('CV')).toBeNull()
+    expect(screen.queryByLabelText('Company')).toBeNull() // Add application waits behind its button
+    await expectAccessible()
+    fireEvent.click(within(tabs).getByRole('link', { name: 'Practice' }))
+    expect(await screen.findByRole('region', { name: 'Interview ladder' })).toBeTruthy()
+    expect(await screen.findByRole('region', { name: 'My questions' })).toBeTruthy()
+    expect(screen.queryByText('Acme AI', { selector: 'p' })).toBeNull()
+    fireEvent.click(within(tabs).getByRole('link', { name: 'CV and scope' }))
+    expect(await screen.findByLabelText('CV')).toBeTruthy()
+    expect(screen.getByLabelText('New exclusion')).toBeTruthy()
+    await expectAccessible()
+  })
+
   it('lists active applications, keeps archived ones folded, and imports profile files', async () => {
     show('/interviews')
     expect(await screen.findByText('Acme AI')).toBeTruthy()
@@ -140,8 +164,6 @@ describe('the Interviews page', () => {
     const status = await screen.findByRole('status')
     expect(status.textContent).toContain('1 new, 0 updated, 4 questions added')
     expect(within(status).getByText(/failed the code checks/)).toBeTruthy()
-    // My questions is looked at again too: the import may have brought the ones Claude Code prepared.
-    await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.url.endsWith('/interviews/own'))).toHaveLength(2))
   })
 
   it('lists your past work apart from the applications', async () => {
@@ -153,20 +175,22 @@ describe('the Interviews page', () => {
     expect(within(screen.getByRole('region', { name: 'Applications' })).getAllByText('Acme AI')).toHaveLength(1)
   })
 
-  it('adds an application and opens it', async () => {
+  it('adds an application from its dialog and opens it', async () => {
     show('/interviews')
     await screen.findByText('Acme AI')
-    fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Gamma' } })
-    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'SWE' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Add an application' }))
+    fireEvent.change(dialog.getByLabelText('Company'), { target: { value: 'Gamma' } })
+    fireEvent.change(dialog.getByLabelText('Role'), { target: { value: 'SWE' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Add application' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && /\/interviews$/.test(c.url))).toBe(true))
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ company: 'Gamma', role: 'SWE', job_description: '' })
   })
 
   it('saves the CV and edits the exclusion list', async () => {
-    show('/interviews')
-    await screen.findByText('Acme AI')
+    show('/interviews/cv')
     const save = await screen.findByRole('button', { name: 'Save CV' })
+    await waitFor(() => expect((screen.getByLabelText('CV') as HTMLTextAreaElement).disabled).toBe(false)) // the saved CV is in
     expect((save as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('CV'), { target: { value: 'Built a notes API' } })
     fireEvent.click(save)
@@ -184,7 +208,7 @@ describe('the Interviews page', () => {
 
 describe('the interview ladder', () => {
   it('shows each ladder with what moves you on, and a rung chosen by hand', async () => {
-    show('/interviews')
+    show('/interviews/practice')
     const card = within(await screen.findByRole('region', { name: 'Interview ladder' }))
     expect(card.getByText('One section at a time')).toBeTruthy()
     expect(card.getByLabelText('done').closest('li')!.textContent).toBe('Requirements')
@@ -199,7 +223,7 @@ describe('the interview ladder', () => {
 
 describe('my questions', () => {
   it('pastes questions, checks the split, and saves them for Claude Code', async () => {
-    show('/interviews')
+    show('/interviews/practice')
     const section = within(await screen.findByRole('region', { name: 'My questions' }))
     fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
     const dialog = within(screen.getByRole('dialog', { name: 'Add your questions' }))
@@ -223,7 +247,7 @@ describe('my questions', () => {
   })
 
   it('joins a line onto the question above, and keeps what you typed if the dialog closes', async () => {
-    show('/interviews')
+    show('/interviews/practice')
     const section = within(await screen.findByRole('region', { name: 'My questions' }))
     fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
     let dialog = within(screen.getByRole('dialog'))
@@ -244,7 +268,7 @@ describe('my questions', () => {
       questions: [{ item_id: 3, round: 'design', kind: 'short', prompt: 'Design a URL shortener: requirements', original: 'design a url shortner', context: 'Bitly onsite', sections: 5, answered: 2, last_score: 0.6, prepared_by: 'the app' }],
       pending: [{ id: 'p1', original: 'Tell me about a conflict', round: 'knowledge', context: '', status: 'failed', error: 'That reads as a behavioural question.', added: '2026-11-13' }],
     }
-    show('/interviews')
+    show('/interviews/practice')
     const section = within(await screen.findByRole('region', { name: 'My questions' }))
     expect(section.getByText('design a url shortner')).toBeTruthy()
     expect(section.getByText('In 5 sections')).toBeTruthy()

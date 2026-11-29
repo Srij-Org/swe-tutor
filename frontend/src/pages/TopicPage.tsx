@@ -98,7 +98,7 @@ export function TopicPage() {
               {isDrillTrack(t.track_id) ? (
                 // Interview technique is taught inside interview drills, section by section (engine/ladder.py).
                 !CLOUD && (
-                  <LinkButton variant="primary" to="/interviews" title="Taught as you climb the interview ladder, before the questions that need it">
+                  <LinkButton variant="primary" to="/interviews/practice" title="Taught as you climb the interview ladder, before the questions that need it">
                     <Play className="h-4 w-4" /> Taught in interview drills
                   </LinkButton>
                 )

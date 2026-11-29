@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Briefcase, Code2, Dumbbell, FlaskConical, FolderGit2, FolderKanban, Home, Map, Settings, Target, TrendingUp } from 'lucide-react'
+import { BarChart3, BookOpen, Briefcase, Code2, Dumbbell, FileText, FlaskConical, FolderGit2, FolderKanban, Home, Map, Settings, Target, TrendingUp, Trophy } from 'lucide-react'
 
 /** The pages, in the rail's order: the one list of where you can go. The number keys 1-7 jump to
  * them (`Layout`); Settings sits at the rail's foot. ⌘K searches these and the tabs below. */
@@ -21,4 +21,6 @@ export const TAB_PAGES: { to: string; label: string; icon: typeof Home; hint: st
   { to: '/practice/codebases', label: 'Codebases', icon: FolderGit2, hint: 'Practice' },
   { to: '/practice/labs', label: 'Labs', icon: FlaskConical, hint: 'Practice' },
   { to: '/progress/memory', label: 'Memory and calibration', icon: BarChart3, hint: 'Progress · stats' },
+  { to: '/interviews/practice', label: 'Interview practice', icon: Trophy, hint: 'Interviews · ladder, mock interview, my questions' },
+  { to: '/interviews/cv', label: 'CV and scope', icon: FileText, hint: 'Interviews · topics not asked' },
 ]
