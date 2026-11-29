@@ -119,7 +119,7 @@ describe('an interview technique topic', () => {
     })])
     show(<TopicPage />, '/topic/iv-design-estimates')
     const link = await screen.findByRole('link', { name: /Taught in interview drills/ })
-    expect(link.getAttribute('href')).toBe('/interviews')
+    expect(link.getAttribute('href')).toBe('/interviews/practice') // the ladder that teaches it
     expect(screen.queryByRole('button', { name: /Start learning/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Test out/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Make it a goal/ })).toBeNull()

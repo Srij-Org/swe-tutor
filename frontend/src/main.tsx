@@ -80,6 +80,8 @@ const MAC_ROUTES = (
         <Route path="/plan" element={<PlanPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/interviews" element={<InterviewsPage />} />
+        <Route path="/interviews/practice" element={<InterviewsPage tab="practice" />} />
+        <Route path="/interviews/cv" element={<InterviewsPage tab="cv" />} />
         <Route path="/interviews/:id" element={<ApplicationPage />} />
         <Route path="/codebases" element={<Moved to="/practice/codebases" />} />
         <Route path="/codebases/:slug" element={<CodebasePage />} />

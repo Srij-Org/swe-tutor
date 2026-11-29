@@ -347,7 +347,9 @@ in `api.ts`.
     navigation: hidden navigation is found far less often (NN/g). The rail is the only list of pages
     (keys 1-7 jump to them, in `Layout`); ⌘K searches those, the tabs inside them (`nav.ts`
     `TAB_PAGES`) and topics. Each thing lives in one place: Library, LeetCode, Projects, Codebases and
-    Labs are tabs of **Practice** (`/practice/:tab`), Stats is Progress's *Memory and calibration* tab
+    Labs are tabs of **Practice** (`/practice/:tab`), **Interviews** has Applications
+    (`/interviews`; Add application is a `Dialog`), Practice (`/interviews/practice`: ladder, mock
+    interview, My questions) and CV and scope (`/interviews/cv`), Stats is Progress's *Memory and calibration* tab
     (`/progress/memory`; topics needing work only on Growth), **Plan** (`/plan`) holds what you're
     learning toward (About you, goals, the depth plan, weekly target and reminder, curriculum
     research), and **Settings** how the app runs (Claude, spending beside the budget, models, the
@@ -462,7 +464,7 @@ in `api.ts`.
     of the same brain (`brain/BrainSketch.tsx`: the same placed topics seen from the side, over the
     cerebrum's edge in points), reading `GET /api/brain`, which its allowlist permits.
 
-20. **Interview prep** (`engine/interview.py`, `api/interviews.py`, the Interviews page, key 8;
+20. **Interview prep** (`engine/interview.py`, `api/interviews.py`, the Interviews page, key 5;
     [INTERVIEWS.md](INTERVIEWS.md) has the profile file format). Drills for real job applications:
     coding, system design and role knowledge (never behavioural), in each company's current style,
     marked and taught like everything else, and counting toward the same topics.

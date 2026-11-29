@@ -1,15 +1,18 @@
-// Interview prep: the jobs you're applying for, your own questions, your CV, and what today's interviews don't ask.
+// Interview prep, as three tabs with their own addresses (like Practice and Progress): your
+// applications (and past work), practice shared by all of them (the ladder, mock interviews, your own
+// questions), and your CV with what today's interviews don't ask.
 // Each application's page (pages/Application.tsx) holds its profile and starts drills.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Briefcase, CheckCircle2, CircleDashed, FileText, FolderInput, History, Plus, Trash2, TrendingUp, X } from 'lucide-react'
+import { Briefcase, CheckCircle2, CircleDashed, Dumbbell, FileText, FolderInput, History, Plus, Trash2, TrendingUp, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { plural } from '../text'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
 import clsx from 'clsx'
+import { PageTabs } from '../components/PageTabs'
 import { MockInterview } from '../components/interviews/MockInterview'
 import { MyQuestions } from '../components/interviews/MyQuestions'
-import { ARMED, AS_TYPED, Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, AS_TYPED, Badge, Button, Card, Dialog, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
 
 const SOURCE: Record<ApplicationSummary['source'], string> = {
   imported: 'Imported profile',
@@ -17,9 +20,34 @@ const SOURCE: Record<ApplicationSummary['source'], string> = {
   manual: 'Added here',
 }
 
-export function InterviewsPage() {
-  const qc = useQueryClient()
+export type InterviewsTab = 'applications' | 'practice' | 'cv'
+
+const TABS = [
+  { to: '/interviews', label: 'Applications', end: true },
+  { to: '/interviews/practice', label: 'Practice' },
+  { to: '/interviews/cv', label: 'CV and scope' },
+]
+
+export function InterviewsPage({ tab = 'applications' }: { tab?: InterviewsTab }) {
   const list = useQuery({ queryKey: ['interviews'], queryFn: () => api.get<InterviewsList>('/interviews') })
+  let page
+  if (list.isLoading) page = <Loading />
+  else if (list.error) page = <PageError error={list.error} onRetry={() => list.refetch()} />
+  else if (tab === 'practice') page = <PracticeTab applications={list.data!.applications} />
+  else if (tab === 'cv') page = <CvTab hasCv={list.data!.has_cv} exclusions={list.data!.exclusions} />
+  else page = <ApplicationsTab applications={list.data!.applications} />
+  return (
+    <>
+      <PageTabs label="Interviews" tabs={TABS} />
+      {page}
+    </>
+  )
+}
+
+/** The jobs you're applying for, and your past work: each opens its own page. */
+function ApplicationsTab({ applications }: { applications: ApplicationSummary[] }) {
+  const qc = useQueryClient()
+  const [adding, setAdding] = useState(false)
   // The profile files in data/interviews/profiles/, written outside the app: no API calls.
   const importer = useMutation({
     meta: { inline: true },
@@ -29,9 +57,6 @@ export function InterviewsPage() {
       qc.invalidateQueries({ queryKey: ['interviews', 'own'] }) // (Claude Code's my-questions file)
     },
   })
-  if (list.isLoading) return <Loading />
-  if (list.error) return <PageError error={list.error} onRetry={() => list.refetch()} />
-  const { applications, has_cv, exclusions } = list.data!
   const active = applications.filter((a) => a.status === 'active' && !a.experience)
   const pastWork = applications.filter((a) => a.status === 'active' && a.experience)
   const archived = applications.filter((a) => a.status === 'archived')
@@ -42,56 +67,84 @@ export function InterviewsPage() {
         title="Interviews"
         subtitle="Practise for the jobs you're applying to: questions in each company's current style, marked and taught like the rest of your learning, counting toward the same topics."
         actions={
-          <Button onClick={() => importer.mutate()} loading={importer.isPending} title="Import the profile files in data/interviews/profiles/">
-            <FolderInput className="h-4 w-4" /> Import profiles
-          </Button>
+          <>
+            <Button onClick={() => importer.mutate()} loading={importer.isPending} title="Import the profile files in data/interviews/profiles/">
+              <FolderInput className="h-4 w-4" /> Import profiles
+            </Button>
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" /> Add application
+            </Button>
+          </>
         }
       />
       {importer.error && <ErrorBox error={importer.error} />}
       {importer.data && <ImportReport result={importer.data} />}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Ladder />
-          <MyQuestions />
-          <section aria-label="Applications" className="space-y-3">
-            {active.length === 0 ? (
-              <Empty icon={Briefcase} title="No applications yet">
-                Add one below. To add several at once, put their job descriptions in the app's interviews inbox folder,
-                have their profiles written, then press Import.
-              </Empty>
-            ) : (
-              active.map((a) => <ApplicationRow key={a.id} a={a} />)
-            )}
-            {archived.length > 0 && (
-              <details className="pt-2">
-                <summary className="cursor-pointer text-sm text-muted">Archived ({archived.length})</summary>
-                <div className="mt-3 space-y-3">
-                  {archived.map((a) => (
-                    <ApplicationRow key={a.id} a={a} />
-                  ))}
-                </div>
-              </details>
-            )}
-          </section>
-          {pastWork.length > 0 && (
-            <section aria-label="Your past work" className="space-y-3">
-              <SectionHeader
-                icon={History}
-                title="Your past work"
-                subtitle="Deep dives on what you built. They come up in your applications' drills too, about one question in five."
-              />
-              {pastWork.map((a) => (
-                <ApplicationRow key={a.id} a={a} />
-              ))}
-            </section>
+      <div className="space-y-6">
+        <section aria-label="Applications" className="space-y-3">
+          {active.length === 0 ? (
+            <Empty icon={Briefcase} title="No applications yet">
+              Press Add application. To add several at once, put their job descriptions in the app's interviews inbox
+              folder, have their profiles written, then press Import profiles.
+            </Empty>
+          ) : (
+            active.map((a) => <ApplicationRow key={a.id} a={a} />)
           )}
-          <NewApplication />
-        </div>
-        <div className="space-y-6">
+          {archived.length > 0 && (
+            <details className="pt-2">
+              <summary className="cursor-pointer text-sm text-muted">Archived ({archived.length})</summary>
+              <div className="mt-3 space-y-3">
+                {archived.map((a) => (
+                  <ApplicationRow key={a.id} a={a} />
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
+        {pastWork.length > 0 && (
+          <section aria-label="Your past work" className="space-y-3">
+            <SectionHeader
+              icon={History}
+              title="Your past work"
+              subtitle="Deep dives on what you built. They come up in your applications' drills too, about one question in five."
+            />
+            {pastWork.map((a) => (
+              <ApplicationRow key={a.id} a={a} />
+            ))}
+          </section>
+        )}
+      </div>
+      {adding && <NewApplication onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+/** Practice shared by every application: where you are on the ladder, a timed mock interview, and
+ * questions you collected yourself. */
+function PracticeTab({ applications }: { applications: ApplicationSummary[] }) {
+  return (
+    <div className={PAGE}>
+      <PageHeader icon={Dumbbell} title="Interview practice" subtitle="Shared by all your applications: the ladder every drill asks at, timed mock interviews, and questions you've collected yourself." />
+      <div className="space-y-6">
+        <Ladder />
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <MyQuestions />
+          </div>
           <MockInterview applications={applications} />
-          <CV hasCv={has_cv} />
-          <Exclusions exclusions={exclusions} />
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** What the interview questions work from: your CV, and what today's interviews leave out. */
+function CvTab({ hasCv, exclusions }: { hasCv: boolean; exclusions: Exclusion[] }) {
+  return (
+    <div className={PAGE}>
+      <PageHeader icon={FileText} title="CV and scope" subtitle="What interview questions work from: your CV, and the topics today's interviews don't ask." />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <CV hasCv={hasCv} />
+        <Exclusions exclusions={exclusions} />
       </div>
     </div>
   )
@@ -202,7 +255,8 @@ function ApplicationRow({ a }: { a: ApplicationSummary }) {
   )
 }
 
-function NewApplication() {
+/** A company and role (and the job description, if you have it), in a dialog: it opens its page once added. */
+function NewApplication({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [company, setCompany] = useState('')
@@ -217,7 +271,7 @@ function NewApplication() {
     },
   })
   return (
-    <Card className="p-5">
+    <Dialog label="Add an application" onClose={onClose} className="max-w-2xl p-6">
       <SectionHeader icon={Plus} title="Add an application" subtitle="A company and role; paste the job description if you have it." />
       <form
         className="mt-4 space-y-3"
@@ -240,11 +294,16 @@ function NewApplication() {
           {...AS_TYPED}
         />
         {create.error && <ErrorBox error={create.error} />}
-        <Button type="submit" variant="primary" disabled={!company.trim() || !role.trim()} loading={create.isPending}>
-          Add application
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={!company.trim() || !role.trim()} loading={create.isPending}>
+            Add application
+          </Button>
+        </div>
       </form>
-    </Card>
+    </Dialog>
   )
 }
 
@@ -270,6 +329,8 @@ function CV({ hasCv }: { hasCv: boolean }) {
       />
       <textarea
         aria-label="CV"
+        // Until the saved CV is here: anything typed sooner would be replaced when it arrives.
+        disabled={cv.isLoading}
         value={value}
         onChange={(e) => setText(e.target.value)}
         rows={8}
@@ -278,7 +339,7 @@ function CV({ hasCv }: { hasCv: boolean }) {
         {...AS_TYPED}
       />
       <div className="mt-3 flex items-center gap-3">
-        <Button size="sm" onClick={() => save.mutate()} disabled={text === null} loading={save.isPending}>
+        <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => save.mutate()} disabled={text === null} loading={save.isPending}>
           Save CV
         </Button>
         <span className="text-xs text-faint">Kept on your computer's side of the app, never shown on the phone.</span>
