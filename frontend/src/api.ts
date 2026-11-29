@@ -307,6 +307,19 @@ export type Progress = {
   questions?: number
   /** A codebase's timed mock: its one timer (marks are held back until the debrief). */
   mock?: MockClock
+  /** What the session has added up to so far, kept with it (so resuming carries on, catch-ups included). */
+  tally?: SessionTally
+}
+
+export type SessionTally = { right: number; learned: number }
+
+/** A topic a goal points at (GET /api/goals), and how far you are from it. */
+export type GoalTopic = { id: string; name: string; track: string; edge: number; target: number; to_go: number }
+
+/** Every goal steering daily sessions: yours, and those an active codebase or application adds. */
+export type Goals = {
+  own: GoalTopic[]
+  automatic: { kind: 'codebase' | 'application'; name: string; link: string; topics: GoalTopic[] }[]
 }
 
 export type MockClock = { minutes: number; deadline: string; started_at: string }
@@ -573,6 +586,8 @@ export type AnswerResult = {
   teaching?: { topic_id: string; level: number; name: string }
   /** Interview drills: levels this answer learned, on any topic it touched. */
   learned?: { topic_id: string; level: number; name: string }[]
+  /** The session's running count after this answer. */
+  tally?: SessionTally
 }
 
 export type InterviewInfo = {

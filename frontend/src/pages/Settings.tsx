@@ -13,6 +13,7 @@ import { clearDraft, readDraft, writeDraft } from '../drafts'
 import { isMac } from '../platform'
 import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
+import { GoalsCard } from '../components/GoalsCard'
 
 
 type Proposal = {
@@ -106,9 +107,11 @@ export function SettingsPage() {
 
   return (
     <div className={PAGE_NARROW}>
-      <PageHeader icon={Settings} title="Settings" subtitle="About you, models, budget, study target, your vault and the curriculum." />
+      <PageHeader icon={Settings} title="Settings" subtitle="About you, your goals, models, budget, study target, your vault and the curriculum." />
 
       <AboutYouCard profile={draft.learner_profile} strong={draft.strong_tracks} />
+
+      <GoalsCard />
 
       {/* Compared with what the server holds, so it shows Saved once the save has landed. */}
       <DepthPlanCard plan={saved?.depth_plan ?? null} />

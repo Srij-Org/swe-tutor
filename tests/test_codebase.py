@@ -386,6 +386,16 @@ def test_approving_a_proposal_adds_the_topic_and_its_goal(db, code):
     assert "be-tinyshop-idempotency" in codebase.concept_topics(load_graph(db), codebase.by_slug(db, "tinyshop"))
 
 
+
+def test_an_active_codebase_s_concepts_are_listed_among_the_goals(db, code):
+    from swe_tutor.api.content import list_goals
+
+    repo, _ = imported(db, code)
+    [entry] = list_goals(db=db)["automatic"]
+    assert entry["kind"] == "codebase" and entry["link"] == f"/codebases/{repo.slug}"
+    assert [t["id"] for t in entry["topics"]] == codebase.concept_topics(load_graph(db), repo)
+
+
 # ---------------------------------------------------------------- the vault
 
 

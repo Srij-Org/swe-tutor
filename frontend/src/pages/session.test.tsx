@@ -74,6 +74,26 @@ describe('the session header', () => {
   })
 })
 
+describe('the running count beside the progress bar', () => {
+  it('carries on from what the session has added up to when you come back to it', async () => {
+    routes.push([/\/current$/, () => ({ ...step, progress: { ...step.progress, tally: { right: 3, learned: 1 } } })])
+    open()
+    expect((await screen.findByText(/This session so far/)).parentElement?.textContent).toMatch(/^3 right1 level learned/)
+  })
+
+  it("takes the session's count from the answer's reply", async () => {
+    routes.push([/\/current$/, () => ({ ...step, progress: { ...step.progress, tally: { right: 3, learned: 1 } } })],
+      [/\/answer$/, () => result(1, { tally: { right: 4, learned: 2 } })])
+    open()
+    await screen.findByText('Skip')
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    expect(screen.getByText(/This session so far/).parentElement?.textContent).toMatch(/^4 right2 levels learned/)
+  })
+})
+
 describe('Enter after an answer', () => {
   it('continues from the page, but on a button it presses that button', async () => {
     const moved = vi.fn(() => step)

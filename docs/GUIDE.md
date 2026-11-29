@@ -33,6 +33,8 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
 4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
+   Beside the progress bar, a count of what you got right and the levels you learned keeps adding
+   up for the whole session, catch-ups included, even if you close it with × and pick it up later.
 6. Ideas that are easy to mix up (TCP and UDP, SQL and NoSQL, prompting, RAG and fine-tuning...)
    sometimes come up together as **Tell them apart**: a few short situations, each to match to the
    idea it calls for.
@@ -110,7 +112,7 @@ reach everything.
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold, your weak spots |
 | **Progress → Spend** | What Claude has cost, by day and by what it was doing |
-| **Settings** | About you, your budget and weekly target, which Claude model does what, your notes, and the curriculum |
+| **Settings** | About you, your goals, your budget and weekly target, which Claude model does what, your notes, and the curriculum |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style, and timed mock interviews with a debrief at the end, including an AI-allowed coding round where you work with an AI assistant (optional, see below) |
 | **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it. The **reading path** there is eight small programs from *500 Lines or Less*, in order, then one real repository. Copy a chapter's command into Claude Code; the code is from 2015, so you read it, find your way through it and defend the design (optional, see below) |
 | **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one. The **Git lab** gives you a real repository to work on (a conflict, a commit to find with git bisect, a lost commit to recover) and shows the repository afterwards. The **Debugging and incidents lab** gives you a small package whose test fails, with the real traceback: fix it, **Run tests**, and say the root cause; then logs to search for what went wrong, and a postmortem to write. The **Security lab** gives you code with a hole in it (SQL or shell injection, a path that escapes its folder, a URL fetcher that reaches inside, another user's data, a guessable token, a prompt injection): hidden tests try the attack for real, offline, and your fix must stop it without breaking what the code is for. A fix the attack still gets through is never marked even partly right |
@@ -118,6 +120,10 @@ reach everything.
 Each topic also has its own page (from the Map or `⌘K`): its levels, your notes, lessons, and
 **Test out** if you think you already know it (two hard questions; get both right and it's marked
 known).
+
+**Goals.** On a topic's page, **Make it a goal** and daily sessions take the topics on the way to it
+first (reviews carry on as usual). Settings → **Your goals** lists them, how far each is, and
+removes one; it also shows the topics an active codebase or interview adds while it's active.
 
 ## Your notes in Obsidian
 
