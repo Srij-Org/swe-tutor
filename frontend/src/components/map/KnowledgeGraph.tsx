@@ -204,7 +204,7 @@ const edgeTypes = { routed: RoutedEdge }
 
 const STATES: State[] = ['frontier', 'learning', 'done', 'ready', 'locked']
 
-/** `track`: open on one track's part of the map (a region picked in the menu). */
+/** `track`: open on one track's part of the map (a region picked on the Map). */
 export function KnowledgeGraph({ g, track }: { g: GraphData; track?: string | null }) {
   return (
     <ReactFlowProvider>

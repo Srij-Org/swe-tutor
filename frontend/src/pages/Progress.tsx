@@ -53,14 +53,14 @@ function Change({ now, before, format }: { now: number | null; before: number | 
 const PROGRESS_TABS = [
   { to: '/progress', label: 'Growth', end: true },
   { to: '/progress/memory', label: 'Memory and calibration' },
-  { to: '/progress/spend', label: 'Spend' },
 ]
 
-/** Progress: how far you've come (Growth), how well it's held (Memory, the old Stats page) and
- * what it cost (Spend), as tabs with their own addresses. The phone shows Growth alone. */
+/** Progress: how far you've come (Growth) and how well it's held (Memory, the old Stats page), as tabs
+ * with their own addresses. What it cost is in Settings, beside the budget. The phone shows Growth alone. */
 export function ProgressHub() {
   const { tab } = useParams()
-  const page = tab === undefined ? <ProgressPage /> : tab === 'memory' ? <StatsPage part="memory" /> : tab === 'spend' ? <StatsPage part="spend" /> : null
+  const page = tab === undefined ? <ProgressPage /> : tab === 'memory' ? <StatsPage part="memory" /> : null
+  if (tab === 'spend') return <Navigate to="/settings" replace /> // spend moved beside the budget
   if (!page) return <Navigate to="/progress" replace />
   return (
     <>
@@ -79,10 +79,9 @@ export function ProgressPage() {
   const h = p.hero
   const replay = !CLOUD && drawable
   const tiles = (
-    <div className={clsx('stagger grid grid-cols-2 gap-4', !replay && 'md:grid-cols-4')}>
+    <div className={clsx('stagger grid grid-cols-2 gap-4', replay ? '[&>:last-child]:col-span-2' : 'md:grid-cols-3')}>
       <StatTile icon={GraduationCap} label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />
       <StatTile icon={Clock} label="Study time this week" value={hours(h.this_week.minutes)} note={`${hours(h.last_week.minutes)} last week`} />
-      <StatTile icon={CalendarCheck} label="Days studied this week" value={`${h.this_week.days} of 7`} note={`${h.last_week.days} last week`} />
       <StatTile
         icon={Target}
         label="Right, last 7 days"

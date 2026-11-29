@@ -1,4 +1,4 @@
-// Tabs that are pages: each a link with its own address, so Back, bookmarks and the menu's keys work.
+// Tabs that are pages: each a link with its own address, so Back, bookmarks and ⌘K reach them.
 import clsx from 'clsx'
 import { NavLink } from 'react-router'
 

@@ -27,7 +27,7 @@ You don't need to manage any of this. Press **Start today's session** and the ap
 ## A daily session
 
 1. On **Today**, pick a length: 15 minutes (a *minimum day*: your reviews and one coding question),
-   30, 45, or the full plan. A weekly target in Settings keeps it steady rather than daily.
+   30, 45, or the full plan. A weekly target in Plan keeps it steady rather than daily.
 2. The session mixes reviews, one or two new topics, and a short coding block.
 3. A new topic starts with a question before the lesson (it's fine to get it wrong: trying first
    helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
@@ -47,7 +47,7 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    After a codebase session it's **Keep going on <the codebase>**: its next batch, without going back
    to its page (Something else gives you the daily plan instead).
 
-**Depth plan** (Settings): pick the areas you want to know deeply. They're taken to level 4 or 5;
+**Depth plan** (Plan): pick the areas you want to know deeply. They're taken to level 4 or 5;
 everything else stops at level 3 (apply). To stop your learning spreading thin, new topics wait
 while too many are half-finished (8 by default), and your sessions finish those instead. Today
 says when that's happening.
@@ -56,7 +56,7 @@ says when that's happening.
 weeks, and at your weekly target. Practice questions get a little easier or harder to keep you
 right about 85% of the time, the level where learning is fastest; Progress shows where you are.
 
-**Daily reminder** (Settings): pick a time and press *Add to Calendar*. It's an event with an alert
+**Daily reminder** (Plan → Study rhythm): pick a time and press *Add to Calendar*. It's an event with an alert
 in your own calendar, so it reminds you even when the tutor isn't open, and reaches your phone if
 your calendar syncs.
 
@@ -85,7 +85,7 @@ those are the mistakes most worth fixing.
 
 `A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
 `H` hint · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
-`⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `M` the menu, then `1`-`9` for a page.
+`⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `1`-`7` the pages in the rail, in order.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
 
@@ -94,25 +94,27 @@ Submitting, skipping and ending a session take two presses, so a stray click doe
 For maths, the symbols above an answer box insert notation (previewed as you type), `⌥M` searches
 every symbol by name ("sum of", "sigma"), and `Tab` jumps to the next box in a formula.
 
-Too much movement on screen? **Settings → Fewer animations** turns it off (as macOS's Reduce motion
+Too much movement on screen? **Settings → Appearance → Fewer animations** turns it off (as macOS's Reduce motion
 does).
 
 ## The pages
 
-The main places are always in the rail on the left: **Today**, **Map**, **Practice**, **Progress**
-and **Interviews**, with **Settings** at the bottom. The menu (`M`, keys `1`-`9`) and search (`⌘K`)
-reach everything.
+Every page is in the rail on the left, and only there: **Today**, **Map**, **Practice**,
+**Progress**, **Interviews** and **Plan**, with **Settings** at the bottom. The keys `1`-`7` jump to
+them in that order, and search (`⌘K`) finds any page, tab or topic by name. Each thing you might
+look for lives in one place: your goals in Plan, your spending in Settings, your streak on Today.
 
 | Page | What it's for |
 |---|---|
-| **Today** | Start a session, see what's due, your active project, and the brain of what you know |
+| **Today** | Start a session, see what's due, your frontier, this week's study and streak, your next LeetCode problem and active project, and the brain of what you know |
 | **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
 | **Practice → Library** | Short videos and articles the tutor found for topics you're studying. Mark one done and you get a few questions on it later |
+| **Practice → LeetCode** | LeetCode problems mapped to the patterns you've learned, and the ones due to re-solve from scratch |
 | **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
-| **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold, your weak spots |
-| **Progress → Spend** | What Claude has cost, by day and by what it was doing |
-| **Settings** | About you, your goals, your budget and weekly target, which Claude model does what, your notes, and the curriculum |
+| **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
+| **Plan** | What you're learning toward: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |
+| **Settings** | How the app runs: Claude (your API key or subscription), spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style, and timed mock interviews with a debrief at the end, including an AI-allowed coding round where you work with an AI assistant (optional, see below) |
 | **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it. The **reading path** there is eight small programs from *500 Lines or Less*, in order, then one real repository. Copy a chapter's command into Claude Code; the code is from 2015, so you read it, find your way through it and defend the design (optional, see below) |
 | **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one. The **Git lab** gives you a real repository to work on (a conflict, a commit to find with git bisect, a lost commit to recover) and shows the repository afterwards. The **Debugging and incidents lab** gives you a small package whose test fails, with the real traceback: fix it, **Run tests**, and say the root cause; then logs to search for what went wrong, and a postmortem to write. The **Security lab** gives you code with a hole in it (SQL or shell injection, a path that escapes its folder, a URL fetcher that reaches inside, another user's data, a guessable token, a prompt injection): hidden tests try the attack for real, offline, and your fix must stop it without breaking what the code is for. A fix the attack still gets through is never marked even partly right |
@@ -122,7 +124,7 @@ Each topic also has its own page (from the Map or `⌘K`): its levels, your note
 known).
 
 **Goals.** On a topic's page, **Make it a goal** and daily sessions take the topics on the way to it
-first (reviews carry on as usual). Settings → **Your goals** lists them, how far each is, and
+first (reviews carry on as usual). Plan → **Your goals** lists them, how far each is, and
 removes one; it also shows the topics an active codebase or interview adds while it's active.
 
 ## Your notes in Obsidian
@@ -138,7 +140,7 @@ Claude writes your lessons and questions and marks your answers, and Anthropic c
 each. Ways the app keeps that down:
 
 - Questions for tomorrow are written overnight at half price.
-- **Settings → Claude API** shows this month's spending and a monthly budget the app stops at.
+- **Settings → Spending** shows what Claude has cost (by day and by feature) beside a monthly budget the app stops at.
 - The spend limit you set on platform.claude.com is the hard stop.
 - **Settings → Your Claude subscription**: if you pay for Claude (Pro or Max) and have
   [Claude Code](https://claude.com/claude-code) on this computer, the app can use your plan
@@ -188,7 +190,7 @@ These are for people comfortable with a little more setup. You can ignore them e
 **I already know some of this.** On the Welcome page, choose **Take diagnostic** for a track: a
 short quiz finds your level, and each right answer also credits what that topic builds on. Later
 tracks offer their own diagnostic on Today once you can reach them. And **Test out**
-on any topic page. In **Settings → About you** you can mark tracks you know well, so their lessons
+on any topic page. In **Plan → About you** you can mark tracks you know well, so their lessons
 let you try first instead of starting with examples.
 
 **I got something wrong that I knew.** One miss doesn't undo a learned level: it brings a review
@@ -199,6 +201,6 @@ back sooner. Two misses in a row does.
 **I missed a few days.** Nothing is lost. Reviews pile up a little; a 15-minute minimum day clears
 the most urgent ones first.
 
-**Can I change what it teaches?** Settings has curriculum research: describe an area and the tutor
+**Can I change what it teaches?** Plan has curriculum research: describe an area and the tutor
 proposes topics for you to approve. Topics added for you live in your own data, not in the app's
 files.

@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData } from '../api'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { Button, Card, ErrorBox, IconTile, PAGE_NARROW, PageHeader, SectionHeader, Segmented } from '../components/ui'
-import { AboutYouCard } from './Settings'
+import { AboutYouCard } from './Plan'
 
 const METHOD_ICON = [Radar, Compass, Repeat, Waypoints, Hammer]
 

@@ -197,7 +197,7 @@ function LeetCodeSuggestion({ problem }: { problem: LeetCodeProblem }) {
         <span className="text-muted"> · {problem.difficulty} · {problem.pattern}</span>
         <span className="mt-0.5 block text-muted">
           Solve it in your own time, then paste your solution in the{' '}
-          <Link to="/library?tab=leetcode" className="text-accent hover:underline">Library</Link> for a review. It comes
+          <Link to="/practice/leetcode" className="text-accent hover:underline">Library</Link> for a review. It comes
           back later to re-solve from scratch.
         </span>
       </span>

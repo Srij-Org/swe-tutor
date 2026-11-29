@@ -17,14 +17,17 @@ const PAGES: [RegExp, (m: RegExpExecArray) => Fetch[]][] = [
   [/^\/$/, () => (CLOUD ? [[['pocket-today'], '/pocket/today']] : [[['today'], '/today'], graph, [['progress'], '/progress']])],
   [/^\/(map|topics)$/, () => [graph]],
   [/^\/topic\/([^/?#]+)$/, (m) => [[['topic', m[1]], `/topics/${m[1]}`]]],
-  [/^\/library$/, () => [[['resources'], '/resources'], [['leetcode'], '/leetcode']]],
-  [/^\/projects$/, () => [[['projects'], '/projects'], [['projects', 'path'], '/projects/path'], [['progression'], '/progression']]],
+  [/^\/practice\/library$/, () => [[['resources'], '/resources']]],
+  [/^\/practice\/leetcode$/, () => [[['leetcode'], '/leetcode']]],
+  [/^\/practice\/projects$/, () => [[['projects'], '/projects'], [['projects', 'path'], '/projects/path'], [['progression'], '/progression']]],
+  [/^\/practice\/codebases$/, () => [[['codebases'], '/codebases']]],
+  [/^\/practice\/labs$/, () => [[['labs'], '/labs']]],
   [/^\/progress$/, () => [[['progress'], '/progress']]],
-  [/^\/stats$/, () => [[['stats'], '/stats']]],
-  [/^\/settings$/, () => [settings, status, [['added-topics'], '/curriculum/added']]],
+  [/^\/(stats|progress\/memory)$/, () => [[['stats'], '/stats']]],
+  [/^\/plan$/, () => [settings, [['goals'], '/goals'], [['added-topics'], '/curriculum/added']]],
+  [/^\/settings$/, () => [settings, status, [['stats'], '/stats']]],
   [/^\/interviews$/, () => [[['interviews'], '/interviews']]],
   [/^\/interviews\/(\d+)$/, (m) => [[['interview', m[1]], `/interviews/${m[1]}`]]],
-  [/^\/codebases$/, () => [[['codebases'], '/codebases']]],
   [/^\/codebases\/([\w-]+)$/, (m) => [[['codebase', m[1]], `/codebases/${m[1]}`]]],
   [/^\/more$/, () => [status, settings]],
 ]
@@ -47,7 +50,7 @@ export function prefetchPage(path: string): Promise<unknown> | undefined {
   return undefined
 }
 
-// Pointing at a link this long counts as meaning it (sweeping the pointer across the menu doesn't).
+// Pointing at a link this long counts as meaning it (sweeping the pointer across the rail doesn't).
 const INTENT_MS = 60
 
 function internalPath(target: EventTarget | null): string | null {

@@ -2,7 +2,7 @@ import { useRouteError } from 'react-router'
 import { Button, ErrorBox, LinkButton, Logo } from '../components/ui'
 
 /** A page threw while drawing. Say so and offer the ways out, rather than a blank window. Inside the
- * layout (`full` off) the top frame and menu stay; if the layout itself failed, this is the whole
+ * layout (`full` off) the top frame and rail stay; if the layout itself failed, this is the whole
  * window. The links load the app afresh, since whatever broke may still be in memory. */
 export function CrashedPage({ full = false }: { full?: boolean }) {
   const error = useRouteError()

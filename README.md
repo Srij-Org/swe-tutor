@@ -47,7 +47,7 @@ too), then paste it on the Welcome page (or in Settings → Claude API): it's ch
 and saved to `.env` in this folder. Other settings you can put in `.env` are listed in
 [.env.example](.env.example).
 
-Then write a few sentences in **About you** (on the Welcome page, later in Settings) and pick any
+Then write a few sentences in **About you** (on the Welcome page, later in Plan) and pick any
 tracks you already know well: every lesson, question and grade is written with it in mind. Left
 empty, the tutor assumes no particular background.
 

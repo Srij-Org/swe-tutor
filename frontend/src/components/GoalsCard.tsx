@@ -1,4 +1,4 @@
-// "Your goals" in Settings: every goal steering daily sessions in one place. The topics you made
+// "Your goals" in Plan: every goal steering daily sessions in one place. The topics you made
 // goals (removable here; added from a topic's page), and the ones an active codebase or job
 // application adds while it's active (changed there).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'

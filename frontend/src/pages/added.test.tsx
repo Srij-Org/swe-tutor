@@ -1,12 +1,12 @@
 // Topics added after the curriculum's own (research, catch-ups): new for three weeks (the Map lists them), listed in
-// Settings where an unstarted one can come back out, and a locked topic's way there, as a goal.
+// Plan where an unstarted one can come back out, and a locked topic's way there, as a goal.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isNew, type TopicDetail } from '../api'
-import { AddedTopics } from './Settings'
+import { AddedTopics } from './Plan'
 import { TopicPage } from './TopicPage'
 
 type Handler = (url: string, init?: RequestInit) => unknown
@@ -51,7 +51,7 @@ describe('new topics on the Map', () => {
   })
 })
 
-describe('added topics in Settings', () => {
+describe('added topics in Plan', () => {
   it('lists them by the research that added them, and removes an unstarted one in two clicks', async () => {
     let list = [
       { id: 'sys-roofline', name: 'The roofline model', track_id: 'systems', added_on: '2026-10-27', because: 'Research: speed', removable: true },

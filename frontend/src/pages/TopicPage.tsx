@@ -295,7 +295,7 @@ export function TopicPage() {
                   </li>
                 ))}
               </ul>
-              <Link to="/library?tab=leetcode" className="mt-3 inline-block text-sm text-accent">
+              <Link to="/practice/leetcode" className="mt-3 inline-block text-sm text-accent">
                 Submit solutions in the Library →
               </Link>
             </Card>
@@ -453,7 +453,7 @@ function WhatsNext({ t }: { t: TopicDetail }) {
             <span>
               <strong>Your code with it gets harder</strong> in every session's coding block (trace, change, then write)
               and in build tasks that combine topics.{' '}
-              <Link to="/projects" className="text-accent hover:underline">
+              <Link to="/practice/projects" className="text-accent hover:underline">
                 How code gets harder →
               </Link>
             </span>
@@ -467,7 +467,7 @@ function WhatsNext({ t }: { t: TopicDetail }) {
               {t.projects.map((p, i) => (
                 <span key={p.key}>
                   {i > 0 && ', '}
-                  <Link to="/projects" className="text-accent hover:underline">
+                  <Link to="/practice/projects" className="text-accent hover:underline">
                     {p.title}
                   </Link>
                   {p.role === 'needs' && ' (opens once this is learned)'}

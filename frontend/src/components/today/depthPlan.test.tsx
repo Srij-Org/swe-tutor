@@ -1,11 +1,11 @@
-// The depth plan from the learner's side: setting it in Settings, Today saying when new topics wait,
+// The depth plan from the learner's side: setting it in Plan, Today saying when new topics wait,
 // and Keep going at the end of a session (never stuck with nothing to do).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../api'
-import { DepthPlanCard } from '../../pages/Settings'
+import { DepthPlanCard } from '../../pages/Plan'
 import { CompleteView } from '../session/LessonStep'
 import { PaceLine } from './PaceLine'
 
@@ -37,7 +37,7 @@ function wrap(ui: React.ReactNode, at = '/') {
   )
 }
 
-describe('the depth plan in Settings', () => {
+describe('the depth plan in Plan', () => {
   it('saves the deep areas and the open-topic limit', async () => {
     wrap(<DepthPlanCard plan={null} />)
     fireEvent.click(screen.getByText('Use a depth plan'))

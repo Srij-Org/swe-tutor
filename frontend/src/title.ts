@@ -1,5 +1,5 @@
 // The tab's title follows where you are ("Library – SWE Tutor", "Loops – SWE Tutor"), so the app's
-// tabs and history entries can be told apart. The layout names the page from the menu; a page about
+// tabs and history entries can be told apart. The layout names the page from the rail's list (nav.ts); a page about
 // one thing (a topic, a codebase, an application, a session) names that instead.
 import { useEffect } from 'react'
 
@@ -12,7 +12,7 @@ function apply() {
   document.title = here && here !== APP ? `${here} – ${APP}` : APP
 }
 
-/** The page you're on, from the menu (Layout). */
+/** The page you're on, from the rail's list (Layout). */
 export function useBaseTitle(label: string | undefined) {
   useEffect(() => {
     base = label
