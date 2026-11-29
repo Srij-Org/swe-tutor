@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, CalendarClock, Check, Code2, ExternalLink, Library, Lock, Sparkles, Zap } from 'lucide-react'
+import { BookOpen, CalendarClock, Check, ChevronRight, Code2, ExternalLink, Library, Lock, Sparkles } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useDraft } from '../drafts'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
 import { Markdown } from '../components/Markdown'
@@ -31,6 +32,9 @@ export function LeetCodePage() {
 function Resources() {
   const qc = useQueryClient()
   const res = useQuery({ queryKey: ['resources'], queryFn: () => api.get<Resource[]>('/resources') })
+  // Quick or deep dives, one at a time: in the address (?length=deep), so Back and links keep it.
+  const [params, setParams] = useSearchParams()
+  const length: 'quick' | 'deep' = params.get('length') === 'deep' ? 'deep' : 'quick'
   const [kind, setKind] = useState('all')
   const [now, setNow] = useState(true)
   if (res.isLoading) return <Loading shape="section" />
@@ -62,9 +66,21 @@ function Resources() {
   const all = scoped.filter((r) => kind === 'all' || r.kind === kind)
   const kinds = Array.from(new Set(res.data!.map((r) => r.kind)))
   const refresh = () => qc.invalidateQueries({ queryKey: ['resources'] })
+  const quick = all.filter(isShortResource)
+  const deep = all.filter((r) => !isShortResource(r))
+  const toDo = (rs: Resource[]) => rs.filter((r) => r.status === 'todo' || r.status === 'doing').length
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          label="Length"
+          value={length}
+          onChange={(v) => setParams(v === 'deep' ? { length: 'deep' } : {}, { replace: true })}
+          options={[
+            { value: 'quick', label: <>Quick <span className="ml-1 font-mono text-xs opacity-70">{toDo(quick)}</span></> },
+            { value: 'deep', label: <>Deep dives <span className="ml-1 font-mono text-xs opacity-70">{toDo(deep)}</span></> },
+          ]}
+        />
         <Segmented
           size="sm"
           label="Scope"
@@ -75,13 +91,15 @@ function Resources() {
             { value: false, label: 'Everything' },
           ]}
         />
-        <div className="flex flex-wrap gap-1.5">
-          {['all', ...kinds].map((k) => (
-            <Chip key={k} active={kind === k} onClick={() => setKind(k)}>
-              {k}
-            </Chip>
-          ))}
-        </div>
+        {kinds.length > 1 && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Kind">
+            {['all', ...kinds].map((k) => (
+              <Chip key={k} active={kind === k} onClick={() => setKind(k)}>
+                {k}
+              </Chip>
+            ))}
+          </div>
+        )}
       </div>
       {now && scoped.length === 0 && (
         <p className="text-sm text-muted">
@@ -89,65 +107,52 @@ function Resources() {
           press <strong>Everything</strong> to see the whole library.
         </p>
       )}
-      <Shelf
-        icon={Zap}
-        title="Quick: 15 minutes or less"
-        subtitle="Short videos and articles you can finish in one sitting."
-        items={all.filter(isShortResource)}
-        empty="Nothing short here yet. Press Find resources on a topic: the tutor now looks for short videos first."
-        onChange={refresh}
-      />
-      <Shelf
-        icon={BookOpen}
-        title="Deep dives"
-        subtitle="Longer reads, long videos and courses, for when you want to go further."
-        items={all.filter((r) => !isShortResource(r))}
-        empty="No long resources here."
-        onChange={refresh}
-      />
+      {length === 'quick' ? (
+        <Shelf
+          label="Quick"
+          subtitle="15 minutes or less: short videos and articles you can finish in one sitting."
+          items={quick}
+          empty="Nothing short here yet. Press Find resources on a topic: the tutor looks for short videos first."
+          onChange={refresh}
+        />
+      ) : (
+        <Shelf
+          label="Deep dives"
+          subtitle="Longer reads, long videos and courses, for when you want to go further."
+          items={deep}
+          empty="No long resources here."
+          onChange={refresh}
+        />
+      )}
     </div>
   )
 }
 
-function Shelf({
-  icon,
-  title,
-  subtitle,
-  items,
-  empty,
-  onChange,
-}: {
-  icon: typeof Zap
-  title: string
-  subtitle: string
-  items: Resource[]
-  empty: string
-  onChange: () => void
-}) {
+/** One length's resources: what's open first, and what's done or skipped folded away below (with Undo
+ * on each, so nothing disappears). */
+function Shelf({ label, subtitle, items, empty, onChange }: { label: string; subtitle: string; items: Resource[]; empty: string; onChange: () => void }) {
   const open = [...items.filter((r) => r.status === 'doing'), ...items.filter((r) => r.status === 'todo')]
-  const done = items.filter((r) => r.status === 'done')
-  const skipped = items.filter((r) => r.status === 'skipped')
+  const finished = [...items.filter((r) => r.status === 'done'), ...items.filter((r) => r.status === 'skipped')]
   return (
-    <section>
-      <SectionHeader
-        className="mb-3"
-        icon={icon}
-        title={<span className="text-lg">{title}</span>}
-        subtitle={subtitle}
-        action={
-          <span className="bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted tabular-nums">
-            {open.length} to do · {done.length} done
-          </span>
-        }
-      />
+    <section aria-label={label}>
+      <p className="mb-3 text-sm text-muted">{subtitle}</p>
       {items.length === 0 && <p className="text-sm text-muted">{empty}</p>}
       {items.length > 0 && open.length === 0 && <p className="text-sm text-good">All done here. Nice work.</p>}
       <div className="space-y-2">
-        {/* Finished ones stay visible at the bottom (with Undo), so nothing disappears. */}
-        {[...open, ...done, ...skipped].map((r) => (
+        {open.map((r) => (
           <ResourceRow key={r.id} r={r} showTopic onChange={onChange} />
         ))}
       </div>
+      {finished.length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm text-muted">Done or skipped ({finished.length})</summary>
+          <div className="mt-3 space-y-2">
+            {finished.map((r) => (
+              <ResourceRow key={r.id} r={r} showTopic onChange={onChange} />
+            ))}
+          </div>
+        </details>
+      )}
     </section>
   )
 }
@@ -194,26 +199,38 @@ function LeetCode() {
           )}
         </div>
       )}
-      {patterns.map((pattern) => {
-        const ps = d.problems.filter((p) => p.pattern === pattern)
-        const unlocked = ps[0]?.unlocked
-        const done = ps.filter((p) => p.status === 'solved').length
-        return (
-          <section key={pattern}>
-            <div className="mb-2 flex items-center gap-3">
-              <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
-              <h2 className="font-semibold">{pattern}</h2>
-              <div className="w-20 shrink-0">
-                <ProgressBar value={done / ps.length} label={`${pattern}: problems done`} />
-              </div>
-              <span className="text-xs text-muted tabular-nums">
-                {done}/{ps.length}
-              </span>
-            </div>
-            <ProblemList problems={ps} onOpen={setOpen} />
-          </section>
-        )
-      })}
+      <section aria-label="Patterns">
+        <SectionHeader as="h3" icon={Code2} title="By pattern" subtitle="Open one to see its problems. Unlocked patterns come first." />
+        <ul className="mt-3 divide-y divide-border border border-border">
+          {[...patterns]
+            .sort((x, y) => Number(!d.problems.find((p) => p.pattern === x)?.unlocked) - Number(!d.problems.find((p) => p.pattern === y)?.unlocked))
+            .map((pattern) => {
+              const ps = d.problems.filter((p) => p.pattern === pattern)
+              const unlocked = ps[0]?.unlocked
+              const done = ps.filter((p) => p.status === 'solved').length
+              return (
+                <li key={pattern}>
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 text-sm hover:bg-surface-2">
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
+                      <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
+                      <span className={clsx('min-w-0 flex-1 truncate font-medium', !unlocked && 'text-muted')}>{pattern}</span>
+                      <span className="w-20 shrink-0">
+                        <ProgressBar value={done / ps.length} label={`${pattern}: problems done`} />
+                      </span>
+                      <span className="w-10 shrink-0 text-right text-xs text-muted tabular-nums">
+                        {done}/{ps.length}
+                      </span>
+                    </summary>
+                    <div className="px-3 pb-3">
+                      <ProblemList problems={ps} onOpen={setOpen} />
+                    </div>
+                  </details>
+                </li>
+              )
+            })}
+        </ul>
+      </section>
       {open && <SubmitDialog problem={open} onClose={() => setOpen(null)} />}
     </div>
   )

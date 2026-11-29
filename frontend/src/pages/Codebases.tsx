@@ -50,7 +50,6 @@ export function CodebasesPage() {
       />
       {importer.error && <ErrorBox error={importer.error} />}
       {importer.data && <ImportReports reports={importer.data.reports} folder={importer.data.folder} />}
-      {list.data!.reading_path && <ReadingPathSection path={list.data!.reading_path} />}
       <div className="grid gap-6 lg:grid-cols-3">
         <section aria-label="Your codebases" className="space-y-3 lg:col-span-2">
           {active.length === 0 ? (
@@ -73,6 +72,7 @@ export function CodebasesPage() {
         </section>
         <AddCodebase command={commands.add} folder={folder} />
       </div>
+      {list.data!.reading_path && <ReadingPathSection path={list.data!.reading_path} />}
     </div>
   )
 }
@@ -85,49 +85,66 @@ const READING_STATUS: Record<ReadingPath['chapters'][number]['status'], { label:
   later: { label: 'Chosen later', tone: 'neutral' },
 }
 
-/** Eight chapters of 500 Lines or Less, then one real repository. Each command is for Claude Code. */
+/** Eight chapters of 500 Lines or Less, then one real repository. Each command is for Claude Code.
+ * The chapter you're on (next, or in progress) shows; the rest fold away until you want the map. */
 function ReadingPathSection({ path }: { path: ReadingPath }) {
+  const numbered = path.chapters.map((ch, i) => ({ ch, n: ch.status === 'later' ? null : i + 1 }))
+  const now = numbered.filter(({ ch }) => ch.status === 'next' || ch.status === 'reading')
+  const done = path.chapters.filter((ch) => ch.status === 'done').length
   return (
-    <section aria-label="Reading path" className="mb-8">
+    <section aria-label="Reading path" className="mt-10">
       <SectionHeader
         icon={BookOpen}
         title="Reading path"
         subtitle={`${path.book}, one chapter at a time, then one real repository. Copy a chapter's command into Claude Code. The code is from 2015, so each chapter stays on reading it, finding your way through it, and defending the design.`}
+        action={<span className="font-mono text-xs text-muted tabular-nums">{done} of {path.chapters.length} done</span>}
       />
-      <ol className="mt-4 space-y-3">
-        {path.chapters.map((ch, i) => {
-          const status = READING_STATUS[ch.status]
-          return (
-            <li key={ch.id}>
-              <Card className="p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      <span className="mr-2 font-mono text-xs text-faint">{ch.status === 'later' ? '—' : i + 1}</span>
-                      {ch.title}
-                    </p>
-                    <p className="text-sm text-muted">{ch.why}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {ch.weeks > 0 && <span className="text-xs text-faint">About {plural(ch.weeks, 'week')}</span>}
-                    <Badge tone={status.tone}>{status.label}</Badge>
-                    {ch.slug && (
-                      <Link to={`/codebases/${ch.slug}`} className="text-sm text-accent">
-                        Open
-                      </Link>
-                    )}
-                  </div>
-                </div>
-                {ch.topics.length > 0 && (
-                  <p className="mt-2 text-xs text-faint">{ch.topics.map((t) => t.name).join(' · ')}</p>
-                )}
-                {ch.command && <CopyLine text={ch.command} />}
-              </Card>
-            </li>
-          )
-        })}
-      </ol>
+      {now.length > 0 && (
+        <ol className="mt-4 space-y-3">
+          {now.map(({ ch, n }) => (
+            <ChapterCard key={ch.id} ch={ch} n={n} />
+          ))}
+        </ol>
+      )}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm text-muted">The other chapters ({path.chapters.length - now.length})</summary>
+        <ol className="mt-3 space-y-3">
+          {numbered.filter((x) => !now.includes(x)).map(({ ch, n }) => (
+            <ChapterCard key={ch.id} ch={ch} n={n} />
+          ))}
+        </ol>
+      </details>
     </section>
+  )
+}
+
+function ChapterCard({ ch, n }: { ch: ReadingPath['chapters'][number]; n: number | null }) {
+  const status = READING_STATUS[ch.status]
+  return (
+    <li>
+      <Card className="p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-medium">
+              <span className="mr-2 font-mono text-xs text-faint">{n ?? '—'}</span>
+              {ch.title}
+            </p>
+            <p className="text-sm text-muted">{ch.why}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {ch.weeks > 0 && <span className="text-xs text-faint">About {plural(ch.weeks, 'week')}</span>}
+            <Badge tone={status.tone}>{status.label}</Badge>
+            {ch.slug && (
+              <Link to={`/codebases/${ch.slug}`} className="text-sm text-accent">
+                Open
+              </Link>
+            )}
+          </div>
+        </div>
+        {ch.topics.length > 0 && <p className="mt-2 text-xs text-faint">{ch.topics.map((t) => t.name).join(' · ')}</p>}
+        {ch.command && <CopyLine text={ch.command} />}
+      </Card>
+    </li>
   )
 }
 

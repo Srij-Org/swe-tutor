@@ -108,8 +108,8 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 |---|---|
 | **Today** | Start a session, see what's due, your frontier, this week's study and streak, your next LeetCode problem and active project, and the brain of what you know |
 | **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
-| **Practice → Library** | Short videos and articles the tutor found for topics you're studying. Mark one done and you get a few questions on it later |
-| **Practice → LeetCode** | LeetCode problems mapped to the patterns you've learned, and the ones due to re-solve from scratch |
+| **Practice → Library** | Videos and articles the tutor found for topics you're studying: **Quick** (15 minutes or less) or **Deep dives**, one switch apart, with what you've finished folded away. Mark one done and you get a few questions on it later |
+| **Practice → LeetCode** | The problems due to re-solve from scratch and what to try next, then every pattern as one row you open to see its problems |
 | **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
