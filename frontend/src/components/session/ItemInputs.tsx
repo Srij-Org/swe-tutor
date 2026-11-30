@@ -30,7 +30,7 @@ export type Draft = {
   stage?: 'plan' | 'code'
 }
 
-/** Kinds answered by writing Python in the editor (tests decide). */
+/** Kinds answered by writing code in the editor (Python, or the item's language; tests decide). */
 export const CODE_KINDS = ['code', 'modify', 'fix']
 
 export function initialDraft(item: ItemPayload): Draft {
@@ -529,7 +529,7 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
   const run = async (tests: boolean) => {
     setRunning(true)
     try {
-      setResult(await api.post<RunResult>('/code/run', { code: draft.code ?? '', item_id: tests ? item.id : undefined }))
+      setResult(await api.post<RunResult>('/code/run', { code: draft.code ?? '', item_id: tests ? item.id : undefined, language: item.language ?? 'python' }))
     } catch (e) {
       islandError(e)
     } finally {
@@ -542,7 +542,7 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
         <p className="text-sm text-muted">Hidden tests try the attack on your code and check it still does its job: block the attack without breaking it.</p>
       )}
       <Suspense fallback={<div className="h-[340px] rounded-lg border border-border bg-surface-2" />}>
-        <CodeEditor value={draft.code ?? ''} onChange={(code) => setDraft({ code })} readOnly={disabled} height={340} />
+        <CodeEditor value={draft.code ?? ''} onChange={(code) => setDraft({ code })} readOnly={disabled} height={340} language={item.language ?? 'python'} />
       </Suspense>
       {!disabled && (
         <div className="flex gap-2">

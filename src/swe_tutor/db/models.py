@@ -46,6 +46,10 @@ class Track(Base):
     order_index: Mapped[int] = mapped_column(Integer, default=0)
     # Level asked by the diagnostic: 3 (apply) for hands-on tracks, 2 (explain) otherwise.
     diagnostic_level: Mapped[int] = mapped_column(Integer, default=2)
+    # The programming language this track's code is written in ("python", "javascript"), if any,
+    # and whether this is the track that teaches it (curriculum/README.md, "Adding a language").
+    language: Mapped[str | None] = mapped_column(String, nullable=True)
+    teaches_language: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     topics: Mapped[list["Topic"]] = relationship(back_populates="track", order_by="Topic.order_index")
 
@@ -72,6 +76,8 @@ class Topic(Base):
     # A hands-on lab that practises it (curriculum `lab:`, one of loader.LABS): its questions run
     # for real, e.g. SQL on a throwaway database. None for most topics.
     lab: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Overrides its track's language: "none" for a topic with no code in it (HTML and CSS).
+    language: Mapped[str | None] = mapped_column(String, nullable=True)
 
     track: Mapped[Track] = relationship(back_populates="topics")
 

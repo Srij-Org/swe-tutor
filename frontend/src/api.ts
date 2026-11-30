@@ -267,6 +267,8 @@ export type ItemPayload = {
   traceback?: string
   /** A fix or debugging question in the security lab: hidden exploit tests try an attack on your code. */
   security?: boolean
+  /** The language its code is in, when not Python (it runs in Node). */
+  language?: 'javascript'
   task?: 'feature' | 'bugfix' | 'refactor'
   minutes?: number
   /** Open-book questions: a short Markdown card of the facts to look up (never the answer). Reading it is

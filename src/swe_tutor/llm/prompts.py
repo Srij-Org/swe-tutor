@@ -40,7 +40,8 @@ Rules for every question:
 - Say what earns the marks, in the prompt: what the answer must contain and nothing more ("Give
   only the output", "Give a single number", "In a sentence or two, say why"). Never ask for
   something the marking ignores, or mark something the prompt didn't ask for.
-- Write for Python 3.13 with only the standard library, unless the topic is about a library.
+- Write code in the language the request names (Python 3.13 with only the standard library when it
+  names none, unless the topic is about a library).
 
 Kind-specific rules:
 - mcq: 4 plausible options; distractors should reflect real misconceptions. Make every option

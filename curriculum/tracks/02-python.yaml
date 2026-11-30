@@ -5,6 +5,8 @@ description: >
   be fluent here before moving deep into the other tracks.
 order: 2
 weight: 1.4
+language: python
+teaches_language: true
 diagnostic_level: 3
 default_target_level: 3
 default_required_level: 3

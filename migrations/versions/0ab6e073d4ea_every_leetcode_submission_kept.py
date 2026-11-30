@@ -1,7 +1,7 @@
 """every leetcode submission kept
 
 Revision ID: 0ab6e073d4ea
-Revises: fc7badce68a5
+Revises: 2739e57a3767
 Create Date: 2026-11-30 11:01:33.011465
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '0ab6e073d4ea'
-down_revision: Union[str, Sequence[str], None] = 'fc7badce68a5'
+down_revision: Union[str, Sequence[str], None] = '2739e57a3767'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -62,6 +62,7 @@ class TopicSpec:
     prereqs: list[PrereqSpec] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
     lab: str | None = None  # a hands-on lab that practises it (LABS)
+    language: str | None = None  # overrides the track's; "none" for a topic with no code in it
     # Topics added after the track files (curriculum research, catch-ups): when, and why.
     added_on: str | None = None
     added_from: str | None = None
@@ -76,6 +77,8 @@ class TrackSpec:
     weight: float
     diagnostic_level: int
     topics: list[TopicSpec]
+    language: str | None = None       # the language this track's code is written in
+    teaches_language: bool = False    # the one track that teaches it (curriculum/README.md)
 
 
 def _parse_prereq(raw: str | dict, default_level: int) -> PrereqSpec:
@@ -110,6 +113,7 @@ def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, 
         prereqs=[_parse_prereq(p, default_required) for p in t.get("prereqs", [])],
         files=[str(f) for f in t.get("files", [])],
         lab=str(t["lab"]) if t.get("lab") else None,
+        language=str(t["language"]) if t.get("language") else None,
         added_on=str(t["added"]) if t.get("added") else None,
         added_from=str(t["because"]) if t.get("because") else None,
     )
@@ -132,6 +136,8 @@ def parse_track(data: dict) -> TrackSpec:
         weight=float(data.get("weight", 1.0)),
         diagnostic_level=int(data.get("diagnostic_level", 2)),
         topics=topics,
+        language=str(data["language"]) if data.get("language") else None,
+        teaches_language=bool(data.get("teaches_language", False)),
     )
 
 
@@ -274,6 +280,43 @@ def validate(tracks: list[TrackSpec]) -> None:
                 path.pop()
 
 
+def language_gaps(tracks: list[TrackSpec]) -> list[str]:
+    """What breaks the language rule (curriculum/README.md, "Adding a programming language"): every
+    language a track is written in has exactly one track that teaches it, and every topic in another
+    track in that language builds on that track. Added topics (catch-ups, research) are left out:
+    they are written to fill a gap and depend on what that gap needs. Empty when the rule holds."""
+    problems: list[str] = []
+    topics = {t.id: t for track in tracks for t in track.topics}
+    teaching: dict[str, list[str]] = {}
+    for track in tracks:
+        if track.teaches_language:
+            if not track.language:
+                problems.append(f"track '{track.id}' teaches a language but names none")
+            else:
+                teaching.setdefault(track.language, []).append(track.id)
+    for track in tracks:
+        if not track.language or track.teaches_language:
+            continue
+        found = teaching.get(track.language, [])
+        if len(found) != 1:
+            problems.append(f"track '{track.id}' is in {track.language}, taught by {len(found)} tracks (needs 1)")
+            continue
+        for topic in track.topics:
+            if topic.added_on or topic.language == "none":
+                continue
+            seen: set[str] = set()
+            stack = [p.prereq_id for p in topic.prereqs]
+            while stack:
+                t = stack.pop()
+                if t in seen or t not in topics:
+                    continue
+                seen.add(t)
+                stack.extend(p.prereq_id for p in topics[t].prereqs)
+            if not any(topics[t].track_id == found[0] for t in seen):
+                problems.append(f"{topic.id} is in {track.language} but builds on nothing in '{found[0]}'")
+    return problems
+
+
 def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
                 additions: Path | None = None) -> list[TrackSpec]:
     """The curriculum: track files, custom topics, and the learner's additions file if given.
@@ -373,6 +416,8 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
         row.order_index = track.order_index
         row.weight = track.weight
         row.diagnostic_level = track.diagnostic_level
+        row.language = track.language
+        row.teaches_language = track.teaches_language
         db.add(row)
         for topic in track.topics:
             t = db.get(Topic, topic.id) or Topic(id=topic.id)
@@ -387,6 +432,7 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
             t.added_on = topic.added_on
             t.added_from = topic.added_from
             t.lab = topic.lab
+            t.language = topic.language
             db.add(t)
     db.flush()
 

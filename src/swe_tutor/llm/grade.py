@@ -10,12 +10,13 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.db.models import Item
+from swe_tutor.engine import languages
 from swe_tutor.engine.mastery import CORRECT_SCORE, PARTLY_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
 from swe_tutor.runner import numeric, shell_runner, sql_runner
-from swe_tutor.runner.code_runner import TestResult, run_python, run_tests
+from swe_tutor.runner.code_runner import TestResult, run_code, run_tests
 
 AUTO_KINDS = {
     "mcq",
@@ -358,7 +359,9 @@ def grade_parsons(item: Item, response: dict) -> Outcome:
         score = 1.0
     else:
         # A different order that behaves identically (same output, no error) also counts.
-        a, b = run_python("\n".join(given), timeout=3), run_python("\n".join(correct), timeout=3)
+        language = languages.of_item(item)
+        a = run_code("\n".join(given), language, timeout=3)
+        b = run_code("\n".join(correct), language, timeout=3)
         same = a.returncode == 0 and not a.timed_out and a.stdout == b.stdout and a.stdout.strip()
         score = (
             1.0 if same and sorted(given) == sorted(correct) else round(0.6 * _lcs(given, correct) / len(correct), 3)
@@ -448,7 +451,7 @@ def _exploit(result: TestResult) -> dict[str, Any]:
 
 
 def grade_code(item: Item, response: dict) -> Outcome:
-    result = run_tests(response.get("code", ""), item.data["tests"])
+    result = run_tests(response.get("code", ""), item.data["tests"], language=languages.of_item(item))
     tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
     exploit = _exploit(result)
     score = min(result.score, EXPLOIT_OPEN_CAP) if exploit.get("exploit") == "open" else result.score

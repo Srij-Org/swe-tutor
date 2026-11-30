@@ -55,10 +55,38 @@ Generic depth ladder (used when a level isn't written out):
 ## What isn't plain data
 
 Some tracks get special question kinds by their id, in `src/swe_tutor/llm/generate.py`
-(`kinds_for`): `python` and `dsa` run code, `tooling` runs shell tasks, `maths` checks numbers,
+(`kinds_for`): `python`, `dsa` and `javascript` run code (JavaScript with Node), `tooling` runs shell tasks, `maths` checks numbers,
 `agentic` runs prompts against a model, and the engineering tracks get diff reviews and estimates.
 Any other track id gets written questions (multiple choice, short answers, scenarios, design). The
 daily coding block always uses `python` (`session.CODING_TRACK`). `interviewing` is drill-only.
+
+## Adding a programming language
+
+A topic whose questions are written in a language you can't yet read is hard at every level, even
+L2. So every language gets its own foundation track, and topics in that language build on it. The
+frontend track builds on `javascript`, as the Python-based tracks build on `python`. To add one (say Go):
+
+1. **A foundation track**, e.g. `tracks/15b-go.yaml`, with `language: go` and `teaches_language: true`.
+   Use the same steps as `15a-javascript.yaml`: running code, values and types, control flow,
+   functions, collections, scope and objects, modules and packages, then concurrency. Keep each topic
+   small. Each requires the matching Python topic at L2 (`py-functions@2` for functions), so the
+   writer can teach the new language from the one you already know. It is told to, once you know
+   half of Python's topics to L2 (`engine/languages.py`).
+2. **`language: go` on every track whose code is in it.** A topic with no code (HTML and CSS in
+   frontend) says `language: none`. Every other topic of that track must build, directly or through
+   others, on a topic of the foundation track. `tests/test_curriculum.py` checks this
+   (`loader.language_gaps`).
+3. **Concepts** for each new topic in `concepts.yaml`, and if you like, a contrast pair of easily
+   mixed-up ideas in `contrasts.yaml`.
+4. **To run its code** (trace-the-output, Parsons, write/modify/fix questions):
+   - a runner in `src/swe_tutor/runner/` like `node_runner.py` (permission-limited, sandboxed,
+     tests reported as JUnit)
+   - its branch in `code_runner.run_code`/`run_tests`
+   - the track id in `generate.CODE_TRACKS` and `OTHER_LANGUAGE_TRACKS`
+   - its `WRITE_AS` line in `engine/languages.py`
+   - its Monaco language in `frontend/src/components/CodeEditor.tsx`
+
+   Without a runner, the track still gets written questions.
 
 ## Added topics
 
