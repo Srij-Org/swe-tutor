@@ -155,7 +155,9 @@ in `api.ts`.
      first, else the easiest open problem on a topic the session works on, else the easiest open one.
      That day it stands in for the coding block's modify and make stages; it's solved on LeetCode
      (a link, never a copy), pasted back and reviewed (`session.submit_leetcode`), which is L3
-     evidence and schedules the re-solve. Never on the phone.
+     evidence and schedules the re-solve. Never on the phone. Every submission, from a session or
+     Practice → LeetCode, is kept with its review (`LeetCodeSubmission`, `leetcode.submissions`,
+     `GET /leetcode/{slug}/submissions`: Past reviews); the problem row keeps only the latest.
    - **Session lengths** (`session.fit_to_minutes`): 15 (a minimum day: due reviews and one
      question), 30 or 45 minutes, or the full plan. Re-tests and recall questions are always
      kept, reviews take up to a third of the time, then one whole new-topic block, then the

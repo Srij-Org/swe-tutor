@@ -148,3 +148,14 @@ def test_not_today_skips_it_and_waits(db, graph, fake_llm):
     sess.skip(db, s)
     assert db.get(LeetCodeProblem, "contains-duplicate").status == "todo"
     assert sess.leetcode_step(db, graph, [TOPIC]) is None
+
+
+def test_every_submission_is_kept_with_its_review(db, fake_llm):
+    _load(db)
+    leetcode.submit_solution(db, "contains-duplicate", "def first(): pass", 20, True)
+    leetcode.submit_solution(db, "contains-duplicate", "def second(): pass", None, False)
+    kept = leetcode.submissions(db, "contains-duplicate")
+    assert [s["code"] for s in kept] == ["def second(): pass", "def first(): pass"]  # newest first
+    assert kept[1]["minutes"] == 20 and kept[1]["used_help"] and kept[1]["review"]["feedback"] == "good"
+    assert kept[0]["review"]["score"] == 0.9 and kept[0]["submitted_at"]
+    assert leetcode.submissions(db, "two-sum") == []

@@ -160,6 +160,18 @@ def test_leetcode_list(client):
     assert data["recommended"] == []  # nothing unlocked for a new learner
 
 
+def test_leetcode_submissions_listed(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import LeetCodeSubmission
+
+    assert client.get("/api/leetcode/two-sum/submissions").json() == {"submissions": []}
+    with session_scope() as db:
+        db.add(LeetCodeSubmission(slug="two-sum", code="x = 1", minutes=9, review={"score": 0.7, "feedback": "ok"}))
+    [kept] = client.get("/api/leetcode/two-sum/submissions").json()["submissions"]
+    assert kept["code"] == "x = 1" and kept["minutes"] == 9 and kept["review"]["feedback"] == "ok"
+    assert client.get("/api/leetcode/no-such-problem/submissions").status_code == 404
+
+
 def test_llm_features_without_key_explain_themselves(client):
     r = client.post("/api/topics/py-loops/resources/find")
     assert r.status_code == 400 and r.json()["code"] == "no_api_key"

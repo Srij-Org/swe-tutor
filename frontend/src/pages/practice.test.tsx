@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LeetCodeProblem, Resource } from '../api'
+import type { LeetCodeProblem, LeetCodeSubmission, Resource } from '../api'
 import { expectAccessible } from '../test/axe'
 import { PracticePage } from './Practice'
 
@@ -22,12 +22,14 @@ const problem = (slug: string, pattern: string, unlocked: boolean, status: LeetC
 
 let resources: Resource[]
 let leetcode: { problems: LeetCodeProblem[]; recommended: string[]; due: string[] }
+let submissions: LeetCodeSubmission[] = []
 
 beforeEach(() => {
   resources = []
   leetcode = { problems: [], recommended: [], due: [] }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/leetcode')) return json(leetcode)
+    if (url.endsWith('/leetcode/two-sum/submissions')) return json({ submissions })
     if (url.endsWith('/resources')) return json(resources)
     return json({})
   }))
@@ -110,5 +112,41 @@ describe('LeetCode', () => {
     // Folded: the problems are there once you open the pattern.
     expect(rows[0].querySelector('details')!.open).toBe(false)
     expect(within(rows[0]).getByText('group-anagrams')).toBeTruthy()
+  })
+})
+
+describe('past LeetCode reviews', () => {
+  const review = (score: number, feedback: string, missing: string[] = []) => ({
+    score, verdict: 'correct', feedback, rubric_hits: [], missing, misconceptions: [],
+  })
+
+  it('keeps every submission of a solved problem, newest open first, and passes axe', async () => {
+    leetcode = { problems: [problem('two-sum', 'Arrays and hashing', true, 'solved')], recommended: [], due: [] }
+    submissions = [
+      { id: 2, code: 'def better(): pass', minutes: 8, used_help: false, review: review(0.9, 'O(n) with a hash map.'), submitted_at: '2026-11-28T10:00:00Z' },
+      { id: 1, code: 'def brute(): pass', minutes: 30, used_help: true, review: review(0.5, 'O(n^2): two loops.', ['A hash map']), submitted_at: '2026-11-20T10:00:00Z' },
+    ]
+    show('/practice/leetcode')
+    fireEvent.click(await screen.findByRole('button', { name: 'Past reviews of two-sum' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Past reviews of two-sum' })
+    const kept = await within(dialog).findAllByRole('group')
+    expect(kept.map((d) => d.querySelector('summary')!.textContent)).toEqual([
+      expect.stringContaining('Re-solve'),
+      expect.stringContaining('First solve'),
+    ])
+    expect((kept[0] as HTMLDetailsElement).open).toBe(true)
+    expect((kept[1] as HTMLDetailsElement).open).toBe(false)
+    expect(within(kept[0]).getByText('O(n) with a hash map.')).toBeTruthy()
+    expect(kept[0].querySelector('pre')!.textContent).toContain('def better(): pass')
+    expect(within(kept[1]).getByText('A hash map')).toBeTruthy() // what it missed
+    expect(within(kept[1]).getByText(/looked at hints/)).toBeTruthy()
+    await expectAccessible()
+  })
+
+  it('has no past reviews for a problem not solved yet', async () => {
+    leetcode = { problems: [problem('two-sum', 'Arrays and hashing', true)], recommended: [], due: [] }
+    show('/practice/leetcode')
+    await screen.findByText('two-sum')
+    expect(screen.queryByRole('button', { name: /Past reviews/ })).toBeNull()
   })
 })

@@ -4,7 +4,8 @@ A problem opens by its difficulty and how far you've got on its pattern's topic 
 `mastery.reach_level`: the highest level mastered once level 1 is): Easy at recall (L1), Medium
 at explain (L2) or beyond, Hard at apply (L3). Daily sessions bring one in every so often
 (`session.leetcode_step`), a due re-solve first. Solving one sends your code to Claude for review; the review score is evidence of applying
-the pattern (L3), and the problem enters FSRS so you re-solve it from scratch later.
+the pattern (L3), and the problem enters FSRS so you re-solve it from scratch later. Every
+submission is kept with its review (`LeetCodeSubmission`), so you can look back at each one.
 """
 
 from datetime import UTC, datetime
@@ -15,7 +16,7 @@ from fsrs import Card
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from swe_tutor.db.models import LeetCodeProblem
+from swe_tutor.db.models import LeetCodeProblem, LeetCodeSubmission
 from swe_tutor.engine import mastery, scheduler
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
@@ -133,8 +134,18 @@ def submit_solution(db: Session, slug: str, code: str, minutes: int | None, used
     p.solution = code
     p.solved_at = datetime.now(UTC)
     p.review = review.model_dump()
+    db.add(LeetCodeSubmission(slug=slug, code=code, minutes=minutes, used_help=used_help, review=p.review,
+                              submitted_at=p.solved_at))
     if p.topic_id:
         ev = mastery.attempt_evidence(score, hints_used=1 if used_help else 0, context="practice")
         mastery.record_direct(db, p.topic_id, 3, ev)
     db.flush()
     return {"review": p.review, "next_resolve": card.due.isoformat()}
+
+
+def submissions(db: Session, slug: str) -> list[dict]:
+    """Every solution you've submitted for this problem, newest first, each with its review."""
+    rows = db.scalars(select(LeetCodeSubmission).where(LeetCodeSubmission.slug == slug)
+                      .order_by(LeetCodeSubmission.submitted_at.desc(), LeetCodeSubmission.id.desc()))
+    return [{"id": r.id, "code": r.code, "minutes": r.minutes, "used_help": r.used_help, "review": r.review,
+             "submitted_at": scheduler._as_utc(r.submitted_at).isoformat()} for r in rows]
