@@ -633,6 +633,48 @@ main {
   color: var(--code-muted);
   text-transform: lowercase;
 }
+/* What a code block does: a walkthrough under the code, closed until asked for, in the same panel. */
+.code-explain {
+  border-top: 1px solid color-mix(in oklab, var(--code-muted) 22%, transparent);
+}
+.code-explain > summary {
+  cursor: pointer;
+  padding: 0.4rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  line-height: 1.2;
+  color: var(--code-muted);
+  list-style-position: inside;
+}
+.code-explain > summary:hover,
+.code-explain[open] > summary {
+  color: var(--code-text);
+}
+.prose-tutor .prose-tutor.code-explain-body {
+  margin: 0;
+  padding: 0.1rem 0.75rem 0.6rem;
+  font-size: var(--text-compact);
+  color: var(--code-text);
+  --tw-prose-body: var(--code-text);
+  --tw-prose-bold: var(--code-text);
+  --tw-prose-code: var(--code-text);
+}
+.code-explain-body :where(p, li) {
+  line-height: 1.6;
+}
+.code-explain-body > :first-child {
+  margin-top: 0.25em;
+}
+.code-explain-body > :last-child {
+  margin-bottom: 0;
+}
+/* An explain block with no code before it: a quiet note, as text. */
+.prose-tutor .prose-tutor.code-note {
+  font-size: var(--text-compact);
+  color: var(--muted);
+  border-left: 2px solid var(--border);
+  padding-left: 0.75rem;
+}
 .prose-tutor :where(h1, h2, h3, h4) {
   letter-spacing: -0.015em;
 }

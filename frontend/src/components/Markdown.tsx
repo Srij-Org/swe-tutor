@@ -31,6 +31,43 @@ function rehypeCodeLang() {
 }
 
 const textOf = (n: HNode | undefined): string => (n?.type === 'text' ? (n.value ?? '') : (n?.children ?? []).map(textOf).join(''))
+const codeOf = (pre: HNode | undefined) =>
+  pre?.tagName === 'pre' && pre.children?.[0]?.tagName === 'code' ? pre.children[0] : undefined
+const hasLang = (code: HNode | undefined, lang: string) =>
+  String(code?.properties?.className ?? '').split(/[\s,]+/).includes(`language-${lang}`)
+
+/** Rehype plugin, run before highlighting: an `explain` block written straight after a code block is
+ * that code's walkthrough. Its text moves onto the code block's `pre` (`dataExplain`) and the block
+ * goes; an `explain` block with no code before it is kept as a plain note (`dataNote`). */
+function rehypeCodeNotes() {
+  return (tree: HNode) => {
+    const walk = (node: HNode) => {
+      const kids = node.children
+      if (!kids) return
+      for (let i = 0; i < kids.length; i++) {
+        const code = codeOf(kids[i])
+        if (!hasLang(code, 'explain')) {
+          walk(kids[i])
+          continue
+        }
+        const text = textOf(code).replace(/\n$/, '')
+        let j = i - 1
+        while (j >= 0 && kids[j].type === 'text' && !(kids[j].value ?? '').trim()) j--
+        const prev = j >= 0 ? kids[j] : undefined
+        const prevCode = codeOf(prev)
+        if (prev && prevCode && !hasLang(prevCode, 'mermaid') && !hasLang(prevCode, 'explain') && !prev.properties?.dataExplain) {
+          prev.properties = { ...prev.properties, dataExplain: text }
+          kids.splice(i, 1)
+          i--
+        } else {
+          kids[i].properties = { ...kids[i].properties, dataNote: text }
+        }
+      }
+    }
+    walk(tree)
+  }
+}
+
 
 /** Rehype plugin: wrap the first occurrence of each phrase in a <mark>, outside code and maths. */
 function rehypeMarks(marks: Mark[]) {
@@ -95,6 +132,7 @@ export function Markdown({
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[
           rehypeKatex,
+          rehypeCodeNotes,
           rehypeCodeLang,
           [rehypeHighlight, { detect: true, ignoreMissing: true }],
           ...(marks?.length ? [rehypeMarks(marks)] : []),
@@ -102,6 +140,9 @@ export function Markdown({
         components={{
           pre: ({ node, children }) => {
             const code = node?.children[0] as HNode | undefined
+            const note = node?.properties?.dataNote
+            if (typeof note === 'string') return <Markdown className="code-note">{note}</Markdown>
+            const explain = node?.properties?.dataExplain
             if (code?.tagName === 'code' && String(code.properties?.className ?? '').includes('language-mermaid')) {
               return <MermaidDiagram code={(code.children ?? []).map((c) => c.value ?? '').join('')} />
             }
@@ -114,6 +155,12 @@ export function Markdown({
                   <CopyText text={textOf(code).replace(/\n$/, '')} />
                 </div>
                 <pre>{children}</pre>
+                {typeof explain === 'string' && (
+                  <details className="code-explain">
+                    <summary>What this code does</summary>
+                    <Markdown className="code-explain-body">{explain}</Markdown>
+                  </details>
+                )}
               </div>
             )
           },

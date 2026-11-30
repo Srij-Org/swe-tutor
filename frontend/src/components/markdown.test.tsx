@@ -58,3 +58,41 @@ describe('Markdown code blocks', () => {
     expect(container.querySelector('.code-block')).toBeNull()
   })
 })
+
+describe('Markdown code walkthroughs', () => {
+  const lesson = '```python\ntotal = sum(xs)\n```\n\n```explain\n- `sum(xs)` adds every number.\n\nWhat it shows: one call.\n```'
+
+  it('sit under their code block, closed, and open on click', () => {
+    const { container } = render(<Markdown>{lesson}</Markdown>)
+    expect(container.querySelectorAll('pre')).toHaveLength(1)
+    expect(container.querySelector('code.language-explain')).toBeNull()
+    const details = container.querySelector('.code-block details')!
+    expect(details.hasAttribute('open')).toBe(false)
+    const summary = screen.getByText('What this code does')
+    fireEvent.click(summary)
+    expect(details.hasAttribute('open')).toBe(true)
+    expect(details.textContent).toContain('What it shows: one call.')
+    expect(details.querySelector('li code')?.textContent).toBe('sum(xs)')
+  })
+
+  it('leave Copy copying only the code', () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.assign(navigator, { clipboard: { writeText } })
+    render(<Markdown>{lesson}</Markdown>)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(writeText).toHaveBeenCalledWith('total = sum(xs)')
+  })
+
+  it('render a stray one, with no code before it, as text', () => {
+    const { container } = render(<Markdown>{'Some words.\n\n```explain\nA **note**.\n```'}</Markdown>)
+    expect(container.querySelector('pre')).toBeNull()
+    expect(container.querySelector('details')).toBeNull()
+    expect(container.querySelector('.code-note strong')?.textContent).toBe('note')
+  })
+
+  it('leave a diagram without one', () => {
+    const { container } = render(<Markdown>{'```mermaid\ngraph TD; A-->B\n```\n```explain\nWords.\n```'}</Markdown>)
+    expect(container.querySelector('details')).toBeNull()
+    expect(container.querySelector('.code-note')?.textContent).toContain('Words.')
+  })
+})
