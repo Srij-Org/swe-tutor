@@ -55,6 +55,9 @@ DEFAULTS: dict[str, Any] = {
         # Codebase questions written in the app when its bank runs out (llm/codebase_topup.py); most
         # come from Claude Code (the codebase-profile skill). Each is checked against the code.
         "codebase_topup": SONNET,
+        # "What this code does" under each code block in a lesson, when the lesson writer left one
+        # out or the lesson is from before them (llm/code_notes.py).
+        "code_notes": SONNET,
     },
     # Who's learning, in their own words: background, goals, how much they study. Every system
     # prompt includes it (llm/prompts.py LEARNER). Empty: a learner with no particular background.

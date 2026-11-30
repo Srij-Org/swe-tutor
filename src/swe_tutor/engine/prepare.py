@@ -15,6 +15,7 @@ up. When a request needs something a worker is writing right now, `wait_for()` w
 instead of writing it twice; when it's only queued, the request takes it over.
 """
 
+import copy
 import heapq
 import itertools
 import logging
@@ -27,16 +28,17 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.capabilities import cloud
 from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX, is_drill_topic, is_repo_track
 from swe_tutor.db import leases
 from swe_tutor.db.base import session_scope
-from swe_tutor.db.models import Attempt, Resource, StudySession
+from swe_tutor.db.models import Attempt, Lesson, Resource, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import diagnostic, mastery
+from swe_tutor.engine import diagnostic, languages, mastery
 from swe_tutor.engine.graph import Graph, load_graph
-from swe_tutor.llm import generate
+from swe_tutor.llm import code_notes, generate
 from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, RateLimited, SubscriptionUnavailable
 
 log = logging.getLogger(__name__)
@@ -282,6 +284,12 @@ def lesson_key(topic_id: str, level: int, since: str | None = None) -> tuple:
     return ("lesson", topic_id, level, since) if since else ("lesson", topic_id, level)
 
 
+def code_notes_key(lesson_id: int) -> tuple:
+    """Explanations for a stored lesson's code (llm/code_notes.py). Never waited on: the lesson is
+    shown without them meanwhile."""
+    return ("code_notes", lesson_id)
+
+
 def resource_key(resource_id: int) -> tuple:
     return ("resource", resource_id)
 
@@ -323,6 +331,7 @@ class Need:
     """Something steps need that isn't prepared yet: a lesson, or `want` unseen questions."""
 
     kind: str  # "items" | "lesson" | "resource" (questions about a finished resource) | "retest" | "build" | "interview"
+    # | "code_notes" (explaining the code in a stored lesson)
     topic_id: str
     level: int
     position: int  # index of the first step that needs it
@@ -336,9 +345,12 @@ class Need:
     phone: bool = False  # items: questions that fit a phone (generate.phone_fit)
     since: str | None = None  # lesson: a re-teach, written after this time
     step: dict[str, Any] | None = None  # interview: the slot to write for
+    lesson_id: int | None = None  # code_notes: the stored lesson
 
     @property
     def key(self) -> tuple:
+        if self.kind == "code_notes":
+            return code_notes_key(self.lesson_id)
         if self.kind == "resource":
             return resource_key(self.resource_id)
         if self.kind == "retest":
@@ -369,6 +381,12 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
     for pos, step in enumerate(steps):
         if step["topic_id"] not in graph.topics:
             continue
+        if step["type"] == "lesson":
+            stored = generate.cached_lesson(db, step["topic_id"], step["level"], since=step.get("reteach"))
+            if (stored is not None and stored.id not in _code_notes_gave_up
+                    and code_notes.lesson_unexplained(stored.content)):  # from before code notes
+                wanted.setdefault(code_notes_key(stored.id), Need("code_notes", step["topic_id"], step["level"], pos,
+                                                                   lesson_id=stored.id))
         if is_repo_track(graph.topics[step["topic_id"]].track_id):
             continue  # a codebase's questions and lessons all come from its bank, never written here
         if step.get("resource_id") and not step.get("item_id"):
@@ -400,7 +418,9 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
     missing = []
     bank = generate.load_bank(db, {(n.topic_id, n.level) for n in wanted.values() if n.kind == "items"})
     for need in wanted.values():
-        if need.kind == "resource":
+        if need.kind == "code_notes":
+            missing.append(need)  # found missing above
+        elif need.kind == "resource":
             if len(generate.unseen_resource_items(db, need.resource_id, exclude)) < need.want:
                 missing.append(need)
         elif need.kind == "lesson":
@@ -498,6 +518,42 @@ def _write_lesson(need: Need) -> None:
                             since=need.since)
 
 
+_code_notes_gave_up: set[int] = set()  # lessons whose code notes came back not matching their code
+
+
+def _write_code_notes(lesson_id: int) -> None:
+    """Explain the code in a lesson written before code notes (llm/code_notes.py). Only the
+    markdown it explained is replaced, so anything else saved meanwhile is kept."""
+    with session_scope() as db:
+        lesson = db.get(Lesson, lesson_id)
+        if lesson is None or not code_notes.lesson_unexplained(lesson.content):
+            return
+        topic = db.get(Topic, lesson.topic_id)
+        before, level = copy.deepcopy(lesson.content), lesson.level
+        language = languages.in_db(db, lesson.topic_id) or ""
+        db.commit()  # don't hold a database connection open through the Claude call
+        explained = copy.deepcopy(before)
+        try:
+            done = code_notes.explain_lesson(explained, topic.name if topic else lesson.topic_id, level, language)
+        except LLMError as e:  # no key, over budget, offline: tried again next time
+            log.info("code notes skipped for lesson %d: %s", lesson_id, e)
+            return
+        if not done:  # Claude's reply didn't fit the code blocks: don't pay for it again until a restart
+            _code_notes_gave_up.add(lesson_id)
+            return
+        db.refresh(lesson)
+        lesson.content = code_notes.carry(before, explained, copy.deepcopy(lesson.content))
+        flag_modified(lesson, "content")
+
+
+def explain_later(lesson_id: int) -> None:
+    """Queue explanations for a stored lesson's code (a lesson reread from before code notes)."""
+    if lesson_id in _code_notes_gave_up:
+        return
+    key = code_notes_key(lesson_id)
+    preparer.submit(key, leases.leased(key, partial(_write_code_notes, lesson_id)), PRIORITY_PLANNED)
+
+
 def _write_resource_items(resource_id: int, want: int, exclude: frozenset[int] = frozenset()) -> None:
     with session_scope() as db:
         resource = db.get(Resource, resource_id)
@@ -550,6 +606,8 @@ def enqueue(missing: list[Need], exclude: set[int], priority: Callable[[Need], f
             fn = partial(_write_resource_items, need.resource_id, need.want, frozenset(exclude))
         elif need.kind == "lesson":
             fn = partial(_write_lesson, need)
+        elif need.kind == "code_notes":
+            fn = partial(_write_code_notes, need.lesson_id)
         elif need.kind == "retest":
             fn = partial(_write_retest, need.attempt_id, frozenset(exclude))
         elif need.kind == "build":

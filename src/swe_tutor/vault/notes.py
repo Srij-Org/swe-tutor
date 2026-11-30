@@ -50,6 +50,7 @@ from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import scheduler, stats
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import Graph, load_graph
+from swe_tutor.llm import code_notes
 from swe_tutor.vault.writer import MY_NOTES_HEADING, MY_NOTES_PLACEHOLDER, Vault, now_iso, quote, safe_filename
 
 log = logging.getLogger(__name__)
@@ -840,24 +841,28 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
     if c.get("hook"):
         parts += ["", f"_{c['hook'].strip()}_"]
 
+    def md(text: str) -> str:
+        """Lesson markdown, with each code block's explanation as a folded callout under it."""
+        return code_notes.render_notes(text.strip(), lambda note: callout("note", "What this code does", note))
+
     def worked_example(worked: dict, heading: str) -> list[str]:
         if not worked.get("problem"):
             return []
-        out = ["", heading, worked["problem"].strip()]
+        out = ["", heading, md(worked["problem"])]
         for i, step in enumerate(worked.get("steps", []), 1):
             label = f" _{step['subgoal'].strip()}_" if step.get("subgoal", "").strip() else ""
-            out += ["", f"**Step {i}.**{label} {step.get('step', '').strip()}", "",
+            out += ["", f"**Step {i}.**{label} {md(step.get('step', ''))}", "",
                     callout("question", " ".join(step.get("why_prompt", "").split()) or "Why?", step.get("why_answer", ""))]
         if worked.get("final_answer", "").strip():
-            out += ["", f"**Result:** {worked['final_answer'].strip()}"]
+            out += ["", f"**Result:** {md(worked['final_answer'])}"]
         return out
 
     # Lessons come in parts, one small skill each; older ones are one explanation and example.
     for i, part in enumerate(c.get("parts") or [], 1):
-        parts += ["", f"## {i}. {part.get('skill', '').strip()}", "", part.get("explanation_md", "").strip()]
+        parts += ["", f"## {i}. {part.get('skill', '').strip()}", "", md(part.get("explanation_md", ""))]
         parts += worked_example(part.get("worked_example", {}), "### Worked example")
     if not c.get("parts"):
-        parts += ["", c.get("explanation_md", "").strip()]
+        parts += ["", md(c.get("explanation_md", ""))]
         parts += worked_example(c.get("worked_example", {}), "## Worked example")
     faded = c.get("faded_example", {})
     if faded.get("problem"):

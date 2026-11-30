@@ -69,12 +69,19 @@ Arguments: a folder path or GitHub URL (add), `update <slug>`, or `top-up <slug>
    `change` tasks each of feature, bugfix and refactor at L3-L4, each with its files, a hidden
    `checks` test written in the repo's own test style that the right change passes and the code as
    it is fails, a rubric for the plan and the change, and 1-2 plan follow-ups). A capstone's commits must be
-   in the repo: `git fetch origin <sha>` in a shallow clone. Check after each file.
+   in the repo: `git fetch origin <sha>` in a shallow clone. **Every lesson snippet gets `explain`**
+   (the lesson shows it in an `explain` block straight under the code): Markdown that goes through
+   the quoted lines in order, one line or small group at a time, saying what each does and why, and
+   naming every library call, constant and argument a learner might not know; then a last
+   paragraph starting "What it shows:" that links the code to the part's skill. Single backticks
+   only, never a code fence. Question snippets get none (it would give the answer away). Check
+   after each file.
 10. **Check until clean**:
    ```bash
    uv run python -m swe_tutor.engine.repo_import --check data/repos/<slug>
    ```
-   Errors leave things out; fix them all. Warnings are worth reading.
+   Errors leave things out; fix them all. Warnings are worth reading; fix every "no 'explain'"
+   one (older banks import without it, but a bank you write never lacks it).
 11. Tell the user what you wrote (topics, questions, lessons, proposals), anything you couldn't
     ground, and to press **Import** on the Codebases page.
 
@@ -97,7 +104,7 @@ import enforces:
 Read `data/repos/<slug>/profile.yaml` for the old commit. Pull or re-read the repo, pin the new
 commit, and read `git diff <old>..<new> --stat` and the changed files. Rewrite the breakdown
 sections, topics, lessons and questions the change affects (a question whose quoted code changed
-gets a new prompt and the new lines). Add the new commits to the history (a new era if they're a
+gets a new prompt and the new lines; a lesson snippet whose lines changed gets a new `explain`). Add the new commits to the history (a new era if they're a
 new stretch of work). A profile with no history yet: write it, as in Add. Set `repo.commit`, check
 until clean, tell the user to Import.
 

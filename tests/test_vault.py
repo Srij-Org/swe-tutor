@@ -673,3 +673,19 @@ def test_notes_keep_your_cssclasses_and_show_their_title_once(vault, tmp_path):
     from swe_tutor.vault import notes
 
     assert not notes.TOPIC_TEMPLATE.startswith("# ") and notes.LESSON_TEMPLATE.startswith("# ")
+
+
+def test_a_lesson_notes_code_explanation_is_a_folded_callout_under_the_code(db, graph, vault):
+    from swe_tutor.db.models import Lesson
+
+    explained = "Send one:\n\n```python\ns.sendto(b\"hi\", (\"127.0.0.1\", 9999))\n```\n\n```explain\n- `sendto`: one datagram.\n```"
+    lesson = Lesson(topic_id="py-loops", level=2, style="worked", content={
+        "title": "t", "hook": "h", "key_takeaways": [], "common_mistakes": [], "parts": [{
+            "skill": "s", "explanation_md": explained, "item_ids": [],
+            "worked_example": {"problem": "p", "steps": [], "final_answer": "a"}}]})
+    db.add(lesson)
+    db.flush()
+    notes.write_lesson_note(db, graph, lesson, vault)
+    text = vault.path("Lessons/Loops (L2).md").read_text()
+    assert '```\n\n> [!note]- What this code does\n> - `sendto`: one datagram.' in text
+    assert "```explain" not in text

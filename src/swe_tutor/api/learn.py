@@ -15,7 +15,7 @@ from swe_tutor.db.settings_store import set_setting
 from swe_tutor.engine import languages, mastery, prepare
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import session as sess
-from swe_tutor.llm import generate, grade, tutor
+from swe_tutor.llm import code_notes, generate, grade, tutor
 from swe_tutor.llm.client import LLMError
 from swe_tutor.runner import code_runner as runner
 from swe_tutor.runner import shell_runner, sql_runner
@@ -301,6 +301,8 @@ def lesson(topic_id: str, level: int, db: Session = Depends(get_db)) -> dict[str
     found = generate.cached_lesson(db, topic_id, level, any_format=True)
     if found is None:
         raise HTTPException(404, "No lesson for this topic and level yet")
+    if code_notes.lesson_unexplained(found.content):
+        prepare.explain_later(found.id)  # from before code notes: shown with them next time
     return {"lesson": found.content, "lesson_id": found.id}
 
 

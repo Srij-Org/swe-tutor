@@ -43,6 +43,9 @@ def offline(request, monkeypatch, tmp_path):
 
     private.reset_stores()  # each test's private codebases live in its own data folder
     preparer.reset()  # queued jobs must never leak into another test's database
+    from swe_tutor.engine import prepare
+
+    prepare._code_notes_gave_up.clear()  # lesson ids repeat from one test's database to the next
     get_settings.cache_clear()
     llm.reset()
 

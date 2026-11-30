@@ -220,6 +220,10 @@ class LessonContent(BaseModel):
     common_mistakes: list[str]
 
 
+class CodeNotes(BaseModel):
+    notes: list[str] = Field(description="One explanation per code block, in the order the blocks were given")
+
+
 class FoundResource(BaseModel):
     url: str
     title: str

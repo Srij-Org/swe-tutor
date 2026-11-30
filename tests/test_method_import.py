@@ -130,3 +130,12 @@ def test_a_curriculum_without_the_technique_track_imports_nothing(db, graph, mon
     report = method_import.import_method(db, graph, SHIPPED)
     assert (report.lessons_added, report.questions_added) == (0, 0)
     assert db.scalars(select(JobApplication)).first() is None
+
+
+def test_every_code_block_in_the_shipped_lessons_is_explained(db, graph, no_model):
+    from swe_tutor.llm import code_notes
+
+    method_import.import_method(db, graph, SHIPPED)
+    lessons = db.scalars(select(Lesson).where(Lesson.topic_id.like("iv-%"))).all()
+    assert lessons
+    assert [lesson.topic_id for lesson in lessons if code_notes.lesson_unexplained(lesson.content)] == []
