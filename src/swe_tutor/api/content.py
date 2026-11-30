@@ -256,6 +256,14 @@ def submit_leetcode(slug: str, body: LeetCodeSubmit, db: Session = Depends(get_d
     return leetcode.submit_solution(db, slug, body.code, body.minutes, body.used_help)
 
 
+@router.get("/leetcode/{slug}/submissions")
+def leetcode_submissions(slug: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Every solution submitted for this problem, newest first, with its review."""
+    if db.get(LeetCodeProblem, slug) is None:
+        raise HTTPException(404, "Problem not found")
+    return {"submissions": leetcode.submissions(db, slug)}
+
+
 # ---------------------------------------------------------------- projects
 
 

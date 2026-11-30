@@ -353,6 +353,21 @@ class LeetCodeProblem(Base):
     solved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
+class LeetCodeSubmission(Base):
+    """One pasted solution and its review, kept so you can look back at every attempt (the
+    problem itself holds only the latest, for scheduling)."""
+
+    __tablename__ = "leetcode_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(ForeignKey("leetcode_problems.slug"), index=True)
+    code: Mapped[str] = mapped_column(Text, default="")
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    used_help: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    review: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    submitted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class Project(Base):
     __tablename__ = "projects"
 

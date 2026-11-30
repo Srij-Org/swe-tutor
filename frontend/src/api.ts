@@ -841,6 +841,16 @@ export type LeetCodeProblem = {
   solved_at: string | null
 }
 
+/** One solution pasted back for review, kept with its review (GET /leetcode/{slug}/submissions). */
+export type LeetCodeSubmission = {
+  id: number
+  code: string
+  minutes: number | null
+  used_help: boolean
+  review: { score?: number; verdict?: string; feedback?: string; rubric_hits?: string[]; missing?: string[]; misconceptions?: string[] }
+  submitted_at: string
+}
+
 export type TopicDetail = {
   id: string
   name: string
