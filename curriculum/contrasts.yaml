@@ -74,3 +74,8 @@ pairs:
     topics: [tool-git-branching]
     labels: [Merge, Rebase]
     confused: Both bring one branch's work into another; keeping history as it happened versus rewriting it as a line.
+  - id: js-equality
+    anchor: js-values-types
+    topics: [js-values-types]
+    labels: [Loose equality (==), Strict equality (===), Object.is]
+    confused: All three compare values; type coercion (== converts, === doesn't) and the NaN and -0 cases decide which a situation needs.

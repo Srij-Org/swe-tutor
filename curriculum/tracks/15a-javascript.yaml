@@ -1,0 +1,55 @@
+id: javascript
+name: JavaScript foundations
+description: >
+  The JavaScript language itself, before the browser and React: running it, values and types,
+  functions, objects and arrays, closures and `this`, modules and async code. Each topic is taught
+  from the matching Python topic, so you read JavaScript as fluently as Python before frontend
+  topics lean on it. Questions run in Node.
+order: 17
+weight: 0.6
+language: javascript
+teaches_language: true
+diagnostic_level: 3
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: js-running-code
+    name: Running JavaScript
+    summary: Node and the browser console, scripts, console.log and reading what a program prints.
+    prereqs: [py-running-code@2]
+    concepts: [Node, browser console, console.log, script, semicolons, comments]
+  - id: js-values-types
+    name: JavaScript values and types
+    summary: let and const, numbers, strings, booleans, null and undefined, typeof, === versus ==, truthiness and template literals.
+    prereqs: [js-running-code, py-values-types@2]
+    concepts: [let/const, number, string, null vs undefined, typeof, === vs ==, truthiness, template literals]
+  - id: js-control-flow
+    name: JavaScript control flow
+    summary: if/else and switch, for, for...of versus for...in, while, and try/catch/throw.
+    prereqs: [js-values-types, py-loops@2]
+    concepts: [if/else, switch, for...of, for...in, while, try/catch, throw]
+  - id: js-functions
+    name: JavaScript functions
+    summary: Function declarations and expressions, arrow functions, default and rest parameters, and callbacks.
+    prereqs: [js-control-flow, py-functions@2]
+    concepts: [function declaration, arrow function, default parameters, rest parameters, callbacks, functions as values]
+  - id: js-objects-arrays
+    name: JavaScript objects and arrays
+    summary: Object and array literals, destructuring, spread, map/filter/reduce, references and JSON.
+    prereqs: [js-functions, py-dicts-sets@2]
+    concepts: [object literal, array methods, destructuring, spread, map/filter/reduce, references, JSON]
+  - id: js-closures-this
+    name: Closures, this and classes
+    summary: Scope and closures, what `this` refers to (and why arrow functions differ), and classes.
+    prereqs: [js-objects-arrays, py-classes@2]
+    concepts: [block scope, closure, this, arrow functions and this, class, methods]
+  - id: js-modules
+    name: JavaScript modules and packages
+    summary: import and export, ES modules versus CommonJS require, npm and package.json.
+    prereqs: [js-functions, py-modules@2]
+    concepts: [import, export, default export, ES modules, CommonJS, npm, package.json]
+  - id: js-async
+    name: Asynchronous JavaScript
+    summary: The event loop, callbacks, promises, async/await and handling errors in async code.
+    prereqs: [js-functions, js-objects-arrays]
+    concepts: [event loop, callback, Promise, async/await, Promise.all, rejected promises]

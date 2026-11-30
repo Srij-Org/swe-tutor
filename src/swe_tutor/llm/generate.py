@@ -14,17 +14,21 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
+from swe_tutor.engine import languages
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import open_book, prompt_runner, prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
-from swe_tutor.runner import code_runner, numeric, shell_runner, sql_runner
-from swe_tutor.runner.code_runner import extract_code, run_python, run_tests
+from swe_tutor.runner import code_runner, node_runner, numeric, shell_runner, sql_runner
+from swe_tutor.runner.code_runner import extract_code, run_code, run_tests
 
 log = logging.getLogger(__name__)
 
-CODE_TRACKS = {"python", "dsa"}
+CODE_TRACKS = {"python", "dsa", "javascript"}
+# Code tracks whose code runs in another language than Python: no debugging labs or delegating to
+# an agent (both are Python), and no code kinds at all where that language can't run.
+OTHER_LANGUAGE_TRACKS = {"javascript": node_runner.available}
 SHELL_TRACKS = {"tooling"}  # done in a sandboxed shell, not described
 MATHS_TRACKS = {"maths"}  # quick numeric answers; numpy at L3
 # Engineering tracks where reading a diff and estimating numbers are part of the job.
@@ -36,6 +40,18 @@ REVIEW_TRACKS = {"backend", "databases", "infra", "distributed", "data-eng", "ml
 def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | None = None) -> list[str]:
     """Which question kinds suit a (track, level), or a lab topic's level (`Topic.lab`). The first
     kind is the most typical."""
+    if track_id in OTHER_LANGUAGE_TRACKS:
+        kinds = [k for k in _kinds_for(track_id, level, diagnostic, None) if k != "delegate"]
+        if not OTHER_LANGUAGE_TRACKS[track_id]():
+            kinds = [k for k in kinds if k not in RUN_KINDS] or ["short", "mcq"]
+        return kinds
+    return _kinds_for(track_id, level, diagnostic, lab)
+
+
+RUN_KINDS = ("predict_output", "parsons", "code", "modify", "fix")
+
+
+def _kinds_for(track_id: str, level: int, diagnostic: bool, lab: str | None) -> list[str]:
     code = track_id in CODE_TRACKS
     if diagnostic:
         # Quick, auto-graded kinds keep the diagnostic fast and cheap.
@@ -344,7 +360,8 @@ def exploit_problem(before: code_runner.TestResult) -> str:
     return ""
 
 
-def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False) -> GeneratedItem | None:
+def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False,
+                  language: str = "python") -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't. offline: no model
     calls (questions written outside the app, engine/interview_import.py): multiple-choice keys
     aren't answered blind again, and a delegate task's agent isn't run; code is still run.
@@ -403,10 +420,10 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
         if script:  # a question about the shell: run it in the sandbox
             result = shell_runner.run_script(script)
         else:
-            code = extract_code(g.prompt)
+            code = extract_code(g.prompt, language)
             if not code:
                 return None
-            result = run_python(code, timeout=5)
+            result = run_code(code, language, timeout=5)
         if result.returncode != 0 or result.timed_out:
             return None
         # The real output is the ground truth, whatever Claude predicted.
@@ -414,22 +431,26 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
     elif g.kind == "parsons":
         if len(g.parsons_lines) < 3:
             return None
-        try:
-            compile("\n".join(g.parsons_lines), "<parsons>", "exec")
-        except SyntaxError:
-            return None
+        if language == "javascript":
+            if not node_runner.syntax_ok("\n".join(g.parsons_lines)):
+                return None
+        else:
+            try:
+                compile("\n".join(g.parsons_lines), "<parsons>", "exec")
+            except SyntaxError:
+                return None
     elif g.kind == "code":
         if not g.tests.strip() or not g.reference_answer.strip():
             return None
-        result = run_tests(g.reference_answer, g.tests)
+        result = run_tests(g.reference_answer, g.tests, language=language)
         if result.total == 0 or result.passed != result.total:
             log.info("dropping code item whose reference solution fails its tests: %s", result.error or result.output[:300])
             return None
     elif g.kind in ("modify", "fix"):
         if not (g.tests.strip() and g.reference_answer.strip() and g.starter_code.strip()):
             return None
-        fixed = run_tests(g.reference_answer, g.tests)
-        before = run_tests(g.starter_code, g.tests)
+        fixed = run_tests(g.reference_answer, g.tests, language=language)
+        before = run_tests(g.starter_code, g.tests, language=language)
         # The finished program passes; the starting one must not (or there's nothing to do).
         if fixed.total == 0 or fixed.passed != fixed.total or before.passed >= before.total:
             log.info("dropping %s item: reference %s/%s, starting code %s/%s", g.kind, fixed.passed, fixed.total,
@@ -508,7 +529,7 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
     return g
 
 
-def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
+def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str, language: str = "python") -> Item:
     data = {
         "choices": g.choices,
         "answer_index": g.answer_index,
@@ -530,6 +551,8 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str) -> Item:
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
         "key_concept": g.key_concept.strip(),
     }
+    if language != "python":  # Python is the default: older questions don't say
+        data["language"] = language
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,
                 difficulty=max(1, min(3, g.difficulty)), model=model)
 
@@ -575,6 +598,9 @@ def _topic_context(graph: Graph, topic: Topic, level: int, edges: dict[str, int]
         f"Target depth level: L{level} - {topic.levels.get(str(level), '')}\n"
         f"Prerequisites the learner has: {', '.join(known_prereqs) or 'none recorded yet'}"
     )
+    language = languages.context(graph, topic.id, edges)
+    if language:
+        context += "\n" + language
     code = source_files(topic)
     if code:
         context += (
@@ -725,12 +751,13 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
     rows = []
     topic = db.get(Topic, topic_id)
     security = topic is not None and topic.lab == "security"
+    language = languages.in_db(db, topic_id) or "python"
     for g in batch.items:
         if g.kind not in kinds:
             continue
-        valid = validate_item(g, exploit=security)
+        valid = validate_item(g, exploit=security, language=language)
         if valid is not None:
-            row = _to_row(topic_id, level, valid, model)
+            row = _to_row(topic_id, level, valid, model, language)
             if phone:
                 row.data = {**row.data, "format": "phone"}
                 untagged = Item(kind=row.kind, prompt=row.prompt, data={**row.data, "format": None})
@@ -1147,7 +1174,7 @@ def resource_items(db: Session, graph: Graph, resource: Resource, n: int = 4) ->
     model = llm._config("generate_items")[0]
     rows = []
     for g in batch.items:
-        if g.kind not in RESOURCE_KINDS or validate_item(g) is None:
+        if g.kind not in RESOURCE_KINDS or validate_item(g, language=languages.in_db(db, resource.topic_id) or "python") is None:
             continue
         # Recognising a fact is recall (L1); explaining an idea in your own words is L2.
         row = _to_row(resource.topic_id, 1 if g.kind == "mcq" else 2, g, model)
@@ -1264,13 +1291,14 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
     db.flush()
     track_id = db.get(Topic, topic_id).track_id
     allowed = check_kinds(track_id, level)
+    language = languages.in_db(db, topic_id) or "python"
     for i, (part, raw) in enumerate(zip(content.parts, data["parts"], strict=True)):
         ids = []
         for g in part.questions:
-            valid = validate_item(g) if g.kind in allowed else None
+            valid = validate_item(g, language=language) if g.kind in allowed else None
             if valid is None:
                 continue
-            row = _to_row(topic_id, level, valid, model)
+            row = _to_row(topic_id, level, valid, model, language)
             row.data = {**row.data, "lesson_id": lesson.id, "part": i, "skill": part.skill}
             db.add(row)
             db.flush()

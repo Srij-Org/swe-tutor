@@ -5,6 +5,7 @@ description: >
   NeetCode 150 categories so LeetCode practice maps directly onto them.
 order: 5
 weight: 1.0
+language: python
 diagnostic_level: 3
 default_target_level: 3
 default_required_level: 3

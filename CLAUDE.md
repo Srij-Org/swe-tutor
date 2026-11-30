@@ -73,6 +73,10 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   concept); `tests/test_curriculum.py` validates both, and `curriculum/contrasts.yaml` (confusable pairs,
   one per anchor topic, for the `contrast` kind). Track ids that get special question kinds are
   in `generate.kinds_for`.
+- **Programming language**: a track's code language is `language:` in its YAML (a topic may say
+  `language: none`); one track per language has `teaches_language: true`, and every other topic in
+  that language builds on it (`loader.language_gaps`, tested). Lessons and questions get the language,
+  and a bridge from one the learner knows, from `engine/languages.py`. Steps: curriculum/README.md.
 - **Added topics**: catch-ups and interview proposals live in `data/added-topics.yaml`, the learner's
   data; approved curriculum research goes in `curriculum/custom/added-topics.yaml`
   (`llm/curriculum_research.py`). Pass `additions=settings.added_topics_path` to every `read_tracks`/`load_curriculum`

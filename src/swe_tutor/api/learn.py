@@ -12,11 +12,12 @@ from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Attempt, Item, LearnerNote, StudySession
 from swe_tutor.db.settings_store import set_setting
-from swe_tutor.engine import mastery, prepare
+from swe_tutor.engine import languages, mastery, prepare
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import session as sess
 from swe_tutor.llm import generate, grade, tutor
 from swe_tutor.llm.client import LLMError
+from swe_tutor.runner import code_runner as runner
 from swe_tutor.runner import shell_runner, sql_runner
 from swe_tutor.runner.code_runner import run_python, run_tests
 
@@ -631,6 +632,7 @@ def chat_history(thread: str, db: Session = Depends(get_db)) -> list[dict[str, A
 class RunBody(BaseModel):
     code: str
     item_id: int | None = None
+    language: str = "python"  # without an item: "python" or "javascript"
 
 
 class ShellBody(BaseModel):
@@ -731,9 +733,13 @@ def run_code(body: RunBody, db: Session = Depends(get_db)) -> dict[str, Any]:
         if item is not None and item.application_id is not None:
             return _run_interview_code(db, item, body.code)
         if item is not None and item.kind in ("code", "modify", "fix"):
-            result = run_tests(body.code, item.data["tests"])
+            result = run_tests(body.code, item.data["tests"], language=languages.of_item(item))
             return {"mode": "tests", "passed": result.passed, "total": result.total, "error": result.error,
                     "tests": [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases],
                     "output": result.output[-4000:], "timed_out": result.timed_out}
-    r = run_python(body.code, timeout=10)
+    item = db.get(Item, body.item_id) if body.item_id is not None else None
+    language = languages.of_item(item) if item is not None else body.language
+    if language not in ("python", "javascript"):
+        raise HTTPException(422, f"Can't run {language}")
+    r = runner.run_code(body.code, language, timeout=10)
     return {"mode": "run", "stdout": r.stdout, "stderr": r.stderr, "returncode": r.returncode, "timed_out": r.timed_out}

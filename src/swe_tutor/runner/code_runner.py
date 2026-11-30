@@ -93,6 +93,15 @@ def torch_timeout(timeout: float, *texts: str) -> float:
     return max(timeout, TORCH_TIMEOUT) if uses_torch(*texts) else timeout
 
 
+def run_code(code: str, language: str = "python", timeout: float = 5.0, stdin: str = "") -> RunResult:
+    """Run a program in its language: Python here, JavaScript with Node (runner/node_runner.py)."""
+    if language == "javascript":
+        from swe_tutor.runner import node_runner
+
+        return node_runner.run_js(code, timeout=timeout, stdin=stdin)
+    return run_python(code, timeout=timeout, stdin=stdin)
+
+
 def run_python(code: str, timeout: float = 5.0, stdin: str = "") -> RunResult:
     need("runners", "Running code")
     timeout = torch_timeout(timeout, code)
@@ -189,9 +198,14 @@ def _pytest(root: Path, test_file: str, timeout: float) -> TestResult:
     return _parse_junit(report, output)
 
 
-def run_tests(solution: str, tests: str, timeout: float = 15.0) -> TestResult:
-    """Run a pytest file against solution.py and report per-test results."""
+def run_tests(solution: str, tests: str, timeout: float = 15.0, language: str = "python") -> TestResult:
+    """Run a pytest file against solution.py and report per-test results (for JavaScript, a
+    node:test file against solution.mjs)."""
     need("runners", "Running code")
+    if language == "javascript":
+        from swe_tutor.runner import node_runner
+
+        return node_runner.run_js_tests(solution, tests, timeout=timeout)
     timeout = torch_timeout(timeout, solution, tests)
     with tempfile.TemporaryDirectory(prefix="tutor-test-") as tmp:
         root = Path(tmp)
@@ -258,6 +272,7 @@ def _first_error_line(output: str) -> str:
 def extract_code(markdown: str, language: str = "python") -> str:
     """The first fenced code block in a markdown string ('' if none). Python blocks may be
     unlabelled; for another language (e.g. "bash") the block must say so."""
-    pattern = r"```(?:python|py)?\s*\n(.*?)```" if language == "python" else rf"```(?:{language}|sh)\s*\n(.*?)```"
+    labels = {"python": "(?:python|py)?", "javascript": "(?:javascript|js|mjs)"}.get(language, rf"(?:{language}|sh)")
+    pattern = rf"```{labels}\s*\n(.*?)```"
     m = re.search(pattern, markdown, re.DOTALL)
     return m.group(1) if m else ""

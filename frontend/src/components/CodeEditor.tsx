@@ -1,12 +1,13 @@
 import Editor, { loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/languages/definitions/python/register'
+import 'monaco-editor/languages/definitions/javascript/register'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { useEffect, useState } from 'react'
 import { isLight } from '../theme'
 import { LEAVE_ANSWER } from './ui'
 
-// Bundle Monaco locally (core + Python only) instead of loading it from a CDN.
+// Bundle Monaco locally (core, Python and JavaScript only) instead of loading it from a CDN.
 self.MonacoEnvironment = { getWorker: () => new editorWorker() }
 loader.config({ monaco })
 

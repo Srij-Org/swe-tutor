@@ -1,7 +1,7 @@
 import pytest
 
 from swe_tutor.config import PROJECT_ROOT
-from swe_tutor.curriculum.loader import CurriculumError, parse_track, read_tracks, validate
+from swe_tutor.curriculum.loader import CurriculumError, language_gaps, parse_track, read_tracks, validate
 
 
 def _track(topics):
@@ -48,6 +48,24 @@ def test_rejects_cycles():
 def test_rejects_duplicate_ids():
     with pytest.raises(CurriculumError, match="duplicate"):
         validate([_track([{"id": "a", "name": "A"}, {"id": "a", "name": "A2"}])])
+
+
+def test_every_topic_in_a_language_builds_on_its_basics():
+    tracks = read_tracks(PROJECT_ROOT / "curriculum")
+    assert language_gaps(tracks) == []
+    taught = {t.language for t in tracks if t.teaches_language}
+    assert {"python", "javascript"} <= taught
+
+
+def test_language_gaps_names_a_topic_that_skips_the_basics():
+    basics = parse_track({"id": "go", "name": "Go", "language": "go", "teaches_language": True,
+                          "topics": [{"id": "go-syntax", "name": "Go syntax"}]})
+    web = parse_track({"id": "web", "name": "Web", "language": "go",
+                       "topics": [{"id": "web-a", "name": "Handlers", "prereqs": ["go-syntax"]},
+                                  {"id": "web-b", "name": "Routers", "prereqs": ["web-a"]},
+                                  {"id": "web-c", "name": "Templates"}]})
+    assert language_gaps([basics, web]) == ["web-c is in go but builds on nothing in 'go'"]
+    assert language_gaps([web]) == ["track 'web' is in go, taught by 0 tracks (needs 1)"]
 
 
 def test_codebase_topics_reference_real_files():

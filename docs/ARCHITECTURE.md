@@ -14,7 +14,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
                                    ├── llm/         everything that talks to Claude
                                    │     client (routing, cost, budget) ─ prompts ─ schemas ─ generate ─ batch
                                    │     grade ─ tutor ─ resources ─ projects ─ open_book ─ prompt_runner ─ interview
-                                   ├── runner/      runs your Python and shell answers (subprocess, sandboxed
+                                   ├── runner/      runs your Python, JavaScript and shell answers (subprocess, sandboxed
                                    │                folder) and checks maths answers (sympy)
                                    ├── vault/       writes markdown notes into the Obsidian vault
                                    └── db/          SQLAlchemy models, SQLite (or Postgres for the phone),
@@ -643,7 +643,12 @@ Python tests (`code_runner.run_tests`, `run_project`) run with the network off t
 on macOS (writes kept inside the run's folder, `TMPDIR` among them), and on every OS a pytest plugin
 (`NETWORK_GUARD`) that refuses connections and name lookups beyond this machine.
 
-Every runner (Python, shell, a codebase's tests) starts its command through `runner/proc.py`,
+JavaScript (`runner/node_runner.py`) runs under Node's permission model: it can read only the
+run's folder, never writes (tests write one report file), and has no network, child processes or
+workers. On macOS it also runs inside the same `sandbox-exec` profile. Tests are a `node:test` file,
+run in-process by a small harness that writes a JUnit report.
+
+Every runner (Python, JavaScript, shell, a codebase's tests) starts its command through `runner/proc.py`,
 which ends everything the command started when it times out, not just the command itself. On Mac
 and Linux the CPU and memory limits are rlimits, and the command gets its own process group, which
 is killed. On Windows the command starts suspended inside a Job Object that holds the limits and
