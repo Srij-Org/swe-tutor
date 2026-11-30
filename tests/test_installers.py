@@ -2,8 +2,13 @@
 and checksums (scripts/tools.lock), read by install.sh (Mac, Linux) and install.ps1 (Windows).
 The Windows installer itself runs in CI (.github/workflows/test.yml, windows-install)."""
 
+import os
 import re
 import struct
+import subprocess
+import sys
+
+import pytest
 
 from swe_tutor.config import PROJECT_ROOT
 
@@ -90,3 +95,54 @@ def test_the_ml_extra_is_opt_in_remembered_and_kept_off_the_phone_and_ci():
     assert 'ml = ["torch>=' in pyproject and 'fit = ["swe-tutor[ml]"]' in pyproject
     for name in ("scripts/vercel_build.sh", ".github/workflows/test.yml", ".github/workflows/installer.yml"):
         assert "--extra" not in (PROJECT_ROOT / name).read_text(encoding="utf-8"), name
+
+
+def launcher_script(root: str) -> str:
+    """The AppleScript scripts/make_launcher.sh compiles into SWE Tutor.app, as the shell renders it."""
+    sh = (SCRIPTS / "make_launcher.sh").read_text(encoding="utf-8")
+    body = sh.split("<<OSA\n", 1)[1].split("\nOSA\n", 1)[0]
+    values = {"ROOT": root, "UV": "/usr/bin/false", "PORT": "1", "PROBE": "/"}
+    body = re.sub(r"(?<!\\)\$(ROOT|UV|PORT|PROBE)\b", lambda m: values[m.group(1)], body)
+    return body.replace("\\$", "$")
+
+
+def test_the_mac_launcher_waits_out_a_slow_start_and_never_starts_two():
+    """A start that migrates the database took 48 s (2026-11-30): the app waits up to two minutes,
+    gives up early only when the server has exited, and a Dock click while it boots doesn't start
+    another server."""
+    script = launcher_script("/x")
+    wait = script.split("on waitForTutor()", 1)[1].split("end waitForTutor", 1)[0]
+    tries, delay = re.search(r"repeat (\d+) times", wait).group(1), re.search(r"delay ([\d.]+)", wait).group(1)
+    assert int(tries) * float(delay) >= 120
+    assert "if not tutorStarting() then return serverUp()" in wait
+    open_tutor = script.split("on openTutor()", 1)[1].split("end openTutor", 1)[0]
+    assert open_tutor.index("if not tutorStarting() then") < open_tutor.index("nohup")
+    assert "echo $! > \" & pidFile" in open_tutor and "/tmp/swe-tutor.log" in open_tutor
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="SWE Tutor.app is the Mac launcher")
+def test_the_mac_launcher_sees_a_tutor_that_is_still_starting(tmp_path):
+    compiled = tmp_path / "launcher.scpt"
+    subprocess.run(["osacompile", "-o", compiled, "-e", launcher_script(str(tmp_path / "nowhere"))], check=True)
+    pid_file = tmp_path / "tutor.pid"
+
+    def starting() -> bool:
+        ask = [
+            f'set s to load script POSIX file "{compiled}"',
+            f'set pidFile of s to "{pid_file}"',
+            "tell s to tutorStarting()",
+        ]
+        out = subprocess.run(["osascript", *sum((["-e", line] for line in ask), [])], capture_output=True, text=True)
+        return out.stdout.strip() == "true"
+
+    assert not starting()  # no pid file, no tutor
+    pid_file.write_text(f"{os.getpid()}\n")
+    assert not starting()  # a pid reused by something else
+    booting = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "tutor", "--no-browser"])
+    try:
+        pid_file.write_text(f"{booting.pid}\n")
+        assert starting()
+    finally:
+        booting.kill()
+        booting.wait()
+    assert not starting()  # it exited: the app shows "didn't start" at once
