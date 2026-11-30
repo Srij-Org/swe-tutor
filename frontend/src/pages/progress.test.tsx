@@ -31,7 +31,23 @@ const PROGRESS = {
   best_week: { ...week, week: '2026-10-26' },
   best: [],
   worst: [],
-  tracks: [],
+  tracks: [
+    { track_id: 'python', name: 'Python', done: 2, total: 10, depth_fraction: 0.3, levels_left: 20 },
+    { track_id: 'systems', name: 'Systems', done: 0, total: 5, depth_fraction: 0, levels_left: 10 },
+  ],
+  forecast: {
+    levels_left: 30, per_week: 1, weeks_at_pace: 30, minutes_per_level: 60, weeks_at_target: 4.3,
+    weekly_minutes: 420, minutes_today: 30, default_track: 'systems',
+    tracks: [
+      { track_id: 'systems', levels_left: 10, recent: 4, per_week: 1, weeks: 10 },
+      { track_id: 'python', levels_left: 20, recent: 0, per_week: 0, weeks: null },
+    ],
+  },
+  practice_accuracy: { recent: null, aim: 0.85 },
+  facts: {
+    total_minutes: 2465, study_days: 63, questions: 1284, first_right: 0.72,
+    longest_streak: 12, current_streak: 4, best_hour: { hour: 20, right: 0.81, answers: 140 },
+  },
   milestones: [{ label: 'First level learned', day: '2026-10-27' }],
   time_by_kind: [],
   correct_score: 0.8,
@@ -115,6 +131,33 @@ describe('Progress', () => {
     expect(await screen.findByRole('heading', { name: 'Progress' })).toBeTruthy()
     expect(screen.getByText('1 confirmed by a spaced review')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Replay' })).toBeNull()
+  })
+
+  it('says when your current track is done at today\'s rate, your weekly target and hours you type', async () => {
+    brainView.drawable = false
+    show()
+    const track = await screen.findByRole('combobox', { name: 'Track' })
+    expect((track as HTMLSelectElement).value).toBe('systems') // most learned lately
+    const finish = within(track.closest('section') as HTMLElement)
+    expect(finish.getByText('about 3 weeks')).toBeTruthy() // 10 levels x 60 min / (30 min x 7 days)
+    expect(finish.getByText('about 1 week')).toBeTruthy() // 600 min / 420 a week
+    expect(finish.getByText((_, el) => el?.tagName === 'P' && el.textContent === '7 h a week · change')).toBeTruthy()
+    const typed = finish.getByRole('textbox', { name: 'Hours a week' })
+    fireEvent.change(typed, { target: { value: '2-3' } })
+    expect(finish.getByText('about 3–5 weeks')).toBeTruthy() // 600 min at 180 or 120 a week
+
+    fireEvent.change(track, { target: { value: 'python' } })
+    expect(finish.getByText('about 7 weeks to 2 months')).toBeTruthy() // 1200 min at 180 or 120 a week
+  })
+
+  it('shows a few fun facts', async () => {
+    brainView.drawable = false
+    show()
+    const facts = within((await screen.findByRole('heading', { name: 'Fun facts' })).closest('.frame') as HTMLElement)
+    expect(facts.getByText('across 63 days')).toBeTruthy()
+    expect(facts.getByText('72% right first go')).toBeTruthy()
+    expect(facts.getByText('now 4 days')).toBeTruthy()
+    expect(facts.getByText('81% right first go then, over 140 answers')).toBeTruthy()
   })
 
   it('counts every day from the first to the last', () => {

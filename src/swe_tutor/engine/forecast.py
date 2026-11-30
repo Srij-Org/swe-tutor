@@ -2,7 +2,9 @@
 
 Pure functions over numbers stats.progress already has: levels left per track, net levels learned
 in the last RECENT_WEEKS, and minutes studied then. Two answers: at your recent pace, and at your
-weekly target (minutes per level from your recent study). Watching progress toward a goal helps
+weekly target (minutes per level from your recent study). Per track, the Progress page reuses the
+overall minutes per level (study time isn't kept per track) against today's minutes, your weekly
+target or hours you type in. Watching progress toward a goal helps
 reach it (Harkin et al., 2016); an honest date helps choose what to go deep on.
 """
 
@@ -15,9 +17,11 @@ def _weeks(left: int, per_week: float) -> float | None:
     return round(left / per_week, 1) if per_week > 0 and left > 0 else (0.0 if left <= 0 else None)
 
 
-def forecast(tracks: dict[str, int], recent: dict[str, int], minutes: int, weekly_minutes: int) -> dict:
+def forecast(
+    tracks: dict[str, int], recent: dict[str, int], minutes: int, weekly_minutes: int, minutes_today: int = 0
+) -> dict:
     """tracks: levels left per track; recent: net levels learned per track in the last RECENT_WEEKS;
-    minutes: minutes studied in that time; weekly_minutes: your weekly target."""
+    minutes: minutes studied in that time; weekly_minutes: your weekly target; minutes_today: so far today."""
     left = sum(max(0, n) for n in tracks.values())
     learned = sum(max(0, n) for n in recent.values())
     per_week = learned / RECENT_WEEKS
@@ -27,19 +31,27 @@ def forecast(tracks: dict[str, int], recent: dict[str, int], minutes: int, weekl
         {
             "track_id": t,
             "levels_left": n,
+            "recent": recent.get(t, 0),
             "per_week": round(recent.get(t, 0) / RECENT_WEEKS, 2),
             "weeks": _weeks(n, recent.get(t, 0) / RECENT_WEEKS),
         }
         for t, n in tracks.items()
         if n > 0
     ]
+    rows.sort(key=lambda r: (r["weeks"] is None, r["weeks"] or 0))
+    # The track you've been learning most in lately is "your current track"; else the soonest done.
+    lately = max(rows, key=lambda r: r["recent"], default=None)
+    current = lately if lately and lately["recent"] > 0 else (rows[0] if rows else None)
     return {
         "levels_left": left,
         "per_week": round(per_week, 2),
         "weeks_at_pace": _weeks(left, per_week),
         "minutes_per_level": minutes_per_level,
         "weeks_at_target": at_target,
-        "tracks": sorted(rows, key=lambda r: (r["weeks"] is None, r["weeks"] or 0)),
+        "weekly_minutes": weekly_minutes,
+        "minutes_today": minutes_today,
+        "default_track": current["track_id"] if current else None,
+        "tracks": rows,
     }
 
 

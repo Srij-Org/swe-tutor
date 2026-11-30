@@ -764,7 +764,21 @@ export type ProgressData = {
     weeks_at_pace: number | null
     minutes_per_level: number | null
     weeks_at_target: number | null
-    tracks: { track_id: string; levels_left: number; per_week: number; weeks: number | null }[]
+    weekly_minutes: number
+    minutes_today: number
+    /** The track you've learned most in lately, else the soonest done. */
+    default_track: string | null
+    tracks: { track_id: string; levels_left: number; recent: number; per_week: number; weeks: number | null }[]
+  }
+  /** All-time numbers for fun (engine/stats.py _facts); best_hour waits for enough answers at one hour. */
+  facts: {
+    total_minutes: number
+    study_days: number
+    questions: number
+    first_right: number | null
+    longest_streak: number
+    current_streak: number
+    best_hour: { hour: number; right: number | null; answers: number } | null
   }
   /** First-go practice right lately, against the aim (engine/difficulty.py). */
   practice_accuracy: { recent: number | null; aim: number }
