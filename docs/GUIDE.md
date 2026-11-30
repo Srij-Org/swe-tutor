@@ -17,6 +17,10 @@ Almost everything is a question, because answering from memory is what makes thi
   Each topic has a *target* level, the depth worth reaching.
 - **Prerequisites**: some topics need others first. A topic opens once the topics it needs are deep
   enough. The set of topics you can start right now is your **frontier**.
+- **Languages**: questions are written in Python unless a topic is about another language. Before
+  topics written in another language (frontend topics are in JavaScript), you learn that language's
+  basics in its own track. Once you know Python well, those basics are taught side by side with
+  Python. JavaScript questions run in Node, as Python ones run in Python.
 - **Reviews** are quick questions on things you've learned, timed so each comes back just as you're
   about to forget it. A level only shows as confirmed (✅) after a review of that level itself goes
   right. Getting a related question right moves a review's date, but never confirms it for you.

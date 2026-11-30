@@ -522,6 +522,7 @@ export function ItemStep({
         <FeedbackView
           result={result}
           kind={item.kind}
+          language={item.language}
           level={item.level}
           topic={data.topic}
           onContinue={onContinue}
@@ -673,9 +674,12 @@ export function FeedbackView({
   onNewToMe,
   past = false,
   continueLabel = 'Continue',
+  language = 'python',
 }: {
   result: AnswerResult
   kind: string
+  /** The language a code answer is in, for the model answer's highlighting. */
+  language?: string
   level: number
   topic: { id: string; track_id: string }
   onContinue: () => void
@@ -895,7 +899,7 @@ export function FeedbackView({
             {f.reference_answer && kind !== 'mcq' && (
               <>
                 <p className="text-sm font-medium text-muted">Model answer</p>
-                <Markdown>{kind === 'code' ? '```python\n' + f.reference_answer + '\n```' : f.reference_answer}</Markdown>
+                <Markdown>{kind === 'code' ? '```' + language + '\n' + f.reference_answer + '\n```' : f.reference_answer}</Markdown>
               </>
             )}
           </div>

@@ -1261,6 +1261,8 @@ def item_payload(item: Item) -> dict[str, Any]:
         p.update(files=item.data.get("files", {}), task=item.data.get("task"), minutes=item.data.get("minutes"))
     if item.kind in ("code", "modify", "fix"):  # modify/fix: the program to change or debug
         p["starter_code"] = item.data.get("starter_code", "")
+    if language := item.data.get("language"):  # not Python: the editor and Run use it
+        p["language"] = language
     if item.kind in ("fix", "debug") and code_runner.EXPLOIT_TEST in item.data.get("tests", ""):
         p["security"] = True  # an attack to stop (the security lab): its exploit tests stay hidden
     if card := open_book.reference(item):  # the facts to look up, never the answer (llm/open_book.py)

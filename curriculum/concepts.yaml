@@ -9,19 +9,19 @@ concepts:
   - id: control-flow
     name: Control flow
     definition: "The order in which a program's statements run - branching, looping, returning and raising."
-    topics: [py-running-code, py-expressions, py-conditionals, py-loops, py-functions, py-errors, sys-how-code-runs]
+    topics: [py-running-code, py-expressions, py-conditionals, py-loops, py-functions, py-errors, sys-how-code-runs, js-control-flow]
   - id: types
     name: Types and type systems
     definition: "What kinds of values exist and which operations are valid on them, checked at runtime or before it."
-    topics: [py-values-types, py-expressions, py-typing, fe-typescript, be-validation, sys-binary-data, tool-linting]
+    topics: [py-values-types, py-expressions, py-typing, js-values-types, fe-typescript, be-validation, sys-binary-data, tool-linting]
   - id: collections
     name: Sequences and collections
     definition: "Ways of grouping many values - arrays, strings, lists, maps and sets - and the cost of each operation on them."
-    topics: [py-strings, py-lists, py-dicts-sets, py-comprehensions, dsa-arrays-hashing, dsa-two-pointers, dsa-sliding-window, dsa-linked-lists, py-numpy]
+    topics: [py-strings, py-lists, py-dicts-sets, py-comprehensions, js-objects-arrays, dsa-arrays-hashing, dsa-two-pointers, dsa-sliding-window, dsa-linked-lists, py-numpy]
   - id: functions-composition
     name: Functions and composition
     definition: "Packaging behaviour into named, reusable units and building bigger behaviour by combining them."
-    topics: [py-functions, py-higher-order, py-recursion, fe-javascript, py-context-managers, py-idioms]
+    topics: [py-functions, py-higher-order, py-recursion, js-functions, js-closures-this, fe-javascript, py-context-managers, py-idioms]
   - id: state-mutability
     name: State and mutability
     definition: "Data that changes over time, who can change it, and the bugs that shared changeable state causes."
@@ -33,7 +33,7 @@ concepts:
   - id: modularity
     name: Modularity and packages
     definition: "Splitting code into modules and packages with clear boundaries and dependencies between them."
-    topics: [py-modules, py-oop-design, tool-envs, be-web-frameworks, cb-architecture]
+    topics: [py-modules, js-modules, py-oop-design, tool-envs, be-web-frameworks, cb-architecture]
   - id: iteration-laziness
     name: Iteration and laziness
     definition: "Processing items one at a time, and only computing values when they are actually needed."
@@ -172,7 +172,7 @@ concepts:
   - id: compilation
     name: Compilation and interpretation
     definition: "How source code becomes something a machine runs - compilers, interpreters, bytecode and transpilers."
-    topics: [sys-how-code-runs, py-running-code, fe-typescript, fe-javascript]
+    topics: [sys-how-code-runs, py-running-code, js-running-code, fe-typescript, fe-javascript]
   - id: memory-storage
     name: Memory and storage hierarchy
     definition: "Registers to RAM to disk to network - each level bigger and slower, which shapes every performance decision."
@@ -184,7 +184,7 @@ concepts:
   - id: async-events
     name: Asynchronous and event-driven processing
     definition: "Reacting to events and doing slow work without blocking everything else."
-    topics: [py-async, sys-io-models, be-background-jobs, ds-queues-streams, de-streaming, net-realtime]
+    topics: [py-async, js-async, sys-io-models, be-background-jobs, ds-queues-streams, de-streaming, net-realtime]
   - id: latency-throughput
     name: Latency and throughput
     definition: "How long one request takes versus how many you can handle - the two numbers every system trades off."

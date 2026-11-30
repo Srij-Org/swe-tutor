@@ -341,10 +341,10 @@ def _right_answer_parts(item: Item) -> str:
         parts.append("\n".join(f"{i + 1}. **{labels[c['answer_index']]}**" + (f": {c['why']}" if c.get("why") else "")
                                for i, c in enumerate(d.get("contrast_cases", [])) if 0 <= c["answer_index"] < len(labels)))
     elif item.kind == "parsons":
-        parts.append(_fence("\n".join(d.get("lines", []))))
+        parts.append(_fence("\n".join(d.get("lines", [])), d.get("language") or "python"))
     elif d.get("reference_answer"):
         ref = d["reference_answer"]
-        lang = {"shell": "bash", "sql": "sql"}.get(item.kind, "python")
+        lang = {"shell": "bash", "sql": "sql"}.get(item.kind, d.get("language") or "python")
         parts.append(_fence(ref, lang) if item.kind in ("code", "modify", "fix", "shell", "sql") and "```" not in ref
                      else _clip(ref, 4000))
     if d.get("rubric") and item.kind in ("short", "scenario", "design", "review_diff"):
