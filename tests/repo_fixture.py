@@ -144,7 +144,9 @@ def bank() -> dict[str, Any]:
             "hook": "Every request passes through three files.",
             "parts": [{
                 "skill": "Find the handler", "explanation_md": "Requests arrive in the API module.",
-                "snippets": [{"file": "app/api.py", "start": 4, "end": 5}],
+                "snippets": [{"file": "app/api.py", "start": 4, "end": 5,
+                              "explain": "`def handle_post_order(request)` is the function the web framework calls "
+                                         "for POST /orders.\n\nWhat it shows: a request enters here."}],
                 "worked_example": {"problem": "Where does POST /orders start?",
                                    "steps": [{"subgoal": "Find the route", "step": "Open app/api.py",
                                               "why_prompt": "Why there?", "why_answer": "It holds the handler."}],

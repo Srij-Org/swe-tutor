@@ -341,8 +341,30 @@ def _lang(file: str) -> str:
 
 
 def render_snippet(s: dict[str, Any]) -> str:
-    """A snippet as markdown, headed by where it's from."""
-    return f"`{s['file']}` lines {s['start']}-{s['end']}:\n\n```{s.get('lang', '')}\n{s['text']}\n```"
+    """A snippet as markdown, headed by where it's from; in a lesson, its `explain` text follows in an
+    ```explain fence (what each line does and why, then "What it shows:")."""
+    md = f"`{s['file']}` lines {s['start']}-{s['end']}:\n\n```{s.get('lang', '')}\n{s['text']}\n```"
+    if s.get("explain"):
+        md += f"\n\n```explain\n{s['explain']}\n```"
+    return md
+
+
+def lesson_snippet(ground: Grounding, raw: Any, where: str) -> dict[str, Any] | None:
+    """A lesson's snippet with its `explain` text. Missing, it's a warning (older banks still import);
+    one that would close its fence (a triple backtick) is an error. Questions' snippets carry none:
+    an explanation under a prompt could give the answer away."""
+    s = ground.snippet(raw, where)
+    if s is None:
+        return None
+    explain = _text(raw.get("explain")) if isinstance(raw, dict) else ""
+    if not explain:
+        ground.report.warnings.append(Problem(ground.file, where, "no 'explain': say what each line does and why, "
+                                              "then 'What it shows:'"))
+        return s
+    if "```" in explain:
+        ground.error(where, "'explain' can't hold a code fence: use single backticks only")
+        return None
+    return {**s, "explain": explain}
 
 
 def _clean(v: Any) -> str:
@@ -1146,7 +1168,7 @@ def build_lesson(files: RepoFiles, raw: dict[str, Any], file: str, ground: Groun
     for i, part in enumerate(raw.get("parts") or []):
         pw = f"{where}.parts[{i}]"
         snippets = [sn for j, raw_s in enumerate(part.get("snippets") or [])
-                    if (sn := ground.snippet(raw_s, f"{pw}.snippets[{j}]"))]
+                    if (sn := lesson_snippet(ground, raw_s, f"{pw}.snippets[{j}]"))]
         if len(snippets) != len(part.get("snippets") or []):
             return None
         explanation = _text(part.get("explanation_md"))

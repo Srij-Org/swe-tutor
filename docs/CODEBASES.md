@@ -152,7 +152,11 @@ Everything that points at the code is a **ref**, checked at the pinned commit:
 ```
 
 A **snippet** is a ref with lines that's quoted: its `text` is filled in from the file (or, if you
-give it, must be exactly those lines). At most 80 lines. Evidence for a reason may also be
+give it, must be exactly those lines). At most 80 lines. A lesson's snippet also has `explain`:
+Markdown shown in an `explain` block straight under the code, going through it line by line (what
+each line or small group does and why, naming every library call, constant and argument a learner
+might not know), then a "What it shows:" sentence tying it to the idea. Single backticks only.
+Without it the snippet still imports, with a warning; a code fence inside it is an error. Evidence for a reason may also be
 `{commit: <sha>, note: …}` (must be in the repo) or `{pr: https://github.com/…/pull/12, note: …}`.
 
 ### profile.yaml
@@ -265,7 +269,15 @@ lessons:
     parts:                            # 1-4, one small skill each
       - skill: Find the handler
         explanation_md: About 150 words at most.
-        snippets: [{file: app/api.py, start: 4, end: 5}]     # shown after the explanation
+        snippets:                     # shown after the explanation, each followed by its explain
+          - file: app/api.py
+            start: 4
+            end: 5
+            explain: |
+              `def handle_post_order(request)` is the function the web framework calls for
+              POST /orders; `request` is the incoming HTTP request. …
+
+              What it shows: a request enters the app here, in the API layer.
         worked_example:
           problem: Where does POST /orders start?
           steps: [{subgoal: Find the route, step: Open app/api.py, why_prompt: Why there?, why_answer: …}]
@@ -323,6 +335,8 @@ questions:
 - **Ground everything.** Every file, folder, symbol and line range must be in the repo at
   `repo.commit`. Quote code only through snippets, never pasted into prose (the import can't check
   pasted code, and a private repo's prose reaches the vault).
+- **Explain every lesson snippet.** Each one in a lesson gets `explain` (see References to the code), so no
+  code is shown without saying what it does. Question snippets get none.
 - **Provenance is honest.** `documented`: written in the repo (a doc, ADR, README or comment),
   with that place as evidence. `history`: from a commit message or PR discussion, with the commit
   or PR as evidence. Otherwise `inferred`. A question about an inferred decision can't be multiple
