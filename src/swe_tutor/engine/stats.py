@@ -210,6 +210,41 @@ MILESTONE_COUNTS = (10, 25, 50, 100, 200)
 _SCORED_OUT = ("pretest", "diagnostic")
 
 
+# Hours of the day with fewer first tries than this aren't named as your best: too few to tell.
+BEST_HOUR_MIN = 20
+
+
+def longest_run(days: set[date]) -> int:
+    """The most days in a row in the set."""
+    return max((next(n for n in itertools.count() if d + timedelta(days=n) not in days)
+                for d in days if d - timedelta(days=1) not in days), default=0)
+
+
+def _facts(attempts: list[Attempt], scored: list[Attempt], first: list[Attempt], minutes: dict[date, int],
+           today: date) -> dict:
+    """A few all-time numbers for the Progress page: time studied, questions answered, streaks and
+    the hour of day your first tries go best (once an hour has BEST_HOUR_MIN of them)."""
+    days = {_local_day(a.created_at) for a in attempts}
+    current = 0
+    start = today if today in days else today - timedelta(days=1)
+    while start - timedelta(days=current) in days:
+        current += 1
+    by_hour: dict[int, list[Attempt]] = defaultdict(list)
+    for a in first:
+        by_hour[scheduler._as_utc(a.created_at).astimezone().hour].append(a)
+    hours = [(h, ats) for h, ats in by_hour.items() if len(ats) >= BEST_HOUR_MIN]
+    best = max(hours, key=lambda h: (_pct_right(h[1]), len(h[1])), default=None)
+    return {
+        "total_minutes": sum(minutes.values()),
+        "study_days": len(days),
+        "questions": len(scored),
+        "first_right": _pct_right(first),
+        "longest_streak": longest_run(days),
+        "current_streak": current,
+        "best_hour": {"hour": best[0], "right": _pct_right(best[1]), "answers": len(best[1])} if best else None,
+    }
+
+
 def _monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
@@ -276,9 +311,9 @@ def progress(db: Session, graph: Graph) -> dict:
     accuracy = [{"week": w.isoformat(), "right": _pct_right(weekly.get(w, [])), "count": len(weekly.get(w, []))}
                 for w in shown]
 
-    # Study minutes per day, for the consistency calendar.
+    # Study minutes per day, all time (for the fun facts; the calendar shows the last PROGRESS_WEEKS).
     minutes: dict[date, int] = defaultdict(int)
-    sessions = _sessions_since(db, datetime.now(UTC) - timedelta(weeks=PROGRESS_WEEKS + 1))
+    sessions = _sessions_since(db, datetime(1970, 1, 1, tzinfo=UTC))
     by_session = minutes_by_session(db, sessions)
     for s in sessions:
         minutes[_local_day(s.started_at)] += by_session[s.id]
@@ -307,7 +342,7 @@ def progress(db: Session, graph: Graph) -> dict:
               if not is_drill_track(t["track_id"]) and not is_repo_track(t["track_id"])}
     ahead = forecast.forecast(taught, {k: v for k, v in recent.items() if k in taught},
                               sum(m for d, m in minutes.items() if d > since),
-                              get_setting(db, "weekly_target_minutes") or 0)
+                              get_setting(db, "weekly_target_minutes") or 0, minutes.get(today, 0))
     practice = [a for a in scored if a.context == "practice"][-difficulty.WINDOW * 2:]
 
     # Best and worst topics.
@@ -392,6 +427,7 @@ def progress(db: Session, graph: Graph) -> dict:
         "worst": worst,
         "tracks": tracks,
         "forecast": ahead,
+        "facts": _facts(attempts, scored, list(first.values()), minutes, today),
         # How often first-go practice has been right lately, against the aim (engine/difficulty.py).
         "practice_accuracy": {"recent": round(_pct_right(practice), 3) if len(practice) >= difficulty.MIN_ANSWERS
                               else None, "aim": difficulty.TARGET},

@@ -62,8 +62,12 @@ while too many are half-finished (8 by default), and your sessions finish those 
 says when that's happening.
 
 **Ahead** (Progress) says how long until you reach every target: at the pace of your last four
-weeks, and at your weekly target. Practice questions get a little easier or harder to keep you
-right about 85% of the time, the level where learning is fastest; Progress shows where you are.
+weeks, and at your weekly target. Below that it takes one track (the one you've learned most in
+lately; pick another from the list) and says when it's done at today's rate, at your weekly target,
+and at hours a week you type, alone or as a range like 2-3. **Fun facts** below it add up your study
+time, questions answered, longest streak and the hour of day you answer best. Practice questions get
+a little easier or harder to keep you right about 85% of the time, the level where learning is
+fastest; Progress shows where you are.
 
 **Daily reminder** (Plan → Study rhythm): pick a time and press *Add to Calendar*. It's an event with an alert
 in your own calendar, so it reminds you even when the tutor isn't open, and reaches your phone if

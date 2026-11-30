@@ -6,8 +6,9 @@
 import { CLOUD } from '../mode'
 import { plural } from '../text'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import clsx from 'clsx'
-import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, Mountain, NotebookPen, Play, RotateCcw, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
+import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, ListChecks, Mountain, NotebookPen, Play, RotateCcw, Sparkles, Sunrise, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { PageTabs } from '../components/PageTabs'
 import { StatsPage } from './Stats'
@@ -129,18 +130,56 @@ export function ProgressPage() {
         </div>
 
         <Forecast p={p} />
+        <FunFacts p={p} />
         <TimeByKind p={p} />
       </div>
     </div>
   )
 }
 
-/** A number of weeks as words: "about 6 weeks", "about 14 months". */
+/** A number of weeks as words: "about 6 weeks", "about 14 months", "about 3 years". */
 export function horizon(weeks: number | null): string {
   if (weeks === null) return 'not yet known'
   if (weeks === 0) return 'reached'
   if (weeks < 9) return `about ${plural(Math.max(1, Math.round(weeks)), 'week')}`
-  return `about ${plural(Math.round(weeks / 4.35), 'month')}`
+  const months = Math.round(weeks / 4.35)
+  if (months <= 24) return `about ${plural(months, 'month')}`
+  return `about ${plural(Math.round(weeks / 52.18), 'year')}`
+}
+
+/** Two horizons as one: "about 5–8 weeks", or "about 6 weeks to 5 months" across units. */
+export function horizonRange(soon: number | null, late: number | null): string {
+  if (soon === null || late === null) return 'not yet known'
+  const a = horizon(soon)
+  const b = horizon(late)
+  if (a === b) return a
+  const [, n1, unit1] = a.match(/^about (\d+) (\w+?)s?$/) ?? []
+  const [, n2, unit2] = b.match(/^about (\d+) (\w+?)s?$/) ?? []
+  if (unit1 && unit1 === unit2) return `about ${n1}–${n2} ${unit2}s`
+  return `${a} to ${b.replace(/^about /, '')}`
+}
+
+/** Weeks to learn `levels` at `minutesPerLevel`, studying `weeklyMinutes` a week. */
+export function weeksAt(levels: number, minutesPerLevel: number | null, weeklyMinutes: number): number | null {
+  if (levels <= 0) return 0
+  if (!minutesPerLevel || !(weeklyMinutes > 0)) return null
+  return Math.round(((levels * minutesPerLevel) / weeklyMinutes) * 10) / 10
+}
+
+/** "3", "2-3", "2–3" or "2 to 3" hours a week, lowest first; null for anything else. */
+export function parseHours(text: string): [number, number] | null {
+  const m = text.trim().match(/^(\d+(?:\.\d+)?)\s*(?:(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?$/i)
+  if (!m) return null
+  const a = Number(m[1])
+  const b = m[2] === undefined ? a : Number(m[2])
+  if (!(a > 0) || !(b > 0)) return null
+  return a <= b ? [a, b] : [b, a]
+}
+
+/** An hour of the day, 0-23, as "8 pm". */
+export function hourLabel(hour: number): string {
+  const h = hour % 12 === 0 ? 12 : hour % 12
+  return `${h} ${hour < 12 ? 'am' : 'pm'}`
 }
 
 /** How long until every target (the depth plan's, if you have one): at your recent pace and at your weekly target. */
@@ -168,6 +207,7 @@ function Forecast({ p }: { p: ProgressData }) {
           <p className="text-xs text-muted">aim: about {Math.round(acc.aim * 100)}%; questions get easier or harder to keep you near it</p>
         </div>
       </div>
+      <TrackFinish p={p} names={names} />
       <ul className="mt-5 space-y-1 text-sm">
         {f.tracks.slice(0, 6).map((t) => (
           <li key={t.track_id} className="flex justify-between gap-4">
@@ -176,6 +216,108 @@ function Forecast({ p }: { p: ProgressData }) {
           </li>
         ))}
       </ul>
+    </Card>
+  )
+}
+
+const HOURS_KEY = 'tutor.progressHours'
+
+function savedHours(): string {
+  try {
+    return localStorage.getItem(HOURS_KEY) ?? '2-3'
+  } catch {
+    return '2-3'
+  }
+}
+
+/** One track's finish: the one you've learned most in lately (or any you pick), at today's rate,
+ * at your weekly target, and at hours a week you type. Uses your recent minutes per level. */
+function TrackFinish({ p, names }: { p: ProgressData; names: Map<string, string> }) {
+  const f = p.forecast
+  const [picked, setPicked] = useState<string | null>(null)
+  const [typed, setTyped] = useState(savedHours)
+  const row = f.tracks.find((t) => t.track_id === (picked ?? f.default_track)) ?? f.tracks[0]
+  if (!row) return null
+  const range = parseHours(typed)
+  const type = (v: string) => {
+    setTyped(v)
+    try {
+      localStorage.setItem(HOURS_KEY, v)
+    } catch {
+      // Not remembered: fine.
+    }
+  }
+  return (
+    <section aria-label="Finishing one track" className="mt-5 border-t border-border pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-sm">
+          Track
+          <select className="field min-w-0 max-w-full truncate px-2 py-1" value={row.track_id} onChange={(e) => setPicked(e.target.value)}>
+            {f.tracks.map((t) => (
+              <option key={t.track_id} value={t.track_id}>
+                {names.get(t.track_id) ?? t.track_id}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-xs text-muted">
+          {plural(row.levels_left, 'level')} left · {plural(row.recent, 'level')} learned in the last four weeks
+        </p>
+      </div>
+      <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <div>
+          <p className="eyebrow text-muted">at today's rate</p>
+          <p className="mt-1 font-display text-xl font-medium">
+            {f.minutes_today ? horizon(weeksAt(row.levels_left, f.minutes_per_level, f.minutes_today * 7)) : 'study today to see'}
+          </p>
+          <p className="text-xs text-muted">{f.minutes_today} min so far today, as if every day were like it</p>
+        </div>
+        <div>
+          <p className="eyebrow text-muted">at your weekly target</p>
+          <p className="mt-1 font-display text-xl font-medium">{horizon(weeksAt(row.levels_left, f.minutes_per_level, f.weekly_minutes))}</p>
+          <p className="text-xs text-muted">
+            {f.weekly_minutes % 60 ? hours(f.weekly_minutes) : `${f.weekly_minutes / 60} h`} a week{!CLOUD && <> · <Link to="/plan" className="underline">change</Link></>}
+          </p>
+        </div>
+        <div>
+          <label className="eyebrow flex items-center gap-1.5 text-muted">
+            at
+            <input
+              aria-label="Hours a week"
+              className="field w-16 px-1.5 py-0.5 text-center normal-case"
+              value={typed}
+              onChange={(e) => type(e.target.value)}
+            />
+            hours a week
+          </label>
+          <p className="mt-1 font-display text-xl font-medium">
+            {range
+              ? horizonRange(weeksAt(row.levels_left, f.minutes_per_level, range[1] * 60), weeksAt(row.levels_left, f.minutes_per_level, range[0] * 60))
+              : 'type hours, like 2-3'}
+          </p>
+        </div>
+      </div>
+      {!f.minutes_per_level && <p className="mt-2 text-xs text-muted">Not yet known until you've learned a level or two in the last four weeks.</p>}
+    </section>
+  )
+}
+
+/** A few all-time numbers, for fun: time studied, questions answered, streaks, and your best hour. */
+function FunFacts({ p }: { p: ProgressData }) {
+  const x = p.facts
+  if (!x || !x.questions) return null
+  return (
+    <Card className="mt-6">
+      <SectionHeader icon={Sparkles} title="Fun facts" subtitle="All time." />
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatTile icon={Clock} label="Time studied" value={hours(x.total_minutes)} note={`across ${plural(x.study_days, 'day')}`} />
+        <StatTile icon={ListChecks} label="Questions answered" value={x.questions.toLocaleString()} note={`${pct(x.first_right)} right first go`} />
+        <StatTile icon={CalendarCheck} label="Longest streak" value={plural(x.longest_streak, 'day')} note={`now ${plural(x.current_streak, 'day')}`} />
+        {x.best_hour && (
+          <StatTile icon={Sunrise} label="Your best hour" value={hourLabel(x.best_hour.hour)}
+            note={`${pct(x.best_hour.right)} right first go then, over ${x.best_hour.answers} answers`} />
+        )}
+      </div>
     </Card>
   )
 }
