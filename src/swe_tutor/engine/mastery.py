@@ -72,7 +72,8 @@ def attempt_evidence(
 ) -> Evidence:
     """Turn a graded attempt into evidence for the mastery update.
 
-    - "I don't know" is a clear, honest signal: score 0 at slightly reduced weight.
+    - "I don't know" is a clear, honest signal: score 0 at slightly reduced weight (always less
+      than a wrong answer in the same place, so try-first and checks halve it too).
     - Seeing the full solution (assisted) caps the score: the learner didn't produce it.
     - Hints reduce the score credited (each hint takes 20%, down to 30%).
     - A correct answer given with the lowest confidence may be a guess: less weight.
@@ -84,7 +85,8 @@ def attempt_evidence(
     """
     coding = context == "coding"
     if dont_know:
-        return Evidence(0.0, DIRECT_WEIGHT * 0.75 * (0.5 if coding else 1), can_unlearn=not coding)
+        low_stakes = coding or context in ("try_first", "check")
+        return Evidence(0.0, DIRECT_WEIGHT * 0.75 * (0.5 if low_stakes else 1), can_unlearn=not coding)
     s = max(0.0, min(1.0, score))
     w = DIRECT_WEIGHT
     if assisted:

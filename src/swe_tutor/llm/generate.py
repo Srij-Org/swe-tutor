@@ -971,7 +971,7 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
         f"{_topic_context(graph, topic, item.level, mastery.topic_edges(db))}\n\n{situation}"
         f"{learner_notes.for_claude(db, item.topic_id, item.level)}\n"
         f"Write 1 new question that tests the same idea"
-        f"{', and specifically whether that misconception is now fixed' if missed else ''}, in a different "
+        f"{', and specifically whether they can now produce the answer' if attempt.dont_know else ', and specifically whether that misconception is now fixed' if missed else ''}, in a different "
         f"situation (different example, numbers or context), so it can't be answered by remembering the "
         f"original. Allowed kinds, in order of preference: {', '.join(kinds)}.",
         kinds,

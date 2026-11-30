@@ -65,6 +65,13 @@ def test_evidence_modifiers():
     assert attempt_evidence(1.0, context="try_first").weight < attempt_evidence(1.0).weight
 
 
+def test_dont_know_never_counts_more_than_a_wrong_answer():
+    # Before the lesson (try-first) and in a lesson's checks a miss weighs less: so does "I don't know".
+    for context in ("practice", "review", "try_first", "check"):
+        assert attempt_evidence(0.0, dont_know=True, context=context).weight < attempt_evidence(0.0, context=context).weight
+    assert attempt_evidence(0.0, dont_know=True).weight == attempt_evidence(0.0).weight * 0.75
+
+
 def test_inferred_mastery_can_be_overturned(db):
     _master(db, "py-functions", 3)
     assert mastery.is_mastered(db.get(mastery.Mastery, ("py-functions", 3)))

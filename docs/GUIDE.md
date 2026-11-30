@@ -70,7 +70,9 @@ those are the mistakes most worth fixing.
 ### When you're stuck
 
 - **Hint** (`H`) opens the tutor, who guides you one step at a time without giving the answer away.
-- **I don't know** (`0`) is an honest answer, and better than a guess.
+- **I don't know** (`0`) is an honest answer, and better than a guess. If you have a vague idea, a
+  hint first is often better still: working the answer out yourself sticks more than reading it.
+  Either way you see the answer, and the idea comes back to re-test later in the session and the next day.
 - **New to me** (`N`) means the question uses ideas you haven't met. You tick which ones, and the
   tutor teaches those first, then brings the question back. If an idea isn't in the curriculum
   yet, it adds a topic for it.

@@ -177,6 +177,7 @@ export function ItemStep({
       hintLevel: next,
     })
     if (!taken) return
+    twoStep.reset() // a hint taken instead of a half-made "I don't know" (or submit) cancels it
     setHints(next)
     onDraftChange(draftText(item, draft), next)
   }
@@ -429,7 +430,9 @@ export function ItemStep({
               <span className="font-medium text-text">Marking your answer…</span>
             ) : twoStep.armed ? (
               <span className="font-medium text-accent">
-                {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm, or choose another.
+                {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm,{' '}
+                {/* Trying with a hint keeps you working out the answer; none taken yet, so offer one. */}
+                {twoStep.armed === 'dk' && hints === 0 && !noHelp ? 'or H for a hint first.' : 'or choose another.'}
               </span>
             ) : leftBox ? (
               <span className="font-medium text-accent">How sure are you? Press 1–4, then the same key again to submit.</span>
