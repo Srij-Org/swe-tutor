@@ -17,7 +17,7 @@ const resource = (id: number, title: string, est_minutes: number, status: Resour
 })
 const problem = (slug: string, pattern: string, unlocked: boolean, status: LeetCodeProblem['status'] = 'todo'): LeetCodeProblem => ({
   slug, title: slug, difficulty: 'Easy', pattern, topic_id: 't', premium: false, status, url: `https://leetcode.com/problems/${slug}`,
-  review: {}, unlocked, due: null, solved_at: null,
+  review: {}, unlocked, unlocks_at: 1, due: null, solved_at: null,
 })
 
 let resources: Resource[]

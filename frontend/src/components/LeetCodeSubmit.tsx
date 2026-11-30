@@ -1,0 +1,89 @@
+import { useMutation } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import type { LeetCodeProblem } from '../api'
+import { useDraft } from '../drafts'
+import { Markdown } from './Markdown'
+import { Button, ErrorBox } from './ui'
+
+export type LeetCodeBody = { code: string; minutes: number | null; used_help: boolean }
+export type LeetCodeReview = { review: { score: number; feedback: string; verdict: string }; next_resolve: string }
+
+/** Paste a solution written on LeetCode and get it reviewed: on Practice → LeetCode and in a
+ * session's LeetCode step. `post` sends it; `actions` sit beside "Get review" (Cancel, Not today);
+ * `done` goes under the review once it's back. The pasted code is a draft until it's reviewed. */
+export function LeetCodeSubmit({
+  problem,
+  post,
+  onReviewed,
+  actions,
+  done,
+}: {
+  problem: LeetCodeProblem
+  post: (body: LeetCodeBody) => Promise<LeetCodeReview>
+  onReviewed?: () => void
+  actions?: ReactNode
+  done: ReactNode
+}) {
+  // Kept if it closes (a stray click, Esc, another page): it's there when you open it again.
+  const [code, setCode, forget] = useDraft<string>(`leetcode:${problem.slug}`, () => '')
+  const [minutes, setMinutes] = useState('')
+  const [usedHelp, setUsedHelp] = useState(false)
+  const submit = useMutation({
+    meta: { inline: true },
+    mutationFn: () => post({ code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp }),
+    onSuccess: () => {
+      forget()
+      onReviewed?.()
+    },
+  })
+  if (submit.data) return <LeetCodeResult result={submit.data}>{done}</LeetCodeResult>
+  return (
+    <div className="mt-4 space-y-3">
+      <textarea
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        rows={14}
+        spellCheck={false}
+        autoFocus
+        aria-label="Your solution"
+        placeholder="Paste your accepted solution…"
+        className="field w-full p-3 font-mono text-sm"
+      />
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          Minutes taken
+          <input
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
+            className="field w-16 px-2 py-1"
+          />
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={usedHelp} onChange={(e) => setUsedHelp(e.target.checked)} />I looked at
+          hints or a solution
+        </label>
+      </div>
+      {submit.error && <ErrorBox error={submit.error} />}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => submit.mutate()} loading={submit.isPending} disabled={!code.trim()}>
+          Get review
+        </Button>
+        {actions}
+      </div>
+    </div>
+  )
+}
+
+/** A reviewed solution: its score, the review, and when it comes back to re-solve. */
+export function LeetCodeResult({ result, children }: { result: LeetCodeReview; children?: ReactNode }) {
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="font-medium">Score: {Math.round(result.review.score * 100)}%</p>
+      <Markdown>{result.review.feedback}</Markdown>
+      <p className="text-sm text-muted">
+        Re-solve from scratch around {new Date(result.next_resolve).toLocaleDateString()}.
+      </p>
+      {children}
+    </div>
+  )
+}

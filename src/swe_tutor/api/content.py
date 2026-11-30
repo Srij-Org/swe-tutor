@@ -104,7 +104,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
         "resources": [_resource(r) for r in db.scalars(select(Resource).where(Resource.topic_id == topic_id))],
         "explanation": {"text": explanation.text, "score": explanation.score,
                         "feedback": explanation.feedback.get("feedback", "")} if explanation else None,
-        "leetcode": [leetcode.as_dict(p, edges) for p in db.scalars(
+        "leetcode": [leetcode.as_dict(p, {topic_id: mastery.reach_level(levels)}) for p in db.scalars(
             select(LeetCodeProblem).where(LeetCodeProblem.topic_id == topic_id).order_by(LeetCodeProblem.order_index))],
         "obsidian_uri": obsidian_uri(notes.topic_rel(t)),
         # Where this topic goes from here: the path projects that use it, and whether it can be
@@ -236,10 +236,10 @@ def update_resource(resource_id: int, body: ResourceUpdate, bg: BackgroundTasks,
 
 @router.get("/leetcode")
 def list_leetcode(db: Session = Depends(get_db)) -> dict[str, Any]:
-    edges = mastery.topic_edges(db)
+    _, reach = mastery.topic_edges_and_reach(db)
     problems = list(db.scalars(select(LeetCodeProblem).order_by(LeetCodeProblem.order_index)))
-    return {"problems": [leetcode.as_dict(p, edges) for p in problems],
-            "recommended": [p.slug for p in leetcode.recommended(db, edges, 5)],
+    return {"problems": [leetcode.as_dict(p, reach) for p in problems],
+            "recommended": [p.slug for p in leetcode.recommended(db, reach, 5)],
             "due": [p.slug for p in leetcode.due_resolves(db)]}
 
 
