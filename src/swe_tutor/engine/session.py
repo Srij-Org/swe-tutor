@@ -1369,8 +1369,11 @@ def _pick_ready(db: Session, graph: Graph, s: StudySession, queue: list[dict[str
     if _ready(db, graph, s, queue[0]):
         return 0
     head = queue[0]
-    # A catch-up was asked for now: only quick reviews may go before it, never another topic's block.
-    blocks_may_move = head["type"] in BLOCK_HEADS | INDEPENDENT and not head.get("catchup")
+    if head.get("catchup"):
+        # A catch-up was asked for now: nothing goes before it, not even a quick review. Its lesson
+        # is waited for (or written) when served.
+        return 0
+    blocks_may_move = head["type"] in BLOCK_HEADS | INDEPENDENT
     for i, step in enumerate(queue[1:], start=1):
         movable = step["type"] in INDEPENDENT or (
             blocks_may_move and step["type"] in BLOCK_HEADS and step["topic_id"] != head["topic_id"]

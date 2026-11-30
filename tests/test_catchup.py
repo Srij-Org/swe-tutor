@@ -187,6 +187,23 @@ def test_nothing_jumps_ahead_of_a_catch_up(db, graph):
     assert sess._take_next(db, graph, s, queue)[0] == queue[0]
 
 
+def test_a_ready_review_does_not_jump_ahead_of_a_catch_up(db, graph):
+    """Start catch-up means start it: its lesson is served (written now if need be) before a review."""
+    from swe_tutor.db.models import StudySession
+
+    mastery.infer_known(db, "math-vectors", 2)
+    for i in range(2):
+        db.add(Item(topic_id="math-vectors", level=2, kind="mcq", prompt=f"vectors {i}",
+                    data={"choices": ["a", "b"], "answer_index": 0}))
+    review = {"type": "review", "topic_id": "math-vectors", "level": 2}
+    queue = [{"type": "lesson", "style": "worked", "topic_id": "py-running-code", "level": 1, "catchup": 1},
+             {"type": "practice", "topic_id": "py-running-code", "level": 1, "catchup": 1}, review]
+    s = StudySession(kind="daily", state={"queue": queue, "current": None, "history": []})
+    db.add(s)
+    db.flush()
+    assert sess._take_next(db, graph, s, queue) == (queue[0], queue[1:])
+
+
 def test_in_a_diagnostic_the_catch_up_waits_for_the_next_session(db, graph, planner, learner_data):
     planner["topics"] = [_existing("Comparisons", "py-conditionals")]
     s = sess.start_diagnostic(db, "python")
