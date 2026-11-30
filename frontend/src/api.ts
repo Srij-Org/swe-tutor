@@ -392,6 +392,8 @@ export type Step =
       leetcode?: LeetCodeProblem | null
     }
   | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
+  /** A LeetCode problem in a daily session (engine/session.py leetcode_step): solved there, pasted back. */
+  | { type: 'leetcode'; step: StepInfo; topic: TopicRef; problem: LeetCodeProblem; progress: Progress }
   | {
       type: 'item'
       step: StepInfo
@@ -452,6 +454,11 @@ export type StepInfo = {
   revisit?: boolean
   /** A check that repeats the question asked before the lesson. */
   pretest?: boolean
+  /** A LeetCode step: the problem, whether it's a re-solve, and its review once pasted back. */
+  slug?: string
+  resolve?: boolean
+  review?: { score: number; feedback: string; verdict: string }
+  next_resolve?: string
   /** The coding block's stage. */
   stage?: 'predict' | 'modify' | 'make'
   /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
@@ -828,6 +835,8 @@ export type LeetCodeProblem = {
   url: string
   review: { score?: number; feedback?: string; verdict?: string }
   unlocked: boolean
+  /** The level on its topic this problem's difficulty needs: Easy 1, Medium 2, Hard 3. */
+  unlocks_at: number
   due: string | null
   solved_at: string | null
 }

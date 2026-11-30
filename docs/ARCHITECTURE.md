@@ -147,10 +147,20 @@ in `api.ts`.
      write your own
      (`session.coding_block`; PRIMM, Sentance et al., 2019; tracing before writing, Lopez et
      al., 2008).
+   - **LeetCode problems** (`session.leetcode_step`, `engine/leetcode.py`): a problem opens by its
+     difficulty and your *reach* on its pattern's topic (`mastery.reach_level`, the highest level
+     mastered once L1 is, gaps allowed, so one shaky level doesn't hide a mastered one above it):
+     Easy at L1, Medium at L2, Hard at L3. At most every 36 hours (`leetcode_step_at`, stamped when
+     one is reviewed or skipped), a full or 45-minute-plus daily session gets one: a due re-solve
+     first, else the easiest open problem on a topic the session works on, else the easiest open one.
+     That day it stands in for the coding block's modify and make stages; it's solved on LeetCode
+     (a link, never a copy), pasted back and reviewed (`session.submit_leetcode`), which is L3
+     evidence and schedules the re-solve. Never on the phone.
    - **Session lengths** (`session.fit_to_minutes`): 15 (a minimum day: due reviews and one
      question), 30 or 45 minutes, or the full plan. Re-tests and recall questions are always
      kept, reviews take up to a third of the time, then one whole new-topic block, then the
-     coding block's stages in order. The target is weekly (Settings), and the session screen
+     coding block's stages in order. A LeetCode problem, when planned, goes in right after the
+     new-topic block, before reviews. The target is weekly (Settings), and the session screen
      suggests a 5-minute break after 40 minutes. While you study it shows about how many minutes
      are left (`session.minutes_left`), and starting a new daily session ends an open one (its
      answers are kept), so there's only ever one.
@@ -240,7 +250,7 @@ in `api.ts`.
 
 13. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
     lesson ends with one short video on its topic, if one was found, and DSA lessons with an
-    unlocked LeetCode problem on the pattern (`session.lesson_video`, `leetcode.for_topic`). The
+    open LeetCode problem on the pattern (`session.lesson_video`, `leetcode.for_topic`). The
     Library shows the topics you've studied in the last two weeks by default, at most 3 open per
     topic.
 

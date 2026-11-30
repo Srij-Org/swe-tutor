@@ -31,10 +31,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from swe_tutor.capabilities import caps
+from swe_tutor.capabilities import caps, cloud
 from swe_tutor.curriculum.loader import is_drill_topic, is_drill_track, is_repo_track
 from swe_tutor.db import leases
-from swe_tutor.db.models import Attempt, Explanation, Item, Lesson, Repo, Resource, ReviewUnit, StudySession, Topic
+from swe_tutor.db.models import (
+    Attempt,
+    Explanation,
+    Item,
+    LeetCodeProblem,
+    Lesson,
+    Repo,
+    Resource,
+    ReviewUnit,
+    StudySession,
+    Topic,
+)
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, difficulty, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
@@ -490,6 +501,53 @@ def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
     ]
 
 
+# A LeetCode problem in a daily session: solved on LeetCode, pasted back and reviewed
+# (engine/leetcode.py). Writing a whole solution takes 20-30 minutes, so one comes at most every
+# LEETCODE_EVERY, a due re-solve first, else a problem on a pattern this session works on, else
+# the easiest one open. It needs a session long enough to hold it beside a new topic; that day
+# it stands in for the coding block's modify and make stages (it is writing code from scratch).
+LEETCODE_EVERY = timedelta(hours=36)
+LEETCODE_MIN_MINUTES = 45
+
+
+def leetcode_step(db: Session, graph: Graph, topic_ids: list[str],
+                  reach: dict[str, int] | None = None) -> dict[str, Any] | None:
+    """reach: `mastery.topic_edges_and_reach`'s, when the caller has it (two queries, not three)."""
+    if cloud():
+        return None  # pasting a solution and its review happen on the Mac
+    last = get_setting(db, "leetcode_step_at")
+    if last and datetime.now(UTC) - scheduler._as_utc(datetime.fromisoformat(last)) < LEETCODE_EVERY:
+        return None
+    if reach is None:
+        _, reach = mastery.topic_edges_and_reach(db)
+    p, resolve = leetcode.pick(db, topic_ids, reach)
+    if p is None or p.topic_id not in graph.topics:
+        return None
+    return {"type": "leetcode", "topic_id": p.topic_id, "level": 3, "slug": p.slug, "resolve": resolve}
+
+
+def _stamp_leetcode(db: Session) -> None:
+    from swe_tutor.db.settings_store import set_setting
+
+    set_setting(db, "leetcode_step_at", datetime.now(UTC).isoformat())
+
+
+def submit_leetcode(db: Session, s: StudySession, code: str, minutes: int | None, used_help: bool) -> dict[str, Any]:
+    """Review the pasted solution to the session's LeetCode problem; the step stays on screen with
+    its review until you move on."""
+    state = _state(s)
+    step = state.get("current")
+    if not step or step["type"] != "leetcode":
+        raise ValueError("This session isn't on a LeetCode problem")
+    db.commit()  # never hold a write lock during a Claude call
+    result = leetcode.submit_solution(db, step["slug"], code, minutes, used_help)
+    state["current"] = {**step, "review": result["review"], "next_resolve": result["next_resolve"]}
+    _save(s, state)
+    _stamp_leetcode(db)
+    db.flush()
+    return current(db, s)
+
+
 # Session lengths. A target you never reach reads as failure, and habits survive missed days
 # (Lally et al., 2010), so a short session on a low-energy day keeps the habit going. From 30
 # minutes every session teaches something new; 15 minutes does when few reviews are due. Rough
@@ -505,6 +563,7 @@ STEP_MINUTES = {
     "try_first": 4,
     "practice": 4,
     "build": 30,
+    "leetcode": 25,
 }
 CODING_MINUTES = {"predict": 2, "modify": 8, "make": 12}
 FIT_SLACK = 1.1  # estimates are rough: a step that runs a few minutes over is better than none
@@ -555,7 +614,7 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
         first = steps[unit[0]]
         if first["type"] in ("recall", "retest") and not first.get("catchup"):
             return "must"
-        return {"review": "review", "coding": "coding"}.get(first["type"], "block")
+        return {"review": "review", "coding": "coding", "leetcode": "leetcode"}.get(first["type"], "block")
 
     limit = minutes * FIT_SLACK
     short_day = minutes <= SESSION_LENGTHS[0]
@@ -580,12 +639,19 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
 
     blocks = [n for n, u in enumerate(units) if kind(u) == "block"]
     fresh = next((n for n in blocks if steps[units[n][0]].get("fresh")), None)
+    # A LeetCode problem is planned only into a session long enough for it (plan_daily): it goes
+    # in after the new topic, and reviews have what's left.
+    problems = [n for n, u in enumerate(units) if kind(u) == "leetcode"]
     if fresh is None:
         reviews()
         if blocks:
             take(blocks[0])
+        for n in problems:
+            take(n)
     elif not short_day:
         take(fresh)
+        for n in problems:
+            take(n)
         reviews()
     else:
         # A minimum day's reviews first; then, if there were few, the lesson and one question.
@@ -708,7 +774,7 @@ def plan_daily(
     leaves out the coding block (a "Keep going" session: it's done once a day)."""
     from swe_tutor.engine import interview
 
-    edges = mastery.topic_edges(db)
+    edges, reach = mastery.topic_edges_and_reach(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
     reviews = contrast_reviews(db, graph, [review_step(graph, u) for u in scheduler.interleave(
         scheduler.due_units(db, limit=REVIEW_CAP), graph)])
@@ -758,6 +824,11 @@ def plan_daily(
             # Early, so reviews never crowd it out; after the first topic, so a session you stop
             # early has still taught something new.
             steps += coding_steps
+    problem = leetcode_step(db, graph, [st["topic_id"] for st in steps], reach) if coding and (
+        minutes is None or minutes >= LEETCODE_MIN_MINUTES) else None
+    if problem:
+        steps = [st for st in steps if st["type"] != "coding" or st.get("stage") == "predict"]
+        steps.append(problem)
     build = build_step(db, graph)
     steps += [build] if build else []
     return fit_to_minutes(steps, minutes) if minutes else steps
@@ -1457,7 +1528,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             from swe_tutor.engine import interview
 
             interview.taught(db, step["topic_id"])
-        edges = mastery.topic_edges(db)
+        edges, reach = mastery.topic_edges_and_reach(db)
         from swe_tutor.vault.notes import read_my_notes
 
         notes = read_my_notes(graph.topics[step["topic_id"]])
@@ -1492,8 +1563,20 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             "catchup": catchup_info,
             "my_notes": prior,
             "video": lesson_video(db, step["topic_id"]),
-            "leetcode": leetcode.for_topic(db, step["topic_id"], edges),
+            "leetcode": leetcode.for_topic(db, step["topic_id"], reach),
         }
+
+    if step["type"] == "leetcode":
+        problem = db.get(LeetCodeProblem, step["slug"])
+        if problem is None:  # gone from the list since it was planned
+            state = _state(s)
+            state["current"] = None
+            _save(s, state)
+            db.flush()
+            return current(db, s)
+        _, reach = mastery.topic_edges_and_reach(db)
+        return {"type": "leetcode", "step": step, "topic": topic, "problem": leetcode.as_dict(problem, reach),
+                "progress": progress}
 
     if step["type"] == "explain":
         if not step.get("answered") and explained(db, step["topic_id"]):
@@ -2306,7 +2389,7 @@ def reveal_solution(db: Session, s: StudySession) -> dict[str, Any]:
 def advance(db: Session, s: StudySession) -> dict[str, Any]:
     state = _state(s)
     step = state.get("current")
-    if step and step["type"] == "lesson":
+    if step and step["type"] in ("lesson", "leetcode"):
         state.setdefault("history", []).append({**step})
     state["current"] = None
     _save(s, state)
@@ -2326,6 +2409,8 @@ def skip(db: Session, s: StudySession) -> dict[str, Any]:
         item = db.get(Item, step["item_id"])
         if item is not None:
             item.retired = True
+    if step and step["type"] == "leetcode":
+        _stamp_leetcode(db)  # "not today": it comes back after LEETCODE_EVERY, not next session
     state["current"] = None
     _save(s, state)
     db.flush()

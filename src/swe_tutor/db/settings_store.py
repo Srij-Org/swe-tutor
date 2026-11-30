@@ -88,6 +88,8 @@ DEFAULTS: dict[str, Any] = {
     "follow_ups": [],
     # How many levels you'd learned when you last did a build task (engine/session.py).
     "learned_at_last_build": 0,
+    # When a daily session's LeetCode problem was last solved or skipped (engine/session.py leetcode_step).
+    "leetcode_step_at": None,
     # The review scheduler fitted to your own reviews (engine/scheduler.py fit_parameters); None: defaults.
     "fsrs_parameters": None,
     "fsrs_fitted_reviews": 0,

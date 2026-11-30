@@ -1,11 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookOpen, CalendarClock, Check, ChevronRight, Code2, ExternalLink, Library, Lock, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useDraft } from '../drafts'
 import { api, isShortResource, type LeetCodeProblem, type Resource } from '../api'
-import { Markdown } from '../components/Markdown'
+import { LeetCodeSubmit, type LeetCodeReview } from '../components/LeetCodeSubmit'
 import { ResourceRow } from '../components/ResourceRow'
 import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
 
@@ -178,8 +177,10 @@ function LeetCode() {
         <div>
           <p className="font-semibold">NeetCode 150: {solved}/150 solved</p>
           <p className="text-sm text-muted">
-            A pattern unlocks when you can explain it (L2 on its topic). Solve on LeetCode, then paste your solution here
-            for review; solved problems come back for re-solving from scratch on a spaced schedule.
+            Problems open as you learn their pattern's topic: Easy ones once you can recall it (L1), Medium once you can
+            explain it (L2), Hard once you can apply it (L3). Solve on LeetCode, then paste your solution here for review;
+            solved problems come back for re-solving from scratch on a spaced schedule, and daily sessions bring one in
+            every other day or so.
           </p>
         </div>
       </Card>
@@ -203,10 +204,10 @@ function LeetCode() {
         <SectionHeader as="h3" icon={Code2} title="By pattern" subtitle="Open one to see its problems. Unlocked patterns come first." />
         <ul className="mt-3 divide-y divide-border border border-border">
           {[...patterns]
-            .sort((x, y) => Number(!d.problems.find((p) => p.pattern === x)?.unlocked) - Number(!d.problems.find((p) => p.pattern === y)?.unlocked))
+            .sort((x, y) => Number(!d.problems.some((p) => p.pattern === x && p.unlocked)) - Number(!d.problems.some((p) => p.pattern === y && p.unlocked)))
             .map((pattern) => {
               const ps = d.problems.filter((p) => p.pattern === pattern)
-              const unlocked = ps[0]?.unlocked
+              const unlocked = ps.some((p) => p.unlocked)
               const done = ps.filter((p) => p.status === 'solved').length
               return (
                 <li key={pattern}>
@@ -264,75 +265,27 @@ function ProblemList({ problems, onOpen }: { problems: LeetCodeProblem[]; onOpen
 
 function SubmitDialog({ problem, onClose }: { problem: LeetCodeProblem; onClose: () => void }) {
   const qc = useQueryClient()
-  // Kept if the dialog closes (a stray click, Esc, another page): it's there when you open it again.
-  const [code, setCode, forget] = useDraft<string>(`leetcode:${problem.slug}`, () => '')
-  const [minutes, setMinutes] = useState('')
-  const [usedHelp, setUsedHelp] = useState(false)
-  const submit = useMutation({
-    meta: { inline: true },
-    mutationFn: () =>
-      api.post<{ review: { score: number; feedback: string; verdict: string }; next_resolve: string }>(
-        `/leetcode/${problem.slug}/submit`,
-        { code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp },
-      ),
-    onSuccess: () => {
-      forget()
-      qc.invalidateQueries({ queryKey: ['leetcode'] })
-    },
-  })
   return (
     <Dialog label={`Submit ${problem.title}`} onClose={onClose} className="max-w-2xl p-6">
-        <h2 className="text-lg font-semibold">{problem.title}</h2>
-        <p className="text-sm text-muted">
-          {problem.pattern} · {problem.difficulty}
-        </p>
-        {!submit.data ? (
-          <div className="mt-4 space-y-3">
-            <textarea
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              rows={14}
-              spellCheck={false}
-              autoFocus
-              placeholder="Paste your accepted solution…"
-              className="field w-full p-3 font-mono text-sm"
-            />
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <label className="flex items-center gap-2">
-                Minutes taken
-                <input
-                  value={minutes}
-                  onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
-                  className="field w-16 px-2 py-1"
-                />
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={usedHelp} onChange={(e) => setUsedHelp(e.target.checked)} />I looked at
-                hints or a solution
-              </label>
-            </div>
-            {submit.error && <ErrorBox error={submit.error} />}
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={() => submit.mutate()} loading={submit.isPending} disabled={!code.trim()}>
-                Get review
-              </Button>
-              <Button variant="ghost" onClick={onClose}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-4 space-y-3">
-            <p className="font-medium">Score: {Math.round(submit.data.review.score * 100)}%</p>
-            <Markdown>{submit.data.review.feedback}</Markdown>
-            <p className="text-sm text-muted">
-              Re-solve from scratch around {new Date(submit.data.next_resolve).toLocaleDateString()}.
-            </p>
-            <Button variant="primary" onClick={onClose}>
-              Done
-            </Button>
-          </div>
-        )}
+      <h2 className="text-lg font-semibold">{problem.title}</h2>
+      <p className="text-sm text-muted">
+        {problem.pattern} · {problem.difficulty}
+      </p>
+      <LeetCodeSubmit
+        problem={problem}
+        post={(body) => api.post<LeetCodeReview>(`/leetcode/${problem.slug}/submit`, body)}
+        onReviewed={() => qc.invalidateQueries({ queryKey: ['leetcode'] })}
+        actions={
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        }
+        done={
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        }
+      />
     </Dialog>
   )
 }

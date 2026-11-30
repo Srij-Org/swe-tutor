@@ -1,7 +1,9 @@
 """LeetCode practice: NeetCode 150 mapped to DSA topics, with spaced re-solving.
 
-Problems for a pattern unlock once you can explain the pattern (edge >= 2 on its topic).
-Solving one sends your code to Claude for review; the review score is evidence of applying
+A problem opens by its difficulty and how far you've got on its pattern's topic (its *reach*,
+`mastery.reach_level`: the highest level mastered once level 1 is): Easy at recall (L1), Medium
+at explain (L2) or beyond, Hard at apply (L3). Daily sessions bring one in every so often
+(`session.leetcode_step`), a due re-solve first. Solving one sends your code to Claude for review; the review score is evidence of applying
 the pattern (L3), and the problem enters FSRS so you re-solve it from scratch later.
 """
 
@@ -19,7 +21,9 @@ from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import GradeResult
 
-UNLOCK_EDGE = 2
+# The reach on its topic each difficulty needs before a problem opens.
+UNLOCK_AT = {"Easy": 1, "Medium": 2, "Hard": 3}
+ORDER = {"Easy": 0, "Medium": 1, "Hard": 2}
 DIFFICULTY = {"E": "Easy", "M": "Medium", "H": "Hard"}
 
 
@@ -48,35 +52,61 @@ def url(p: LeetCodeProblem) -> str:
     return f"https://leetcode.com/problems/{p.slug}/"
 
 
-def as_dict(p: LeetCodeProblem, edges: dict[str, int]) -> dict:
+def is_unlocked(p: LeetCodeProblem, reach: dict[str, int]) -> bool:
+    return reach.get(p.topic_id or "", 0) >= UNLOCK_AT[p.difficulty]
+
+
+def as_dict(p: LeetCodeProblem, reach: dict[str, int]) -> dict:
     return {
         "slug": p.slug, "title": p.title, "difficulty": p.difficulty, "pattern": p.pattern, "topic_id": p.topic_id,
         "premium": p.premium, "status": p.status, "url": url(p), "review": p.review,
-        "unlocked": edges.get(p.topic_id or "", 0) >= UNLOCK_EDGE,
+        "unlocked": is_unlocked(p, reach), "unlocks_at": UNLOCK_AT[p.difficulty],
         "due": scheduler._as_utc(p.due).isoformat() if p.due else None,
         "solved_at": p.solved_at.isoformat() if p.solved_at else None,
     }
 
 
-def recommended(db: Session, edges: dict[str, int], limit: int = 5) -> list[LeetCodeProblem]:
-    """Unsolved problems whose pattern you're ready for, easiest first within list order."""
-    order = {"Easy": 0, "Medium": 1, "Hard": 2}
+def recommended(db: Session, reach: dict[str, int], limit: int = 5) -> list[LeetCodeProblem]:
+    """Unsolved problems you're ready for, easiest first within list order."""
     todo = [p for p in db.scalars(select(LeetCodeProblem).where(LeetCodeProblem.status == "todo"))
-            if edges.get(p.topic_id or "", 0) >= UNLOCK_EDGE]
-    todo.sort(key=lambda p: (order[p.difficulty], p.premium, p.order_index))
+            if is_unlocked(p, reach)]
+    todo.sort(key=lambda p: (ORDER[p.difficulty], p.premium, p.order_index))
     return todo[:limit]
 
 
-def for_topic(db: Session, topic_id: str, edges: dict[str, int]) -> dict | None:
-    """The easiest unsolved problem on this topic's pattern, once it's unlocked: shown in the
-    topic's lessons, where you'll see it, rather than only on a separate page."""
-    if edges.get(topic_id, 0) < UNLOCK_EDGE:
+def next_on(db: Session, topic_ids: list[str], reach: dict[str, int]) -> LeetCodeProblem | None:
+    """The easiest open, unsolved problem on any of these topics (free ones before Premium)."""
+    if not topic_ids:
         return None
-    order = {"Easy": 0, "Medium": 1, "Hard": 2}
-    todo = list(db.scalars(select(LeetCodeProblem).where(LeetCodeProblem.status == "todo",
-                                                         LeetCodeProblem.topic_id == topic_id)))
-    todo.sort(key=lambda p: (p.premium, order[p.difficulty], p.order_index))
-    return as_dict(todo[0], edges) if todo else None
+    todo = [p for p in db.scalars(select(LeetCodeProblem).where(LeetCodeProblem.status == "todo",
+                                                                LeetCodeProblem.topic_id.in_(topic_ids)))
+            if is_unlocked(p, reach)]
+    todo.sort(key=lambda p: (p.premium, ORDER[p.difficulty], p.order_index))
+    return todo[0] if todo else None
+
+
+def for_topic(db: Session, topic_id: str, reach: dict[str, int]) -> dict | None:
+    """The easiest open, unsolved problem on this topic's pattern: shown in the topic's lessons,
+    where you'll see it, rather than only on a separate page."""
+    p = next_on(db, [topic_id], reach)
+    return as_dict(p, reach) if p else None
+
+
+def pick(db: Session, topic_ids: list[str], reach: dict[str, int],
+         when: datetime | None = None) -> tuple[LeetCodeProblem | None, bool]:
+    """A session's problem, from one query: the re-solve due longest, else the easiest open,
+    unsolved problem on one of `topic_ids` (free ones first), else the easiest open one anywhere.
+    Returns (problem, is_a_resolve)."""
+    when = when or datetime.now(UTC)
+    problems = list(db.scalars(select(LeetCodeProblem).order_by(LeetCodeProblem.order_index)))
+    due = [p for p in problems if p.status == "solved" and p.due and scheduler._as_utc(p.due) <= when]
+    if due:
+        return min(due, key=lambda p: scheduler._as_utc(p.due)), True
+    todo = [p for p in problems if p.status == "todo" and is_unlocked(p, reach)]
+    here = [p for p in todo if p.topic_id in topic_ids]
+    if here:
+        return min(here, key=lambda p: (p.premium, ORDER[p.difficulty], p.order_index)), False
+    return min(todo, key=lambda p: (ORDER[p.difficulty], p.premium, p.order_index), default=None), False
 
 
 def due_resolves(db: Session, when: datetime | None = None) -> list[LeetCodeProblem]:

@@ -15,6 +15,7 @@ import { BootLine } from '../components/session/BootLine'
 import { useFocusMode } from '../components/session/useFocusMode'
 import { SessionLight, signal } from '../components/SessionLight'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
+import { LeetCodeStep } from '../components/session/LeetCodeStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
@@ -401,7 +402,9 @@ export function SessionPage() {
         ? `lesson:${step.topic.id}:${step.step.level}:${step.step.part ?? 0}`
         : step?.type === 'explain'
           ? `explain:${step.topic.id}`
-          : 'complete'
+          : step?.type === 'leetcode'
+            ? `leetcode:${step.problem.slug}`
+            : 'complete'
 
   const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
   // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
@@ -650,6 +653,15 @@ export function SessionPage() {
                 )}
                 {step.type === 'explain' && (
                   <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
+                )}
+                {step.type === 'leetcode' && (
+                  <LeetCodeStep
+                    key={step.problem.slug}
+                    data={step}
+                    sessionId={sessionId}
+                    onContinue={() => go('next')}
+                    onSkip={() => go('skip')}
+                  />
                 )}
                 {step.type === 'complete' && <CompleteView summary={step.summary} mastered={mastered} />}
               </div>

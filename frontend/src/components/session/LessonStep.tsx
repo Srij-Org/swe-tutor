@@ -184,7 +184,7 @@ function VideoSuggestion({ video }: { video: LessonVideo }) {
   )
 }
 
-/** A LeetCode problem on the pattern this lesson teaches (solved and reviewed in the Library). */
+/** A LeetCode problem on the pattern this lesson teaches (solved in a session or on Practice → LeetCode). */
 function LeetCodeSuggestion({ problem }: { problem: LeetCodeProblem }) {
   return (
     <div className="flex items-start gap-3 rounded-xl border border-border p-4 text-sm">
@@ -196,9 +196,9 @@ function LeetCodeSuggestion({ problem }: { problem: LeetCodeProblem }) {
         </a>
         <span className="text-muted"> · {problem.difficulty} · {problem.pattern}</span>
         <span className="mt-0.5 block text-muted">
-          Solve it in your own time, then paste your solution in the{' '}
-          <Link to="/practice/leetcode" className="text-accent hover:underline">Library</Link> for a review. It comes
-          back later to re-solve from scratch.
+          A daily session brings one in every other day or so; to do it sooner, solve it and paste your solution under{' '}
+          <Link to="/practice/leetcode" className="text-accent hover:underline">Practice → LeetCode</Link> for a review.
+          It comes back later to re-solve from scratch.
         </span>
       </span>
     </div>

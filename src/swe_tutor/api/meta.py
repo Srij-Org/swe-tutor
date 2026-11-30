@@ -67,7 +67,7 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.get("/today")
 def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     graph = load_graph(db)
-    edges = mastery.topic_edges(db)
+    edges, reach = mastery.topic_edges_and_reach(db)
     now = datetime.now(UTC)
     due = db.query(ReviewUnit).filter(ReviewUnit.due <= now).count()
     due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
@@ -124,7 +124,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)
                    if not is_repo_track(t.id) and not is_drill_track(t.id)],
         "leetcode_due": len(leetcode.due_resolves(db)),
-        "leetcode_next": [leetcode.as_dict(p, edges) for p in leetcode.recommended(db, edges, 3)],
+        "leetcode_next": [leetcode.as_dict(p, reach) for p in leetcode.recommended(db, reach, 3)],
         "project": {"id": project.id, "title": project.title,
                     "next_milestone": next_milestone.title if next_milestone else None,
                     "milestone_description": next_milestone.description if next_milestone else "",

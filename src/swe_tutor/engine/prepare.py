@@ -313,6 +313,8 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
         return lesson_key(step["topic_id"], step["level"], step.get("reteach"))
     if step["type"] == "interview":
         return interview_key(step)
+    if step["type"] == "leetcode":
+        return ("leetcode", step["slug"])  # solved on LeetCode: nothing to write
     return items_key(step["topic_id"], step["level"], _step_kinds(graph, step), bool(step.get("phone")))
 
 

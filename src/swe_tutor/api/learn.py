@@ -217,6 +217,24 @@ def skip_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db
     return _after_step(bg, db, session_id, sess.skip(db, _session(db, session_id)))
 
 
+class LeetCodeAnswer(BaseModel):
+    code: str
+    minutes: int | None = None
+    used_help: bool = False
+
+
+@router.post("/sessions/{session_id}/leetcode")
+def leetcode_answer(session_id: int, body: LeetCodeAnswer, bg: BackgroundTasks,
+                    db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The session's LeetCode problem, solved there and pasted back: reviewed, then shown with its review."""
+    if cloud():
+        raise MacOnly("LeetCode reviews")
+    if not body.code.strip():
+        raise ValueError("Paste your solution first.")
+    s = _session(db, session_id)
+    return _after_step(bg, db, session_id, sess.submit_leetcode(db, s, body.code, body.minutes, body.used_help))
+
+
 class BreakDown(BaseModel):
     answer: dict[str, Any] = {}  # your draft so far, given back when the design question returns
 
