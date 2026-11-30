@@ -90,6 +90,13 @@ describe('Markdown code walkthroughs', () => {
     expect(container.querySelector('.code-note strong')?.textContent).toBe('note')
   })
 
+  it('keep "What it shows" out of the list above it', () => {
+    const tight = '```python\nx = 1\n```\n\n```explain\n- `x = 1` names a value.\nWhat it shows: names.\n```'
+    const { container } = render(<Markdown>{tight}</Markdown>)
+    expect(container.querySelector('.code-block details li')?.textContent).toBe('x = 1 names a value.')
+    expect(container.querySelector('.code-block details p')?.textContent).toBe('What it shows: names.')
+  })
+
   it('leave a diagram without one', () => {
     const { container } = render(<Markdown>{'```mermaid\ngraph TD; A-->B\n```\n```explain\nWords.\n```'}</Markdown>)
     expect(container.querySelector('details')).toBeNull()

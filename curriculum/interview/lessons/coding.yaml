@@ -271,6 +271,15 @@ lessons:
                         return [seen[target - n], i]
                     seen[n] = i
             ```
+
+            ```explain
+            - `seen = {}`: a dictionary from each number already passed to its index, so finding a partner is one lookup instead of a second loop.
+            - `for i, n in enumerate(nums)`: `enumerate` gives each element's index `i` and value `n` together.
+            - `if target - n in seen`: the partner `n` needs is `target - n`; `in` on a dictionary checks its keys in constant time.
+            - `return [seen[target - n], i]`: the partner's index (stored earlier) and this one's.
+            - `seen[n] = i`: record this number only after the check, so an element can't pair with itself.
+            What it shows: a short function with a dictionary updated in a loop is exactly the kind of code to trace line by line, writing the dictionary down at each step.
+            ```
           steps:
             - subgoal: First element
               step: "i=0, n=1: need 7, not in {}; seen = {1: 0}."

@@ -50,7 +50,8 @@ function rehypeCodeNotes() {
           walk(kids[i])
           continue
         }
-        const text = textOf(code).replace(/\n$/, '')
+        // A blank line before "What it shows:", or markdown folds it into the list item above.
+        const text = textOf(code).replace(/\n$/, '').replace(/\n+(?=What it shows:)/g, '\n\n')
         let j = i - 1
         while (j >= 0 && kids[j].type === 'text' && !(kids[j].value ?? '').trim()) j--
         const prev = j >= 0 ? kids[j] : undefined

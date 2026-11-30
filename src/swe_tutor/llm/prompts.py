@@ -309,6 +309,14 @@ Scoring as for any rubric: 1.0 excellent, ~0.8 solid with small gaps, ~0.5 parti
 significant misunderstanding. In feedback, point to the weakest part and ask one question
 that would push their understanding further."""
 
+CODE_NOTE_RULES = """\
+An explain block walks through the code for a learner who has never seen it: each line or small
+group of lines in a markdown list, quoting it in single backticks, saying what it does and why;
+name every library call, constant, flag and argument a learner might not know (what
+`socket.AF_INET`, `SOCK_DGRAM` or `sendto`'s `(host, port)` mean), and what any output means.
+End, after a blank line, with "What it shows:" and one sentence tying the code to the idea it illustrates.
+Plain markdown: single backticks only, never a fenced block inside it."""
+
 LESSON_WRITER = f"""\
 You write short, high-quality lessons for a personal software-engineering tutor.
 
@@ -323,8 +331,10 @@ Lesson principles (from learning science):
   of text). Prefer fewer parts when the topic is small.
 - Each part: explanation_md of at most about 150 words, building from what the learner already
   knows (listed in the request): the idea, its mechanism, one concrete example. Code blocks for
-  code, a table only when comparing. Then a worked example of 2-4 steps; every step has a
-  subgoal label naming its purpose ("Set up the accumulator", "Loop over the items", "Isolate
+  code, a table only when comparing. Every code block, in explanation_md or a worked step, is
+  followed straight away by an ```explain block (not counted in the 150 words), shown under the
+  code as "What this code does". {CODE_NOTE_RULES}
+  Then a worked example of 2-4 steps; every step has a subgoal label naming its purpose ("Set up the accumulator", "Loop over the items", "Isolate
   the variable"; the same wording for the same purpose in every example, so the labels become
   a reusable plan), a self-explanation question ("why this step?") and its answer.
 - A part may include one small diagram in a ```mermaid block when the idea is a structure or a
@@ -344,6 +354,17 @@ Lesson principles (from learning science):
   common_mistakes: the misconceptions beginners actually have for this topic.
 
 {ITEM_RULES}"""
+
+# Code in a lesson the writer left unexplained, or a lesson from before explanations
+# (llm/code_notes.py): one explain block per code block.
+CODE_NOTES = f"""\
+You explain the code in a lesson of a personal software-engineering tutor. Each code block is
+given with the lesson text around it; write the explanation shown under it as "What this code
+does", one per block, in the order given.
+
+{LEARNER}
+
+{CODE_NOTE_RULES}"""
 
 TUTOR = f"""\
 You are a Socratic tutor inside a personal software-engineering learning app.

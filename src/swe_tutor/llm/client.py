@@ -79,12 +79,14 @@ EFFORT: dict[str, str] = {
     "interview_pair": "low",
     "grade_ai_round": "medium",
     "codebase_topup": "low",
+    "code_notes": "low",
 }
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.
 NON_ESSENTIAL = {"resources", "resources_extract", "projects", "code_review", "curriculum_research", "interview_research",
-                 "interview_structure", "interview_own", "open_book", "codebase_topup"}
+                 "interview_structure", "interview_own", "open_book", "codebase_topup",
+                 "code_notes"}
 
 
 class LLMError(Exception):

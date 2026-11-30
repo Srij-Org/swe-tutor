@@ -17,7 +17,7 @@ from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import languages
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
-from swe_tutor.llm import open_book, prompt_runner, prompts
+from swe_tutor.llm import code_notes, open_book, prompt_runner, prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
 from swe_tutor.runner import code_runner, node_runner, numeric, shell_runner, sql_runner
@@ -1286,12 +1286,13 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
     """Save a lesson. Each part's questions are checked like any question and go in the bank,
     tagged with their part; the lesson keeps their ids (`parts[i].item_ids`)."""
     data = content.model_dump()
+    topic = db.get(Topic, topic_id)
+    language = languages.in_db(db, topic_id) or "python"
+    code_notes.try_explain(data, topic.name, level, language)  # code the writer left unexplained, before any write
     lesson = Lesson(topic_id=topic_id, level=level, style=style, content=data)
     db.add(lesson)
     db.flush()
-    track_id = db.get(Topic, topic_id).track_id
-    allowed = check_kinds(track_id, level)
-    language = languages.in_db(db, topic_id) or "python"
+    allowed = check_kinds(topic.track_id, level)
     for i, (part, raw) in enumerate(zip(content.parts, data["parts"], strict=True)):
         ids = []
         for g in part.questions:

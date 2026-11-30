@@ -39,6 +39,9 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    Medium once you can explain it, Hard once you can apply it.
 3. A new topic starts with a question before the lesson (it's fine to get it wrong: trying first
    helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
+   Under every piece of code in a lesson, **What this code does** opens a line-by-line
+   explanation of it. Lessons written before this get theirs the first time you open them again
+   (the explanation shows up from the next time).
 4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
    Beside the progress bar, a count of what you got right and the levels you learned keeps adding

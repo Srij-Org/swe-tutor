@@ -75,7 +75,12 @@ in `api.ts`.
      segmenting principle): a short explanation and worked example, then a check question on
      that part (a second if the first is missed), then the next part (`session._lay_out_lesson`).
      The checks are written with the lesson and saved as tagged bank questions; they count at
-     half weight, as performance straight after an example.
+     half weight, as performance straight after an example. Every code block in a lesson is
+     followed by an ```` ```explain ```` block (a line-by-line walkthrough and what it shows),
+     drawn under the code as a closed "What this code does" (`Markdown.tsx`). The writer is asked
+     for them; `llm/code_notes.py` writes any it left out before the lesson is saved, and for
+     lessons from before them a `code_notes` preparation job adds them when the lesson is next
+     coming up or reread (purpose `code_notes`, skipped once the budget is spent).
    - **A pretest** opens a new topic's Level 1 block: one question with its answer held back,
      asked again after the lesson (pretesting). It's no evidence either way. If a lesson part's
      check on the same idea (concept names that nearly match, `notes.same_idea`) is answered right
@@ -813,7 +818,8 @@ belief merged (`notes.current_misconceptions`). The topic's lesson takeaways are
 *Key takeaways*. Mistakes.md shows the 15 most important open mistakes, grouped by topic; fixed
 ones are counted per topic. Lessons link to the level before and after and end with their check
 questions, and may hold a small Mermaid diagram (rendered by Obsidian and by the app,
-`MermaidDiagram.tsx`; Mayer's multimedia principle).
+`MermaidDiagram.tsx`; Mayer's multimedia principle). A code block's explanation is a folded
+*What this code does* callout under it.
 
 **Bases** (built into Obsidian, `vault/bases.py`): topic notes carry `last_studied`,
 `next_review`, `open_mistakes`, `right_recent`, `order` and `aliases`; lesson notes `track` and
