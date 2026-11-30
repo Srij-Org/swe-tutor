@@ -74,6 +74,26 @@ describe('answering a multiple-choice question by keyboard', () => {
     expect(sent[0]).toMatchObject({ dont_know: true, confidence: null, response: {} })
   })
 
+  it("I don't know, pressed once, suggests a hint first; a hint taken disarms it", () => {
+    vi.mocked(tutor.send).mockReturnValueOnce(true) // the tutor takes the hint request
+    show(item('mcq'))
+    key('0')
+    expect(screen.getByText(/or H for a hint first/)).toBeTruthy()
+    key('h')
+    expect(screen.queryByText(/press it again to confirm/)).toBeNull()
+    key('0') // armed again after a hint: no second suggestion
+    expect(screen.getByText(/press it again to confirm/)).toBeTruthy()
+    expect(screen.queryByText(/hint first/)).toBeNull()
+    expect(sent).toHaveLength(0)
+  })
+
+  it("doesn't suggest a hint where there are none (the diagnostic)", () => {
+    show(item('mcq'), 'diagnostic')
+    key('0')
+    expect(screen.getByText(/press it again to confirm/)).toBeTruthy()
+    expect(screen.queryByText(/hint first/)).toBeNull()
+  })
+
   it('a wrong answer says so, without blaming', async () => {
     answer = result(0)
     show(item('mcq'))

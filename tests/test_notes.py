@@ -153,3 +153,15 @@ def test_the_note_shown_after_answering_is_about_that_question(db):
     assert learner_notes.for_question(db, again, part="Searching") == (from_lesson, "part")
     other = item("What is an extension?", "Extensions")
     assert learner_notes.for_question(db, other) == (from_lesson, "latest")  # nothing closer: the newest, said so
+
+
+def test_a_retest_after_i_dont_know_asks_for_the_answer_not_a_fixed_misconception(db, graph):
+    from swe_tutor.llm import generate
+
+    wrong = _attempt(db, {"misconceptions": ["`>` appends"]})
+    assert "misconception is now fixed" in generate.retest_request(db, graph, wrong)[0]
+    idk = _attempt(db, {"verdict": "dont_know"}, score=0.0)
+    idk.dont_know, idk.response = True, {}
+    prompt = generate.retest_request(db, graph, idk)[0]
+    assert "they said they did not know" in prompt
+    assert "misconception" not in prompt and "can now produce" in prompt
