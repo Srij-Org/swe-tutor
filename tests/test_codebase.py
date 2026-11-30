@@ -99,6 +99,35 @@ def test_import_rejects_what_does_not_match_the_code(db, code, breaks, message):
     assert report.questions_added == 4  # the rest still go in
 
 
+def test_a_lesson_snippet_is_followed_by_its_explanation(db, code):
+    imported(db, code)
+    lesson = db.scalars(select(Lesson).where(Lesson.topic_id == "rp-tinyshop-architecture")).one()
+    md = lesson.content["parts"][0]["explanation_md"]
+    code_fence = md.index("```python\ndef handle_post_order(request):")
+    explain = md.index("```explain\n`def handle_post_order(request)` is the function")
+    # The explanation comes straight after the code's closing fence, and the quote is still exact.
+    assert md[code_fence:explain].endswith('"""POST /orders: validate, then place the order."""\n```\n\n')
+    assert md.rstrip().endswith("What it shows: a request enters here.\n```")
+
+
+def test_check_warns_about_a_lesson_snippet_without_an_explanation(code, tmp_path):
+    path, first, _ = code
+    b = bank()
+    del b["lessons"][0]["parts"][0]["snippets"][0]["explain"]
+    report = repo_import.check(write_files(get_settings().data_dir, path, first, bank=b))
+    assert not report.errors, report.as_dict()["errors"]
+    assert any("explain" in str(w) and "snippets[0]" in str(w) for w in report.warnings), report.as_dict()
+    assert report.lessons_added == 1  # still imported
+
+
+def test_an_explanation_cannot_open_a_code_fence(db, code):
+    path, first, _ = code
+    b = bank()
+    b["lessons"][0]["parts"][0]["snippets"][0]["explain"] = "```python\nx = 1\n```"
+    report = do_import(db, write_files(get_settings().data_dir, path, first, bank=b))
+    assert any("single backticks" in str(e) for e in report.errors), report.as_dict()["errors"]
+
+
 def test_import_rejects_a_commit_that_is_not_in_the_repo(db, code):
     path, _, _ = code
     folder = write_files(get_settings().data_dir, path, "0" * 40)
