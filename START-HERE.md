@@ -120,7 +120,8 @@ keyboard shortcuts and what the words mean.
 
 - **To start:** on a Mac, double-click **SWE Tutor** on your Desktop (or press **⌘ Space** and type
   `SWE Tutor`); tip: drag it to your Dock. On Windows, open **SWE Tutor** from the Start menu or
-  your Desktop. It opens in your web browser.
+  your Desktop. It opens in your web browser. After an update the first start can take a minute
+  or two while it gets your data ready; clicking it again meanwhile just keeps waiting.
 - **To stop:** use **Settings → Quit** in the app. On a Mac you can also right-click **SWE Tutor** in
   the Dock and choose **Quit**. Your progress is saved as you go.
 - **Costs:** **Settings → Claude API** shows what you've spent this month and has a monthly budget
@@ -140,7 +141,8 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
   in step 2 instead. They avoid that warning.
 - **"Windows protected your PC" (Windows):** click **More info**, then **Run anyway**. For **Do you
   want to run this file?**, click **Run**.
-- **"SWE Tutor didn't start":** on a Mac, click **Show log** to see why. On Windows, the reason is
+- **"SWE Tutor didn't start":** on a Mac, click **Show log** to see why (it says this when the tutor
+  stopped, or still hadn't answered after two minutes). On Windows, the reason is
   in `.tools\tutor-errors.log` inside your `swe-tutor` folder. Running the installer again repairs
   most problems.
 - **"SWE Tutor can't open your Obsidian vault folder" (Mac):** open **System Settings → Privacy &

@@ -32,6 +32,7 @@ cat > "$SCRIPT" <<OSA
 property tutorURL : "http://127.0.0.1:$PORT"
 property startedHere : false
 property misses : 0
+property pidFile : "/tmp/swe-tutor.pid"
 
 on run
     try
@@ -45,24 +46,26 @@ on run
     openTutor()
 end run
 
--- Clicking the Dock icon while the app is open: start the tutor again if it was quit.
+-- Clicking the Dock icon while the app is open: start the tutor again if it was quit (and only
+-- wait if it's still starting).
 on reopen
     openTutor()
 end reopen
 
--- Start the tutor if it isn't running, wait until it answers, then open it in the browser.
+-- Start the tutor unless it's running or already starting, wait until it answers, then open it in
+-- the browser. A start that migrates the database and imports the curriculum can take a minute or
+-- more, so give up only when the server has exited, or after two minutes of nothing.
 on openTutor()
     if not serverUp() then
-        -- Only the server goes in the background, with all its input and output redirected:
-        -- otherwise "do shell script" waits for it to exit and the app hangs.
-        do shell script "cd " & quoted form of "$ROOT" & " || exit 1; nohup " & quoted form of "$UV" & " run tutor --no-browser > /tmp/swe-tutor.log 2>&1 < /dev/null &"
-        set startedHere to true
+        if not tutorStarting() then
+            -- Only the server goes in the background, with all its input and output redirected:
+            -- otherwise "do shell script" waits for it to exit and the app hangs. Its pid goes in
+            -- the pid file, so a second click while it boots waits for it instead of starting another.
+            do shell script "cd " & quoted form of "$ROOT" & " || exit 1; nohup " & quoted form of "$UV" & " run tutor --no-browser > /tmp/swe-tutor.log 2>&1 < /dev/null & echo \$! > " & pidFile
+            set startedHere to true
+        end if
         set misses to 0
-        repeat 80 times
-            if serverUp() then exit repeat
-            delay 0.25
-        end repeat
-        if not serverUp() then
+        if not waitForTutor() then
             display dialog "SWE Tutor didn't start. The log at /tmp/swe-tutor.log says why." buttons {"OK", "Show log"} default button 2 with icon stop
             if button returned of result is "Show log" then do shell script "open -e /tmp/swe-tutor.log"
             return
@@ -70,6 +73,27 @@ on openTutor()
     end if
     open location tutorURL
 end openTutor
+
+-- True once the tutor answers; false as soon as no tutor process is left, or after two minutes.
+on waitForTutor()
+    repeat 240 times
+        if serverUp() then return true
+        if not tutorStarting() then return serverUp()
+        delay 0.5
+    end repeat
+    return serverUp()
+end waitForTutor
+
+-- A tutor process for this checkout exists: the one in the pid file (uv, before it has started the
+-- server too) or any "tutor" from this checkout's .venv (e.g. started from a terminal).
+on tutorStarting()
+    try
+        do shell script "pid=\$(cat " & pidFile & " 2> /dev/null) && ps -p \$pid -o command= | grep -q 'tutor --no-browser' || pgrep -f " & quoted form of "$ROOT/.venv/bin/tutor" & " > /dev/null"
+        return true
+    on error
+        return false
+    end try
+end tutorStarting
 
 on serverUp()
     try
