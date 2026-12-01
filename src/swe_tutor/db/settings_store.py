@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
         "note_check": SONNET,  # is a note in your own words accurate?
+        "misconception_match": SONNET,  # is this wrong idea one you've shown before? (engine/misconceptions.py)
         "clarify": SONNET,  # a tutor answer, tidied to keep in the lesson ("Add to the lesson")
         # Answering each new multiple-choice question blind, to check its key: a fast model, and when it
         # disagrees with the key, a stronger one before the question is dropped (llm/generate.py).
@@ -93,6 +94,8 @@ DEFAULTS: dict[str, Any] = {
     "hard_dismissed": [],
     # Set once the produced-answer marks were read from history (scheduler.backfill_produced).
     "produced_backfilled": False,
+    # The last answer whose misconceptions were read (engine/misconceptions.py); None: none yet.
+    "misconceptions_through": None,
     # How many levels you'd learned when you last did a build task (engine/session.py).
     "learned_at_last_build": 0,
     # When a daily session's LeetCode problem was last solved or skipped (engine/session.py leetcode_step).

@@ -237,6 +237,23 @@ wrong point would stick.
   correct idea in 1-2 sentences. Don't rewrite the note.
 - Maths may be written as LaTeX between $ signs: read it as the maths it denotes."""
 
+MISCONCEPTION_MATCHER = f"""\
+You keep a list of the wrong ideas a learner has shown on one topic, for a personal
+software-engineering tutor, so a wrong idea that keeps coming back is noticed and checked until
+it's fixed. You're given the ideas already on the list (with ids) and new ones from recent
+answers, and you say which new ones are the same wrong idea as one already listed.
+
+{LEARNER}
+
+- Same wrong idea: the same false belief about how something works, whatever the wording or
+  example (thinking `cd` into a folder lets you run a script by its bare name, and thinking the
+  shell looks for commands in the current folder, are the same idea). A different mistake about
+  the same command or concept is a different idea.
+- existing_id: the id of the listed idea it repeats, or null.
+- same_as_new: if it isn't on the list but repeats an earlier new idea in this request, that
+  idea's index; else null.
+- When unsure, it's a different idea: merging two different mistakes hides one."""
+
 OPEN_BOOK_JUDGE = """\
 You decide, for a personal study app, which practice questions are asked open-book: with a short
 reference card beside them. The app's goal is a better, well-rounded software engineer, and

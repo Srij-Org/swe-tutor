@@ -177,6 +177,16 @@ class AnswerGrade(BaseModel):
     score: float = Field(default=0.0, description="Only when there is no rubric: 0.0 to 1.0")
 
 
+class MisconceptionMatch(BaseModel):
+    index: int = Field(description="The new idea's index in the request")
+    existing_id: int | None = Field(description="The id of the listed idea it repeats, or null")
+    same_as_new: int | None = Field(description="The index of an earlier new idea it repeats, or null")
+
+
+class MisconceptionMatches(BaseModel):
+    matches: list[MisconceptionMatch]
+
+
 class NoteCheck(BaseModel):
     ok: bool = Field(description="True when every point in the note is accurate (incomplete is fine)")
     comment: str = Field(description="If not ok: which point is wrong and the correct idea, 1-2 sentences, "

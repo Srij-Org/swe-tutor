@@ -180,6 +180,26 @@ class Clarification(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
+class Misconception(Base):
+    """A wrong idea you've shown, kept across answers (engine/misconceptions.py): the same idea in
+    other words is the same row. From its second time it gets its own spaced checks, and two right
+    checks in a row count it as fixed. Never from codebase or interview answers."""
+
+    __tablename__ = "misconceptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(String, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)  # its first wording
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    first_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_attempt_id: Mapped[int] = mapped_column(Integer)  # the latest answer that showed it: what a check re-tests
+    due: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)  # its next check
+    rights: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # right checks in a row
+    fixed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
 class ProgressEvent(Base):
     """A level learned, confirmed by its first spaced review, or lost: the Progress tab's history.
     "forgotten": a level the diagnostic only inferred, given up (counted by nothing; it keeps the

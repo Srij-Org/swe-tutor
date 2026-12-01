@@ -231,6 +231,10 @@ from recognition, so where a level offers written, traced, worked-out or coding 
 those has to be right before the level counts as learned. Levels you learned before this, or that a
 diagnostic placed, stay learned: their next review asks for a written answer instead.
 
+**Mistakes that keep coming back.** When the same wrong idea shows up in a second answer (in any
+words), it gets its own check questions: the next day, then a few days later after a right one. Two
+right in a row and it counts as fixed; if it turns up again later, it's checked again.
+
 **Tracing practice.** If your recent "what does this print?" answers on Python are mostly wrong,
 sessions add a couple of them on Python topics you've learned, until they go better. You'll see them on the topic's page, under
 **Taking it slower** in Progress (where **Back to the usual pace** un-flags one), and marked 🐢 in
