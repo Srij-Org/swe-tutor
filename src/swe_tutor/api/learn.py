@@ -214,8 +214,10 @@ def next_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db
 
 
 @router.post("/sessions/{session_id}/skip")
-def skip_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
-    return _after_step(bg, db, session_id, sess.skip(db, _session(db, session_id)))
+def skip_step(session_id: int, bg: BackgroundTasks, retire: bool = True,
+              db: Session = Depends(get_db)) -> dict[str, Any]:
+    """retire: a bad question, taken out of the bank; `?retire=false` is "Not now", kept for later."""
+    return _after_step(bg, db, session_id, sess.skip(db, _session(db, session_id), retire=retire))
 
 
 class LeetCodeAnswer(BaseModel):

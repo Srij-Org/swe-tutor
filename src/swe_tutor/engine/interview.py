@@ -1326,12 +1326,14 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
     """Mastery, the problem's own review schedule, the round's strictness, and (after a miss)
     teaching: the lesson for the weakest topic behind it, then a fresh similar question."""
     from swe_tutor.engine import mastery, scheduler
+    from swe_tutor.engine.frontier import holds_interview_credit
 
     effects: dict[str, Any] = {"mastery": None, "newly_mastered": False, "knocked_out": []}
     content = evidence(graph, item, attempt)
     evs = content + technique_evidence(graph, item, attempt, step)
     attempt.feedback = {**(attempt.feedback or {}), "evidence": evs}
     learned = []
+    edges = mastery.topic_edges(db)  # what interview work may learn (frontier.holds_interview_credit)
     # Code written with the AI pair (AI-allowed rounds) says less about what you can do by hand, and so
     # does an answer with a guide beside it (the ladder's lower rungs): there the material counts half.
     paired = bool((attempt.feedback or {}).get("pair_used"))
@@ -1346,7 +1348,8 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
             # questions do: engine/codebase.py concept_evidence.)
             ev = mastery.Evidence(ev.score, ev.weight * 0.5, can_unlearn=False)
         before = mastery.is_mastered(db.get(mastery.Mastery, (e["topic_id"], e["level"])))
-        row = mastery.record_direct(db, e["topic_id"], e["level"], ev)
+        hold = holds_interview_credit(graph, edges, e["topic_id"])
+        row = mastery.record_direct(db, e["topic_id"], e["level"], ev, hold=hold)
         for edge in graph.prereqs.get(e["topic_id"], []):
             mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
         after = mastery.is_mastered(row)

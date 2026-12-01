@@ -167,6 +167,32 @@ def ensure_units_for_learned(db: Session) -> list[tuple[str, int]]:
     return added
 
 
+def drop_unit(db: Session, topic_id: str, level: int) -> None:
+    """A level lost (two misses in a row) goes back to being learned, with lessons and practice,
+    not more reviews of something no longer held. Its review log stays; relearning it makes a new
+    unit (ensure_unit)."""
+    unit = db.get(ReviewUnit, (topic_id, level))
+    if unit is not None:
+        db.delete(unit)
+        db.flush()
+
+
+def drop_units_for_unlearned(db: Session) -> list[tuple[str, int]]:
+    """Remove the review units of levels that aren't learned now (lost before drop_unit existed),
+    so they come back as learning. Returns the ones removed."""
+    from swe_tutor.engine import mastery
+
+    beliefs = {(m.topic_id, m.level): m for m in db.scalars(select(mastery.Mastery))}
+    dropped = []
+    for unit in db.scalars(select(ReviewUnit).order_by(ReviewUnit.topic_id, ReviewUnit.level)):
+        key = (unit.topic_id, unit.level)
+        if key in beliefs and not mastery.is_mastered(beliefs[key]) and not is_drill_topic(unit.topic_id):
+            db.delete(unit)
+            dropped.append(key)
+    db.flush()
+    return dropped
+
+
 def replay(db: Session, unit: ReviewUnit) -> ReviewUnit:
     """Rebuild a memory unit's schedule from its review log, e.g. after a review's rating was
     corrected (a right answer marked wrong). Its counts are left to the caller: units made before

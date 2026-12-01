@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeft, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, Ban, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
@@ -108,12 +108,14 @@ function PhoneHeader({
   onExit,
   onBack,
   onSkip,
+  onLater,
   onEnd,
 }: {
   progress: { done: number; total: number; minutes_left: number } | null
   onExit: () => void
   onBack?: () => void
   onSkip?: () => void
+  onLater?: () => void
   onEnd?: () => void
 }) {
   const [menu, setMenu] = useState(false)
@@ -155,12 +157,17 @@ function PhoneHeader({
                     <ArrowLeft className="h-4 w-4" /> Go back a step
                   </button>
                 )}
+                {onLater && (
+                  <button className="flex h-12 w-full items-center gap-2 border-b border-border px-4 text-left" onClick={() => (setMenu(false), onLater())}>
+                    <SkipForward className="h-4 w-4" /> Not now (ask it another time)
+                  </button>
+                )}
                 {onSkip && (
                   <button
                     className={'flex h-12 w-full items-center gap-2 px-4 text-left ' + (confirm.armed === 'skip' ? 'bg-accent-soft text-accent' : '')}
                     onClick={() => confirm.press('skip', () => (setMenu(false), onSkip()))}
                   >
-                    <SkipForward className="h-4 w-4" /> {confirm.armed === 'skip' ? 'Tap again to skip' : 'Skip this question'}
+                    <Ban className="h-4 w-4" /> {confirm.armed === 'skip' ? 'Tap again to remove it' : 'Bad question (remove it)'}
                   </button>
                 )}
                 {onEnd && (
@@ -191,7 +198,7 @@ export function SessionPage() {
   const [ending, setEnding] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
   /** What was being done when `advanceError` happened, so Try again does that (not always "next"). */
-  const [failed, setFailed] = useState<'next' | 'skip' | 'end' | null>(null)
+  const [failed, setFailed] = useState<'next' | 'skip' | 'later' | 'end' | null>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
   const [loadedOnce, setLoadedOnce] = useState(false)
@@ -326,16 +333,18 @@ export function SessionPage() {
     qc.invalidateQueries({ queryKey: ['prepare'] })
   }
 
-  const go = async (path: 'next' | 'skip') => {
-    // A skipped step never comes back: its half-written answer goes with it.
-    const skipped = path === 'skip' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
+  const go = async (path: 'next' | 'skip' | 'later') => {
+    // A skipped step doesn't come back in this session: its half-written answer goes with it.
+    // 'skip' is a bad question (taken out of the bank); 'later' keeps it for another time.
+    const skipped = path !== 'next' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
     setViewing(null)
     setMoved(true)
     setAdvancing(true)
     setAdvanceError(null)
     setFailed(null)
     try {
-      const next = await api.post<Step>(`/sessions/${sessionId}/${path}`)
+      const url = path === 'later' ? `/sessions/${sessionId}/skip?retire=false` : `/sessions/${sessionId}/${path}`
+      const next = await api.post<Step>(url)
       if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)
       setDraft({ text: '', hintLevel: 0 })
@@ -460,6 +469,7 @@ export function SessionPage() {
             onExit={exit}
             onBack={canBack ? back : undefined}
             onSkip={canSkip ? () => go('skip') : undefined}
+            onLater={canSkip ? () => go('later') : undefined}
             onEnd={canEnd ? endSession : undefined}
           />
         ) : (
@@ -497,7 +507,7 @@ export function SessionPage() {
           </div>
           {step?.type !== 'complete' && <Tally right={progress?.tally?.right ?? 0} learned={progress?.tally?.learned ?? 0} />}
           <ArmedNote armed={skipConfirm.armed ?? endConfirm.armed}>
-            {skipConfirm.armed ? 'Press Skip again to skip this question, or Esc to cancel.' : 'Press End session again to end it, or Esc to cancel.'}
+            {skipConfirm.armed ? 'Press Bad question again to remove it from your questions, or Esc to cancel.' : 'Press End session again to end it, or Esc to cancel.'}
           </ArmedNote>
           {canBack && (
             <Button variant="ghost" size="sm" onClick={back} title="Go back a step to read it again (←)">
@@ -506,15 +516,20 @@ export function SessionPage() {
           )}
           {/* Not once it's answered, nor while the next step loads (it would skip one you haven't seen). */}
           {canSkip && (
+            <Button variant="ghost" size="sm" onClick={() => go('later')} title="Move on; the question stays to be asked another time">
+              <SkipForward className="h-4 w-4" /> Not now
+            </Button>
+          )}
+          {canSkip && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => skipConfirm.press('skip', () => go('skip'))}
-              title="Skip a broken or unclear question (click twice)"
+              title="A broken or unclear question: remove it from your questions (click twice)"
               className={skipConfirm.armed ? ARMED : undefined}
               aria-pressed={skipConfirm.armed === 'skip'}
             >
-              <SkipForward className="h-4 w-4" /> {skipConfirm.armed ? 'Click again to skip' : 'Skip'}
+              <Ban className="h-4 w-4" /> {skipConfirm.armed ? 'Click again to remove it' : 'Bad question'}
             </Button>
           )}
           {step && step.type !== 'complete' && !ending && (

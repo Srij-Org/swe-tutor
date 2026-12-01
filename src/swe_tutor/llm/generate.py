@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -893,10 +893,12 @@ def select_item(
     generate: bool = True,
     difficulty: int | None = None,
     phone: bool = False,
+    after_miss: bool = False,
 ) -> Item | None:
     """Reuse an unseen (or least recently used) bank item; generate more when needed. Among
     unseen items: one on the key concept you've been asked least, then the closest to
-    `difficulty` (1-3, if given), then the most typical kind. phone:
+    `difficulty` (1-3, if given), then the most typical kind. after_miss: the last answer here was
+    a miss, so getting the difficulty right comes before moving to a new concept. phone:
     only questions that fit a phone. Otherwise questions written for the phone come last, so the
     Mac doesn't use up the phone's stock."""
     exclude = exclude or set()
@@ -909,10 +911,13 @@ def select_item(
     unseen = unseen_items(db, topic_id, level, kinds, exclude, bank, phone=phone, track_id=track_id)
     concept_rank = _concept_ranker(*bank[(topic_id, level)])
 
-    def rank(c: Item) -> tuple[float, float]:
+    def rank(c: Item) -> tuple[float, float, float]:
         kind = kinds.index(c.kind) if c.kind in kinds else len(kinds)
         saved_for_phone = 0 if phone or (c.data or {}).get("format") != "phone" else 10
-        return saved_for_phone + concept_rank(c), (kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind)
+        fit = kind if difficulty is None else abs(c.difficulty - difficulty) + 0.5 * kind
+        if after_miss and difficulty is not None:
+            return saved_for_phone, abs(c.difficulty - difficulty), concept_rank(c) + 0.1 * kind
+        return saved_for_phone + concept_rank(c), fit, 0
 
     unseen.sort(key=rank)
     if unseen:
@@ -1256,9 +1261,30 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         f"Misconceptions this learner has shown on this topic: {json.dumps(misconceptions[:6]) if misconceptions else 'none yet'}\n"
         + (f"\nThe learner's own notes on this topic (build on them, correct them if wrong):\n{notes[:3000]}\n" if notes.strip() else "")
         + learner_notes.for_claude(db, topic_id, level)
-        + (RETEACH if since else "")
+        + ((RETEACH_MINI if retaught(db, topic_id, level, since) else RETEACH) if since else "")
     )
 
+
+def retaught(db: Session, topic_id: str, level: int, since: str) -> bool:
+    """Whether the level already had a new lesson after its practice began and before `since` (its
+    latest struggle): its full re-teach is done, so the next one is short and aimed at the mistakes."""
+    from swe_tutor.engine import pace
+
+    began = db.scalar(select(func.min(Attempt.created_at)).join(Item, Item.id == Attempt.item_id)
+                      .where(Item.topic_id == topic_id, Item.level == level,
+                             Attempt.context.in_(pace.PRACTICE_CONTEXTS)))
+    if began is None:
+        return False
+    return db.scalar(select(func.count()).select_from(Lesson).where(
+        Lesson.topic_id == topic_id, Lesson.level == level, Lesson.created_at > began,
+        Lesson.created_at < datetime.fromisoformat(since))) > 0
+
+
+RETEACH_MINI = (
+    "\n\nThe learner has had this level's lesson and a full re-teach, and it still isn't settling. Write a short "
+    "lesson, one or two parts, aimed only at the misconceptions above: name each wrong idea, show a small example "
+    "where it gives the wrong answer and the right idea gives the right one, then check exactly that."
+)
 
 RETEACH = (
     "\n\nThe learner has already had a lesson at this level and practised it in several sessions without it "

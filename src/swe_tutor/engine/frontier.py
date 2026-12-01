@@ -9,7 +9,7 @@ the topics on the path to one come first.
 
 from dataclasses import dataclass
 
-from swe_tutor.curriculum.loader import is_drill_track
+from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.engine.graph import Graph
 
 
@@ -29,6 +29,16 @@ GOAL_BOOST = 3.0
 
 def is_unlocked(graph: Graph, edges: dict[str, int], topic_id: str) -> bool:
     return all(edges.get(e.prereq_id, 0) >= e.required_level for e in graph.prereqs.get(topic_id, []))
+
+
+def holds_interview_credit(graph: Graph, edges: dict[str, int], topic_id: str) -> bool:
+    """Interview work on a curriculum topic whose prerequisites aren't met counts as evidence but
+    can't make a level learned (mastery.record_direct `hold`): a design drill can lean on a topic
+    long before you've learned what it builds on. Drill and codebase topics follow their own rules."""
+    topic = graph.topics.get(topic_id)
+    if topic is None or is_drill_track(topic.track_id) or is_repo_track(topic.track_id):
+        return False
+    return not is_unlocked(graph, edges, topic_id)
 
 
 def missing_prereqs(graph: Graph, edges: dict[str, int], topic_id: str) -> list[tuple[str, int]]:
