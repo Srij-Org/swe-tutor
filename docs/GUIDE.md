@@ -224,7 +224,15 @@ question is an easier one.
 A level that still hasn't settled after 12 answers, or that you keep forgetting at reviews, is
 **taken slower**: it's re-taught the day after any bad day, its lessons come in smaller steps, it
 only counts as learned once you get it right again on a later day, and its first review comes
-sooner. A session works on at most one of these. You'll see them on the topic's page, under
+sooner. A session works on at most one of these.
+
+**A level needs one answer you wrote.** Picking an option or putting lines in order can be right
+from recognition, so where a level offers written, traced, worked-out or coding questions, one of
+those has to be right before the level counts as learned. Levels you learned before this, or that a
+diagnostic placed, stay learned: their next review asks for a written answer instead.
+
+**Tracing practice.** If your recent "what does this print?" answers on Python are mostly wrong,
+sessions add a couple of them on Python topics you've learned, until they go better. You'll see them on the topic's page, under
 **Taking it slower** in Progress (where **Back to the usual pace** un-flags one), and marked 🐢 in
 your Obsidian notes.
 

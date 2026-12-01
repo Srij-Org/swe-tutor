@@ -45,6 +45,13 @@ FORGOTTEN_BELOW = 0.6
 # progress for the engine (no streak reset, no re-test, FSRS "Hard"). Below it, a miss.
 PARTLY_SCORE = FORGOTTEN_BELOW
 STREAK_TO_MASTER = 3
+# Kinds whose right answer you produce: written, traced, worked out, run. Picking an option (mcq,
+# two_tier, contrast) or arranging and editing given code (parsons, modify, fix) can be right more
+# from recognition: on this learner's record they were right 84-100% of the time against 44-60% for
+# short answers and traces on the same levels. A level that offers one of these kinds is learned
+# only once one is answered right (record_direct `needs_produced`).
+PRODUCED_KINDS = frozenset({"short", "predict_output", "code", "scenario", "design", "explain", "shell", "numeric",
+                            "debug", "prompt", "sql", "review_diff"})
 # Each level's belief holds at most this much evidence (pseudo-answers; an answer weighs
 # DIRECT_WEIGHT, so about the last 6 answers). Past it, both counts shrink in proportion: the
 # mean is kept, but recent answers move it. You learn: misses from before something clicked
@@ -61,6 +68,7 @@ class Evidence:
     # False for a lesson's checks and try-first: they show performance just after (or before) the
     # teaching, so they neither build nor break the run of right answers that practice counts.
     streak: bool = True
+    produced: bool = False  # a right answer of a kind you produce (PRODUCED_KINDS)
 
 
 def attempt_evidence(
@@ -72,6 +80,7 @@ def attempt_evidence(
     dont_know: bool = False,
     slow: bool = False,
     context: str = "practice",
+    kind: str | None = None,
 ) -> Evidence:
     """Turn a graded attempt into evidence for the mastery update.
 
@@ -105,7 +114,7 @@ def attempt_evidence(
         w *= 0.75
     if lesson or coding:
         w *= 0.5
-    return Evidence(s, w, can_unlearn=not coding, streak=not lesson)
+    return Evidence(s, w, can_unlearn=not coding, streak=not lesson, produced=kind in PRODUCED_KINDS and s >= CORRECT_SCORE)
 
 
 def mean(m: Mastery) -> float:
@@ -169,7 +178,7 @@ def _hold_at_threshold(row: Mastery) -> None:
 
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
-                  confirm_next_day: bool = False) -> Mastery:
+                  confirm_next_day: bool = False, needs_produced: frozenset[int] | set[int] = frozenset()) -> Mastery:
     """Record a directly observed attempt at (topic, level).
 
     Success also lends partial credit to lower levels of the same topic (the depth ladder is
@@ -182,8 +191,12 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     confirm_next_day: a hard level (engine/hard.py) crossing the line is provisional until it's
     answered right on a later day: right in a session is performance, a day later is learning.
     Any right answer on a later day confirms a provisional level, whoever asks it.
+
+    needs_produced: levels (up to this one) that offer a kind you produce, so they aren't learned
+    until one is answered right (PRODUCED_KINDS); without it they stop just short of the line.
     """
     held = {lv for lv in range(1, level + 1) if not is_mastered(db.get(Mastery, (topic_id, lv)))} if hold else set()
+    held |= {lv for lv in needs_produced if lv <= level and not is_mastered(db.get(Mastery, (topic_id, lv)))}
     row = get_or_create(db, topic_id, level)
     was_mastered = is_mastered(row)
     confirmed_today = False
@@ -218,8 +231,13 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
         for lower in range(1, level):
             lr = get_or_create(db, topic_id, lower)
             _add(lr, Evidence(1.0, ev.weight * LOWER_LEVEL_SHARE))
+    if ev.produced:
+        for lv in range(1, level + 1):
+            get_or_create(db, topic_id, lv).produced = True
     for lv in held:
-        hold_below_line(db.get(Mastery, (topic_id, lv)))
+        r = db.get(Mastery, (topic_id, lv))
+        if hold or (r is not None and not r.produced):
+            hold_below_line(r)
     if not above_line(row):
         row.provisional_since = None  # slipped back: crossing the line again starts the wait again
     elif confirm_next_day and not was_mastered and not confirmed_today and row.provisional_since is None:
@@ -237,7 +255,7 @@ def _later_day(since: datetime) -> bool:
 
 def hold_below_line(row: Mastery | None) -> None:
     """Keep a level just short of learned, keeping its successes (record_direct's `hold`)."""
-    if row is not None and is_mastered(row):
+    if row is not None and above_line(row):
         row.beta = max(row.beta, row.alpha * (1 - MASTERY_THRESHOLD) / MASTERY_THRESHOLD * (1 + 1e-6))
 
 

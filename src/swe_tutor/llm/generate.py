@@ -51,6 +51,18 @@ def kinds_for(track_id: str, level: int, diagnostic: bool = False, lab: str | No
 RUN_KINDS = ("predict_output", "parsons", "code", "modify", "fix")
 
 
+def written_kinds(graph: Graph, topic_id: str, level: int) -> list[str]:
+    """The kinds a (topic, level) offers whose answer you produce (mastery.PRODUCED_KINDS), most
+    typical first: a level offering any is learned only once one is answered right. Interview
+    drills and codebases follow their own rules (none)."""
+    from swe_tutor.engine import mastery
+
+    topic = graph.topics[topic_id]
+    if is_drill_track(topic.track_id) or topic.track_id.startswith(REPO_TRACK_PREFIX):
+        return []
+    return [k for k in kinds_for(topic.track_id, level, lab=topic.lab) if k in mastery.PRODUCED_KINDS]
+
+
 def _kinds_for(track_id: str, level: int, diagnostic: bool, lab: str | None) -> list[str]:
     code = track_id in CODE_TRACKS
     if diagnostic:

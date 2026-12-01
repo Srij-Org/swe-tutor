@@ -117,7 +117,15 @@ in `api.ts`.
      its first review then comes after a day (`hard.FIRST_REVIEW`); and a session takes at most one
      (`session.one_hard_level`). It stops being hard once learned. The Topic page, Progress
      ("Taking it slower", with un-flag: the `hard_dismissed` setting) and the vault topic note (🐢)
-     say why. Interview drill and codebase topics are never hard. No topic and level is asked more
+     say why. Interview drill and codebase topics are never hard.
+   - **A produced answer** (`mastery.PRODUCED_KINDS`, `Mastery.produced`): a level whose kinds include
+     one you produce (written, traced, worked out or run, not picked or arranged: `generate.written_kinds`)
+     is learned only once one is answered right there or deeper (`record_direct(needs_produced=)`); the
+     last practice question before it would count is one (`session.practice_kinds`). Levels learned
+     before the rule, or placed by the diagnostic, stay learned and their next review asks for one
+     (`session.prove_written`; marked once from history by `scheduler.backfill_produced`).
+   - **Tracing practice** (`session.tracing_steps`): while fewer than 70% of your latest 20 tracing
+     answers on Python topics are right, sessions add two tracing reviews on learned Python levels. No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for

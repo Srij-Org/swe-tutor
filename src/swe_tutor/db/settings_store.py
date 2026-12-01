@@ -91,6 +91,8 @@ DEFAULTS: dict[str, Any] = {
     "follow_ups": [],
     # Levels the learner un-flagged as hard ("topic:level", engine/hard.py).
     "hard_dismissed": [],
+    # Set once the produced-answer marks were read from history (scheduler.backfill_produced).
+    "produced_backfilled": False,
     # How many levels you'd learned when you last did a build task (engine/session.py).
     "learned_at_last_build": 0,
     # When a daily session's LeetCode problem was last solved or skipped (engine/session.py leetcode_step).

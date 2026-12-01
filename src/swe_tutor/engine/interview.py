@@ -1340,7 +1340,8 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
     guided = step.get("rung") is not None and int(step["rung"]) <= 2 and not step.get("full")
     for e in evs:
         ev = mastery.attempt_evidence(e["score"], confidence=attempt.confidence, hints_used=attempt.hints_used,
-                                      assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice")
+                                      assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice",
+                                      kind=item.kind)
         if e.get("technique") or e.get("full"):
             pass  # what the ladder teaches, and what an AI round is about: counted in full
         elif (not e["primary"] and not step.get("repo")) or paired or guided:

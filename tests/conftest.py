@@ -85,6 +85,9 @@ def fake_llm(monkeypatch, tmp_path):
 
     calls = []
     written = itertools.count()
+    # Its questions are all multiple choice, which never counts as an answer you produce: with the
+    # rule on, no level could be learned here. The rule has its own tests (test_produced_mastery.py).
+    monkeypatch.setattr(generate, "written_kinds", lambda *_a, **_kw: [])
 
     def fake_generate(db, graph, edges, topic_id, level, kinds, n=3, purpose="generate_items", **_kw):
         calls.append(("items", topic_id, level, n))

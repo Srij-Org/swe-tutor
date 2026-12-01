@@ -32,6 +32,7 @@ def startup() -> None:
         # where the full scan doesn't cost the shared database's transfer allowance on every start).
         with session_scope() as db:
             scheduler.drop_units_for_unlearned(db)
+            scheduler.backfill_produced(db)  # once: which learned levels have a produced answer
         try:
             from swe_tutor.engine import method_import
             from swe_tutor.engine.graph import load_graph
