@@ -24,8 +24,9 @@ BUDGETS = {
     # +2 fixed: the depth plan, and review units for new topics' prerequisites; +2 more: the
     # LeetCode problem (when one was last done, and the problems); +3 fixed: hard levels (beliefs,
     # lapse counts, the un-flagged setting: engine/hard.py); +2 fixed: recent tracing answers and the
-    # beliefs of planned reviews (session.tracing_steps, prove_written).
-    "/api/prepare/status": 34,
+    # beliefs of planned reviews (session.tracing_steps, prove_written); +1 fixed: due misconception
+    # checks (engine/misconceptions.py).
+    "/api/prepare/status": 35,
     "/api/brain": 10,
     "/api/brain/history": 4,
     "/api/interviews": 5,

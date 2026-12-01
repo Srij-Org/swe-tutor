@@ -125,7 +125,15 @@ in `api.ts`.
      before the rule, or placed by the diagnostic, stay learned and their next review asks for one
      (`session.prove_written`; marked once from history by `scheduler.backfill_produced`).
    - **Tracing practice** (`session.tracing_steps`): while fewer than 70% of your latest 20 tracing
-     answers on Python topics are right, sessions add two tracing reviews on learned Python levels. No topic and level is asked more
+     answers on Python topics are right, sessions add two tracing reviews on learned Python levels.
+   - **Recurring misconceptions** (`engine/misconceptions.py`, table `misconceptions`): after a session a
+     preparation worker reads every answer since the last read (`misconceptions_through`, so phone
+     sessions are read by the Mac's next one) and keeps the wrong ideas its marking found, merging
+     repeats in other words (one `misconception_match` call per topic with ideas already kept; none if
+     Claude can't be asked, and nothing is stored twice). From its second sighting an idea gets checks
+     (a re-test of the latest answer that showed it, `reason: "misconception"`, at most two a session)
+     a day later, then three days after a right one; two right in a row count it fixed, a miss starts
+     again, and seen again after that it reopens. Codebase and interview answers are left out. No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for

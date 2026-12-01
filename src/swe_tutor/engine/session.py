@@ -47,7 +47,18 @@ from swe_tutor.db.models import (
     Topic,
 )
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import diagnostic, difficulty, hard, leetcode, mastery, pace, prepare, scheduler, stats
+from swe_tutor.engine import (
+    diagnostic,
+    difficulty,
+    hard,
+    leetcode,
+    mastery,
+    misconceptions,
+    pace,
+    prepare,
+    scheduler,
+    stats,
+)
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, holds_interview_credit, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
@@ -891,6 +902,8 @@ def plan_daily(
     _, waiting = catchup.pending_steps(db)
     follow_ups = [st for st in follow_up_steps(db, consume_recall) if st["topic_id"] in graph.topics]
     steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
+    # Misconceptions you keep coming back to, re-tested on their own schedule (engine/misconceptions.py).
+    steps += misconceptions.check_steps(db, graph, {st["of"] for st in follow_ups if st.get("of")})
     steps += tracing_steps(db, graph, {(r["topic_id"], r["level"]) for r in reviews})
     review_chunks = [reviews[i : i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
@@ -2171,6 +2184,8 @@ def apply_learning(
         lv for lv in range(1, level + 1) if generate.written_kinds(graph, topic_id, lv))
     row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged is not None,
                                 needs_produced=needs)
+    if step.get("misconception"):
+        misconceptions.record_check(db, step["misconception"], attempt.score)
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
     if item.repo_id is not None and step["type"] != "diagnostic":
@@ -2592,6 +2607,7 @@ def end(db: Session, s: StudySession) -> StudySession:
         summary.update(_levels_moved(db, s))
         if first:
             _keep_follow_ups(db, attempts)
+            misconceptions.record_later()  # the wrong ideas it showed, merged with ones you've shown before
         from swe_tutor.engine import mock
 
         if mock.is_mock(s):
