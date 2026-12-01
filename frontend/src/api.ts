@@ -990,6 +990,8 @@ export type SettingsData = {
     strong_tracks: string[]
     /** The T-shape (curriculum/depth.py): deep tracks and levels, and how many topics may be open. */
     depth_plan: DepthPlan | null
+    /** Tracks frozen for now: no lessons, no reviews (engine/graph.py). */
+    shelved_tracks: string[]
     /** When the daily calendar reminder goes off (HH:MM, your local time). */
     reminder_time: string
   }
@@ -1380,3 +1382,7 @@ export type CodebaseDetail = CodebaseSummary & {
   commands: CodebaseCommands
   studies_topics: boolean
 }
+
+/** Topics started and not finished, and those parked (GET /open-topics). */
+export type OpenTopic = { topic_id: string; name: string; track: string; edge: number; target: number }
+export type OpenTopics = { open: OpenTopic[]; parked: OpenTopic[]; counted: number; limit: number | null }

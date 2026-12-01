@@ -95,6 +95,8 @@ def compute_frontier(
             continue
         if is_drill_track(topic.track_id):
             continue  # taught only inside interview drills (engine/ladder.py)
+        if not graph.active(topic.id) or topic.id in graph.parked:
+            continue  # shelved or parked: set aside for now
         edge = edges.get(topic.id, 0)
         if edge >= topic.target_level or not is_unlocked(graph, edges, topic.id):
             continue

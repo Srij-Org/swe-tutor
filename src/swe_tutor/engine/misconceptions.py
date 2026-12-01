@@ -148,7 +148,7 @@ def check_steps(db: Session, graph: Graph, retested: set[int]) -> list[dict]:
         .where(Misconception.due.is_not(None), Misconception.fixed_at.is_(None))
         .order_by(Misconception.due, Misconception.id)
     ):
-        if scheduler._as_utc(row.due) > now or row.topic_id not in graph.topics or row.last_attempt_id in retested:
+        if scheduler._as_utc(row.due) > now or not graph.active(row.topic_id) or row.last_attempt_id in retested:
             continue
         steps.append(
             {

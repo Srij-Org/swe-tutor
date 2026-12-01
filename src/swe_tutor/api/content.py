@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.api.meta import obsidian_uri
 from swe_tutor.config import get_settings
-from swe_tutor.curriculum.loader import CurriculumError, is_drill_topic
+from swe_tutor.curriculum.loader import CurriculumError, is_drill_topic, is_repo_track
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import (
     Attempt,
@@ -25,7 +25,7 @@ from swe_tutor.db.models import (
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import brain, hard, leetcode, mastery, progression, project_path, scheduler
-from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
+from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
 from swe_tutor.llm.schemas import TopicProposal
@@ -153,6 +153,51 @@ def set_hard(topic_id: str, level: int, body: HardBody, db: Session = Depends(ge
         raise HTTPException(400, "Levels are flagged hard by how your answers go, not by hand.")
     hard.dismiss(db, topic_id, level)
     return {"ok": True}
+
+
+@router.get("/open-topics")
+def open_topics(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Topics you've started and not finished (the depth plan's open topics), and those you've
+    parked: set aside, off the frontier and out of the limit, until you un-park them."""
+    from swe_tutor.db.settings_store import get_setting
+    from swe_tutor.engine import session as study
+
+    g = load_graph(db)
+    edges = mastery.topic_edges(db)
+    started = study._in_progress_topics(db)
+    plan = get_setting(db, "depth_plan")
+
+    def row(tid: str) -> dict[str, Any]:
+        t = g.topics[tid]
+        return {"topic_id": tid, "name": t.name, "track": g.tracks[t.track_id].name, "edge": edges.get(tid, 0),
+                "target": t.target_level}
+
+    from swe_tutor.engine import pace
+
+    resting, _ = pace.levels(db, edges)
+    frontier = [f for f in compute_frontier(g, edges, started) if f.in_progress and not is_repo_track(f.track_id)]
+    parked = [row(t) for t in sorted(g.parked) if g.active(t)]
+    # What the limit counts: open topics not resting after a struggle (session.plan_daily).
+    counted = sum((f.topic_id, f.level) not in resting for f in frontier)
+    return {"open": [row(f.topic_id) for f in frontier], "parked": parked, "counted": counted,
+            "limit": plan["wip_limit"] if plan else None}
+
+
+class ParkBody(BaseModel):
+    on: bool
+
+
+@router.put("/topics/{topic_id}/park")
+def set_parked(topic_id: str, body: ParkBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Park an open topic (set it aside: off the frontier and out of the open-topic limit, its
+    reviews still coming) or un-park it."""
+    from swe_tutor.db.settings_store import get_setting
+
+    if topic_id not in load_graph(db).topics:
+        raise HTTPException(404, "Topic not found")
+    parked = [t for t in get_setting(db, "parked_topics") or [] if t != topic_id] + ([topic_id] if body.on else [])
+    set_setting(db, "parked_topics", parked)
+    return {"parked": parked}
 
 
 @router.get("/goals")

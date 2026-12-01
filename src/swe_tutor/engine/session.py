@@ -740,7 +740,7 @@ def prerequisite_reviews(db: Session, graph: Graph, topic_id: str, now: datetime
     for edge in graph.prereqs.get(topic_id, []):
         for level in range(1, edge.required_level + 1):
             unit = units.get((edge.prereq_id, level))
-            if unit is None or scheduler.confirmed(unit) or (edge.prereq_id, level) in queued:
+            if unit is None or not graph.active(edge.prereq_id) or scheduler.confirmed(unit) or (edge.prereq_id, level) in queued:
                 continue
             if scheduler._as_utc(unit.due) <= now or scheduler._as_utc(unit.last_review) > now - PULL_FORWARD_GAP:
                 continue
@@ -755,7 +755,7 @@ def _deepen_candidates(db: Session, graph: Graph, edges: dict[str, int]) -> list
     first, then the weightiest tracks."""
     deep = set((get_setting(db, "depth_plan") or {}).get("deep_tracks", []))
     out = [t for t, e in edges.items()
-           if t in graph.topics and graph.topics[t].target_level <= e < mastery.MAX_LEVEL
+           if graph.active(t) and t not in graph.parked and graph.topics[t].target_level <= e < mastery.MAX_LEVEL
            and not is_drill_topic(t) and not is_repo_track(graph.topics[t].track_id)]
     return sorted(out, key=lambda t: (graph.topics[t].track_id not in deep,
                                       -graph.tracks[graph.topics[t].track_id].weight, t))
@@ -774,7 +774,7 @@ def keep_going_steps(db: Session, graph: Graph, minutes: int = KEEP_GOING_MINUTE
             return topic_block(db, topic_id, level, studied, reteach.get((topic_id, level)))
     now = scheduler.now_utc()
     soon = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now + EARLY_WITHIN).order_by(ReviewUnit.due))
-            if u.topic_id in graph.topics and scheduler._as_utc(u.last_review) <= now - PULL_FORWARD_GAP]
+            if graph.active(u.topic_id) and scheduler._as_utc(u.last_review) <= now - PULL_FORWARD_GAP]
     take = max(1, minutes // STEP_MINUTES["review"])
     return prove_written(db, graph, [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]])
 
@@ -850,7 +850,7 @@ def tracing_steps(db: Session, graph: Graph, queued: set[tuple[str, int]]) -> li
     picked = []
     for unit in db.scalars(select(ReviewUnit).order_by(ReviewUnit.last_review, ReviewUnit.topic_id, ReviewUnit.level)):
         topic = graph.topics.get(unit.topic_id)
-        if topic is None or (unit.topic_id, unit.level) in queued or graph.tracks[topic.track_id].language != "python":
+        if topic is None or not graph.active(unit.topic_id) or (unit.topic_id, unit.level) in queued or graph.tracks[topic.track_id].language != "python":
             continue
         if topic.language == "none" or "predict_output" not in generate.kinds_for(topic.track_id, unit.level, lab=topic.lab):
             continue
@@ -877,7 +877,7 @@ def plan_daily(
     edges, reach = mastery.topic_edges_and_reach(db)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
     reviews = contrast_reviews(db, graph, [review_step(graph, u) for u in scheduler.interleave(
-        scheduler.due_units(db, limit=REVIEW_CAP), graph)])
+        [u for u in scheduler.due_units(db, limit=REVIEW_CAP + 50) if graph.active(u.topic_id)][:REVIEW_CAP], graph)])
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
@@ -891,8 +891,9 @@ def plan_daily(
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
     flagged = set(hard.levels(db))
     resting, reteach = pace.levels(db, edges, hard=flagged)
-    wip = open_topics(db, frontier)
-    frontier = one_hard_level([f for f in frontier if (f.topic_id, f.level) not in resting], flagged)
+    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
+    wip = open_topics(db, frontier)  # a level resting takes no place under the limit
+    frontier = one_hard_level(frontier, flagged)
     picks = pick_topics(graph, frontier, new_topics, minutes, wip)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.
@@ -900,8 +901,8 @@ def plan_daily(
     from swe_tutor.engine import catchup
 
     _, waiting = catchup.pending_steps(db)
-    follow_ups = [st for st in follow_up_steps(db, consume_recall) if st["topic_id"] in graph.topics]
-    steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
+    follow_ups = [st for st in follow_up_steps(db, consume_recall) if graph.active(st["topic_id"])]
+    steps: list[dict[str, Any]] = [st for st in waiting if graph.active(st["topic_id"])] + list(recalls) + follow_ups
     # Misconceptions you keep coming back to, re-tested on their own schedule (engine/misconceptions.py).
     steps += misconceptions.check_steps(db, graph, {st["of"] for st in follow_ups if st.get("of")})
     steps += tracing_steps(db, graph, {(r["topic_id"], r["level"]) for r in reviews})
@@ -1019,7 +1020,7 @@ def pocket_units(db: Session, graph: Graph, when: datetime | None = None) -> tup
     top: dict[str, Any] = {}
     mac: dict[str, Any] = {}
     for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= when).order_by(ReviewUnit.due)):
-        if u.topic_id not in graph.topics:
+        if not graph.active(u.topic_id):
             continue
         if generate.phone_eligible(graph.topics[u.topic_id].track_id, u.level):
             if u.topic_id not in top or u.level > top[u.topic_id].level:
@@ -1036,7 +1037,7 @@ def early_units(db: Session, graph: Graph, exclude: set[str]) -> list:
     soon = [
         u
         for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due > now, ReviewUnit.due <= now + EARLY_WITHIN))
-        if u.topic_id in graph.topics
+        if graph.active(u.topic_id)
         and u.topic_id not in exclude
         and generate.phone_eligible(graph.topics[u.topic_id].track_id, u.level)
     ]

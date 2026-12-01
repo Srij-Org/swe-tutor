@@ -133,7 +133,14 @@ in `api.ts`.
      Claude can't be asked, and nothing is stored twice). From its second sighting an idea gets checks
      (a re-test of the latest answer that showed it, `reason: "misconception"`, at most two a session)
      a day later, then three days after a right one; two right in a row count it fixed, a miss starts
-     again, and seen again after that it reopens. Codebase and interview answers are left out. No topic and level is asked more
+     again, and seen again after that it reopens. Codebase and interview answers are left out.
+   - **Shelved tracks and parked topics** (`Graph.shelved`/`parked`, read by `load_graph` from the
+     `shelved_tracks` and `parked_topics` settings; Plan → Shelved for now, Open topics): a shelved
+     track is frozen, so `Graph.active` keeps it out of the frontier and every review path (daily,
+     keep going, the phone, the overnight stock-up, prerequisite pull-forwards, follow-ups, tracing,
+     misconception checks). A parked topic leaves the frontier and the depth plan's open-topic
+     count, and its reviews go on. A level resting after a struggle doesn't count as open either
+     (`session.plan_daily`, `/today`). No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for

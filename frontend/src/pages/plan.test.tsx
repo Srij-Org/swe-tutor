@@ -2,7 +2,7 @@
 // the tracks you know well, saved for every prompt the tutor sends), your goals, the depth plan, the
 // weekly target and reminder (each saves on its own), and the curriculum.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectAccessible } from '../test/axe'
@@ -16,15 +16,23 @@ const SETTINGS = {
 }
 
 let puts: unknown[]
+let OPEN: unknown
 
 beforeEach(() => {
   puts = []
+  OPEN = {
+    open: [{ topic_id: 'tool-shell', name: 'The shell', track: 'Tooling', edge: 2, target: 3 }],
+    parked: [{ topic_id: 'net-dns', name: 'DNS', track: 'Networking', edge: 1, target: 3 }],
+    counted: 1,
+    limit: 12,
+  }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') puts.push(JSON.parse(String(init.body)))
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'maths', name: 'Maths for ML' }, { id: 'python', name: 'Python' }], topics: [], edges: [] })
     if (url.endsWith('/settings')) return json(SETTINGS)
     if (url.endsWith('/goals')) return json({ own: [], automatic: [] })
     if (url.endsWith('/curriculum/added')) return json([])
+    if (url.endsWith('/open-topics')) return json(OPEN)
     return json({})
   }))
 })
@@ -45,6 +53,28 @@ describe('the Plan page', () => {
       expect(await screen.findByRole('heading', { name })).toBeTruthy()
     expect((screen.getByLabelText('About you') as HTMLTextAreaElement).value).toBe('Some Python, new to systems.')
     await expectAccessible()
+  })
+
+  it('parks an open topic and picks a parked one up again', async () => {
+    wrap(<PlanPage />)
+    expect(await screen.findByRole('heading', { name: 'Open topics' })).toBeTruthy()
+    expect(screen.getByText(/1 of at most 12 count toward the limit\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Park' }))
+    await waitFor(() => expect(puts).toEqual([{ on: true }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Pick up again' }))
+    await waitFor(() => expect(puts).toEqual([{ on: true }, { on: false }]))
+    await expectAccessible()
+  })
+
+  it('shelves a track and saves the shelf', async () => {
+    wrap(<PlanPage />)
+    const group = await screen.findByRole('group', { name: 'Shelved tracks' })
+    const save = screen.getByRole('button', { name: 'Save shelf' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    await waitFor(() => expect(group.textContent).toContain('Python'))
+    fireEvent.click(within(group).getByText('Python'))
+    fireEvent.click(save)
+    await waitFor(() => expect(puts).toEqual([{ settings: { shelved_tracks: ['python'] } }]))
   })
 
   it('saves the weekly target on its own', async () => {

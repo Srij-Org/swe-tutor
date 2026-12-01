@@ -84,7 +84,7 @@ def stockup_steps(db: Session, graph: Graph, scope: str = "mac") -> list[dict[st
         soon = datetime.now(UTC) + PHONE_HORIZON
         top: dict[str, ReviewUnit] = {}
         for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= soon).order_by(ReviewUnit.due)):
-            if u.topic_id in graph.topics and phone_eligible(graph.topics[u.topic_id].track_id, u.level):
+            if graph.active(u.topic_id) and phone_eligible(graph.topics[u.topic_id].track_id, u.level):
                 if u.topic_id not in top or u.level > top[u.topic_id].level:
                     top[u.topic_id] = u
         return [phone_step(graph, u.topic_id, u.level) for u in list(top.values())[:MAX_REQUESTS]]
@@ -92,7 +92,7 @@ def stockup_steps(db: Session, graph: Graph, scope: str = "mac") -> list[dict[st
     steps = plan_daily(db, graph, STOCKUP_NEW_TOPICS, consume_recall=False)
     seen = {(s["topic_id"], s["level"]) for s in steps if s["type"] == "review"}
     for unit in scheduler.due_units(db, when=datetime.now(UTC) + REVIEW_HORIZON, limit=MAX_REQUESTS):
-        if (unit.topic_id, unit.level) not in seen and unit.topic_id in graph.topics:
+        if (unit.topic_id, unit.level) not in seen and graph.active(unit.topic_id):
             seen.add((unit.topic_id, unit.level))
             steps.append(review_step(graph, unit))  # transfer reviews' questions too
     return steps

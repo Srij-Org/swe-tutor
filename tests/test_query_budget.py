@@ -16,7 +16,7 @@ from swe_tutor.config import get_settings
 BUDGETS = {
     "/api/today": 45,
     "/api/pulse": 15,
-    "/api/labs": 15,
+    "/api/labs": 16,  # +1 fixed: load_graph reads the shelved tracks and parked topics
     "/api/progress": 20,
     "/api/stats": 25,
     "/api/topics/py-loops": 20,
@@ -25,8 +25,8 @@ BUDGETS = {
     # LeetCode problem (when one was last done, and the problems); +3 fixed: hard levels (beliefs,
     # lapse counts, the un-flagged setting: engine/hard.py); +2 fixed: recent tracing answers and the
     # beliefs of planned reviews (session.tracing_steps, prove_written); +1 fixed: due misconception
-    # checks (engine/misconceptions.py).
-    "/api/prepare/status": 35,
+    # checks (engine/misconceptions.py); +1 fixed: load_graph reads the shelved tracks and parked topics.
+    "/api/prepare/status": 36,
     "/api/brain": 10,
     "/api/brain/history": 4,
     "/api/interviews": 5,

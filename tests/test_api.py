@@ -601,3 +601,30 @@ def test_a_hard_level_shows_why_on_its_topic_page_and_progress_and_can_be_unflag
     assert client.put("/api/topics/tool-shell/levels/3/hard", json={"on": False}).json() == {"ok": True}
     assert client.get("/api/topics/tool-shell").json()["levels"][2]["status"] == "learning"
     assert client.get("/api/progress").json()["hard"] == []
+
+
+def test_open_topics_can_be_parked_and_unparked(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Attempt, Item
+
+    with session_scope() as db:
+        item = Item(topic_id="py-running-code", level=1, kind="short", prompt="q", model="fake", data={})
+        db.add(item)
+        db.flush()
+        db.add(Attempt(item_id=item.id, context="practice", response={}, score=1.0, feedback={}))
+    open_ = client.get("/api/open-topics").json()
+    assert [t["topic_id"] for t in open_["open"]] == ["py-running-code"] and open_["parked"] == []
+    assert open_["counted"] == 1  # not resting: it counts toward the limit
+    assert client.put("/api/topics/py-running-code/park", json={"on": True}).status_code == 200
+    open_ = client.get("/api/open-topics").json()
+    assert open_["open"] == [] and [t["topic_id"] for t in open_["parked"]] == ["py-running-code"]
+    client.put("/api/topics/py-running-code/park", json={"on": False})
+    assert [t["topic_id"] for t in client.get("/api/open-topics").json()["open"]] == ["py-running-code"]
+
+
+def test_shelving_takes_known_tracks_only(client):
+    assert (
+        client.put("/api/settings", json={"settings": {"shelved_tracks": ["frontend", "javascript"]}}).status_code
+        == 200
+    )
+    assert client.put("/api/settings", json={"settings": {"shelved_tracks": ["no-such-track"]}}).status_code == 400
