@@ -193,6 +193,31 @@ def drop_units_for_unlearned(db: Session) -> list[tuple[str, int]]:
     return dropped
 
 
+def backfill_produced(db: Session) -> int:
+    """Once: mark the levels your history already shows a produced answer for (a right answer of a
+    kind you produce, mastery.PRODUCED_KINDS, at that level or deeper). Levels learned without one
+    stay learned; their next review asks for one (session.prove_written). Returns how many marked."""
+    from swe_tutor.db.models import Attempt, Item
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import mastery
+
+    if get_setting(db, "produced_backfilled"):
+        return 0
+    deepest: dict[str, int] = {}
+    rows = db.execute(select(Item.topic_id, Item.level).join(Attempt, Attempt.item_id == Item.id).where(
+        Attempt.score >= CORRECT_SCORE, Attempt.discounted.is_(False), Item.kind.in_(sorted(mastery.PRODUCED_KINDS))))
+    for topic_id, level in rows:
+        deepest[topic_id] = max(deepest.get(topic_id, 0), level)
+    marked = 0
+    for m in db.scalars(select(mastery.Mastery).order_by(mastery.Mastery.topic_id, mastery.Mastery.level)):
+        if not m.produced and m.level <= deepest.get(m.topic_id, 0):
+            m.produced = True
+            marked += 1
+    set_setting(db, "produced_backfilled", True)
+    db.flush()
+    return marked
+
+
 def replay(db: Session, unit: ReviewUnit) -> ReviewUnit:
     """Rebuild a memory unit's schedule from its review log, e.g. after a review's rating was
     corrected (a right answer marked wrong). Its counts are left to the caller: units made before

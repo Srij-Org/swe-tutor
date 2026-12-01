@@ -137,7 +137,7 @@ def submit_solution(db: Session, slug: str, code: str, minutes: int | None, used
     db.add(LeetCodeSubmission(slug=slug, code=code, minutes=minutes, used_help=used_help, review=p.review,
                               submitted_at=p.solved_at))
     if p.topic_id:
-        ev = mastery.attempt_evidence(score, hints_used=1 if used_help else 0, context="practice")
+        ev = mastery.attempt_evidence(score, hints_used=1 if used_help else 0, context="practice", kind="code")
         mastery.record_direct(db, p.topic_id, 3, ev)
     db.flush()
     return {"review": p.review, "next_resolve": card.due.isoformat()}

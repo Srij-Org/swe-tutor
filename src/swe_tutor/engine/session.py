@@ -765,7 +765,89 @@ def keep_going_steps(db: Session, graph: Graph, minutes: int = KEEP_GOING_MINUTE
     soon = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now + EARLY_WITHIN).order_by(ReviewUnit.due))
             if u.topic_id in graph.topics and scheduler._as_utc(u.last_review) <= now - PULL_FORWARD_GAP]
     take = max(1, minutes // STEP_MINUTES["review"])
-    return [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]]
+    return prove_written(db, graph, [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]])
+
+
+# A learned level not yet shown with an answer you produce (mastery.PRODUCED_KINDS: levels learned
+# before that rule, or placed by the diagnostic) is reviewed with one, and a miss there counts like
+# any review's: it proves the level or starts to unlearn it.
+def prove_written(db: Session, graph: Graph, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`steps` with each plain review of a level still to prove asking for a produced answer."""
+    reviews = [st for st in steps if st["type"] == "review" and not st.get("kinds") and not st.get("phone")
+               and st["topic_id"] in graph.topics]
+    if not reviews:
+        return steps
+    beliefs = mastery.mastery_map(db)
+    for st in reviews:
+        row = beliefs.get((st["topic_id"], st["level"]))
+        written = generate.written_kinds(graph, st["topic_id"], st["level"])
+        if row is not None and not row.produced and written:
+            topic = graph.topics[st["topic_id"]]
+            quick = generate.kinds_for_step(topic.track_id, "review", st["level"], lab=topic.lab)
+            st.update(kinds=[k for k in quick if k in written] or written, prove=True)
+    return steps
+
+
+def practice_kinds(db: Session, graph: Graph, step: dict[str, Any]) -> list[str] | None:
+    """The kinds a practice question must be when the next right answer could learn the level but
+    nothing produced has been answered right there yet (the last question before a level counts
+    is one you produce: mastery.PRODUCED_KINDS); None for the step's usual mix."""
+    row = db.get(mastery.Mastery, (step["topic_id"], step["level"]))
+    if row is None or row.produced:
+        return None
+    near = mastery.above_line(row) or (row.streak or 0) >= mastery.STREAK_TO_MASTER - 1
+    if not near:
+        return None
+    written = generate.written_kinds(graph, step["topic_id"], step["level"])
+    if not written:
+        return None
+    usual = _step_kinds(graph, step)
+    return [k for k in usual if k in written] or written
+
+
+# Tracing practice: when your recent code tracing (predict_output) on Python topics is going
+# wrong, sessions add a couple of tracing questions on Python levels you've learned. Tracing is
+# the skill under reading and writing code (Lister et al., 2004; Lopez et al., 2008), so a gap there
+# shows up across topics rather than in one.
+TRACING_WINDOW = 20  # the latest tracing answers looked at
+TRACING_MIN = 10  # fewer than this says nothing yet
+TRACING_AIM = 0.7
+TRACING_STEPS = 2
+
+
+def tracing_accuracy(db: Session) -> float | None:
+    """How often your latest tracing answers on Python topics were right (None: too few yet)."""
+    from swe_tutor.db.models import Track
+
+    scores = list(db.scalars(
+        select(Attempt.score).join(Item, Item.id == Attempt.item_id).join(Topic, Topic.id == Item.topic_id)
+        .join(Track, Track.id == Topic.track_id)
+        .where(Item.kind == "predict_output", Track.language == "python", Attempt.discounted.is_(False),
+               Item.application_id.is_(None), Item.repo_id.is_(None))
+        .order_by(Attempt.created_at.desc(), Attempt.id.desc()).limit(TRACING_WINDOW)))
+    if len(scores) < TRACING_MIN:
+        return None
+    return sum(x >= mastery.CORRECT_SCORE for x in scores) / len(scores)
+
+
+def tracing_steps(db: Session, graph: Graph, queued: set[tuple[str, int]]) -> list[dict[str, Any]]:
+    """TRACING_STEPS tracing questions on learned Python levels that ask for tracing, least
+    recently reviewed first, when tracing is below TRACING_AIM; else none."""
+    accuracy = tracing_accuracy(db)
+    if accuracy is None or accuracy >= TRACING_AIM:
+        return []
+    picked = []
+    for unit in db.scalars(select(ReviewUnit).order_by(ReviewUnit.last_review, ReviewUnit.topic_id, ReviewUnit.level)):
+        topic = graph.topics.get(unit.topic_id)
+        if topic is None or (unit.topic_id, unit.level) in queued or graph.tracks[topic.track_id].language != "python":
+            continue
+        if topic.language == "none" or "predict_output" not in generate.kinds_for(topic.track_id, unit.level, lab=topic.lab):
+            continue
+        picked.append({"type": "review", "topic_id": unit.topic_id, "level": unit.level, "kinds": ["predict_output"],
+                       "drill": "tracing"})
+        if len(picked) == TRACING_STEPS:
+            break
+    return picked
 
 
 def plan_daily(
@@ -809,6 +891,7 @@ def plan_daily(
     _, waiting = catchup.pending_steps(db)
     follow_ups = [st for st in follow_up_steps(db, consume_recall) if st["topic_id"] in graph.topics]
     steps: list[dict[str, Any]] = [st for st in waiting if st["topic_id"] in graph.topics] + list(recalls) + follow_ups
+    steps += tracing_steps(db, graph, {(r["topic_id"], r["level"]) for r in reviews})
     review_chunks = [reviews[i : i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
     coding_steps = coding_block(db, graph) if coding else []
@@ -839,6 +922,7 @@ def plan_daily(
         steps.append(problem)
     build = build_step(db, graph)
     steps += [build] if build else []
+    steps = prove_written(db, graph, steps)
     return fit_to_minutes(steps, minutes) if minutes else steps
 
 
@@ -1295,13 +1379,14 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
     if step["type"] == "build":
         return generate.select_build(db, graph, step["topics"], step["topic_id"], exclude)
     purpose = "generate_diagnostic" if step["type"] == "diagnostic" else "generate_items"
+    kinds = (practice_kinds(db, graph, step) if step["type"] in ("practice", "remediation") else None) or _step_kinds(graph, step)
     return generate.select_item(
         db,
         graph,
         mastery.topic_edges(db),
         step["topic_id"],
         step["level"],
-        _step_kinds(graph, step),
+        kinds,
         exclude,
         purpose=purpose,
         difficulty=target_difficulty(db, step),
@@ -2078,10 +2163,14 @@ def apply_learning(
         dont_know=attempt.dont_know,
         slow=_slow(item, attempt.duration_ms),
         context=attempt.context,
+        kind=item.kind,
     )
     hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
     flagged = hard.is_hard(db, topic_id, level) if step["type"] != "diagnostic" else None
-    row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged is not None)
+    needs = frozenset() if step["type"] == "diagnostic" or topic_id not in graph.topics else frozenset(
+        lv for lv in range(1, level + 1) if generate.written_kinds(graph, topic_id, lv))
+    row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged is not None,
+                                needs_produced=needs)
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
     if item.repo_id is not None and step["type"] != "diagnostic":

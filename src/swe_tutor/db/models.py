@@ -119,6 +119,9 @@ class Mastery(Base):
     # A hard level (engine/hard.py) whose belief crossed the line at this time: it counts as learned
     # only once it's answered right on a later day (mastery.record_direct `confirm_next_day`).
     provisional_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # A right answer you produced (written, traced, worked out or run: mastery.PRODUCED_KINDS) at
+    # this level or deeper. A level that asks for one isn't learned on picked answers alone.
+    produced: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
