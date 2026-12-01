@@ -96,6 +96,9 @@ DEFAULTS: dict[str, Any] = {
     "produced_backfilled": False,
     # The last answer whose misconceptions were read (engine/misconceptions.py); None: none yet.
     "misconceptions_through": None,
+    # Tracks frozen for now (no lessons, no reviews) and open topics set aside (engine/graph.py).
+    "shelved_tracks": [],
+    "parked_topics": [],
     # How many levels you'd learned when you last did a build task (engine/session.py).
     "learned_at_last_build": 0,
     # When a daily session's LeetCode problem was last solved or skipped (engine/session.py leetcode_step).

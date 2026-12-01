@@ -3,10 +3,10 @@
 // curriculum. How the app itself runs (Claude, spending, models, the vault) is in Settings.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CalendarClock, FlaskConical, Layers, Target, UserRound } from 'lucide-react'
+import { Archive, CalendarClock, FlaskConical, Layers, PauseCircle, Target, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type AddedTopic, type DepthPlan, type GraphData, type SettingsData } from '../api'
+import { api, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
@@ -23,6 +23,8 @@ export function PlanPage() {
       <GoalsCard />
       {/* Compared with what the server holds, so it shows Saved once the save has landed. */}
       <DepthPlanCard plan={s.depth_plan ?? null} />
+      <OpenTopicsCard />
+      <ShelfCard shelved={s.shelved_tracks ?? []} />
       <StudyRhythmCard target={s.weekly_target_minutes} time={s.reminder_time ?? '19:00'} />
       <CurriculumResearch />
     </div>
@@ -220,6 +222,92 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
       <div className="mt-4 flex items-center gap-3">
         <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
           Save depth plan
+        </Button>
+        {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
+        {save.error && <ErrorBox error={save.error} />}
+      </div>
+    </Card>
+  )
+}
+
+/** Topics started and not finished, each of which can be parked: set aside, off the next sessions
+ * and out of the open-topic limit, its reviews still coming. Parked ones can be picked up again. */
+export function OpenTopicsCard() {
+  const qc = useQueryClient()
+  const list = useQuery({ queryKey: ['open-topics'], queryFn: () => api.get<OpenTopics>('/open-topics') })
+  const park = useMutation({
+    meta: { inline: true },
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => api.put(`/topics/${id}/park`, { on }),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+  if (!list.data?.open) return null
+  const { open, parked, counted, limit } = list.data
+  const resting = open.length - counted
+  const row = (t: OpenTopic, on: boolean) => (
+    <li key={t.topic_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+      <div className="min-w-48 flex-1">
+        <Link to={`/topic/${t.topic_id}`} className="text-sm hover:text-accent">{t.name}</Link>
+        <p className="text-xs text-muted">{t.track} · level {t.edge} of {t.target}</p>
+      </div>
+      <Button size="sm" variant="ghost" onClick={() => park.mutate({ id: t.topic_id, on })}
+        loading={park.isPending && park.variables?.id === t.topic_id}>
+        {on ? 'Park' : 'Pick up again'}
+      </Button>
+    </li>
+  )
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={PauseCircle}
+        title="Open topics"
+        subtitle={`Started and not finished${limit ? `: ${counted} of at most ${limit} count toward the limit${resting > 0 ? ` (resting after a bad patch, not counted: ${resting})` : ''}` : ''}. Park one to set it aside: it leaves your sessions and the limit, and its reviews keep coming.`}
+      />
+      {park.error && <div className="mt-3"><ErrorBox error={park.error} /></div>}
+      {open.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Nothing open: start a topic from Today or the map.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-border">{open.map((t) => row(t, true))}</ul>
+      )}
+      {parked.length > 0 && (
+        <>
+          <p className="mt-4 text-sm font-medium">Parked</p>
+          <ul className="divide-y divide-border">{parked.map((t) => row(t, false))}</ul>
+        </>
+      )}
+    </Card>
+  )
+}
+
+/** Tracks set aside for now: no lessons and no reviews until taken off the shelf. */
+export function ShelfCard({ shelved }: { shelved: string[] }) {
+  const qc = useQueryClient()
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const [draft, setDraft] = useState<string[]>(shelved)
+  const changed = JSON.stringify([...draft].sort()) !== JSON.stringify([...shelved].sort())
+  const save = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.put('/settings', { settings: { shelved_tracks: draft } }),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+  const tracks = (graph.data?.tracks ?? []).filter((t) => !isRepoTrack(t.id) && t.id !== 'interviewing')
+  const toggle = (id: string) => setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]))
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={Archive}
+        title="Shelved for now"
+        subtitle="A shelved track is frozen: no new lessons and no reviews, until you take it off the shelf. What you learned there stays learned."
+      />
+      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Shelved tracks">
+        {tracks.map((t) => (
+          <Chip key={t.id} active={draft.includes(t.id)} onClick={() => toggle(t.id)}>
+            {t.name}
+          </Chip>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
+          Save shelf
         </Button>
         {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
         {save.error && <ErrorBox error={save.error} />}

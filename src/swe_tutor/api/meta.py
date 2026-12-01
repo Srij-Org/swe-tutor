@@ -78,7 +78,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     started = study._in_progress_topics(db) if steer.held_back else set()
     # A codebase's own topics are started from its page, not suggested here.
     full = [f for f in compute_frontier(graph, edges, goals=steer.goals) if not is_repo_track(f.track_id)]
-    wip = study.open_topics(db, full)
+    wip = study.open_topics(db, [f for f in full if (f.topic_id, f.level) not in resting])
     frontier = [f for f in full
                 if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)][:6]
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
@@ -210,6 +210,10 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
                 raise ValueError("Strong tracks must be track ids from the curriculum")
         if key == "reminder_time" and not (isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value)):
             raise ValueError("The reminder time is HH:MM, like 19:30")
+        if key == "shelved_tracks":
+            known = {t.id for t in db.scalars(select(Track))}
+            if not isinstance(value, list) or any(t not in known for t in value):
+                raise ValueError("Shelved tracks must be track ids from the curriculum")
         if key == "depth_plan":
             from swe_tutor.curriculum import depth
 

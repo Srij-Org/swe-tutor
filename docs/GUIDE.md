@@ -231,6 +231,12 @@ from recognition, so where a level offers written, traced, worked-out or coding 
 those has to be right before the level counts as learned. Levels you learned before this, or that a
 diagnostic placed, stay learned: their next review asks for a written answer instead.
 
+**Too much on the go.** In **Plan → Open topics**, **Park** a topic you've started to set it aside:
+it leaves your sessions and doesn't count toward your open-topic limit, and its reviews keep
+coming; **Pick up again** brings it back. **Plan → Shelved for now** freezes whole tracks: no new
+lessons and no reviews until you take them off the shelf. A level resting after a bad patch
+doesn't use up a place either.
+
 **Mistakes that keep coming back.** When the same wrong idea shows up in a second answer (in any
 words), it gets its own check questions: the next day, then a few days later after a right one. Two
 right in a row and it counts as fixed; if it turns up again later, it's checked again.

@@ -26,7 +26,7 @@ def pocket_today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str
                                                          StudySession.kind == "pocket")
                               .order_by(StudySession.started_at.desc())).first()
     upcoming = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due > datetime.now(UTC))
-                                      .order_by(ReviewUnit.due).limit(50)) if u.topic_id in graph.topics]
+                                      .order_by(ReviewUnit.due).limit(50)) if graph.active(u.topic_id)]
     early = sess.early_units(db, graph, {u.topic_id for u in due})
     # Get the next phone session's questions ready while this page is open.
     if open_session is not None:
