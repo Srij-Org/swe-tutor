@@ -22,8 +22,9 @@ BUDGETS = {
     "/api/topics/py-loops": 20,
     "/api/progression": 20,
     # +2 fixed: the depth plan, and review units for new topics' prerequisites; +2 more: the
-    # LeetCode problem (when one was last done, and the problems).
-    "/api/prepare/status": 29,
+    # LeetCode problem (when one was last done, and the problems); +3 fixed: hard levels (beliefs,
+    # lapse counts, the un-flagged setting: engine/hard.py).
+    "/api/prepare/status": 32,
     "/api/brain": 10,
     "/api/brain/history": 4,
     "/api/interviews": 5,

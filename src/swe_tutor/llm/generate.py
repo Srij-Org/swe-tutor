@@ -14,7 +14,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
-from swe_tutor.engine import languages
+from swe_tutor.engine import hard, languages
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import code_notes, open_book, prompt_runner, prompts
@@ -1262,6 +1262,7 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         + (f"\nThe learner's own notes on this topic (build on them, correct them if wrong):\n{notes[:3000]}\n" if notes.strip() else "")
         + learner_notes.for_claude(db, topic_id, level)
         + ((RETEACH_MINI if retaught(db, topic_id, level, since) else RETEACH) if since else "")
+        + (SMALL_STEPS if hard.is_hard(db, topic_id, level) else "")
     )
 
 
@@ -1279,6 +1280,12 @@ def retaught(db: Session, topic_id: str, level: int, since: str) -> bool:
         Lesson.topic_id == topic_id, Lesson.level == level, Lesson.created_at > began,
         Lesson.created_at < datetime.fromisoformat(since))) > 0
 
+
+SMALL_STEPS = (
+    "\n\nThis level has been hard for the learner: many answers without it settling. Teach it in smaller steps "
+    "than usual: more parts, each one idea, each opening with a fully worked example before its check, and nothing "
+    "in a later part that an earlier part didn't set up."
+)
 
 RETEACH_MINI = (
     "\n\nThe learner has had this level's lesson and a full re-teach, and it still isn't settling. Write a short "

@@ -177,9 +177,13 @@ export function TopicPage() {
                   <div className="text-right max-sm:col-start-2 max-sm:text-left">
                     {l.p !== null ? (
                       <>
-                        <ProgressBar value={l.p} tone={l.status === 'mastered' ? 'good' : 'accent'} />
+                        <ProgressBar value={l.p} tone={l.status === 'mastered' ? 'good' : l.status === 'hard' ? 'warn' : 'accent'} />
                         <p className="mt-1 text-xs text-muted">
-                          {l.status !== 'mastered'
+                          {l.status === 'hard'
+                            ? `taking it slower: ${l.hard_reason}`
+                            : l.status === 'confirming'
+                              ? 'learned today: right again on a later day confirms it'
+                              : l.status !== 'mastered'
                             ? l.status.replace(/_/g, ' ')
                             : l.confirmed
                               ? 'mastered, confirmed by a review'

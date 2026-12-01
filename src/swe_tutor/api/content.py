@@ -24,7 +24,7 @@ from swe_tutor.db.models import (
     ReviewUnit,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import brain, leetcode, mastery, progression, project_path, scheduler
+from swe_tutor.engine import brain, hard, leetcode, mastery, progression, project_path, scheduler
 from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
@@ -78,6 +78,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
     need = path_to(g, edges, topic_id)
     levels = {m.level: m for m in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id))}
     units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
+    flagged = {lvl: h for (_, lvl), h in hard.levels(db, topic_id).items()}
     # Interview answers stay on their application's page (the phone reads this one, and a question
     # from your CV or a job description shouldn't show up on it).
     attempts = list(db.scalars(select(Attempt).join(Item).where(Item.topic_id == topic_id, Attempt.discounted.is_(False),
@@ -91,7 +92,9 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
         "levels": [{
             "level": lvl, "description": t.levels.get(str(lvl), ""),
             "p": round(mastery.mean(levels[lvl]), 3) if lvl in levels else None,
-            "status": mastery.status(levels.get(lvl)), "inferred": bool(levels[lvl].inferred) if lvl in levels else False,
+            "status": "hard" if lvl in flagged else mastery.status(levels.get(lvl)),
+            "hard_reason": flagged[lvl].reason if lvl in flagged else None,
+            "inferred": bool(levels[lvl].inferred) if lvl in levels else False,
             "next_review": scheduler._as_utc(units[lvl].due).isoformat() if lvl in units else None,
             "confirmed": scheduler.confirmed(units.get(lvl)),
         } for lvl in range(1, 6)],
@@ -134,6 +137,22 @@ def set_goal(topic_id: str, body: GoalBody, db: Session = Depends(get_db)) -> di
     goals = [g for g in get_setting(db, "goals") or [] if g != topic_id] + ([topic_id] if body.on else [])
     set_setting(db, "goals", goals)
     return {"goals": goals}
+
+
+class HardBody(BaseModel):
+    on: bool
+
+
+@router.put("/topics/{topic_id}/levels/{level}/hard")
+def set_hard(topic_id: str, level: int, body: HardBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Un-flag a hard level (engine/hard.py): it ramps like any other from now on. Flagging is the
+    engine's, so only `on: false` is taken."""
+    if topic_id not in load_graph(db).topics:
+        raise HTTPException(404, "Topic not found")
+    if body.on:
+        raise HTTPException(400, "Levels are flagged hard by how your answers go, not by hand.")
+    hard.dismiss(db, topic_id, level)
+    return {"ok": True}
 
 
 @router.get("/goals")

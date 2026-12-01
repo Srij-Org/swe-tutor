@@ -42,9 +42,12 @@ def _day_start(now: datetime) -> datetime:
     return now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
-def levels(db: Session, edges: dict[str, int],
-           now: datetime | None = None) -> tuple[dict[tuple[str, int], Rest], dict[tuple[str, int], str]]:
+def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
+           hard: set[tuple[str, int]] | frozenset = frozenset()) -> tuple[dict[tuple[str, int], Rest], dict[tuple[str, int], str]]:
     """(resting, reteach) for levels above their topic's edge (not learned yet), in one query.
+
+    hard: levels flagged hard (engine/hard.py). One day with misses is enough to re-teach one, with
+    no rest between: it rests only for the rest of a day it was missed, then comes back re-taught.
 
     resting: (topic, level) -> when it comes back. reteach: (topic, level) -> the time of its last
     missed answer; its next lesson must be newer than that (a new one, not the one before)."""
@@ -68,6 +71,12 @@ def levels(db: Session, edges: dict[str, int],
     resting: dict[tuple[str, int], Rest] = {}
     reteach: dict[tuple[str, int], str] = {}
     for key, (days, last, today) in seen.items():
+        if key in hard and days and last is not None:
+            if last >= day:
+                resting[key] = Rest(day + timedelta(days=1), "struggle")
+            else:
+                reteach[key] = last.isoformat()
+            continue
         if len(days) >= STRUGGLE_DAYS and last is not None:
             if now < last + REST:
                 resting[key] = Rest(last + REST, "struggle")

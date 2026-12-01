@@ -689,3 +689,13 @@ def test_a_lesson_notes_code_explanation_is_a_folded_callout_under_the_code(db, 
     text = vault.path("Lessons/Loops (L2).md").read_text()
     assert '```\n\n> [!note]- What this code does\n> - `sendto`: one datagram.' in text
     assert "```explain" not in text
+
+
+def test_topic_note_marks_a_level_taking_it_slower(db, graph, vault):
+    mastery.infer_known(db, "tool-shell", 2)
+    row = mastery.get_or_create(db, "tool-shell", 3)
+    row.alpha, row.beta, row.direct_attempts = 7.0, 4.0, 14
+    db.flush()
+    notes.write_topic_note(db, graph, "tool-shell", vault)
+    text = vault.path(notes.topic_rel(graph.topics["tool-shell"])).read_text()
+    assert "| 🐢 |" in text and "🐢 taking it slower (L3: 14 answers without learning it)" in text

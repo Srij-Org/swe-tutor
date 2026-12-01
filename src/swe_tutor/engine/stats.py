@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, load_only
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.models import Attempt, Item, LLMCall, ReviewUnit, StudySession
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import difficulty, forecast, mastery, scheduler
+from swe_tutor.engine import difficulty, forecast, hard, mastery, scheduler
 from swe_tutor.engine.graph import Graph
 
 
@@ -376,6 +376,12 @@ def progress(db: Session, graph: Graph) -> dict:
                 worst_scores[tid] = (misses + confident) / len(ats)
     worst = [{**topic_row(t), "misses": sum(a.score < mastery.CORRECT_SCORE for a in recent[t])}
              for t in sorted(worst_scores, key=lambda t: -worst_scores[t])[:5]]
+    # Levels ramping more slowly (engine/hard.py), with why, most answered first.
+    hard_levels = [{"topic_id": h.topic_id, "name": graph.topics[h.topic_id].name, "level": h.level,
+                    "track": graph.tracks[graph.topics[h.topic_id].track_id].name, "reason": h.reason,
+                    "answers": h.answers, "lapses": h.lapses}
+                   for h in sorted(hard.levels(db).values(), key=lambda h: (-h.answers, -h.lapses, h.topic_id))
+                   if h.topic_id in graph.topics]
     # A topic you're missing a lot lately isn't "going best", however deep it goes.
     struggling = {r["topic_id"] for r in worst}
     best = sorted((topic_row(t) for t in levels if t not in struggling),
@@ -425,6 +431,7 @@ def progress(db: Session, graph: Graph) -> dict:
         "best_week": best_week,
         "best": best,
         "worst": worst,
+        "hard": hard_levels,
         "tracks": tracks,
         "forecast": ahead,
         "facts": _facts(attempts, scored, list(first.values()), minutes, today),

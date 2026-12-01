@@ -89,6 +89,8 @@ DEFAULTS: dict[str, Any] = {
     "recall_queue": [],
     # Answers to re-test next session with a new question on the same idea (engine/session.py).
     "follow_ups": [],
+    # Levels the learner un-flagged as hard ("topic:level", engine/hard.py).
+    "hard_dismissed": [],
     # How many levels you'd learned when you last did a build task (engine/session.py).
     "learned_at_last_build": 0,
     # When a daily session's LeetCode problem was last solved or skipped (engine/session.py leetcode_step).

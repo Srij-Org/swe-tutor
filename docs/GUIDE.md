@@ -221,6 +221,13 @@ comes back with a lesson that explains it another way. If it still doesn't settl
 are short and aimed at the exact mistakes you've been making. After a miss, the next practice
 question is an easier one.
 
+A level that still hasn't settled after 12 answers, or that you keep forgetting at reviews, is
+**taken slower**: it's re-taught the day after any bad day, its lessons come in smaller steps, it
+only counts as learned once you get it right again on a later day, and its first review comes
+sooner. A session works on at most one of these. You'll see them on the topic's page, under
+**Taking it slower** in Progress (where **Back to the usual pace** un-flags one), and marked 🐢 in
+your Obsidian notes.
+
 **A question is wrong.** Use **Dispute** after it's marked. If it's broken, choose **Bad question**
 (click twice) to remove it.
 

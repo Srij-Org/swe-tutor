@@ -17,7 +17,7 @@ from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
-from swe_tutor.engine import codebase, interview, leetcode, mastery, pace, prepare, project_path, stats
+from swe_tutor.engine import codebase, hard, interview, leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
@@ -74,7 +74,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     goals = [g for g in get_setting(db, "goals") or [] if g in graph.topics]
     applications = interview.active(db)
     steer = interview.steering(db, graph, edges, applications)
-    resting, _ = pace.levels(db, edges, now)
+    resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db)))
     started = study._in_progress_topics(db) if steer.held_back else set()
     # A codebase's own topics are started from its page, not suggested here.
     full = [f for f in compute_frontier(graph, edges, goals=steer.goals) if not is_repo_track(f.track_id)]

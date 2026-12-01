@@ -109,7 +109,15 @@ in `api.ts`.
      (below partly right) on two days in a week, in practice, re-tests or reviews, rests for two
      days, then comes back with a new lesson that teaches it another way. Later returns get a
      short lesson aimed at the recorded misconceptions (`generate.retaught`, `RETEACH_MINI`).
-     Eight practice answers on one level in a day rest it until tomorrow. No topic and level is asked more
+     Eight practice answers on one level in a day rest it until tomorrow.
+   - **Hard levels** (`engine/hard.py`): a level not learned after 12 answers, or forgotten at 3
+     spaced reviews (Again ratings in `review_logs`), ramps more slowly. One day with misses re-teaches
+     it (no rest between); its lessons come in smaller steps (`generate.SMALL_STEPS`); crossing the
+     line makes it provisional (`Mastery.provisional_since`) until a right answer on a later day;
+     its first review then comes after a day (`hard.FIRST_REVIEW`); and a session takes at most one
+     (`session.one_hard_level`). It stops being hard once learned. The Topic page, Progress
+     ("Taking it slower", with un-flag: the `hard_dismissed` setting) and the vault topic note (🐢)
+     say why. Interview drill and codebase topics are never hard. No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for
