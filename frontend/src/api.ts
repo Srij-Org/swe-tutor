@@ -723,6 +723,8 @@ export type LearnerNote = {
   updated_at: string
 }
 
+export type HardLevel = { topic_id: string; name: string; level: number; track: string; reason: string; answers: number; lapses: number }
+
 export type TopicProgressRow = {
   topic_id: string
   name: string
@@ -756,6 +758,8 @@ export type ProgressData = {
   best_week: WeekNumbers & { week: string }
   best: TopicProgressRow[]
   worst: TopicProgressRow[]
+  /** Levels ramping more slowly (engine/hard.py): not settling after many answers, or forgotten at review again and again. */
+  hard: HardLevel[]
   tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number; levels_left: number }[]
   /** When the targets are reached: at your recent pace, and at your weekly target (engine/forecast.py). */
   forecast: {
@@ -880,7 +884,10 @@ export type TopicDetail = {
     level: number
     description: string
     p: number | null
+    /** unknown | learning | hard | confirming (learned today, right again on a later day confirms it) | mastered */
     status: string
+    /** Why a hard level is flagged (engine/hard.py). */
+    hard_reason: string | null
     inferred: boolean
     next_review: string | null
     /** Learned and has passed a spaced review (or been credited by later work). */

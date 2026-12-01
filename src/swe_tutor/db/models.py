@@ -116,6 +116,9 @@ class Mastery(Base):
     inferred: Mapped[bool] = mapped_column(Boolean, default=False)
     # A learned level whose last answer was a miss: still learned; a second miss in a row loses it.
     lapsed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # A hard level (engine/hard.py) whose belief crossed the line at this time: it counts as learned
+    # only once it's answered right on a later day (mastery.record_direct `confirm_next_day`).
+    provisional_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 

@@ -45,9 +45,9 @@ from swe_tutor.db.models import (
     Topic,
     Track,
 )
+from swe_tutor.engine import hard, scheduler, stats
 from swe_tutor.engine import mastery as mastery_mod
 from swe_tutor.engine import notes as learner_notes
-from swe_tutor.engine import scheduler, stats
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import code_notes
@@ -619,10 +619,12 @@ def _latest_per_level(lessons: list[Lesson]) -> list[Lesson]:
     return [latest[k] for k in sorted(latest)]
 
 
-def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, ReviewUnit] | None = None) -> list[str]:
+def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, ReviewUnit] | None = None,
+                  slower: dict[int, str] | None = None) -> list[str]:
     """Mastery per level, up to the target (and beyond it only where there's evidence). ✅ a
-    learned level that has passed a spaced review; ☑️ learned, its first review still to come."""
-    units = units or {}
+    learned level that has passed a spaced review; ☑️ learned, its first review still to come; 🐢 a
+    level taking it slower (engine/hard.py; `slower`: level -> why)."""
+    units, slower = units or {}, slower or {}
     top = max([topic.target_level] + [lvl for lvl, m in levels.items() if mastery_mod.evidence(m) > 0])
     rows = ["| Level | | Mastery |", "|---|:-:|---|"]
     pending = []
@@ -631,7 +633,7 @@ def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, Rev
         p = mastery_mod.mean(m) if m is not None and mastery_mod.evidence(m) > 0 else None
         name = f"L{lvl} {LEVEL_NAMES[lvl]}" + (" 🎯" if lvl == topic.target_level else "")
         shown = f"{bar(p, 8)} {p:.0%}" if p is not None else "–"
-        mark = ""
+        mark = "🐢" if lvl in slower else ""
         if mastery_mod.is_mastered(m):
             mark = "✅" if scheduler.confirmed(units.get(lvl)) else "☑️"
             if mark == "☑️" and lvl in units:
@@ -640,6 +642,10 @@ def _levels_table(topic: Topic, levels: dict[int, Mastery], units: dict[int, Rev
         rows.append(f"| {name} | {mark} | {shown} |")
     if pending:
         rows += ["", f"☑️ learned, not yet confirmed: first spaced review {', '.join(pending)}."]
+    if slower:
+        why = "; ".join(f"L{lvl}: {reason}" for lvl, reason in sorted(slower.items()))
+        rows += ["", f"🐢 taking it slower ({why}): re-taught after one bad day, in smaller steps, and learned once "
+                     "it's right again on a later day."]
     return rows
 
 
@@ -691,7 +697,8 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
     ]
     if started:
         units = {u.level: u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.topic_id == topic_id))}
-        out += ["", *_levels_table(topic, levels, units)]
+        slower = {lvl: h.reason for (_, lvl), h in hard.levels(db, topic_id).items()}
+        out += ["", *_levels_table(topic, levels, units, slower)]
     if edge < topic.target_level and _level_text(topic, edge + 1):
         out += ["", f"**Next, L{edge + 1} {LEVEL_NAMES[edge + 1]}:** {_level_text(topic, edge + 1)}"]
     out += [

@@ -116,18 +116,24 @@ def evidence(m: Mastery) -> float:
     return m.alpha + m.beta - 2.0
 
 
-def is_mastered(m: Mastery | None) -> bool:
+def above_line(m: Mastery | None) -> bool:
+    """The belief alone says learned (a provisional hard level can be above the line, not learned)."""
     return m is not None and mean(m) >= MASTERY_THRESHOLD and evidence(m) >= MIN_EVIDENCE
 
 
+def is_mastered(m: Mastery | None) -> bool:
+    return above_line(m) and m.provisional_since is None
+
+
 def status(m: Mastery | None) -> str:
-    """unknown | struggling | learning | mastered"""
+    """unknown | learning | confirming (a hard level learned today, confirmed by a right answer on a
+    later day) | mastered. Which levels are hard is engine/hard.py's to say."""
     if m is None or evidence(m) < 0.5:
         return "unknown"
     if is_mastered(m):
         return "mastered"
-    if mean(m) < 0.45 and evidence(m) >= 1.5:
-        return "struggling"
+    if above_line(m) and m.provisional_since is not None:
+        return "confirming"
     return "learning"
 
 
@@ -162,7 +168,8 @@ def _hold_at_threshold(row: Mastery) -> None:
     row.beta = min(row.beta, row.alpha * (1 - MASTERY_THRESHOLD) / MASTERY_THRESHOLD * (1 - 1e-9))
 
 
-def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False) -> Mastery:
+def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
+                  confirm_next_day: bool = False) -> Mastery:
     """Record a directly observed attempt at (topic, level).
 
     Success also lends partial credit to lower levels of the same topic (the depth ladder is
@@ -171,10 +178,17 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
 
     hold: the evidence counts, but no level of the topic that isn't learned yet becomes learned
     by it (it stops just below the line): interview work on a topic whose prerequisites aren't met.
+
+    confirm_next_day: a hard level (engine/hard.py) crossing the line is provisional until it's
+    answered right on a later day: right in a session is performance, a day later is learning.
+    Any right answer on a later day confirms a provisional level, whoever asks it.
     """
     held = {lv for lv in range(1, level + 1) if not is_mastered(db.get(Mastery, (topic_id, lv)))} if hold else set()
     row = get_or_create(db, topic_id, level)
     was_mastered = is_mastered(row)
+    confirmed_today = False
+    if row.provisional_since is not None and ev.score >= CORRECT_SCORE and _later_day(row.provisional_since):
+        row.provisional_since, confirmed_today = None, True
     if was_mastered and is_partly_right(ev.score):
         ev = Evidence(CORRECT_SCORE, ev.weight)  # partly right can't pull a learned level below the line
     _add(row, ev)
@@ -206,8 +220,19 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
             _add(lr, Evidence(1.0, ev.weight * LOWER_LEVEL_SHARE))
     for lv in held:
         hold_below_line(db.get(Mastery, (topic_id, lv)))
+    if not above_line(row):
+        row.provisional_since = None  # slipped back: crossing the line again starts the wait again
+    elif confirm_next_day and not was_mastered and not confirmed_today and row.provisional_since is None:
+        row.provisional_since = datetime.now(UTC)
     db.flush()
     return row
+
+
+def _later_day(since: datetime) -> bool:
+    """Whether today (local time) is a later day than `since`."""
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=UTC)
+    return datetime.now().astimezone().date() > since.astimezone().date()
 
 
 def hold_below_line(row: Mastery | None) -> None:

@@ -2,7 +2,7 @@
 // first level to today (scrub or play), beside the week's numbers; the charts follow. Elsewhere (the
 // phone, the light theme) it opens on the numbers.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, ProgressData } from '../api'
@@ -31,6 +31,7 @@ const PROGRESS = {
   best_week: { ...week, week: '2026-10-26' },
   best: [],
   worst: [],
+  hard: [],
   tracks: [
     { track_id: 'python', name: 'Python', done: 2, total: 10, depth_fraction: 0.3, levels_left: 20 },
     { track_id: 'systems', name: 'Systems', done: 0, total: 5, depth_fraction: 0, levels_left: 10 },
@@ -158,6 +159,32 @@ describe('Progress', () => {
     expect(facts.getByText('72% right first go')).toBeTruthy()
     expect(facts.getByText('now 4 days')).toBeTruthy()
     expect(facts.getByText('81% right first go then, over 140 answers')).toBeTruthy()
+  })
+
+  it('lists levels taking it slower, with why, and puts one back on the usual pace', async () => {
+    brainView.drawable = false
+    let unflagged = ''
+    let hard = [{ topic_id: 'tool-shell', name: 'The shell', level: 3, track: 'Tooling', reason: '14 answers without learning it', answers: 14, lapses: 0 }]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          unflagged = url
+          hard = []
+          return json({ ok: true })
+        }
+        if (url.endsWith('/progress')) return json({ ...PROGRESS, hard })
+        return json({})
+      }),
+    )
+    show()
+    expect(await screen.findByRole('heading', { name: 'Taking it slower' })).toBeTruthy()
+    expect(screen.getByText('The shell L3')).toBeTruthy()
+    expect(screen.getByText('Tooling · 14 answers without learning it')).toBeTruthy()
+    await expectAccessible()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the usual pace' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Taking it slower' })).toBeNull())
+    expect(unflagged).toMatch(/\/topics\/tool-shell\/levels\/3\/hard$/)
   })
 
   it('counts every day from the first to the last', () => {

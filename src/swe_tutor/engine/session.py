@@ -47,7 +47,7 @@ from swe_tutor.db.models import (
     Topic,
 )
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import diagnostic, difficulty, leetcode, mastery, pace, prepare, scheduler, stats
+from swe_tutor.engine import diagnostic, difficulty, hard, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, holds_interview_credit, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
@@ -702,6 +702,13 @@ def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None
     return picks
 
 
+def one_hard_level(frontier: list, flagged: set[tuple[str, int]]) -> list:
+    """The frontier with only its first hard level (engine/hard.py) left in: a session works on at
+    most one level that's been hard, beside topics that are going normally."""
+    first = next((f for f in frontier if (f.topic_id, f.level) in flagged), None)
+    return [f for f in frontier if f is first or (f.topic_id, f.level) not in flagged]
+
+
 def open_topics(db: Session, frontier: list) -> tuple[int, int] | None:
     """(topics started and below target, the depth plan's limit on them); None without a plan."""
     plan = get_setting(db, "depth_plan")
@@ -748,7 +755,7 @@ def keep_going_steps(db: Session, graph: Graph, minutes: int = KEEP_GOING_MINUTE
     level deeper on a topic at its target (deep tracks first), else early reviews of levels due
     soon, least recently reviewed first (FSRS takes early reviews in its stride)."""
     edges = mastery.topic_edges(db)
-    resting, reteach = pace.levels(db, edges)
+    resting, reteach = pace.levels(db, edges, hard=set(hard.levels(db)))
     studied = stats.studied_lessons(db)
     for topic_id in _deepen_candidates(db, graph, edges):
         level = edges[topic_id] + 1
@@ -789,9 +796,10 @@ def plan_daily(
         if (f.in_progress or f.topic_id not in steer.held_back) and not is_repo_track(f.track_id)
     ]
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
-    resting, reteach = pace.levels(db, edges)
+    flagged = set(hard.levels(db))
+    resting, reteach = pace.levels(db, edges, hard=flagged)
     wip = open_topics(db, frontier)
-    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
+    frontier = one_hard_level([f for f in frontier if (f.topic_id, f.level) not in resting], flagged)
     picks = pick_topics(graph, frontier, new_topics, minutes, wip)
     # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
     # retrieval of older material rather than done in one block.
@@ -2072,7 +2080,8 @@ def apply_learning(
         context=attempt.context,
     )
     hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
-    row = mastery.record_direct(db, topic_id, level, ev, hold=hold)
+    flagged = hard.is_hard(db, topic_id, level) if step["type"] != "diagnostic" else None
+    row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged is not None)
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
     if item.repo_id is not None and step["type"] != "diagnostic":
@@ -2162,6 +2171,10 @@ def apply_learning(
         for lvl in range(1, level + 1):
             if mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl))):
                 scheduler.ensure_unit(db, topic_id, lvl)
+        if flagged is not None and not before:  # a hard level just learned: its first review comes early
+            unit = db.get(ReviewUnit, (topic_id, level))
+            if unit is not None:
+                unit.due = min(scheduler._as_utc(unit.due), scheduler.now_utc() + hard.FIRST_REVIEW)
     elif before and attempt.context != "diagnostic":
         scheduler.drop_unit(db, topic_id, level)  # lost: back to learning it, not more reviews
     return effects

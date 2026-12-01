@@ -585,3 +585,19 @@ def test_goals_lists_yours_and_the_ones_applications_add(client):
     assert [t["id"] for t in app["topics"]] == ["db-indexes"]
     client.put("/api/topics/py-functions/goal", json={"on": False})
     assert client.get("/api/goals").json()["own"] == []
+
+
+def test_a_hard_level_shows_why_on_its_topic_page_and_progress_and_can_be_unflagged(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.engine import mastery
+
+    with session_scope() as db:
+        row = mastery.get_or_create(db, "tool-shell", 3)
+        row.alpha, row.beta, row.direct_attempts = 7.0, 4.0, 14
+    level = client.get("/api/topics/tool-shell").json()["levels"][2]
+    assert level["status"] == "hard" and level["hard_reason"] == "14 answers without learning it"
+    assert [(h["topic_id"], h["level"]) for h in client.get("/api/progress").json()["hard"]] == [("tool-shell", 3)]
+    assert client.put("/api/topics/tool-shell/levels/3/hard", json={"on": True}).status_code == 400
+    assert client.put("/api/topics/tool-shell/levels/3/hard", json={"on": False}).json() == {"ok": True}
+    assert client.get("/api/topics/tool-shell").json()["levels"][2]["status"] == "learning"
+    assert client.get("/api/progress").json()["hard"] == []

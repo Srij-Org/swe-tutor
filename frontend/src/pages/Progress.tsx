@@ -5,10 +5,10 @@
 
 import { CLOUD } from '../mode'
 import { plural } from '../text'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import clsx from 'clsx'
-import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, ListChecks, Mountain, NotebookPen, Play, RotateCcw, Sparkles, Sunrise, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
+import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, ListChecks, Mountain, NotebookPen, Play, RotateCcw, Snail, Sparkles, Sunrise, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { PageTabs } from '../components/PageTabs'
 import { StatsPage } from './Stats'
@@ -27,11 +27,11 @@ import {
   YAxis,
 } from 'recharts'
 import { kindLabel } from '../labels'
-import { api, type ProgressData, type TopicProgressRow } from '../api'
+import { api, type HardLevel, type ProgressData, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { axisTick, ChartBox, DataTable, ChartTooltip, EndGlow, Fade, GRADUATION, GRID, rampAt, seamHalo, shortDay } from '../components/charts'
 import { BrainReplay } from '../components/progress/BrainReplay'
-import { Button, Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StatTile, TrackBar } from '../components/ui'
+import { Button, Card, ErrorBox, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StatTile, TrackBar } from '../components/ui'
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
 
@@ -115,6 +115,8 @@ export function ProgressPage() {
           <TopicList icon={Trophy} title="Going best" subtitle="Deepest confirmed levels, then accuracy." rows={p.best} />
           <TopicList icon={LifeBuoy} title="Needs work" subtitle="Most misses in the last 30 days (confident misses count double)." rows={p.worst} action />
         </div>
+
+        {p.hard.length > 0 && <HardLevels rows={p.hard} />}
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
@@ -583,6 +585,50 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
           ))}
         </ul>
       )}
+    </Card>
+  )
+}
+
+/** Levels ramping more slowly: re-taught after one bad day, in smaller steps, learned once right
+ * again on a later day. Un-flagging one (on the Mac) puts it back on the usual ramp. */
+function HardLevels({ rows }: { rows: HardLevel[] }) {
+  const qc = useQueryClient()
+  const unflag = useMutation({
+    meta: { inline: true },
+    mutationFn: (h: HardLevel) => api.put(`/topics/${h.topic_id}/levels/${h.level}/hard`, { on: false }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['progress'] }),
+  })
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={Snail}
+        tone="warn"
+        title="Taking it slower"
+        subtitle="Levels that haven't settled: each is re-taught after one bad day, in smaller steps, and counts as learned once it's right again on a later day."
+      />
+      {unflag.error && <div className="mt-4"><ErrorBox error={unflag.error} /></div>}
+      <ul className="mt-4 divide-y divide-border">
+        {rows.map((h) => (
+          <li key={`${h.topic_id}:${h.level}`} className={clsx(ROW, '-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2.5')}>
+            <div className="min-w-48 flex-1">
+              <Link to={`/topic/${h.topic_id}`} className={ROW_LINK}>{h.name} L{h.level}</Link>
+              <p className="text-xs text-muted">{h.track} · {h.reason}</p>
+            </div>
+            {!CLOUD && (
+              <div className={ROW_ABOVE}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => unflag.mutate(h)}
+                  loading={unflag.isPending && unflag.variables === h}
+                >
+                  Back to the usual pace
+                </Button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }
