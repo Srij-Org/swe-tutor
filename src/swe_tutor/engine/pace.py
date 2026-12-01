@@ -1,7 +1,7 @@
 """Keeping new learning moving: levels that rest after a struggle, and the week's pace.
 
-A level that hasn't settled after practice on two days rests for a few days instead of taking
-a place in every session: new topics get that place, the gap spaces the practice out (spaced
+A level missed on two days (practice, re-tests or reviews; partly right isn't a miss) rests for a
+couple of days instead of taking a place in every session: new topics get that place, the gap spaces the practice out (spaced
 practice beats massed: Cepeda et al., 2006), and it comes back with a new lesson that teaches it
 another way, not more questions on what didn't work. Many answers on one level in a day rest it
 until tomorrow for the same reason.
@@ -14,16 +14,20 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import Attempt, Item, ProgressEvent
-from swe_tutor.engine import scheduler
+from swe_tutor.engine import mastery, scheduler
 
 # Answers that practise a level being learned (not reviews of learned ones, or the coding block).
 PRACTICE_CONTEXTS = ("practice", "check", "try_first", "retry")
 # Answers that show you've begun learning a topic (session._in_progress_topics).
 LEARNING_CONTEXTS = (*PRACTICE_CONTEXTS, "pretest", "remediation")
-# Practised on this many days without settling: it rests. Days, not sessions: "Keep going" makes
-# several sessions in one evening, and one evening's struggle is the daily cap's to handle.
+# Answers whose misses count as struggling with a level not learned yet: its practice, and the
+# re-tests and reviews that ask it again (a lost level's last reviews, say).
+STRUGGLE_CONTEXTS = (*PRACTICE_CONTEXTS, "retest", "review")
+# Missed on this many days: it rests. Days, not sessions: "Keep going" makes several sessions in
+# one evening, and one evening's struggle is the daily cap's to handle. Right or partly right
+# answers aren't a struggle, however many days they take.
 STRUGGLE_DAYS = 2
-REST = timedelta(days=3)
+REST = timedelta(days=2)
 LOOKBACK = timedelta(days=7)  # struggles older than this are forgotten
 DAILY_CAP = 8  # answers on one level in a day before it rests until tomorrow
 
@@ -43,26 +47,28 @@ def levels(db: Session, edges: dict[str, int],
     """(resting, reteach) for levels above their topic's edge (not learned yet), in one query.
 
     resting: (topic, level) -> when it comes back. reteach: (topic, level) -> the time of its last
-    struggling answer; its next lesson must be newer than that (a new one, not the one before)."""
+    missed answer; its next lesson must be newer than that (a new one, not the one before)."""
     now = now or datetime.now(UTC)
     day = _day_start(now)
     rows = db.execute(
-        select(Item.topic_id, Item.level, Attempt.created_at)
+        select(Item.topic_id, Item.level, Attempt.created_at, Attempt.context, Attempt.score)
         .join(Item, Item.id == Attempt.item_id)
-        .where(Attempt.context.in_(PRACTICE_CONTEXTS), Attempt.created_at >= now - LOOKBACK)
+        .where(Attempt.context.in_(STRUGGLE_CONTEXTS), Attempt.created_at >= now - LOOKBACK)
         .order_by(Attempt.created_at)
     ).all()
-    seen: dict[tuple[str, int], tuple[set, datetime, int]] = {}
-    for topic_id, level, at in rows:
+    seen: dict[tuple[str, int], tuple[set, datetime | None, int]] = {}
+    for topic_id, level, at, context, score in rows:
         if level <= edges.get(topic_id, 0):
             continue
         at = scheduler._as_utc(at)
-        days, _, today = seen.get((topic_id, level), (set(), at, 0))
-        seen[(topic_id, level)] = (days | {at.astimezone().date()}, at, today + (at >= day))
+        days, last, today = seen.get((topic_id, level), (set(), None, 0))
+        if score < mastery.PARTLY_SCORE:
+            days, last = days | {at.astimezone().date()}, at
+        seen[(topic_id, level)] = (days, last, today + (at >= day and context in PRACTICE_CONTEXTS))
     resting: dict[tuple[str, int], Rest] = {}
     reteach: dict[tuple[str, int], str] = {}
     for key, (days, last, today) in seen.items():
-        if len(days) >= STRUGGLE_DAYS:
+        if len(days) >= STRUGGLE_DAYS and last is not None:
             if now < last + REST:
                 resting[key] = Rest(last + REST, "struggle")
                 continue

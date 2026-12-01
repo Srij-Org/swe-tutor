@@ -49,7 +49,7 @@ from swe_tutor.db.models import (
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import diagnostic, difficulty, leetcode, mastery, pace, prepare, scheduler, stats
 from swe_tutor.engine import notes as learner_notes
-from swe_tutor.engine.frontier import compute_frontier, pick_spaced
+from swe_tutor.engine.frontier import compute_frontier, holds_interview_credit, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, open_book, prompts
 from swe_tutor.llm.client import llm
@@ -349,8 +349,8 @@ def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> No
         return
     if mastery.is_partly_right(attempt.score) and not attempt.dont_know:
         return  # missed a point, not the idea
-    if step["type"] == "review":
-        return  # a missed review gets its second chance as a requeued review instead (_requeue_review)
+    if step["type"] == "review" and step.get("phone"):
+        return  # a missed phone review gets its second chance as a requeued review (_requeue_review)
     state = _state(s)
     queue = list(state.get("queue", []))
     key = (step["topic_id"], step["level"])
@@ -1298,6 +1298,7 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
         purpose=purpose,
         difficulty=target_difficulty(db, step),
         phone=bool(step.get("phone")),
+        after_miss=bool(step.get("after_miss")),
     )
 
 
@@ -2070,7 +2071,8 @@ def apply_learning(
         slow=_slow(item, attempt.duration_ms),
         context=attempt.context,
     )
-    row = mastery.record_direct(db, topic_id, level, ev)
+    hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
+    row = mastery.record_direct(db, topic_id, level, ev, hold=hold)
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
     if item.repo_id is not None and step["type"] != "diagnostic":
@@ -2126,8 +2128,8 @@ def apply_learning(
 
             set_setting(db, "contrast_log", {**(get_setting(db, "contrast_log") or {}),
                                              step["contrast"]: scheduler.now_utc().isoformat()})
-        elif attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review":
-            _requeue_review(s, step)
+        elif attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review" and step.get("phone"):
+            _requeue_review(s, step)  # the Mac's missed reviews are re-tested instead (_queue_retest)
 
     if attempt.score >= mastery.CORRECT_SCORE and step["type"] in (
         "review",
@@ -2145,7 +2147,8 @@ def apply_learning(
         effects["knocked_out"] = scheduler.knock_out_prerequisites(db, graph, topic_id, level=level)
 
     if step["type"] in ("practice", "try_first"):
-        _after_practice(db, s, graph, topic_id, level, after, step.get("catchup"))
+        missed = attempt.dont_know or attempt.score < mastery.PARTLY_SCORE
+        _after_practice(db, s, graph, topic_id, level, after, step.get("catchup"), missed=missed)
     if step["type"] == "check":
         effects["pretest_skipped"] = _after_check(db, s, graph, step, attempt, after)
     if step["type"] == "build":
@@ -2159,6 +2162,8 @@ def apply_learning(
         for lvl in range(1, level + 1):
             if mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl))):
                 scheduler.ensure_unit(db, topic_id, lvl)
+    elif before and attempt.context != "diagnostic":
+        scheduler.drop_unit(db, topic_id, level)  # lost: back to learning it, not more reviews
     return effects
 
 
@@ -2215,7 +2220,10 @@ def _after_practice(
     level: int,
     mastered_now: bool,
     catchup_id: int | None = None,
+    missed: bool = False,
 ) -> None:
+    """After a practice answer: more practice until the level is learned (an easier question after
+    a miss), up to MAX_PRACTICE_PER_LEVEL, then the weakest prerequisite."""
     tag = {"catchup": catchup_id} if catchup_id else {}
     state = _state(s)
     queue = list(state.get("queue", []))
@@ -2231,9 +2239,15 @@ def _after_practice(
         # recall of its wording. The why is asked by targeted questions at spaced reviews instead.
         # (An explain step queued by an older session is still served; see `current`.)
         queue = [st for st in queue if st not in same]
-    elif not same:
+    elif same:
+        if missed:  # the next practice question on this level comes easier
+            same[0]["after_miss"] = True
+        else:
+            same[0].pop("after_miss", None)
+    else:
         if counts[key] < MAX_PRACTICE_PER_LEVEL:
-            queue.insert(0, {"type": "practice", "topic_id": topic_id, "level": level, **tag})
+            queue.insert(0, {"type": "practice", "topic_id": topic_id, "level": level, **tag,
+                             **({"after_miss": True} if missed else {})})
         else:
             # Struggling after several attempts: shore up the weakest prerequisite, then move on.
             weakest = _weakest_prereq(db, graph, topic_id)
@@ -2406,11 +2420,12 @@ def advance(db: Session, s: StudySession) -> dict[str, Any]:
     return current(db, s)
 
 
-def skip(db: Session, s: StudySession) -> dict[str, Any]:
-    """Skip the current step without answering (e.g. a bad question)."""
+def skip(db: Session, s: StudySession, retire: bool = True) -> dict[str, Any]:
+    """Skip the current step without answering. retire: it's a bad question, so it leaves the bank;
+    otherwise ("Not now") it stays there to be asked another time."""
     state = _state(s)
     step = state.get("current")
-    if step and step.get("item_id"):
+    if retire and step and step.get("item_id"):
         item = db.get(Item, step["item_id"])
         if item is not None:
             item.retired = True

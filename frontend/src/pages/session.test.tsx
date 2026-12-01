@@ -62,15 +62,15 @@ describe('the session header', () => {
     expect(await screen.findByText(/> mock interview 1 · 60 min · ready/)).toBeTruthy()
   })
 
-  it('offers Skip only until you answer', async () => {
+  it('offers skipping only until you answer', async () => {
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)])
     open()
-    await screen.findByText('Skip')
+    await screen.findByText('Not now')
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
-    expect(screen.queryByText('Skip')).toBeNull()
+    expect(screen.queryByText('Not now')).toBeNull()
   })
 })
 
@@ -85,7 +85,7 @@ describe('the running count beside the progress bar', () => {
     routes.push([/\/current$/, () => ({ ...step, progress: { ...step.progress, tally: { right: 3, learned: 1 } } })],
       [/\/answer$/, () => result(1, { tally: { right: 4, learned: 2 } })])
     open()
-    await screen.findByText('Skip')
+    await screen.findByText('Not now')
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
@@ -99,7 +99,7 @@ describe('Enter after an answer', () => {
     const moved = vi.fn(() => step)
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)], [/\/next$/, moved])
     open()
-    await screen.findByText('Skip')
+    await screen.findByText('Not now')
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
@@ -151,7 +151,7 @@ describe('going back a step', () => {
     expect(screen.getByText(/overwrites the file/)).toBeTruthy()
     expect(screen.getByText('Note it in your own words')).toBeTruthy()
     expect(screen.queryByText('Some of this was new to me')).toBeNull()
-    expect(screen.queryByText('Skip')).toBeNull()
+    expect(screen.queryByText('Not now')).toBeNull()
 
     // Number keys belong to the hidden question: they mustn't answer it while you look back.
     fireEvent.keyDown(document.body, { key: '3' })
@@ -182,7 +182,7 @@ describe('going back a step', () => {
   it('offers no way back at the start of a session', async () => {
     routes.unshift([/\/current$/, () => step]) // no past steps yet
     open()
-    await screen.findByText('Skip')
+    await screen.findByText('Not now')
     expect(screen.queryByText('Back')).toBeNull()
   })
 })
@@ -227,7 +227,7 @@ describe('when something fails', () => {
     routes.push([/\/current$/, () => step], [/\/tutor\/chat$/, () => new Promise<Response>(() => {})]) // a reply that never ends
     routes.push([/\/answer$/, (_url, init) => ((sent = JSON.parse(String(init?.body))), result(1))])
     open()
-    await screen.findByText('Skip')
+    await screen.findByText('Not now')
     fireEvent.keyDown(document.body, { key: 'h' })
     fireEvent.keyDown(document.body, { key: 'h' })
     fireEvent.keyDown(document.body, { key: 'h' })
@@ -244,7 +244,7 @@ describe('while an answer is marked', () => {
     let finish!: (r: Response) => void
     routes.push([/\/current$/, () => step], [/\/answer$/, () => new Promise<Response>((r) => (finish = r))])
     open()
-    await screen.findByText('Skip')
+    await screen.findByText('Not now')
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
@@ -262,11 +262,25 @@ describe('half-written answers', () => {
     open()
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Not sure this question makes sense' } })
     expect(readDraft('s1:3:item7')).toEqual({ text: 'Not sure this question makes sense' })
-    fireEvent.click(screen.getByText('Skip'))
-    fireEvent.click(screen.getByText('Click again to skip'))
+    fireEvent.click(screen.getByText('Bad question'))
+    fireEvent.click(screen.getByText('Click again to remove it'))
     expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
     expect(readDraft('s1:3:item7')).toBeUndefined()
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('"Not now" moves on in one click and keeps the question for another time', async () => {
+    const next: Step = { ...itemStep(item('short', { id: 8, prompt: 'What does 2>&1 do?' })), progress: { done: 4, total: 10, minutes_left: 18 } }
+    let kept = false
+    routes.push(
+      [/\/current$/, () => itemStep(item('short'))],
+      [/\/skip\?retire=false$/, () => ((kept = true), next)],
+      [/\/skip$/, () => next],
+    )
+    open()
+    fireEvent.click(await screen.findByText('Not now'))
+    expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
+    expect(kept).toBe(true)
   })
 
   it("a finished session's drafts go, and other sessions' stay", async () => {

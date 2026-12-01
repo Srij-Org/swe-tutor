@@ -162,12 +162,13 @@ describe('a review on the phone', () => {
     expect(screen.queryByText('Some of this was new to me')).toBeNull()
   })
 
-  it('skips and ends from a menu, each with a second tap', async () => {
+  it('removes a bad question and ends from a menu, each with a second tap', async () => {
     routes.push([/\/current$/, () => step])
     open('/session/1')
     fireEvent.click(await screen.findByLabelText('More'))
-    fireEvent.click(screen.getByText('Skip this question'))
-    expect(screen.getByText('Tap again to skip')).toBeTruthy()
+    expect(screen.getByText('Not now (ask it another time)')).toBeTruthy()
+    fireEvent.click(screen.getByText('Bad question (remove it)'))
+    expect(screen.getByText('Tap again to remove it')).toBeTruthy()
     expect(screen.getByText(/^4 of 10/)).toBeTruthy()
   })
 })

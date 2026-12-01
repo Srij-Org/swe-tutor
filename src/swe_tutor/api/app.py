@@ -28,6 +28,10 @@ def startup() -> None:
         added = scheduler.ensure_units_for_learned(db)
         scheduler.load_parameters(db)
     if not cloud():
+        # Lost levels from before losing one stopped its reviews: back to learning (on the Mac only,
+        # where the full scan doesn't cost the shared database's transfer allowance on every start).
+        with session_scope() as db:
+            scheduler.drop_units_for_unlearned(db)
         try:
             from swe_tutor.engine import method_import
             from swe_tutor.engine.graph import load_graph

@@ -43,7 +43,8 @@ You don't need to manage any of this. Press **Start today's session** and the ap
    Under every piece of code in a lesson, **What this code does** opens a line-by-line
    explanation of it. Lessons written before this get theirs the first time you open them again
    (the explanation shows up from the next time).
-4. You keep practising a level until you get **3 right in a row**. Questions get harder as you go.
+4. You keep practising a level until you get **3 right in a row** (the lesson's own check questions
+   don't count toward the run). Questions get harder as you go, and easier again after a miss.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
    Beside the progress bar, a count of what you got right and the levels you learned keeps adding
    up for the whole session, catch-ups included, even if you close it with × and pick it up later.
@@ -96,8 +97,8 @@ those are the mistakes most worth fixing.
   and answer, and you can edit it before saving. It then stays folded under that part of the
   lesson every time you read it (edit or delete it there). Later lessons and questions on the
   topic take it into account.
-- **Skip** a question that's broken or unclear (click twice). **Dispute** a mark you think is wrong,
-  and it's checked again.
+- **Not now** moves past a question and keeps it for another time. **Bad question** removes one
+  that's broken or unclear (click twice). **Dispute** a mark you think is wrong, and it's checked again.
 
 ### Keyboard
 
@@ -212,9 +213,16 @@ on any topic page. In **Plan → About you** you can mark tracks you know well, 
 let you try first instead of starting with examples.
 
 **I got something wrong that I knew.** One miss doesn't undo a learned level: it brings a review
-back sooner. Two misses in a row does.
+back sooner. Two misses in a row does, and then the level goes back to lessons and practice
+instead of more reviews.
 
-**A question is wrong.** Use **Dispute** after it's marked. If it's broken, **Skip** it (click twice).
+**I keep getting a level wrong.** After misses on two different days it rests for two days, then
+comes back with a lesson that explains it another way. If it still doesn't settle, later lessons
+are short and aimed at the exact mistakes you've been making. After a miss, the next practice
+question is an easier one.
+
+**A question is wrong.** Use **Dispute** after it's marked. If it's broken, choose **Bad question**
+(click twice) to remove it.
 
 **I missed a few days.** Nothing is lost. Reviews pile up a little; a 15-minute minimum day clears
 the most urgent ones first.

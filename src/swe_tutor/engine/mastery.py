@@ -58,6 +58,9 @@ class Evidence:
     score: float  # effective score in [0, 1]
     weight: float
     can_unlearn: bool = True  # False: a miss can hold a learned level at the line, never unlearn it
+    # False for a lesson's checks and try-first: they show performance just after (or before) the
+    # teaching, so they neither build nor break the run of right answers that practice counts.
+    streak: bool = True
 
 
 def attempt_evidence(
@@ -81,12 +84,15 @@ def attempt_evidence(
     - The coding block's programs use several ideas at once, so one answer says less about the
       level it's filed under: half weight, and a miss can't unlearn a level you've learned.
     - Try-first attempts (before instruction) are low-stakes and weigh less, as do a lesson's
-      checks (right after a worked example, they show performance more than learning).
+      checks (right after a worked example, they show performance more than learning). Neither
+      moves the streak.
     """
     coding = context == "coding"
+    lesson = context in ("try_first", "check")
     if dont_know:
-        low_stakes = coding or context in ("try_first", "check")
-        return Evidence(0.0, DIRECT_WEIGHT * 0.75 * (0.5 if low_stakes else 1), can_unlearn=not coding)
+        low_stakes = coding or lesson
+        return Evidence(0.0, DIRECT_WEIGHT * 0.75 * (0.5 if low_stakes else 1), can_unlearn=not coding,
+                        streak=not lesson)
     s = max(0.0, min(1.0, score))
     w = DIRECT_WEIGHT
     if assisted:
@@ -97,9 +103,9 @@ def attempt_evidence(
         w *= 0.7
     if s >= CORRECT_SCORE and slow:
         w *= 0.75
-    if context in ("try_first", "check") or coding:
+    if lesson or coding:
         w *= 0.5
-    return Evidence(s, w, can_unlearn=not coding)
+    return Evidence(s, w, can_unlearn=not coding, streak=not lesson)
 
 
 def mean(m: Mastery) -> float:
@@ -156,13 +162,17 @@ def _hold_at_threshold(row: Mastery) -> None:
     row.beta = min(row.beta, row.alpha * (1 - MASTERY_THRESHOLD) / MASTERY_THRESHOLD * (1 - 1e-9))
 
 
-def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Mastery:
+def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False) -> Mastery:
     """Record a directly observed attempt at (topic, level).
 
     Success also lends partial credit to lower levels of the same topic (the depth ladder is
     cumulative). Failures only count at the level attempted: failing an L4 tradeoff question
     says nothing about whether you can recall the definitions.
+
+    hold: the evidence counts, but no level of the topic that isn't learned yet becomes learned
+    by it (it stops just below the line): interview work on a topic whose prerequisites aren't met.
     """
+    held = {lv for lv in range(1, level + 1) if not is_mastered(db.get(Mastery, (topic_id, lv)))} if hold else set()
     row = get_or_create(db, topic_id, level)
     was_mastered = is_mastered(row)
     if was_mastered and is_partly_right(ev.score):
@@ -171,9 +181,9 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Maste
     row.direct_attempts += 1
     row.inferred = False
     if ev.score >= CORRECT_SCORE:
-        row.streak = (row.streak or 0) + 1
+        row.streak = (row.streak or 0) + ev.streak
         row.lapsed = False
-    elif not is_partly_right(ev.score):
+    elif not is_partly_right(ev.score) and ev.streak:
         row.streak = 0
     if row.streak >= STREAK_TO_MASTER and not is_mastered(row):
         forget_early_misses(row)
@@ -194,8 +204,16 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence) -> Maste
         for lower in range(1, level):
             lr = get_or_create(db, topic_id, lower)
             _add(lr, Evidence(1.0, ev.weight * LOWER_LEVEL_SHARE))
+    for lv in held:
+        hold_below_line(db.get(Mastery, (topic_id, lv)))
     db.flush()
     return row
+
+
+def hold_below_line(row: Mastery | None) -> None:
+    """Keep a level just short of learned, keeping its successes (record_direct's `hold`)."""
+    if row is not None and is_mastered(row):
+        row.beta = max(row.beta, row.alpha * (1 - MASTERY_THRESHOLD) / MASTERY_THRESHOLD * (1 + 1e-6))
 
 
 def forget_early_misses(row: Mastery) -> None:

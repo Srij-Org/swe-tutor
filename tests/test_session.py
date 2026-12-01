@@ -141,12 +141,14 @@ def test_a_lesson_is_taught_one_skill_at_a_time(db, graph, fake_llm, monkeypatch
     again = sess.advance(db, s)
     assert again["context"] == "check" and again["step"]["pretest"]  # then the question from before the lesson
     _answer_right(db, s)
-    # Three right in a row: the level is learned, so the block's practice is dropped. The missed
+    # A lesson's checks show performance just after the teaching: they don't make a streak, so
+    # with one of them missed the level isn't learned yet and its practice follows. The missed
     # check's idea is re-tested with a new question at the end.
-    assert mastery.is_mastered(db.get(mastery.Mastery, ("py-running-code", 1)))
+    assert not mastery.is_mastered(db.get(mastery.Mastery, ("py-running-code", 1)))
+    assert db.get(mastery.Mastery, ("py-running-code", 1)).streak == 0
     nxt = sess.advance(db, s)
-    assert nxt["type"] == "item" and nxt["context"] == "retest" and nxt["step"]["reason"] == "mistake"
-    assert not any(st["type"] == "practice" for st in s.state["queue"])
+    assert nxt["type"] == "item" and nxt["context"] == "practice"
+    assert any(st["type"] == "retest" and st["reason"] == "mistake" for st in s.state["queue"])
     # The unused check went into the bank, tagged with its part, for later practice.
     lesson_items = db.query(Item).filter(Item.prompt.like("Check 2b%")).all()
     assert lesson_items and lesson_items[0].data["part"] == 1
@@ -507,7 +509,7 @@ def test_wrong_answers_keep_practising_then_remediate(db, graph, fake_llm):
     assert seen_remediation
 
 
-def test_failed_review_is_requeued_once(db, graph, fake_llm):
+def test_failed_review_is_retested_once(db, graph, fake_llm):
     mastery.infer_known(db, "py-loops", 3)
     unit = scheduler.ensure_unit(db, "py-loops", 3)
     unit.due = scheduler.now_utc()
@@ -515,10 +517,11 @@ def test_failed_review_is_requeued_once(db, graph, fake_llm):
     assert [st["type"] for st in s.state["queue"]] == ["review", "coding", "coding", "coding"]  # + the coding block
     s.state = {**s.state, "queue": s.state["queue"][:1]}  # just the review here
     answer(db, s, correct=False)
-    # The review comes back once with a new question: that's its re-test (no extra one at the end).
-    assert [st["type"] for st in s.state["queue"]] == ["review"]
+    # The review comes back once as a re-test of that answer (no extra one at the end).
+    assert [st["type"] for st in s.state["queue"]] == ["retest"]
     sess.advance(db, s)
-    second = answer(db, s, correct=False)
+    _answer_right(db, s, right=False)  # its re-test, missed too (wrong by its own key)
+    second = {"attempt_id": s.state["history"][-1]["attempt_id"]}
     assert s.state["queue"] == []  # asked twice: enough for one session
     sess.end(db, s)
     from swe_tutor.db.settings_store import get_setting
@@ -535,7 +538,7 @@ def test_a_review_put_right_on_its_second_chance_needs_no_follow_up(db, graph, f
     s.state = {**s.state, "queue": s.state["queue"][:1]}
     answer(db, s, correct=False)
     sess.advance(db, s)
-    answer(db, s, correct=True)
+    _answer_right(db, s)  # its re-test, put right
     sess.end(db, s)
     from swe_tutor.db.settings_store import get_setting
 

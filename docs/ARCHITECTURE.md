@@ -50,7 +50,11 @@ in `api.ts`.
    6 answers), so recent answers count most and old misses fade. A *partly right* answer (0.6
    up to 0.8, `mastery.PARTLY_SCORE`; amber on screen, the same line) is progress: it doesn't reset the streak, adds no re-test and can't pull a learned
    level down. A learned level survives one miss (it's marked `lapsed` and its review comes back
-   soon); a second miss in a row loses it.
+   soon); a second miss in a row loses it, and its review unit goes (`scheduler.drop_unit`): it
+   comes back as learning, a lesson and practice, not more reviews. A lesson's checks and try-first
+   answers add evidence but don't move the streak (`Evidence.streak`): they show performance right
+   after the teaching. Interview work on a curriculum topic whose prerequisites aren't met counts
+   but stops just short of learning a level (`frontier.holds_interview_credit`, `record_direct(hold=)`).
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
    level but which aren't at target depth yet. Ranked by track priority, how many topics they
    unlock, and whether you've started them. A topic's target comes from its `Topic` row, which
@@ -97,8 +101,15 @@ in `api.ts`.
      alternate with reviews and other topics being practised (`session._mix_in`).
    - **Re-tests**: a miss brings a new question on the same idea at the end of the session and
      next session; a right answer you weren't sure of, next session (`retest` steps, written by
-     `generate.write_retest`). A missed review's re-test is its requeued second chance, and a
-     miss put right later in the session isn't carried over. No topic and level is asked more
+     `generate.write_retest`). A missed review's second chance is a re-test of that answer (on the
+     phone, a requeued review), and a miss put right later in the session isn't carried over.
+     After a practice miss the next practice question puts the right difficulty before a new
+     concept (`after_miss`, `generate.select_item`).
+   - **Resting a struggling level** (`engine/pace.py`): a level not learned yet that was missed
+     (below partly right) on two days in a week, in practice, re-tests or reviews, rests for two
+     days, then comes back with a new lesson that teaches it another way. Later returns get a
+     short lesson aimed at the recorded misconceptions (`generate.retaught`, `RETEACH_MINI`).
+     Eight practice answers on one level in a day rest it until tomorrow. No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for
