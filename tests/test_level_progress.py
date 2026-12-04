@@ -144,3 +144,14 @@ def test_reviews_in_a_row_are_one_block(db, graph):
     assert [b["kind"] for b in blocks] == ["review", "new", "retry"]
     assert blocks[0]["questions"] == 2 and blocks[0]["topic_id"] is None
     assert blocks[1]["questions"] == 3 and blocks[1]["lesson"] and blocks[1]["name"]
+
+
+def test_a_slow_right_answer_counts_as_much_as_a_fast_one(db, graph, fake_llm):
+    """Taking your time isn't a weaker right answer: the level moves as far as for a quick one."""
+    s = sess.start_focus(db, "py-running-code")
+    step = _to_practice(db, s)
+    before = db.get(Mastery, ("py-running-code", 1))
+    alpha = before.alpha if before else 1.0
+    sess.submit(db, s, {"choice": 0}, 3, 60 * 60_000)  # an hour on a one-minute question
+    full = mastery.attempt_evidence(1.0, confidence=3, context=step["context"]).weight
+    assert db.get(Mastery, ("py-running-code", 1)).alpha == pytest.approx(alpha + full)

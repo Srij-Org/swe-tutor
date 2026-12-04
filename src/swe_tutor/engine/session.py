@@ -2282,7 +2282,6 @@ def apply_learning(
         hints_used=attempt.hints_used,
         assisted=attempt.assisted,
         dont_know=attempt.dont_know,
-        slow=_slow(item, attempt.duration_ms),
         context=attempt.context,
         kind=item.kind,
     )
