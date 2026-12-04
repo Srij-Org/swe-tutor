@@ -23,7 +23,8 @@ from typing import Any
 
 # 2: Bases bookmarks, daily notes open the study log, property types for Bases.
 # 3: a notes snippet (NOTES_CSS), the "Needs work" view, the vault opens on the dashboard.
-SETUP_VERSION = 3
+# 4: interview and codebase notes kept off the map, with colours of their own in "Everything".
+SETUP_VERSION = 4
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 NOTES_SNIPPET = "swe-tutor-notes"
@@ -63,6 +64,8 @@ EXTRAS = [
     _group("path:Lessons", "#8b5cf6"),
     _group("path:Sessions", "#64748b"),
     _group("path:Projects", "#ec4899"),
+    _group("path:Interviews", "#6366f1"),
+    _group("path:Codebases", "#14b8a6"),
     # Slate, not near-white: visible on a light background too.
     _group('file:"00 Dashboard" OR file:Mistakes OR file:Resources', "#94a3b8"),
 ]
@@ -75,8 +78,10 @@ TUTOR_QUERIES = {g["query"] for g in [TRACKS, CONCEPTS, NEEDS_WORK, *STATUS, *EX
     "path:Lessons", "path:Tracks", "path:Sessions", "path:Projects",
 }
 
-# Everything that isn't part of the knowledge map itself.
-NOT_THE_MAP = '-path:Sessions -path:Lessons -path:Projects -path:Concepts -file:"00 Dashboard" -file:Mistakes -file:Resources'
+# Everything that isn't part of the knowledge map itself. Interview and codebase notes each link
+# dozens of topics across tracks: on the map they'd be hubs pulling the tracks together.
+NOT_THE_MAP = ('-path:Sessions -path:Lessons -path:Projects -path:Concepts -path:Interviews -path:Codebases '
+               '-file:"00 Dashboard" -file:Mistakes -file:Resources')
 
 BASE: dict[str, Any] = {
     "collapse-filter": True,
@@ -265,8 +270,8 @@ def setup(root: Path) -> bool:
 EXTENDED_GRAPH = "extended-graph"
 MAX_NODES = 1000
 # 2: the state menu and link legend start open (easy to miss). 3: the node limit fits the vault.
-# 4: the "Needs work" view.
-EXTENDED_VERSION = 4
+# 4: the "Needs work" view. 5: shapes for interview and codebase notes.
+EXTENDED_VERSION = 5
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
@@ -300,6 +305,8 @@ SHAPES = {
     "triangle": [_path_has("Lessons")],
     "square": [_path_has("Sessions")],
     "star5": [_path_has("Projects")],
+    "pentagon": [_path_has("Interviews")],
+    "octagon": [_path_has("Codebases")],
     "star8": [_file_is("00 Dashboard"), _file_is("Mistakes"), _file_is("Resources")],
 }
 # The core graph options a state stores.
@@ -377,7 +384,8 @@ def setup_extended_graph(root: Path) -> bool:
 
 
 ICONIC = "iconic"
-ICONIC_VERSION = 1
+# 2: interview and codebase notes.
+ICONIC_VERSION = 2
 ICONIC_MARKER = ".swe-tutor-iconic-version"
 
 
@@ -410,6 +418,8 @@ FILE_RULES = [
     _rule("session", "study log", "calendar-days", "gray", _in("Sessions")),
     _rule("project", "project", "hammer", "pink", _in("Projects")),
     _rule("track", "track", "map", "blue", _in("Tracks")),
+    _rule("interview", "interview", "briefcase", "orange", _in("Interviews")),
+    _rule("codebase", "codebase", "code", "cyan", _in("Codebases")),
     _rule("dashboard", "dashboard", "layout-dashboard", "blue", _named("00 Dashboard")),
     _rule("mistakes", "mistakes", "triangle-alert", "orange", _named("Mistakes")),
     _rule("resources", "resources", "library", "gray", _named("Resources")),
@@ -421,6 +431,8 @@ FOLDER_RULES = [
     _rule("sessions", "Sessions folder", "calendar-days", "gray", _named("Sessions")),
     _rule("projects", "Projects folder", "hammer", "pink", _named("Projects")),
     _rule("tracks", "Tracks folder", "map", "blue", _named("Tracks")),
+    _rule("interviews", "Interviews folder", "briefcase", "orange", _named("Interviews")),
+    _rule("codebases", "Codebases folder", "code", "cyan", _named("Codebases")),
 ]
 
 

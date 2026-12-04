@@ -699,3 +699,58 @@ def test_topic_note_marks_a_level_taking_it_slower(db, graph, vault):
     notes.write_topic_note(db, graph, "tool-shell", vault)
     text = vault.path(notes.topic_rel(graph.topics["tool-shell"])).read_text()
     assert "| 🐢 |" in text and "🐢 taking it slower (L3: 14 answers without learning it)" in text
+
+
+def test_graph_views_section_interviews_and_codebases():
+    from swe_tutor.vault import obsidian
+
+    everything = [g["query"] for g in obsidian.VIEWS["🕸️ Everything"]["colorGroups"]]
+    for folder in ("Interviews", "Codebases"):
+        # Their notes link many topics: on the knowledge map they'd be grey hubs pulling tracks together.
+        assert f"-path:{folder}" in obsidian.NOT_THE_MAP
+        assert f"path:{folder}" in everything and f"path:{folder}" in obsidian.TUTOR_QUERIES
+        assert any(obsidian._path_has(folder) in shape for shape in obsidian.SHAPES.values())
+        assert any(obsidian._in(folder) in r["conditions"] for r in obsidian.FILE_RULES)
+        assert any(obsidian._named(folder) in r["conditions"] for r in obsidian.FOLDER_RULES)
+
+
+def test_sync_retires_notes_the_curriculum_no_longer_writes(db, graph, vault):
+    from swe_tutor.vault.writer import MY_NOTES_PLACEHOLDER
+
+    template = "{{body}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
+    removed = {"tutor_id": "gone-topic", "tags": ["swe-tutor", "track/tooling", "status/not-started"]}
+    vault.write_note("Topics/Removed topic.md", removed, template, {"body": "old"})
+    vault.write_note("Topics/Removed but annotated.md", {**removed, "tutor_id": "gone-2"},
+                     template.replace(MY_NOTES_PLACEHOLDER, "My own thoughts."), {"body": "old"})
+    vault.write_note("Topics/Removed but tagged.md", {**removed, "tutor_id": "gone-3",
+                                                      "tags": [*removed["tags"], "favourite"]}, template, {"body": "old"})
+    vault.write_note("Topics/Mine.md", {"tags": ["ideas"]}, template, {"body": "a note of my own"})
+    real = graph.topics["tool-shell"]
+    notes.write_topic_note(db, graph, real.id, vault)  # already there: the old-name copy isn't adopted, it's left over
+    vault.write_note(f"Topics/{real.name} (old name).md", {**removed, "tutor_id": real.id}, template, {"body": "old"})
+    lesson = {"topic": f"[[{real.name}]]", "level": 1, "tags": ["swe-tutor", "lesson", "track/tooling"]}
+    vault.write_note("Lessons/Renamed topic (L1).md", lesson, template, {"body": "old"})
+    vault.write_note(f"Lessons/{notes.lesson_name(real, 1)}.md", lesson, template, {"body": "not studied, still current"})
+    vault.write_note("Concepts/Dropped concept.md", {"concept_id": "gone", "tags": ["swe-tutor", "concept"]},
+                     template, {"body": "old"})
+    vault.write_note("Tracks/Dropped track.md", {"tutor_track": "gone", "tags": ["swe-tutor", "track"]},
+                     template, {"body": "old"})
+
+    notes.sync_all(db, commit=False)
+
+    trash = vault.root / ".trash"
+    for rel in ["Topics/Removed topic.md", f"Topics/{real.name} (old name).md", "Lessons/Renamed topic (L1).md",
+                "Concepts/Dropped concept.md", "Tracks/Dropped track.md"]:
+        assert not vault.path(rel).exists() and (trash / rel).exists(), rel  # in Obsidian's trash, recoverable
+    for rel in ["Topics/Removed but annotated.md", "Topics/Removed but tagged.md", "Topics/Mine.md",
+                f"Lessons/{notes.lesson_name(real, 1)}.md", notes.topic_rel(real)]:
+        assert vault.path(rel).exists(), rel  # your words, your tags, your notes and current notes stay
+
+
+def test_tracks_sharing_an_order_are_listed_by_id(graph):
+    tied = [t for t in graph.tracks.values() if t.order_index == graph.tracks["frontend"].order_index]
+    assert len(tied) > 1  # frontend and javascript: a concept note listed them in either order
+    ids = [t.id for t in notes.ordered_tracks(graph, reversed(sorted(t.id for t in tied)))]
+    assert ids == sorted(ids)
+    assert [t.id for t in notes.ordered_tracks(graph)] == [
+        t.id for t in sorted(graph.tracks.values(), key=lambda t: (t.order_index, t.id))]
