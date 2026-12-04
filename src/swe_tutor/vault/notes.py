@@ -20,10 +20,13 @@ import logging
 import random
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import frontmatter
+import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
@@ -129,6 +132,13 @@ def concept_link(concept: Concept) -> str:
 def aliased(target: str, text: str, in_table: bool = False) -> str:
     """[[target|text]]. Inside a table the pipe must be escaped, or it starts a new column."""
     return f"[[{target}{'\\|' if in_table else '|'}{text}]]"
+
+
+def ordered_tracks(graph: Graph, track_ids: Iterable[str] | None = None) -> list[Track]:
+    """Tracks in learning order. Tracks can share an order (frontend and javascript do): the id
+    breaks the tie, so a note lists them the same way every time instead of being rewritten."""
+    tracks = graph.tracks.values() if track_ids is None else [graph.tracks[t] for t in set(track_ids)]
+    return sorted(tracks, key=lambda t: (t.order_index, t.id))
 
 
 def track_link(track: Track, in_table: bool = False) -> str:
@@ -922,10 +932,10 @@ def write_concept_note(graph: Graph, concept: Concept, statuses: dict[str, tuple
              f"{STATUS_ICON[status]} **{STATUS_LABEL[status].capitalize()}** · {done} of {len(topics)} related topics "
              f"at target {bar(done / max(1, len(topics)))}", "",
              "## Where it shows up"]
-    for track_id in sorted({t.track_id for t in topics}, key=lambda t: graph.tracks[t].order_index):
-        lines += ["", f"**{graph.tracks[track_id].name}**"]
+    for track in ordered_tracks(graph, (t.track_id for t in topics)):
+        lines += ["", f"**{track.name}**"]
         for t in topics:
-            if t.track_id == track_id:
+            if t.track_id == track.id:
                 st, edge = statuses.get(t.id, ("not-started", 0))
                 lines.append(f"- {STATUS_ICON[st]} {link(t)} · L{edge} of {t.target_level}")
     vault.write_note(
@@ -1083,7 +1093,7 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
                 f"{graph.tracks[f.track_id].name}" for f in frontier]
 
     out += ["", "## 🗺️ Tracks", "| Track | Depth reached | At target | Learning |", "|---|---|:-:|:-:|"]
-    for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
+    for track in ordered_tracks(graph):
         tids = graph.track_topics(track.id)
         counts = Counter(statuses[t][0] for t in tids)
         depth = _track_depth(graph, track.id, statuses)
@@ -1173,7 +1183,7 @@ def curriculum_canvas(db: Session, graph: Graph) -> dict[str, Any]:
     }]
     edges: list[dict[str, Any]] = []
     x = y = row_height = 0
-    for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
+    for track in ordered_tracks(graph):
         columns = _track_columns(graph, track.id)
         if not columns:
             continue
@@ -1563,7 +1573,7 @@ def write_resources_index(db: Session, graph: Graph, vault: Vault | None = None)
     done = sum(r.status == "done" for rs in by_topic.values() for r in rs)
     total = sum(len(rs) for rs in by_topic.values())
     lines = [f"**{total - done} to do · {done} done.** Mark them done in the app (Library); this page follows."] if total else []
-    for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
+    for track in ordered_tracks(graph):
         topics = [t for t in graph.track_topics(track.id) if t in by_topic]
         if not topics:
             continue
@@ -1599,6 +1609,37 @@ def refresh_after_answer(db: Session, graph: Graph, topic_id: str, vault: Vault 
     write_dashboard(db, graph, mastery_mod.topic_edges(db), vault)
 
 
+def _frontmatter(path) -> dict[str, Any]:
+    try:
+        return frontmatter.load(path).metadata
+    except (OSError, yaml.YAMLError):
+        return {}
+
+
+def retire_stale_notes(graph: Graph, vault: Vault) -> int:
+    """Topic, lesson, concept and track notes the curriculum no longer has (removed, or renamed
+    before `Vault.adopt` moved notes along) go to Obsidian's trash, unless you wrote in them.
+    Only the tutor's notes are looked at: they carry its id, lessons its `lesson` tag."""
+    concepts, _ = _concepts()
+    current = {
+        "Topics": ("tutor_id", {topic_rel(t) for t in graph.topics.values()}),
+        "Concepts": ("concept_id", {concept_rel(c) for c in concepts}),
+        "Tracks": ("tutor_track", {track_rel(t) for t in graph.tracks.values()}),
+    }
+    stale = []
+    for folder, (key, rels) in current.items():
+        for path in sorted(vault.path(folder).glob("*.md")):
+            if f"{folder}/{path.name}" not in rels and _frontmatter(path).get(key):
+                stale.append(f"{folder}/{path.name}")
+    # A lesson's note is "<topic> (L<level>)"; one for a topic still there stays, studied or not.
+    topic_names = {safe_filename(t.name) for t in graph.topics.values()}
+    for path in sorted(vault.path("Lessons").glob("*.md")):
+        named = re.fullmatch(r"(.*) \(L\d+\)", path.stem)
+        if not (named and named.group(1) in topic_names) and "lesson" in (_frontmatter(path).get("tags") or []):
+            stale.append(f"Lessons/{path.name}")
+    return sum(vault.retire(rel) for rel in stale)
+
+
 def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
     """Write every note: all topics (so the graph shows the whole curriculum), concepts,
     lessons, tracks, daily logs, mistakes, the dashboard, resources and projects."""
@@ -1628,6 +1669,7 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
 
     for repo in db.scalars(select(Repo)):
         write_codebase_note(db, graph, repo, vault)
+    retire_stale_notes(graph, vault)
     vault.mark_upgraded()
     if commit:
         vault.commit(f"tutor: sync {now_iso()}")

@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import frontmatter
+import yaml
 
 from swe_tutor.vault import obsidian
 
@@ -302,6 +303,32 @@ class Vault:
         log.info("vault: %s renamed to %s", old.name, target.name)
         return True
 
+    def retire(self, rel: str) -> bool:
+        """Move a note the tutor no longer writes (its topic left the curriculum, say) into Obsidian's
+        trash, `.trash/` (restorable from Obsidian). A note you wrote in or tagged stays where it is.
+        Returns whether it moved."""
+        path = self.path(rel)
+        try:
+            post = frontmatter.load(path)
+            # A track note's own tag is a bare "track" (the prefix list has only "track/").
+            tags = [t for t in post.get("tags") or [] if not _is_tutor_tag(str(t)) and t != "track"]
+            yours = rebuild(post.content, "").strip() or tags
+            if yours:
+                log.info("vault: %s is no longer written by the tutor, but has your notes; kept", rel)
+                return False
+            target = self.root / ".trash" / rel
+            if target.exists():  # retired before: keep that copy too
+                target = target.with_stem(f"{target.stem} {datetime.now(UTC):%Y%m%d%H%M%S}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(path, target)
+        except yaml.YAMLError:  # frontmatter you edited into something that isn't YAML: leave it
+            return False
+        except OSError as e:
+            record_error(e)
+            return False
+        log.info("vault: %s moved to .trash (no longer in the curriculum)", rel)
+        return True
+
     def write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path | None:
         """Create a note from a template, or update its tutor blocks and frontmatter keys.
 
@@ -390,6 +417,9 @@ class NullVault(Vault):
         pass
 
     def adopt(self, rel: str, key: str, ids: tuple[str, ...]) -> bool:
+        return False
+
+    def retire(self, rel: str) -> bool:
         return False
 
     def write_note(self, rel: str, meta: dict, body_template: str, blocks: dict[str, str]) -> Path | None:

@@ -826,6 +826,10 @@ levels below it, and a topic is reviewed once per session, at its highest due le
 - When a note layout changes, bump `VAULT_VERSION` in `vault/writer.py`: the app re-syncs the
   vault on start, and each older note is rebuilt once from the new template, keeping everything
   you wrote in it (`writer.rebuild`).
+- A topic renamed in the curriculum takes its note along (`Vault.adopt`). A full sync
+  (`notes.sync_all`) moves notes for topics, lessons, concepts and tracks the curriculum no longer
+  has into Obsidian's trash, `.trash/` (`notes.retire_stale_notes`, `Vault.retire`); one you wrote
+  in or tagged stays put.
 - **Half-written answers** stay in the browser (`frontend/src/drafts.ts`), never the database:
   each belongs to one session step's question (and interview turn), is filled back in when you
   return, and goes when you submit or skip it, when its session ends, or after 30 days untouched.
@@ -845,12 +849,13 @@ Notes are written to be *used*, not just stored, following the learning research
 Seeing it as a whole: Obsidian's graph of over 200 topics, about 85 concepts and their ~1,000 links is a
 hairball when everything is shown at once. So `vault/obsidian.py` sets the graph up once (per
 `SETUP_VERSION`, merged with your own settings): it opens on a filtered *knowledge map*
-(topics around their track's hub, coloured by status, orphans and empty links hidden), a
+(topics around their track's hub, coloured by status; orphans, empty links, and the interview and
+codebase notes that link dozens of topics across tracks hidden), a
 *SWE Tutor* bookmark group switches between saved graph views (What I know, Concept web,
 Everything), and a CSS snippet makes link lines faint. With the Extended Graph community plugin
 installed, those views become its states instead, and links are typed by the property they're in
 (`prerequisites`, `track`, `concepts`, `topic`), so the map shows only prerequisite and track
-links; node shapes mark tracks, concepts, lessons and logs (`obsidian.setup_extended_graph`). For a tidy overview, `Curriculum
+links; node shapes mark tracks, concepts, lessons, logs, interviews and codebases (`obsidian.setup_extended_graph`). For a tidy overview, `Curriculum
 map.canvas` is a generated Obsidian canvas: one box per track, topics in columns by prerequisite
 depth, coloured by status.
 

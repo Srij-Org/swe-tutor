@@ -156,7 +156,8 @@ removes one; it also shows the topics an active codebase or interview adds while
 Everything you learn is also written as linked notes in a folder called **SWE Brain** in your
 Documents. Open it in [Obsidian](https://obsidian.md) (free) to browse it as a map. Each topic note
 has practice questions with folded answers, your mistakes, and a **My notes** section that is yours:
-the tutor never changes it, and reads it when writing your lessons.
+the tutor never changes it, and reads it when writing your lessons. When a topic leaves the
+curriculum, its note goes to Obsidian's trash, unless you've written in it.
 
 ## Costs
 
