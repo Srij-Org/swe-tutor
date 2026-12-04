@@ -78,7 +78,6 @@ def attempt_evidence(
     hints_used: int = 0,
     assisted: bool = False,
     dont_know: bool = False,
-    slow: bool = False,
     context: str = "practice",
     kind: str | None = None,
 ) -> Evidence:
@@ -89,7 +88,8 @@ def attempt_evidence(
     - Seeing the full solution (assisted) caps the score: the learner didn't produce it.
     - Hints reduce the score credited (each hint takes 20%, down to 30%).
     - A correct answer given with the lowest confidence may be a guess: less weight.
-    - A slow correct answer is weaker evidence of fluent mastery.
+    - How long an answer took doesn't change it: a slow right answer counts as much as a quick one.
+      (Speed only decides whether a review can be rated Easy: scheduler.rating_for.)
     - The coding block's programs use several ideas at once, so one answer says less about the
       level it's filed under: half weight, and a miss can't unlearn a level you've learned.
     - Try-first attempts (before instruction) are low-stakes and weigh less, as do a lesson's
@@ -110,8 +110,6 @@ def attempt_evidence(
         s *= max(0.3, 1 - 0.2 * hints_used)
     if s >= CORRECT_SCORE and confidence == 1:
         w *= 0.7
-    if s >= CORRECT_SCORE and slow:
-        w *= 0.75
     if lesson or coding:
         w *= 0.5
     return Evidence(s, w, can_unlearn=not coding, streak=not lesson, produced=kind in PRODUCED_KINDS and s >= CORRECT_SCORE)
@@ -152,7 +150,7 @@ def right_to_learn(row: Mastery | None, level: int, *, needs_produced: bool = Fa
 
     Replays clean right answers (full weight, score 1) through the same rule `record_direct`
     applies: the belief crossing the line, or STREAK_TO_MASTER in a row. Real answers can count for
-    less (low confidence, slow, hints, a lesson's checks), so it's an estimate, recounted from the
+    less (low confidence, hints, a lesson's checks), so it's an estimate, recounted from the
     real belief after every answer.
 
     gate: what else the level needs. "written": a right answer of a kind you produce

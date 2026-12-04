@@ -310,7 +310,7 @@ def replay_all(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any
     """The belief at every level your whole record earns under today's rules, replayed in a
     savepoint that is rolled back (nothing is changed). The same updates as when it happened:
     session.apply_learning for answers, diagnostic and test-out inferences, "New to me"."""
-    from swe_tutor.engine.session import TESTOUT_QUESTIONS, _slow
+    from swe_tutor.engine.session import TESTOUT_QUESTIONS
 
     events = _replay_events(db)
     savepoint = db.begin_nested()
@@ -322,8 +322,7 @@ def replay_all(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any
         if kind == "answer":
             topic_id, level = x.item.topic_id, x.item.level
             ev = mastery.attempt_evidence(x.score, confidence=x.confidence, hints_used=x.hints_used,
-                                          assisted=x.assisted, dont_know=x.dont_know, slow=_slow(x.item, x.duration_ms),
-                                          context=x.context)
+                                          assisted=x.assisted, dont_know=x.dont_know, context=x.context)
             mastery.record_direct(db, topic_id, level, ev)
             for edge in graph.prereqs.get(topic_id, []):
                 mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
