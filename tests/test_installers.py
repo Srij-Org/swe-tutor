@@ -106,18 +106,41 @@ def launcher_script(root: str) -> str:
     return body.replace("\\$", "$")
 
 
+def _handler(script: str, name: str) -> str:
+    return script.split(f"on {name}", 1)[1].split(f"end {name}", 1)[0]
+
+
 def test_the_mac_launcher_waits_out_a_slow_start_and_never_starts_two():
-    """A start that migrates the database took 48 s (2026-11-30): the app waits up to two minutes,
-    gives up early only when the server has exited, and a Dock click while it boots doesn't start
-    another server."""
+    """A start that re-scores past answers took 139 s and 185 s (2026-12-04), so a two-minute wait
+    said "didn't start" while it was still starting. The app waits as long as the server is still
+    starting (up to 20 minutes), gives up early only when it has exited, and a Dock click while it
+    boots doesn't start another server."""
     script = launcher_script("/x")
-    wait = script.split("on waitForTutor()", 1)[1].split("end waitForTutor", 1)[0]
+    wait = _handler(script, "waitForTutor()")
     tries, delay = re.search(r"repeat (\d+) times", wait).group(1), re.search(r"delay ([\d.]+)", wait).group(1)
-    assert int(tries) * float(delay) >= 120
+    assert int(tries) * float(delay) >= 20 * 60
     assert "if not tutorStarting() then return serverUp()" in wait
-    open_tutor = script.split("on openTutor()", 1)[1].split("end openTutor", 1)[0]
+    open_tutor = _handler(script, "openTutor()")
     assert open_tutor.index("if not tutorStarting() then") < open_tutor.index("nohup")
-    assert "echo $! > \" & pidFile" in open_tutor and "/tmp/swe-tutor.log" in open_tutor
+    assert 'echo $! > " & pidFile' in open_tutor and "/tmp/swe-tutor.log" in open_tutor
+    assert "display notification" in open_tutor  # says it's starting, without a dialog to dismiss
+
+
+def test_quitting_the_mac_launcher_always_stops_the_tutor_and_a_late_click_opens_one_tab():
+    """Quit in the Dock stops the tutor even when the app didn't start it (it was already running), and
+    a Dock click queued while it started (clicks wait until the start is done) doesn't open a second tab."""
+    script = launcher_script("/x")
+    quit_handler = _handler(script, "quit\n")
+    assert "startedHere" not in script
+    assert "pkill -if " in quit_handler and "/x/.venv/bin/tutor" in quit_handler
+    reopen = _handler(script, "reopen\n")
+    assert "openedAt" in reopen and reopen.index("openedAt") < reopen.index("openTutor()")
+
+
+def test_make_stop_finds_the_tutor_whatever_the_folder_s_capitals():
+    """The folder can be reached as ~/code or ~/Code (macOS ignores case); pkill doesn't."""
+    stop = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8").split("\nstop:", 1)[1].split("\n\n", 1)[0]
+    assert "pkill -if" in stop
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="SWE Tutor.app is the Mac launcher")
@@ -146,3 +169,28 @@ def test_the_mac_launcher_sees_a_tutor_that_is_still_starting(tmp_path):
         booting.kill()
         booting.wait()
     assert not starting()  # it exited: the app shows "didn't start" at once
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="SWE Tutor.app is the Mac launcher")
+def test_the_mac_launcher_stays_open_while_the_tutor_is_starting(tmp_path):
+    """It used to quit after two checks with no answer, stopping a tutor that was still starting."""
+    compiled = tmp_path / "launcher.scpt"
+    subprocess.run(["osacompile", "-o", compiled, "-e", launcher_script(str(tmp_path / "nowhere"))], check=True)
+    pid_file = tmp_path / "tutor.pid"
+    ask = [
+        f'set s to load script POSIX file "{compiled}"',
+        f'set pidFile of s to "{pid_file}"',
+        "set misses of s to 0",
+        "tell s to idle",
+        "tell s to idle",
+        "tell s to idle",
+        "return misses of s",
+    ]
+    booting = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "tutor", "--no-browser"])
+    try:
+        pid_file.write_text(f"{booting.pid}\n")
+        out = subprocess.run(["osascript", *sum((["-e", line] for line in ask), [])], capture_output=True, text=True)
+        assert out.stdout.strip() == "0", out.stderr
+    finally:
+        booting.kill()
+        booting.wait()
