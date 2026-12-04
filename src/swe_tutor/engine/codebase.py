@@ -191,7 +191,8 @@ def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev
     judged = (attempt.feedback or {}).get("points") or []
     per_point = data.get("rubric_topics") or []
     if judged and any(per_point):
-        credit = {"yes": 1.0, "partly": 0.5, "no": 0.0}
+        from swe_tutor.llm.grade import POINT_CREDIT as credit
+
         for ref, p in zip(per_point, judged, strict=False):
             if ref:
                 scores.setdefault(_concept_ref(ref), []).append(credit.get(p.get("met"), 0.0))

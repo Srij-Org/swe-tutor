@@ -827,6 +827,7 @@ export function InterviewMarks({
 
 function PointIcon({ met }: { met: InterviewPointMark['met'] }) {
   if (met === 'yes') return <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-label="met" />
+  if (met === 'mostly') return <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good/70" aria-label="mostly met" />
   if (met === 'partly') return <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-label="partly" />
   return <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-bad" aria-label="missed" />
 }

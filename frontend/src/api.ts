@@ -555,7 +555,7 @@ export type Feedback = {
  * role's bar), whether it counted at this strictness, and the follow-up it was asked under. */
 export type InterviewPointMark = {
   point: string
-  met: 'yes' | 'partly' | 'no'
+  met: 'yes' | 'mostly' | 'partly' | 'no'
   note: string
   dimension?: string
   tier?: number
