@@ -25,20 +25,20 @@ VAULT="$(sed -n 2p <<< "$SETTINGS")"
 PROBE="$VAULT"
 while [ ! -e "$PROBE" ] && [ "$PROBE" != "/" ]; do PROBE="$(dirname "$PROBE")"; done
 
-# A stay-open app: it sits in the Dock while the tutor runs, quitting it stops the tutor, and it
-# quits by itself when the tutor stops (e.g. Settings → Quit in the app).
+# A stay-open app: it sits in the Dock while the tutor runs, quitting it stops the tutor (whoever
+# started it), and it quits by itself once the tutor has stopped (e.g. Settings → Quit in the app).
 SCRIPT="$(mktemp)"
 cat > "$SCRIPT" <<OSA
 property tutorURL : "http://127.0.0.1:$PORT"
-property startedHere : false
 property misses : 0
 property pidFile : "/tmp/swe-tutor.pid"
+property openedAt : missing value
 
 on run
     try
         do shell script "ls " & quoted form of "$PROBE" & " > /dev/null"
     on error
-        display dialog "SWE Tutor can't open your Obsidian vault folder, so your notes won't update." & return & return & "In System Settings → Privacy & Security → Files and Folders, turn on the Documents Folder for SWE Tutor, then quit and reopen SWE Tutor." buttons {"Continue anyway", "Open Settings"} default button 2 with icon caution
+        display dialog "SWE Tutor can't open your Obsidian vault folder, so your notes won't update." & return & return & "In System Settings → Privacy & Security → Files and Folders, turn on the Documents Folder (or iCloud Drive, if your vault is there) for SWE Tutor, then quit and reopen SWE Tutor." buttons {"Continue anyway", "Open Settings"} default button 2 with icon caution
         if button returned of result is "Open Settings" then
             do shell script "open 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders'"
         end if
@@ -46,15 +46,19 @@ on run
     openTutor()
 end run
 
--- Clicking the Dock icon while the app is open: start the tutor again if it was quit (and only
--- wait if it's still starting).
+-- Clicking the Dock icon while the app is open: start the tutor again if it was quit, and open it.
+-- Clicks made while it was starting wait until the start is done, then arrive at once: the tab the
+-- start opened is enough, so a click within a few seconds of it does nothing.
 on reopen
+    if openedAt is not missing value then
+        if ((current date) - openedAt) < 10 then return
+    end if
     openTutor()
 end reopen
 
 -- Start the tutor unless it's running or already starting, wait until it answers, then open it in
--- the browser. A start that migrates the database and imports the curriculum can take a minute or
--- more, so give up only when the server has exited, or after two minutes of nothing.
+-- the browser. A start that migrates the database or re-scores past answers can take several
+-- minutes, so give up only when the server has exited (or after 20 minutes of nothing).
 on openTutor()
     if not serverUp() then
         if not tutorStarting() then
@@ -62,8 +66,10 @@ on openTutor()
             -- otherwise "do shell script" waits for it to exit and the app hangs. Its pid goes in
             -- the pid file, so a second click while it boots waits for it instead of starting another.
             do shell script "cd " & quoted form of "$ROOT" & " || exit 1; nohup " & quoted form of "$UV" & " run tutor --no-browser > /tmp/swe-tutor.log 2>&1 < /dev/null & echo \$! > " & pidFile
-            set startedHere to true
         end if
+        try
+            display notification "Starting… it opens in your browser when it's ready (a minute or so)." with title "SWE Tutor"
+        end try
         set misses to 0
         if not waitForTutor() then
             display dialog "SWE Tutor didn't start. The log at /tmp/swe-tutor.log says why." buttons {"OK", "Show log"} default button 2 with icon stop
@@ -72,11 +78,12 @@ on openTutor()
         end if
     end if
     open location tutorURL
+    set openedAt to current date
 end openTutor
 
--- True once the tutor answers; false as soon as no tutor process is left, or after two minutes.
+-- True once the tutor answers; false as soon as no tutor process is left, or after 20 minutes.
 on waitForTutor()
-    repeat 240 times
+    repeat 2400 times
         if serverUp() then return true
         if not tutorStarting() then return serverUp()
         delay 0.5
@@ -88,7 +95,7 @@ end waitForTutor
 -- server too) or any "tutor" from this checkout's .venv (e.g. started from a terminal).
 on tutorStarting()
     try
-        do shell script "pid=\$(cat " & pidFile & " 2> /dev/null) && ps -p \$pid -o command= | grep -q 'tutor --no-browser' || pgrep -f " & quoted form of "$ROOT/.venv/bin/tutor" & " > /dev/null"
+        do shell script "pid=\$(cat " & pidFile & " 2> /dev/null) && ps -p \$pid -o command= | grep -q 'tutor --no-browser' || pgrep -if " & quoted form of "$ROOT/.venv/bin/tutor" & " > /dev/null"
         return true
     on error
         return false
@@ -104,8 +111,10 @@ on serverUp()
     end try
 end serverUp
 
+-- Every 15 s: once the tutor has stopped (no answer and no process: it was quit in the app or
+-- crashed), the app quits too. A tutor that's still starting or restarting doesn't count as stopped.
 on idle
-    if serverUp() then
+    if serverUp() or tutorStarting() then
         set misses to 0
     else
         set misses to misses + 1
@@ -115,9 +124,7 @@ on idle
 end idle
 
 on quit
-    if startedHere then
-        do shell script "pkill -f " & quoted form of "$ROOT/.venv/bin/tutor" & " || true"
-    end if
+    do shell script "pkill -if " & quoted form of "$ROOT/.venv/bin/tutor" & " || true; rm -f " & pidFile
     continue quit
 end quit
 OSA

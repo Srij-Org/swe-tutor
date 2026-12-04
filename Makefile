@@ -35,7 +35,7 @@ lint:
 check: lint test
 
 stop:
-	@pkill -f "$(CURDIR)/.venv/bin/tutor" && echo "SWE Tutor stopped." || echo "SWE Tutor isn't running."
+	@pkill -if "$(CURDIR)/.venv/bin/tutor" && echo "SWE Tutor stopped." || echo "SWE Tutor isn't running."
 
 launcher:
 	bash scripts/make_launcher.sh
