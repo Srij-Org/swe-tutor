@@ -37,6 +37,9 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
   up) and what marking them partly right set off is undone (the review re-rated). Then the levels
   those answers are filed under, and the levels below, take the replayed belief only where it's
   higher: rules added since version 5 aren't all in the replay, so it's trusted only to give more.
+7 (Dec 2026). Answers re-judged after version 6 ran (added to the same file) are applied the same
+  way. Applying the file is safe to repeat: a point already "mostly" and a score already raised are
+  left as they are, so only the new entries change anything.
 """
 
 import logging
@@ -67,7 +70,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 6
+RESCORE_VERSION = 7
 REJUDGED_FILE = "rejudged-points.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
@@ -412,7 +415,7 @@ def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) ->
     if done < 5:  # versions 4 and 5: the whole record, replayed under the rules of the time
         credited, lost = adopt_replay(db, load_graph(db))
         log.info("replayed your whole record: %d levels now learned, %d no longer: %s", len(credited), len(lost), lost)
-    if done < 6:
+    if done < 7:  # versions 6 and 7: points re-judged as mostly met (repeating it is safe)
         from swe_tutor.config import get_settings
 
         raised = apply_rejudged_points(db, rejudged or get_settings().data_dir / REJUDGED_FILE)
