@@ -311,3 +311,26 @@ def test_points_rejudged_as_mostly_raise_past_answers_and_their_level(db, tmp_pa
     assert mastery.is_mastered(row) and row.produced
     assert (held.alpha, held.beta) == (9.0, 1.0)
     assert rescore.run_once(db, None, rejudged=judged) == []  # once
+
+
+def test_answers_added_to_the_rejudged_file_later_are_applied_and_earlier_ones_left(db, tmp_path):
+    import json
+
+    from swe_tutor.db.settings_store import set_setting
+    from swe_tutor.engine import rescore
+
+    start = datetime.now(UTC) - timedelta(days=1)
+    done = _two_point_answer(db, "net-http", 2, start, met=("yes", "mostly"), score=0.925)  # applied by version 6
+    later = _two_point_answer(db, "net-http", 2, start + timedelta(hours=1))
+    judged = tmp_path / "rejudged-points.json"
+    judged.write_text(
+        json.dumps(
+            {"attempts": [{"id": done.id, "points": [1], "why": ""}, {"id": later.id, "points": [1], "why": ""}]}
+        ),
+        encoding="utf-8",
+    )
+    set_setting(db, "rescore_version", 6)
+
+    rescore.run_once(db, None, rejudged=judged)
+    assert later.score == 0.925 and later.feedback["verdict"] == "correct"
+    assert done.score == 0.925 and [p["met"] for p in done.feedback["points"]] == ["yes", "mostly"]
