@@ -30,6 +30,13 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
 5 (Oct 2026). The coding block's answers weigh half and a miss there can't unlearn a level
   (mastery.attempt_evidence): levels its misses took away come back. The whole record is
   replayed again, as in version 4.
+6 (Dec 2026). A rubric point can be "mostly" met (the idea there, only a detail missing; worth 0.85
+  and still met). Past points judged "partly" can't be told apart from a real gap without judging
+  them again, so a Claude Code session re-judges them and writes data/rejudged-points.json (the
+  points it found mostly met). Those points become "mostly", their answers are re-marked (only ever
+  up) and what marking them partly right set off is undone (the review re-rated). Then the levels
+  those answers are filed under, and the levels below, take the replayed belief only where it's
+  higher: rules added since version 5 aren't all in the replay, so it's trusted only to give more.
 """
 
 import logging
@@ -60,7 +67,8 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 5
+RESCORE_VERSION = 6
+REJUDGED_FILE = "rejudged-points.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
 RETIRED_KINDS = {"maths": ("short",)}
@@ -204,6 +212,69 @@ def undo_miss_effects(db: Session, attempts: list[Attempt]) -> None:
     db.flush()
 
 
+def apply_rejudged_points(db: Session, path: Path) -> list[Attempt]:
+    """Points re-judged as mostly met ({"attempts": [{"id", "points": [index, ...], "why"}]}): only a
+    point stored as "partly" changes, and an answer's score only rises. Returns the answers raised."""
+    import json
+
+    from swe_tutor.llm.grade import MISCONCEPTION_CAP, POINT_CREDIT, _verdict, is_optional
+
+    if not path.exists():
+        return []
+    raised = []
+    for entry in json.loads(path.read_text(encoding="utf-8")).get("attempts", []):
+        a = db.get(Attempt, entry.get("id"))
+        if a is None or a.discounted or not (a.feedback or {}).get("points"):
+            continue
+        points = [dict(p) for p in a.feedback["points"]]
+        for i in entry.get("points", []):
+            if 0 <= i < len(points) and points[i].get("met") == "partly":
+                points[i]["met"] = "mostly"
+        required = [p for p in points if not is_optional(p.get("point", ""))]
+        if not required:
+            continue
+        score = sum(POINT_CREDIT.get(p.get("met"), 0.0) for p in required) / len(required)
+        if a.feedback.get("misconceptions"):
+            score = min(score, MISCONCEPTION_CAP)
+        if round(score, 3) > a.score:
+            a.score = round(score, 3)
+            met = [p["point"] for p in points if p.get("met") in ("yes", "mostly")]
+            a.feedback = {**a.feedback, "points": points, "verdict": _verdict(a.score), "rubric_hits": met,
+                          "missing": [p["point"] for p in points if p["point"] not in met]}
+            flag_modified(a, "feedback")
+            raised.append(a)
+    db.flush()
+    return raised
+
+
+def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tuple[str, int]]:
+    """The levels these answers are filed under (and those below) take the replayed belief where
+    it's higher, never lower. Returns the levels now learned."""
+    touched = sorted({(a.item.topic_id, lv) for a in attempts for lv in range(1, a.item.level + 1)})
+    if not touched:
+        return []
+    for a in attempts:
+        if a.score >= mastery.CORRECT_SCORE and a.item.kind in mastery.PRODUCED_KINDS:
+            for lv in range(1, a.item.level + 1):
+                mastery.get_or_create(db, a.item.topic_id, lv).produced = True
+    replayed = replay_all(db, graph)
+    learned = []
+    for topic_id, level in touched:
+        values = replayed.get((topic_id, level))
+        row = mastery.get_or_create(db, topic_id, level)
+        if values is None or values["alpha"] / (values["alpha"] + values["beta"]) <= mastery.mean(row):
+            continue
+        was = mastery.is_mastered(row)
+        row.alpha, row.beta = values["alpha"], values["beta"]
+        row.streak = max(row.streak or 0, values["streak"])
+        if mastery.is_mastered(row) and not was:
+            scheduler.ensure_unit(db, topic_id, level)
+            mastery.record_event(db, topic_id, level, "learned")
+            learned.append((topic_id, level))
+    db.flush()
+    return learned
+
+
 def _replay_events(db: Session) -> list[tuple[datetime, int, str, Any]]:
     """Everything that moved a belief, oldest first: (when, order within that moment, what, data)."""
     events: list[tuple[datetime, int, str, Any]] = []
@@ -317,8 +388,9 @@ def _backup(db_path: Path) -> Path:
     return target
 
 
-def run_once(db: Session, db_path: Path | None) -> list[tuple[str, int]]:
-    """Bring past answers up to the current rules, once per RESCORE_VERSION (after a backup)."""
+def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) -> list[tuple[str, int]]:
+    """Bring past answers up to the current rules, once per RESCORE_VERSION (after a backup).
+    rejudged: the re-judged points file (default data/rejudged-points.json)."""
     done = get_setting(db, "rescore_version") or 0
     if done >= RESCORE_VERSION:
         return []
@@ -336,8 +408,18 @@ def run_once(db: Session, db_path: Path | None) -> list[tuple[str, int]]:
         fixed = fix_contradicting_answers(db) + credit_explained_outputs(db)
         undo_miss_effects(db, fixed)
         log.info("re-marked %d answers marked wrong by a faulty answer key or an added explanation", len(fixed))
-    # From version 4 on: the whole record, replayed under today's rules.
-    credited, lost = adopt_replay(db, load_graph(db))
-    log.info("replayed your whole record: %d levels now learned, %d no longer: %s", len(credited), len(lost), lost)
+    credited: list[tuple[str, int]] = []
+    if done < 5:  # versions 4 and 5: the whole record, replayed under the rules of the time
+        credited, lost = adopt_replay(db, load_graph(db))
+        log.info("replayed your whole record: %d levels now learned, %d no longer: %s", len(credited), len(lost), lost)
+    if done < 6:
+        from swe_tutor.config import get_settings
+
+        raised = apply_rejudged_points(db, rejudged or get_settings().data_dir / REJUDGED_FILE)
+        undo_miss_effects(db, [a for a in raised if a.score >= mastery.CORRECT_SCORE])
+        learned = raise_levels(db, load_graph(db), raised)
+        credited += [lv for lv in learned if lv not in credited]
+        log.info("re-marked %d answers with points re-judged as mostly met: %d levels now learned: %s",
+                 len(raised), len(learned), learned)
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited
