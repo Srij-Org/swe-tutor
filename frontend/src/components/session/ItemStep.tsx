@@ -13,6 +13,7 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { CONTEXT_LABEL } from './labels'
+import { LevelCountdown } from './LevelCountdown'
 import { SnippetLinks } from '../codebase/CodeViewer'
 import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
@@ -269,6 +270,7 @@ export function ItemStep({
           </Badge>
         )}
         <span className="text-sm text-muted">{data.topic.name}</span>
+        <LevelCountdown progress={data.progress.level} />
         {data.has_lesson && !CLOUD && (
           <button
             type="button"

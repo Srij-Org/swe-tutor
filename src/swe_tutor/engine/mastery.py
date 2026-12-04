@@ -146,6 +146,45 @@ def status(m: Mastery | None) -> str:
     return "learning"
 
 
+def right_to_learn(row: Mastery | None, level: int, *, needs_produced: bool = False, hard: bool = False) -> dict:
+    """About how many more right answers a level needs before it counts as learned, for the
+    countdown shown while you study.
+
+    Replays clean right answers (full weight, score 1) through the same rule `record_direct`
+    applies: the belief crossing the line, or STREAK_TO_MASTER in a row. Real answers can count for
+    less (low confidence, slow, hints, a lesson's checks), so it's an estimate, recounted from the
+    real belief after every answer.
+
+    gate: what else the level needs. "written": a right answer of a kind you produce
+    (PRODUCED_KINDS) before it's learned. "later_day": a hard level is only confirmed by a right
+    answer on a later day.
+    """
+    if is_mastered(row):
+        return {"level": level, "learned": True}
+    if row is not None and row.provisional_since is not None and above_line(row):
+        # Learned today, waiting to be confirmed: nothing more today; one right answer on a later day.
+        later = _later_day(row.provisional_since)
+        return {"level": level, "needed": 1 if later else 0, "streak": row.streak or 0,
+                "gate": None if later else "later_day"}
+    alpha, beta = (row.alpha, row.beta) if row is not None else (1.0, 1.0)
+    streak = (row.streak or 0) if row is not None else 0
+    clean = Evidence(1.0, DIRECT_WEIGHT)
+    needed = 0
+    while needed < STREAK_TO_MASTER:
+        needed += 1
+        alpha, beta = _added(alpha, beta, clean)
+        if streak + needed >= STREAK_TO_MASTER:
+            break
+        if alpha / (alpha + beta) >= MASTERY_THRESHOLD and alpha + beta - 2.0 >= MIN_EVIDENCE:
+            break
+    gate = None
+    if needs_produced and not (row is not None and row.produced):
+        gate = "written"
+    elif hard:
+        gate = "later_day"
+    return {"level": level, "needed": needed, "streak": streak, "gate": gate}
+
+
 def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
     row = db.get(Mastery, (topic_id, level))
     if row is None:
@@ -155,14 +194,21 @@ def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
     return row
 
 
-def _add(row: Mastery, ev: Evidence) -> None:
-    row.alpha += ev.weight * ev.score
-    row.beta += ev.weight * (1 - ev.score)
-    total = row.alpha + row.beta - 2.0  # evidence beyond the uniform prior
+def _added(alpha: float, beta: float, ev: Evidence) -> tuple[float, float]:
+    """The belief after one piece of evidence, capped at EVIDENCE_CAP (shared by `_add` and the
+    countdown in `right_to_learn`, so the two can't drift)."""
+    alpha += ev.weight * ev.score
+    beta += ev.weight * (1 - ev.score)
+    total = alpha + beta - 2.0  # evidence beyond the uniform prior
     if total > EVIDENCE_CAP:
         f = EVIDENCE_CAP / total
-        row.alpha = 1.0 + (row.alpha - 1.0) * f
-        row.beta = 1.0 + (row.beta - 1.0) * f
+        alpha = 1.0 + (alpha - 1.0) * f
+        beta = 1.0 + (beta - 1.0) * f
+    return alpha, beta
+
+
+def _add(row: Mastery, ev: Evidence) -> None:
+    row.alpha, row.beta = _added(row.alpha, row.beta, ev)
     row.updated_at = datetime.now(UTC)
 
 

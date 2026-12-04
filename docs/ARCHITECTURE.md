@@ -212,7 +212,11 @@ in `api.ts`.
      new-topic block, before reviews. The target is weekly (Settings), and the session screen
      suggests a 5-minute break after 40 minutes. While you study it shows about how many minutes
      are left (`session.minutes_left`), and starting a new daily session ends an open one (its
-     answers are kept), so there's only ever one.
+     answers are kept), so there's only ever one. `session.study_progress` adds, to the step and
+     to each answer's reply, a countdown on the step's level (`progress.level`,
+     `mastery.right_to_learn`: clean right answers replayed through `record_direct`'s rule, with
+     the same written and hard-level gates via `session._gates`) and the rest of the queue summed
+     up in blocks (`progress.outlook`, `session.outlook`).
    - **Relearn** (Progress, *Needs work*): the topic's lesson again from the lowest level missed
      in the last 30 days, then practice; levels the diagnostic only inferred from there up go
      back to unknown (`session.start_relearn`, `mastery.forget_inferred`).
