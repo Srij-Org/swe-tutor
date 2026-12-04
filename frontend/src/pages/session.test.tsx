@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastStep, Step } from '../api'
 import { readDraft, writeDraft } from '../drafts'
+import { expectAccessible } from '../test/axe'
 import { item, itemStep, result } from '../test/fixtures'
 import { NotFoundPage } from './NotFound'
 import { SessionPage } from './Session'
@@ -91,6 +92,54 @@ describe('the running count beside the progress bar', () => {
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
     expect(screen.getByText(/This session so far/).parentElement?.textContent).toMatch(/^4 right2 levels learned/)
+  })
+})
+
+describe('what is left: the level countdown and the rest of the session', () => {
+  const outlook = [
+    { kind: 'practice', topic_id: 'sh-redirection', name: 'Redirection', level: 2, questions: 2, lesson: false, minutes: 8 },
+    { kind: 'review', topic_id: null, name: null, level: null, questions: 5, lesson: false, minutes: 10 },
+    { kind: 'new', topic_id: 'sh-pipes', name: 'Pipes', level: 1, questions: 3, lesson: true, minutes: 20 },
+  ] as const
+  const withPlan: Step = { ...step, progress: { ...step.progress, level: { level: 2, needed: 2, streak: 0, gate: null }, outlook: [...outlook] } }
+
+  it('says what comes next in one line, and the whole plan on P', async () => {
+    routes.push([/\/current$/, () => withPlan])
+    open()
+    expect(await screen.findByText(/Next: 2 more questions on Redirection L2 · then 5 reviews …/)).toBeTruthy()
+    expect(screen.getByText('2 more right answers')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'p' })
+    const plan = await screen.findByRole('dialog', { name: 'The rest of this session' })
+    expect(plan.textContent).toMatch(/New: Pipes L1 \(lesson \+ 3 questions\)/)
+    expect(plan.textContent).toMatch(/About 38 min after this step/)
+    await expectAccessible()
+  })
+
+  it('leaves P alone while you type an answer', async () => {
+    routes.push([/\/current$/, () => ({ ...withPlan, item: item('short') })])
+    open()
+    const box = await screen.findByRole('textbox')
+    fireEvent.keyDown(box, { key: 'p' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('recounts both from the answer, before you continue', async () => {
+    routes.push([/\/current$/, () => withPlan],
+      [/\/answer$/, () => result(1, { progress: { done: 4, total: 11, minutes_left: 30, level: { level: 2, needed: 1, streak: 1, gate: null },
+        outlook: [{ kind: 'retry', topic_id: 'sh-pipes', name: 'Pipes', level: 1, questions: 1, lesson: false, minutes: 3 }] } })])
+    open()
+    await screen.findByText('Not now')
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    expect(screen.getByText('1 more right answer')).toBeTruthy()
+    expect(screen.getByText(/Next: Retry Pipes L1/)).toBeTruthy()
+    expect(screen.getByText(/Step 4 of ~10/)).toBeTruthy() // the step count moves on Continue
+    // P works with a button focused (Continue is, after answering): only typing keeps it.
+    screen.getByRole('button', { name: /Continue/ }).focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'p' })
+    expect(await screen.findByRole('dialog', { name: 'The rest of this session' })).toBeTruthy()
   })
 })
 

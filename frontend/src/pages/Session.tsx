@@ -17,6 +17,7 @@ import { SessionLight, signal } from '../components/SessionLight'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
 import { LeetCodeStep } from '../components/session/LeetCodeStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
+import { SessionOutlook } from '../components/session/SessionOutlook'
 import { MathsNotation } from '../components/math/notation'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import type { KeepTarget } from '../components/session/Clarifications'
@@ -392,7 +393,9 @@ export function SessionPage() {
     setAnswered(true)
     qc.invalidateQueries({ queryKey: ['status'] })
     const tally = r.tally
-    if (tally) qc.setQueryData<Step>(key, (s) => (s && s.type !== 'complete' ? { ...s, progress: { ...s.progress, tally } } : s))
+    // The countdown and what's next, recounted after this answer (not the step count: that moves on Continue).
+    const after = r.progress ? { level: r.progress.level, outlook: r.progress.outlook } : {}
+    if (tally || r.progress) qc.setQueryData<Step>(key, (s) => (s && s.type !== 'complete' ? { ...s, progress: { ...s.progress, ...(tally ? { tally } : {}), ...after } } : s))
     if (r.newly_mastered && r.mastery && step?.type === 'item') {
       setTimeout(() => signal('learned'), 650) // after the right answer's own flare has gone
       const level = { topic: step.topic.name, topicId: step.topic.id, level: r.mastery.level }
@@ -502,6 +505,7 @@ export function SessionPage() {
                   {progress.minutes_left > 0 && ` · about ${progress.minutes_left} min left`}
                   {towards && <> · on the way to <span className="text-text">{towards.name}</span></>}
                 </p>
+                {step?.type !== 'complete' && <SessionOutlook outlook={progress.outlook} />}
               </>
             )}
           </div>

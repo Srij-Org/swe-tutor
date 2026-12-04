@@ -53,6 +53,13 @@ You don't need to manage any of this. Press **Start today's session** and the ap
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
    Beside the progress bar, a count of what you got right and the levels you learned keeps adding
    up for the whole session, catch-ups included, even if you close it with × and pick it up later.
+   Next to each question a small note says about how many more right answers its level needs
+   (for example "1 more right answer"). It's an estimate: an unsure, slow or hinted right answer
+   counts for less, so now and then it takes one more. If the level also needs a written answer,
+   or has to be confirmed on a later day, the note says so. Under the progress bar, one line says
+   what's next ("Next: 2 more questions on Pipes · then 5 reviews"). Press **P** (or click
+   *Plan*) to see the rest of the session. Both update after every answer, so a miss shows its
+   retry and a level you learn drops its remaining questions.
 6. Ideas that are easy to mix up (TCP and UDP, SQL and NoSQL, prompting, RAG and fine-tuning...)
    sometimes come up together as **Tell them apart**: a few short situations, each to match to the
    idea it calls for.

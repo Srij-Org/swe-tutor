@@ -311,9 +311,31 @@ export type Progress = {
   mock?: MockClock
   /** What the session has added up to so far, kept with it (so resuming carries on, catch-ups included). */
   tally?: SessionTally
+  /** The level the step is on: about how many more right answers it needs (null where none apply). */
+  level?: LevelProgress | null
+  /** The rest of the session summed up, for the "what's next" line (not in drills, mocks or a diagnostic). */
+  outlook?: OutlookBlock[]
 }
 
 export type SessionTally = { right: number; learned: number }
+
+/** About how many more right answers a level needs to be learned (engine mastery.right_to_learn):
+ * clean ones; shaky, slow or hinted answers count for less. `gate` is what else it needs: a
+ * written answer right, or (a hard level) a right answer on a later day. */
+export type LevelProgress =
+  | { level: number; learned: true }
+  | { level: number; learned?: undefined; needed: number; streak: number; gate: 'written' | 'later_day' | null }
+
+/** One stretch of what's left in a session (engine session.outlook). */
+export type OutlookBlock = {
+  kind: 'new' | 'practice' | 'review' | 'retry' | 'coding' | 'leetcode' | 'build' | 'other'
+  topic_id: string | null
+  name: string | null
+  level: number | null
+  questions: number
+  lesson: boolean
+  minutes: number
+}
 
 /** A topic a goal points at (GET /api/goals), and how far you are from it. */
 export type GoalTopic = { id: string; name: string; track: string; edge: number; target: number; to_go: number }
@@ -597,6 +619,8 @@ export type AnswerResult = {
   learned?: { topic_id: string; level: number; name: string }[]
   /** The session's running count after this answer. */
   tally?: SessionTally
+  /** The countdown and what's next, after this answer. */
+  progress?: Progress
 }
 
 export type InterviewInfo = {

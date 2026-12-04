@@ -1554,14 +1554,7 @@ def _settled(db: Session, step: dict[str, Any]) -> bool:
     Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
     (chosen for a task type, at a level you've reached: engine/codebase_prep.py) and a lab's
     (hands-on practice on levels you've learned is what a lab is for: `plan_lab`)."""
-    return (
-        step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
-        and not step.get("catchup")
-        and not step.get("lab")
-        and not (step.get("prep") and step.get("item_id"))
-        and not step.get("interview")
-        and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
-    )
+    return _settled_type(step) and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
 
 
 def _ready_probe(db: Session, graph: Graph, s: StudySession, d: dict[str, Any]) -> str | None:
@@ -1620,7 +1613,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         db.flush()
 
     topic = _topic_payload(graph, step["topic_id"])
-    progress = _progress(s)
+    progress = study_progress(db, graph, s, step)
     from swe_tutor.engine import catchup
 
     catchup_info = catchup.progress(db, s, step)
@@ -1662,7 +1655,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             )
         if step.get("part") is None and lesson.content.get("parts"):
             step = _lay_out_lesson(s, step, lesson)
-            progress = _progress(s)
+            progress = study_progress(db, graph, s, step)
         _write_lesson_to_vault(db, graph, lesson)
         prior = [learner_notes.as_dict(db, n) for n in learner_notes.notes_for(db, step["topic_id"], step["level"])]
         return {
@@ -1893,6 +1886,106 @@ def _progress(s: StudySession) -> dict[str, Any]:
     return out
 
 
+# Steps whose answer moves a level's belief toward learned, so a countdown makes sense beside them.
+COUNTDOWN_TYPES = {"practice", "review", "recall", "retest", "retry", "remediation", "check", "coding"}
+
+
+def level_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, Any] | None) -> dict[str, Any] | None:
+    """About how many more right answers the level a step is on needs to be learned
+    (mastery.right_to_learn), or None where it doesn't apply: lessons, a diagnostic, interview
+    drills, a mock, and topics outside the graph."""
+    from swe_tutor.engine import mock
+
+    if (
+        not step
+        or step.get("type") not in COUNTDOWN_TYPES
+        or s.kind in ("diagnostic", "interview")
+        or mock.running(s)
+        or step.get("topic_id") not in graph.topics
+        or not step.get("level")
+    ):
+        return None
+    topic_id, level = step["topic_id"], step["level"]
+    flagged, needs = _gates(db, graph, step["type"], topic_id, level)
+    return mastery.right_to_learn(db.get(mastery.Mastery, (topic_id, level)), level,
+                                  needs_produced=level in needs, hard=flagged)
+
+
+# The families a session's remaining steps are summed up in ("what's next").
+OUTLOOK_FAMILY = {
+    "pretest": "new", "lesson": "new", "try_first": "new",
+    "practice": "practice", "check": "practice", "explain": "practice", "testout": "practice",
+    "review": "review", "recall": "review",
+    "retest": "retry", "retry": "retry", "remediation": "retry",
+    "coding": "coding", "leetcode": "leetcode", "build": "build",
+}
+QUESTION_TYPES = {"pretest", "try_first", "practice", "check", "review", "recall", "retest", "retry", "remediation",
+                  "coding", "testout"}
+
+
+def outlook(db: Session, graph: Graph, s: StudySession) -> list[dict[str, Any]]:
+    """The rest of a session after the step on screen, summed up in blocks for the "what's next"
+    line: a new topic (its lesson and questions), more questions on a level, a run of reviews, a
+    retry, coding, a build. Practice on levels learned since the plan is left out (`current`
+    drops it). An estimate: answers change what comes next, so it's recomputed after each one."""
+    queue = list(s.state.get("queue", []))
+    ids = {st["topic_id"] for st in queue if st.get("topic_id")}
+    learned = {
+        (m.topic_id, m.level)
+        for m in db.scalars(select(mastery.Mastery).where(mastery.Mastery.topic_id.in_(sorted(ids))))
+        if mastery.is_mastered(m)
+    } if ids else set()
+    blocks: list[dict[str, Any]] = []
+    for st in queue:
+        family = OUTLOOK_FAMILY.get(st["type"], "other")
+        key = (st.get("topic_id"), st.get("level"))
+        if family in ("new", "practice") and key in learned and _settled_type(st):
+            continue
+        last = blocks[-1] if blocks else None
+        same_topic = last is not None and last["topic_id"] == key[0] and last["level"] == key[1]
+        merge = last is not None and (
+            (family == "review" and last["kind"] == "review")
+            or (same_topic and family == last["kind"] and family not in ("new", "build", "leetcode"))
+            or (same_topic and last["kind"] == "new" and family in ("practice", "new"))
+        )
+        if not merge:
+            topic = graph.topics.get(key[0]) if key[0] else None
+            last = {"kind": family, "topic_id": None if family == "review" else key[0],
+                    "name": None if family == "review" or topic is None else topic.name,
+                    "level": None if family == "review" else key[1], "questions": 0, "lesson": False,
+                    "minutes": 0.0}
+            blocks.append(last)
+        last["questions"] += st["type"] in QUESTION_TYPES
+        last["lesson"] = last["lesson"] or st["type"] == "lesson"
+        last["minutes"] += _step_minutes(st)
+    for b in blocks:
+        b["minutes"] = round(b["minutes"])
+    return blocks
+
+
+def _settled_type(step: dict[str, Any]) -> bool:
+    """The step kinds `_settled` drops once their level is learned (keeping its exceptions)."""
+    return (
+        step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
+        and not step.get("catchup")
+        and not step.get("lab")
+        and not (step.get("prep") and step.get("item_id"))
+        and not step.get("interview")
+    )
+
+
+def study_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, Any] | None) -> dict[str, Any]:
+    """`_progress` plus what's only shown while studying: the countdown on the level the step is
+    on (`level`) and the rest of the session summed up (`outlook`)."""
+    from swe_tutor.engine import mock
+
+    out = _progress(s)
+    out["level"] = level_progress(db, graph, s, step)
+    if s.kind not in ("diagnostic", "interview") and not mock.running(s):
+        out["outlook"] = outlook(db, graph, s)
+    return out
+
+
 # ---------------------------------------------------------------- looking back
 
 
@@ -1997,10 +2090,12 @@ def submit(
     out the answer, which comes back after the catch-up. refresh_notes=False leaves updating the
     vault to the caller (the API does it after replying, so you aren't kept waiting for it). The
     reply carries the session's running count (`tally`)."""
-    step_type = (s.state.get("current") or {}).get("type")
+    step = copy.deepcopy(s.state.get("current") or {})
     result = _submit(db, s, response, confidence, duration_ms, dont_know, hints_used, unfamiliar, refresh_notes)
-    _count_answer(db, s, step_type, result)
-    return {**result, "tally": tally(s)}
+    _count_answer(db, s, step.get("type"), result)
+    # The countdown and what's next, after this answer: a miss can queue a retry, a learned level
+    # drops its remaining practice.
+    return {**result, "tally": tally(s), "progress": study_progress(db, load_graph(db), s, step)}
 
 
 def tally(s: StudySession) -> dict[str, int]:
@@ -2160,6 +2255,18 @@ REVEAL_KEYS = (
 )
 
 
+def _gates(db: Session, graph: Graph, step_type: str, topic_id: str, level: int) -> tuple[bool, frozenset[int]]:
+    """What a level needs besides right answers (mastery.record_direct): whether it's hard
+    (confirmed on a later day) and which levels up to it need a written answer right. Shared by
+    the answer and the countdown shown before it (`level_progress`), so they never disagree."""
+    if step_type == "diagnostic":
+        return False, frozenset()
+    flagged = hard.is_hard(db, topic_id, level) is not None
+    needs = frozenset() if topic_id not in graph.topics else frozenset(
+        lv for lv in range(1, level + 1) if generate.written_kinds(graph, topic_id, lv))
+    return flagged, needs
+
+
 def apply_learning(
     db: Session, s: StudySession, graph: Graph, step: dict, item: Item, attempt: Attempt, taught: bool = False
 ) -> dict[str, Any]:
@@ -2180,10 +2287,8 @@ def apply_learning(
         kind=item.kind,
     )
     hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
-    flagged = hard.is_hard(db, topic_id, level) if step["type"] != "diagnostic" else None
-    needs = frozenset() if step["type"] == "diagnostic" or topic_id not in graph.topics else frozenset(
-        lv for lv in range(1, level + 1) if generate.written_kinds(graph, topic_id, lv))
-    row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged is not None,
+    flagged, needs = _gates(db, graph, step["type"], topic_id, level)
+    row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged,
                                 needs_produced=needs)
     if step.get("misconception"):
         misconceptions.record_check(db, step["misconception"], attempt.score)
