@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { islandError } from '../Island'
 import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
-import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type LearnerNote, type SqlRun, type Step } from '../../api'
+import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
@@ -657,6 +657,13 @@ function PinnedToBottom({ children }: { children: ReactNode }) {
 }
 
 /** The score as a percentage, counting up from zero. */
+const POINT_MARK: Record<InterviewPointMark['met'], { label: string; glyph: string }> = {
+  yes: { label: 'Met', glyph: '✓' },
+  mostly: { label: 'Mostly met', glyph: '✓' },
+  partly: { label: 'Partly met', glyph: '½' },
+  no: { label: 'Missed', glyph: '✗' },
+}
+
 function Score({ value }: { value: number }) {
   const shown = useCountUp(Math.round(value * 100), 700, 150)
   return <span className="text-sm font-semibold tabular-nums opacity-80">{Math.round(shown)}%</span>
@@ -811,12 +818,14 @@ export function FeedbackView({
                 className={clsx(
                   'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
                   p.met === 'yes' && 'bg-good-soft text-good',
+                  // Counts as met; the outline says a detail is still worth adding (see its note).
+                  p.met === 'mostly' && 'border border-good/40 text-good',
                   p.met === 'partly' && 'bg-warn-soft text-warn',
                   p.met === 'no' && 'bg-bad-soft text-bad',
                 )}
-                aria-label={p.met === 'yes' ? 'Met' : p.met === 'partly' ? 'Partly met' : 'Missed'}
+                aria-label={POINT_MARK[p.met].label}
               >
-                {p.met === 'yes' ? '✓' : p.met === 'partly' ? '½' : '✗'}
+                {POINT_MARK[p.met].glyph}
               </span>
               <span>
                 <Markdown className="prose-sm! inline [&_p]:inline [&_p]:my-0">{p.point}</Markdown>

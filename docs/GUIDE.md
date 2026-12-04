@@ -24,7 +24,12 @@ Almost everything is a question, because answering from memory is what makes thi
 - **Reviews** are quick questions on things you've learned, timed so each comes back just as you're
   about to forget it. A level only shows as confirmed (✅) after a review of that level itself goes
   right. Getting a related question right moves a review's date, but never confirms it for you.
-  An answer is *partly right* (amber) from 0.6 up to 0.8: it keeps your run of right answers going.
+  An answer is *partly right* (amber) from 0.6 up to 0.8: it doesn't break your run of right
+  answers, but doesn't add to it either.
+- **Written answers** are marked point by point: each point is met (✓, 1), *mostly* met (outlined
+  ✓, 0.85: the idea is there, only a detail is missing, and its note says what), partly met (½,
+  0.5: a real gap) or missed (✗). The mark is their average, and 0.8 or more is right, so one
+  point mostly met still leaves an answer right.
 
 You don't need to manage any of this. Press **Start today's session** and the app picks for you.
 

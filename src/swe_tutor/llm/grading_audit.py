@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import Attempt, Item
 from swe_tutor.engine.mastery import CORRECT_SCORE
-from swe_tutor.llm.grade import MISCONCEPTION_CAP, is_optional
+from swe_tutor.llm.grade import MISCONCEPTION_CAP, POINT_CREDIT, is_optional
 
 # The kinds Claude marks point by point.
 AUDITED_KINDS = ("short", "scenario", "design", "review_diff", "impact")
@@ -41,7 +41,7 @@ def _mean(credit: dict[str, float]) -> Callable[[list[str], bool], float]:
 
 def _one_partly(met: list[str], misconception: bool) -> float:
     """Right with every point met and at most one only partly: wording shouldn't cost a recall."""
-    score = _mean({"yes": 1.0, "partly": 0.5, "no": 0.0})(met, misconception)
+    score = _mean(POINT_CREDIT)(met, misconception)
     if met and "no" not in met and met.count("partly") <= 1 and not misconception:
         return max(score, CORRECT_SCORE)
     return score
@@ -49,8 +49,8 @@ def _one_partly(met: list[str], misconception: bool) -> float:
 
 # Candidate rules: what a stored list of point judgements would score under each.
 RULES: dict[str, Callable[[list[str], bool], float]] = {
-    "current (partly = 0.5)": _mean({"yes": 1.0, "partly": 0.5, "no": 0.0}),
-    "partly = 0.6": _mean({"yes": 1.0, "partly": 0.6, "no": 0.0}),
+    "current (mostly = 0.85, partly = 0.5)": _mean(POINT_CREDIT),
+    "partly = 0.6": _mean({**POINT_CREDIT, "partly": 0.6}),
     "no miss, at most one partly": _one_partly,
 }
 

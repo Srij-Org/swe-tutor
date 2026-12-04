@@ -17,9 +17,21 @@ needs_shell = pytest.mark.skipif(not shell_runner.available(), reason="needs bas
 
 
 def _item(**kw) -> GeneratedItem:
-    base = {"kind": "short", "difficulty": 1, "prompt": "Q", "choices": [], "answer_index": -1, "expected_output": "",
-            "parsons_lines": [], "starter_code": "", "tests": "", "reference_answer": "", "rubric": [],
-            "explanation": "", "concepts": []}
+    base = {
+        "kind": "short",
+        "difficulty": 1,
+        "prompt": "Q",
+        "choices": [],
+        "answer_index": -1,
+        "expected_output": "",
+        "parsons_lines": [],
+        "starter_code": "",
+        "tests": "",
+        "reference_answer": "",
+        "rubric": [],
+        "explanation": "",
+        "concepts": [],
+    }
     return GeneratedItem(**{**base, **kw})
 
 
@@ -30,10 +42,18 @@ def _row(g: GeneratedItem, level: int = 2) -> Item:
 # ---------------------------------------------------------------- numeric
 
 
-@pytest.mark.parametrize(("given", "expected"), [
-    ("0.25", "1/4"), ("25%", "0.25"), ("$\\frac{\\sqrt{2}}{2}$", "sqrt(2)/2"), ("2x + x", "3*x"),
-    ("e^2", "exp(2)"), ("0.7071", "sqrt(2)/2"), ("1,000", "1000"),
-])
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("0.25", "1/4"),
+        ("25%", "0.25"),
+        ("$\\frac{\\sqrt{2}}{2}$", "sqrt(2)/2"),
+        ("2x + x", "3*x"),
+        ("e^2", "exp(2)"),
+        ("0.7071", "sqrt(2)/2"),
+        ("1,000", "1000"),
+    ],
+)
 def test_numeric_accepts_equivalent_forms(given, expected):
     assert numeric.equivalent(given, expected)
 
@@ -68,8 +88,10 @@ def test_a_numeric_answer_that_contradicts_its_own_working_is_caught():
     assert numeric.worked_answer_disagrees("7", "No values stated here.") is None  # nothing to check against
     assert numeric.mentions("A v = (0,-14). The sum", "-14") and not numeric.mentions("A v = (0,-14)", "-11")
     # Never written into the bank...
-    assert generate.validate_item(_item(kind="numeric", prompt=PIPELINE, expected_output="240",
-                                        reference_answer=WORKING)) is None
+    assert (
+        generate.validate_item(_item(kind="numeric", prompt=PIPELINE, expected_output="240", reference_answer=WORKING))
+        is None
+    )
 
 
 def test_a_right_answer_to_a_self_contradicting_question_is_settled_by_solving_it_again(monkeypatch):
@@ -78,21 +100,36 @@ def test_a_right_answer_to_a_self_contradicting_question_is_settled_by_solving_i
     def solved(answer):
         monkeypatch.setattr(grade.llm, "structured", lambda *a, **k: NumericSolution(answer=answer))
 
-    item = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt=PIPELINE,
-                data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""})
+    item = Item(
+        topic_id="math-derivatives",
+        level=2,
+        kind="numeric",
+        prompt=PIPELINE,
+        data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""},
+    )
     solved("120")
     out = grade.grade(item, {"text": "120"})
     assert out.score == 1.0 and item.data["expected_output"] == "120" and "corrected" in out.feedback["feedback"]
-    other = Item(topic_id="math-derivatives", level=2, kind="numeric", prompt=PIPELINE,
-                 data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""})
+    other = Item(
+        topic_id="math-derivatives",
+        level=2,
+        kind="numeric",
+        prompt=PIPELINE,
+        data={"expected_output": "240", "tolerance": 0.01, "reference_answer": WORKING, "explanation": ""},
+    )
     solved("240")  # the stored answer was right after all, and the working wrong: retired either way
     assert grade.grade(other, {"text": "120"}).score == 0.0 and other.retired
     assert grade.grade(other, {"text": "7"}).score == 0.0  # an answer matching neither isn't a contradiction
 
 
 def test_printed_output_then_an_explanation_is_right():
-    item = Item(topic_id="tool-shell", level=2, kind="predict_output", prompt="What does it print?",
-                data={"expected_output": "gamma\ndelta"})
+    item = Item(
+        topic_id="tool-shell",
+        level=2,
+        kind="predict_output",
+        prompt="What does it print?",
+        data={"expected_output": "gamma\ndelta"},
+    )
     explained = "gamma\ndelta\n\nthis is because > overwrites the file and >> appends."
     assert grade.grade(item, {"output": explained}).score == 1.0
     assert grade.grade(item, {"output": "gamma\ndelta\nalpha"}).score < 1.0  # more output isn't an explanation
@@ -112,8 +149,12 @@ def test_a_multiple_choice_question_is_kept_only_if_answered_blind_to_its_key(mo
         return KeyCheck(answer="ABCD"[options.index("/home/lee")])
 
     monkeypatch.setattr(generate.llm, "structured", checker)
-    q = _item(kind="mcq", prompt="From /home/lee/data/raw, where does cd ../.. go?",
-              choices=["/home/lee", "/home/lee/data", "/home", "/"], answer_index=0)
+    q = _item(
+        kind="mcq",
+        prompt="From /home/lee/data/raw, where does cd ../.. go?",
+        choices=["/home/lee", "/home/lee/data", "/home", "/"],
+        answer_index=0,
+    )
     assert generate.validate_item(q.model_copy()) is not None
     assert generate.validate_item(q.model_copy(update={"answer_index": 1})) is None  # keyed /home/lee/data
     assert "Options:" in seen[0] and "keyed" not in seen[0].lower()  # never told which one is keyed
@@ -153,7 +194,9 @@ def test_shell_item_validates_and_grades():
     g = generate.validate_item(_item(kind="shell", starter_code=SETUP, tests=CHECK, reference_answer=ANSWER))
     assert g is not None
     # A check that passes before any command has nothing to teach.
-    assert generate.validate_item(_item(kind="shell", starter_code=SETUP, tests="true", reference_answer=ANSWER)) is None
+    assert (
+        generate.validate_item(_item(kind="shell", starter_code=SETUP, tests="true", reference_answer=ANSWER)) is None
+    )
     item = _row(g)
     good = grade.grade(item, {"text": ANSWER})
     assert good.score == 1.0 and "errors.txt" in good.feedback["shell"]["files"]
@@ -195,8 +238,9 @@ def test_review_diff_needs_a_diff_and_a_rubric():
 
 def _plan():
     reviews = [{"type": "review", "topic_id": f"r{i}", "level": 1} for i in range(15)]
-    block = [{"type": "pretest", "topic_id": "a", "level": 1}, {"type": "lesson", "topic_id": "a", "level": 1}] + \
-        [{"type": "practice", "topic_id": "a", "level": 1}] * 3
+    block = [{"type": "pretest", "topic_id": "a", "level": 1}, {"type": "lesson", "topic_id": "a", "level": 1}] + [
+        {"type": "practice", "topic_id": "a", "level": 1}
+    ] * 3
     coding = [{"type": "coding", "topic_id": "c", "level": 2, "stage": s} for s in ("predict", "modify", "make")]
     retest = [{"type": "retest", "topic_id": "m", "level": 1, "of": 1}]
     return retest + reviews[:5] + coding + block + reviews[5:]
@@ -253,8 +297,11 @@ def test_project_path_topics_exist(graph):
     specs = project_path.load(PROJECT_ROOT / "curriculum")
     assert len(specs) >= 3 and not specs[0]["unlock"]
     for spec in specs:
-        ids = spec["topics"] + [project_path._requirement(r)[0] for r in spec["unlock"]] + \
-            [t for m in spec["milestones"] for t in m.get("topics", [])]
+        ids = (
+            spec["topics"]
+            + [project_path._requirement(r)[0] for r in spec["unlock"]]
+            + [t for m in spec["milestones"] for t in m.get("topics", [])]
+        )
         assert set(ids) <= set(graph.topics), spec["key"]
         assert all(m["acceptance"] for m in spec["milestones"])
 
@@ -284,8 +331,10 @@ def test_tutor_sees_the_reference_but_is_told_to_hide_it(db, graph):
 
 
 def test_sequence_diagram_messages_lose_their_quotes():
-    md = 'Look:\n\n```mermaid\nsequenceDiagram\nClient->>Server: "GET /users/7"\nServer-->>Client: "200 OK"\n```\n' \
-         '```mermaid\nflowchart LR\n  A["Working tree"] -->|"git add"| B["Index"]\n```'
+    md = (
+        'Look:\n\n```mermaid\nsequenceDiagram\nClient->>Server: "GET /users/7"\nServer-->>Client: "200 OK"\n```\n'
+        '```mermaid\nflowchart LR\n  A["Working tree"] -->|"git add"| B["Index"]\n```'
+    )
     out = generate.tidy_diagrams(md)
     assert "Client->>Server: GET /users/7\nServer-->>Client: 200 OK" in out
     assert 'A["Working tree"] -->|"git add"| B["Index"]' in out  # flowcharts need their quotes
@@ -295,11 +344,22 @@ def test_sequence_diagram_messages_lose_their_quotes():
 
 
 def _two_tier(**kw):
-    spec = {"kind": "two_tier", "prompt": "A 95% interval is [11.2, 13.0]. Which is right?",
-            "choices": ["95% of such intervals cover the true value", "The true value is inside with p = 0.95",
-                        "95% of the sample data lies inside it"], "answer_index": 0,
-            "reasons": ["The interval varies by sample; the value is fixed", "The true value varies from sample to sample",
-                        "Most of the data falls near the sample mean"], "reason_index": 0}
+    spec = {
+        "kind": "two_tier",
+        "prompt": "A 95% interval is [11.2, 13.0]. Which is right?",
+        "choices": [
+            "95% of such intervals cover the true value",
+            "The true value is inside with p = 0.95",
+            "95% of the sample data lies inside it",
+        ],
+        "answer_index": 0,
+        "reasons": [
+            "The interval varies by sample; the value is fixed",
+            "The true value varies from sample to sample",
+            "Most of the data falls near the sample mean",
+        ],
+        "reason_index": 0,
+    }
     return _item(**{**spec, **kw})
 
 
@@ -336,9 +396,18 @@ def test_maths_is_never_asked_as_prose():
 def test_optional_rubric_points_dont_count():
     from swe_tutor.llm.schemas import RubricGrade, RubricPoint
 
-    result = RubricGrade(score=0.0, verdict="partially_correct", feedback="", rubric_hits=[], missing=[], points=[
-        RubricPoint(point="Explains why the order reverses", met="yes", note=""),
-        RubricPoint(point="Optionally gives the computed AB and BA", met="no", note="")], misconceptions=[])
+    result = RubricGrade(
+        score=0.0,
+        verdict="partially_correct",
+        feedback="",
+        rubric_hits=[],
+        missing=[],
+        points=[
+            RubricPoint(point="Explains why the order reverses", met="yes", note=""),
+            RubricPoint(point="Optionally gives the computed AB and BA", met="no", note=""),
+        ],
+        misconceptions=[],
+    )
     assert grade.rubric_score(result) == 1.0
 
 
@@ -363,12 +432,22 @@ def test_a_topic_at_its_target_can_go_deeper(db, graph):
     assert s.state["queue"][0]["level"] == 4  # past the target: L4 Analyse, optional
 
 
-RUBRIC = ["Names git diff --staged", "Says it compares the index with the last commit", "Says plain git diff shows unstaged changes"]
+RUBRIC = [
+    "Names git diff --staged",
+    "Says it compares the index with the last commit",
+    "Says plain git diff shows unstaged changes",
+]
 
 
 def _written(rubric=RUBRIC) -> Item:
-    return Item(id=5, topic_id="tool-git-basics", level=2, kind="short", prompt="Which command, and why?",
-                data={"rubric": rubric, "reference_answer": "git diff --staged ...", "explanation": "e"})
+    return Item(
+        id=5,
+        topic_id="tool-git-basics",
+        level=2,
+        kind="short",
+        prompt="Which command, and why?",
+        data={"rubric": rubric, "reference_answer": "git diff --staged ...", "explanation": "e"},
+    )
 
 
 def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
@@ -378,8 +457,15 @@ def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
 
     def judge(purpose, system, prompt, output, **k):
         asked.append((purpose, prompt, output))
-        return AnswerGrade(points=[PointJudgement(met="yes", note="named"), PointJudgement(met="partly", note="vague"),
-                                   PointJudgement(met="no", note="missing")], misconceptions=[], feedback="Close.")
+        return AnswerGrade(
+            points=[
+                PointJudgement(met="yes", note="named"),
+                PointJudgement(met="partly", note="vague"),
+                PointJudgement(met="no", note="missing"),
+            ],
+            misconceptions=[],
+            feedback="Close.",
+        )
 
     monkeypatch.setattr(grade.llm, "structured", judge)
     out = grade.grade(_written(), {"text": "git diff --staged, it shows staged stuff"})
@@ -389,7 +475,39 @@ def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
     assert [p["point"] for p in out.feedback["points"]] == RUBRIC
     assert out.feedback["rubric_hits"] == RUBRIC[:1] and out.feedback["missing"] == RUBRIC[1:]
     purpose, prompt, output = asked[0]
-    assert purpose == "grade" and output is AnswerGrade and "1. Names git diff --staged" in prompt and "3. Says" in prompt
+    assert (
+        purpose == "grade" and output is AnswerGrade and "1. Names git diff --staged" in prompt and "3. Says" in prompt
+    )
+
+
+def test_a_detail_missing_from_a_point_is_still_right(monkeypatch):
+    from swe_tutor.llm.schemas import AnswerGrade, PointJudgement
+
+    monkeypatch.setattr(
+        grade.llm,
+        "structured",
+        lambda *a, **k: AnswerGrade(
+            points=[
+                PointJudgement(met="yes", note=""),
+                PointJudgement(met="mostly", note="didn't name the index"),
+                PointJudgement(met="yes", note=""),
+            ],
+            misconceptions=[],
+            feedback="Right.",
+        ),
+    )
+    out = grade.grade(_written(), {"text": "git diff --staged compares staged changes with HEAD"})
+    assert out.feedback["verdict"] == "correct"
+    # A point mostly met counts as met, and its note still says what was missing.
+    assert out.feedback["rubric_hits"] == RUBRIC and out.feedback["missing"] == []
+    assert out.feedback["points"][1]["met"] == "mostly"
+
+
+def test_the_grader_is_told_what_mostly_and_partly_mean():
+    from swe_tutor.llm import prompts
+
+    assert '"mostly"' in prompts.GRADER and '"partly"' in prompts.GRADER
+    assert "such as" in prompts.GRADER  # examples in a point illustrate it, not all required
 
 
 def test_judgements_that_dont_match_the_rubric_are_graded_again_in_full(monkeypatch):
@@ -401,8 +519,15 @@ def test_judgements_that_dont_match_the_rubric_are_graded_again_in_full(monkeypa
         calls.append(output)
         if output is AnswerGrade:  # two judgements for three points
             return AnswerGrade(points=[PointJudgement(met="yes", note="")] * 2, misconceptions=[], feedback="")
-        return RubricGrade(score=0, verdict="correct", feedback="ok", rubric_hits=[], missing=[], misconceptions=[],
-                           points=[RubricPoint(point=r, met="yes", note="") for r in RUBRIC])
+        return RubricGrade(
+            score=0,
+            verdict="correct",
+            feedback="ok",
+            rubric_hits=[],
+            missing=[],
+            misconceptions=[],
+            points=[RubricPoint(point=r, met="yes", note="") for r in RUBRIC],
+        )
 
     monkeypatch.setattr(grade.llm, "structured", judge)
     out = grade.grade(_written(), {"text": "an answer"})
@@ -412,8 +537,9 @@ def test_judgements_that_dont_match_the_rubric_are_graded_again_in_full(monkeypa
 def test_a_rubric_less_answer_uses_the_graders_score(monkeypatch):
     from swe_tutor.llm.schemas import AnswerGrade
 
-    monkeypatch.setattr(grade.llm, "structured",
-                        lambda *a, **k: AnswerGrade(points=[], misconceptions=[], feedback="", score=0.9))
+    monkeypatch.setattr(
+        grade.llm, "structured", lambda *a, **k: AnswerGrade(points=[], misconceptions=[], feedback="", score=0.9)
+    )
     assert grade.grade(_written(rubric=[]), {"text": "an answer"}).score == 0.9
 
 

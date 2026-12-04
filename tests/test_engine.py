@@ -68,7 +68,10 @@ def test_evidence_modifiers():
 def test_dont_know_never_counts_more_than_a_wrong_answer():
     # Before the lesson (try-first) and in a lesson's checks a miss weighs less: so does "I don't know".
     for context in ("practice", "review", "try_first", "check"):
-        assert attempt_evidence(0.0, dont_know=True, context=context).weight < attempt_evidence(0.0, context=context).weight
+        assert (
+            attempt_evidence(0.0, dont_know=True, context=context).weight
+            < attempt_evidence(0.0, context=context).weight
+        )
     assert attempt_evidence(0.0, dont_know=True).weight == attempt_evidence(0.0).weight * 0.75
 
 
@@ -132,8 +135,11 @@ def test_pick_spaced_avoids_directly_related_topics(graph):
 def _simulate(graph, track_id, hidden_known, noise, rng, any_acceptable=False):
     state = diagnostic.new_state(graph, track_id, {})
     # any_acceptable: ask a random near-best topic, as when only that one's question is written yet.
-    pick = (lambda: rng.choice(diagnostic.acceptable(graph, state) or [None])) if any_acceptable else (
-        lambda: diagnostic.choose_next(graph, state))
+    pick = (
+        (lambda: rng.choice(diagnostic.acceptable(graph, state) or [None]))
+        if any_acceptable
+        else (lambda: diagnostic.choose_next(graph, state))
+    )
     while (topic := pick()) is not None:
         correct = topic in hidden_known
         if rng.random() < noise:
@@ -314,15 +320,46 @@ def test_written_answers_are_scored_point_by_point():
     from swe_tutor.llm.schemas import RubricGrade, RubricPoint
 
     def graded(*met, misconceptions=(), score=0.5):
-        return RubricGrade(score=score, verdict="correct", feedback="", rubric_hits=[], missing=[],
-                           misconceptions=list(misconceptions),
-                           points=[RubricPoint(point=f"p{i}", met=m, note="") for i, m in enumerate(met)])
+        return RubricGrade(
+            score=score,
+            verdict="correct",
+            feedback="",
+            rubric_hits=[],
+            missing=[],
+            misconceptions=list(misconceptions),
+            points=[RubricPoint(point=f"p{i}", met=m, note="") for i, m in enumerate(met)],
+        )
 
     assert rubric_score(graded("yes", "yes", "partly", "no")) == 0.625
     assert rubric_score(graded("yes", "yes")) == 1.0
     # Covering every point but also saying something wrong isn't right.
     assert rubric_score(graded("yes", "yes", misconceptions=["indexes compress the table"])) == 0.7
     assert rubric_score(graded(score=0.9)) == 0.9  # no rubric: Claude's own score
+
+
+def test_a_point_mostly_met_still_counts_as_right():
+    """On a two-point rubric a real gap in one point is partly right, but the idea with only a detail
+    missing is right: the same slip shouldn't count differently because the rubric is short."""
+    from swe_tutor.engine.mastery import CORRECT_SCORE, is_partly_right
+    from swe_tutor.llm.grade import MISCONCEPTION_CAP, rubric_score
+    from swe_tutor.llm.schemas import RubricGrade, RubricPoint
+
+    def graded(*met, misconceptions=()):
+        return RubricGrade(
+            score=0.0,
+            verdict="correct",
+            feedback="",
+            rubric_hits=[],
+            missing=[],
+            misconceptions=list(misconceptions),
+            points=[RubricPoint(point=f"p{i}", met=m, note="") for i, m in enumerate(met)],
+        )
+
+    assert rubric_score(graded("yes", "mostly")) >= CORRECT_SCORE
+    assert rubric_score(graded("mostly", "mostly")) >= CORRECT_SCORE
+    assert is_partly_right(rubric_score(graded("yes", "partly")))
+    assert rubric_score(graded("mostly", "partly")) < CORRECT_SCORE
+    assert rubric_score(graded("yes", "mostly", misconceptions=["wrong"])) == MISCONCEPTION_CAP
 
 
 def test_reviews_are_logged_and_the_scheduler_fits_to_them(db, monkeypatch):
@@ -338,7 +375,11 @@ def test_reviews_are_logged_and_the_scheduler_fits_to_them(db, monkeypatch):
     unit = scheduler.ensure_unit(db, "py-loops", 1, now)
     scheduler.review(db, unit, Rating.Hard, now + timedelta(days=2))
     scheduler.review(db, unit, Rating.Good, now + timedelta(days=3), implicit=True)
-    assert [(r.rating, r.implicit) for r in db.query(ReviewLog).order_by(ReviewLog.id)] == [(3, False), (2, False), (3, True)]
+    assert [(r.rating, r.implicit) for r in db.query(ReviewLog).order_by(ReviewLog.id)] == [
+        (3, False),
+        (2, False),
+        (3, True),
+    ]
     assert scheduler.fit_parameters(db) is None  # far too few reviews to beat the defaults
 
     from fsrs import Scheduler
@@ -436,7 +477,6 @@ def test_levels_confirmed_only_by_implicit_credit_are_unconfirmed_once(db, graph
     assert stats.progress(db, graph)["hero"]["confirmed"] == 2
 
 
-
 def test_fsrs_is_fitted_only_on_reviews_its_optimizer_learns_from(db, monkeypatch):
     """py-fsrs learns only from reviews a day or more after the card's previous one, and below 512
     of those it hands back its defaults: same-day repeats don't count, and defaults are never kept
@@ -451,7 +491,9 @@ def test_fsrs_is_fitted_only_on_reviews_its_optimizer_learns_from(db, monkeypatc
 
     now = scheduler.now_utc()
     for i in range(scheduler.MIN_REVIEWS_TO_FIT + 10):  # many reviews, all on one day
-        db.add(ReviewLog(topic_id="py-loops", level=1, rating=3, implicit=False, reviewed_at=now + timedelta(minutes=i)))
+        db.add(
+            ReviewLog(topic_id="py-loops", level=1, rating=3, implicit=False, reviewed_at=now + timedelta(minutes=i))
+        )
     db.flush()
     assert scheduler.spaced_reviews(list(db.query(ReviewLog))) == 0
     assert scheduler.fit_parameters(db) is None

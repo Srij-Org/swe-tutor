@@ -679,8 +679,8 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
             verdict="incorrect",
             feedback=lean.feedback,
             points=points,
-            rubric_hits=[p.point for p in points if p.met == "yes"],
-            missing=[p.point for p in points if p.met != "yes"],
+            rubric_hits=[p.point for p in points if is_met(p.met)],
+            missing=[p.point for p in points if not is_met(p.met)],
             misconceptions=lean.misconceptions,
         )
     score = rubric_score(result)
@@ -699,7 +699,16 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
     )
 
 
-POINT_CREDIT = {"yes": 1.0, "partly": 0.5, "no": 0.0}
+# "mostly": the point's idea is there and only a detail is missing. Short rubrics have two points, so
+# with only "partly" (half) one small slip scored 0.75 and wasn't right, while on a four-point rubric
+# it was (2026-12 audit: half of such marks were too strict). Any one "mostly" still leaves an answer right.
+POINT_CREDIT = {"yes": 1.0, "mostly": 0.85, "partly": 0.5, "no": 0.0}
+
+
+def is_met(met: str) -> bool:
+    """A point that counts as met: shown with the hits, though a "mostly" note says what was missing."""
+    return met in ("yes", "mostly")
+
 # An answer that also says something wrong isn't right, however many points it covers.
 MISCONCEPTION_CAP = 0.7
 

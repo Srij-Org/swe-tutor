@@ -140,7 +140,7 @@ class GradeResult(BaseModel):
 
 class RubricPoint(BaseModel):
     point: str = Field(description="The rubric point, copied as given")
-    met: Literal["yes", "partly", "no"]
+    met: Literal["yes", "mostly", "partly", "no"]
     note: str = Field(description="One short line: what in the answer meets it, or what's missing or wrong")
 
 
@@ -151,7 +151,7 @@ class RubricGrade(GradeResult):
 
 
 class PointJudgement(BaseModel):
-    met: Literal["yes", "partly", "no"]
+    met: Literal["yes", "mostly", "partly", "no"]
     note: str = Field(description="One short line: what in the answer meets it, or what's missing or wrong")
 
 

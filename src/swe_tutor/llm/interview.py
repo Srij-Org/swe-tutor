@@ -548,8 +548,8 @@ def grade_interview(item: Item, exchange: list[dict[str, Any]], stage: int, tech
         score = min(score, TESTS_FAIL_CAP)
     return grade.Outcome(round(score, 3), "claude", {
         "verdict": grade._verdict(score), "feedback": feedback, "points": marked,
-        "rubric_hits": [p["point"] for p in marked if p["met"] == "yes" and p["counted"]],
-        "missing": [p["point"] for p in marked if p["met"] != "yes" and p["counted"]],
+        "rubric_hits": [p["point"] for p in marked if grade.is_met(p["met"]) and p["counted"]],
+        "missing": [p["point"] for p in marked if not grade.is_met(p["met"]) and p["counted"]],
         "misconceptions": misconceptions, **tests, **extra, **grade._reveal(item),
         "evidence_points": [p for p in marked if p.get("dimension") != "technique" and int(p.get("tier") or 1) <= 2],
     })
@@ -631,8 +631,8 @@ def grade_ai_round(item: Item, response: dict[str, Any], pair: list[dict[str, st
         score, verification = min(score, TESTS_FAIL_CAP), min(verification, TESTS_FAIL_CAP)
     return grade.Outcome(round(score, 3), "claude", {
         "verdict": grade._verdict(score), "feedback": judged.feedback, "points": marked,
-        "rubric_hits": [p["point"] for p in marked if p["met"] == "yes"],
-        "missing": [p["point"] for p in marked if p["met"] != "yes"],
+        "rubric_hits": [p["point"] for p in marked if grade.is_met(p["met"])],
+        "missing": [p["point"] for p in marked if not grade.is_met(p["met"])],
         "misconceptions": [], **tests, **extra, **grade._reveal(item),
         "verification": round(verification, 3), "evidence_points": [],
     })
