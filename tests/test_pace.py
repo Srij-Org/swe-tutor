@@ -18,8 +18,10 @@ def _plan(reviews: int) -> list[dict]:
     rev = [{"type": "review", "topic_id": f"r{i}", "level": 1} for i in range(reviews)]
     coding = [{"type": "coding", "topic_id": "c", "level": 2, "stage": s} for s in ("predict", "modify", "make")]
     started = [{"type": "practice", "topic_id": "s", "level": 2}] * 3
-    new = [{"type": t, "topic_id": "n", "level": 1, "fresh": True}
-           for t in ("pretest", "lesson", "practice", "practice", "practice")]
+    new = [
+        {"type": t, "topic_id": "n", "level": 1, "fresh": True}
+        for t in ("pretest", "lesson", "practice", "practice", "practice")
+    ]
     return retests + rev[:5] + coding + started + rev[5:10] + new + rev[10:]
 
 
@@ -50,8 +52,17 @@ def _practice(db, topic, level, when, session=None, score=0.5, n=1, context="pra
     db.add(item)
     db.flush()
     for _ in range(n):
-        db.add(Attempt(item_id=item.id, session_id=session, context=context, response={}, score=score, feedback={},
-                       created_at=when))
+        db.add(
+            Attempt(
+                item_id=item.id,
+                session_id=session,
+                context=context,
+                response={},
+                score=score,
+                feedback={},
+                created_at=when,
+            )
+        )
     db.flush()
 
 
@@ -93,8 +104,10 @@ def test_the_daily_plan_leaves_a_resting_level_out_and_reteaches_it_after(db, gr
 
     struggle(2)
     struggle(1)
-    assert not any(s["topic_id"] == "py-running-code" and s["type"] in sess.BLOCK_TYPES
-                   for s in sess.plan_daily(db, graph, consume_recall=False))
+    assert not any(
+        s["topic_id"] == "py-running-code" and s["type"] in sess.BLOCK_TYPES
+        for s in sess.plan_daily(db, graph, consume_recall=False)
+    )
 
     for a in db.query(Attempt):  # three days on: the rest is over (struggle is counted by days)
         a.created_at = a.created_at - timedelta(days=3)
@@ -106,8 +119,15 @@ def test_the_daily_plan_leaves_a_resting_level_out_and_reteaches_it_after(db, gr
 
 def test_a_reteach_needs_a_lesson_written_after_the_struggle(db):
     since = NOW - timedelta(days=4)
-    db.add(Lesson(topic_id="tool-shell", level=3, style="worked", content={"parts": [{}]},
-                  created_at=since - timedelta(days=1)))
+    db.add(
+        Lesson(
+            topic_id="tool-shell",
+            level=3,
+            style="worked",
+            content={"parts": [{}]},
+            created_at=since - timedelta(days=1),
+        )
+    )
     db.flush()
     assert generate.cached_lesson(db, "tool-shell", 3) is not None
     assert generate.cached_lesson(db, "tool-shell", 3, since=since.isoformat()) is None
@@ -141,8 +161,14 @@ def test_coding_misses_cant_unlearn_a_level_but_practice_misses_can(db):
 
 
 def _item(db, concept, answered=0, prompt=None):
-    item = Item(topic_id="tool-shell", level=2, kind="mcq", prompt=prompt or f"A question about {concept} {id(object())}",
-                model="fake", data={"key_concept": concept, "choices": ["a", "b"], "answer_index": 0})
+    item = Item(
+        topic_id="tool-shell",
+        level=2,
+        kind="mcq",
+        prompt=prompt or f"A question about {concept} {id(object())}",
+        model="fake",
+        data={"key_concept": concept, "choices": ["a", "b"], "answer_index": 0},
+    )
     db.add(item)
     db.flush()
     for _ in range(answered):
@@ -177,13 +203,15 @@ def test_the_writer_is_told_which_concepts_were_asked_least(db, graph):
 
 def test_the_week_counts_new_topics_and_levels(db):
     monday = datetime(2026, 10, 26, 9, tzinfo=UTC)
-    db.add_all([
-        ProgressEvent(topic_id="net-dns", level=1, kind="learned", at=monday),
-        ProgressEvent(topic_id="net-dns", level=2, kind="learned", at=monday + timedelta(days=1)),
-        ProgressEvent(topic_id="tool-shell", level=1, kind="learned", at=monday - timedelta(days=20)),
-        ProgressEvent(topic_id="tool-shell", level=3, kind="learned", at=monday + timedelta(days=1)),
-        ProgressEvent(topic_id="tool-shell", level=3, kind="lost", at=monday + timedelta(days=2)),
-    ])
+    db.add_all(
+        [
+            ProgressEvent(topic_id="net-dns", level=1, kind="learned", at=monday),
+            ProgressEvent(topic_id="net-dns", level=2, kind="learned", at=monday + timedelta(days=1)),
+            ProgressEvent(topic_id="tool-shell", level=1, kind="learned", at=monday - timedelta(days=20)),
+            ProgressEvent(topic_id="tool-shell", level=3, kind="learned", at=monday + timedelta(days=1)),
+            ProgressEvent(topic_id="tool-shell", level=3, kind="lost", at=monday + timedelta(days=2)),
+        ]
+    )
     db.flush()
     assert pace.week(db, NOW) == {"new_topics": 1, "levels": 2, "new_recently": True}
     assert pace.week(db, NOW + timedelta(days=14))["new_recently"] is False
@@ -219,3 +247,67 @@ def test_the_rescore_gives_back_a_level_coding_misses_took(db):
     set_setting(db, "rescore_version", 4)
     assert ("py-values-types", 1) in rescore.run_once(db, None)
     assert mastery.is_mastered(db.get(mastery.Mastery, ("py-values-types", 1)))
+
+
+def _two_point_answer(db, topic, level, when, met=("yes", "partly"), score=0.75):
+    item = Item(
+        topic_id=topic, level=level, kind="short", prompt=f"q {topic} {when}", model="fake", data={"rubric": ["a", "b"]}
+    )
+    db.add(item)
+    db.flush()
+    a = Attempt(
+        item_id=item.id,
+        context="practice",
+        response={"text": "an answer"},
+        score=score,
+        created_at=when,
+        graded_by="claude",
+        feedback={
+            "verdict": "partially_correct",
+            "misconceptions": [],
+            "points": [{"point": p, "met": m, "note": ""} for p, m in zip("ab", met, strict=True)],
+        },
+    )
+    db.add(a)
+    db.flush()
+    return a
+
+
+def test_points_rejudged_as_mostly_raise_past_answers_and_their_level(db, tmp_path):
+    import json
+
+    from swe_tutor.db.settings_store import set_setting
+    from swe_tutor.engine import rescore
+
+    start = datetime.now(UTC) - timedelta(days=3)
+    answers = [_two_point_answer(db, "net-http", 2, start + timedelta(hours=i)) for i in range(3)]
+    for a in answers:
+        mastery.record_direct(db, "net-http", 2, mastery.attempt_evidence(a.score, kind="short"))
+    assert not mastery.is_mastered(db.get(mastery.Mastery, ("net-http", 2)))  # three 0.75s aren't enough
+    # A level the replay would see less of than you've earned (here: no answers at all) is left alone.
+    held = mastery.get_or_create(db, "net-dns", 1)
+    held.alpha, held.beta = 9.0, 1.0
+    other = _two_point_answer(db, "net-dns", 1, start, met=("yes", "yes"), score=1.0)
+    judged = tmp_path / "rejudged-points.json"
+    judged.write_text(
+        json.dumps(
+            {
+                "attempts": [
+                    *({"id": a.id, "points": [1], "why": "idea there"} for a in answers),
+                    {"id": other.id, "points": [0], "why": "a point already met is never lowered"},
+                    {"id": 999999, "points": [0], "why": "an answer that isn't there"},
+                ]
+            }
+        )
+    )
+    set_setting(db, "rescore_version", 5)
+
+    assert ("net-http", 2) in rescore.run_once(db, None, rejudged=judged)
+    for a in answers:
+        assert a.score == 0.925 and a.feedback["verdict"] == "correct"
+        assert [p["met"] for p in a.feedback["points"]] == ["yes", "mostly"]
+    assert other.score == 1.0 and other.feedback["points"][0]["met"] == "yes"
+    row = db.get(mastery.Mastery, ("net-http", 2))
+    assert mastery.is_mastered(row) and row.produced
+    assert (held.alpha, held.beta) == (9.0, 1.0)
+    assert rescore.run_once(db, None, rejudged=judged) == []  # once
