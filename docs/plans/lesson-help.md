@@ -34,6 +34,11 @@ Decided with the learner on 2026-12-06.
   part with that built in" (`POST /lessons/{id}/parts/{part}/rewrite`): the lesson writer's own
   system prompt, same skill and questions, its "New to me" ideas cleared, `rewritten_at` stamped.
   Checked in a browser with no API key: the offer and the nudge show, and both fail inline.
+  Merged, PR #65.
+- 2026-12-06: phase 6 (docs): docs/GUIDE.md ("When you're stuck" and the keyboard line),
+  docs/ARCHITECTURE.md (next to kept tutor answers), the CLAUDE.md map, and the help list's query
+  count pinned in tests/test_query_budget.py (6, the same however many cards).
+
 
 
 

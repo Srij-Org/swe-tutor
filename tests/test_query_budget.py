@@ -33,6 +33,9 @@ BUDGETS = {
     "/api/interviews/100": 14,  # (an id clear of the built-in practice entry made at start-up)
     "/api/codebases": 10,
     "/api/codebases/tinyshop": 20,
+    # Help cards on a lesson: the cards, their check questions, your latest answers, the lesson
+    # (when each part was last rewritten) and the requests per part (engine/lesson_help.as_dicts).
+    "/api/topics/tool-shell/help?level=1": 6,
 }
 
 
@@ -54,7 +57,7 @@ def client(tmp_path, monkeypatch):
 def _seed(sessions: int) -> None:
     """`sessions` past sessions, each with six answers across a few topics and levels."""
     from swe_tutor.db.base import session_scope
-    from swe_tutor.db.models import Attempt, InterviewCard, Item, JobApplication, StudySession
+    from swe_tutor.db.models import Attempt, InterviewCard, Item, JobApplication, LessonHelp, StudySession
     from swe_tutor.engine import mastery, scheduler
 
     topics = ["py-loops", "py-conditionals", "py-expressions", "tool-shell", "net-internet-basics"]
@@ -77,6 +80,16 @@ def _seed(sessions: int) -> None:
                                created_at=at + timedelta(minutes=2 * k)))
                 mastery.record_direct(db, topic, level, mastery.Evidence(1.0, mastery.DIRECT_WEIGHT))
                 scheduler.ensure_unit(db, topic, level, when=at)
+            # Help on a lesson part, with its check question answered.
+            check = Item(topic_id="tool-shell", level=1, kind="mcq", prompt=f"Check {n}", model="t",
+                         data={"choices": ["a", "b"], "answer_index": 0})
+            db.add(check)
+            db.flush()
+            db.add(LessonHelp(topic_id="tool-shell", level=1, part="Appending", kind="example", item_id=check.id,
+                              content={"fits": True, "title": f"Card {n}", "body_md": "b"}, created_at=at,
+                              updated_at=at))
+            db.add(Attempt(item_id=check.id, session_id=s.id, context="lesson_help", score=1.0, response={"choice": 0},
+                           feedback={"verdict": "correct"}, created_at=at))
             # An interview drill's answers, with their re-solve schedules.
             app = db.get(JobApplication, 100) or JobApplication(
                 id=100, company="Acme", role="SWE", reviewed_at=at, state={}, debriefs=[],

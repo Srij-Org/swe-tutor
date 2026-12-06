@@ -264,6 +264,23 @@ in `api.ts`.
    dropdowns under their part (`components/session/Clarifications.tsx`) and reach lesson and
    question writers through `notes.for_claude`. A private repo's are kept local (`db/private.py`).
 
+   **Help on a lesson part** (`engine/lesson_help.py`, table `lesson_help`, plan in
+   `docs/plans/lesson-help.md`). "Help me get this" writes one card of a chosen kind (picture,
+   example, deeper, differently, compare, breaks, trace, chart) on a part, only on request: one
+   stable system prompt (`prompts.LESSON_HELPER`), the kind's instructions in the user message
+   (`HELP_KINDS`), purpose `lesson_help` (Sonnet) or `lesson_help_trace` (Opus). A card
+   (`schemas.HelpCard`) is markdown plus, for its kind, a `Trace` or `Chart` drawn by our own
+   components (`HelpVisuals.tsx`), never code from the model. Cards are keyed by topic, level and
+   part skill, last 30 days unless kept, and "Still not clear" rewrites one twice (`round`) before
+   pointing to a catch-up. Each card's check question is an ordinary `Item`
+   (`data.lesson_help`); its answers (`POST /lesson-help/{id}/check`) have context `lesson_help` and
+   are not mastery evidence (`rescore` leaves them out). The loop: any card on a level rates its
+   first review Hard (`scheduler.first_rating`); kept cards reach writers via `notes.for_claude`; a
+   missed lesson part question returns `help_nudge` (`lesson_help.nudge`); after `REWRITE_AFTER`
+   requests on a part since its last rewrite, the part can be rewritten (`rewrite_part`, the
+   lesson writer's prompt, same skill and questions). Not on the phone; private repos' cards are
+   stripped from the shared database (`db/private.py`).
+
 9. **Notes in your own words** (`engine/notes.py`, table `learner_notes`). After a miss, the
    feedback offers to note what you missed, prompted by the rubric points you missed (else the
    explanation's key idea). Claude checks each note for accuracy in the background (purpose
