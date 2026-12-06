@@ -36,10 +36,28 @@ class UTCDateTime(TypeDecorator):
 # ---------------------------------------------------------------- curriculum
 
 
+class Subject(Base):
+    """What's being learned, above tracks (curriculum/subjects.py). Written from the subject files
+    on every sync; `data` is the subject.yaml as read, so the phone can rebuild a subject the
+    learner added on the Mac."""
+
+    __tablename__ = "subjects"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str]
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    style: Mapped[str] = mapped_column(String, default="hands-on", server_default="hands-on")
+    order_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    builtin: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
 class Track(Base):
     __tablename__ = "tracks"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
+    # The subject this track belongs to (software engineering for every track before subjects).
+    subject_id: Mapped[str] = mapped_column(String, default="swe", server_default="swe", index=True)
     name: Mapped[str]
     description: Mapped[str] = mapped_column(Text, default="")
     weight: Mapped[float] = mapped_column(Float, default=1.0)
@@ -204,7 +222,6 @@ class LessonHelp(Base):
 
 
 class Misconception(Base):
-
     """A wrong idea you've shown, kept across answers (engine/misconceptions.py): the same idea in
     other words is the same row. From its second time it gets its own spaced checks, and two right
     checks in a row count it as fixed. Never from codebase or interview answers."""

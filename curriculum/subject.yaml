@@ -1,0 +1,12 @@
+# This folder's own subject: software engineering (curriculum/subjects.py). The prompt wording
+# (field, goal, explain) and the hands-on depth ladder are this subject's defaults in code, so its
+# prompts read exactly as before subjects existed; anything set here is laid over them.
+id: swe
+name: Software engineering
+description: >
+  Becoming a better, well-rounded software engineer: programming, computer science, systems,
+  data, AI and the judgement that ties them together.
+style: hands-on
+features: [interviews, codebases, projects, leetcode, labs]
+starts: [maths, python, tooling]
+order: 0

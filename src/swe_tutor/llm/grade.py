@@ -667,11 +667,11 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
         f"Learner's answer:\n{answer}"
     )
     purpose = "grade_deep" if deep else "grade"
-    lean = llm.structured(purpose, prompts.GRADER, prompt, AnswerGrade, max_tokens=4000)
+    lean = llm.structured(purpose, prompts.GRADER, prompt, AnswerGrade, max_tokens=4000, topic=item.topic_id)
     if rubric and len(lean.points) != len(rubric):
         # Judgements can't be matched to points: grade again the long way, points named.
         log.warning("item %s: %d judgements for %d rubric points; regrading", item.id, len(lean.points), len(rubric))
-        result = llm.structured(purpose, prompts.GRADER, prompt, RubricGrade, max_tokens=4000)
+        result = llm.structured(purpose, prompts.GRADER, prompt, RubricGrade, max_tokens=4000, topic=item.topic_id)
     else:
         points = [RubricPoint(point=r, met=p.met, note=p.note) for r, p in zip(rubric, lean.points, strict=False)]
         result = RubricGrade(

@@ -22,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum import subjects
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import LLMCall
 from swe_tutor.db.settings_store import get_setting
@@ -247,13 +248,16 @@ class LLM:
         return model, EFFORT.get(purpose, "medium"), fallbacks
 
     @staticmethod
-    def _system(system: str) -> str:
-        """The system prompt with the learner's own description in it (the `learner_profile` setting)."""
-        if prompts.LEARNER_PROFILE not in system:
+    def _system(system: str, topic: str | None = None) -> str:
+        """The system prompt with the wording of the subject the call is about (the topic's;
+        software engineering when there's none) and the learner's own description (the
+        `learner_profile` setting) in it."""
+        if "{{" not in system:
             return system
         with session_scope() as db:
             profile = get_setting(db, "learner_profile") or ""
-        return prompts.with_learner(system, profile)
+            spec = subjects.find(subjects.of_topic(db, topic), db)
+        return prompts.with_learner(system, profile, spec)
 
     def _check_budget(self, purpose: str) -> None:
         status = budget_status()
@@ -289,14 +293,14 @@ class LLM:
             )
         )
 
-    def _common(self, purpose: str, system: str, max_tokens: int) -> tuple[str, dict[str, Any]]:
+    def _common(self, purpose: str, system: str, max_tokens: int, topic: str | None = None) -> tuple[str, dict[str, Any]]:
         self._check_budget(purpose)
         model, effort, fallbacks = self._config(purpose)
         kwargs: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
             # The system prompt is stable per purpose, so it is the cache prefix.
-            "system": [{"type": "text", "text": self._system(system), "cache_control": {"type": "ephemeral"}}],
+            "system": [{"type": "text", "text": self._system(system, topic), "cache_control": {"type": "ephemeral"}}],
             "output_config": {"effort": effort},
         }
         if fallbacks:
@@ -379,14 +383,14 @@ class LLM:
         return value
 
     def batch_params(self, purpose: str, system: str, prompt: str, output: type[BaseModel],
-                     max_tokens: int = 16000) -> dict[str, Any]:
+                     max_tokens: int = 16000, topic: str | None = None) -> dict[str, Any]:
         """Message params for one Message Batches request: same model, effort and system prompt as a
         live call, structured output via a JSON schema, and no betas (batches don't take them)."""
         model, effort, _ = self._config(purpose)
         return {
             "model": model,
             "max_tokens": max_tokens,
-            "system": [{"type": "text", "text": self._system(system), "cache_control": {"type": "ephemeral"}}],
+            "system": [{"type": "text", "text": self._system(system, topic), "cache_control": {"type": "ephemeral"}}],
             "messages": [{"role": "user", "content": prompt}],
             "output_config": {"effort": effort,
                               "format": {"type": "json_schema", "schema": anthropic.transform_schema(output)}},
@@ -402,20 +406,22 @@ class LLM:
         output: type[T],
         max_tokens: int = 16000,
         messages: list[dict[str, Any]] | None = None,
+        topic: str | None = None,
     ) -> T:
-        """One request whose reply is validated against a Pydantic model."""
+        """One request whose reply is validated against a Pydantic model. `topic`: the id of the
+        topic it's about, whose subject's wording goes in the system prompt (curriculum/subjects.py)."""
         on, fallback = self._route()
         if on:
             convo = messages or [{"role": "user", "content": prompt}]
             schema = anthropic.transform_schema(output)
             got = self._subscription(purpose, fallback, lambda model, effort: claude_code.structured(
-                model, effort, self._system(system), convo, schema))
+                model, effort, self._system(system, topic), convo, schema))
             if got is not None:
                 try:
                     return output.model_validate(got)
                 except ValidationError as e:
                     raise LLMError("Claude's reply was cut off or malformed. Try again.") from e
-        model, kwargs = self._common(purpose, system, max_tokens)
+        model, kwargs = self._common(purpose, system, max_tokens, topic)
         kwargs["messages"] = messages or [{"role": "user", "content": prompt}]
         kwargs["output_format"] = output
         message = self._call(self.client.beta.messages.parse, purpose, model, kwargs)
@@ -423,7 +429,8 @@ class LLM:
             raise LLMError("Claude's reply was cut off or malformed. Try again.")
         return message.parsed_output
 
-    def text(self, purpose: str, system: str, messages: list[dict[str, Any]], max_tokens: int = 16000, tools: list[dict] | None = None) -> CallResult:
+    def text(self, purpose: str, system: str, messages: list[dict[str, Any]], max_tokens: int = 16000, tools: list[dict] | None = None,
+             topic: str | None = None) -> CallResult:
         """A plain-text request, optionally with server tools (e.g. web search).
 
         Server-tool turns can pause mid-way (stop_reason "pause_turn"); we resume them by
@@ -433,13 +440,13 @@ class LLM:
         on, fallback = self._route()
         if on and not tools:
             def call(model: str, effort: str) -> tuple[str, dict[str, Any]]:
-                result = claude_code.run(model, effort, self._system(system), messages)
+                result = claude_code.run(model, effort, self._system(system, topic), messages)
                 return str(result.get("result") or ""), result
 
             got = self._subscription(purpose, fallback, call)
             if got is not None:
                 return CallResult(text=got, message=None)
-        model, kwargs = self._common(purpose, system, max_tokens)
+        model, kwargs = self._common(purpose, system, max_tokens, topic)
         if tools:
             kwargs["tools"] = tools
         convo = list(messages)
@@ -452,7 +459,8 @@ class LLM:
             convo = convo + [{"role": "assistant", "content": message.content}]
         return CallResult(text=text_of(message), message=message)
 
-    def stream(self, purpose: str, system: str, messages: list[dict[str, Any]], max_tokens: int = 8000) -> Iterator[str]:
+    def stream(self, purpose: str, system: str, messages: list[dict[str, Any]], max_tokens: int = 8000,
+               topic: str | None = None) -> Iterator[str]:
         """Stream text chunks (for the tutor chat and lessons)."""
         on, fallback = self._route()
         if on:
@@ -461,7 +469,7 @@ class LLM:
             done: list[dict[str, Any]] = []
             sent = False
             try:
-                for chunk in claude_code.stream(model, effort, self._system(system), messages, done):
+                for chunk in claude_code.stream(model, effort, self._system(system, topic), messages, done):
                     sent = True
                     yield chunk
             except claude_code.Unavailable as e:
@@ -479,7 +487,7 @@ class LLM:
             else:
                 self._log_subscription(purpose, model, done[0] if done else {}, started)
                 return
-        model, kwargs = self._common(purpose, system, max_tokens)
+        model, kwargs = self._common(purpose, system, max_tokens, topic)
         kwargs["messages"] = messages
         started = time.perf_counter()
         try:

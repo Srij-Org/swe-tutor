@@ -109,6 +109,7 @@ def chat(thread: str, message: str, draft: str = "", hint_level: int = 0, lesson
         if thread.startswith("topic:"):
             context = "\n\n".join(c for c in (context, lesson_context(db, lesson_id, part)) if c)
         past = [{"role": m.role, "content": m.content} for m in history(db, thread)]
+        about = _topic_for_thread(db, thread)
         db.add(ChatMessage(thread=thread, role="user", content=message, hint_level=hint_level or None))
     turn = f"[Context]\n{context}\n[/Context]\n\n{message}" if context else message
     messages = past + [{"role": "user", "content": turn}]
@@ -119,7 +120,7 @@ def chat(thread: str, message: str, draft: str = "", hint_level: int = 0, lesson
                        else ("interview_pair", prompts.INTERVIEW_PAIR) if thread.startswith("pair:")
                        else ("tutor", prompts.TUTOR))
     try:
-        for chunk in llm.stream(purpose, system, messages):
+        for chunk in llm.stream(purpose, system, messages, topic=about):
             reply.append(chunk)
             yield chunk
     finally:

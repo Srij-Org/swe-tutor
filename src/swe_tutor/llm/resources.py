@@ -66,7 +66,8 @@ def find_resources(db: Session, graph: Graph, topic_id: str, level: int) -> list
         f"The learner is working toward depth L{level}: {topic.levels.get(str(level), '')}\n"
         + (f"Already in their library (don't repeat): {', '.join(sorted(existing))}\n" if existing else "")
     )
-    result = llm.text("resources", prompts.RESOURCE_FINDER, [{"role": "user", "content": request}], tools=[WEB_SEARCH_TOOL])
+    result = llm.text("resources", prompts.RESOURCE_FINDER, [{"role": "user", "content": request}], tools=[WEB_SEARCH_TOOL],
+                      topic=topic_id)
     seen: set[str] = set()
     _collect_urls([b.model_dump() for b in result.message.content if b.type != "text"], seen)
     if not result.text.strip():

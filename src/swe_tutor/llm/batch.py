@@ -114,11 +114,11 @@ def build_requests(db: Session, graph: Graph, scope: str = "mac") -> tuple[list[
         if need.kind == "lesson":
             notes = read_my_notes(graph.topics[need.topic_id])
             prompt = generate.lesson_request(db, graph, edges, need.topic_id, need.level, notes, since=need.since)
-            params = llm.batch_params("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
+            params = llm.batch_params("lesson", prompts.LESSON_WRITER, prompt, LessonContent, topic=need.topic_id)
         else:
             n = max(prepare.MIN_BATCH, min(prepare.MAX_BATCH, need.want))
             prompt = generate.item_request(db, graph, edges, need.topic_id, need.level, need.kinds, n, phone=need.phone)
-            params = llm.batch_params(need.purpose, prompts.ITEM_WRITER, prompt, ItemBatch)
+            params = llm.batch_params(need.purpose, prompts.ITEM_WRITER, prompt, ItemBatch, topic=need.topic_id)
         requests.append({"custom_id": custom_id, "params": params})
         meta[custom_id] = {"kind": need.kind, "topic_id": need.topic_id, "level": need.level, "kinds": need.kinds,
                            "purpose": need.purpose, "style": need.style, "phone": need.phone, "since": need.since,

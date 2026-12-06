@@ -436,7 +436,7 @@ def test_keeping_a_tutor_answer_over_http(client, monkeypatch):
         lid = lesson.id
     sent = []
 
-    def stream(purpose, system, messages):
+    def stream(purpose, system, messages, **kw):
         sent.append(messages[-1]["content"])
         yield "It creates the file."
 

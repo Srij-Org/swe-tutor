@@ -48,8 +48,9 @@ def draft(db: Session, message_id: int, lesson_id: int | None = None, part: int 
     request = ((f"The lesson part:\n{context}\n\n" if context else "")
                + "What the learner asked:\n" + "\n\n".join(asked or ["(see the reply)"])
                + f"\n\nThe tutor's reply:\n{reply}")
+    about = lesson.topic_id if lesson else None
     db.commit()  # never hold a write lock during a Claude call
-    result = llm.structured("clarify", prompts.CLARIFIER, request, ClarificationDraft, max_tokens=1500)
+    result = llm.structured("clarify", prompts.CLARIFIER, request, ClarificationDraft, max_tokens=1500, topic=about)
     return {"question": result.question.strip(), "answer": result.answer_md.strip()}
 
 
