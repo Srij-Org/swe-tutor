@@ -13,7 +13,11 @@ Decided with the learner on 2026-12-06.
 - 2026-12-06: phase 2 (panel and menu) built and passing `make check`; not committed. Checked in a
   browser on a scratch database with seeded cards: beside the part at 1440px, under it at 900px,
   selection fills the focus, the mermaid card draws, the no-key error shows inline, Esc closes.
-  Writing a real card wasn't tried (the scratch server has no API key).
+  Writing a real card wasn't tried (the scratch server has no API key). Merged, PR #62.
+- 2026-12-06: phase 3 (trace and chart) built: Step through it and Chart it are 7 and 8 in the
+  menu. Checked in a browser on seeded cards in both themes: guess, reveal, changed cells marked,
+  chart lines and table. Once a part has cards the menu drops its descriptions, so the card shows.
+
  The menu offers the six text kinds (keys 1-6); Step through it and Chart it join as 7
   and 8 in phase 3, when their drawings exist. Lessons have no Topic-page view: the second place is
   a lesson reopened above a question (`LessonPanel`), where help folds under the part and has no

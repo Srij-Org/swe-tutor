@@ -20,7 +20,10 @@ export const HELP_KINDS: { kind: HelpKind; label: string; blurb: string }[] = [
   { kind: 'differently', label: 'Say it differently', blurb: 'Plainer words or an analogy' },
   { kind: 'compare', label: 'Compare it', blurb: "How it differs from what it's confused with" },
   { kind: 'breaks', label: 'When it breaks', blurb: 'Edge cases and the common mistake' },
+  { kind: 'trace', label: 'Step through it', blurb: 'Watch the state change, guessing each step' },
+  { kind: 'chart', label: 'Chart it', blurb: 'The numbers behind it, drawn' },
 ]
+
 
 export const helpLabel = (kind: string) => HELP_KINDS.find((k) => k.kind === kind)?.label ?? kind
 

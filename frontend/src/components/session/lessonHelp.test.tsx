@@ -56,7 +56,13 @@ beforeEach(() => {
         focus: String(body?.focus ?? ''),
         round: previous ? previous.round + 1 : 0,
         title: previous ? `Take ${previous.round + 2}` : 'Another example',
+        trace: body?.kind === 'trace'
+          ? { title: 'Two writes', columns: ['log.txt'], steps: [
+              { label: 'start', state: { 'log.txt': 'a' }, note: 'One line.', predict: '' },
+              { label: '> b', state: { 'log.txt': 'b' }, note: 'Emptied, then written.', predict: '' }] }
+          : null,
       })
+
     }],
     [/\/lesson-help\/\d+/, (body, url) => ({ ...card({ id: Number(url.split('/').pop()) }), ...body, expires_at: body?.kept ? null : 'x' })],
     [/\/lesson-breakdown\/42/, () => ({ concepts: [{ name: 'File descriptors', what: 'Where output goes', phrase: '' }] })],
@@ -153,7 +159,20 @@ describe('help on a lesson part', () => {
 
   })
 
+  it('steps through a trace, asked for with its number key', async () => {
+    show()
+    await act(async () => {})
+    fireEvent.keyDown(document.body, { key: 'h' })
+    expect(within(helpPanel()).getAllByRole('button', { name: /Step through it|Chart it/ })).toHaveLength(2)
+    fireEvent.keyDown(document.body, { key: '7' })
+    const table = await within(helpPanel()).findByRole('table', { name: 'Two writes' })
+    expect(server.sent(/\/lessons\/42\/help/)[0]).toMatchObject({ kind: 'trace' })
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: /Next/ }))
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
+  })
+
   it('asks the tutor about a card, with the card in the message', async () => {
+
     const { onAsk } = show()
     fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
     fireEvent.click(within(helpPanel()).getByRole('button', { name: /Another example/ }))

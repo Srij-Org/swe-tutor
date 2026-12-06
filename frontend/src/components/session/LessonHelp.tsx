@@ -13,6 +13,8 @@ import { HELP_KINDS, helpLabel } from '../../labels'
 import { CLOUD } from '../../mode'
 import { Markdown } from '../Markdown'
 import { Button } from '../ui'
+import { HelpChart, TraceStepper } from './HelpVisuals'
+
 import { StepPaused } from './paused'
 
 const keyOf = (topicId: string, level: number) => ['lesson-help', topicId, level]
@@ -179,7 +181,8 @@ export function PartHelp({
                   {shortcut && <kbd>{i + 1}</kbd>}
                   {k.label}
                 </span>
-                <span className="mt-0.5 block text-micro text-muted">{k.blurb}</span>
+                {cards.length === 0 && <span className="mt-0.5 block text-micro text-muted">{k.blurb}</span>}
+
               </button>
             ))}
           </div>
@@ -230,6 +233,9 @@ export function PartHelp({
 export function askMessage(card: HelpCard, skill: string, question: string) {
   return (
     `About the help card "${card.title}" (${helpLabel(card.kind)}) on "${skill}":\n\n${card.body_md}` +
+    (card.trace ? `\n\nIts trace (${card.trace.columns.join(', ')}):\n${card.trace.steps.map((s) => `- ${s.label}: ${card.trace!.columns.map((c) => `${c}=${s.state[c] ?? ''}`).join('; ')}`).join('\n')}` : '') +
+    (card.chart ? `\n\nIts chart: ${card.chart.y_label} against ${card.chart.x_label}. ${card.chart.notice}` : '') +
+
     (card.focus ? `\n\n(It was about: ${card.focus})` : '') +
     `\n\n${question.trim()}`
   )
@@ -270,6 +276,9 @@ function CardView({
       <h3 className="font-semibold">{card.title}</h3>
       {card.focus && <p className="border-l-2 border-accent/40 pl-2 text-xs text-muted">On: {card.focus}</p>}
       <Markdown className="prose-sm!">{card.body_md}</Markdown>
+      {card.trace && card.trace.steps.length > 0 && <TraceStepper trace={card.trace} />}
+      {card.chart && card.chart.series.length > 0 && <HelpChart chart={card.chart} />}
+
       {!card.fits && better && (
         <Button size="sm" disabled={writing} onClick={() => onWrite(better.kind)}>
           Try {better.label.toLowerCase()} instead
