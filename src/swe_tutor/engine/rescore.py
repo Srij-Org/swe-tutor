@@ -281,7 +281,10 @@ def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tup
 def _replay_events(db: Session) -> list[tuple[datetime, int, str, Any]]:
     """Everything that moved a belief, oldest first: (when, order within that moment, what, data)."""
     events: list[tuple[datetime, int, str, Any]] = []
-    for a in db.scalars(select(Attempt).join(Item).where(Attempt.context != "pretest", Attempt.discounted.is_(False))):
+    # Not pretests (asked before learning) or help checks (lesson_help.CHECK_CONTEXT: no mastery evidence).
+    for a in db.scalars(select(Attempt).join(Item).where(Attempt.context.not_in(("pretest", "lesson_help")),
+                                                         Attempt.discounted.is_(False))):
+
         events.append((scheduler._as_utc(a.created_at), 1, "answer", a))
     for e in db.scalars(select(Explanation)):
         events.append((scheduler._as_utc(e.created_at), 1, "explanation", e))

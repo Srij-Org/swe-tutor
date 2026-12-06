@@ -476,14 +476,16 @@ def lesson_help_card(lesson_id: int, body: HelpBody, db: Session = Depends(get_d
     h = lesson_help.write(db, load_graph(db), mastery.topic_edges(db), lesson, body.part, body.kind, body.focus,
                           body.unclear, previous)
     db.commit()
-    return lesson_help.as_dict(h)
+    return lesson_help.as_dicts(db, [h])[0]
+
 
 
 @router.get("/topics/{topic_id}/help")
 def topic_help(topic_id: str, level: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     from swe_tutor.engine import lesson_help
 
-    return [lesson_help.as_dict(h) for h in lesson_help.for_lesson(db, topic_id, level)]
+    return lesson_help.as_dicts(db, lesson_help.for_lesson(db, topic_id, level))
+
 
 
 @router.patch("/lesson-help/{help_id}")
@@ -496,7 +498,29 @@ def edit_lesson_help(help_id: int, body: HelpEdit, db: Session = Depends(get_db)
         raise HTTPException(404, "Not found")
     lesson_help.update(db, h, body.kept, body.archived)
     db.commit()
-    return lesson_help.as_dict(h)
+    return lesson_help.as_dicts(db, [h])[0]
+
+
+class HelpCheck(BaseModel):
+    response: dict[str, Any] = {}
+    dont_know: bool = False
+    session_id: int | None = None
+    duration_ms: int | None = None
+
+
+@router.post("/lesson-help/{help_id}/check")
+def check_lesson_help(help_id: int, body: HelpCheck, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Your answer to a help card's check question, graded as usual (it doesn't count towards mastery)."""
+    from swe_tutor.db.models import LessonHelp
+    from swe_tutor.engine import lesson_help
+
+    h = db.get(LessonHelp, help_id)
+    if h is None:
+        raise HTTPException(404, "Not found")
+    out = lesson_help.check(db, h, body.response, body.dont_know, body.session_id, body.duration_ms)
+    db.commit()
+    return out
+
 
 
 
@@ -643,7 +667,10 @@ def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> di
     attempt.disputed = True
     attempt.score = outcome.score
     attempt.feedback = {**outcome.feedback, "regraded_from": old, "dispute": body.reason}
+    if attempt.context == "lesson_help":  # a help card's check question: never counted, nothing to correct
+        return {"score": outcome.score, "previous": old, "feedback": attempt.feedback}
     # Correct the mastery belief: undo the old evidence and apply the new.
+
     row = mastery.get_or_create(db, attempt.item.topic_id, attempt.item.level)
     w = mastery.DIRECT_WEIGHT
     row.alpha = max(1.0, row.alpha - w * old + w * outcome.score)

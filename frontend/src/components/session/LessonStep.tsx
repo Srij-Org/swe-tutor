@@ -155,6 +155,7 @@ export function LessonStep({
             onOpenChange={onWide}
             onAsk={onAsk}
             onCatchUp={() => setCatchingUp(true)}
+            sessionId={sessionId}
           >
             <PartView part={part} />
             <PartClarifications items={kept.of(part.skill)} />
@@ -179,6 +180,7 @@ export function LessonStep({
             onOpenChange={onWide}
             onAsk={onAsk}
             onCatchUp={() => setCatchingUp(true)}
+            sessionId={sessionId}
           >
             <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
           </PartHelp>

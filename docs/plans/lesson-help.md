@@ -17,6 +17,14 @@ Decided with the learner on 2026-12-06.
 - 2026-12-06: phase 3 (trace and chart) built: Step through it and Chart it are 7 and 8 in the
   menu. Checked in a browser on seeded cards in both themes: guess, reveal, changed cells marked,
   chart lines and table. Once a part has cards the menu drops its descriptions, so the card shows.
+  Merged, PR #63.
+- 2026-12-06: phase 4 (check question) built: the card's question shows under it (Check, Don't
+  know, Skip; "Check yourself" brings a skipped one back), is marked by the usual grader through
+  `POST /lesson-help/{id}/check`, and comes back with its result when the card is reopened. Its
+  answers are recorded with context `lesson_help` and are not mastery evidence (a rescore leaves
+  them out, and a dispute re-marks without correcting mastery). Checked in a browser with seeded
+  questions: an MCQ marked right, a written one skipped, brought back and answered "Don't know".
+
 
  The menu offers the six text kinds (keys 1-6); Step through it and Chart it join as 7
   and 8 in phase 3, when their drawings exist. Lessons have no Topic-page view: the second place is

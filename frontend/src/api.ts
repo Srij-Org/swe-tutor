@@ -148,7 +148,11 @@ export type HelpCard = {
   body_md: string
   trace: HelpTrace | null
   chart: HelpChart | null
+  /** The quick question written with the card (never its answer), and your latest answer to it. */
+  check: ItemPayload | null
+  checked: AnswerResult | null
 }
+
 
 
 export type Budget = { spent: number; budget: number; warn: boolean; exceeded: boolean }

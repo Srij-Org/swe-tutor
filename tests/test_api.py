@@ -506,6 +506,58 @@ def test_lesson_help_over_http(client, monkeypatch):
     client.patch(f"/api/lesson-help/{again['id']}", json={"archived": True})
     assert [h["id"] for h in client.get("/api/topics/tool-shell/help?level=1").json()] == [first["id"]]
     assert client.patch("/api/lesson-help/99999", json={"kept": True}).status_code == 404
+    assert listed[0]["check"] is None and listed[0]["checked"] is None
+    assert client.post(f"/api/lesson-help/{first['id']}/check", json={"response": {"text": "x"}}).status_code == 400
+    assert client.post("/api/lesson-help/99999/check", json={"response": {}}).status_code == 404
+
+
+def test_lesson_help_check_over_http(client, monkeypatch):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Item, Lesson
+    from swe_tutor.engine import lesson_help
+    from swe_tutor.llm.schemas import GeneratedItem, HelpCard
+
+    with session_scope() as db:
+        lesson = Lesson(topic_id="tool-shell", level=1, style="worked", content={
+            "title": "Redirection", "hook": "", "key_takeaways": [], "common_mistakes": [],
+            "parts": [{"skill": "Appending", "explanation_md": ">> appends", "worked_example": {}}]})
+        db.add(lesson)
+        db.flush()
+        lid = lesson.id
+    check = GeneratedItem(kind="mcq", difficulty=1, prompt="How many lines after two `echo a >> f`?",
+                          choices=["One", "Two", "None"], answer_index=1, expected_output="", parsons_lines=[],
+                          starter_code="", tests="", reference_answer="", rubric=[], explanation="Each appends one.",
+                          concepts=[])
+    monkeypatch.setattr(lesson_help.llm, "structured",
+                        lambda *a, **k: HelpCard(fits=True, title="Card", body_md="Body", check=check))
+    made = client.post(f"/api/lessons/{lid}/help", json={"part": 0, "kind": "example"}).json()
+    assert made["check"]["kind"] == "mcq" and "answer_index" not in made["check"]
+    with session_scope() as db:
+        key = db.get(Item, made["check"]["id"]).data["answer_index"]
+    right = client.post(f"/api/lesson-help/{made['id']}/check", json={"response": {"choice": key}}).json()
+    assert right["score"] == 1.0 and right["mastery"] is None and right["knocked_out"] == []
+    [listed] = client.get("/api/topics/tool-shell/help?level=1").json()
+    assert listed["checked"]["score"] == 1.0
+
+    # A written answer disputed: re-marked, with no mastery to correct (it never counted).
+    from swe_tutor.engine import mastery
+    from swe_tutor.llm import grade
+
+    short = check.model_copy(update={"kind": "short", "choices": [], "answer_index": -1, "rubric": ["two lines"],
+                                     "reference_answer": "Two"})
+    monkeypatch.setattr(lesson_help.llm, "structured",
+                        lambda *a, **k: HelpCard(fits=True, title="Card", body_md="Body", check=short))
+    monkeypatch.setattr(grade, "grade_with_claude", lambda *a, **k: grade.Outcome(0.0, "claude", {}))
+    monkeypatch.setattr(grade, "regrade_disputed", lambda *a, **k: grade.Outcome(1.0, "claude", {}))
+    written = client.post(f"/api/lessons/{lid}/help", json={"part": 0, "kind": "picture"}).json()
+    missed = client.post(f"/api/lesson-help/{written['id']}/check", json={"response": {"text": "2"}}).json()
+    with session_scope() as db:
+        row = mastery.get_or_create(db, "tool-shell", 1)
+        before = (row.alpha, row.beta)
+    assert client.post(f"/api/attempts/{missed['attempt_id']}/dispute", json={"reason": "2 is two"}).json()["score"] == 1.0
+    with session_scope() as db:
+        row = mastery.get_or_create(db, "tool-shell", 1)
+        assert (row.alpha, row.beta) == before
 
 
 
