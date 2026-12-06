@@ -1,6 +1,6 @@
 // The session page: header, going back a step, ending a session and its recap, and a session that doesn't exist.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastStep, Step } from '../api'
@@ -110,9 +110,16 @@ describe('what is left: the level countdown and the rest of the session', () => 
     expect(screen.getByText('2 more right answers')).toBeTruthy()
     fireEvent.keyDown(document.body, { key: 'p' })
     const plan = await screen.findByRole('dialog', { name: 'The rest of this session' })
-    expect(plan.textContent).toMatch(/New: Pipes L1 \(lesson \+ 3 questions\)/)
-    expect(plan.textContent).toMatch(/About 38 min after this step/)
+    expect(plan.textContent).toMatch(/3 stretches · 10 questions · about 38 min after this step/)
+    const rows = within(plan).getAllByRole('listitem')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Next · PracticeL2Redirection2 more questions~8 min8 min in',
+      'Review5 reviewstopics due again~10 min18 min in',
+      'NewL1Pipeslesson + 3 questions~20 min38 min in',
+    ])
     await expectAccessible()
+    fireEvent.keyDown(document.activeElement!, { key: 'p' }) // P closes it again
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('leaves P alone while you type an answer', async () => {

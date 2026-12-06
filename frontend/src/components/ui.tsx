@@ -910,12 +910,28 @@ type TipPlace = { below: boolean; left: number }
 const TIP_GAP = 6 // mb-1.5 / mt-1.5
 const TIP_MARGIN = 8 // the closest a hint comes to the window's edge
 
-/** Where a hint goes: above its anchor unless that runs off the top, lined up with the anchor's
- * left edge unless that runs off a side (`left` is relative to the anchor). */
-export function tipPlace(anchor: DOMRect, tip: { width: number; height: number }, viewWidth: number): TipPlace {
-  const below = anchor.top - TIP_GAP - tip.height < TIP_MARGIN
+/** Where a hint goes: above its anchor unless that runs past `ceiling` (the top of the space it can
+ * be seen in), lined up with the anchor's left edge unless that runs off a side (`left` is relative
+ * to the anchor). */
+export function tipPlace(anchor: DOMRect, tip: { width: number; height: number }, viewWidth: number, ceiling = 0): TipPlace {
+  const below = anchor.top - TIP_GAP - tip.height < ceiling + TIP_MARGIN
   const overRight = anchor.left + tip.width - (viewWidth - TIP_MARGIN)
   return { below, left: Math.max(-Math.max(0, overRight), TIP_MARGIN - anchor.left) }
+}
+
+/** Where the room above `el` starts: the top of the nearest box that scrolls (it clips what sticks
+ * out), or the bottom of a sticky header marked `data-tip-ceiling`, whichever is lower. */
+function tipCeiling(el: HTMLElement): number {
+  let top = 0
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const { overflowY } = getComputedStyle(p)
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'hidden') {
+      top = p.getBoundingClientRect().top
+      break
+    }
+  }
+  for (const bar of document.querySelectorAll<HTMLElement>('[data-tip-ceiling]')) top = Math.max(top, bar.getBoundingClientRect().bottom)
+  return top
 }
 
 /** A hint that a `title` would hide from keyboards, touch and screen readers: it shows on hover and
@@ -927,12 +943,13 @@ export function Tip({ text, children, className, focusable = true }: { text?: Re
   const tipRef = useRef<HTMLSpanElement>(null)
   const [place, setPlace] = useState<TipPlace>({ below: false, left: 0 })
   if (!text) return <span className={clsx('inline-flex', className)}>{children}</span>
-  // Measured as it opens (CSS shows it on hover or focus): a hint at the top of the window opens
-  // below instead, and one near a side moves in, so it's always on screen.
+  // Measured as it opens (CSS shows it on hover or focus): a hint at the top of the window, its
+  // scrolling column or under a sticky header opens below instead, and one near a side moves in,
+  // so it's always on screen.
   const fit = (e: { currentTarget: HTMLElement }) => {
     const box = tipRef.current?.getBoundingClientRect()
     if (!box?.width) return // not shown yet
-    setPlace(tipPlace(e.currentTarget.getBoundingClientRect(), box, window.innerWidth))
+    setPlace(tipPlace(e.currentTarget.getBoundingClientRect(), box, window.innerWidth, tipCeiling(e.currentTarget)))
   }
   return (
     <span

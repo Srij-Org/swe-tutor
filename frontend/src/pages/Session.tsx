@@ -122,7 +122,7 @@ function PhoneHeader({
   const [menu, setMenu] = useState(false)
   const confirm = useTwoStep()
   return (
-    <header className="glass-dense focus-dim pt-safe sticky top-0 z-30 border-b">
+    <header data-tip-ceiling className="glass-dense focus-dim pt-safe sticky top-0 z-30 border-b">
       <div className="mx-auto flex max-w-xl items-center gap-2 px-2 pb-2">
         <button onClick={onExit} className="grid h-11 w-11 place-items-center text-muted" aria-label="Leave (it's saved)">
           <X className="h-6 w-6" />

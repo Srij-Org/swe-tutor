@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { expectAccessible } from '../test/axe'
@@ -118,6 +118,36 @@ describe('Tip (a hint keyboards and screen readers can reach)', () => {
     fireEvent.focus(host)
     expect(tip.className).toContain('bottom-full') // room above: above, as before
     expect(tip.style.left).toBe('0px')
+    vi.unstubAllGlobals()
+  })
+
+  // The level countdown sits at the top of the session's scrolling column, under its header: opened
+  // above, the hint was cut off by the column (desktop) or hidden behind a sticky header (phone).
+  const rect = (left: number, top: number, width: number, height: number) =>
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+  const countdown = (outer: (tip: ReactNode) => ReactNode) => {
+    vi.stubGlobal('innerWidth', 1000)
+    const { container } = render(<>{outer(<Tip text="A level is learned after about this many more right answers">3 more right answers</Tip>)}</>)
+    const host = container.querySelector('[aria-describedby]') as HTMLElement
+    const tip = screen.getByRole('tooltip', { hidden: true })
+    host.getBoundingClientRect = () => rect(400, 210, 120, 16)
+    tip.getBoundingClientRect = () => rect(400, 100, 256, 110)
+    return { container, host, tip }
+  }
+
+  it('opens below when the scrolling box it is in would cut it off above', () => {
+    const { container, host, tip } = countdown((t) => <div data-testid="col" style={{ overflowY: 'auto' }}>{t}</div>)
+    ;(container.querySelector('[data-testid="col"]') as HTMLElement).getBoundingClientRect = () => rect(0, 120, 1000, 600)
+    fireEvent.mouseEnter(host)
+    expect(tip.className).toContain('top-full')
+    vi.unstubAllGlobals()
+  })
+
+  it('opens below when a sticky header covers the room above', () => {
+    const { container, host, tip } = countdown((t) => <><header data-tip-ceiling="" />{t}</>)
+    ;(container.querySelector('header') as HTMLElement).getBoundingClientRect = () => rect(0, 0, 1000, 120)
+    fireEvent.mouseEnter(host)
+    expect(tip.className).toContain('top-full')
     vi.unstubAllGlobals()
   })
 })
