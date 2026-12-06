@@ -219,3 +219,60 @@ def test_kept_cards_stay_archived_and_expired_ones_go(db, written):
     assert kept.expires_at is not None and kept.expires_at > datetime.now(UTC) + timedelta(days=29)
     assert lesson_help.prune_expired(db) == 1
     assert db.get(LessonHelp, expired.id) is None and db.get(LessonHelp, archived.id) is not None
+
+
+def test_the_check_question_is_graded_as_usual_and_leaves_mastery_alone(db, written, monkeypatch):
+    from swe_tutor.db.models import Attempt
+    from swe_tutor.engine import mastery
+    from swe_tutor.llm import grade
+
+    marked = []
+
+    def grade_with_claude(item, response, deep, context=None):
+        marked.append((item.id, response))
+        return grade.Outcome(0.5, "claude", {"verdict": "partially_correct", "explanation": "`>` replaces."})
+
+    monkeypatch.setattr(grade, "grade_with_claude", grade_with_claude)
+    lesson = _lesson(db)
+    help_ = _write(db, lesson)
+    before = mastery.get_or_create(db, "tool-shell", 1)
+    alpha, beta = before.alpha, before.beta
+
+    [shown] = lesson_help.as_dicts(db, [help_])
+    assert shown["check"]["id"] == help_.item_id and shown["check"]["kind"] == "short"
+    assert "reference_answer" not in shown["check"] and "rubric" not in shown["check"]  # never the answer
+    assert shown["checked"] is None
+
+    out = lesson_help.check(db, help_, {"text": "adds to it"})
+    assert marked == [(help_.item_id, {"text": "adds to it"})]
+    assert out["score"] == 0.5 and out["feedback"]["verdict"] == "partially_correct"
+    attempt = db.get(Attempt, out["attempt_id"])
+    assert attempt.context == "lesson_help" and attempt.item_id == help_.item_id and attempt.graded_by == "claude"
+    after = mastery.get_or_create(db, "tool-shell", 1)
+    assert (after.alpha, after.beta) == (alpha, beta)  # asking for help, and its check, don't touch mastery
+
+    [shown] = lesson_help.as_dicts(db, [help_])  # answered: shown with its result when the card is reopened
+    assert shown["checked"]["attempt_id"] == attempt.id and shown["checked"]["score"] == 0.5
+
+    dont_know = lesson_help.check(db, help_, {}, dont_know=True)
+    assert dont_know["score"] == 0.0 and dont_know["feedback"]["verdict"] == "dont_know"
+
+
+def test_a_card_without_a_check_question_has_nothing_to_answer(db, written):
+    _, queue = written
+    queue.append(card(check=None))
+    help_ = _write(db, _lesson(db))
+    [shown] = lesson_help.as_dicts(db, [help_])
+    assert shown["check"] is None
+    with pytest.raises(ValueError, match="no check question"):
+        lesson_help.check(db, help_, {"text": "x"})
+
+
+def test_a_rescore_leaves_out_help_check_answers(db, written, monkeypatch):
+    from swe_tutor.engine import rescore
+    from swe_tutor.llm import grade
+
+    monkeypatch.setattr(grade, "grade_with_claude", lambda *a, **k: grade.Outcome(1.0, "claude", {}))
+    help_ = _write(db, _lesson(db))
+    lesson_help.check(db, help_, {"text": "adds to the end"})
+    assert [e for e in rescore._replay_events(db) if e[2] == "answer"] == []

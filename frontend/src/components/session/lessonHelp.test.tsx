@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HelpCard, Lesson, Step } from '../../api'
+import type { HelpCard, ItemPayload, Lesson, Step } from '../../api'
 import { expectAccessible } from '../../test/axe'
 import { fakeServer } from '../../test/fakeServer'
 import { TOPIC } from '../../test/fixtures'
@@ -37,8 +37,11 @@ const card = (over: Partial<HelpCard> = {}): HelpCard => ({
   id: 100 + made, topic_id: TOPIC.id, level: 1, part: 'Truncating with >', kind: 'example', focus: '', round: 0,
   item_id: null, kept: false, expires_at: '2027-01-05T00:00:00Z', created_at: '2026-12-06T00:00:00Z', fits: true,
   better_kind: '', title: 'Another example', body_md: 'Writing `> out.txt` twice keeps only the second line.',
-  trace: null, chart: null, ...over,
+  trace: null, chart: null, check: null, checked: null, ...over,
 })
+
+const mcq: ItemPayload = { id: 900, kind: 'mcq', prompt: 'What does `> out.txt` do first?', level: 1, difficulty: 1,
+  choices: ['Appends', 'Empties the file'] }
 
 let server: ReturnType<typeof fakeServer>
 let stored: HelpCard[]
@@ -55,6 +58,7 @@ beforeEach(() => {
         kind: body?.kind as HelpCard['kind'],
         focus: String(body?.focus ?? ''),
         round: previous ? previous.round + 1 : 0,
+        check: body?.kind === 'compare' ? mcq : null,
         title: previous ? `Take ${previous.round + 2}` : 'Another example',
         trace: body?.kind === 'trace'
           ? { title: 'Two writes', columns: ['log.txt'], steps: [
@@ -64,6 +68,10 @@ beforeEach(() => {
       })
 
     }],
+    [/\/lesson-help\/\d+\/check/, (body) =>
+      body?.dont_know
+        ? { attempt_id: 6, score: 0, feedback: { verdict: 'dont_know', correct_choice: 1, explanation: '`>` truncates first.' }, mastery: null, newly_mastered: false, knocked_out: [] }
+        : { attempt_id: 5, score: 1, feedback: { verdict: 'correct', correct_choice: 1, explanation: '`>` truncates first.' }, mastery: null, newly_mastered: false, knocked_out: [] }],
     [/\/lesson-help\/\d+/, (body, url) => ({ ...card({ id: Number(url.split('/').pop()) }), ...body, expires_at: body?.kept ? null : 'x' })],
     [/\/lesson-breakdown\/42/, () => ({ concepts: [{ name: 'File descriptors', what: 'Where output goes', phrase: '' }] })],
   ])
@@ -185,5 +193,46 @@ describe('help on a lesson part', () => {
     expect(message).toContain('Another example')
     expect(message).toContain('keeps only the second line')
     expect(message).toContain('And with >>?')
+  })
+
+  it('asks its check question straight after the card, and marks your answer', async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: /Compare it/ }))
+    const check = await within(helpPanel()).findByRole('group', { name: 'Quick check' })
+    expect(within(check).getByText(/do first\?/)).toBeTruthy()
+    const mark = within(check).getByRole('button', { name: /^Check$/ }) as HTMLButtonElement
+    expect(mark.disabled).toBe(true) // nothing picked yet
+    fireEvent.click(within(check).getByRole('button', { name: /Empties the file/ }))
+    fireEvent.click(mark)
+    expect(await within(check).findByText('Correct')).toBeTruthy()
+    expect(within(check).getByText(/truncates first/)).toBeTruthy()
+    expect(server.sent(/\/lesson-help\/\d+\/check/)).toEqual([{ response: { choice: 1 }, dont_know: false, session_id: 1 }])
+    await expectAccessible()
+  })
+
+  it("lets you skip the check question, or say you don't know", async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: /Compare it/ }))
+    const panel = helpPanel()
+    fireEvent.click(within(await within(panel).findByRole('group', { name: 'Quick check' })).getByRole('button', { name: /Skip/ }))
+    expect(within(panel).queryByRole('group', { name: 'Quick check' })).toBeNull()
+    expect(server.sent(/\/check/)).toEqual([]) // nothing recorded
+    fireEvent.click(within(panel).getByRole('button', { name: /Check yourself/ })) // back when you want it
+    const check = within(panel).getByRole('group', { name: 'Quick check' })
+    fireEvent.click(within(check).getByRole('button', { name: /Don't know/ }))
+    expect(await within(check).findByText(/here's the answer/)).toBeTruthy()
+    expect(server.sent(/\/check/)[0]).toMatchObject({ dont_know: true })
+  })
+
+  it('shows how you did on a check question answered before', async () => {
+    stored = [card({ id: 9, check: mcq, checked: { attempt_id: 3, score: 0, feedback: { verdict: 'incorrect', correct_choice: 1 },
+      mastery: null, newly_mastered: false, knocked_out: [] } })]
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: /Help me get this \(1\)/ }))
+    const check = within(helpPanel()).getByRole('group', { name: 'Quick check' })
+    expect(within(check).getByText('Not quite')).toBeTruthy()
+    expect(within(check).queryByRole('button', { name: /^Check$/ })).toBeNull()
   })
 })

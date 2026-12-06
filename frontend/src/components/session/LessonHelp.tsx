@@ -5,15 +5,18 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookmarkCheck, BookmarkPlus, HelpCircle, Loader2, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, errorText, type HelpCard, type HelpKind } from '../../api'
+import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind } from '../../api'
+
 import { typing } from '../../focus'
 import { HELP_KINDS, helpLabel } from '../../labels'
 import { CLOUD } from '../../mode'
 import { Markdown } from '../Markdown'
 import { Button } from '../ui'
 import { HelpChart, TraceStepper } from './HelpVisuals'
+import { hasAnswer, initialDraft, ItemInput, toResponse, type Draft } from './ItemInputs'
+
 
 import { StepPaused } from './paused'
 
@@ -51,8 +54,10 @@ export function PartHelp({
   onOpenChange,
   onAsk,
   onCatchUp,
+  sessionId,
   children,
 }: {
+
   lessonId: number
   topicId: string
   level: number
@@ -67,7 +72,10 @@ export function PartHelp({
   onAsk?: (message: string) => void
   /** After the last rewrite: the catch-up on the ideas underneath ("New to me"). */
   onCatchUp?: () => void
+  /** The session it's in, recorded with a check question's answer. */
+  sessionId?: number
   children: ReactNode
+
 }) {
   const qc = useQueryClient()
   const cards = (useLessonHelp(topicId, level).data ?? []).filter((c) => c.part === skill)
@@ -221,7 +229,9 @@ export function PartHelp({
               onWrite={(kind) => write.mutate({ kind })}
               onAsk={onAsk && ((q) => onAsk(askMessage(current, skill, q)))}
               onCatchUp={onCatchUp}
+              sessionId={sessionId}
             />
+
           )}
         </aside>
       )}
@@ -248,9 +258,12 @@ function CardView({
   onWrite,
   onAsk,
   onCatchUp,
+  sessionId,
 }: {
   card: HelpCard
+  sessionId?: number
   writing: boolean
+
   onAgain: (unclear: string) => void
   onWrite: (kind: HelpKind) => void
   onAsk?: (question: string) => void
@@ -284,6 +297,8 @@ function CardView({
           Try {better.label.toLowerCase()} instead
         </Button>
       )}
+      {card.fits && card.check && <CheckQuestion card={card} item={card.check} sessionId={sessionId} />}
+
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         {card.kept ? (
           <button type="button" className="inline-flex items-center gap-1 text-good" onClick={() => save.mutate({ kept: false })}>
@@ -351,5 +366,111 @@ function CardView({
         </form>
       )}
     </article>
+  )
+}
+
+const CHECKED_TITLE: Record<string, string> = {
+  correct: 'Correct',
+  partially_correct: 'Partly right',
+  incorrect: 'Not quite',
+  dont_know: "That's fine: here's the answer",
+}
+
+/** The quick question written with a card, straight after it: answer it (marked as usual, though it
+ * doesn't count towards mastery), say you don't know, or skip it and come back to it. */
+function CheckQuestion({ card, item, sessionId }: { card: HelpCard; item: NonNullable<HelpCard['check']>; sessionId?: number }) {
+  const qc = useQueryClient()
+  const [skipped, setSkipped] = useState(false)
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(item))
+  const answer = useMutation({
+    meta: { inline: true },
+    mutationFn: (dontKnow: boolean) =>
+      api.post<AnswerResult>(`/lesson-help/${card.id}/check`, {
+        response: dontKnow ? {} : toResponse(item, draft),
+        dont_know: dontKnow,
+        session_id: sessionId ?? null,
+      }),
+    onSuccess: (result) =>
+      qc.setQueryData<HelpCard[]>(keyOf(card.topic_id, card.level), (now) =>
+        (now ?? []).map((c) => (c.id === card.id ? { ...c, checked: result } : c)),
+      ),
+  })
+  const result = answer.data ?? card.checked
+
+  if (skipped && !result)
+    return (
+      <button type="button" className="inline-flex items-center gap-1 text-xs text-muted hover:text-accent" onClick={() => setSkipped(false)}>
+        <ListChecks className="h-3.5 w-3.5" /> Check yourself
+      </button>
+    )
+  return (
+    <div role="group" aria-label="Quick check" className="space-y-2 rounded-lg border border-border p-3">
+      <p className="text-label font-medium text-muted">Quick check</p>
+      <Markdown className="prose-sm!">{item.prompt}</Markdown>
+      <ItemInput
+        item={item}
+        draft={draft}
+        setDraft={setDraft}
+        disabled={!!result || answer.isPending}
+        correctChoice={result?.feedback.correct_choice}
+        correctReason={result?.feedback.correct_reason}
+        correctCases={result?.feedback.correct_cases}
+        caseWhy={result?.feedback.case_why}
+      />
+      {result ? (
+        <CheckResult result={result} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="primary" loading={answer.isPending && answer.variables === false}
+            disabled={!hasAnswer(item, draft) || answer.isPending} onClick={() => answer.mutate(false)}>
+            Check
+          </Button>
+          <Button size="sm" variant="ghost" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
+            {"Don't know"}
+          </Button>
+          <button type="button" className="ml-auto text-xs text-muted hover:text-accent" onClick={() => setSkipped(true)}>
+            Skip
+          </button>
+        </div>
+      )}
+      {answer.error != null && <p className="text-xs text-bad">{errorText(answer.error)}</p>}
+    </div>
+  )
+}
+
+function CheckResult({ result }: { result: AnswerResult }) {
+  const f = result.feedback
+  const score = result.score ?? 0
+  const verdict = f.verdict ?? (score >= CORRECT_SCORE ? 'correct' : score >= PARTLY_SCORE ? 'partially_correct' : 'incorrect')
+  return (
+    <div aria-live="polite" className="space-y-2 text-sm">
+      <p
+        className={clsx(
+          'rounded-md px-2 py-1 font-medium',
+          verdict === 'correct' && 'bg-good-soft text-good',
+          verdict === 'partially_correct' && 'bg-warn-soft text-warn',
+          verdict === 'incorrect' && 'bg-bad-soft text-bad',
+          verdict === 'dont_know' && 'bg-surface-2',
+        )}
+      >
+        {CHECKED_TITLE[verdict] ?? 'Marked'}
+      </p>
+      {f.feedback && <Markdown className="prose-sm!">{f.feedback}</Markdown>}
+      {!!f.missing?.length && (
+        <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">
+          {f.missing.map((m) => (
+            <li key={m}>Missing: {m}</li>
+          ))}
+        </ul>
+      )}
+      {f.expected_output && verdict !== 'correct' && (
+        <pre className="overflow-x-auto rounded-md bg-surface-2 p-2 font-mono text-xs">{f.expected_output}</pre>
+      )}
+      {!!f.correct_lines?.length && verdict !== 'correct' && (
+        <pre className="overflow-x-auto rounded-md bg-surface-2 p-2 font-mono text-xs">{f.correct_lines.join('\n')}</pre>
+      )}
+      {f.reference_answer && verdict !== 'correct' && <Markdown className="prose-sm!">{f.reference_answer}</Markdown>}
+      {f.explanation && <Markdown className="prose-sm! text-muted">{f.explanation}</Markdown>}
+    </div>
   )
 }

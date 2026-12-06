@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from swe_tutor.db.models import Clarification, Lesson, LessonHelp
+from swe_tutor.db.models import Attempt, Clarification, Item, Lesson, LessonHelp
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import languages
 from swe_tutor.engine.graph import Graph
@@ -252,3 +252,79 @@ def as_dict(h: LessonHelp) -> dict[str, Any]:
         "expires_at": h.expires_at.isoformat() if h.expires_at else None,
         "created_at": h.created_at.isoformat(),
     }
+
+
+def as_dicts(db: Session, rows: list[LessonHelp]) -> list[dict[str, Any]]:
+    """Cards as the page shows them, each with its check question (never its answer) and your latest
+    answer to it, if any. Two queries however many cards (on the phone's Postgres each is a round trip)."""
+    from swe_tutor.engine.session import item_payload
+
+    ids = [h.item_id for h in rows if h.item_id is not None]
+    items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_(ids)))} if ids else {}
+    latest: dict[int, Attempt] = {}
+    if ids:
+        for a in db.scalars(
+            select(Attempt).where(Attempt.item_id.in_(ids), Attempt.context == CHECK_CONTEXT).order_by(Attempt.id)
+        ):
+            latest[a.item_id] = a
+    out = []
+    for h in rows:
+        item, a = items.get(h.item_id), latest.get(h.item_id)
+        out.append(
+            {
+                **as_dict(h),
+                "check": item_payload(item) if item is not None else None,
+                "checked": _result(a) if a is not None else None,
+            }
+        )
+    return out
+
+
+# Answers to a card's check question: graded and kept like any answer, but not evidence for mastery
+# (asking for help doesn't touch mastery, and an answer given straight after an explanation shows
+# little about what you'll remember; rescore._replay_events leaves them out too).
+CHECK_CONTEXT = "lesson_help"
+
+
+def _result(a: Attempt) -> dict[str, Any]:
+    return {
+        "attempt_id": a.id,
+        "item_id": a.item_id,
+        "score": a.score,
+        "feedback": a.feedback,
+        "mastery": None,
+        "newly_mastered": False,
+        "knocked_out": [],
+    }
+
+
+def check(
+    db: Session,
+    h: LessonHelp,
+    response: dict[str, Any],
+    dont_know: bool = False,
+    session_id: int | None = None,
+    duration_ms: int | None = None,
+) -> dict[str, Any]:
+    """Grade an answer to a card's check question through the usual grader, and record it."""
+    from swe_tutor.llm import grade
+
+    item = db.get(Item, h.item_id) if h.item_id is not None else None
+    if item is None:
+        raise ValueError("This card has no check question.")
+    db.commit()  # a written answer is marked by Claude: hold no write lock meanwhile
+    outcome = grade.grade(item, response, dont_know=dont_know)
+    a = Attempt(
+        item_id=item.id,
+        session_id=session_id,
+        context=CHECK_CONTEXT,
+        response=response,
+        dont_know=dont_know,
+        duration_ms=duration_ms,
+        score=outcome.score,
+        feedback=outcome.feedback,
+        graded_by=outcome.graded_by,
+    )
+    db.add(a)
+    db.flush()
+    return _result(a)
