@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session, object_session
 
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.concepts import Concept, concepts_by_topic, read_concepts
-from swe_tutor.curriculum.loader import GENERIC_LEVELS
+from swe_tutor.curriculum.subjects import LEVEL_TEMPLATES
 from swe_tutor.db.models import (
     Attempt,
     Catchup,
@@ -219,7 +219,7 @@ def _level_text(topic: Topic, level: int) -> str:
     """What a level means for this topic, without the 'Recall: ' style prefix; "" when the
     curriculum only has the generic wording (which says nothing about this topic)."""
     text = topic.levels.get(str(level), "").strip()
-    if level in GENERIC_LEVELS and text == GENERIC_LEVELS[level].format(name=topic.name):
+    if any(level in t and text == t[level].format(name=topic.name) for t in LEVEL_TEMPLATES.values()):
         return ""
     name = LEVEL_NAMES.get(level, "")
     return text[len(name) + 1:].strip() if text.lower().startswith(name.lower() + ":") else text

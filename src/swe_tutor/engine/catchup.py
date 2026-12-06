@@ -115,7 +115,8 @@ def plan(graph: Graph, source: Source, unfamiliar: list[dict[str, str]]) -> list
         + "\n\nThe curriculum (track id: name, then topic ids and names):\n\n" + "\n\n".join(outline)
         + f"\n\nCore concept names (also not usable as new topic names): {concept_names}"
     )
-    return llm.structured("catchup_plan", prompts.CATCHUP_PLANNER, request, CatchupPlanResult, max_tokens=6000).topics
+    return llm.structured("catchup_plan", prompts.CATCHUP_PLANNER, request, CatchupPlanResult, max_tokens=6000,
+                          topic=source.topic_id).topics
 
 
 def _slug(text: str) -> str:

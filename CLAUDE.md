@@ -36,7 +36,7 @@ for the phone). Frontend uses pnpm.
   both backends serve them.
   A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
   `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
-- Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix.
+- Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix (one per subject).
 - Topic targets are read from `Topic.target_level` (the graph), never from the YAML: the learner's
   depth plan (`curriculum/depth.py`, applied in `loader.sync_to_db`) rewrites them.
 - No daily session is empty: `session.start_daily` falls back to `keep_going_steps`. Code that
@@ -69,6 +69,13 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
 - **Schema**: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`. New NOT
   NULL columns get a `server_default`. Migrations only add things (the phone may run a commit behind
   or ahead), and the new head goes in `db/schema_head.py` (a test checks).
+- **Subjects** (`curriculum/subjects.py`, curriculum/README.md "Subjects"): software engineering is
+  the subject `swe` (the `curriculum/` folder itself); others are folders in `curriculum/subjects/`
+  or the learner's `data/subjects/`. Generic prompts say `{FIELD}`/`{EXPLAIN}`/`{DEPTH_LADDER}`
+  where the subject's wording goes; pass `topic=` to `llm.structured/text/stream` on any call about a
+  topic so its subject fills them (SWE's filled text must stay byte-identical, `tests/test_subjects.py`).
+  Interview, LeetCode, project, codebase and code-review prompts stay software engineering's. Only
+  `active_subjects` reach sessions (`Graph.idle`); SWE-only steps check that its tracks aren't idle.
 - **Curriculum**: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core
   concept); `tests/test_curriculum.py` validates both, and `curriculum/contrasts.yaml` (confusable pairs,
   one per anchor topic, for the `contrast` kind). Track ids that get special question kinds are

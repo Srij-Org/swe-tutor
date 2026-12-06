@@ -458,8 +458,9 @@ def _for_build(graph: Graph, topic_id: str) -> bool:
 def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
     from swe_tutor.db.settings_store import get_setting
 
-    if mastery.topic_edges(db).get(BUILD_GATE[0], 0) < BUILD_GATE[1] or BUILD_GATE[0] not in graph.topics:
-        return None
+    gate = graph.topics.get(BUILD_GATE[0])
+    if gate is None or gate.track_id in graph.idle or mastery.topic_edges(db).get(BUILD_GATE[0], 0) < BUILD_GATE[1]:
+        return None  # builds come with the software-engineering subject, once you can write functions
     learned = learned_levels(db, graph)
     if len(learned) - (get_setting(db, "learned_at_last_build") or 0) < BUILD_EVERY:
         return None
@@ -487,10 +488,10 @@ MAKE_EVERY = timedelta(hours=36)
 
 
 def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
+    if CODING_TRACK not in graph.tracks or CODING_TRACK in graph.idle:
+        return []
     edges = mastery.topic_edges(db)
-    learned = (
-        [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1] if CODING_TRACK in graph.tracks else []
-    )
+    learned = [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1]
     if not learned:
         return []
     last: dict[str, datetime] = {}  # when each topic was last in a coding block
@@ -527,6 +528,8 @@ def leetcode_step(db: Session, graph: Graph, topic_ids: list[str],
     """reach: `mastery.topic_edges_and_reach`'s, when the caller has it (two queries, not three)."""
     if cloud():
         return None  # pasting a solution and its review happen on the Mac
+    if CODING_TRACK not in graph.tracks or CODING_TRACK in graph.idle:
+        return None  # problems come with the software-engineering subject
     last = get_setting(db, "leetcode_step_at")
     if last and datetime.now(UTC) - scheduler._as_utc(datetime.fromisoformat(last)) < LEETCODE_EVERY:
         return None
@@ -2591,7 +2594,7 @@ def _submit_explanation(
             f"Depth requested: L{level} - {topic.levels.get(str(level), '')}\n\nLearner's explanation:\n{text}"
         )
         db.commit()
-        result = llm.structured("grade_deep", prompts.EXPLAIN_GRADER, prompt, GradeResult, max_tokens=4000)
+        result = llm.structured("grade_deep", prompts.EXPLAIN_GRADER, prompt, GradeResult, max_tokens=4000, topic=topic.id)
     feedback = result.model_dump()
     db.add(Explanation(topic_id=topic.id, level=level, text=text, score=result.score, feedback=feedback))
     # A good explanation is evidence of understanding at the level it was asked for.

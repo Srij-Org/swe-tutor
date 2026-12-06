@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from swe_tutor.capabilities import caps, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
+from swe_tutor.curriculum.subjects import SWE_ID
 from swe_tutor.db.base import get_db
-from swe_tutor.db.models import Project, ReviewUnit, StudySession, Track
+from swe_tutor.db.models import Project, ReviewUnit, StudySession, Subject, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
 from swe_tutor.engine import codebase, hard, interview, leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
@@ -208,6 +209,10 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             known = {t.id for t in db.scalars(select(Track))}
             if not isinstance(value, list) or any(t not in known for t in value):
                 raise ValueError("Strong tracks must be track ids from the curriculum")
+        if key == "active_subjects":
+            known = {sub.id for sub in db.scalars(select(Subject))} | {SWE_ID}
+            if not isinstance(value, list) or not value or any(sub not in known for sub in value):
+                raise ValueError("Choose at least one subject, from the ones you have")
         if key == "reminder_time" and not (isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value)):
             raise ValueError("The reminder time is HH:MM, like 19:30")
         if key == "shelved_tracks":

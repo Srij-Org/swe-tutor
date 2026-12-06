@@ -13,7 +13,9 @@ import yaml
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from swe_tutor.db.models import Prerequisite, Topic, Track
+from swe_tutor.curriculum import subjects
+from swe_tutor.curriculum.subjects import SubjectError, SubjectSpec
+from swe_tutor.db.models import Prerequisite, Subject, Topic, Track
 
 log = logging.getLogger(__name__)
 
@@ -29,13 +31,8 @@ IMPORTED_TRACK = "imported-track.yaml"
 DRILL_TRACKS = frozenset({"interviewing"})
 DRILL_TOPIC_PREFIX = "iv-"
 
-GENERIC_LEVELS = {
-    1: "Recall: define the key terms and facts about {name}.",
-    2: "Explain: explain how {name} works and why, in your own words.",
-    3: "Apply: use {name} to solve a concrete problem, or write/trace code with it.",
-    4: "Analyse: compare tradeoffs and explain how {name} behaves at scale and under failure.",
-    5: "Design: design a solution using {name} under real constraints and justify the choices.",
-}
+# The generic level wording of a hands-on subject (a theory subject's is subjects.THEORY_LEVELS).
+GENERIC_LEVELS = subjects.HANDS_ON_LEVELS
 
 
 class CurriculumError(ValueError):
@@ -79,6 +76,11 @@ class TrackSpec:
     topics: list[TopicSpec]
     language: str | None = None       # the language this track's code is written in
     teaches_language: bool = False    # the one track that teaches it (curriculum/README.md)
+    subject: SubjectSpec | None = None  # the subject whose folder it's in (software engineering if none)
+
+    @property
+    def subject_id(self) -> str:
+        return self.subject.id if self.subject is not None else subjects.SWE_ID
 
 
 def _parse_prereq(raw: str | dict, default_level: int) -> PrereqSpec:
@@ -91,7 +93,8 @@ def _parse_prereq(raw: str | dict, default_level: int) -> PrereqSpec:
 
 
 def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, default_required: int,
-                 default_levels: dict | None = None) -> TopicSpec:
+                 default_levels: dict | None = None, subject: SubjectSpec | None = None,
+                 track_language: str | None = None) -> TopicSpec:
     for key in ("id", "name"):
         if key not in t:
             raise CurriculumError(f"topic in track '{track_id}' is missing '{key}'")
@@ -99,8 +102,11 @@ def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, 
     # A track's own wording for its levels (default_levels), else the generic ladder.
     for lvl, template in (default_levels or {}).items():
         levels.setdefault(str(lvl), str(template).format(name=t["name"]))
-    for lvl, template in GENERIC_LEVELS.items():
+    for lvl, template in (subject.levels if subject is not None else GENERIC_LEVELS).items():
         levels.setdefault(str(lvl), template.format(name=t["name"]))
+    language = str(t["language"]) if t.get("language") else None
+    if language is None and track_language is None and subject is not None and subject.theory:
+        language = "none"  # a theory subject's topics have no code unless a track or topic says so
     return TopicSpec(
         id=t["id"],
         track_id=track_id,
@@ -113,20 +119,21 @@ def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, 
         prereqs=[_parse_prereq(p, default_required) for p in t.get("prereqs", [])],
         files=[str(f) for f in t.get("files", [])],
         lab=str(t["lab"]) if t.get("lab") else None,
-        language=str(t["language"]) if t.get("language") else None,
+        language=language,
         added_on=str(t["added"]) if t.get("added") else None,
         added_from=str(t["because"]) if t.get("because") else None,
     )
 
 
-def parse_track(data: dict) -> TrackSpec:
+def parse_track(data: dict, subject: SubjectSpec | None = None) -> TrackSpec:
     for key in ("id", "name", "topics"):
         if key not in data:
             raise CurriculumError(f"track is missing '{key}'")
     default_target = int(data.get("default_target_level", 3))
     default_required = int(data.get("default_required_level", 2))
     default_levels = data.get("default_levels") or None
-    topics = [_parse_topic(t, data["id"], i, default_target, default_required, default_levels)
+    language = str(data["language"]) if data.get("language") else None
+    topics = [_parse_topic(t, data["id"], i, default_target, default_required, default_levels, subject, language)
               for i, t in enumerate(data["topics"])]
     return TrackSpec(
         id=data["id"],
@@ -136,8 +143,9 @@ def parse_track(data: dict) -> TrackSpec:
         weight=float(data.get("weight", 1.0)),
         diagnostic_level=int(data.get("diagnostic_level", 2)),
         topics=topics,
-        language=str(data["language"]) if data.get("language") else None,
+        language=language,
         teaches_language=bool(data.get("teaches_language", False)),
+        subject=subject,
     )
 
 
@@ -167,7 +175,7 @@ def merge_custom(tracks: list[TrackSpec], entries: list[dict]) -> list[TrackSpec
         track = by_id.get(e.get("track", ""))
         if track is None:
             raise CurriculumError(f"custom topic '{e.get('id')}' names unknown track '{e.get('track')}'")
-        added.append(_parse_topic(e, track.id, 0, 3, 2))
+        added.append(_parse_topic(e, track.id, 0, 3, 2, subject=track.subject, track_language=track.language))
     topics = {t.id: t for track in tracks for t in track.topics} | {t.id: t for t in added}
     for e in entries:
         for req in e.get("required_by", []):
@@ -317,30 +325,60 @@ def language_gaps(tracks: list[TrackSpec]) -> list[str]:
     return problems
 
 
+def _subject_tracks(folder: Path, subject: SubjectSpec) -> list[TrackSpec]:
+    tracks = []
+    for path in sorted((folder / "tracks").glob("*.yaml")):
+        with path.open(encoding="utf-8") as f:
+            try:
+                tracks.append(parse_track(yaml.safe_load(f), subject))
+            except CurriculumError as e:
+                raise CurriculumError(f"{subject.id}/{path.name}: {e}") from e
+    return tracks
+
+
 def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
                 additions: Path | None = None) -> list[TrackSpec]:
-    """The curriculum: track files, custom topics, and the learner's additions file if given.
+    """The curriculum: every subject's track files, custom topics, and the learner's additions file
+    if given.
 
     `additions` is always passed explicitly (never read from settings here), so tests can't
     pick up a learner's real data. Every caller that syncs the database must pass it, or the
-    learner's topics would lose their prerequisite edges. It also brings in the codebases you
-    study: each imported repo's track in the `repos/` folder beside it (repo_tracks).
+    learner's topics would lose their prerequisite edges. Its folder also holds the subjects the
+    learner added (`subjects/`) and the codebases they study (`repos/`, repo_tracks).
     """
-    files = sorted((curriculum_dir / "tracks").glob("*.yaml"))
-    if not files:
+    data_dir = additions.parent if additions is not None else None
+    try:
+        found = subjects.subject_dirs(curriculum_dir, data_dir)
+    except SubjectError as e:
+        raise CurriculumError(str(e)) from e
+    tracks: list[TrackSpec] = []
+    for subject, folder, builtin in found:
+        if builtin:
+            tracks += _subject_tracks(folder, subject)
+    if not tracks:
         raise CurriculumError(f"no track files found in {curriculum_dir / 'tracks'}")
-    tracks = []
-    for path in files:
-        with path.open(encoding="utf-8") as f:
-            try:
-                tracks.append(parse_track(yaml.safe_load(f)))
-            except CurriculumError as e:
-                raise CurriculumError(f"{path.name}: {e}") from e
+    for subject, folder, builtin in found:
+        if builtin:
+            continue
+        # A subject the learner added that doesn't fit is left out with a warning, never stopping the app.
+        try:
+            own = _subject_tracks(folder, subject)
+            validate(tracks + own)
+        except (CurriculumError, yaml.YAMLError, KeyError, TypeError, ValueError) as e:
+            log.warning("subject %s left out of the curriculum: %s", subject.id, e)
+            continue
+        tracks += own
     merge_custom(tracks, read_custom_topics(curriculum_dir, additions) + (extra_custom or []))
     validate(tracks)
     if additions is not None:
         tracks += repo_tracks(additions.parent / "repos", tracks)
     return tracks
+
+
+def read_subjects(curriculum_dir: Path, additions: Path | None = None) -> list[SubjectSpec]:
+    """Every subject, in order: the curriculum's, then the learner's that could be read."""
+    found = subjects.subject_dirs(curriculum_dir, additions.parent if additions is not None else None)
+    return sorted((s for s, _, _ in found), key=lambda s: (s.order, s.id))
 
 
 # Hands-on labs (Practice -> Labs): a topic's `lab:` says its questions are done for real.
@@ -408,9 +446,23 @@ def _drop_unused_removed_topics(db: Session, current: set[str]) -> None:
 
 
 def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
-    """Upsert tracks/topics and replace prerequisite edges. Returns counts."""
+    """Upsert subjects/tracks/topics and replace prerequisite edges. Returns counts."""
+    seen: dict[str, SubjectSpec] = {}
+    for track in tracks:
+        spec = track.subject or subjects.parse_subject({"id": subjects.SWE_ID})
+        seen.setdefault(spec.id, spec)
+    for spec in seen.values():
+        srow = db.get(Subject, spec.id) or Subject(id=spec.id)
+        srow.name = spec.name
+        srow.description = spec.description
+        srow.style = spec.style
+        srow.order_index = spec.order
+        srow.builtin = spec.builtin
+        srow.data = spec.data
+        db.add(srow)
     for track in tracks:
         row = db.get(Track, track.id) or Track(id=track.id)
+        row.subject_id = track.subject_id
         row.name = track.name
         row.description = track.description
         row.order_index = track.order_index

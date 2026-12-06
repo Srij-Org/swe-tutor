@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swe_tutor.curriculum.subjects import SWE_ID
 from swe_tutor.db.models import Prerequisite, Setting, Topic, Track
 
 
@@ -28,11 +29,15 @@ class Graph:
     # open-topic limit, their reviews still coming.
     shelved: set[str] = field(default_factory=set)
     parked: set[str] = field(default_factory=set)
+    # Tracks of subjects you aren't studying (the `active_subjects` setting): left alone like shelved
+    # ones, but not listed as shelved.
+    idle: set[str] = field(default_factory=set)
 
     def active(self, topic_id: str) -> bool:
-        """A topic sessions may teach or review: in the curriculum and not on a shelved track."""
+        """A topic sessions may teach or review: in the curriculum, not on a shelved track, and in a
+        subject you're studying."""
         topic = self.topics.get(topic_id)
-        return topic is not None and topic.track_id not in self.shelved
+        return topic is not None and topic.track_id not in self.shelved and topic.track_id not in self.idle
 
     def ancestors(self, topic_id: str) -> set[str]:
         """All transitive prerequisites (excluding the topic itself)."""
@@ -66,9 +71,12 @@ class Graph:
 def load_graph(db: Session) -> Graph:
     topics = {t.id: t for t in db.scalars(select(Topic))}
     tracks = {t.id: t for t in db.scalars(select(Track))}
-    chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(("shelved_tracks", "parked_topics"))))}
+    keys = ("shelved_tracks", "parked_topics", "active_subjects")
+    chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
+    studying = set(chosen.get("active_subjects") or [SWE_ID])
     graph = Graph(topics=topics, tracks=tracks, shelved=set(chosen.get("shelved_tracks") or []),
-                  parked=set(chosen.get("parked_topics") or []))
+                  parked=set(chosen.get("parked_topics") or []),
+                  idle={t.id for t in tracks.values() if (t.subject_id or SWE_ID) not in studying})
     for p in db.scalars(select(Prerequisite)):
         edge = Edge(p.prereq_id, p.topic_id, p.required_level, p.weight)
         graph.prereqs.setdefault(p.topic_id, []).append(edge)

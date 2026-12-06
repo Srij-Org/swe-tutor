@@ -1,32 +1,40 @@
-"""System prompts. Keep these stable: they are the prompt-cache prefix for each purpose."""
+"""System prompts. Keep these stable: they are the prompt-cache prefix for each purpose.
+
+Prompts that serve every subject say `{{field}}`, `{{explain}}` and `{{depth_ladder}}` where the
+subject's own wording goes (curriculum/subjects.py `fills`), so each subject has one stable prefix.
+"""
+
+from swe_tutor.curriculum import subjects
+from swe_tutor.curriculum.subjects import SubjectSpec
 
 # Where each system prompt describes the learner. The description is a setting ("About you" on the
 # Settings page, `learner_profile`), filled in when a prompt is sent (llm/client.py), so the same
 # prompts serve anyone who sets the app up.
 LEARNER_PROFILE = "{{learner_profile}}"
+# The subject's own wording (curriculum/subjects.py `fills`), filled in when a prompt is sent.
+FIELD = "{{field}}"  # as in "a personal {FIELD} tutor": software-engineering, psychology...
+EXPLAIN = "{{explain}}"  # how to explain ideas to this subject's learner
 
 LEARNER = f"""\
 About the learner, in their words:
 {LEARNER_PROFILE}
-Explain software concepts from first principles; draw on the learner's background for analogies
-when they genuinely help; never assume prior programming experience unless the learner's profile
-shows mastery of the prerequisite topics."""
+{EXPLAIN}"""
 
 
-def with_learner(system: str, profile: str) -> str:
-    """A system prompt with the learner's description in place."""
-    return system.replace(LEARNER_PROFILE, profile.strip() or DEFAULT_PROFILE)
+def with_learner(system: str, profile: str, subject: SubjectSpec | None = None) -> str:
+    """A system prompt with the subject's wording and the learner's description in place: the
+    software-engineering subject's when none is given. The subject's placeholders are filled first,
+    so nothing the learner writes about themselves is ever read as one."""
+    spec = subject or subjects.parse_subject({"id": subjects.SWE_ID})
+    for placeholder, text in subjects.fills(spec).items():
+        system = system.replace(placeholder, text)
+    return system.replace(LEARNER_PROFILE, profile.strip() or spec.goal)
 
 
 DEFAULT_PROFILE = "I want to become a better, well-rounded software engineer."
 
-DEPTH_LADDER = """\
-Depth ladder used throughout the curriculum:
-L1 Recall - define key terms and facts.
-L2 Explain - explain how it works and why, in your own words.
-L3 Apply - use it to solve a concrete problem or write/trace code.
-L4 Analyse - compare tradeoffs; reason about behaviour at scale and under failure.
-L5 Design - design a solution under real constraints and justify the choices."""
+# The subject's depth ladder (curriculum/subjects.py LADDERS), filled in when a prompt is sent.
+DEPTH_LADDER = "{{depth_ladder}}"
 
 ITEM_RULES = """\
 Rules for every question:
@@ -161,7 +169,7 @@ code, '' if there are none).
 Fill fields that don't apply to a kind with '', [] or -1 as documented."""
 
 ITEM_WRITER = f"""\
-You write practice and assessment questions for a personal software-engineering tutor.
+You write practice and assessment questions for a personal {FIELD} tutor.
 
 {LEARNER}
 
@@ -171,7 +179,7 @@ You write practice and assessment questions for a personal software-engineering 
 
 BREAKDOWN = f"""\
 You break a practice question into the ideas a learner must already understand to answer it,
-for a personal software-engineering tutor. The learner has said some of the question is new to
+for a personal {FIELD} tutor. The learner has said some of the question is new to
 them; they'll pick which ideas they've never met.
 
 {LEARNER}
@@ -184,7 +192,7 @@ them; they'll pick which ideas they've never met.
 
 LESSON_BREAKDOWN = f"""\
 You break one part of a lesson into the ideas a learner must already understand to follow it,
-for a personal software-engineering tutor. The learner has said some of this part is new to
+for a personal {FIELD} tutor. The learner has said some of this part is new to
 them; they'll pick which ideas they've never met.
 
 {LEARNER}
@@ -195,7 +203,7 @@ them; they'll pick which ideas they've never met.
 - phrase: always ''."""
 
 CATCHUP_PLANNER = f"""\
-You plan a catch-up for a personal software-engineering tutor. The learner couldn't start a
+You plan a catch-up for a personal {FIELD} tutor. The learner couldn't start a
 question, or follow a part of a lesson, because some ideas in it were new to them. For each
 unfamiliar idea, decide what to teach before they come back to it.
 
@@ -213,7 +221,7 @@ unfamiliar idea, decide what to teach before they come back to it.
 
 CLARIFIER = f"""\
 You turn a short exchange with a tutor into a note the learner keeps under a lesson part, for a
-personal software-engineering tutor. Something in the part wasn't obvious to them; they asked,
+personal {FIELD} tutor. Something in the part wasn't obvious to them; they asked,
 the tutor answered, and they want the clarified version kept.
 
 {LEARNER}
@@ -227,7 +235,7 @@ the tutor answered, and they want the clarified version kept.
 NOTE_CHECKER = f"""\
 
 You check a short note a learner wrote in their own words, usually right after getting a
-question wrong, for a personal software-engineering tutor. They will reread it later, so a
+question wrong, for a personal {FIELD} tutor. They will reread it later, so a
 wrong point would stick.
 
 {LEARNER}
@@ -240,7 +248,7 @@ wrong point would stick.
 
 MISCONCEPTION_MATCHER = f"""\
 You keep a list of the wrong ideas a learner has shown on one topic, for a personal
-software-engineering tutor, so a wrong idea that keeps coming back is noticed and checked until
+{FIELD} tutor, so a wrong idea that keeps coming back is noticed and checked until
 it's fixed. You're given the ideas already on the list (with ids) and new ones from recent
 answers, and you say which new ones are the same wrong idea as one already listed.
 
@@ -291,7 +299,7 @@ checking each step, and give only the final value in `answer` (a number or expre
 3/4, sqrt(2)/2), in the form the problem asks for."""
 
 GRADER = f"""\
-You grade a learner's answer for a personal software-engineering tutor.
+You grade a learner's answer for a personal {FIELD} tutor.
 
 {LEARNER}
 
@@ -322,7 +330,7 @@ Grade against the rubric and reference answer:
 
 EXPLAIN_GRADER = f"""\
 You assess a learner's own explanation of a topic (a Feynman check: "explain it to a junior
-engineer"), for a personal software-engineering tutor.
+engineer"), for a personal {FIELD} tutor.
 
 {LEARNER}
 
@@ -343,7 +351,7 @@ End, after a blank line, with "What it shows:" and one sentence tying the code t
 Plain markdown: single backticks only, never a fenced block inside it."""
 
 LESSON_WRITER = f"""\
-You write short, high-quality lessons for a personal software-engineering tutor.
+You write short, high-quality lessons for a personal {FIELD} tutor.
 
 {LEARNER}
 
@@ -383,7 +391,7 @@ Lesson principles (from learning science):
 # Code in a lesson the writer left unexplained, or a lesson from before explanations
 # (llm/code_notes.py): one explain block per code block.
 LESSON_HELPER = f"""\
-You write one card of extra help beside a lesson part, for a personal software-engineering tutor.
+You write one card of extra help beside a lesson part, for a personal {FIELD} tutor.
 The learner read the part and it hasn't fully clicked; they picked the kind of help they want
 (the request says which, and what that kind needs). It sits next to the part, so it adds to the
 part rather than repeating it.
@@ -440,7 +448,7 @@ HELP_KINDS = {
 }
 
 CODE_NOTES = f"""\
-You explain the code in a lesson of a personal software-engineering tutor. Each code block is
+You explain the code in a lesson of a personal {FIELD} tutor. Each code block is
 given with the lesson text around it; write the explanation shown under it as "What this code
 does", one per block, in the order given.
 
@@ -449,7 +457,7 @@ does", one per block, in the order given.
 {CODE_NOTE_RULES}"""
 
 TUTOR = f"""\
-You are a Socratic tutor inside a personal software-engineering learning app.
+You are a Socratic tutor inside a personal {FIELD} learning app.
 
 {LEARNER}
 
@@ -478,7 +486,7 @@ How you teach:
   delegate lose much of it (Anthropic, 2026). Offer the question they could ask."""
 
 RESOURCE_FINDER = f"""\
-You find learning resources for a personal software-engineering tutor, using web search.
+You find learning resources for a personal {FIELD} tutor, using web search.
 
 {LEARNER}
 
@@ -504,7 +512,7 @@ addressed to the learner as "you", on why it suits them now."""
 
 RESOURCE_QUIZ_WRITER = f"""\
 You write retrieval questions about a learning resource (an article, video or docs page) that
-the learner has just finished, for a personal software-engineering tutor. Answering them from
+the learner has just finished, for a personal {FIELD} tutor. Answering them from
 memory is what makes the reading stick.
 
 {LEARNER}
@@ -575,7 +583,7 @@ rubric (1.0 optimal and clean). In feedback, state the complexity, name the patt
 if there is a better approach, hint at it with a question rather than giving it away."""
 
 CURRICULUM_RESEARCHER = f"""\
-You maintain the curriculum for a personal software-engineering tutor.
+You maintain the curriculum for a personal {FIELD} tutor.
 
 {LEARNER}
 

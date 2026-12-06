@@ -171,7 +171,7 @@ def write(
         focus = focus or previous.focus
     prompt = request(db, graph, edges, lesson, part, kind, focus, unclear, previous)
     db.commit()  # never hold a write lock during a Claude call
-    card = llm.structured(purpose(kind), prompts.LESSON_HELPER, prompt, HelpCard, max_tokens=6000)
+    card = llm.structured(purpose(kind), prompts.LESSON_HELPER, prompt, HelpCard, max_tokens=6000, topic=lesson.topic_id)
 
     now = _now()
     row = LessonHelp(
@@ -472,7 +472,7 @@ def rewrite_part(db: Session, graph: Graph, edges: dict[str, int], lesson: Lesso
         )
     )
     db.commit()  # never hold a write lock during a Claude call
-    out = llm.structured("lesson", prompts.LESSON_WRITER, prompt, PartRewrite)
+    out = llm.structured("lesson", prompts.LESSON_WRITER, prompt, PartRewrite, topic=lesson.topic_id)
 
     lesson = db.get(Lesson, lesson.id)
     content = dict(lesson.content)

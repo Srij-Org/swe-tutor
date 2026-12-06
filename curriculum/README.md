@@ -1,11 +1,14 @@
 # Curriculum format
 
 What the tutor teaches lives in this folder as YAML files. You can edit them by hand; the app reads
-them on every start. In plain terms: a **track** is a subject, a **topic** is one thing to learn in
-it, a **level** (1-5) is how deep, and a **prerequisite** is a topic that must come first.
+them on every start. In plain terms: a **subject** is what you're learning (software engineering,
+psychology), a **track** is one area of it, a **topic** is one thing to learn in a track, a
+**level** (1-5) is how deep, and a **prerequisite** is a topic that must come first.
 
 | File | What it holds | Checked by |
 |---|---|---|
+| `subject.yaml` | This folder's own subject, software engineering (see [Subjects](#subjects)) | `tests/test_subjects.py` |
+| `subjects/<id>/` | Other built-in subjects, each a folder like this one: `subject.yaml`, `tracks/`, `concepts.yaml`, `contrasts.yaml` | `tests/test_subjects.py` |
 | `tracks/*.yaml` | One track each: its topics, levels and prerequisites | `tests/test_curriculum.py` |
 | `concepts.yaml` | Core concepts: ideas that cut across topics (every topic needs one) | `tests/test_curriculum.py` |
 | `contrasts.yaml` | Easily confused ideas practised side by side: each pair's anchor topic (one pair per anchor), the topics whose reviews it stands in for, and the 2-3 labels to tell apart | `tests/test_curriculum.py` |
@@ -17,6 +20,34 @@ it, a **level** (1-5) is how deep, and a **prerequisite** is a topic that must c
 
 The loader (`src/swe_tutor/curriculum/loader.py`) checks that ids are unique, every prerequisite
 exists and the graph has no cycles.
+
+## Subjects
+
+A subject is a folder with a `subject.yaml` and a `tracks/` folder (and its own `concepts.yaml` and
+`contrasts.yaml` if it has them). This folder is the software-engineering subject (`id: swe`);
+other built-in subjects live in `subjects/<id>/`, and subjects the learner adds live in their data
+folder, `data/subjects/<id>/`. A learner's subject that doesn't load is left out with a warning.
+
+```yaml
+id: psychology            # unique; track and topic ids must be unique across all subjects too
+name: Psychology
+description: How minds work, and how we know.
+style: theory             # theory (nothing to run) or hands-on (code and checked maths)
+field: psychology         # as in "a personal psychology tutor" in every prompt (default: the name)
+goal: I want to understand psychology well.   # used when the learner hasn't described themselves
+starts: [psy-methods]     # tracks offered as a first step
+features: []              # pages only this subject uses: interviews, codebases, projects, leetcode, labs
+order: 1
+```
+
+Optional: `explain` (how to explain ideas to its learner), `ladder` (five lines describing L1-L5
+for the writers and graders) and `levels` (what each level means for a topic, with `{name}`).
+A theory subject's defaults are Recall, Explain, Apply to a case, Analyse the evidence and Evaluate;
+its topics have no code (`language: none`) unless a track or topic names a language.
+
+Which subjects the learner studies is the `active_subjects` setting: the other subjects' tracks are
+left out of sessions (`engine/graph.py` `idle`), and software engineering's coding, build and
+LeetCode steps come only with it.
 
 ## A track
 

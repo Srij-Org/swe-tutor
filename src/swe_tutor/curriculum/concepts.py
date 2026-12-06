@@ -1,4 +1,4 @@
-"""Core concepts (curriculum/concepts.yaml): cross-cutting ideas that link topics together.
+"""Core concepts (each subject's concepts.yaml): cross-cutting ideas that link topics together.
 
 They aren't stored in the database: they only shape the Obsidian vault, where each concept
 is a note linked to every topic that uses it. A topic added later (curriculum research) joins
@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.loader import CurriculumError, read_custom_topics
 
 
@@ -23,11 +24,16 @@ class Concept:
 
 
 def read_concepts(curriculum_dir: Path, additions: Path | None = None) -> list[Concept]:
-    """The core concepts, with the topics added later that joined them (unknown ids are ignored)."""
-    path = curriculum_dir / "concepts.yaml"
-    if not path.exists():
+    """The core concepts of every subject, with the topics added later that joined them (unknown
+    ids are ignored). The learner's own subjects are included when `additions` is given."""
+    concepts: list[Concept] = []
+    data_dir = additions.parent if additions is not None else None
+    for _, folder, _ in subjects.subject_dirs(curriculum_dir, data_dir):
+        path = folder / "concepts.yaml"
+        if path.exists():
+            concepts += _read(path, path.stat().st_mtime)
+    if not concepts:
         return []
-    concepts = _read(path, path.stat().st_mtime)
     joined: dict[str, list[str]] = {}
     for entry in read_custom_topics(curriculum_dir, additions):
         for cid in entry.get("core_concepts", []):

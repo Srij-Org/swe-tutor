@@ -71,6 +71,9 @@ DEFAULTS: dict[str, Any] = {
     # Tracks where you already have a strong background: their lessons from L2 up have you try first
     # (engine/session.py choose_style).
     "strong_tracks": [],
+    # The subjects you're studying (curriculum/subjects.py): the others' tracks are left alone, like
+    # shelved ones (engine/graph.py), and their pages hidden.
+    "active_subjects": ["swe"],
     "monthly_budget_usd": 100.0,
     # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed
     # days, Lally et al., 2010). 420 is about an hour a day.

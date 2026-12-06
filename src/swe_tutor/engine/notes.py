@@ -150,7 +150,7 @@ def check(note_id: int) -> None:
         text = note.text
         db.commit()  # never hold a write lock during a Claude call
         result = llm.structured("note_check", prompts.NOTE_CHECKER, f"{context}\nThe learner's note:\n{text}",
-                                NoteCheck, max_tokens=1500)
+                                NoteCheck, max_tokens=1500, topic=topic.id)
         note = db.get(LearnerNote, note_id)
         if note is not None and note.text == text:  # not edited in the meantime
             note.check = {"ok": result.ok, "comment": result.comment.strip(),

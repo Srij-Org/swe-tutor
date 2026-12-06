@@ -795,7 +795,7 @@ def generate_items(
     phone: bool = False,
 ) -> list[Item]:
     prompt = item_request(db, graph, edges, topic_id, level, kinds, n, phone=phone)
-    batch = llm.structured(purpose, prompts.ITEM_WRITER, prompt, ItemBatch)
+    batch = llm.structured(purpose, prompts.ITEM_WRITER, prompt, ItemBatch, topic=topic_id)
     return store_items(db, topic_id, level, kinds, batch, llm._config(purpose)[0], phone=phone,
                        track_id=graph.topics[topic_id].track_id)
 
@@ -1037,7 +1037,7 @@ def select_retest(db: Session, graph: Graph, attempt_id: int, exclude: set[int])
 
 def write_retest(db: Session, graph: Graph, attempt: Attempt) -> list[Item]:
     prompt, kinds = retest_request(db, graph, attempt)
-    batch = llm.structured("generate_items", prompts.ITEM_WRITER, prompt, ItemBatch)
+    batch = llm.structured("generate_items", prompts.ITEM_WRITER, prompt, ItemBatch, topic=attempt.item.topic_id)
     rows = store_items(db, attempt.item.topic_id, attempt.item.level, kinds, batch, llm._config("generate_items")[0])
     for row in rows:
         row.data = {**row.data, "retest_of": attempt.id}
@@ -1075,7 +1075,7 @@ def build_request(db: Session, graph: Graph, topics: list[str]) -> str:
 
 
 def write_build(db: Session, graph: Graph, topics: list[str], primary: str) -> list[Item]:
-    batch = llm.structured("generate_items", prompts.ITEM_WRITER, build_request(db, graph, topics), ItemBatch)
+    batch = llm.structured("generate_items", prompts.ITEM_WRITER, build_request(db, graph, topics), ItemBatch, topic=primary)
     rows = store_items(db, primary, 3, ["code"], batch, llm._config("generate_items")[0])
     for row in rows:
         row.data = {**row.data, "build_topics": topics}
@@ -1110,7 +1110,7 @@ def breakdown(db: Session, graph: Graph, item: Item) -> list[dict]:
     topic = graph.topics[item.topic_id]
     prompt = (f"Topic: {topic.name} - {topic.summary}\nLevel: L{item.level}\n\nQuestion:\n{item.prompt}"
               + (f"\n\nOptions: {' | '.join(item.data.get('choices', []))}" if item.kind in ("mcq", "two_tier") else ""))
-    result = llm.structured("breakdown", prompts.BREAKDOWN, prompt, Breakdown, max_tokens=2000)
+    result = llm.structured("breakdown", prompts.BREAKDOWN, prompt, Breakdown, max_tokens=2000, topic=item.topic_id)
     concepts = [{**c.model_dump(), "phrase": usable_phrase(c.phrase, item.prompt)} for c in result.concepts[:6]]
     item.data = {**item.data, "concepts": concepts}
     flag_modified(item, "data")
@@ -1148,7 +1148,8 @@ def lesson_breakdown(db: Session, graph: Graph, lesson, part: int | None) -> lis
         return holder["concepts"]
     topic = graph.topics[lesson.topic_id]
     prompt = f"Topic: {topic.name} - {topic.summary}\nLevel: L{lesson.level}\n\nThe lesson part:\n{part_text(content, part)}"
-    result = llm.structured("breakdown", prompts.LESSON_BREAKDOWN, prompt, Breakdown, max_tokens=2000)
+    result = llm.structured("breakdown", prompts.LESSON_BREAKDOWN, prompt, Breakdown, max_tokens=2000,
+                            topic=lesson.topic_id)
     concepts = [{**c.model_dump(), "phrase": ""} for c in result.concepts[:6]]
     if part is None:
         lesson.content = {**content, "concepts": concepts}
@@ -1187,7 +1188,7 @@ def resource_request(db: Session, graph: Graph, resource: Resource, n: int) -> s
 def resource_items(db: Session, graph: Graph, resource: Resource, n: int = 4) -> list[Item]:
     """Write and store retrieval questions about a resource the learner finished."""
     prompt = resource_request(db, graph, resource, n)
-    batch = llm.structured("generate_items", prompts.RESOURCE_QUIZ_WRITER, prompt, ItemBatch)
+    batch = llm.structured("generate_items", prompts.RESOURCE_QUIZ_WRITER, prompt, ItemBatch, topic=resource.topic_id)
     model = llm._config("generate_items")[0]
     rows = []
     for g in batch.items:
@@ -1379,5 +1380,5 @@ def get_lesson(
         raise LLMError(f"This codebase has no lesson for {graph.topics[topic_id].name} L{level} yet: ask Claude Code "
                        "to top it up (its page says how).")
     prompt = lesson_request(db, graph, edges, topic_id, level, notes, since=since)
-    content = llm.structured("lesson", prompts.LESSON_WRITER, prompt, LessonContent)
+    content = llm.structured("lesson", prompts.LESSON_WRITER, prompt, LessonContent, topic=topic_id)
     return store_lesson(db, topic_id, level, style, content, llm._config("lesson")[0])
