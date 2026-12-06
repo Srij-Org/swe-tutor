@@ -110,13 +110,31 @@ those are the mistakes most worth fixing.
   and answer, and you can edit it before saving. It then stays folded under that part of the
   lesson every time you read it (edit or delete it there). Later lessons and questions on the
   topic take it into account.
+- **Help me get this** (`H`) under a lesson part is for when it hasn't clicked but you don't need a
+  whole catch-up. Pick what would help (or its number): **Picture it** (a small diagram), **Another
+  example**, **Go deeper**, **Say it differently** (using things you already know well), **Compare
+  it** with something it's easily confused with, **When it breaks** (edge cases and the common
+  mistake), **Step through it** (watch the state change one step at a time, guessing the next step
+  first) or **Chart it** (how something grows or compares). Select a bit of the part first to ask
+  about just that. The help appears beside the part on a wide screen, under it on a narrow one, and
+  ends with a quick question you can answer or skip (it doesn't count towards your progress).
+  - **Still not clear** explains it again another way, telling it what you're stuck on. After two
+    tries it suggests a catch-up instead.
+  - **Ask the tutor about this** sends the help to the tutor with your question.
+  - Help stays under the part for 30 days. **Keep** keeps it for good, and kept help also guides
+    later lessons and questions on the topic.
+  - Asking for help brings that level's first review a little sooner. After you've asked for help
+    on the same part three times, the part offers to **rewrite itself** with that help built in.
+  - Miss a lesson's question and the answer suggests one kind of help for that part (for example
+    "Step through it"), which opens the lesson with that help.
+  - Not on the phone.
 - **Not now** moves past a question and keeps it for another time. **Bad question** removes one
   that's broken or unclear (click twice). **Dispute** a mark you think is wrong, and it's checked again.
 
 ### Keyboard
 
 `A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
-`H` hint · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
+`H` hint (on a lesson part: help, then `1`-`8` to pick the kind, `Esc` closes) · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
 `⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `1`-`7` the pages in the rail, in order.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).

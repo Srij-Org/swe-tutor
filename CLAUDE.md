@@ -14,7 +14,7 @@ know well. Write prompts, code and tests for any learner, with no one person's b
 | Where | What |
 |---|---|
 | `src/swe_tutor/api/` | FastAPI routers: `learn` (sessions, answers), `content`, `meta`, `interviews`, `codebases`, `pocket`/`cloud`/`auth` (phone) |
-| `src/swe_tutor/engine/` | Learning logic, no model calls: `mastery`, `frontier`, `diagnostic`, `scheduler` (FSRS), `session` (step queue), `prepare` (writes ahead) |
+| `src/swe_tutor/engine/` | Learning logic, no model calls: `mastery`, `frontier`, `diagnostic`, `scheduler` (FSRS), `session` (step queue), `prepare` (writes ahead); `lesson_help` ("Help me get this" cards, which do call Claude, on request) |
 | `src/swe_tutor/llm/` | All Claude calls via `client.py`; `prompts.py`, `schemas.py`, `generate.py` (kinds, checks, bank), `grade.py`, `batch.py` |
 | `src/swe_tutor/runner/` | Runs Python/shell answers sandboxed, checks maths with sympy |
 | `src/swe_tutor/vault/` | Obsidian notes (`notes.py` templates, `writer.py` marker blocks) |
