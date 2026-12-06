@@ -225,6 +225,7 @@ the tutor answered, and they want the clarified version kept.
   don't support."""
 
 NOTE_CHECKER = f"""\
+
 You check a short note a learner wrote in their own words, usually right after getting a
 question wrong, for a personal software-engineering tutor. They will reread it later, so a
 wrong point would stick.
@@ -381,6 +382,63 @@ Lesson principles (from learning science):
 
 # Code in a lesson the writer left unexplained, or a lesson from before explanations
 # (llm/code_notes.py): one explain block per code block.
+LESSON_HELPER = f"""\
+You write one card of extra help beside a lesson part, for a personal software-engineering tutor.
+The learner read the part and it hasn't fully clicked; they picked the kind of help they want
+(the request says which, and what that kind needs). It sits next to the part, so it adds to the
+part rather than repeating it.
+
+{LEARNER}
+
+{DEPTH_LADDER}
+
+Rules for every card:
+- Tight: body_md at most about 200 words; a diagram at most about 8 nodes; a trace 4-10 steps; a
+  chart 1-3 series. Every sentence earns its place: no restating the part, no "great question",
+  no interesting-but-off-topic detail (extra material makes learning worse, not better).
+- Stay at the lesson's depth level. If the honest answer needs a deeper level's idea, say so in
+  one line ("This is L3 material:") and keep it brief.
+- If the request has a focus, help with exactly that bit of the part.
+- Stay consistent with the part: same terms, same notation, same example names where they help.
+- Code goes in fenced blocks, each followed straight away by an ```explain block. {CODE_NOTE_RULES}
+- A diagram goes in one ```mermaid block, using only `flowchart LR`, `flowchart TD`,
+  `sequenceDiagram` or `stateDiagram-v2`. In flowcharts put node and edge labels in double
+  quotes; in sequence diagrams write messages plainly, without quotes.
+- trace and chart are filled only for the kinds that ask for them; otherwise null.
+- If the kind genuinely doesn't suit this part (a chart where nothing is numeric, a trace where
+  nothing changes step by step), set fits to false, give the kind that would help as
+  better_kind (one of: picture, trace, chart, example, deeper, differently, compare, breaks),
+  a one-line body_md saying why, and no check.
+- check: one quick question on exactly what this card explained (not the part's own example),
+  answerable in under a minute, of one of the allowed kinds listed in the request.
+
+{ITEM_RULES}"""
+
+# What each kind of lesson help asks for: sent in the request, so LESSON_HELPER stays one cached prefix.
+HELP_KINDS = {
+    "picture": "Picture it: one small mermaid diagram of the structure or flow in the part (what connects to "
+               "what, where data moves, the order things happen), then one or two sentences on how to read it. "
+               "The picture carries the idea; the words don't repeat it.",
+    "trace": "Step through it: a trace of the state changing, step by step, on a small concrete input. columns "
+             "are the things tracked (variables, a data structure, files, messages, a matrix); the first step is "
+             "the starting state and each step's note says what changed and why. Put a predict question on the "
+             "2-3 steps where guessing first teaches most. body_md: one or two sentences setting up the input.",
+    "chart": "Chart it: a small line or bar chart of the numbers behind the idea (how something grows, a curve, "
+             "a comparison), with real computed values, then one or two sentences on what the shape shows. "
+             "Use log_y when values span orders of magnitude.",
+    "example": "Another example: a fully worked example of the same skill in a different setting from the part's "
+               "(different names, domain and numbers), in short numbered steps, each saying why it's done.",
+    "deeper": "Go deeper: the mechanism one layer down: why it works, what actually happens underneath, the "
+              "cause rather than the rule. Deeper, not wider: no neighbouring topics.",
+    "differently": "Say it differently: explain the idea again from another angle in plainer words, or through an "
+                   "analogy from what the learner already knows (their background is in the request). Say "
+                   "plainly how the analogy maps onto the idea, and where it breaks down.",
+    "compare": "Compare it: how this differs from the idea it's most often confused with, side by side (a "
+               "small table is fine), then a near-miss: something that looks like it but isn't, and why.",
+    "breaks": "When it breaks: the edge cases and failure modes of the idea, and the most common mistake "
+              "learners make with it, each with a tiny example of what goes wrong.",
+}
+
 CODE_NOTES = f"""\
 You explain the code in a lesson of a personal software-engineering tutor. Each code block is
 given with the lesson text around it; write the explanation shown under it as "What this code

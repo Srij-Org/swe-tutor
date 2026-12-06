@@ -81,7 +81,10 @@ EFFORT: dict[str, str] = {
     "grade_ai_round": "medium",
     "codebase_topup": "low",
     "code_notes": "low",
+    "lesson_help": "medium",
+    "lesson_help_trace": "medium",
 }
+
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.

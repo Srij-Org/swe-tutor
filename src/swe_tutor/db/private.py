@@ -230,7 +230,22 @@ class _LessonGuard(_JsonGuard):
         return ref, {"content": content}, {"content": {"private": slug, "ref": ref}}
 
 
+class _LessonHelpGuard(_JsonGuard):
+    fields = ("content", "focus")
+    marker_field = "content"
+    prefix = "lesson_help"
+
+    def slug(self, session: Session, obj: Any) -> str | None:
+        return (obj.content or {}).get("private") or _topic_slug(session, obj.topic_id)
+
+    def strip(self, obj: Any, slug: str):
+        ref = self.ref_of(obj)
+        content = {**(obj.content or {}), "private": slug, "ref": ref}
+        return ref, {"content": content, "focus": obj.focus}, {"content": {"private": slug, "ref": ref}, "focus": ""}
+
+
 class _AttemptGuard(_JsonGuard):
+
     fields = ("response", "feedback")
     marker_field = "response"
     prefix = "attempt"
@@ -325,11 +340,22 @@ class _RepoGuard(_Guard):
 
 
 def _guards() -> dict[type, _Guard]:
-    from swe_tutor.db.models import Attempt, ChatMessage, Clarification, Explanation, Item, LearnerNote, Lesson, Repo
+    from swe_tutor.db.models import (
+        Attempt,
+        ChatMessage,
+        Clarification,
+        Explanation,
+        Item,
+        LearnerNote,
+        Lesson,
+        LessonHelp,
+        Repo,
+    )
 
     return {Item: _ItemGuard(), Lesson: _LessonGuard(), Attempt: _AttemptGuard(), ChatMessage: _ChatGuard(),
             LearnerNote: _NoteGuard(), Clarification: _ClarificationGuard(), Explanation: _ExplanationGuard(),
-            Repo: _RepoGuard()}
+            LessonHelp: _LessonHelpGuard(), Repo: _RepoGuard()}
+
 
 
 _GUARDS: dict[type, _Guard] = {}
