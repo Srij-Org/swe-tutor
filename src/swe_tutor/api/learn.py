@@ -442,6 +442,64 @@ def topic_clarifications(topic_id: str, level: int | None = None, db: Session = 
     return [clarifications.as_dict(c) for c in clarifications.for_lesson(db, topic_id, level)]
 
 
+# ---------------------------------------------------------------- help on a lesson part ("Help me get this")
+
+
+class HelpBody(BaseModel):
+    part: int | None = None  # None: a lesson without parts
+    kind: str
+    focus: str = ""  # the bit of the part asked about
+    unclear: str = ""  # with previous_id: what was still unclear
+    previous_id: int | None = None  # the card that didn't make it click
+
+
+class HelpEdit(BaseModel):
+    kept: bool | None = None
+    archived: bool | None = None
+
+
+@router.post("/lessons/{lesson_id}/help")
+def lesson_help_card(lesson_id: int, body: HelpBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """One card of help on a lesson part: a picture, a trace, another example... (engine/lesson_help.py)."""
+    from swe_tutor.db.models import Lesson, LessonHelp
+    from swe_tutor.engine import lesson_help
+    from swe_tutor.engine.graph import load_graph
+
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None:
+        raise HTTPException(404, "Lesson not found")
+    previous = None
+    if body.previous_id is not None:
+        previous = db.get(LessonHelp, body.previous_id)
+        if previous is None:
+            raise HTTPException(404, "That card wasn't found")
+    h = lesson_help.write(db, load_graph(db), mastery.topic_edges(db), lesson, body.part, body.kind, body.focus,
+                          body.unclear, previous)
+    db.commit()
+    return lesson_help.as_dict(h)
+
+
+@router.get("/topics/{topic_id}/help")
+def topic_help(topic_id: str, level: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    from swe_tutor.engine import lesson_help
+
+    return [lesson_help.as_dict(h) for h in lesson_help.for_lesson(db, topic_id, level)]
+
+
+@router.patch("/lesson-help/{help_id}")
+def edit_lesson_help(help_id: int, body: HelpEdit, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.db.models import LessonHelp
+    from swe_tutor.engine import lesson_help
+
+    h = db.get(LessonHelp, help_id)
+    if h is None:
+        raise HTTPException(404, "Not found")
+    lesson_help.update(db, h, body.kept, body.archived)
+    db.commit()
+    return lesson_help.as_dict(h)
+
+
+
 @router.post("/sessions/{session_id}/notes-opened")
 def notes_opened(session_id: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     """Your notes for the current practice question (opening them counts like a hint)."""

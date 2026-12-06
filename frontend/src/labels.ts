@@ -30,6 +30,9 @@ export const PURPOSES: [string, string][] = [
   ['misconception_match', 'Spotting a wrong idea you keep coming back to'],
   ['clarify', 'Tidying a tutor answer to keep in a lesson'],
   ['code_notes', "Explaining a lesson's code (What this code does)"],
+  ['lesson_help', 'Help on a lesson part (Help me get this)'],
+  ['lesson_help_trace', 'Step-by-step traces on a lesson part'],
+
   ['check_key', 'Checking answer keys (answering new questions blind)'],
   ['check_key_confirm', 'Confirming a key the first check disagreed with'],
   ['open_book', 'Choosing open-book questions and writing their reference cards'],

@@ -468,6 +468,47 @@ def test_keeping_a_tutor_answer_over_http(client, monkeypatch):
     assert client.patch("/api/clarifications/99999", json={"archived": True}).status_code == 404
 
 
+def test_lesson_help_over_http(client, monkeypatch):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Lesson
+    from swe_tutor.engine import lesson_help
+    from swe_tutor.llm.schemas import HelpCard
+
+    with session_scope() as db:
+        lesson = Lesson(topic_id="tool-shell", level=1, style="worked", content={
+            "title": "Redirection", "hook": "", "key_takeaways": [], "common_mistakes": [],
+            "parts": [{"skill": "Appending", "explanation_md": "PART-TEXT about >>", "worked_example": {}}]})
+        db.add(lesson)
+        db.flush()
+        lid = lesson.id
+    asked = []
+
+    def structured(purpose, system, prompt, output, **kw):
+        asked.append(prompt)
+        return HelpCard(fits=True, title=f"Card {len(asked)}", body_md="Another way to see it.", check=None)
+
+    monkeypatch.setattr(lesson_help.llm, "structured", structured)
+    first = client.post(f"/api/lessons/{lid}/help", json={"part": 0, "kind": "example", "focus": "the >> bit"}).json()
+    assert first["kind"] == "example" and first["part"] == "Appending" and first["title"] == "Card 1"
+    assert "PART-TEXT about >>" in asked[0] and "the >> bit" in asked[0]
+    again = client.post(f"/api/lessons/{lid}/help", json={"part": 0, "kind": "example", "previous_id": first["id"],
+                                                         "unclear": "still lost"}).json()
+    assert again["round"] == 1 and "still lost" in asked[1]
+    assert client.post(f"/api/lessons/{lid}/help", json={"part": 0, "kind": "dance"}).status_code == 400
+    assert client.post("/api/lessons/99999/help", json={"part": 0, "kind": "example"}).status_code == 404
+    assert client.post(f"/api/lessons/{lid}/help", json={"part": 0, "kind": "example",
+                                                         "previous_id": 99999}).status_code == 404
+
+    listed = client.get("/api/topics/tool-shell/help?level=1").json()
+    assert [h["id"] for h in listed] == [first["id"], again["id"]]
+    kept = client.patch(f"/api/lesson-help/{first['id']}", json={"kept": True}).json()
+    assert kept["kept"] and kept["expires_at"] is None
+    client.patch(f"/api/lesson-help/{again['id']}", json={"archived": True})
+    assert [h["id"] for h in client.get("/api/topics/tool-shell/help?level=1").json()] == [first["id"]]
+    assert client.patch("/api/lesson-help/99999", json={"kept": True}).status_code == 404
+
+
+
 def test_notes_over_http(client):
     from swe_tutor.engine.prepare import preparer
 

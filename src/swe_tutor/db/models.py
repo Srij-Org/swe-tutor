@@ -180,7 +180,31 @@ class Clarification(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
+class LessonHelp(Base):
+    """One card of help on a lesson part ("Help me get this", engine/lesson_help.py): a picture, a
+    trace, another example and so on. Keyed like Clarification (topic, level, the part's skill), so
+    a rewritten lesson keeps it. Lasts 30 days unless kept (expires_at None)."""
+
+    __tablename__ = "lesson_help"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[str] = mapped_column(String, index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    part: Mapped[str] = mapped_column(String, default="", server_default="")  # "" : a lesson without parts
+    kind: Mapped[str] = mapped_column(String)  # lesson_help.KINDS
+    focus: Mapped[str] = mapped_column(Text, default="", server_default="")  # the bit asked about; "" : the part
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # schemas.HelpCard without its check
+    item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the check question written with it
+    round: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # 1-2: a "Still not clear" rewrite
+    kept: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class Misconception(Base):
+
     """A wrong idea you've shown, kept across answers (engine/misconceptions.py): the same idea in
     other words is the same row. From its second time it gets its own spaced checks, and two right
     checks in a row count it as fixed. Never from codebase or interview answers."""

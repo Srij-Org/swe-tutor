@@ -57,6 +57,14 @@ def startup() -> None:
                 repo_import.import_on_start(db, settings.repos_dir, settings.curriculum_dir, settings.added_topics_path)
         except Exception:
             log.exception("importing codebases failed; nothing was changed")
+        try:
+            from swe_tutor.engine import lesson_help
+
+            with session_scope() as db:
+                lesson_help.prune_expired(db)  # help cards past their 30 days, never kept
+        except Exception:
+            log.exception("clearing old lesson help failed; nothing was changed")
+
     try:
         with session_scope() as db:
             from swe_tutor.engine import session as sess

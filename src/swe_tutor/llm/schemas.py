@@ -230,7 +230,47 @@ class LessonContent(BaseModel):
     common_mistakes: list[str]
 
 
+class TraceStep(BaseModel):
+    label: str = Field(description="What happens at this step, a few words: 'i = 2', 'Server receives SYN'")
+    state: dict[str, str] = Field(description="Every tracked column's value after this step, column -> value")
+    note: str = Field(description="1-2 sentences: what changed and why")
+    predict: str = Field(default="", description="Optional question asked before this step is shown: "
+                         "'What will log.txt hold now?'; '' when there's nothing worth predicting")
+
+
+class Trace(BaseModel):
+    title: str
+    columns: list[str] = Field(description="The things being tracked (variables, structures, messages), in display order")
+    steps: list[TraceStep] = Field(description="4-10 steps; the first is the starting state")
+
+
+class ChartSeries(BaseModel):
+    name: str
+    points: list[tuple[float, float]] = Field(description="(x, y) points, x ascending")
+
+
+class Chart(BaseModel):
+    kind: Literal["line", "bar"]
+    x_label: str
+    y_label: str
+    log_y: bool = False
+    series: list[ChartSeries] = Field(description="1-3 series")
+    notice: str = Field(description="One sentence: what to notice in the chart")
+
+
+class HelpCard(BaseModel):
+    fits: bool = Field(description="False when this kind of help doesn't suit the part (e.g. a chart with no numbers)")
+    better_kind: str = Field(default="", description="When fits is false: the kind that would help instead; else ''")
+    title: str = Field(description="A short title, 2-6 words")
+    body_md: str = Field(description="The help, markdown, at most about 200 words")
+    trace: Trace | None = Field(default=None, description="trace only: the step-by-step states; otherwise null")
+    chart: Chart | None = Field(default=None, description="chart only: the chart; otherwise null")
+    check: GeneratedItem | None = Field(default=None, description="One quick question on exactly what this card "
+                                        "explained, of an allowed kind; null when fits is false")
+
+
 class CodeNotes(BaseModel):
+
     notes: list[str] = Field(description="One explanation per code block, in the order the blocks were given")
 
 

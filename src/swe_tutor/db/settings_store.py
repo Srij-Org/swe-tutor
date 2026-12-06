@@ -59,7 +59,12 @@ DEFAULTS: dict[str, Any] = {
         # "What this code does" under each code block in a lesson, when the lesson writer left one
         # out or the lesson is from before them (llm/code_notes.py).
         "code_notes": SONNET,
+        # "Help me get this" on a lesson part (engine/lesson_help.py): a picture, another example, more
+        # depth...; a step-by-step trace gets the stronger model, since every state in it must be right.
+        "lesson_help": SONNET,
+        "lesson_help_trace": OPUS,
     },
+
     # Who's learning, in their own words: background, goals, how much they study. Every system
     # prompt includes it (llm/prompts.py LEARNER). Empty: a learner with no particular background.
     "learner_profile": "",

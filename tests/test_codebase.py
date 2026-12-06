@@ -247,6 +247,23 @@ def test_a_kept_tutor_answer_on_a_private_repo_stays_local(db, code):
     assert kept.question == "What does save(order) return?" and kept.answer == "The new `order.id`."
 
 
+def test_lesson_help_on_a_private_repo_stays_local(db, code):
+    from swe_tutor.db.models import LessonHelp
+    from swe_tutor.engine import lesson_help
+
+    repo, _ = imported(db, code, private=True)
+    item = next(i for i in db.scalars(select(Item).where(Item.repo_id == repo.id)))
+    db.add(LessonHelp(topic_id=item.topic_id, level=1, part="Saving", kind="example", focus="save(order)",
+                      content={"fits": True, "title": "Saving an order", "body_md": "`order.id = save(order)`"}))
+    db.flush()
+    raw = db.execute(text("SELECT focus, content FROM lesson_help")).one()
+    assert "save(order)" not in raw[0] + raw[1] and "Saving an order" not in raw[1]
+    db.expire_all()
+    kept = lesson_help.for_lesson(db, item.topic_id, 1)[0]
+    assert kept.focus == "save(order)" and kept.content["body_md"] == "`order.id = save(order)`"
+
+
+
 def test_making_a_repo_private_moves_what_is_already_stored(db, code):
     repo, _ = imported(db, code)
     item = db.scalars(select(Item).where(Item.repo_id == repo.id)).first()
