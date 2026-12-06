@@ -13,6 +13,8 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { CONTEXT_LABEL } from './labels'
+import { helpLabel } from '../../labels'
+
 import { LevelCountdown } from './LevelCountdown'
 import { SnippetLinks } from '../codebase/CodeViewer'
 import { StepPaused } from './paused'
@@ -100,6 +102,9 @@ export function ItemStep({
     return () => window.clearInterval(timer)
   }, [quick])
   const [showLesson, setShowLesson] = useState(false)
+  // The nudge after a missed lesson question, once taken: help on that part, in the lesson above.
+  const [startHelp, setStartHelp] = useState<AnswerResult['help_nudge']>(null)
+
   const [myNotes, setMyNotes] = useState<LearnerNote[] | null>(null)
   const openNotes = async () => {
     if (myNotes) return setMyNotes(null)
@@ -303,8 +308,10 @@ export function ItemStep({
           onClose={() => setShowLesson(false)}
           newToMe={{ sessionId, onStart: onContinue, onOpenChange: setLessonCatchup }}
           onShown={onLessonShown}
+          startHelp={startHelp}
         />
       )}
+
       {myNotes && !result && (
         <section className="space-y-2 rounded-xl border border-accent/30 p-4">
           <p className="text-xs text-muted">Your notes, lower levels first. Looking counts like a hint for this answer.</p>
@@ -521,9 +528,24 @@ export function ItemStep({
           onShowAnswer={showAnswer}
         />
       ) : (
+        <>
+        {result.help_nudge && !CLOUD && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 px-3 py-1.5 text-sm text-accent hover:bg-accent-soft"
+            onClick={() => {
+              setShowLesson(true)
+              setStartHelp(result.help_nudge)
+              window.scrollTo?.({ top: 0 })
+            }}
+          >
+            <Lightbulb className="h-4 w-4" /> Missed it? {helpLabel(result.help_nudge.kind)} on part {result.help_nudge.part + 1} of the lesson
+          </button>
+        )}
         <FeedbackView
           result={result}
           kind={item.kind}
+
           language={item.language}
           level={item.level}
           topic={data.topic}
@@ -531,10 +553,12 @@ export function ItemStep({
           diagnostic={isDiagnostic}
           onNewToMe={() => setNewToMe(true)}
         />
+        </>
       )}
     </div>
   )
 }
+
 
 // Tailwind's lg, as Session's WIDE: where the card sits beside the answer.
 const WIDE = '(min-width: 1024px)'

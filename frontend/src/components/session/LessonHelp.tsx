@@ -5,13 +5,15 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, PenLine, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind } from '../../api'
 
 import { typing } from '../../focus'
 import { HELP_KINDS, helpLabel } from '../../labels'
 import { CLOUD } from '../../mode'
+import { plural } from '../../text'
+
 import { Markdown } from '../Markdown'
 import { Button } from '../ui'
 import { HelpChart, TraceStepper } from './HelpVisuals'
@@ -55,8 +57,10 @@ export function PartHelp({
   onAsk,
   onCatchUp,
   sessionId,
+  start,
   children,
 }: {
+
 
   lessonId: number
   topicId: string
@@ -74,7 +78,10 @@ export function PartHelp({
   onCatchUp?: () => void
   /** The session it's in, recorded with a check question's answer. */
   sessionId?: number
+  /** Open with this kind of help written straight away (the nudge after a missed question). */
+  start?: HelpKind
   children: ReactNode
+
 
 }) {
   const qc = useQueryClient()
@@ -109,7 +116,17 @@ export function PartHelp({
     setOpen(o)
     onOpenChange?.(o)
   }
+  // The nudge after a missed question: open on this part with that kind of help, once.
+  const started = useRef<HelpKind | null>(null)
+  useEffect(() => {
+    if (!start || started.current === start || CLOUD) return
+    started.current = start
+    show(true)
+    write.mutate({ kind: start })
+    root.current?.scrollIntoView?.({ block: 'start' })
+  })
   // Whoever is told the panel is open is told it's gone when the part goes.
+
   useEffect(() => () => onOpenChange?.(false), [onOpenChange])
 
   useEffect(() => {
@@ -140,7 +157,12 @@ export function PartHelp({
     <div className={clsx(open && beside && 'lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6')}>
       <div ref={root} className="min-w-0 space-y-6">
         {children}
+        {part !== null && cards.some((c) => c.rewrite_offer) && (
+          <RewriteOffer lessonId={lessonId} topicId={topicId} level={level} part={part}
+            asked={Math.max(...cards.map((c) => c.part_requests))} />
+        )}
         {!open && (
+
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => show(true)}>
               <HelpCircle className="h-4 w-4" /> Help me get this{cards.length ? ` (${cards.length})` : ''}
@@ -369,7 +391,32 @@ function CardView({
   )
 }
 
+/** After several requests for help on a part: write the part again with that help built in. Never
+ * automatic. The lesson then shows the new part (its questions stay the same). */
+function RewriteOffer({ lessonId, topicId, level, part, asked }: { lessonId: number; topicId: string; level: number; part: number; asked: number }) {
+  const qc = useQueryClient()
+  const rewrite = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post(`/lessons/${lessonId}/parts/${part}/rewrite`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['session'] })
+      qc.invalidateQueries({ queryKey: ['lesson', topicId, level] })
+      qc.invalidateQueries({ queryKey: keyOf(topicId, level) })
+    },
+  })
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+      <span className="text-muted">You've asked for help on this part {plural(asked, 'time')}.</span>
+      <Button size="sm" loading={rewrite.isPending} onClick={() => rewrite.mutate()}>
+        <PenLine className="h-3.5 w-3.5" /> Rewrite this part with that built in
+      </Button>
+      {rewrite.error != null && <span className="text-xs text-bad">{errorText(rewrite.error)}</span>}
+    </div>
+  )
+}
+
 const CHECKED_TITLE: Record<string, string> = {
+
   correct: 'Correct',
   partially_correct: 'Partly right',
   incorrect: 'Not quite',

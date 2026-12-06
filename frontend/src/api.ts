@@ -151,7 +151,12 @@ export type HelpCard = {
   /** The quick question written with the card (never its answer), and your latest answer to it. */
   check: ItemPayload | null
   checked: AnswerResult | null
+  /** Help asked for on this card's part since the part was last rewritten, and whether that's enough
+   * to offer a rewrite of the part (lesson_help.REWRITE_AFTER). */
+  part_requests: number
+  rewrite_offer: boolean
 }
+
 
 
 
@@ -635,6 +640,9 @@ export type AnswerResult = {
   pretest_skipped?: boolean
   /** After a miss: what to put in your own words (the points you missed). */
   note_prompts?: string[]
+  /** A lesson part's question missed: the kind of help on that part most likely to help. */
+  help_nudge?: { part: number; kind: HelpKind } | null
+
   /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go). */
   testout?: { passed: boolean | null; level: number; remaining?: number }
   /** Interview drills: the interviewer's next question (the exchange isn't marked until it ends). */

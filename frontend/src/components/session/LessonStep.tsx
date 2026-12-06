@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, errorText, type GraphData, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
+import { api, errorText, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
@@ -258,10 +258,14 @@ export function LessonPanel({
   onClose,
   newToMe,
   onShown,
+  startHelp,
 }: {
   topic: TopicRef
   level: number
   onClose: () => void
+  /** Open help on this part with this kind written (the nudge after a missed lesson question). */
+  startHelp?: { part: number; kind: HelpKind } | null
+
   newToMe?: { sessionId: number; onStart: () => void; onOpenChange: (open: boolean) => void }
   /** Told which lesson is open (null once closed), so the tutor can keep a reply under one of its parts. */
   onShown?: (shown: { lessonId: number; level: number; parts: string[] } | null) => void
@@ -327,7 +331,9 @@ export function LessonPanel({
                 part={i}
                 skill={skills[i]}
                 beside={false}
+                start={startHelp?.part === i ? startHelp.kind : undefined}
                 onCatchUp={newToMe && !CLOUD ? () => setOpen(i) : undefined}
+
               >
                 {node}
               </PartHelp>

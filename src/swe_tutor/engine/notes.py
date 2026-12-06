@@ -160,9 +160,10 @@ def check(note_id: int) -> None:
 def for_claude(db: Session, topic_id: str, up_to_level: int | None = None) -> str:
     """Your notes, and the tutor answers you kept in its lessons, for a lesson or question writer
     to build on."""
-    from swe_tutor.engine import clarifications
+    from swe_tutor.engine import clarifications, lesson_help
 
-    kept = clarifications.for_claude(db, topic_id, up_to_level)
+    kept = clarifications.for_claude(db, topic_id, up_to_level) + lesson_help.for_claude(db, topic_id, up_to_level)
+
     notes = notes_for(db, topic_id, up_to_level)
     if not notes:
         return kept

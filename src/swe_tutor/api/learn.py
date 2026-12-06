@@ -501,7 +501,23 @@ def edit_lesson_help(help_id: int, body: HelpEdit, db: Session = Depends(get_db)
     return lesson_help.as_dicts(db, [h])[0]
 
 
+@router.post("/lessons/{lesson_id}/parts/{part}/rewrite")
+def rewrite_lesson_part(lesson_id: int, part: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Write one lesson part again with what its help showed you needed (offered after 3 requests)."""
+    from swe_tutor.db.models import Lesson
+    from swe_tutor.engine import lesson_help
+    from swe_tutor.engine.graph import load_graph
+
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None:
+        raise HTTPException(404, "Lesson not found")
+    out = lesson_help.rewrite_part(db, load_graph(db), mastery.topic_edges(db), lesson, part)
+    db.commit()
+    return out
+
+
 class HelpCheck(BaseModel):
+
     response: dict[str, Any] = {}
     dont_know: bool = False
     session_id: int | None = None
