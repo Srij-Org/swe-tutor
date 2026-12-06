@@ -16,6 +16,8 @@ import { StepPaused } from './paused'
 import { MockDebrief } from './Mock'
 import { LessonNewToMe } from './Catchup'
 import { byPart, PartClarifications, useClarifications } from './Clarifications'
+import { PartHelp } from './LessonHelp'
+
 import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
 
 /** A topic level first mastered during this session (tallied by the session page). */
@@ -24,7 +26,22 @@ export type MasteredLevel = { topic: string; topicId: string; level: number }
 type LessonData = Extract<Step, { type: 'lesson' }>
 type ExplainData = Extract<Step, { type: 'explain' }>
 
-export function LessonStep({ data, sessionId, onContinue }: { data: LessonData; sessionId: number; onContinue: () => void }) {
+export function LessonStep({
+  data,
+  sessionId,
+  onContinue,
+  onAsk,
+  onWide,
+}: {
+  data: LessonData
+  sessionId: number
+  onContinue: () => void
+  /** Ask the tutor about this part (a help card's "Ask the tutor about this"). */
+  onAsk?: (message: string) => void
+  /** Help is open beside the part: the page makes room for it. */
+  onWide?: (wide: boolean) => void
+}) {
+
   const { lesson } = data
   const parts = lesson.parts ?? []
   const index = data.step.part ?? 0
@@ -128,8 +145,21 @@ export function LessonStep({ data, sessionId, onContinue }: { data: LessonData; 
         <>
           {index === 0 && <LessonIntro lesson={lesson} tryFirst={data.style === 'try_first'} />}
           {index > 0 && <h2 className="text-xl font-semibold">{part.skill}</h2>}
-          <PartView part={part} />
-          <PartClarifications items={kept.of(part.skill)} />
+          <PartHelp
+            lessonId={data.lesson_id}
+            topicId={data.topic.id}
+            level={data.step.level}
+            part={index}
+            skill={part.skill}
+            shortcut={lookingBack === null && !catchingUp}
+            onOpenChange={onWide}
+            onAsk={onAsk}
+            onCatchUp={() => setCatchingUp(true)}
+          >
+            <PartView part={part} />
+            <PartClarifications items={kept.of(part.skill)} />
+          </PartHelp>
+
           {last && <PartClarifications items={kept.leftover} heading="From earlier versions of this lesson" />}
           {newToMe(index)}
           <NoteComposer key={index} topic={data.topic} level={data.step.level} part={part.skill} title="Add to my notes" />
@@ -139,8 +169,21 @@ export function LessonStep({ data, sessionId, onContinue }: { data: LessonData; 
         </>
       ) : (
         <>
-          <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+          <PartHelp
+            lessonId={data.lesson_id}
+            topicId={data.topic.id}
+            level={data.step.level}
+            part={null}
+            skill=""
+            shortcut={!catchingUp}
+            onOpenChange={onWide}
+            onAsk={onAsk}
+            onCatchUp={() => setCatchingUp(true)}
+          >
+            <LessonBody lesson={lesson} topic={data.topic} tryFirst={data.style === 'try_first'} />
+          </PartHelp>
           <PartClarifications items={[...kept.whole, ...kept.leftover]} />
+
           {newToMe(null)}
           {data.video && <VideoSuggestion video={data.video} />}
           {data.leetcode && <LeetCodeSuggestion problem={data.leetcode} />}
@@ -273,7 +316,23 @@ export function LessonPanel({
         <LessonBody
           lesson={lesson.data.lesson}
           topic={topic}
+          wrapPart={(i, node) =>
+            lessonId === undefined ? node : (
+              <PartHelp
+                lessonId={lessonId}
+                topicId={topic.id}
+                level={level}
+                part={i}
+                skill={skills[i]}
+                beside={false}
+                onCatchUp={newToMe && !CLOUD ? () => setOpen(i) : undefined}
+              >
+                {node}
+              </PartHelp>
+            )
+          }
           afterPart={(i) => (
+
             <>
               <PartClarifications items={kept.of(skills[i])} />
               {button(i)}
@@ -409,13 +468,17 @@ export function LessonBody({
   topic,
   tryFirst = false,
   afterPart,
+  wrapPart,
 }: {
   lesson: Lesson
   topic: TopicRef
   tryFirst?: boolean
   /** Shown under each part (its "new to me" button, when reopened above a question). */
   afterPart?: (index: number) => ReactNode
+  /** Around each part's text (its help, when reopened above a question). */
+  wrapPart?: (index: number, part: ReactNode) => ReactNode
 }) {
+
   return (
     <div className="space-y-6">
       <LessonIntro lesson={lesson} tryFirst={tryFirst} />
@@ -425,8 +488,9 @@ export function LessonBody({
             <h3 className="text-lg font-semibold">
               {i + 1}. {part.skill}
             </h3>
-            <PartView part={part} />
+            {wrapPart ? wrapPart(i, <PartView part={part} />) : <PartView part={part} />}
             {afterPart?.(i)}
+
           </section>
         ))
       ) : (
