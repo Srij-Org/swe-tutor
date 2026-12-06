@@ -8,8 +8,18 @@ Decided with the learner on 2026-12-06.
 
 ## Where it stands
 
-- 2026-12-06: phase 1 (backend core) built and passing `make check`; not committed. No real model
-  call has been made yet: the prompt is only checked by tests and by reading a sample request.
+- 2026-12-06: phase 1 (backend core) merged, PR #61. No real model call has been made yet: the
+  prompt is only checked by tests and by reading a sample request.
+- 2026-12-06: phase 2 (panel and menu) built and passing `make check`; not committed. Checked in a
+  browser on a scratch database with seeded cards: beside the part at 1440px, under it at 900px,
+  selection fills the focus, the mermaid card draws, the no-key error shows inline, Esc closes.
+  Writing a real card wasn't tried (the scratch server has no API key).
+ The menu offers the six text kinds (keys 1-6); Step through it and Chart it join as 7
+  and 8 in phase 3, when their drawings exist. Lessons have no Topic-page view: the second place is
+  a lesson reopened above a question (`LessonPanel`), where help folds under the part and has no
+  shortcuts (H is the question's hint key there). "Ask the tutor about this" sends the card and
+  your question to the lesson's tutor thread; there is none yet on a reopened lesson.
+
 
 
 ## Why these options (the research behind them)

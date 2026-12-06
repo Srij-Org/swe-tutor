@@ -1,0 +1,170 @@
+// "Help me get this" on a lesson part, as you use it: open the menu (click or H), pick a kind (or its
+// number), read the card beside the part, keep it, ask for it again when it's still not clear, and
+// ask the tutor about it, against a faked server.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HelpCard, Lesson, Step } from '../../api'
+import { expectAccessible } from '../../test/axe'
+import { fakeServer } from '../../test/fakeServer'
+import { TOPIC } from '../../test/fixtures'
+import { LessonStep } from './LessonStep'
+
+const lesson: Lesson = {
+  title: 'Redirection',
+  hook: 'Logs pile up.',
+  parts: [
+    { skill: 'Appending with >>', explanation_md: 'It adds to the end.', worked_example: { problem: 'Append', steps: [], final_answer: '' } },
+    { skill: 'Truncating with >', explanation_md: 'It empties the file first.', worked_example: { problem: 'Replace', steps: [], final_answer: '' } },
+  ],
+  key_takeaways: [],
+  common_mistakes: [],
+}
+
+const data: Extract<Step, { type: 'lesson' }> = {
+  type: 'lesson',
+  step: { type: 'lesson', topic_id: TOPIC.id, level: 1, part: 1 },
+  topic: TOPIC,
+  lesson,
+  lesson_id: 42,
+  style: 'worked',
+  progress: { done: 1, total: 6, minutes_left: 10 },
+}
+
+let made = 0
+const card = (over: Partial<HelpCard> = {}): HelpCard => ({
+  id: 100 + made, topic_id: TOPIC.id, level: 1, part: 'Truncating with >', kind: 'example', focus: '', round: 0,
+  item_id: null, kept: false, expires_at: '2027-01-05T00:00:00Z', created_at: '2026-12-06T00:00:00Z', fits: true,
+  better_kind: '', title: 'Another example', body_md: 'Writing `> out.txt` twice keeps only the second line.',
+  trace: null, chart: null, ...over,
+})
+
+let server: ReturnType<typeof fakeServer>
+let stored: HelpCard[]
+
+beforeEach(() => {
+  made = 0
+  stored = []
+  server = fakeServer([
+    [/\/topics\/.*\/help\?level=1/, () => stored],
+    [/\/lessons\/42\/help/, (body) => {
+      made += 1
+      const previous = stored.find((c) => c.id === body?.previous_id)
+      return card({
+        kind: body?.kind as HelpCard['kind'],
+        focus: String(body?.focus ?? ''),
+        round: previous ? previous.round + 1 : 0,
+        title: previous ? `Take ${previous.round + 2}` : 'Another example',
+      })
+    }],
+    [/\/lesson-help\/\d+/, (body, url) => ({ ...card({ id: Number(url.split('/').pop()) }), ...body, expires_at: body?.kept ? null : 'x' })],
+    [/\/lesson-breakdown\/42/, () => ({ concepts: [{ name: 'File descriptors', what: 'Where output goes', phrase: '' }] })],
+  ])
+})
+
+function show() {
+  const onAsk = vi.fn()
+  const onWide = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <LessonStep data={data} sessionId={1} onContinue={vi.fn()} onAsk={onAsk} onWide={onWide} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { onAsk, onWide }
+}
+
+const helpPanel = () => screen.getByRole('complementary', { name: 'Help with this part' })
+
+describe('help on a lesson part', () => {
+  it('opens with H, writes the kind you pick by its number, and shows the card beside the part', async () => {
+    const { onWide } = show()
+    await act(async () => {})
+    fireEvent.keyDown(document.body, { key: 'h' })
+    const panel = helpPanel()
+    expect(onWide).toHaveBeenLastCalledWith(true) // the page widens so the card sits beside the part
+    expect(within(panel).getByRole('button', { name: /Picture it/ })).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: '2' })
+    expect(await within(panel).findByText('Another example', { selector: 'h3' })).toBeTruthy()
+    expect(within(panel).getByText(/keeps only the second line/)).toBeTruthy()
+    expect(server.sent(/\/lessons\/42\/help/)).toEqual([{ part: 1, kind: 'example', focus: '', unclear: '', previous_id: null }])
+    await expectAccessible()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('complementary', { name: 'Help with this part' })).toBeNull()
+    expect(onWide).toHaveBeenLastCalledWith(false)
+  })
+
+  it('asks about the text you selected in the part', async () => {
+    show()
+    const text = screen.getByText('It empties the file first.')
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+
+    const focus = within(helpPanel()).getByRole('textbox', { name: /Focus on/ }) as HTMLTextAreaElement
+    expect(focus.value).toBe('It empties the file first.')
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: /Go deeper/ }))
+    await within(helpPanel()).findByText('Another example', { selector: 'h3' })
+    expect(server.sent(/\/lessons\/42\/help/)[0]).toMatchObject({ kind: 'deeper', focus: 'It empties the file first.' })
+  })
+
+  it('keeps a card, rewrites it twice when still not clear, then offers a catch-up', async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: /Another example/ }))
+    const panel = helpPanel()
+    await within(panel).findByText('Another example', { selector: 'h3' })
+    stored = [card({ id: 101 })]
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^Keep/ }))
+    expect(await within(panel).findByText(/Kept under this part/)).toBeTruthy()
+    expect(server.sent(/\/lesson-help\/101/)).toEqual([{ kept: true }])
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Still not clear/ }))
+    fireEvent.change(within(panel).getByRole('textbox', { name: /What's still unclear/ }), { target: { value: 'why only the second?' } })
+    fireEvent.click(within(panel).getByRole('button', { name: /Explain it another way/ }))
+    await within(panel).findByText('Take 2', { selector: 'h3' })
+    expect(server.sent(/\/lessons\/42\/help/)[1]).toEqual({ part: 1, kind: 'example', focus: '', unclear: 'why only the second?', previous_id: 101 })
+    stored.push(card({ id: 102, round: 1 }))
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Still not clear/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: /Explain it another way/ }))
+    await within(panel).findByText('Take 3', { selector: 'h3' })
+    expect(within(panel).getAllByRole('tab')).toHaveLength(3) // each version is its own tab
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Try a catch-up instead/ }))
+    expect(await screen.findByRole('button', { name: /File descriptors/ })).toBeTruthy() // "New to me" opened
+  })
+
+  it("shows this part's earlier cards, not other parts', and removes one", async () => {
+    stored = [card({ id: 7, title: 'Pictured', kind: 'picture' }), card({ id: 8, part: 'Appending with >>', title: 'Other part' })]
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: /Help me get this \(1\)/ }))
+    const panel = helpPanel()
+    expect(within(panel).getByText('Pictured', { selector: 'h3' })).toBeTruthy()
+    expect(within(panel).queryByText('Other part')).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: /Remove/ }))
+    await vi.waitFor(() => expect(server.sent(/\/lesson-help\/7/)).toEqual([{ archived: true }]))
+    await vi.waitFor(() => expect(within(panel).queryByText('Pictured')).toBeNull())
+
+  })
+
+  it('asks the tutor about a card, with the card in the message', async () => {
+    const { onAsk } = show()
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: /Another example/ }))
+    const panel = helpPanel()
+    await within(panel).findByText('Another example', { selector: 'h3' })
+    fireEvent.change(within(panel).getByRole('textbox', { name: /Ask the tutor about this/ }), { target: { value: 'And with >>?' } })
+    fireEvent.click(within(panel).getByRole('button', { name: /^Ask$/ }))
+    expect(onAsk).toHaveBeenCalledTimes(1)
+    const message = onAsk.mock.calls[0][0] as string
+    expect(message).toContain('Another example')
+    expect(message).toContain('keeps only the second line')
+    expect(message).toContain('And with >>?')
+  })
+})

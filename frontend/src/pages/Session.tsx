@@ -297,6 +297,9 @@ export function SessionPage() {
   // put away for reading (it slides over when you ask). An earlier step you look back at is read.
   const working = stepLayout(step)
   const layout = viewing !== null ? 'reading' : working
+  // A lesson part's help is open: the reading column widens so the card sits beside the part.
+  const [helpWide, setHelpWide] = useState(false)
+
   const stepId = step && step.type !== 'complete' ? (step.type === 'item' ? `item:${step.item.id}` : `${step.type}:${step.topic.id}`) : null
   useEffect(() => {
     if (stepId && !CLOUD) setTutorOpen(working === 'workspace' && window.matchMedia(WIDE).matches)
@@ -573,7 +576,8 @@ export function SessionPage() {
             ref={stepBox}
             tabIndex={-1}
             data-layout={layout}
-            className={clsx('outline-none', CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]'))}
+            className={clsx('outline-none', CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : clsx('reading', helpWide && viewing === null ? 'max-w-5xl' : 'max-w-[44rem]')))}
+
           >
             {step?.type !== 'complete' && (
               <div className="focus-dim">
@@ -668,9 +672,12 @@ export function SessionPage() {
                     data={step}
                     sessionId={sessionId}
                     onContinue={() => go('next')}
+                    onWide={setHelpWide}
+                    onAsk={CLOUD ? undefined : (message) => tutor.send(message, { lessonId: step.lesson_id, part: step.step.part ?? null })}
                   />
                 )}
                 {step.type === 'explain' && (
+
                   <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
                 )}
                 {step.type === 'leetcode' && (

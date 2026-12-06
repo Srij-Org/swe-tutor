@@ -125,6 +125,32 @@ export async function streamChat(
 /** A tutor answer kept under a lesson part ("Add to the lesson"). `part` is the part's skill. */
 export type Clarification = { id: number; topic_id: string; level: number; part: string; question: string; answer: string; created_at: string }
 
+/** A kind of help on a lesson part ("Help me get this", engine/lesson_help.py KINDS). */
+export type HelpKind = 'picture' | 'trace' | 'chart' | 'example' | 'deeper' | 'differently' | 'compare' | 'breaks'
+export type HelpTrace = { title: string; columns: string[]; steps: { label: string; state: Record<string, string>; note: string; predict: string }[] }
+export type HelpChart = { kind: 'line' | 'bar'; x_label: string; y_label: string; log_y: boolean; series: { name: string; points: [number, number][] }[]; notice: string }
+/** One card of help on a lesson part, under the part's skill (`part`); `round` 1-2: a "Still not clear" rewrite. */
+export type HelpCard = {
+  id: number
+  topic_id: string
+  level: number
+  part: string
+  kind: HelpKind
+  focus: string
+  round: number
+  item_id: number | null
+  kept: boolean
+  expires_at: string | null
+  created_at: string
+  fits: boolean
+  better_kind: string
+  title: string
+  body_md: string
+  trace: HelpTrace | null
+  chart: HelpChart | null
+}
+
+
 export type Budget = { spent: number; budget: number; warn: boolean; exceeded: boolean }
 
 export type LessonVideo = { id: number; url: string; title: string; author: string; est_minutes: number | null; why: string }

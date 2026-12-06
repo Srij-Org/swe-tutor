@@ -1,0 +1,346 @@
+// "Help me get this" on a lesson part (engine/lesson_help.py): when a part hasn't clicked, pick the
+// kind of help you want (a picture, another example, more depth...) and get one card of it beside
+// the part, without a full catch-up. Select some of the part first to ask about just that bit. Cards
+// are matched by the part's skill, so a rewritten lesson keeps them; they last 30 days unless kept.
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import clsx from 'clsx'
+import { BookmarkCheck, BookmarkPlus, HelpCircle, Loader2, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { api, errorText, type HelpCard, type HelpKind } from '../../api'
+import { typing } from '../../focus'
+import { HELP_KINDS, helpLabel } from '../../labels'
+import { CLOUD } from '../../mode'
+import { Markdown } from '../Markdown'
+import { Button } from '../ui'
+import { StepPaused } from './paused'
+
+const keyOf = (topicId: string, level: number) => ['lesson-help', topicId, level]
+const MAX_ROUNDS = 2 // "Still not clear" rewrites of one card (lesson_help.MAX_ROUNDS)
+const MAX_FOCUS = 600
+
+export function useLessonHelp(topicId: string, level: number) {
+  return useQuery({
+    queryKey: keyOf(topicId, level),
+    queryFn: () => api.get<HelpCard[]>(`/topics/${encodeURIComponent(topicId)}/help?level=${level}`),
+    staleTime: Infinity,
+    enabled: !CLOUD,
+  })
+}
+
+/** The words you've selected inside `root`, if any. */
+function selectedIn(root: HTMLElement | null): string {
+  const sel = window.getSelection()
+  if (!root || !sel || sel.rangeCount === 0 || sel.isCollapsed) return ''
+  if (!root.contains(sel.anchorNode) || !root.contains(sel.focusNode)) return ''
+  return sel.toString().trim().replace(/\s+/g, ' ').slice(0, MAX_FOCUS)
+}
+
+/** A lesson part (`children`) with its help: the button under it, and once open the help panel,
+ * beside the part on a wide screen (`beside`) or under it. */
+export function PartHelp({
+  lessonId,
+  topicId,
+  level,
+  part,
+  skill,
+  beside = true,
+  shortcut = false,
+  onOpenChange,
+  onAsk,
+  onCatchUp,
+  children,
+}: {
+  lessonId: number
+  topicId: string
+  level: number
+  /** The part's index; null: a lesson written before lessons came in parts. */
+  part: number | null
+  skill: string
+  beside?: boolean
+  /** H opens and closes it, and the number keys pick a kind (the lesson step, not a lesson reopened above a question). */
+  shortcut?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** Ask the tutor, with the card in the message. */
+  onAsk?: (message: string) => void
+  /** After the last rewrite: the catch-up on the ideas underneath ("New to me"). */
+  onCatchUp?: () => void
+  children: ReactNode
+}) {
+  const qc = useQueryClient()
+  const cards = (useLessonHelp(topicId, level).data ?? []).filter((c) => c.part === skill)
+  const [open, setOpen] = useState(false)
+  const [focus, setFocus] = useState('')
+  const [shown, setShown] = useState<number | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const paused = useContext(StepPaused)
+
+  const write = useMutation({
+    meta: { inline: true },
+    mutationFn: (body: { kind: HelpKind; unclear?: string; previous?: HelpCard }) =>
+      api.post<HelpCard>(`/lessons/${lessonId}/help`, {
+        part,
+        kind: body.kind,
+        focus: body.previous ? body.previous.focus : focus.trim(),
+        unclear: body.unclear ?? '',
+        previous_id: body.previous?.id ?? null,
+      }),
+    onSuccess: (card) => {
+      qc.setQueryData<HelpCard[]>(keyOf(topicId, level), (now) => [...(now ?? []), card])
+      setShown(card.id)
+    },
+  })
+
+  const show = (o: boolean) => {
+    if (o) {
+      const picked = selectedIn(root.current)
+      if (picked) setFocus(picked)
+    }
+    setOpen(o)
+    onOpenChange?.(o)
+  }
+  // Whoever is told the panel is open is told it's gone when the part goes.
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange])
+
+  useEffect(() => {
+    if (!shortcut || paused) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (open && e.key === 'Escape') {
+        e.preventDefault()
+        show(false)
+        return
+      }
+      if (typing(e.target)) return
+      if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault()
+        show(!open)
+      } else if (open && !write.isPending && /^[1-9]$/.test(e.key) && HELP_KINDS[Number(e.key) - 1]) {
+        e.preventDefault()
+        write.mutate({ kind: HELP_KINDS[Number(e.key) - 1].kind })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  if (CLOUD) return <>{children}</>
+  const current = cards.find((c) => c.id === shown) ?? cards[cards.length - 1]
+  return (
+    <div className={clsx(open && beside && 'lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6')}>
+      <div ref={root} className="min-w-0 space-y-6">
+        {children}
+        {!open && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => show(true)}>
+              <HelpCircle className="h-4 w-4" /> Help me get this{cards.length ? ` (${cards.length})` : ''}
+              {shortcut && <kbd>H</kbd>}
+            </Button>
+            <span className="text-micro text-muted">Select a bit of the part first to ask about just that.</span>
+          </div>
+        )}
+      </div>
+      {open && (
+        <aside
+          aria-label="Help with this part"
+          className="mt-6 space-y-4 rounded-xl border border-accent/30 bg-surface p-4 shadow-card lg:sticky lg:top-4 lg:mt-0 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+        >
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold">Help with this part</h2>
+            <button
+              type="button"
+              aria-label="Close help"
+              onClick={() => show(false)}
+              className="ml-auto rounded p-1 text-muted hover:text-accent"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <label className="block">
+            <span className="text-label text-muted">Focus on (optional): the bit you're stuck on</span>
+            <textarea
+              value={focus}
+              onChange={(e) => setFocus(e.target.value.slice(0, MAX_FOCUS))}
+              rows={2}
+              placeholder="The whole part"
+              className="mt-1 w-full rounded-md border border-border bg-surface p-2 text-sm outline-none focus:border-accent"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            {HELP_KINDS.map((k, i) => (
+              <button
+                key={k.kind}
+                type="button"
+                disabled={write.isPending}
+                onClick={() => write.mutate({ kind: k.kind })}
+                className="rounded-lg border border-border p-2 text-left text-sm hover:border-accent disabled:opacity-50"
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  {shortcut && <kbd>{i + 1}</kbd>}
+                  {k.label}
+                </span>
+                <span className="mt-0.5 block text-micro text-muted">{k.blurb}</span>
+              </button>
+            ))}
+          </div>
+          {write.isPending && (
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" /> Writing {helpLabel(write.variables?.kind ?? '').toLowerCase()}…
+            </p>
+          )}
+          {write.error != null && <p className="text-xs text-bad">{errorText(write.error)}</p>}
+          {cards.length > 0 && (
+            <div role="tablist" aria-label="Your help on this part" className="flex flex-wrap gap-1.5">
+              {cards.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={c.id === current?.id}
+                  onClick={() => setShown(c.id)}
+                  className={clsx(
+                    'rounded-md border px-2 py-1 text-xs',
+                    c.id === current?.id ? 'border-accent bg-accent-soft text-accent' : 'border-border text-muted hover:text-accent',
+                  )}
+                >
+                  {helpLabel(c.kind)}
+                  {c.round ? ` · take ${c.round + 1}` : ''}
+                </button>
+              ))}
+            </div>
+          )}
+          {current && (
+            <CardView
+              key={current.id}
+              card={current}
+              writing={write.isPending}
+              onAgain={(unclear) => write.mutate({ kind: current.kind, unclear, previous: current })}
+              onWrite={(kind) => write.mutate({ kind })}
+              onAsk={onAsk && ((q) => onAsk(askMessage(current, skill, q)))}
+              onCatchUp={onCatchUp}
+            />
+          )}
+        </aside>
+      )}
+    </div>
+  )
+}
+
+/** What the tutor is sent: the card it's about, then your question. */
+export function askMessage(card: HelpCard, skill: string, question: string) {
+  return (
+    `About the help card "${card.title}" (${helpLabel(card.kind)}) on "${skill}":\n\n${card.body_md}` +
+    (card.focus ? `\n\n(It was about: ${card.focus})` : '') +
+    `\n\n${question.trim()}`
+  )
+}
+
+function CardView({
+  card,
+  writing,
+  onAgain,
+  onWrite,
+  onAsk,
+  onCatchUp,
+}: {
+  card: HelpCard
+  writing: boolean
+  onAgain: (unclear: string) => void
+  onWrite: (kind: HelpKind) => void
+  onAsk?: (question: string) => void
+  onCatchUp?: () => void
+}) {
+  const qc = useQueryClient()
+  const [again, setAgain] = useState(false)
+  const [unclear, setUnclear] = useState('')
+  const [question, setQuestion] = useState('')
+  const save = useMutation({
+    meta: { inline: true },
+    mutationFn: (body: { kept?: boolean; archived?: boolean }) => api.patch<HelpCard>(`/lesson-help/${card.id}`, body),
+    onSuccess: (saved, body) =>
+      qc.setQueryData<HelpCard[]>(keyOf(card.topic_id, card.level), (now) =>
+        body.archived ? (now ?? []).filter((c) => c.id !== card.id) : (now ?? []).map((c) => (c.id === card.id ? { ...c, ...saved } : c)),
+      ),
+  })
+  const better = HELP_KINDS.find((k) => k.kind === card.better_kind)
+  const lastRound = card.round >= MAX_ROUNDS
+
+  return (
+    <article className="space-y-3 border-t border-border pt-3">
+      <h3 className="font-semibold">{card.title}</h3>
+      {card.focus && <p className="border-l-2 border-accent/40 pl-2 text-xs text-muted">On: {card.focus}</p>}
+      <Markdown className="prose-sm!">{card.body_md}</Markdown>
+      {!card.fits && better && (
+        <Button size="sm" disabled={writing} onClick={() => onWrite(better.kind)}>
+          Try {better.label.toLowerCase()} instead
+        </Button>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        {card.kept ? (
+          <button type="button" className="inline-flex items-center gap-1 text-good" onClick={() => save.mutate({ kept: false })}>
+            <BookmarkCheck className="h-3.5 w-3.5" /> Kept under this part
+          </button>
+        ) : (
+          <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save.mutate({ kept: true })}>
+            <BookmarkPlus className="h-3.5 w-3.5" /> Keep (otherwise it goes after 30 days)
+          </button>
+        )}
+        {card.fits &&
+          (lastRound ? (
+            onCatchUp && (
+              <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={onCatchUp}>
+                <RotateCcw className="h-3.5 w-3.5" /> Try a catch-up instead
+              </button>
+            )
+          ) : (
+            <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={() => setAgain(!again)}>
+              <RotateCcw className="h-3.5 w-3.5" /> Still not clear
+            </button>
+          ))}
+        <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save.mutate({ archived: true })}>
+          <Trash2 className="h-3.5 w-3.5" /> Remove
+        </button>
+      </div>
+      {save.error != null && <p className="text-xs text-bad">{errorText(save.error)}</p>}
+      {again && !lastRound && (
+        <div className="space-y-2 rounded-lg bg-surface-2 p-3">
+          <label className="block">
+            <span className="text-label text-muted">What's still unclear? (optional)</span>
+            <textarea
+              value={unclear}
+              onChange={(e) => setUnclear(e.target.value)}
+              rows={2}
+              className="mt-1 w-full rounded-md border border-border bg-surface p-2 text-sm outline-none focus:border-accent"
+            />
+          </label>
+          <Button size="sm" variant="primary" loading={writing} onClick={() => onAgain(unclear.trim())}>
+            Explain it another way
+          </Button>
+        </div>
+      )}
+      {onAsk && (
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!question.trim()) return
+            onAsk(question)
+            setQuestion('')
+          }}
+        >
+          <label className="min-w-0 flex-1">
+            <span className="text-label text-muted">Ask the tutor about this</span>
+            <input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              className="mt-1 w-full rounded-md border border-border bg-surface px-2 py-1.5 text-sm outline-none focus:border-accent"
+            />
+          </label>
+          <Button size="sm" type="submit" disabled={!question.trim()}>
+            <Send className="h-3.5 w-3.5" /> Ask
+          </Button>
+        </form>
+      )}
+    </article>
+  )
+}

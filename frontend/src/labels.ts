@@ -1,4 +1,5 @@
 // Names for the codes the server sends, so no page shows `predict_output` or `review_diff`.
+import type { HelpKind } from './api'
 
 /** A kind of question, as a learner would call it. */
 export const KIND_LABEL: Record<string, string> = {
@@ -11,7 +12,20 @@ export const KIND_LABEL: Record<string, string> = {
   planted_bug: 'Find the planted bug', change: 'Change the real code',
 }
 
+/** The kinds of help on a lesson part, in menu order (their number keys): engine/lesson_help.py. */
+export const HELP_KINDS: { kind: HelpKind; label: string; blurb: string }[] = [
+  { kind: 'picture', label: 'Picture it', blurb: 'A diagram of how it fits together' },
+  { kind: 'example', label: 'Another example', blurb: 'Same skill, a different setting' },
+  { kind: 'deeper', label: 'Go deeper', blurb: 'Why it works, one layer down' },
+  { kind: 'differently', label: 'Say it differently', blurb: 'Plainer words or an analogy' },
+  { kind: 'compare', label: 'Compare it', blurb: "How it differs from what it's confused with" },
+  { kind: 'breaks', label: 'When it breaks', blurb: 'Edge cases and the common mistake' },
+]
+
+export const helpLabel = (kind: string) => HELP_KINDS.find((k) => k.kind === kind)?.label ?? kind
+
 /** What each model purpose is for, in plain words (Settings' model choices, Progress' spend). */
+
 export const PURPOSES: [string, string][] = [
   ['generate_items', 'Writing practice questions'],
   ['generate_diagnostic', 'Diagnostic questions'],
