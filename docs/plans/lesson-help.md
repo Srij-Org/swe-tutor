@@ -24,6 +24,17 @@ Decided with the learner on 2026-12-06.
   answers are recorded with context `lesson_help` and are not mastery evidence (a rescore leaves
   them out, and a dispute re-marks without correcting mastery). Checked in a browser with seeded
   questions: an MCQ marked right, a written one skipped, brought back and answered "Don't know".
+  Merged, PR #64.
+- 2026-12-06: phase 5 (learning loop) built. A level with any help card gets its first review rated
+  Hard. Kept cards reach the lesson and question writers through `notes.for_claude`. A missed part
+  question returns `help_nudge` (`lesson_help.nudge`: code → step through, diagram or flow →
+  picture, growth → chart, else another example); its button reopens the lesson above the question
+  (a check step hides it until answered) with that help on the part. After 3 requests on a part
+  since its last rewrite (archived ones count; never on a codebase), the part offers "Rewrite this
+  part with that built in" (`POST /lessons/{id}/parts/{part}/rewrite`): the lesson writer's own
+  system prompt, same skill and questions, its "New to me" ideas cleared, `rewritten_at` stamped.
+  Checked in a browser with no API key: the offer and the nudge show, and both fail inline.
+
 
 
  The menu offers the six text kinds (keys 1-6); Step through it and Chart it join as 7

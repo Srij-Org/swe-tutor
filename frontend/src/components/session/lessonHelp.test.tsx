@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HelpCard, ItemPayload, Lesson, Step } from '../../api'
 import { expectAccessible } from '../../test/axe'
 import { fakeServer } from '../../test/fakeServer'
-import { TOPIC } from '../../test/fixtures'
+import { item, itemStep, result, TOPIC } from '../../test/fixtures'
+import { ItemStep } from './ItemStep'
+import type { TutorThread } from '../Tutor'
 import { LessonStep } from './LessonStep'
 
 const lesson: Lesson = {
@@ -37,7 +39,7 @@ const card = (over: Partial<HelpCard> = {}): HelpCard => ({
   id: 100 + made, topic_id: TOPIC.id, level: 1, part: 'Truncating with >', kind: 'example', focus: '', round: 0,
   item_id: null, kept: false, expires_at: '2027-01-05T00:00:00Z', created_at: '2026-12-06T00:00:00Z', fits: true,
   better_kind: '', title: 'Another example', body_md: 'Writing `> out.txt` twice keeps only the second line.',
-  trace: null, chart: null, check: null, checked: null, ...over,
+  trace: null, chart: null, check: null, checked: null, part_requests: 1, rewrite_offer: false, ...over,
 })
 
 const mcq: ItemPayload = { id: 900, kind: 'mcq', prompt: 'What does `> out.txt` do first?', level: 1, difficulty: 1,
@@ -234,5 +236,45 @@ describe('help on a lesson part', () => {
     const check = within(helpPanel()).getByRole('group', { name: 'Quick check' })
     expect(within(check).getByText('Not quite')).toBeTruthy()
     expect(within(check).queryByRole('button', { name: /^Check$/ })).toBeNull()
+  })
+})
+
+describe('the rewrite offer', () => {
+  it('offers to rewrite a part after three requests, and rewrites it when asked', async () => {
+    server.routes.unshift([/\/lessons\/42\/parts\/1\/rewrite/, () => ({ ...lesson.parts![1], explanation_md: 'New text' })])
+    stored = [card({ id: 7, part_requests: 3, rewrite_offer: true }), card({ id: 8, part: 'Appending with >>', part_requests: 3 })]
+    show()
+    const offer = await screen.findByRole('button', { name: /Rewrite this part/ })
+    expect(screen.getAllByRole('button', { name: /Rewrite this part/ })).toHaveLength(1) // only where it's offered
+    expect(screen.getByText(/asked for help on this part 3 times/)).toBeTruthy()
+    fireEvent.click(offer)
+    await vi.waitFor(() => expect(server.sent(/\/parts\/1\/rewrite/)).toHaveLength(1))
+    await expectAccessible()
+  })
+})
+
+describe('the nudge after a missed lesson question', () => {
+  it('opens the lesson above the question with the suggested help on that part', async () => {
+    server.routes.unshift(
+      [/\/sessions\/1\/answer/, () => result(0, { help_nudge: { part: 1, kind: 'trace' } })],
+      [/\/lessons\/tool-shell\/1$/, () => ({ lesson, lesson_id: 42 })],
+    )
+    const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: false, setOpen: vi.fn() } as unknown as TutorThread
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ItemStep data={itemStep(item('mcq', { level: 1 }), 'check')} sessionId={1} tutor={tutor}
+            onAnswered={vi.fn()} onContinue={vi.fn()} onDraftChange={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    const nudge = await screen.findByRole('button', { name: /Step through it/ }) // a check step hides the lesson until answered
+    fireEvent.click(nudge)
+    expect(await screen.findByRole('table', { name: 'Two writes' })).toBeTruthy() // the trace, on part 2
+    expect(server.sent(/\/lessons\/42\/help/)).toEqual([{ part: 1, kind: 'trace', focus: '', unclear: '', previous_id: null }])
+    expect(screen.getByRole('complementary', { name: 'Help with this part' })).toBeTruthy()
   })
 })

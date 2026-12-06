@@ -222,7 +222,16 @@ class LessonPart(BaseModel):
     )
 
 
+class PartRewrite(BaseModel):
+    """One lesson part written again ("Help me get this", after several requests): same skill, same
+    questions, a new explanation and worked example."""
+
+    explanation_md: str = Field(description="Markdown, at most about 150 words: just enough to follow the worked example")
+    worked_example: WorkedExample
+
+
 class LessonContent(BaseModel):
+
     title: str
     hook: str = Field(description="1-2 sentences: why this matters when building real products")
     parts: list[LessonPart] = Field(description="2-4 parts, one small skill each, in teaching order")

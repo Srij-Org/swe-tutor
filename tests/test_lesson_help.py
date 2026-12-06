@@ -276,3 +276,118 @@ def test_a_rescore_leaves_out_help_check_answers(db, written, monkeypatch):
     help_ = _write(db, _lesson(db))
     lesson_help.check(db, help_, {"text": "adds to the end"})
     assert [e for e in rescore._replay_events(db) if e[2] == "answer"] == []
+
+
+def test_help_on_a_level_brings_its_first_review_sooner_without_touching_mastery(db, written):
+    from swe_tutor.db.models import ReviewLog
+    from swe_tutor.engine import scheduler
+
+    when = scheduler.now_utc()
+    _write(db, _lesson(db))  # help on tool-shell L1
+    helped = scheduler.ensure_unit(db, "tool-shell", 1, when=when)
+    plain = scheduler.ensure_unit(db, "tool-shell", 2, when=when)
+    assert helped.due < plain.due
+    ratings = {r.level: r.rating for r in db.query(ReviewLog).filter(ReviewLog.topic_id == "tool-shell")}
+    assert ratings == {1: 2, 2: 3}  # FSRS Hard for the level you needed help on, Good otherwise
+
+
+def test_kept_cards_go_to_the_lesson_and_question_writers(db, written):
+    from swe_tutor.engine import notes
+
+    lesson = _lesson(db)
+    kept = _write(db, lesson, "example")
+    kept.content = {**kept.content, "title": "Two appends", "body_md": "Run `echo a >> f` twice: f has two lines."}
+    lesson_help.update(db, kept, kept=True)
+    _write(db, lesson, "picture")  # not kept: not passed on
+    told = notes.for_claude(db, "tool-shell", 1)
+    assert "Two appends" in told and "f has two lines" in told and "Appending with >>" in told
+    assert "Appending, pictured" not in told
+    assert "Two appends" not in notes.for_claude(db, "tool-shell", 0)  # deeper levels stay out
+    assert lesson_help.for_claude(db, "tool-shell", 1) in told
+
+
+def test_the_nudge_after_a_miss_suggests_the_kind_of_help_the_part_suits():
+    def part(text, steps=()):
+        return {"skill": "x", "explanation_md": text, "worked_example": {"problem": "p", "steps": list(steps)}}
+
+    assert lesson_help.nudge(part("Loop over it:\n\n```python\nfor x in xs:\n    total += x\n```")) == "trace"
+    assert lesson_help.nudge(part("Run it.", [{"step": "`echo a >> log.txt`"}])) == "trace"  # code in the example
+    assert lesson_help.nudge(part('```mermaid\nflowchart LR\n  A --> B\n```')) == "picture"
+    assert lesson_help.nudge(part("The client sends a request, then the server replies.")) == "picture"
+    assert lesson_help.nudge(part("Binary search is O(log n): doubling the input adds one step.")) == "chart"
+    assert lesson_help.nudge(part("A variable is a name for a value.")) == "example"
+
+
+def test_a_missed_lesson_question_comes_back_with_a_nudge(db, graph, fake_llm):
+    from swe_tutor.engine import mastery
+    from swe_tutor.engine import session as sess
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.schemas import LessonContent, LessonPart, WorkedExample
+
+    part = LessonPart(skill="Running a script", explanation_md="A script runs top to bottom.",
+                      worked_example=WorkedExample(problem="Run it", steps=[], final_answer=""), questions=[CHECK])
+    generate.store_lesson(db, "py-running-code", 2, "worked", LessonContent(
+        title="t", hook="h", parts=[part], key_takeaways=[], common_mistakes=[]))
+    mastery.infer_known(db, "py-running-code", 1)  # so the session teaches L2: a lesson first, no pretest
+    s = sess.start_focus(db, "py-running-code")
+    assert sess.current(db, s)["type"] == "lesson"
+    sess.advance(db, s)
+    step = sess._state(s)["current"]
+    assert step["type"] == "check" and step["part"] == 0
+    missed = sess.submit(db, s, {}, None, 20_000, dont_know=True)
+    assert missed["score"] == 0
+    assert missed["help_nudge"]["part"] == 0 and missed["help_nudge"]["kind"] in lesson_help.KINDS
+
+
+def test_three_requests_on_a_part_offer_a_rewrite_of_it(db, written):
+    lesson = _lesson(db, parts=(PART, {**PART, "skill": "Truncating with >"}))
+    first = _write(db, lesson, "picture")
+    [shown] = lesson_help.as_dicts(db, [first])
+    assert shown["part_requests"] == 1 and not shown["rewrite_offer"]
+    archived = _write(db, lesson, "example")
+    lesson_help.update(db, archived, archived=True)  # still a request
+    lesson_help.write(db, load_graph(db), {}, lesson, 1, "deeper")  # another part: not counted
+    third = _write(db, lesson, "compare")
+    [shown] = lesson_help.as_dicts(db, [third])
+    assert shown["part_requests"] == 3 and shown["rewrite_offer"]
+
+
+def test_a_part_rewrite_builds_in_the_help_and_keeps_its_questions(db, monkeypatch, written):
+    from swe_tutor.llm.schemas import PartRewrite, WorkedExample, WorkedStep
+
+    lesson = _lesson(db, parts=({**PART, "item_ids": [5, 6], "concepts": [{"name": "stale"}]},))
+    help_ = _write(db, lesson, "example")
+    help_.content = {**help_.content, "title": "Two appends", "body_md": "Run it twice: two lines."}
+    asked = []
+
+    def structured(purpose, system, prompt, output, **kw):
+        asked.append((purpose, system, prompt))
+        assert output is PartRewrite
+        return PartRewrite(explanation_md="`>>` opens the file at its end, so each run adds a line.",
+                           worked_example=WorkedExample(problem="Log twice", steps=[WorkedStep(step="echo a >> log", why_prompt="Why >>?", why_answer="It appends.")],
+                                                        final_answer="two lines"))
+
+    monkeypatch.setattr(lesson_help.llm, "structured", structured)
+    monkeypatch.setattr(lesson_help, "_explain_code", lambda *a: None)
+    part = lesson_help.rewrite_part(db, load_graph(db), {}, lesson, 0)
+    purpose, system, prompt = asked[0]
+    assert purpose == "lesson" and system == prompts.LESSON_WRITER  # the lesson writer's own cached prompt
+    assert "`>>` adds to the end of a file." in prompt and "Two appends" in prompt and "Appending with >>" in prompt
+    assert part["skill"] == "Appending with >>" and part["item_ids"] == [5, 6]  # same skill, same questions
+    assert part["explanation_md"].startswith("`>>` opens") and part["worked_example"]["problem"] == "Log twice"
+    assert "concepts" not in part and part["rewritten_at"]  # its "New to me" ideas are worked out again
+    assert db.get(Lesson, lesson.id).content["parts"][0] == part
+    [shown] = lesson_help.as_dicts(db, [help_])
+    assert shown["part_requests"] == 0  # counted again from the rewrite
+
+
+def test_codebase_lessons_are_not_rewritten_in_the_app(db, written):
+    import copy
+    from types import SimpleNamespace
+
+    graph = copy.copy(load_graph(db))
+    graph.topics = {**graph.topics, "tool-shell": SimpleNamespace(id="tool-shell", name="x", track_id="repo-x")}
+    with pytest.raises(ValueError, match="Claude Code"):
+        lesson_help.rewrite_part(db, graph, {}, _lesson(db), 0)
+    with pytest.raises(ValueError, match="part"):
+        lesson_help.rewrite_part(db, load_graph(db), {}, _lesson(db), 3)

@@ -52,6 +52,7 @@ from swe_tutor.engine import (
     difficulty,
     hard,
     leetcode,
+    lesson_help,
     mastery,
     misconceptions,
     pace,
@@ -2212,10 +2213,15 @@ def _submit(
             **effects,
         }
     # Your own words, back right after you answer (not when the answer is held back for a catch-up).
-    mine, why = (None, "") if unfamiliar else learner_notes.for_question(db, item, _part_skill(db, item, step))
+    part = None if unfamiliar else _lesson_part(db, item, step)
+    mine, why = (None, "") if unfamiliar else learner_notes.for_question(db, item, (part or {}).get("skill", ""))
     effects["your_note"] = {**learner_notes.as_dict(db, mine), "match": why} if mine else None
     missed = outcome.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" and not unfamiliar
     effects["note_prompts"] = learner_notes.note_prompts(attempt) if missed else []
+    # A lesson part's question missed: the one kind of help on that part most likely to help.
+    lesson_check = step["type"] == "check" and not step.get("pretest") and part is not None
+    effects["help_nudge"] = {"part": step["part"], "kind": lesson_help.nudge(part)} if missed and lesson_check else None
+
     return {
         "attempt_id": attempt.id,
         "item_id": item.id,
@@ -2391,11 +2397,17 @@ def apply_learning(
 
 def _part_skill(db: Session, item: Item, step: dict[str, Any]) -> str:
     """The lesson part (its skill) a question checks, if it's one of a lesson's questions."""
+    return (_lesson_part(db, item, step) or {}).get("skill", "")
+
+
+def _lesson_part(db: Session, item: Item, step: dict[str, Any]) -> dict[str, Any] | None:
+    """The lesson part a question checks, if it's one of a lesson's questions."""
     lesson = generate.cached_lesson(db, item.topic_id, item.level)
     parts = lesson.content.get("parts", []) if lesson else []
     if step.get("type") == "check" and not step.get("pretest") and 0 <= step.get("part", -1) < len(parts):
-        return parts[step["part"]].get("skill", "")
-    return next((p.get("skill", "") for p in parts if item.id in p.get("item_ids", [])), "")
+        return parts[step["part"]]
+    return next((p for p in parts if item.id in p.get("item_ids", [])), None)
+
 
 
 def _change_it_yourself(s: StudySession, topic_id: str, level: int) -> None:

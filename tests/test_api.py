@@ -510,6 +510,16 @@ def test_lesson_help_over_http(client, monkeypatch):
     assert client.post(f"/api/lesson-help/{first['id']}/check", json={"response": {"text": "x"}}).status_code == 400
     assert client.post("/api/lesson-help/99999/check", json={"response": {}}).status_code == 404
 
+    from swe_tutor.llm.schemas import PartRewrite, WorkedExample
+
+    monkeypatch.setattr(lesson_help.llm, "structured", lambda *a, **k: PartRewrite(
+        explanation_md="NEW-TEXT", worked_example=WorkedExample(problem="p", steps=[], final_answer="")))
+    monkeypatch.setattr(lesson_help, "_explain_code", lambda *a: None)
+    rewritten = client.post(f"/api/lessons/{lid}/parts/0/rewrite").json()
+    assert rewritten["explanation_md"] == "NEW-TEXT" and rewritten["skill"] == "Appending"
+    assert client.get("/api/lessons/tool-shell/1").json()["lesson"]["parts"][0]["explanation_md"] == "NEW-TEXT"
+    assert client.post("/api/lessons/99999/parts/0/rewrite").status_code == 404
+
 
 def test_lesson_help_check_over_http(client, monkeypatch):
     from swe_tutor.db.base import session_scope

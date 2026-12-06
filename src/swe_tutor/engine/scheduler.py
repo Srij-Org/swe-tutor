@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import is_drill_topic
-from swe_tutor.db.models import ReviewLog, ReviewUnit
+from swe_tutor.db.models import LessonHelp, ReviewLog, ReviewUnit
 from swe_tutor.engine.graph import Graph
 from swe_tutor.engine.mastery import CORRECT_SCORE, FORGOTTEN_BELOW
 
@@ -82,8 +82,10 @@ def ensure_unit(db: Session, topic_id: str, level: int, when: datetime | None = 
     if unit is not None:
         return unit
     when = when or now_utc()
-    card, _ = _scheduler.review_card(Card(), Rating.Good, when)
-    db.add(ReviewLog(topic_id=topic_id, level=level, rating=int(Rating.Good), implicit=False, reviewed_at=when))
+    rating = first_rating(db, topic_id, level)
+    card, _ = _scheduler.review_card(Card(), rating, when)
+    db.add(ReviewLog(topic_id=topic_id, level=level, rating=int(rating), implicit=False, reviewed_at=when))
+
     unit = ReviewUnit(
         topic_id=topic_id,
         level=level,
@@ -99,7 +101,15 @@ def ensure_unit(db: Session, topic_id: str, level: int, when: datetime | None = 
     return unit
 
 
+def first_rating(db: Session, topic_id: str, level: int) -> Rating:
+    """A level you asked for help on in its lesson ("Help me get this", engine/lesson_help.py) is
+    rated Hard at first, so its first review comes a little sooner; mastery is left as it is."""
+    helped = db.scalar(select(LessonHelp.id).where(LessonHelp.topic_id == topic_id, LessonHelp.level == level).limit(1))
+    return Rating.Hard if helped is not None else Rating.Good
+
+
 def confirmed(unit: ReviewUnit | None) -> bool:
+
     """Whether a learned level has held up over time: passed a spaced review of its own. Right
     answers just after a lesson show performance, which overstates lasting learning (Soderstrom &
     Bjork, 2015); the first spaced review is the real test. Implicit credit from later work moves
