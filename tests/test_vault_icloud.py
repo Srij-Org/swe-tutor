@@ -32,7 +32,7 @@ def test_the_history_lives_outside_the_vault(db, graph, vault):
 
 def test_a_note_that_only_changed_its_time_stamp_is_left_alone(db, graph, vault):
     notes.write_dashboard(db, graph, mastery.topic_edges(db), vault)
-    path = vault.path("00 Dashboard.md")
+    path = vault.path("Software engineering/00 Dashboard.md")
     before = path.read_text()
     os.utime(path, (1, 1))
     notes.write_dashboard(db, graph, mastery.topic_edges(db), vault)
@@ -45,7 +45,7 @@ def test_conflict_copies_are_listed_never_deleted(db, graph, vault):
     real = vault.path(notes.topic_rel(graph.topics["py-loops"]))
     copy = real.with_name(real.stem + " 2.md")
     copy.write_text(real.read_text() + "\nmy phone edit\n")
-    (vault.root / "Topics" / "Shopping 2.md").write_text("mine, not the tutor's")
+    (vault.root / "Software engineering" / "Topics" / "Shopping 2.md").write_text("mine, not the tutor's")
     assert conflicts.scan(vault.root) == [copy.relative_to(vault.root).as_posix()]
     assert copy.exists()
 

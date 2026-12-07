@@ -943,8 +943,20 @@ questions, and may hold a small Mermaid diagram (rendered by Obsidian and by the
 `skills`. `Study.base` has views *Continue*, *Due for review*, *Needs work*, *By track*, a
 *Board* and *This track* (embedded in each track note, where `this` is the track); the dashboard
 embeds *Continue*. `Lessons.base` lists lessons; `This topic.base` is for the right sidebar.
-Setup also points Obsidian's daily notes at `Sessions/` (its daily-note button opens the study
-log), declares the property types and bookmarks the bases.
+Setup also points Obsidian's daily notes at the first subject's `Sessions/` (its daily-note button
+opens the study log), declares the property types and bookmarks the bases.
+
+**A folder per subject** (`VAULT_VERSION` 18). Each subject is its own space, so it has a top-level
+folder named for it (`notes.subject_folder`) holding its `Topics/`, `Lessons/`, `Concepts/`,
+`Tracks/` and `Sessions/`, its own `00 Dashboard`, `Mistakes`, `Resources`, curriculum map and
+`Study`/`Lessons` bases; projects, interviews and codebases are software engineering's. A note
+follows its topic's track's `subject_id` (concepts carry the subject they're read from). The notes
+every subject has one of are written per subject by `notes._each_subject`: for the graph's subject,
+or each subject in turn when a graph spans several. `00 Home.md` at the root links the dashboards
+and is where Obsidian opens; the bookmarks have a group per subject (`obsidian.bookmark_subjects`).
+Names stay unique across subjects, so plain `[[links]]` resolve; per-subject notes are linked by
+path. `vault/layout.py` moves a vault from before (folders at the root) once: each note by the id in
+its frontmatter, links that named an old path pointed at the new one, with a vault commit after.
 
 **Looks** (`SETUP_VERSION` 3). A second snippet, `swe-tutor-notes.css`, styles notes by the
 `cssclasses` the tutor writes (`swe-topic`, `swe-status-*`, `swe-lesson`, `swe-dashboard`, ...;

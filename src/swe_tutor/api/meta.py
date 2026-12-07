@@ -487,7 +487,11 @@ def vault_open(body: dict[str, str]) -> dict[str, str]:
     problem = obsidian_problem()
     if problem:  # opening would only show Obsidian's "Vault not found"
         raise ValueError(problem)
-    uri = obsidian_uri(body.get("path", "00 Dashboard.md"))
+    from swe_tutor import scope
+    from swe_tutor.vault import notes
+
+    # The dashboard of the subject you're in (each has its own folder in the vault).
+    uri = obsidian_uri(body.get("path") or notes.in_subject(scope.requested(), f"{notes.DASHBOARD}.md"))
     try:
         desktop.open_uri(uri)
     except OSError:  # no app registered for obsidian:// (Obsidian not installed): the page shows the link

@@ -15,12 +15,13 @@ resources and projects. Topics link to their prerequisites, the topics they unlo
 core concepts, so Obsidian's graph view is a map of what you know; status tags colour it.
 """
 
+import functools
 import json
 import logging
 import random
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -30,9 +31,11 @@ import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
+from swe_tutor import scope
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.concepts import Concept, concepts_by_topic, read_concepts
-from swe_tutor.curriculum.subjects import LEVEL_TEMPLATES
+from swe_tutor.curriculum.subjects import LEVEL_TEMPLATES, SWE_ID
 from swe_tutor.db.models import (
     Attempt,
     Catchup,
@@ -105,20 +108,87 @@ def private_topics(db: Session) -> set[str]:
 # ---------------------------------------------------------------- names & links
 
 
+# Each subject is its own space, with a top-level folder of its own in the vault, named for it:
+# its topics, lessons, tracks, concepts and day logs, and its own dashboard, Mistakes, Resources,
+# curriculum map and study views. Projects, interviews and codebases are software engineering's.
+# Note names stay unique across subjects (topic and concept names are), so plain [[links]] resolve;
+# the notes every subject has one of (00 Dashboard, Mistakes, a day's log) are linked by full path.
+HOME_REL = "00 Home.md"
+DASHBOARD = "00 Dashboard"
+
+
+@functools.lru_cache(maxsize=64)
+def _folder_named(subject_id: str, _curriculum: str, _data: str) -> str:
+    return safe_filename(subjects.find(subject_id).name) or subject_id
+
+
+def subject_folder(subject_id: str | None) -> str:
+    """The vault folder of a subject: its name, as a folder."""
+    settings = get_settings()
+    return _folder_named(subject_id or SWE_ID, str(settings.curriculum_dir), str(settings.data_dir))
+
+
+def in_subject(subject_id: str | None, rel: str) -> str:
+    return f"{subject_folder(subject_id)}/{rel}"
+
+
+def subject_of_track(db: Session | None, track_id: str) -> str:
+    track = db.get(Track, track_id) if db is not None else None
+    return (track.subject_id if track is not None else None) or SWE_ID
+
+
+def topic_subject(topic: Topic) -> str:
+    return subject_of_track(object_session(topic), topic.track_id)
+
+
 def topic_rel(topic: Topic) -> str:
-    return f"Topics/{safe_filename(topic.name)}.md"
+    return in_subject(topic_subject(topic), f"Topics/{safe_filename(topic.name)}.md")
 
 
 def track_rel(track: Track) -> str:
-    return f"Tracks/{safe_filename(track.name)}.md"
+    return in_subject(track.subject_id, f"Tracks/{safe_filename(track.name)}.md")
 
 
 def concept_rel(concept: Concept) -> str:
-    return f"Concepts/{safe_filename(concept.name)}.md"
+    return in_subject(concept.subject, f"Concepts/{safe_filename(concept.name)}.md")
 
 
 def lesson_name(topic: Topic, level: int) -> str:
     return safe_filename(f"{topic.name} (L{level})")
+
+
+def lesson_rel(topic: Topic, level: int) -> str:
+    return in_subject(topic_subject(topic), f"Lessons/{lesson_name(topic, level)}.md")
+
+
+def project_rel(project: Project) -> str:
+    return in_subject(SWE_ID, f"Projects/{safe_filename(project.title)}.md")
+
+
+def graph_subjects(graph: Graph) -> list[str]:
+    """The subjects a graph shows, in a steady order (software engineering first)."""
+    ids = {t.subject_id or SWE_ID for k, t in graph.tracks.items() if k not in graph.idle}
+    return sorted(ids, key=lambda s: (s != SWE_ID, s))
+
+
+def _each_subject[F: Callable[..., Any]](write: F) -> F:
+    """For the notes every subject has its own of (the dashboard, Mistakes, the map, a day's log):
+    `write(db, graph, ...)` for the graph's subject, under that subject's scope (its streak, time
+    and sessions are its own); for each subject in turn when the graph spans several (work with no
+    subject scope: a sync, the phone's catch-up). Returns the sum of what each returned, if numbers."""
+
+    @functools.wraps(write)
+    def run(db: Session, graph: Graph, *args: Any, **kwargs: Any) -> Any:
+        if (sid := graph.studying()) is not None:
+            with scope.use(sid):
+                return write(db, graph, *args, **kwargs)
+        total = 0
+        for sid in graph_subjects(graph):
+            with scope.use(sid):
+                total += write(db, load_graph(db, subject=sid).shown(), *args, **kwargs) or 0
+        return total
+
+    return run  # type: ignore[return-value]
 
 
 def link(topic: Topic) -> str:
@@ -567,6 +637,7 @@ def _mistake_entry(db: Session, m: Mistake) -> str:
 MISTAKES_TEMPLATE = "{{mistakes}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
 
+@_each_subject
 def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -> None:
     """The mistakes still to fix, as self-tests grouped by topic (topics with a confident mistake
     first). Fixed ones are counted per topic; their questions stay on the topic notes."""
@@ -607,7 +678,7 @@ def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -
         per_topic = Counter(m.attempt.item.topic_id for m in fixed)
         rows = [f"- {link(graph.topics[t])}: {n}" for t, n in per_topic.most_common()]
         lines += ["", "## Fixed", "", callout("check", f"{len(fixed)} fixed, by topic", "\n".join(rows))]
-    vault.write_note("Mistakes.md", {"tags": ["swe-tutor"], "cssclasses": ["swe-mistakes"], "updated": now_iso(),
+    vault.write_note(in_subject(graph.studying(), "Mistakes.md"), {"tags": ["swe-tutor"], "cssclasses": ["swe-mistakes"], "updated": now_iso(),
                                    "open_mistakes": len(open_)},
                      MISTAKES_TEMPLATE, {"mistakes": "\n".join(lines)})
 
@@ -897,7 +968,7 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
             parts += ["", f"**{n}.** {_question_md(it)}", "", callout("success", "Answer", _right_answer_md(it))]
     parts += ["", f"More practice questions on {link(topic)}."]
     vault.write_note(
-        f"Lessons/{lesson_name(topic, level)}.md",
+        lesson_rel(topic, level),
         {"topic": link(topic), "level": level, "track": track_link(graph.tracks[topic.track_id]),
          "skills": [p.get("skill", "").strip() for p in c.get("parts") or [] if p.get("skill", "").strip()],
          "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"], "cssclasses": ["swe-lesson"],
@@ -987,7 +1058,7 @@ def write_track_note(db: Session, graph: Graph, track_id: str, edges: dict[str, 
              f"**Depth reached:** {bar(depth)} {depth:.0%} · **At target:** {counts['done']} of {len(tids)} · "
              f"**Learning:** {counts['learning']}", "",
              # A live view (Study.base): sort or filter by any column; in learning order to start with.
-             "![[Study.base#This track]]"]
+             f"![[{in_subject(track.subject_id, 'Study.base')}#This track]]"]
     vault.adopt(track_rel(track), "tutor_track", (track.id, *FORMER_TRACK_IDS.get(track.id, ())))
     vault.write_note(
         track_rel(track),
@@ -1003,11 +1074,12 @@ def write_track_note(db: Session, graph: Graph, track_id: str, edges: dict[str, 
 
 DASHBOARD_TEMPLATE = "# Learning dashboard\n\n{{dashboard}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
 
-VAULT_GUIDE = """- **Topics/**: one note per topic. *Practice questions* are self-tests: answer before you open the answer.
+VAULT_GUIDE = """- **This folder** is this subject's: each subject you study has its own, and **00 Home** lists them.
+- **Topics/**: one note per topic. *Practice questions* are self-tests: answer before you open the answer.
 - **Mistakes**: every wrong answer with the right one, confident mistakes first.
 - **Lessons/**: each lesson you've studied, with worked examples and key takeaways.
 - **Concepts/**: the big ideas that connect topics across tracks.
-- **Tracks/**: progress through each area. **Sessions/**: what you did each day; Obsidian's *Open today's daily note* opens today's, for your reflections.
+- **Tracks/**: progress through each area. **Sessions/**: what you did each day; Obsidian's *Open today's daily note* opens today's (in your first subject's folder), for your reflections.
 - **Study views** (bookmarked): live tables you can sort and filter: *Continue*, *Due for review*, *Needs work*, *By track* and a *Board*. **Lessons** lists every lesson. For a topic's lessons beside it, drag *This topic.base* into the right sidebar.
 - **Quick switcher** (⌘O) finds a topic by its key terms too ("p-value", "MLE").
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
@@ -1025,20 +1097,31 @@ def _last_studied(db: Session) -> dict[str, datetime]:
     return {tid: scheduler._as_utc(t) for tid, t in rows}
 
 
+@_each_subject
 def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vault | None = None) -> None:
+    """The subject's dashboard (each subject has its own, in its folder: _each_subject)."""
     vault = vault or get_vault()
+    sid = graph.studying()
+    folder = subject_folder(sid)
+    from swe_tutor.vault import bases
+
+    bases.write_bases(vault, folder)  # the study views it embeds
     now = datetime.now(UTC)
     statuses = topic_statuses(db, graph)
     week_ago = now - timedelta(days=7)
-    week = list(db.scalars(select(Attempt).where(Attempt.created_at >= week_ago, Attempt.discounted.is_(False))))
+    mine = select(Item.id).where(Item.topic_id.in_(list(graph.topics)))
+    week = list(db.scalars(select(Attempt).where(Attempt.created_at >= week_ago, Attempt.discounted.is_(False),
+                                                 Attempt.item_id.in_(mine))))
     week_minutes = sum(stats.minutes_by_session(db, list(db.scalars(
-        select(StudySession).where(StudySession.started_at >= week_ago)))).values())
+        select(StudySession).where(StudySession.started_at >= week_ago, StudySession.subject_id == sid)))).values())
     right = sum(a.score >= RIGHT for a in week)
-    due = list(db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now).order_by(ReviewUnit.due)))
+    due = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now).order_by(ReviewUnit.due))
+           if u.topic_id in graph.topics]
     streak = stats.streak(db)
     at_target = sum(st == "done" for st, _ in statuses.values())
-    units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))}
-    learned = [m for m in db.scalars(select(Mastery)) if m.direct_attempts > 0 and mastery_mod.is_mastered(m)]
+    units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit)) if u.topic_id in graph.topics}
+    learned = [m for m in db.scalars(select(Mastery))
+               if m.topic_id in graph.topics and m.direct_attempts > 0 and mastery_mod.is_mastered(m)]
     held = sum(scheduler.confirmed(units.get((m.topic_id, m.level))) for m in learned)
 
     out = [
@@ -1051,14 +1134,14 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
         f"review | **{len(due)}** | **{at_target}** of {len(graph.topics)} topics |",
     ]
 
-    out += ["", f"🗺️ {aliased(CANVAS_REL, 'Curriculum map')}: every track at a glance, coloured by progress. "
+    out += ["", f"🗺️ {aliased(f'{folder}/{CANVAS_REL}', 'Curriculum map')}: every track at a glance, coloured by progress. "
             "For the graph, use the *Personal Tutor* bookmarks (left sidebar)."]
 
-    last = _last_studied(db)
+    last = {tid: at for tid, at in _last_studied(db).items() if tid in statuses}
     current = sorted((tid for tid in last if statuses[tid][0] != "done"), key=lambda t: last[t], reverse=True)[:8]
     out += ["", "## ▶️ Continue"]
     if current:
-        out.append("![[Study.base#Continue]]")  # live: sort by any column (more views in Study views)
+        out.append(f"![[{folder}/Study.base#Continue]]")  # live: sort by any column (more views in Study views)
     else:
         out.append("_Nothing in progress yet. Start a session in the app._")
 
@@ -1099,32 +1182,35 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
         depth = _track_depth(graph, track.id, statuses)
         out.append(f"| {track_link(track, in_table=True)} | {bar(depth)} {depth:.0%} | {counts['done']}/{len(tids)} | "
                    f"{counts['learning'] or ''} |")
-    concepts, _ = _concepts()
+    concepts = [c for c in _concepts()[0] if c.subject == sid]
     cstates = Counter(concept_status(c, statuses) for c in concepts)
     out += ["", f"**Core concepts:** {cstates['done']} solid · {cstates['learning']} in progress · "
             f"{cstates['to-learn'] + cstates['not-started']} ahead, of {len(concepts)}"]
 
-    days = _study_days(db, limit=7)
+    days = _study_days(db, graph, limit=7)
     if days:
         out += ["", "## 📅 Recent study", "| Day | Time | Questions | Right |", "|---|:-:|:-:|:-:|"]
         for day, (minutes, n, n_right) in days.items():
             label = f"{day:%a} {day.day} {day:%b}"
-            if vault.path(f"Sessions/{day:%Y-%m-%d}.md").exists():  # today's is written when a session ends
-                label = aliased(f"Sessions/{day:%Y-%m-%d}", label, in_table=True)
+            if vault.path(f"{folder}/Sessions/{day:%Y-%m-%d}.md").exists():  # today's: written when a session ends
+                label = aliased(f"{folder}/Sessions/{day:%Y-%m-%d}", label, in_table=True)
             out.append(f"| {label} | {duration(minutes)} | {n} | {f'{n_right / n:.0%}' if n else '–'} |")
 
     out += ["", callout("info", "How this vault works", VAULT_GUIDE)]
-    vault.write_note("00 Dashboard.md", {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
+    vault.write_note(f"{folder}/{DASHBOARD}.md", {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
                      DASHBOARD_TEMPLATE,
                      {"dashboard": "\n".join(out)})
 
 
-def _study_days(db: Session, limit: int) -> dict:
-    """{local date: (active minutes, questions, right)} for the most recent days with study."""
+def _study_days(db: Session, graph: Graph, limit: int) -> dict:
+    """{local date: (active minutes, questions, right)} for the most recent days with study in the
+    graph's topics (a day's log has only its subject's sessions)."""
     days: dict = {}
+    mine = select(Item.id).where(Item.topic_id.in_(list(graph.topics)))
     for s in db.scalars(select(StudySession).order_by(StudySession.started_at.desc()).limit(60)):
-        attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
-        if not attempts and not any(h.get("type") == "lesson" for h in s.state.get("history", [])):
+        attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id, Attempt.item_id.in_(mine))))
+        if not attempts and not any(h.get("type") == "lesson" and h.get("topic_id") in graph.topics
+                                    for h in s.state.get("history", [])):
             continue  # nothing studied, so no log note to link to
         day = scheduler._as_utc(s.started_at).astimezone().date()
         if day not in days and len(days) >= limit:
@@ -1219,9 +1305,10 @@ def curriculum_canvas(db: Session, graph: Graph) -> dict[str, Any]:
     return {"nodes": nodes, "edges": edges}
 
 
+@_each_subject
 def write_curriculum_canvas(db: Session, graph: Graph, vault: Vault | None = None) -> None:
     vault = vault or get_vault()
-    vault.write_file(CANVAS_REL, json.dumps(curriculum_canvas(db, graph), indent=1, ensure_ascii=False) + "\n")
+    vault.write_file(in_subject(graph.studying(), CANVAS_REL), json.dumps(curriculum_canvas(db, graph), indent=1, ensure_ascii=False) + "\n")
 
 
 # ---------------------------------------------------------------- daily study logs
@@ -1260,7 +1347,7 @@ def _session_section(db: Session, graph: Graph, s: StudySession) -> tuple[str, i
     wrong = [a for a in attempts if a.score < RIGHT and not (a.dont_know and a.context == "diagnostic")
              and not a.feedback.get("unfamiliar")]
     if wrong:
-        lines.append("- **Mistakes** (answers in [[Mistakes]]):")
+        lines.append(f"- **Mistakes** (answers in {aliased(in_subject(graph.studying(), 'Mistakes'), 'Mistakes')}):")
         lines += [f"    - {link(graph.topics[a.item.topic_id])} L{a.item.level}"
                   f"{' ⚠️ you were sure' if (a.confidence or 0) >= 3 else ''}: “{gist(a.item.prompt)}”" for a in wrong[:8]]
     mcs = list(dict.fromkeys(m for a in attempts for m in a.feedback.get("misconceptions", [])))
@@ -1285,8 +1372,10 @@ def _session_section(db: Session, graph: Graph, s: StudySession) -> tuple[str, i
     return "\n".join(lines), minutes, len(attempts), right
 
 
+@_each_subject
 def write_session_log(db: Session, graph: Graph, session: StudySession, vault: Vault | None = None) -> None:
-    """Write the log note for the day this session was on (every session that day)."""
+    """Write the log note for the day this session was on (every session that day in the subject: each
+    subject's days are in its own Sessions folder)."""
     vault = vault or get_vault()
     day = scheduler._as_utc(session.started_at).astimezone().date()
     sections = []
@@ -1303,10 +1392,11 @@ def write_session_log(db: Session, graph: Graph, session: StudySession, vault: V
     summary = (f"**{duration(minutes)}** studied · **{questions}** questions"
                + (f" · **{right / questions:.0%}** right" if questions else ""))
     body = summary + "\n\n" + "\n\n".join(p[0] for p in sections)
-    vault.write_note(f"Sessions/{day:%Y-%m-%d}.md", {"tags": ["swe-tutor", "session"], "cssclasses": ["swe-session"], "date": f"{day:%Y-%m-%d}"},
+    vault.write_note(in_subject(graph.studying(), f"Sessions/{day:%Y-%m-%d}.md"), {"tags": ["swe-tutor", "session"], "cssclasses": ["swe-session"], "date": f"{day:%Y-%m-%d}"},
                      SESSION_TEMPLATE.replace("{title}", f"{day:%A} {day.day} {day:%B %Y}"), {"day": body})
 
 
+@_each_subject
 def write_all_session_logs(db: Session, graph: Graph, vault: Vault | None = None) -> int:
     seen = set()
     for s in db.scalars(select(StudySession).order_by(StudySession.started_at)):
@@ -1385,7 +1475,7 @@ def write_project_note(db: Session, graph: Graph, project: Project, vault: Vault
         *[f"- {c}" for c in project.scale_challenges],
         *project_log(project),
     ])
-    vault.write_note(f"Projects/{safe_filename(project.title)}.md",
+    vault.write_note(project_rel(project),
                      {"tags": ["swe-tutor", "project"], "status": project.status, "updated": now_iso()},
                      PROJECT_TEMPLATE.replace("{title}", project.title), {"project": body})
 
@@ -1395,7 +1485,7 @@ INTERVIEW_QUESTIONS_SHOWN = 12
 
 
 def interview_rel(app) -> str:
-    return f"Interviews/{safe_filename(f'{app.company} - {app.role}')}.md"
+    return in_subject(SWE_ID, f"Interviews/{safe_filename(f'{app.company} - {app.role}')}.md")
 
 
 def _exchange_text(item: Item, exchange: list[dict[str, Any]]) -> str:
@@ -1483,7 +1573,7 @@ _FENCED = re.compile(r"```[\s\S]*?```")
 
 
 def codebase_rel(repo) -> str:
-    return f"Codebases/{safe_filename(repo.name)}.md"
+    return in_subject(SWE_ID, f"Codebases/{safe_filename(repo.name)}.md")
 
 
 def _ref_text(r: dict[str, Any]) -> str:
@@ -1564,6 +1654,7 @@ def write_codebase_note(db: Session, graph: Graph, repo, vault: Vault | None = N
                      CODEBASE_TEMPLATE, {"codebase": "\n".join(out).rstrip()})
 
 
+@_each_subject
 def write_resources_index(db: Session, graph: Graph, vault: Vault | None = None) -> None:
     vault = vault or get_vault()
     by_topic: dict[str, list[Resource]] = {}
@@ -1583,10 +1674,38 @@ def write_resources_index(db: Session, graph: Graph, vault: Vault | None = None)
             for r in by_topic[tid]:
                 mins = f" · ~{r.est_minutes} min" if r.est_minutes else ""
                 lines.append(f"- [{'x' if r.status == 'done' else ' '}] [{r.title}]({r.url}) · {r.kind}{mins}")
-    vault.write_note("Resources.md", {"tags": ["swe-tutor"], "updated": now_iso()},
+    vault.write_note(in_subject(graph.studying(), "Resources.md"), {"tags": ["swe-tutor"], "updated": now_iso()},
                      "{{resources}}\n",
                      {"resources": "\n".join(lines) or "_None yet. The tutor finds videos and articles as topics reach your "
                       "frontier._"})
+
+
+# ---------------------------------------------------------------- home: the subjects' folders
+
+
+HOME_TEMPLATE = "# Personal Tutor\n\n{{home}}\n"
+
+
+def write_home(db: Session, graph: Graph, vault: Vault | None = None) -> None:
+    """The note the vault opens on: each subject you study, with its dashboard. Each subject is its
+    own space, with a folder of its own; Obsidian's bookmarks have a group for each."""
+    vault = vault or get_vault()
+    statuses = topic_statuses(db, graph)
+    lines = ["Each subject you study has a folder of its own here, with its dashboard, topics, lessons and "
+             "study log. Open one:", ""]
+    shown = []
+    for sid in graph_subjects(graph):
+        spec = subjects.find(sid, db)
+        folder = subject_folder(sid)
+        tids = [t for t, topic in graph.topics.items() if (graph.tracks[topic.track_id].subject_id or SWE_ID) == sid]
+        done = sum(statuses[t][0] == "done" for t in tids)
+        lines.append(f"- **{aliased(f'{folder}/{DASHBOARD}', spec.name)}** · {done} of {len(tids)} topics at target")
+        shown.append((folder, spec.name))
+    vault.write_note(HOME_REL, {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
+                     HOME_TEMPLATE, {"home": "\n".join(lines)})
+    from swe_tutor.vault import obsidian
+
+    obsidian.bookmark_subjects(vault.root, shown)
 
 
 # ---------------------------------------------------------------- reading & syncing
@@ -1627,24 +1746,34 @@ def retire_stale_notes(graph: Graph, vault: Vault) -> int:
         "Tracks": ("tutor_track", {track_rel(t) for t in graph.tracks.values()}),
     }
     stale = []
-    for folder, (key, rels) in current.items():
-        for path in sorted(vault.path(folder).glob("*.md")):
-            if f"{folder}/{path.name}" not in rels and _frontmatter(path).get(key):
-                stale.append(f"{folder}/{path.name}")
+    for folder, (key, rels) in current.items():  # in every subject's folder
+        for path in sorted(vault.root.glob(f"*/{folder}/*.md")):
+            rel = path.relative_to(vault.root).as_posix()
+            if rel not in rels and _frontmatter(path).get(key):
+                stale.append(rel)
     # A lesson's note is "<topic> (L<level>)"; one for a topic still there stays, studied or not.
     topic_names = {safe_filename(t.name) for t in graph.topics.values()}
-    for path in sorted(vault.path("Lessons").glob("*.md")):
+    for path in sorted(vault.root.glob("*/Lessons/*.md")):
         named = re.fullmatch(r"(.*) \(L\d+\)", path.stem)
         if not (named and named.group(1) in topic_names) and "lesson" in (_frontmatter(path).get("tags") or []):
-            stale.append(f"Lessons/{path.name}")
+            stale.append(path.relative_to(vault.root).as_posix())
     return sum(vault.retire(rel) for rel in stale)
 
 
 def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
-    """Write every note: all topics (so the graph shows the whole curriculum), concepts,
-    lessons, tracks, daily logs, mistakes, the dashboard, resources and projects."""
+    """Write every note of every subject you study, each in its folder: all topics (so the graph shows
+    the whole curriculum), concepts, lessons, tracks, daily logs, mistakes, the dashboard, resources
+    and projects, and the home note that links the subjects. Whichever subject a request is in."""
+    with scope.use(None):
+        return _sync_all(db, commit)
+
+
+def _sync_all(db: Session, commit: bool) -> dict[str, int]:
     vault = get_vault()
     vault.ensure()
+    from swe_tutor.vault import layout
+
+    layout.move_into_subject_folders(db, vault)  # once: notes from before subjects had folders
     everything = load_graph(db)
     graph = everything.shown()  # notes for the subjects you study; others' notes are left alone
     edges = mastery_mod.topic_edges(db)
@@ -1671,6 +1800,7 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
     for repo in db.scalars(select(Repo)):
         write_codebase_note(db, graph, repo, vault)
     retire_stale_notes(everything, vault)
+    write_home(db, graph, vault)
     vault.mark_upgraded()
     if commit:
         vault.commit(f"tutor: sync {now_iso()}")

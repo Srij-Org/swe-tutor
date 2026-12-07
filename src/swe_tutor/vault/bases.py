@@ -8,6 +8,9 @@ files are the tutor's: rewritten when BASES_VERSION changes, so edit a copy to m
 Views are embedded elsewhere with `![[Study.base#View name]]`; inside an embed, `this` is the
 note doing the embedding (a track note shows its own topics). `This topic.base` is for the
 right sidebar, where `this` is whichever note is open.
+
+Each subject's folder has its own Study and Lessons views, over its own notes; `This topic.base`
+is one, at the vault's root, for every subject.
 """
 
 from typing import Any
@@ -16,11 +19,14 @@ import yaml
 
 from swe_tutor.vault.writer import Vault
 
-BASES_VERSION = 2
+# 3: a Study and a Lessons view in each subject's folder.
+BASES_VERSION = 3
 MARKER = ".swe-tutor-bases-version"
 
-TOPICS = 'file.inFolder("Topics")'
-LESSONS = 'file.inFolder("Lessons")'
+
+def _in(folder: str, sub: str) -> str:
+    return f'file.inFolder("{folder}/{sub}")'
+
 
 _TOPIC_FORMULAS = {
     "depth": 'edge + " of " + target_level',
@@ -45,7 +51,6 @@ def _sort(prop: str, direction: str = "ASC") -> list[dict[str, str]]:
 
 
 STUDY: dict[str, Any] = {
-    "filters": {"and": [TOPICS]},
     "formulas": _TOPIC_FORMULAS,
     "properties": _TOPIC_PROPERTIES,
     "views": [
@@ -75,7 +80,6 @@ STUDY: dict[str, Any] = {
 }
 
 LESSONS_BASE: dict[str, Any] = {
-    "filters": {"and": [LESSONS]},
     "properties": {"file.name": {"displayName": "Lesson"}, "topic": {"displayName": "Topic"},
                    "level": {"displayName": "Level"}, "track": {"displayName": "Track"},
                    "skills": {"displayName": "Skills"}, "created": {"displayName": "Written"}},
@@ -89,7 +93,7 @@ LESSONS_BASE: dict[str, Any] = {
 
 # For the right sidebar: `this` is the note open in the main area (a topic, or a lesson).
 THIS_TOPIC: dict[str, Any] = {
-    "filters": {"and": [LESSONS]},
+    "filters": {"and": ['file.hasTag("lesson")']},  # a lesson of any subject
     "properties": LESSONS_BASE["properties"],
     "views": [
         {"type": "list", "name": "Lessons on this topic",
@@ -98,7 +102,13 @@ THIS_TOPIC: dict[str, Any] = {
     ],
 }
 
-FILES = {"Study.base": STUDY, "Lessons.base": LESSONS_BASE, "This topic.base": THIS_TOPIC}
+ROOT_FILES = {"This topic.base": THIS_TOPIC}
+
+
+def subject_files(folder: str) -> dict[str, dict[str, Any]]:
+    """A subject's views, over the notes in its folder."""
+    return {f"{folder}/Study.base": {"filters": {"and": [_in(folder, "Topics")]}, **STUDY},
+            f"{folder}/Lessons.base": {"filters": {"and": [_in(folder, "Lessons")]}, **LESSONS_BASE}}
 
 
 def render(spec: dict[str, Any]) -> str:
@@ -106,17 +116,19 @@ def render(spec: dict[str, Any]) -> str:
         yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=120)
 
 
-def write_bases(vault: Vault) -> bool:
-    """Write the base files once per BASES_VERSION. Returns True when written."""
-    marker = vault.path(MARKER)
+def write_bases(vault: Vault, folder: str | None = None) -> bool:
+    """Write the base files once per BASES_VERSION: the shared ones at the root, or a subject's in
+    its folder. Returns True when written."""
+    marker = vault.path(f"{folder}/{MARKER}" if folder else MARKER)
     try:
         if int(marker.read_text(encoding="utf-8").strip()) >= BASES_VERSION:
             return False
     except (OSError, ValueError):
         pass
-    for name, spec in FILES.items():
+    for name, spec in (subject_files(folder) if folder else ROOT_FILES).items():
         vault.write_file(name, render(spec))
     try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(str(BASES_VERSION), encoding="utf-8", newline="\n")
     except OSError:
         return False

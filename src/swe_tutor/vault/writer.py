@@ -31,7 +31,7 @@ from swe_tutor.vault import obsidian
 log = logging.getLogger(__name__)
 
 # Bump when note templates gain sections; existing notes are upgraded on their next write.
-VAULT_VERSION = 17
+VAULT_VERSION = 18  # 18: a folder per subject (vault/layout.py moves the notes)
 
 BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
 MY_NOTES_HEADING = "## My notes"
@@ -50,7 +50,8 @@ RETIRED_HEADINGS = {"## Lessons", "## My explanation", "## Misconceptions I've h
 # Frontmatter keys older layouts wrote and the current one doesn't.
 RETIRED_KEYS = ("mastery",)
 GITIGNORE = ".obsidian/workspace*\n.obsidian/cache\n.trash/\n.DS_Store\n.*.swe-tmp\n"
-FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects", "Interviews")
+# The folders inside each subject's folder (the vault had them at its root before subjects had folders).
+FOLDERS = ("Topics", "Concepts", "Lessons", "Tracks", "Sessions", "Projects", "Interviews", "Codebases")
 TUTOR_TAG_PREFIXES = ("swe-tutor", "track/", "status/", "lesson", "concept", "session", "project", "needs-work",
                       "interview")
 # The tutor's cssclasses (for the notes snippet) start with this; yours are kept alongside.
@@ -233,8 +234,7 @@ class Vault:
         return self.root / rel
 
     def ensure(self) -> None:
-        for sub in FOLDERS:
-            (self.root / sub).mkdir(parents=True, exist_ok=True)
+        self.root.mkdir(parents=True, exist_ok=True)  # each subject's folders appear with its first notes
         gi = self.root / ".gitignore"
         if not gi.exists():
             gi.write_text(GITIGNORE, encoding="utf-8", newline="\n")
@@ -250,7 +250,7 @@ class Vault:
         obsidian.setup_minimal(self.root)  # the Minimal theme's settings, if it's installed
         from swe_tutor.vault import bases
 
-        bases.write_bases(self)  # the Bases views (once per version)
+        bases.write_bases(self)  # the Bases views shared by every subject (once per version)
 
     def write_file(self, rel: str, text: str) -> bool:
         """Write a whole tutor-owned file (e.g. a canvas) if it changed; never fails the caller."""
@@ -293,8 +293,9 @@ class Vault:
             else:
                 return False
             os.replace(old, target)
-            folder = target.parent.name
-            pattern = re.compile(r"\[\[(" + re.escape(folder) + r"/)?" + re.escape(old.stem) + r"(?=[\]|#])")
+            # A link by name, or by a path ending in the note's folder ("Psychology/Topics/Old").
+            pattern = re.compile(r"\[\[((?:[^\]|#]*/)?" + re.escape(target.parent.name) + r"/)?" + re.escape(old.stem)
+                                 + r"(?=[\]|#])")
             for note in self.root.rglob("*.md"):
                 text = note.read_text(encoding="utf-8")
                 if old.stem in text and (fixed := pattern.sub(lambda m: "[[" + (m.group(1) or "") + target.stem, text)) != text:

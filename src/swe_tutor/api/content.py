@@ -341,7 +341,7 @@ def _project(p: Project, g) -> dict[str, Any]:
                         "status": m.status, "review": m.review, "notes": m.notes,
                         "topics": [{"id": t, "name": g.topics[t].name} for t in m.topic_ids if t in g.topics]}
                        for m in p.milestones],
-        "obsidian_uri": obsidian_uri(f"Projects/{notes.safe_filename(p.title)}.md"),
+        "obsidian_uri": obsidian_uri(notes.project_rel(p)),
     }
 
 

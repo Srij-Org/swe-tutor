@@ -25,19 +25,23 @@ from typing import Any
 # 3: a notes snippet (NOTES_CSS), the "Needs work" view, the vault opens on the dashboard.
 # 4: interview and codebase notes kept off the map, with colours of their own in "Everything".
 # 5: the bookmarks group is named Personal Tutor (it was SWE Tutor).
-SETUP_VERSION = 5
+# 6: a folder per subject: the vault opens on 00 Home; bookmarks are written by bookmark_subjects.
+SETUP_VERSION = 6
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 NOTES_SNIPPET = "swe-tutor-notes"
 # Obsidian's Files & links → Default file to open, unless you've chosen one.
-START_FILE = "file:00 Dashboard.md"
+START_FILE = "file:00 Home.md"
+OLD_START_FILES = {"file:00 Dashboard.md"}  # ours from before: replaced; one you chose is kept
 BOOKMARK_GROUP = "Personal Tutor"
 OLD_BOOKMARK_GROUPS = {BOOKMARK_GROUP, "SWE Tutor"}  # replaced, never duplicated
-# Notes worth one click from the bookmarks pane: (path in the vault, title).
+BOOKMARKS_MARKER = ".swe-tutor-bookmarks"
+# Notes worth one click from the bookmarks pane, in each subject's folder: (path in it, title).
 BOOKMARKED_NOTES = [("00 Dashboard.md", "Dashboard"), ("Study.base", "Study views"), ("Lessons.base", "Lessons"),
                     ("Curriculum map.canvas", "Curriculum map"), ("Mistakes.md", "Mistakes")]
-# Obsidian's "Open today's daily note" opens the day's study log (and its Reflections section).
-DAILY_NOTES = {"folder": "Sessions", "format": "YYYY-MM-DD"}
+# Obsidian's "Open today's daily note" opens the day's study log (and its Reflections section), in
+# your first subject's folder (it has one folder).
+DAILY_FORMAT = "YYYY-MM-DD"
 # Property types, so dates show as dates and Bases can sort and compare them. Yours are kept.
 PROPERTY_TYPES = {"last_studied": "date", "next_review": "date", "created": "date", "date": "date",
                   "open_mistakes": "number", "right_recent": "number", "edge": "number", "target_level": "number", "order": "number",
@@ -230,19 +234,7 @@ def setup(root: Path) -> bool:
         default = VIEWS[DEFAULT_VIEW]
         _save(config / "graph.json", {**graph, **default, "colorGroups": default["colorGroups"] + yours})
 
-    bookmarks = _load(config / "bookmarks.json")
-    if bookmarks is not None:
-        now = int(time.time() * 1000)
-        items = [b for b in bookmarks.get("items", []) if not (b.get("type") == "group" and b.get("title") in OLD_BOOKMARK_GROUPS)]
-        ours = [{"type": "file", "ctime": now, "path": path, "title": title} for path, title in BOOKMARKED_NOTES]
-        if not (config / "plugins" / EXTENDED_GRAPH).is_dir():  # with Extended Graph, its states do this
-            ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
-        _save(config / "bookmarks.json", {**bookmarks, "items": [{"type": "group", "ctime": now, "title": BOOKMARK_GROUP,
-                                                                   "items": ours}, *items]})
-
-    daily = _load(config / "daily-notes.json")
-    if daily is not None:
-        _save(config / "daily-notes.json", {**daily, **DAILY_NOTES})
+    (root / BOOKMARKS_MARKER).unlink(missing_ok=True)  # the bookmarks are written again (bookmark_subjects)
     types = _load(config / "types.json")
     if types is not None:
         known = types.get("types", {}) if isinstance(types.get("types"), dict) else {}
@@ -259,10 +251,41 @@ def setup(root: Path) -> bool:
         if added:
             _save(config / "appearance.json", {**appearance, "enabledCssSnippets": [*enabled, *added]})
     app = _load(config / "app.json")
-    if app is not None and not app.get("openBehavior"):
+    if app is not None and (not app.get("openBehavior") or app["openBehavior"] in OLD_START_FILES):
         _save(config / "app.json", {**app, "openBehavior": START_FILE})
 
     marker.write_text(str(SETUP_VERSION), encoding="utf-8", newline="\n")
+    return True
+
+
+def bookmark_subjects(root: Path, subjects: list[tuple[str, str]]) -> bool:
+    """The Personal Tutor bookmark group: Home, a group for each subject you study ((folder, name)) with
+    its dashboard, study views, map and mistakes, and the graph views. Obsidian's daily note opens in
+    the first subject's Sessions. Rewritten when your subjects change. Returns True when written."""
+    marker = root / BOOKMARKS_MARKER
+    key = json.dumps([SETUP_VERSION, subjects])
+    try:
+        if marker.read_text(encoding="utf-8") == key:
+            return False
+    except OSError:
+        pass
+    config = root / ".obsidian"
+    bookmarks = _load(config / "bookmarks.json")
+    if bookmarks is not None:
+        now = int(time.time() * 1000)
+        items = [b for b in bookmarks.get("items", []) if not (b.get("type") == "group" and b.get("title") in OLD_BOOKMARK_GROUPS)]
+        ours: list[dict[str, Any]] = [{"type": "file", "ctime": now, "path": "00 Home.md", "title": "Home"}]
+        ours += [{"type": "group", "ctime": now, "title": name, "items": [
+            {"type": "file", "ctime": now, "path": f"{folder}/{path}", "title": title} for path, title in BOOKMARKED_NOTES]}
+            for folder, name in subjects]
+        if not (config / "plugins" / EXTENDED_GRAPH).is_dir():  # with Extended Graph, its states do this
+            ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
+        _save(config / "bookmarks.json", {**bookmarks, "items": [{"type": "group", "ctime": now, "title": BOOKMARK_GROUP,
+                                                                   "items": ours}, *items]})
+    daily = _load(config / "daily-notes.json")
+    if daily is not None and subjects:
+        _save(config / "daily-notes.json", {**daily, "folder": f"{subjects[0][0]}/Sessions", "format": DAILY_FORMAT})
+    marker.write_text(key, encoding="utf-8", newline="\n")
     return True
 
 

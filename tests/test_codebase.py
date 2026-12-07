@@ -454,7 +454,7 @@ def test_the_vault_gets_the_breakdown_and_a_private_repo_keeps_its_code_out(db, 
     repo, _ = imported(db, code)
     graph = load_graph(db)
     notes.write_codebase_note(db, graph, repo, vault)
-    text_ = (tmp_path / "vault" / "Codebases" / "Tinyshop.md").read_text()
+    text_ = (tmp_path / "vault" / "Software engineering" / "Codebases" / "Tinyshop.md").read_text()
     assert "## Decisions" in text_ and "(documented)" in text_ and "(inferred)" in text_
     assert "[[Tinyshop architecture]]" in text_ and "## The ideas it uses" in text_
 
@@ -463,7 +463,7 @@ def test_the_vault_gets_the_breakdown_and_a_private_repo_keeps_its_code_out(db, 
                    feedback={"verdict": "incorrect"}))
     db.flush()
     notes.write_topic_note(db, graph, "rp-tinyshop-orders", vault)
-    topic_note = (tmp_path / "vault" / "Topics" / "Tinyshop order placement.md").read_text()
+    topic_note = (tmp_path / "vault" / "Software engineering" / "Topics" / "Tinyshop order placement.md").read_text()
     assert "def place_order" in topic_note  # a public codebase's questions are self-tests like any other
 
     codebase.set_private(db, repo, True)
@@ -474,10 +474,10 @@ def test_the_vault_gets_the_breakdown_and_a_private_repo_keeps_its_code_out(db, 
     notes.write_codebase_note(db, graph, repo, vault)
     notes.write_topic_note(db, graph, "rp-tinyshop-orders", vault)
     notes.write_mistakes_note(db, graph, vault)
-    assert "secret_function" not in (tmp_path / "vault" / "Codebases" / "Tinyshop.md").read_text()
-    topic_note = (tmp_path / "vault" / "Topics" / "Tinyshop order placement.md").read_text()
+    assert "secret_function" not in (tmp_path / "vault" / "Software engineering" / "Codebases" / "Tinyshop.md").read_text()
+    topic_note = (tmp_path / "vault" / "Software engineering" / "Topics" / "Tinyshop order placement.md").read_text()
     assert "def place_order" not in topic_note and "save(order)" not in topic_note
-    assert "save(order)" not in (tmp_path / "vault" / "Mistakes.md").read_text()
+    assert "save(order)" not in (tmp_path / "vault" / "Software engineering" / "Mistakes.md").read_text()
 
 
 # ---------------------------------------------------------------- the API

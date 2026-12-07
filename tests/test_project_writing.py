@@ -97,7 +97,7 @@ def test_mark_done_keeps_your_notes_and_the_note_copies_the_log(db, tmp_path):
     set_milestone_status(p.milestones[0].id, MilestoneStatus(status="done"), db)  # no notes sent: kept as they were
     assert p.milestones[1].notes == "Delete checks\nthe number."
 
-    note = (get_settings().vault_dir / "Projects" / "Notes in the terminal.md").read_text()
+    note = (get_settings().vault_dir / "Software engineering" / "Projects" / "Notes in the terminal.md").read_text()
     assert "    - _Your notes:_ Delete checks\n      the number." in note
     assert "## Log (from LOG.md)" in note
     assert "### Log\n" in note and "#### 2026-10-28 · Add and list" in note  # under the note's own headings
