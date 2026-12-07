@@ -249,3 +249,13 @@ def test_writing_ahead_follows_the_subject_you_were_last_in(client):
     client.post("/api/sessions/daily", json={}, headers=PSY)
     with session_scope() as db:
         assert get_setting(db, "last_subject") == "psychology"
+
+
+def test_the_switcher_hears_what_waits_in_each_subject(client):
+    listed = {s["id"]: s for s in client.get("/api/subjects", headers=PSY).json()["subjects"]}
+    assert (listed["swe"]["due"], listed["psychology"]["due"]) == (1, 1)  # whichever subject you're in
+    assert (listed["swe"]["accent"], listed["psychology"]["accent"]) == ("orange", "violet")
+    assert client.put("/api/settings", json={"settings": {"accent": "teal", "onboarded": True}}, headers=PSY).status_code == 200
+    listed = {s["id"]: s for s in client.get("/api/subjects").json()["subjects"]}
+    assert listed["psychology"]["accent"] == "teal" and listed["psychology"]["onboarded"]
+    assert listed["swe"]["accent"] == "orange" and not listed["swe"]["onboarded"]

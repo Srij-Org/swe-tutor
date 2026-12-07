@@ -236,7 +236,8 @@ def test_pages_hear_which_features_and_starts_your_subjects_have(client):
     assert client.get("/api/status").json()["features"] == sorted(subjects.FEATURES)
     listed = {s["id"]: s for s in client.get("/api/subjects").json()["subjects"]}
     assert [t["id"] for t in listed["psychology"]["starts"]] == ["psy-methods", "psy-learning", "psy-social"]
-    assert listed["psychology"]["features"] == [] and listed["swe"]["weight"] == 1.0
+    assert listed["psychology"]["features"] == [] and listed["swe"]["accent"] == "orange"
+    assert listed["psychology"]["accent"] == "violet" and not listed["psychology"]["onboarded"]
     assert client.put("/api/settings", json={"settings": {"active_subjects": ["psychology"]}}).status_code == 200
     assert client.get("/api/status").json()["features"] == []  # no interviews, codebases, ... without swe
     assert client.put("/api/settings", json={"settings": {"subject_weights": {"psychology": 2.0}}}).status_code == 200

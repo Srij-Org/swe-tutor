@@ -1,5 +1,6 @@
 // Typed client for the FastAPI backend.
 import { CLOUD } from './mode'
+import { subjectHeader } from './subjectStore'
 
 export class ApiError extends Error {
   status: number
@@ -18,9 +19,11 @@ export function signInAgain() {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // Every request says which subject this device is in (subjectStore.ts): the server answers for it alone.
+  const headers = { ...subjectHeader(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (res.status === 401 && path !== '/login') {
@@ -94,7 +97,7 @@ export async function streamChat(
   const out: { message_id?: number } = {}
   const res = await fetch('/api/tutor/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...subjectHeader(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
   })
@@ -160,7 +163,14 @@ export type HelpCard = {
 
 
 
-export type Budget = { spent: number; budget: number; warn: boolean; exceeded: boolean }
+export type Budget = {
+  spent: number
+  budget: number
+  warn: boolean
+  exceeded: boolean
+  /** The subject you're in, against its own limit (none: `budget` null). Exceeding either pauses extras. */
+  subject?: { id: string; spent: number; budget: number | null; warn: boolean; exceeded: boolean } | null
+}
 
 export type LessonVideo = { id: number; url: string; title: string; author: string; est_minutes: number | null; why: string }
 
@@ -1054,8 +1064,13 @@ export type SettingsData = {
     generation_concurrency: number
     overnight_batches: boolean
     onboarded: boolean
-    /** "About you": background and goals, in your words; every prompt to Claude includes it. */
+    /** "About you": background and goals, in your words; every prompt to Claude includes it. This
+     * one and those marked "this subject's" belong to the subject you're in (each its own space). */
     learner_profile: string
+    /** This subject's accent colour; null: its own (GET /subjects says which). */
+    accent: Accent | null
+    /** This subject's own monthly limit in USD, inside the overall budget; null: none. */
+    subject_budget_usd: number | null
     /** Tracks you already have a strong background in: their lessons have you try first. */
     strong_tracks: string[]
     /** The T-shape (curriculum/depth.py): deep tracks and levels, and how many topics may be open. */
@@ -1133,6 +1148,10 @@ export type StatusData = {
 export type SubjectStart = { id: string; name: string; description: string }
 
 /** A subject you have (GET /subjects): what it is, whether you study it, its share of your time. */
+/** The accent colours a subject can have (curriculum/subjects.py ACCENTS; index.css has their values). */
+export const ACCENTS = ['orange', 'violet', 'blue', 'teal', 'magenta'] as const
+export type Accent = (typeof ACCENTS)[number]
+
 export type SubjectInfo = {
   id: string
   name: string
@@ -1141,8 +1160,12 @@ export type SubjectInfo = {
   builtin: boolean
   active: boolean
   topics: number
-  /** Share of your time when you study several: 0.5 a little, 1 balanced, 2 mostly. */
-  weight: number
+  /** Topics with a review due now: shown in the switcher, as they wait while you're elsewhere. */
+  due: number
+  /** Its accent colour (one of ACCENTS): how you tell at a glance which subject you're in. */
+  accent: Accent
+  /** Whether you've been through its welcome (the first visit to a subject asks about you for it). */
+  onboarded: boolean
   features: string[]
   starts: SubjectStart[]
 }

@@ -1,5 +1,6 @@
 """Your subjects: which you study, and new ones drafted by Claude (llm/subject_builder.py)."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -9,9 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.config import get_settings
-from swe_tutor.curriculum.subjects import SWE_ID
+from swe_tutor.curriculum.subjects import ACCENTS, SWE_ID
 from swe_tutor.db.base import get_db
-from swe_tutor.db.models import Subject, Topic, Track
+from swe_tutor.db.models import ReviewUnit, Setting, Subject, Topic, Track
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.llm import subject_builder as builder
 
@@ -25,10 +26,33 @@ def _draft(slug: str) -> Path:
     return folder
 
 
+def accent_of(subject_id: str, own: dict[str, Any], position: int) -> str:
+    """A subject's accent colour: the one you chose, else its own (software engineering's orange;
+    the others the next presets, in their order after it), so each space looks like itself."""
+    if own.get("accent") in ACCENTS:
+        return own["accent"]
+    return ACCENTS[0] if subject_id == SWE_ID else ACCENTS[1 + (position - 1) % (len(ACCENTS) - 1)]
+
+
 @router.get("/subjects")
 def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Every subject you have, which you're studying, and the drafts waiting to be added."""
-    active = list(get_setting(db, "active_subjects") or [SWE_ID])
+    """Every subject you have: which you're studying, how many reviews wait in each (the header's
+    switcher), its accent and whether you've been welcomed to it; and the drafts waiting to be added."""
+    # Every setting this needs in one query: software engineering's own are the plain rows.
+    keys = ("active_subjects", "subject_settings", "shelved_tracks", "accent", "onboarded")
+    stored = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
+    active = list(stored.get("active_subjects") or [SWE_ID])
+    own = {**(stored.get("subject_settings") or {}),
+           SWE_ID: {k: stored[k] for k in ("accent", "onboarded") if k in stored}}
+    due = dict(
+        db.execute(
+            select(Track.subject_id, func.count(ReviewUnit.topic_id.distinct()))
+            .join(Topic, Topic.track_id == Track.id)
+            .join(ReviewUnit, ReviewUnit.topic_id == Topic.id)
+            .where(ReviewUnit.due <= datetime.now(UTC), Track.id.not_in(stored.get("shelved_tracks") or []))
+            .group_by(Track.subject_id)
+        ).all()
+    )
     counts = dict(
         db.execute(
             select(Track.subject_id, func.count(Topic.id))
@@ -37,7 +61,6 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
         ).all()
     )
     rows = sorted(db.scalars(select(Subject)), key=lambda s: (s.order_index, s.id))
-    weights = get_setting(db, "subject_weights") or {}
     tracks = {t.id: t for t in db.execute(select(Track.id, Track.name, Track.description)).all()}
     drafts_dir = builder.drafts_dir(get_settings().data_dir)
     drafts = []
@@ -59,7 +82,10 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "builtin": s.builtin,
                 "active": s.id in active,
                 "topics": counts.get(s.id, 0),
-                "weight": weights.get(s.id, 1.0),
+                # Topics with a review due now (as a session counts them: one per topic).
+                "due": due.get(s.id, 0),
+                "accent": accent_of(s.id, own.get(s.id) or {}, i),
+                "onboarded": bool((own.get(s.id) or {}).get("onboarded", False)),
                 "features": list((s.data or {}).get("features") or []),
                 # Where a beginner starts: the Welcome page offers these.
                 "starts": [
@@ -68,7 +94,7 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
                     if t in tracks
                 ],
             }
-            for s in rows
+            for i, s in enumerate(rows)
         ],
         "drafts": drafts,
     }
