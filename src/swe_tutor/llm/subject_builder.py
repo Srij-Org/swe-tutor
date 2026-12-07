@@ -36,9 +36,9 @@ STATUS = "status.json"
 PURPOSE = "subject_builder"
 # How big a map each depth asks for (tracks, topics), and the reply's rough size in tokens.
 DEPTHS = {
-    "light": ("4-6 tracks and 20-30 topics", 9000),
-    "standard": ("7-10 tracks and 40-60 topics", 16000),
-    "deep": ("10-14 tracks and 70-90 topics", 26000),
+    "light": ("4-6 tracks and 20-30 topics", 16000),
+    "standard": ("7-10 tracks and 40-60 topics", 26000),
+    "deep": ("10-14 tracks and 70-90 topics", 36000),
 }
 REQUEST_TOKENS = 3000
 # Tests run the build inline; the app runs it in a thread so the request returns at once.
@@ -105,7 +105,7 @@ def request_text(what: str, why: str, known: str, depth: str) -> str:
         f"What the learner wants to learn: {what.strip()}\n"
         f"Why: {why.strip() or '(not said)'}\n"
         f"What they already know: {known.strip() or '(nothing said: assume they are new to it)'}\n\n"
-        f"Draft the subject with about {size}. Order tracks and topics so prerequisites come first."
+        f"Draft the subject with {size} in all, no more. Order tracks and topics so prerequisites come first."
     )
 
 
@@ -148,7 +148,7 @@ def build(folder: Path, curriculum_dir: Path, data_dir: Path) -> None:
     request = read_status(folder)["request"]
     try:
         text = request_text(request["what"], request.get("why", ""), request.get("known", ""), request["depth"])
-        draft = llm.structured(PURPOSE, prompts.SUBJECT_BUILDER, text, SubjectDraft, max_tokens=32000)
+        draft = llm.structured(PURPOSE, prompts.SUBJECT_BUILDER, text, SubjectDraft, max_tokens=48000)
         problems = _write_checked(folder, draft, curriculum_dir, data_dir)
         if problems:
             fix = (
@@ -156,7 +156,7 @@ def build(folder: Path, curriculum_dir: Path, data_dir: Path) -> None:
                 "Return the whole subject again with them fixed and nothing else changed:\n"
                 + "\n".join(f"- {p}" for p in problems[:60])
             )
-            draft = llm.structured(PURPOSE, prompts.SUBJECT_BUILDER, fix, SubjectDraft, max_tokens=32000)
+            draft = llm.structured(PURPOSE, prompts.SUBJECT_BUILDER, fix, SubjectDraft, max_tokens=48000)
             problems = _write_checked(folder, draft, curriculum_dir, data_dir)
         if problems:
             draft = repair(draft)

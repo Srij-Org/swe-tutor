@@ -831,4 +831,6 @@ What makes a good map:
 - Misconceptions: wrong beliefs that people commonly bring to the subject, each with the evidence
   against it and the correct idea. Only real, documented ones; never invent a study or a statistic.
 - Use the learner's words for what they want, and write for someone new to the subject unless they
-  say what they know. Plain English, no jargon in names where a plain word works."""
+  say what they know. Plain English, no jargon in names where a plain word works. Names are in
+  sentence case ("Classical conditioning", "Phases of the Moon"): capitals only for the first word
+  and proper names."""

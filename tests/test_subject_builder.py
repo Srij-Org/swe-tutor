@@ -165,7 +165,7 @@ def test_a_draft_is_tidied_into_a_subject_that_fits(monkeypatch, no_thread):
     folder = builder.drafts_dir(data_dir) / slug
     shown = builder.preview(folder)
     assert shown["state"] == "ready", shown["problems"]
-    assert len(calls) == 1 and "Stargazing" in calls[0] and "20-30 topics" in calls[0]
+    assert len(calls) == 1 and "Stargazing" in calls[0] and "20-30 topics in all, no more" in calls[0]
     topics = {t["id"]: t for tr in shown["tracks"] for t in tr["topics"]}
     assert set(topics) == {"ast-stars", "ast-planets", "ast-spectra"}  # every id in the subject's namespace
     assert topics["ast-planets"]["name"] == f"{swe_topic_name()} (Astronomy)"  # no clash with software engineering
