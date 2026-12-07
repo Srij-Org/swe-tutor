@@ -525,3 +525,44 @@ def test_a_fast_key_check_that_disagrees_is_confirmed_before_the_question_goes(d
     set_setting(db, "models", {**get_setting(db, "models"), "check_key": get_setting(db, "models")["check_key_confirm"]})
     db.commit()
     assert not generate.check_key(question) and asked == ["check_key"]
+
+
+def test_a_lesson_is_saved_without_holding_the_database_through_its_answer_checks(tmp_path, monkeypatch):
+    """Each check question's key is answered blind by Claude, and every call is logged in its own
+    session. On a real SQLite file (not the tests' single shared in-memory connection) a lesson
+    written before those checks would hold the write lock, and the log would wait until "database is
+    locked"."""
+    from swe_tutor.config import PROJECT_ROOT
+    from swe_tutor.curriculum.loader import load_curriculum
+    from swe_tutor.db.base import Base, get_engine, init_engine, session_scope
+    from swe_tutor.db.models import Item, LLMCall
+    from swe_tutor.llm import generate
+    from swe_tutor.llm.client import llm
+    from swe_tutor.llm.schemas import GeneratedItem, LessonContent, LessonPart, WorkedExample
+
+    init_engine(tmp_path / "tutor.db", migrate=False)
+    Base.metadata.create_all(get_engine())
+    with session_scope() as db:
+        load_curriculum(db, PROJECT_ROOT / "curriculum")
+    monkeypatch.setattr(generate, "CHECK_KEYS", True)
+
+    def structured(purpose, system, prompt, output, **kw):
+        llm._log(purpose, "claude-haiku-5-5")  # logged in its own session, as every real call is
+        right = next(line[0] for line in prompt.splitlines() if line.endswith(". Negative reinforcement"))
+        return output(answer=right, reason="")  # the keyed option, wherever shuffling put it
+
+    monkeypatch.setattr(llm, "structured", structured)
+    question = GeneratedItem(
+        kind="mcq", difficulty=2, prompt="Which consequence makes buckling up more likely?", answer_index=0,
+        choices=["Negative reinforcement", "Positive punishment", "Negative punishment", "Extinction"],
+        expected_output="", parsons_lines=[], starter_code="", tests="", reference_answer="", rubric=[],
+        explanation="The buzzer stops.", concepts=[])
+    content = LessonContent(title="t", hook="h", parts=[LessonPart(
+        skill="s", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+        questions=[question])], key_takeaways=[], common_mistakes=[])
+    with session_scope() as db:
+        lesson = generate.store_lesson(db, "psy-operant", 2, "worked", content)
+        ids = lesson.content["parts"][0]["item_ids"]
+    with session_scope() as db:
+        assert len(ids) == 1 and db.get(Item, ids[0]).data["lesson_id"] == lesson.id
+        assert db.query(LLMCall).filter_by(purpose="check_key").count() == 1
