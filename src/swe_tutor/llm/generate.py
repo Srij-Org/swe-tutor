@@ -702,6 +702,9 @@ CRITIQUE_RULES = """- critique: describe one plausible study in 4-7 sentences (w
   unrepresentative sample, a measure that doesn't capture the idea, no control group, one study treated as
   settled) and say none of them. Rubric of 3-4 points: each problem and why it matters, and what would
   test the claim properly. reference_answer: about 120 words."""
+NUMBERS_RULES = """- This track has calculations: about one question in three is numeric, working a quantity out from
+  a short study's numbers (a mean, a correlation's direction and size, an effect size, a percentage), then
+  saying in the explanation what the number means for the claim."""
 ARGUE_RULES = """- argue: state a contested claim in the field and ask for a short argument (about 250 words) taking a
   position on it. Rubric of 4-5 points: a clear position; the strongest evidence for it, described
   accurately; the strongest evidence or objection against it and an answer to it; the limits of what is
@@ -716,6 +719,8 @@ def _theory_request(topic: Topic, kinds: list[str], level: int) -> str:
     if track_id not in subjects.theory_tracks():
         return ""
     parts = [THEORY_ITEM_RULES]
+    if "numeric" in kinds:
+        parts.append(NUMBERS_RULES)
     if "critique" in kinds:
         parts.append(CRITIQUE_RULES)
     if "argue" in kinds:

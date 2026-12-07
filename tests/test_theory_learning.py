@@ -77,6 +77,9 @@ def test_theory_rules_and_misconceptions_reach_only_theory_requests(db):
     swe = generate.item_request(db, graph, {}, "py-functions", 2, ["short"], 3)
     assert "This is a theory subject" not in swe and "Misconceptions people hold" not in swe
 
+    stats = generate.item_request(db, graph, {}, "psy-inference", 2, generate.kinds_for("psy-statistics", 2), 3)
+    assert "This track has calculations" in stats and "This track has calculations" not in psych
+
     lesson = generate.lesson_request(db, graph, {}, "psy-operant", 2)
     assert "open the part they belong to by stating the most common one" in lesson
     assert "Common misconceptions about this topic" in lesson
