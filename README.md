@@ -1,4 +1,4 @@
-# SWE Tutor
+# Personal Tutor
 
 A personal AI tutor for becoming a better, well-rounded software engineer. It runs on your own computer
 (a Mac, Windows or Linux), uses Claude to write lessons and questions and to mark your answers, and follows what learning
@@ -26,8 +26,8 @@ up on a Mac or a Windows PC, with no terminal knowledge. Then [docs/GUIDE.md](do
 
 ## Setup (once)
 
-The easy way, with nothing installed: on a Mac (or Linux), run `bash "Install SWE Tutor.command"`
-([scripts/install.sh](scripts/install.sh)); on Windows, double-click `Install SWE Tutor.cmd`
+The easy way, with nothing installed: on a Mac (or Linux), run `bash "Install Personal Tutor.command"`
+([scripts/install.sh](scripts/install.sh)); on Windows, double-click `Install Personal Tutor.cmd`
 ([scripts/install.ps1](scripts/install.ps1)). Each downloads pinned, checksummed copies of uv (and
 so Python) and Node.js with pnpm into `.tools/` (or uses yours, if you have them; the versions are in
 [scripts/tools.lock](scripts/tools.lock)), installs everything, builds the frontend, adds the
@@ -51,7 +51,7 @@ Then write a few sentences in **About you** (on the Welcome page, later in Plan)
 tracks you already know well: every lesson, question and grade is written with it in mind. Left
 empty, the tutor assumes no particular background.
 
-Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsidian/SWE Brain`
+Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsidian/Personal Tutor Brain` (`SWE Brain` on installs from before the rename)
 (the tutor creates it on first start, in your Documents folder: on Windows, often inside OneDrive). The community plugins **Extended Graph** and **Iconic** and
 the **Minimal** theme are set up for you once you install them.
 
@@ -62,12 +62,12 @@ make run
 ```
 
 (Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews and
-one coding question) and press **Start today's session**. `make launcher` adds a *SWE Tutor* app to
+one coding question) and press **Start today's session**. `make launcher` adds a *Personal Tutor* app to
 `~/Applications` with a shortcut on the Desktop (the installer does this for you): it stays in the
 Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor. Use the shortcut
 rather than copying the app: a copy doesn't get the launcher's fixes. The first time, allow it to use
 your Documents folder when macOS asks, so it can update your Obsidian vault. On Windows the
-installer adds *SWE Tutor* to the Start menu and Desktop instead ([scripts/launch.ps1](scripts/launch.ps1)):
+installer adds *Personal Tutor* to the Start menu and Desktop instead ([scripts/launch.ps1](scripts/launch.ps1)):
 it starts the tutor if it isn't running and opens it; Settings → Quit stops it.
 
 Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md).

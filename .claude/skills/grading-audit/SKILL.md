@@ -1,6 +1,6 @@
 ---
 name: grading-audit
-description: Audit how fairly SWE Tutor's Claude marking scores the learner's written answers (short answers, scenarios, designs, code reviews) in this Claude Code session instead of with API credits - exports recent marked answers, re-judges every rubric point, says whether each verdict was fair, too strict or too lenient, then summarises agreement and what each candidate scoring rule would change. Use for "/grading-audit", "audit my grading", "are my short answers marked fairly" or "/grading-audit <N>".
+description: Audit how fairly Personal Tutor's Claude marking scores the learner's written answers (short answers, scenarios, designs, code reviews) in this Claude Code session instead of with API credits - exports recent marked answers, re-judges every rubric point, says whether each verdict was fair, too strict or too lenient, then summarises agreement and what each candidate scoring rule would change. Use for "/grading-audit", "audit my grading", "are my short answers marked fairly" or "/grading-audit <N>".
 ---
 
 # Audit the marking of written answers

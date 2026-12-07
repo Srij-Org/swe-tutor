@@ -1,15 +1,15 @@
-# Sets SWE Tutor up from scratch on Windows, for someone who has never used a terminal: run it by
-# double-clicking "Install SWE Tutor.cmd" (see START-HERE.md). Safe to run again: it updates what
+# Sets Personal Tutor up from scratch on Windows, for someone who has never used a terminal: run it by
+# double-clicking "Install Personal Tutor.cmd" (see START-HERE.md). Safe to run again: it updates what
 # changed. The Windows twin of scripts/install.sh, step for step.
 #
 # It needs no admin password. Its tools go in .tools\ inside this folder: uv (which fetches Python)
 # and Node.js with pnpm (which build the app's screens), each a pinned version checked against the
 # checksum in scripts\tools.lock. Outside this folder it adds only: Git for Windows if you have no
-# git (it asks first), SWE Tutor in the Start menu and on the Desktop, and the usual caches of uv
+# git (it asks first), Personal Tutor in the Start menu and on the Desktop, and the usual caches of uv
 # and pnpm. Tools you already have (uv, Node 22.13+, pnpm) are used instead.
 #
 #   -NoStart       set everything up, but don't open the tutor at the end
-#   -NoShortcuts   don't add SWE Tutor to the Start menu and Desktop
+#   -NoShortcuts   don't add Personal Tutor to the Start menu and Desktop
 #   -FreshTools    download the pinned tools even if you have your own (CI uses this)
 #   -WithMl        also install the machine-learning extra (PyTorch). The choice is saved in
 #                  .tools\extras, and later runs keep it, because a plain `uv sync` would remove it.
@@ -47,7 +47,7 @@ trap {
     Write-Host ''
     Write-Host "Something went wrong (step $script:Step of $Total): $_" -ForegroundColor Red
     Write-Host 'Nothing is broken: you can run the installer again. If it stops in the same place, send a'
-    Write-Host 'screenshot of this window to whoever gave you SWE Tutor.'
+    Write-Host 'screenshot of this window to whoever gave you Personal Tutor.'
     exit 1
 }
 
@@ -110,7 +110,7 @@ function RefreshPath() {
 # ------------------------------------------------------------------ 1. this computer
 
 Step 'Checking this computer'
-if ([Environment]::OSVersion.Version.Major -lt 10) { Fail 'SWE Tutor needs Windows 10 or 11.' }
+if ([Environment]::OSVersion.Version.Major -lt 10) { Fail 'Personal Tutor needs Windows 10 or 11.' }
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 switch ($arch) {
     'X64' { $Arch = 'x64' }
@@ -135,7 +135,7 @@ foreach ($place in $risky) {
 
 $drive = (Get-Item $Root).PSDrive
 $freeGb = if ($drive) { [math]::Floor($drive.Free / 1GB) } else { 99 }  # a network folder: can't tell
-if ($freeGb -lt 3) { Fail "there's only about $freeGb GB free on drive $($drive.Name):; SWE Tutor needs about 3 GB. Free up some space first." }
+if ($freeGb -lt 3) { Fail "there's only about $freeGb GB free on drive $($drive.Name):; Personal Tutor needs about 3 GB. Free up some space first." }
 Say "OK: Windows $([Environment]::OSVersion.Version), $Arch, $freeGb GB free."
 New-Item -ItemType Directory -Force -Path (Join-Path $Tools 'bin') | Out-Null
 
@@ -147,7 +147,7 @@ Step 'Git for Windows'
 if (Get-Command git -ErrorAction SilentlyContinue) {
     Say 'Already installed.'
 } else {
-    Say 'SWE Tutor needs Git for Windows (free). It includes Git Bash, which runs the shell questions.'
+    Say 'Personal Tutor needs Git for Windows (free). It includes Git Bash, which runs the shell questions.'
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if ($winget -and (Ask 'Install it now with winget? (it accepts Git''s licence, the GPL)')) {
         Run $winget.Source install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements
@@ -270,20 +270,24 @@ Say 'Done.'
 
 # ------------------------------------------------------------------ 6. shortcuts, then start it
 
-Step 'Adding SWE Tutor to the Start menu and your Desktop'
+Step 'Adding Personal Tutor to the Start menu and your Desktop'
 if ($NoShortcuts) {
     Say 'Skipped (-NoShortcuts).'
 } else {
     $shell = New-Object -ComObject WScript.Shell
     $places = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))
+    # An install from before the rename keeps its SWE Tutor shortcuts (pinned ones point at them).
+    $appName = 'Personal Tutor'
+    $programs = $places[0]
+    if ((Test-Path (Join-Path $programs 'SWE Tutor.lnk')) -and -not (Test-Path (Join-Path $programs "$appName.lnk"))) { $appName = 'SWE Tutor' }
     foreach ($place in $places) {
-        $link = $shell.CreateShortcut((Join-Path $place 'SWE Tutor.lnk'))
+        $link = $shell.CreateShortcut((Join-Path $place "$appName.lnk"))
         $link.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'launch.ps1')`""
         $link.WorkingDirectory = $Root
         $link.IconLocation = Join-Path $PSScriptRoot 'icon.ico'
         $link.WindowStyle = 7  # minimised: no window flashes up while it starts the tutor
-        $link.Description = 'Start SWE Tutor and open it in your browser'
+        $link.Description = "Start $appName and open it in your browser"
         $link.Save()
     }
     Say 'Added.'
@@ -293,8 +297,8 @@ Write-Host ''
 Write-Host 'All set!' -ForegroundColor Green
 if (-not $NoStart) {
     & (Join-Path $PSScriptRoot 'launch.ps1')
-    Say 'SWE Tutor is opening in your web browser.'
+    Say 'Personal Tutor is opening in your web browser.'
 }
-Say 'Next time, open SWE Tutor from the Start menu or your Desktop.'
+Say 'Next time, open Personal Tutor from the Start menu or your Desktop.'
 Say 'To stop it, use Quit on its Settings page.'
 Say 'You can close this window.'

@@ -24,13 +24,15 @@ from typing import Any
 # 2: Bases bookmarks, daily notes open the study log, property types for Bases.
 # 3: a notes snippet (NOTES_CSS), the "Needs work" view, the vault opens on the dashboard.
 # 4: interview and codebase notes kept off the map, with colours of their own in "Everything".
-SETUP_VERSION = 4
+# 5: the bookmarks group is named Personal Tutor (it was SWE Tutor).
+SETUP_VERSION = 5
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 NOTES_SNIPPET = "swe-tutor-notes"
 # Obsidian's Files & links → Default file to open, unless you've chosen one.
 START_FILE = "file:00 Dashboard.md"
-BOOKMARK_GROUP = "SWE Tutor"
+BOOKMARK_GROUP = "Personal Tutor"
+OLD_BOOKMARK_GROUPS = {BOOKMARK_GROUP, "SWE Tutor"}  # replaced, never duplicated
 # Notes worth one click from the bookmarks pane: (path in the vault, title).
 BOOKMARKED_NOTES = [("00 Dashboard.md", "Dashboard"), ("Study.base", "Study views"), ("Lessons.base", "Lessons"),
                     ("Curriculum map.canvas", "Curriculum map"), ("Mistakes.md", "Mistakes")]
@@ -140,7 +142,7 @@ VIEWS: dict[str, dict[str, Any]] = {
 }
 DEFAULT_VIEW = "🗺️ Knowledge map"
 
-CSS = """/* SWE Tutor: a calmer graph view. Faint link lines let the coloured nodes stand out;
+CSS = """/* Personal Tutor: a calmer graph view. Faint link lines let the coloured nodes stand out;
    hovering a note highlights its connections. Turn it off in Settings → Appearance →
    CSS snippets. */
 .graph-view.color-line { color: rgba(148, 163, 184, 0.16); }
@@ -154,7 +156,7 @@ CSS = """/* SWE Tutor: a calmer graph view. Faint link lines let the coloured no
 
 # Notes that read like the app. Scoped by the cssclasses the tutor writes (swe-topic, swe-lesson,
 # ...), and only built-in callout types are restyled, so switching it off leaves plain notes.
-NOTES_CSS = """/* SWE Tutor: tidier notes. Turn it off in Settings → Appearance → CSS snippets. */
+NOTES_CSS = """/* Personal Tutor: tidier notes. Turn it off in Settings → Appearance → CSS snippets. */
 
 /* Lessons, the dashboard and study logs open with their own title: hide the file name above it. */
 .swe-lesson .inline-title, .swe-dashboard .inline-title, .swe-session .inline-title { display: none; }
@@ -231,7 +233,7 @@ def setup(root: Path) -> bool:
     bookmarks = _load(config / "bookmarks.json")
     if bookmarks is not None:
         now = int(time.time() * 1000)
-        items = [b for b in bookmarks.get("items", []) if not (b.get("type") == "group" and b.get("title") == BOOKMARK_GROUP)]
+        items = [b for b in bookmarks.get("items", []) if not (b.get("type") == "group" and b.get("title") in OLD_BOOKMARK_GROUPS)]
         ours = [{"type": "file", "ctime": now, "path": path, "title": title} for path, title in BOOKMARKED_NOTES]
         if not (config / "plugins" / EXTENDED_GRAPH).is_dir():  # with Extended Graph, its states do this
             ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
@@ -402,7 +404,7 @@ def _status(label: str) -> dict[str, str]:
 
 
 def _rule(key: str, name: str, icon: str, colour: str, *conditions: dict[str, str]) -> dict[str, Any]:
-    return {"id": f"swe-{key}", "name": f"SWE Tutor: {name}", "icon": f"lucide-{icon}", "color": colour,
+    return {"id": f"swe-{key}", "name": f"Personal Tutor: {name}", "icon": f"lucide-{icon}", "color": colour,
             "match": "all", "conditions": list(conditions), "enabled": True}
 
 

@@ -1,6 +1,6 @@
 ---
 name: codebase-profile
-description: Read a repo and write its files for SWE Tutor's Codebases (breakdown, track, lessons and questions in data/repos/<slug>/), then check them. Use when asked to add, profile, analyse, update or top up a codebase for the tutor, or for "/codebase-profile <path or URL>", "/codebase-profile update <slug>", "/codebase-profile top-up <slug>".
+description: Read a repo and write its files for Personal Tutor's Codebases (breakdown, track, lessons and questions in data/repos/<slug>/), then check them. Use when asked to add, profile, analyse, update or top up a codebase for the tutor, or for "/codebase-profile <path or URL>", "/codebase-profile update <slug>", "/codebase-profile top-up <slug>".
 ---
 
 # Profile a codebase for the tutor

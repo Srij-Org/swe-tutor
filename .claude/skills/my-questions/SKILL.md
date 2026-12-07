@@ -1,6 +1,6 @@
 ---
 name: my-questions
-description: Prepare the interview questions the learner saved in SWE Tutor for Claude Code ("Save for Claude Code" under My questions) - reads data/interviews/my-questions/inbox/, writes them into data/interviews/profiles/my-questions.yaml, then checks the file. Use for "/my-questions", "prepare my saved questions" or "write up my interview questions".
+description: Prepare the interview questions the learner saved in Personal Tutor for Claude Code ("Save for Claude Code" under My questions) - reads data/interviews/my-questions/inbox/, writes them into data/interviews/profiles/my-questions.yaml, then checks the file. Use for "/my-questions", "prepare my saved questions" or "write up my interview questions".
 ---
 
 # Prepare my saved interview questions

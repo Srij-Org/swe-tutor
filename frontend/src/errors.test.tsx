@@ -57,7 +57,7 @@ describe('what an error says', () => {
   })
 
   it('is plain words when the app can’t be reached', () => {
-    expect(errorText(new TypeError('Failed to fetch'))).toMatch(/Can't reach SWE Tutor/)
+    expect(errorText(new TypeError('Failed to fetch'))).toMatch(/Can't reach Personal Tutor/)
   })
 
   it('offers the way to the fix, and to try again', async () => {

@@ -61,7 +61,7 @@ def test_ci_uses_the_installers_node():
 
 def test_windows_scripts_are_plain_ascii():
     # Windows PowerShell 5.1 reads a file without a byte-order mark in the legacy code page.
-    for path in [*SCRIPTS.glob("*.ps1"), PROJECT_ROOT / "Install SWE Tutor.cmd"]:
+    for path in [*SCRIPTS.glob("*.ps1"), PROJECT_ROOT / "Install Personal Tutor.cmd"]:
         data = path.read_bytes()
         assert data.isascii(), f"{path.name} has a non-ASCII character"
 
@@ -98,12 +98,27 @@ def test_the_ml_extra_is_opt_in_remembered_and_kept_off_the_phone_and_ci():
 
 
 def launcher_script(root: str) -> str:
-    """The AppleScript scripts/make_launcher.sh compiles into SWE Tutor.app, as the shell renders it."""
+    """The AppleScript scripts/make_launcher.sh compiles into Personal Tutor.app, as the shell renders it."""
     sh = (SCRIPTS / "make_launcher.sh").read_text(encoding="utf-8")
     body = sh.split("<<OSA\n", 1)[1].split("\nOSA\n", 1)[0]
-    values = {"ROOT": root, "UV": "/usr/bin/false", "PORT": "1", "PROBE": "/"}
-    body = re.sub(r"(?<!\\)\$(ROOT|UV|PORT|PROBE)\b", lambda m: values[m.group(1)], body)
+    values = {"ROOT": root, "UV": "/usr/bin/false", "PORT": "1", "PROBE": "/", "NAME": "Personal Tutor"}
+    body = re.sub(r"(?<!\\)\$(ROOT|UV|PORT|PROBE|NAME)\b", lambda m: values[m.group(1)], body)
     return body.replace("\\$", "$")
+
+
+def test_an_install_from_before_the_rename_keeps_its_app_and_shortcut_names():
+    """New installs are Personal Tutor; an existing SWE Tutor.app or Start-menu shortcut keeps its name,
+    so pinned Dock and taskbar icons keep working and macOS keeps the app's permission to use Documents."""
+    keep = 'if [ -d "$HOME/Applications/SWE Tutor.app" ] && [ ! -d "$HOME/Applications/$NAME.app" ]; then NAME="SWE Tutor"; fi'
+    for script in ("make_launcher.sh", "install.sh"):
+        text = (SCRIPTS / script).read_text(encoding="utf-8")
+        assert 'NAME="Personal Tutor"' in text and keep in text, script
+    launcher = (SCRIPTS / "make_launcher.sh").read_text(encoding="utf-8")
+    assert 'APP="$HOME/Applications/$NAME.app"' in launcher and 'DESKTOP_LINK="$HOME/Desktop/$NAME"' in launcher
+    assert '"local.swe-tutor.launcher"' in launcher  # the same bundle id either way: permissions are kept by it
+    ps1 = (SCRIPTS / "install.ps1").read_text(encoding="utf-8")
+    assert "'SWE Tutor.lnk'" in ps1 and "$appName = 'SWE Tutor'" in ps1 and '"$appName.lnk"' in ps1
+    assert (PROJECT_ROOT / "Install Personal Tutor.command").exists() and (PROJECT_ROOT / "Install Personal Tutor.cmd").exists()
 
 
 def _handler(script: str, name: str) -> str:
@@ -143,7 +158,7 @@ def test_make_stop_finds_the_tutor_whatever_the_folder_s_capitals():
     assert "pkill -if" in stop
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="SWE Tutor.app is the Mac launcher")
+@pytest.mark.skipif(sys.platform != "darwin", reason="Personal Tutor.app is the Mac launcher")
 def test_the_mac_launcher_sees_a_tutor_that_is_still_starting(tmp_path):
     compiled = tmp_path / "launcher.scpt"
     subprocess.run(["osacompile", "-o", compiled, "-e", launcher_script(str(tmp_path / "nowhere"))], check=True)
@@ -171,7 +186,7 @@ def test_the_mac_launcher_sees_a_tutor_that_is_still_starting(tmp_path):
     assert not starting()  # it exited: the app shows "didn't start" at once
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="SWE Tutor.app is the Mac launcher")
+@pytest.mark.skipif(sys.platform != "darwin", reason="Personal Tutor.app is the Mac launcher")
 def test_the_mac_launcher_stays_open_while_the_tutor_is_starting(tmp_path):
     """It used to quit after two checks with no answer, stopping a tutor that was still starting."""
     compiled = tmp_path / "launcher.scpt"

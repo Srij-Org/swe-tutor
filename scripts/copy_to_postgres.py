@@ -44,7 +44,7 @@ def main() -> int:
         return 2
     try:
         httpx.get(f"http://{settings.host}:{settings.port}/api/status", timeout=1)
-        print("SWE Tutor is running. Quit it first, so nothing changes while the data is copied.")
+        print("Personal Tutor is running. Quit it first, so nothing changes while the data is copied.")
         return 2
     except httpx.HTTPError:
         pass

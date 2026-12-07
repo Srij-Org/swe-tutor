@@ -60,6 +60,9 @@ CLOUD_ROUTES = [
     ("PUT", r"/api/settings"),
     ("GET", r"/api/topics/[\w-]+"),
     ("GET", r"/api/topics/[\w-]+/notes"),
+    # Your subjects, and switching one on or off; adding one (Claude drafting it) needs the Mac.
+    ("GET", r"/api/subjects"),
+    ("PUT", r"/api/subjects/[\w-]+"),
     ("GET", r"/api/prepare/status"),
     ("GET", r"/api/cron/daily"),
     ("POST", r"/api/cron/tick"),

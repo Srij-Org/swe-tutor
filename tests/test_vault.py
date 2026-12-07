@@ -249,7 +249,8 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
     cfg = root / ".obsidian"
     (cfg / "graph.json").write_text(json.dumps({"showTags": True, "colorGroups": [
         {"query": "path:Mine", "color": {"a": 1, "rgb": 1}}, {"query": "tag:#status/done", "color": {"a": 1, "rgb": 2}}]}))
-    (cfg / "bookmarks.json").write_text(json.dumps({"items": [{"type": "file", "ctime": 1, "path": "My note.md"}]}))
+    old_group = {"type": "group", "ctime": 1, "title": "SWE Tutor", "items": []}  # from before the rename
+    (cfg / "bookmarks.json").write_text(json.dumps({"items": [old_group, {"type": "file", "ctime": 1, "path": "My note.md"}]}))
     (cfg / "appearance.json").write_text(json.dumps({"enabledCssSnippets": ["mine"], "theme": "obsidian"}))
     (cfg / "app.json").write_text(json.dumps({"readableLineLength": True}))
     assert obsidian.setup(root)
@@ -260,8 +261,8 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
     assert queries[0] == "path:Tracks" and queries[-1] == "path:Mine" and queries.count("tag:#status/done") == 1
 
     items = json.loads((cfg / "bookmarks.json").read_text())["items"]
-    group, mine = items
-    assert group["title"] == "SWE Tutor" and mine["path"] == "My note.md"
+    group, mine = items  # the old group replaced, not kept beside the new one
+    assert group["title"] == "Personal Tutor" and mine["path"] == "My note.md"
     graphs = [b for b in group["items"] if b["type"] == "graph"]
     assert {b["title"] for b in graphs} == set(obsidian.VIEWS) and all("search" in b["options"] for b in graphs)
     assert {b["path"] for b in group["items"] if b["type"] == "file"} == {p for p, _ in obsidian.BOOKMARKED_NOTES}

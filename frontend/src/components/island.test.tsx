@@ -41,10 +41,10 @@ describe('a problem', () => {
     vi.useFakeTimers()
     render(<IslandHost />)
     act(() => {
-      island("Can't reach SWE Tutor.", 'bad')
-      island("Can't reach SWE Tutor.", 'bad')
+      island("Can't reach Personal Tutor.", 'bad')
+      island("Can't reach Personal Tutor.", 'bad')
     })
     act(() => vi.advanceTimersByTime(PROBLEM_MS + LEAVE_MS))
-    expect(screen.queryByText("Can't reach SWE Tutor.")).toBeNull()
+    expect(screen.queryByText("Can't reach Personal Tutor.")).toBeNull()
   })
 })

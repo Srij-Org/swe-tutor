@@ -38,7 +38,7 @@ jobs:
         name: Git identity
         shell: bash
         run: |
-          git config --global user.name "SWE Tutor CI"
+          git config --global user.name "Personal Tutor CI"
           git config --global user.email "ci@example.com"
       - &uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1

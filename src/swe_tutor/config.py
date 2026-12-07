@@ -12,6 +12,27 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from swe_tutor.desktop import documents_dir
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# What the app is called. It was SWE Tutor until it taught any subject; installs from before then keep
+# their vault folder and Mac app names (below), so notes, Dock icons and folder permissions carry on.
+APP_NAME = "Personal Tutor"
+OLD_APP_NAME = "SWE Tutor"
+
+
+def default_vault() -> Path:
+    """Documents/Obsidian/Personal Tutor Brain, or the SWE Brain an older install already writes."""
+    obsidian = documents_dir() / "Obsidian"
+    old = obsidian / "SWE Brain"
+    return old if old.exists() else obsidian / f"{APP_NAME} Brain"
+
+
+def launcher_name() -> str:
+    """The Mac app's name (scripts/make_launcher.sh): an older install keeps SWE Tutor.app. macOS lists
+    folder permissions under it, so messages about them name this."""
+    apps = Path.home() / "Applications"
+    if (apps / f"{OLD_APP_NAME}.app").exists() and not (apps / f"{APP_NAME}.app").exists():
+        return OLD_APP_NAME
+    return APP_NAME
 # Your API key and local overrides (gitignored). Tests point this at a temp file.
 ENV_FILE = PROJECT_ROOT / ".env"
 
@@ -30,7 +51,7 @@ class Settings(BaseSettings):
     curriculum_dir: Path = PROJECT_ROOT / "curriculum"
     frontend_dist: Path = PROJECT_ROOT / "frontend" / "dist"
     # In the real Documents folder (on Windows often inside OneDrive). A vault_dir you set is never moved.
-    vault_dir: Path = Field(default_factory=lambda: documents_dir() / "Obsidian" / "SWE Brain")
+    vault_dir: Path = Field(default_factory=default_vault)
 
     # Rewrite the whole vault in the background on start when note formats changed.
     vault_sync_on_start: bool = True

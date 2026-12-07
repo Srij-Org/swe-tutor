@@ -1,6 +1,6 @@
 ---
 name: interview-key-terms
-description: Write the key terms for an interview profile in SWE Tutor from its job posting - the domain words its design questions lean on, each with a card and two check questions, plus what each design stage needs - into data/interviews/profiles/<slug>.yaml, then check it. Use for "/interview-key-terms <slug>", "/interview-key-terms all", "key terms for <company>", or after writing a new profile.
+description: Write the key terms for an interview profile in Personal Tutor from its job posting - the domain words its design questions lean on, each with a card and two check questions, plus what each design stage needs - into data/interviews/profiles/<slug>.yaml, then check it. Use for "/interview-key-terms <slug>", "/interview-key-terms all", "key terms for <company>", or after writing a new profile.
 ---
 
 # Key terms for an interview profile

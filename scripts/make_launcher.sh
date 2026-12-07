@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates ~/Applications/SWE Tutor.app (and a shortcut to it on the Desktop): starts the tutor in
+# Creates ~/Applications/Personal Tutor.app (and a shortcut to it on the Desktop): starts the tutor in
 # the background (if it isn't running) and opens it in your browser. It stays in the Dock while the
 # tutor runs; quit it there (or use Settings → Quit in the app, or `make stop`) to stop the tutor.
 # Safe to re-run.
@@ -9,12 +9,16 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$PATH:$ROOT/.tools/bin:$ROOT/.tools/node/bin:$ROOT/.tools/pnpm/node_modules/.bin"
 UV="${UV:-$(command -v uv || true)}"
 [ -n "$UV" ] || { echo "uv isn't installed: run scripts/install.sh first."; exit 1; }
-APP="$HOME/Applications/SWE Tutor.app"
+# An install from before the rename keeps "SWE Tutor.app": Dock icons point at it, and macOS keeps its
+# permission to use Documents under it (swe_tutor.config.launcher_name says the same).
+NAME="Personal Tutor"
+if [ -d "$HOME/Applications/SWE Tutor.app" ] && [ ! -d "$HOME/Applications/$NAME.app" ]; then NAME="SWE Tutor"; fi
+APP="$HOME/Applications/$NAME.app"
 mkdir -p "$HOME/Applications"
 test -f "$ROOT/frontend/dist/index.html" || pnpm -C "$ROOT/frontend" build
 
 # The port (TUTOR_PORT, default 8765) and the vault (or its nearest existing parent): touching it at
-# launch makes macOS ask once whether SWE Tutor may use that folder (Documents is privacy-protected),
+# launch makes macOS ask once whether the app may use that folder (Documents is privacy-protected),
 # while the app is in front.
 SETTINGS="$(cd "$ROOT" && "$UV" run --quiet python -c 'from swe_tutor.config import get_settings
 s = get_settings()
@@ -38,7 +42,7 @@ on run
     try
         do shell script "ls " & quoted form of "$PROBE" & " > /dev/null"
     on error
-        display dialog "SWE Tutor can't open your Obsidian vault folder, so your notes won't update." & return & return & "In System Settings → Privacy & Security → Files and Folders, turn on the Documents Folder (or iCloud Drive, if your vault is there) for SWE Tutor, then quit and reopen SWE Tutor." buttons {"Continue anyway", "Open Settings"} default button 2 with icon caution
+        display dialog "$NAME can't open your Obsidian vault folder, so your notes won't update." & return & return & "In System Settings → Privacy & Security → Files and Folders, turn on the Documents Folder (or iCloud Drive, if your vault is there) for $NAME, then quit and reopen $NAME." buttons {"Continue anyway", "Open Settings"} default button 2 with icon caution
         if button returned of result is "Open Settings" then
             do shell script "open 'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders'"
         end if
@@ -68,11 +72,11 @@ on openTutor()
             do shell script "cd " & quoted form of "$ROOT" & " || exit 1; nohup " & quoted form of "$UV" & " run tutor --no-browser > /tmp/swe-tutor.log 2>&1 < /dev/null & echo \$! > " & pidFile
         end if
         try
-            display notification "Starting… it opens in your browser when it's ready (a minute or so)." with title "SWE Tutor"
+            display notification "Starting… it opens in your browser when it's ready (a minute or so)." with title "$NAME"
         end try
         set misses to 0
         if not waitForTutor() then
-            display dialog "SWE Tutor didn't start. The log at /tmp/swe-tutor.log says why." buttons {"OK", "Show log"} default button 2 with icon stop
+            display dialog "$NAME didn't start. The log at /tmp/swe-tutor.log says why." buttons {"OK", "Show log"} default button 2 with icon stop
             if button returned of result is "Show log" then do shell script "open -e /tmp/swe-tutor.log"
             return
         end if
@@ -153,7 +157,7 @@ rm -rf "$(dirname "$ICONSET")"
 # Stay open (osacompile's -s flag is ignored on recent macOS), then re-sign the changed bundle.
 plutil -replace OSAAppletStayOpen -bool YES "$APP/Contents/Info.plist"
 # osacompile leaves out the bundle identifier, and macOS records privacy permissions by it: without
-# one, SWE Tutor never appears in Privacy & Security → Files and Folders and can't be allowed to use
+# one, the app never appears in Privacy & Security → Files and Folders and can't be allowed to use
 # the vault in Documents. (Rebuilding changes the ad-hoc signature, so macOS asks again after.)
 plutil -replace CFBundleIdentifier -string "local.swe-tutor.launcher" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null || true
@@ -161,7 +165,7 @@ touch "$APP"
 
 # A Desktop shortcut: a Finder alias, not a copy. A copy of the app keeps the version it was
 # copied from (an old one hung while starting), and a Desktop synced to iCloud can offload it.
-DESKTOP_LINK="$HOME/Desktop/SWE Tutor"
+DESKTOP_LINK="$HOME/Desktop/$NAME"
 if [ ! -e "$DESKTOP_LINK" ]; then
     osascript -l JavaScript - "$APP" "$DESKTOP_LINK" <<'JXA' > /dev/null || echo "Couldn't add the Desktop shortcut."
 ObjC.import("Foundation");
@@ -177,6 +181,6 @@ fi
 
 echo "Created $APP, with a shortcut on your Desktop. Find it with Spotlight or drag it to the Dock."
 # Copies (e.g. one dragged to the Desktop) don't get these updates; point them out.
-mdfind 'kMDItemFSName == "SWE Tutor.app"' 2>/dev/null | { grep -vxF "$APP" || true; } | while read -r copy; do
+mdfind "kMDItemFSName == \"$NAME.app\"" 2>/dev/null | { grep -vxF "$APP" || true; } | while read -r copy; do
     echo "Note: an older copy is at $copy. Move it to the Trash and use the Desktop shortcut instead."
 done

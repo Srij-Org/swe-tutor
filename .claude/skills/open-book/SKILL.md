@@ -1,6 +1,6 @@
 ---
 name: open-book
-description: Judge which SWE Tutor bank questions should be open-book (asked with a short reference card beside them) in this Claude Code session instead of with API credits - exports the questions, writes the verdicts and cards, then checks and summarises them for the learner to apply. Use for "/open-book", "judge open-book questions", "which questions should be open-book" or "/open-book sample <N>".
+description: Judge which Personal Tutor bank questions should be open-book (asked with a short reference card beside them) in this Claude Code session instead of with API credits - exports the questions, writes the verdicts and cards, then checks and summarises them for the learner to apply. Use for "/open-book", "judge open-book questions", "which questions should be open-book" or "/open-book sample <N>".
 ---
 
 # Judge open-book questions

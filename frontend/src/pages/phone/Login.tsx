@@ -47,7 +47,7 @@ export function LoginPage() {
         <div className="flex items-center gap-3">
           <Logo size={48} />
           <div>
-            <h1 className="font-display text-xl font-medium">SWE Tutor</h1>
+            <h1 className="font-display text-xl font-medium">Personal Tutor</h1>
             <p className="text-sm text-muted">Sign in to review on your phone.</p>
           </div>
         </div>

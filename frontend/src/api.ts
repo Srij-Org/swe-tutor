@@ -68,7 +68,7 @@ export function errorText(error: unknown): string {
 /** The request never reached the app (it isn't running, or the connection is down). */
 export const isUnreachable = (error: unknown) => errorText(error) === UNREACHABLE
 
-const UNREACHABLE = CLOUD ? "Can't reach SWE Tutor. Check your connection, then try again." : "Can't reach SWE Tutor. Check it's running, then try again."
+const UNREACHABLE = CLOUD ? "Can't reach Personal Tutor. Check your connection, then try again." : "Can't reach Personal Tutor. Check it's running, then try again."
 
 /** A score at or above this counts as right everywhere (engine/mastery.py CORRECT_SCORE). */
 export const CORRECT_SCORE = 0.8

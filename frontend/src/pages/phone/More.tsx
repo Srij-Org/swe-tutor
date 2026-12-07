@@ -64,7 +64,7 @@ export function MorePage() {
           <BookMarked className="h-4 w-4 text-accent" /> Obsidian notes
         </h2>
         <p className="text-sm text-muted">
-          Your computer writes the notes; changes made here reach them the next time SWE Tutor runs on it.
+          Your computer writes the notes; changes made here reach them the next time Personal Tutor runs on it.
         </p>
         {sync && (
           <p className="text-sm">

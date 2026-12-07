@@ -64,7 +64,7 @@ def reminder_ics(at: str, url: str, today: date | None = None) -> str:
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//SWE Tutor//Reminder//EN",
+        "PRODID:-//Personal Tutor//Reminder//EN",
         "CALSCALE:GREGORIAN",
         "BEGIN:VEVENT",
         "UID:swe-tutor-daily-study@localhost",
@@ -72,7 +72,7 @@ def reminder_ics(at: str, url: str, today: date | None = None) -> str:
         f"DTSTART:{day}T{hour:02d}{minute:02d}00",
         "DURATION:PT30M",
         "RRULE:FREQ=DAILY",
-        "SUMMARY:Study (SWE Tutor)",
+        "SUMMARY:Study (Personal Tutor)",
         f"URL:{url}",
         f"DESCRIPTION:Your reviews and today's session: {url}",
         "BEGIN:VALARM",

@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Run the installer (as "Install SWE Tutor.cmd" does)
+      - name: Run the installer (as "Install Personal Tutor.cmd" does)
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -NoStart -FreshTools
 
@@ -28,7 +28,7 @@ jobs:
         shell: powershell
         run: |
           foreach ($place in [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop')) {
-            $link = Join-Path $place 'SWE Tutor.lnk'
+            $link = Join-Path $place 'Personal Tutor.lnk'
             if (-not (Test-Path $link)) { throw "no shortcut at $link" }
             $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
             "$link -> $($target.TargetPath) $($target.Arguments)"

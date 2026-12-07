@@ -102,7 +102,7 @@ FILES = {"Study.base": STUDY, "Lessons.base": LESSONS_BASE, "This topic.base": T
 
 
 def render(spec: dict[str, Any]) -> str:
-    return "# Written by SWE Tutor (vault/bases.py). Edit a copy: this file is replaced on updates.\n" + \
+    return "# Written by Personal Tutor (vault/bases.py). Edit a copy: this file is replaced on updates.\n" + \
         yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=120)
 
 
