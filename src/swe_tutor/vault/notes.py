@@ -358,7 +358,7 @@ def _right_answer_parts(item: Item) -> str:
         lang = {"shell": "bash", "sql": "sql"}.get(item.kind, d.get("language") or "python")
         parts.append(_fence(ref, lang) if item.kind in ("code", "modify", "fix", "shell", "sql") and "```" not in ref
                      else _clip(ref, 4000))
-    if d.get("rubric") and item.kind in ("short", "scenario", "design", "review_diff"):
+    if d.get("rubric") and item.kind in ("short", "scenario", "design", "review_diff", "critique", "argue"):
         parts.append("**Key points:**\n" + "\n".join(f"- {r}" for r in d["rubric"]))
     if d.get("explanation"):
         parts.append(f"**Why:** {_clip(d['explanation'], 1500)}")
@@ -1645,13 +1645,14 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
     lessons, tracks, daily logs, mistakes, the dashboard, resources and projects."""
     vault = get_vault()
     vault.ensure()
-    graph = load_graph(db)
+    everything = load_graph(db)
+    graph = everything.shown()  # notes for the subjects you study; others' notes are left alone
     edges = mastery_mod.topic_edges(db)
     studied = stats.studied_lessons(db)
     for tid in graph.topics:
         write_topic_note(db, graph, tid, vault)
         write_lesson_notes(db, graph, tid, vault, studied)
-    n_concepts = write_concept_notes(db, graph, None, vault)
+    n_concepts = write_concept_notes(db, graph, None if graph is everything else set(graph.topics), vault)
     for track_id in graph.tracks:
         write_track_note(db, graph, track_id, edges, vault)
     n_days = write_all_session_logs(db, graph, vault)
@@ -1669,7 +1670,7 @@ def sync_all(db: Session, commit: bool = True) -> dict[str, int]:
 
     for repo in db.scalars(select(Repo)):
         write_codebase_note(db, graph, repo, vault)
-    retire_stale_notes(graph, vault)
+    retire_stale_notes(everything, vault)
     vault.mark_upgraded()
     if commit:
         vault.commit(f"tutor: sync {now_iso()}")

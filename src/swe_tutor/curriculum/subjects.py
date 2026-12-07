@@ -241,3 +241,29 @@ def active(db: Any) -> list[str]:
     from swe_tutor.db.settings_store import get_setting
 
     return list(get_setting(db, "active_subjects") or [SWE_ID])
+
+
+@lru_cache(maxsize=8)
+def _theory_tracks(files: tuple[tuple[str, float], ...]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for path, _ in files:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        if data.get("id"):
+            out[str(data["id"])] = {"practice": str(data.get("practice", "") or "")}
+    return out
+
+
+def theory_tracks() -> dict[str, dict[str, Any]]:
+    """The tracks of theory subjects, by id, with how each is practised (`practice: numbers` for a
+    track with calculations, such as statistics). Read from the subject files, so question kinds
+    can be chosen from a track id alone with no query; re-read when a file changes."""
+    from swe_tutor.config import get_settings
+
+    settings = get_settings()
+    try:
+        found = subject_dirs(settings.curriculum_dir, settings.data_dir)
+    except SubjectError:
+        return {}
+    files = tuple((str(f), f.stat().st_mtime) for spec, folder, _ in found if spec.theory
+                  for f in sorted((folder / "tracks").glob("*.yaml")))
+    return _theory_tracks(files)

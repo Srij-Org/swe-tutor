@@ -47,7 +47,7 @@ const ARMED_LABEL: Record<string, string> = {
 const MAX_HINTS = 4
 
 // Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
-const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql', 'debug',
+const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'critique', 'argue', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql', 'debug',
   'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
 
@@ -727,7 +727,7 @@ export function FeedbackView({
   const [disputing, setDisputing] = useState(false)
   const [reason, setReason] = useState('')
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
-  const claudeGraded = ['short', 'scenario', 'design', 'review_diff'].includes(kind)
+  const claudeGraded = ['short', 'scenario', 'design', 'review_diff', 'critique', 'argue'].includes(kind)
 
   const tone =
     verdict === 'correct'

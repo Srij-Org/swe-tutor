@@ -1,0 +1,119 @@
+# Core concepts of psychology: ideas that cut across topics. Each becomes a note in the vault
+# linked to every topic that uses it (curriculum/concepts.py). Every topic needs at least one.
+concepts:
+  - id: psyc-causal-inference
+    name: Causal inference
+    definition: Deciding whether one thing causes another, which needs more than the two going together - ruling out chance, reverse causation and third variables.
+    topics: [psy-science, psy-research-designs, psy-experiments, psy-correlation, psy-genes-behaviour, psy-dev-methods, psy-treatment-evidence, psy-prosocial]
+  - id: psyc-operationalising
+    name: Operationalising
+    definition: Turning an abstract idea such as anxiety or intelligence into something observable and measurable, and asking whether the measure captures the idea.
+    topics: [psy-measurement, psy-personality-assessment, psy-intelligence-testing, psy-defining-disorder, psy-emotion-expression]
+  - id: psyc-chance-and-variability
+    name: Chance and variability
+    definition: People and measurements vary, so any one result partly reflects chance; statistics estimates how much.
+    topics: [psy-descriptive-stats, psy-inference, psy-effect-sizes, psy-sampling, psy-replication]
+  - id: psyc-generalisability
+    name: Generalisability
+    definition: How far a finding from particular people, places and tasks holds for others.
+    topics: [psy-sampling, psy-replication, psy-conformity, psy-emotion-expression, psy-evolution]
+  - id: psyc-research-ethics
+    name: Protecting participants
+    definition: Research must weigh what it can learn against risks to the people who take part, who must agree freely and knowingly.
+    topics: [psy-ethics, psy-conformity, psy-attachment]
+  - id: psyc-nature-nurture
+    name: Nature and nurture
+    definition: Behaviour comes from genes and environment acting together, rarely from either alone.
+    topics: [psy-genes-behaviour, psy-evolution, psy-plasticity, psy-language, psy-infancy, psy-intelligence-testing, psy-neurodevelopmental]
+  - id: psyc-localisation
+    name: Localisation of function
+    definition: Different brain regions contribute to different functions, though most behaviour relies on networks of regions working together.
+    topics: [psy-brain-structure, psy-brain-methods, psy-plasticity, psy-vision]
+  - id: psyc-chemical-signalling
+    name: Chemical signalling
+    definition: Neurons and glands communicate through chemicals, which drugs and treatments act on.
+    topics: [psy-neurons, psy-nervous-system, psy-consciousness, psy-biomedical, psy-schizophrenia]
+  - id: psyc-arousal
+    name: Arousal and homeostasis
+    definition: The body keeps itself in balance and mobilises energy when needed; this arousal underlies sleep, motivation, emotion and stress.
+    topics: [psy-nervous-system, psy-sleep, psy-motivation, psy-emotion-theories, psy-stress]
+  - id: psyc-bottom-up-top-down
+    name: Bottom-up and top-down processing
+    definition: Experience is built both from incoming sensory data and from what we already know and expect.
+    topics: [psy-sensation, psy-vision, psy-other-senses, psy-perceptual-organisation, psy-top-down]
+  - id: psyc-limited-capacity
+    name: Limited capacity
+    definition: The mind can attend to and hold only a little at once, which shapes attention, memory and reasoning.
+    topics: [psy-attention, psy-memory-models, psy-dual-process, psy-problem-solving]
+  - id: psyc-awareness
+    name: Levels of awareness
+    definition: Much mental processing happens outside awareness, and awareness itself varies with sleep, drugs and attention.
+    topics: [psy-sleep, psy-consciousness, psy-attention, psy-dual-process]
+  - id: psyc-association
+    name: Learning by association
+    definition: Organisms learn which events go together and which actions lead to which outcomes.
+    topics: [psy-classical, psy-operant, psy-observational, psy-anxiety, psy-psychotherapy]
+  - id: psyc-reinforcement
+    name: Reinforcement
+    definition: Consequences that make a behaviour more likely to happen again.
+    topics: [psy-operant, psy-observational, psy-motivation]
+  - id: psyc-reconstruction
+    name: Reconstructive memory
+    definition: Remembering rebuilds an event from fragments and knowledge rather than replaying a recording, so memories can change.
+    topics: [psy-false-memory, psy-retrieval, psy-encoding]
+  - id: psyc-desirable-difficulties
+    name: Desirable difficulties
+    definition: Learning conditions that feel harder in the moment, like retrieving or spacing, often make learning last longer.
+    topics: [psy-learning-science, psy-retrieval, psy-encoding]
+  - id: psyc-schemas
+    name: Schemas
+    definition: Organised knowledge about a kind of thing or event that guides what we notice, expect and remember.
+    topics: [psy-categories, psy-cognitive-development, psy-prejudice, psy-top-down, psy-false-memory, psy-memory-models]
+  - id: psyc-mental-shortcuts
+    name: Mental shortcuts
+    definition: Quick rules of thumb that usually serve us well but lead to predictable errors.
+    topics: [psy-heuristics, psy-dual-process, psy-decision-making, psy-attribution, psy-problem-solving]
+  - id: psyc-language-structure
+    name: Structure of language
+    definition: Language combines small units by rules into an unlimited number of meanings.
+    topics: [psy-language, psy-language-thought, psy-categories]
+  - id: psyc-stages-continuity
+    name: Stages and continuity
+    definition: Whether development proceeds in distinct steps or gradually, and how much early life sets the course.
+    topics: [psy-dev-methods, psy-cognitive-development, psy-social-development, psy-adolescence, psy-ageing, psy-infancy]
+  - id: psyc-early-bonds
+    name: Early bonds
+    definition: The earliest close relationships give a pattern for expecting care and closeness from others.
+    topics: [psy-attachment, psy-relationships, psy-social-development]
+  - id: psyc-person-situation
+    name: Person and situation
+    definition: Behaviour depends on both who someone is and the situation they're in; people tend to underrate the situation.
+    topics: [psy-attribution, psy-conformity, psy-groups, psy-prosocial, psy-traits, psy-personality-theories]
+  - id: psyc-social-influence
+    name: Social influence
+    definition: Other people's actual, imagined or implied presence changes what we think and do.
+    topics: [psy-conformity, psy-groups, psy-attitudes, psy-prosocial, psy-adolescence]
+  - id: psyc-group-identity
+    name: Group identity
+    definition: Belonging to groups shapes how we see ourselves, our own group and others.
+    topics: [psy-prejudice, psy-groups, psy-relationships]
+  - id: psyc-latent-traits
+    name: Latent traits
+    definition: Qualities like intelligence or extraversion can't be seen directly, so they're inferred from patterns in what people do and say.
+    topics: [psy-traits, psy-personality-assessment, psy-intelligence, psy-intelligence-testing, psy-personality-theories]
+  - id: psyc-appraisal
+    name: Appraisal
+    definition: How a person interprets a situation shapes the emotion and stress it causes.
+    topics: [psy-emotion-theories, psy-stress, psy-wellbeing, psy-emotion-expression, psy-mood, psy-attitudes]
+  - id: psyc-intrinsic-motivation
+    name: Intrinsic motivation
+    definition: Doing something for its own sake, which lasts longer and is easily undermined by some rewards.
+    topics: [psy-motivation, psy-wellbeing, psy-learning-science]
+  - id: psyc-vulnerability-stress
+    name: Vulnerability and stress
+    definition: Disorders tend to arise when a pre-existing vulnerability meets stressful circumstances.
+    topics: [psy-defining-disorder, psy-anxiety, psy-mood, psy-schizophrenia, psy-neurodevelopmental, psy-stress]
+  - id: psyc-evidence-based-treatment
+    name: Evidence-based treatment
+    definition: Choosing treatments by what controlled research shows works, for whom, combined with clinical judgement and the person's preferences.
+    topics: [psy-psychotherapy, psy-biomedical, psy-treatment-evidence, psy-defining-disorder]

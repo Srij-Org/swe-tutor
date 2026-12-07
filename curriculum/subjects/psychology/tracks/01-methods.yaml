@@ -1,0 +1,47 @@
+id: psy-methods
+name: Research methods
+description: >
+  How psychologists turn questions into evidence: designs, experiments, measurement, samples,
+  ethics and whether findings hold up. Everything else in the subject rests on it.
+order: 1
+weight: 1.0
+diagnostic_level: 2
+default_target_level: 4
+default_required_level: 2
+topics:
+  - id: psy-science
+    name: Psychology as a science
+    summary: What makes psychology a science - testable theories, systematic observation and scepticism - and how it differs from common sense.
+    target_level: 3
+    concepts: [empiricism, theory and hypothesis, falsifiability, hindsight bias, peer review]
+  - id: psy-research-designs
+    name: Research designs
+    summary: Descriptive, correlational and experimental designs, and which questions each can answer.
+    prereqs: [psy-science@1]
+    concepts: [case study, naturalistic observation, survey, correlational design, experimental design]
+  - id: psy-experiments
+    name: Experiments and causation
+    summary: Independent and dependent variables, random assignment, control groups, confounds and blinding.
+    prereqs: [psy-research-designs@2]
+    concepts: [independent variable, dependent variable, random assignment, confound, placebo and double-blind]
+  - id: psy-measurement
+    name: Measurement, reliability and validity
+    summary: Operationalising ideas like anxiety or memory, and judging whether a measure is consistent and measures the right thing.
+    prereqs: [psy-research-designs@1]
+    concepts: [operational definition, reliability, construct validity, self-report, demand characteristics]
+  - id: psy-sampling
+    name: Sampling and generalisation
+    summary: Who a study's participants are, and whom its findings can be said to apply to.
+    prereqs: [psy-research-designs@1]
+    concepts: [population and sample, random sampling, WEIRD samples, external validity]
+  - id: psy-ethics
+    name: Research ethics
+    summary: Informed consent, deception, debriefing, harm and ethics review, and the history that made them rules.
+    prereqs: [psy-experiments@1]
+    target_level: 3
+    concepts: [informed consent, deception and debriefing, right to withdraw, ethics committees]
+  - id: psy-replication
+    name: Replication and open science
+    summary: The replication crisis, why some famous findings didn't hold up, and the reforms that followed.
+    prereqs: [psy-experiments@2, psy-sampling@2]
+    concepts: [replication, publication bias, p-hacking, pre-registration, meta-analysis]

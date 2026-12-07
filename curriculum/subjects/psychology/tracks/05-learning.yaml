@@ -1,0 +1,52 @@
+id: psy-learning
+name: Learning and memory
+description: >
+  How experience changes behaviour, and how memories are made, kept, lost and distorted, with
+  what this means for how to study.
+order: 5
+weight: 1.0
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-classical
+    name: Classical conditioning
+    summary: Learning that one event predicts another, from Pavlov to fears and tastes.
+    prereqs: [psy-experiments@1]
+    concepts: [unconditioned and conditioned stimulus, acquisition and extinction, generalisation and discrimination, spontaneous recovery]
+  - id: psy-operant
+    name: Operant conditioning
+    summary: Learning from consequences - reinforcement, punishment and schedules of reinforcement.
+    prereqs: [psy-classical@1]
+    concepts: [positive and negative reinforcement, punishment, shaping, schedules of reinforcement]
+  - id: psy-observational
+    name: Observational learning
+    summary: Learning by watching others, and when what's seen is copied.
+    prereqs: [psy-operant@1]
+    target_level: 2
+    concepts: [modelling, vicarious reinforcement, Bobo doll studies]
+  - id: psy-memory-models
+    name: How memory is organised
+    summary: Sensory, short-term and long-term memory, working memory, and kinds of long-term memory.
+    prereqs: [psy-attention@1]
+    concepts: [multi-store model, working memory, episodic and semantic memory, implicit memory]
+  - id: psy-encoding
+    name: Encoding
+    summary: How information gets into memory, and why meaning and elaboration matter.
+    prereqs: [psy-memory-models@1]
+    concepts: [levels of processing, elaboration, chunking, encoding specificity]
+  - id: psy-retrieval
+    name: Retrieval and forgetting
+    summary: Retrieval cues, why we forget, interference and the forgetting curve.
+    prereqs: [psy-encoding@1]
+    concepts: [retrieval cues, forgetting curve, proactive and retroactive interference, tip of the tongue]
+  - id: psy-false-memory
+    name: Memory distortion
+    summary: How memories are reconstructed, the misinformation effect, false memories and eyewitness testimony.
+    prereqs: [psy-retrieval@1]
+    concepts: [misinformation effect, source monitoring, false memory, eyewitness testimony, flashbulb memories]
+  - id: psy-learning-science
+    name: Learning effectively
+    summary: What research says about studying - retrieval practice, spacing, interleaving - and why the intuitive methods mislead.
+    prereqs: [psy-retrieval@2]
+    concepts: [testing effect, spacing effect, interleaving, illusions of competence]

@@ -30,8 +30,8 @@ def write_subject(folder: Path, sid: str = "psych", style: str = "theory", track
         "id": f"{sid}-memory",
         "name": "Memory",
         "topics": [
-            {"id": f"{sid}-encoding", "name": "Encoding", "concepts": ["levels of processing"]},
-            {"id": f"{sid}-forgetting", "name": "Forgetting", "prereqs": [f"{sid}-encoding@2"]},
+            {"id": f"{sid}-encoding", "name": "Depth of processing", "concepts": ["levels of processing"]},
+            {"id": f"{sid}-forgetting", "name": "Forgetting curves", "prereqs": [f"{sid}-encoding@2"]},
         ],
     }
     (folder / "tracks" / "01-memory.yaml").write_text(yaml.safe_dump(track))
@@ -91,9 +91,12 @@ def test_the_client_fills_in_the_subject_of_the_topic_a_call_is_about(db):
 # ---------------------------------------------------------------- curriculum
 
 
-def test_every_track_in_the_curriculum_folder_is_software_engineering(db):
-    assert {t.subject_id for t in read_tracks(CURRICULUM)} == {subjects.SWE_ID}
-    assert {t.subject_id for t in db.scalars(select(Track))} == {subjects.SWE_ID}
+def test_the_curriculum_folder_is_software_engineering_and_psychology_ships_beside_it(db):
+    by_subject = {t.id: t.subject_id for t in read_tracks(CURRICULUM)}
+    assert {s for t, s in by_subject.items() if not t.startswith("psy-")} == {subjects.SWE_ID}
+    assert {s for t, s in by_subject.items() if t.startswith("psy-")} == {"psychology"}
+    assert {t.subject_id for t in db.scalars(select(Track))} == {subjects.SWE_ID, "psychology"}
+    assert not any(t.startswith("psy-") for t in load_graph(db).shown().tracks)  # not studied: not shown
     row = db.get(Subject, subjects.SWE_ID)
     assert row.name == "Software engineering" and row.style == "hands-on" and row.builtin
 
@@ -110,7 +113,7 @@ def test_a_subject_folder_brings_its_tracks_with_theory_defaults(tmp_path):
     assert tracks["a"].subject_id == "swe" and tracks["psych-memory"].subject_id == "psych"
     encoding = tracks["psych-memory"].topics[0]
     assert encoding.language == "none"  # nothing to run in a theory subject
-    assert encoding.levels["3"] == "Apply: use Encoding to explain a new, concrete case or everyday situation."
+    assert encoding.levels["3"] == "Apply: use Depth of processing to explain a new, concrete case or everyday situation."
     assert tracks["a"].topics[0].language is None
     assert [s.id for s in read_subjects(curriculum)] == ["psych", "swe"]  # by order, then id (both 0)
 

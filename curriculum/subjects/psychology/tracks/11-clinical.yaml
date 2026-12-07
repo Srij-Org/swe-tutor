@@ -1,0 +1,53 @@
+id: psy-clinical
+name: Mental health and treatment
+description: >
+  What counts as a psychological disorder, the main kinds and their causes, and how well the
+  treatments for them work.
+order: 11
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-defining-disorder
+    name: Defining and diagnosing disorder
+    summary: What makes behaviour a disorder, diagnostic systems like the DSM, and stigma.
+    prereqs: [psy-measurement@1]
+    concepts: [distress and impairment, DSM and ICD, diathesis-stress model, stigma]
+  - id: psy-anxiety
+    name: Anxiety and related disorders
+    summary: Generalised anxiety, panic, phobias, OCD and PTSD, and how they develop.
+    prereqs: [psy-defining-disorder@1, psy-classical@1]
+    concepts: [generalised anxiety disorder, panic disorder, phobias, OCD, PTSD]
+  - id: psy-mood
+    name: Mood disorders
+    summary: Depression and bipolar disorder, their causes and risk factors.
+    prereqs: [psy-defining-disorder@1]
+    concepts: [major depression, bipolar disorder, rumination, learned helplessness]
+  - id: psy-schizophrenia
+    name: Schizophrenia and psychosis
+    summary: The symptoms of schizophrenia, its causes and course.
+    prereqs: [psy-defining-disorder@1, psy-neurons@1]
+    concepts: [positive symptoms, negative symptoms, dopamine hypothesis, neurodevelopmental model]
+  - id: psy-neurodevelopmental
+    name: Neurodevelopmental conditions
+    summary: Autism and ADHD - what they are, how they're identified and what causes them.
+    prereqs: [psy-defining-disorder@1, psy-genes-behaviour@1]
+    target_level: 2
+    concepts: [autism spectrum, ADHD, neurodiversity]
+  - id: psy-psychotherapy
+    name: Psychological therapies
+    summary: CBT, exposure therapy, psychodynamic and humanistic therapies, and how each aims to help.
+    prereqs: [psy-anxiety@1, psy-mood@1]
+    concepts: [cognitive behavioural therapy, exposure therapy, psychodynamic therapy, therapeutic alliance]
+  - id: psy-biomedical
+    name: Biomedical treatments
+    summary: Medication, ECT and other physical treatments, what they do and their trade-offs.
+    prereqs: [psy-mood@1, psy-neurons@2]
+    target_level: 2
+    concepts: [antidepressants, antipsychotics, ECT, side effects]
+  - id: psy-treatment-evidence
+    name: Does therapy work?
+    summary: How treatments are tested, what the evidence shows, and common factors across therapies.
+    prereqs: [psy-psychotherapy@1, psy-effect-sizes@1]
+    concepts: [randomised controlled trials, placebo response, common factors, evidence-based practice]

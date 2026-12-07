@@ -12,6 +12,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
 from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import hard, languages
@@ -63,7 +64,28 @@ def written_kinds(graph: Graph, topic_id: str, level: int) -> list[str]:
     return [k for k in kinds_for(topic.track_id, level, lab=topic.lab) if k in mastery.PRODUCED_KINDS]
 
 
+# Theory subjects (curriculum/subjects.py): nothing to run, so ideas are applied to new cases and
+# weighed against evidence. Applying an idea is asked from L1 rather than after recall is secure:
+# retrieval practice on application questions transfers to application, and fact-only quizzing
+# doesn't (Agarwal, 2019; Pan & Rickard, 2018). Studies are judged from L4 (critique), and positions
+# argued from the evidence at L5 (argue). A track that calculates (`practice: numbers`, such as
+# statistics) has numeric questions too.
+THEORY_KINDS = {1: ["mcq", "short", "two_tier"], 2: ["short", "two_tier", "mcq"],
+                3: ["scenario", "two_tier", "short", "mcq"], 4: ["critique", "scenario", "two_tier", "mcq"],
+                5: ["argue", "critique", "scenario"]}
+
+
+def _theory_kinds(level: int, diagnostic: bool, numbers: bool) -> list[str]:
+    if diagnostic:
+        return ["mcq", "two_tier", "short"] + (["numeric"] if numbers else [])
+    kinds = list(THEORY_KINDS.get(level, THEORY_KINDS[5]))
+    return [kinds[0], "numeric", *kinds[1:]] if numbers and level <= 4 else kinds
+
+
 def _kinds_for(track_id: str, level: int, diagnostic: bool, lab: str | None) -> list[str]:
+    theory = subjects.theory_tracks().get(track_id)
+    if theory is not None:
+        return _theory_kinds(level, diagnostic, theory.get("practice") == "numbers")
     code = track_id in CODE_TRACKS
     if diagnostic:
         # Quick, auto-graded kinds keep the diagnostic fast and cheap.
@@ -522,7 +544,7 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
     elif g.kind == "review_diff":
         if not g.rubric or "```diff" not in g.prompt:
             return None
-    elif g.kind in ("short", "scenario", "design"):
+    elif g.kind in ("short", "scenario", "design", "critique", "argue"):
         if not g.rubric:
             return None
     elif g.kind == "contrast":
@@ -655,7 +677,54 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         + (f"\n\n{PHONE_RULES}" if phone else "")
         + _contrast_request(topic_id, kinds)
         + _lab_request(topic, kinds)
+        + _theory_request(topic, kinds, level)
     )
+
+
+# Theory subjects' own rules for questions, in the request so each subject's cached system prompt
+# stays the same.
+THEORY_ITEM_RULES = """This is a theory subject: there is nothing to run, so understanding is shown by using ideas
+on new cases and weighing evidence.
+- Use a fresh, concrete situation in most questions (a person, a study, an everyday scene), never the
+  textbook's own example. Even at L1, about one question in three asks which idea explains a short new case
+  rather than what a term means.
+- At L1-L2 some questions may ask the learner to predict what a classic study found before saying why: a
+  good guess is not needed, a reasoned one is.
+- Name researchers and years only when the question is about who showed what. Never invent a study, a
+  number or a quotation; when a finding is disputed or failed to replicate, say so rather than presenting it
+  as settled.
+- mcq distractors and two_tier reasons come from the misconceptions listed below when there are any, written
+  as beliefs a reasonable person holds.
+- short and scenario rubrics reward the idea in the learner's own words, never a particular term."""
+CRITIQUE_RULES = """- critique: describe one plausible study in 4-7 sentences (who took part and how many, what was done or
+  measured, the result) and end with a headline claim drawn from it. Ask whether the claim follows and why
+  not, in a short paragraph. Build in 1-2 real problems (correlation read as cause, a confound, a small or
+  unrepresentative sample, a measure that doesn't capture the idea, no control group, one study treated as
+  settled) and say none of them. Rubric of 3-4 points: each problem and why it matters, and what would
+  test the claim properly. reference_answer: about 120 words."""
+ARGUE_RULES = """- argue: state a contested claim in the field and ask for a short argument (about 250 words) taking a
+  position on it. Rubric of 4-5 points: a clear position; the strongest evidence for it, described
+  accurately; the strongest evidence or objection against it and an answer to it; the limits of what is
+  known; clear writing a reader could follow. Any defensible position earns full marks."""
+
+
+def _theory_request(topic: Topic, kinds: list[str], level: int) -> str:
+    """A theory subject's rules for its questions, and its misconceptions on this topic."""
+    from swe_tutor.curriculum import misbeliefs
+
+    track_id = topic.track_id
+    if track_id not in subjects.theory_tracks():
+        return ""
+    parts = [THEORY_ITEM_RULES]
+    if "critique" in kinds:
+        parts.append(CRITIQUE_RULES)
+    if "argue" in kinds:
+        parts.append(ARGUE_RULES)
+    wrong = misbeliefs.for_topic(topic.id)
+    if wrong:
+        parts.append("Misconceptions people hold about this topic (use them for distractors and reasons):\n"
+                     + "\n".join(f"- {m.belief} (in fact: {m.correct})" for m in wrong))
+    return "\n\n" + "\n".join(parts)
 
 
 GIT_RULES = """This is a git topic: its shell tasks are done in a real repository.
@@ -1276,7 +1345,30 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         + learner_notes.for_claude(db, topic_id, level)
         + ((RETEACH_MINI if retaught(db, topic_id, level, since) else RETEACH) if since else "")
         + (SMALL_STEPS if hard.is_hard(db, topic_id, level) else "")
+        + _theory_lesson_request(topic)
     )
+
+
+THEORY_LESSON_RULES = """This is a theory subject: there is nothing to run, so lessons teach by cases and evidence.
+- When misconceptions are listed below, open the part they belong to by stating the most common one as its
+  holders would put it, saying plainly that it's wrong and showing why from the evidence, then giving the
+  correct idea. Correcting a belief needs the wrong idea named, not only the right one taught.
+- Before a classic study's result, ask the learner to predict it in a line, then give it.
+- Worked examples apply the idea to a concrete new case (a person, a scene, a described study) and reason
+  through it step by step; the hook says why the idea matters in everyday life or in the field.
+- findings: the 1-4 studies or reviews the lesson relies on, each with how well it holds up. A famous finding
+  that failed to replicate is labelled so, and the text says so too. Never invent a study, number or quote:
+  when unsure of details, cite the review or textbook consensus instead."""
+
+
+def _theory_lesson_request(topic: Topic) -> str:
+    from swe_tutor.curriculum import misbeliefs
+
+    if topic.track_id not in subjects.theory_tracks():
+        return ""
+    wrong = misbeliefs.for_topic(topic.id)
+    listed = "".join(f"\n- {m.belief} Why it's wrong: {m.why} Instead: {m.correct}" for m in wrong)
+    return f"\n\n{THEORY_LESSON_RULES}" + (f"\n\nCommon misconceptions about this topic:{listed}" if listed else "")
 
 
 def retaught(db: Session, topic_id: str, level: int, since: str) -> bool:

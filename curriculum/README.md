@@ -49,6 +49,30 @@ Which subjects the learner studies is the `active_subjects` setting: the other s
 left out of sessions (`engine/graph.py` `idle`), and software engineering's coding, build and
 LeetCode steps come only with it.
 
+### Theory subjects
+
+A theory subject's questions use cases and evidence rather than code: L1-L2 mix `mcq`, `short` and
+`two_tier` (about a third of them apply an idea to a short new case), L3 is `scenario`, L4 adds
+`critique` (judge a described study's headline claim) and L5 `argue` (a short argument for a
+position, answering the strongest objection). A track with calculations says `practice: numbers`
+(psychology's statistics) and also gets `numeric` questions. Lessons open by refuting the topic's
+misconceptions, ask for a prediction before a classic study's result, and list their `findings`
+with how well each holds up (well established, mixed, contested, didn't replicate). Why: see
+docs/research/theory-learning.md.
+
+A subject may ship a `misconceptions.yaml`: the wrong beliefs most people bring to its topics.
+
+```yaml
+misconceptions:
+  - id: psym-negative-reinforcement   # unique
+    topics: [psy-operant]             # one or more of the subject's topics
+    belief: Negative reinforcement is another name for punishment.   # as its holders would say it
+    why: Reinforcement always makes a behaviour more likely; ...      # the evidence against it
+    correct: Punishment makes behaviour less likely; ...              # what's true instead
+```
+
+`tests/test_theory_learning.py` checks the psychology pack's files (`misbeliefs.problems`).
+
 ## A track
 
 ```yaml

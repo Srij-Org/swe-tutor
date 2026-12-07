@@ -1,0 +1,58 @@
+id: psy-biology
+name: Biological bases of behaviour
+description: >
+  The brain and body behind the mind: neurons, brain systems, how the brain is studied, genes and
+  evolution, sleep and altered states.
+order: 3
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-neurons
+    name: Neurons and neurotransmission
+    summary: How neurons fire and signal each other through synapses and neurotransmitters.
+    prereqs: [psy-science@1]
+    concepts: [action potential, synapse, neurotransmitter, agonist and antagonist]
+  - id: psy-nervous-system
+    name: The nervous and endocrine systems
+    summary: Central and peripheral nervous systems, fight-or-flight, and hormones.
+    prereqs: [psy-neurons@1]
+    concepts: [central nervous system, autonomic nervous system, sympathetic and parasympathetic, hormones]
+  - id: psy-brain-structure
+    name: Brain structures and functions
+    summary: The main regions of the brain, what each contributes, and how they work together.
+    prereqs: [psy-nervous-system@1]
+    concepts: [cerebral cortex, lobes of the brain, limbic system, hemispheric specialisation]
+  - id: psy-brain-methods
+    name: Studying the brain
+    summary: Lesions, EEG, fMRI and other methods, and what each can and can't show.
+    prereqs: [psy-brain-structure@2, psy-research-designs@2]
+    concepts: [lesion studies, EEG, fMRI, spatial and temporal resolution, reverse inference]
+  - id: psy-plasticity
+    name: Neuroplasticity
+    summary: How the brain changes with experience, learning and injury.
+    prereqs: [psy-brain-structure@2]
+    concepts: [synaptic plasticity, critical periods, recovery after injury]
+  - id: psy-genes-behaviour
+    name: Genes, environment and behaviour
+    summary: Twin and adoption studies, heritability and what it does and doesn't mean, and gene-environment interplay.
+    prereqs: [psy-correlation@2]
+    concepts: [heritability, twin studies, adoption studies, gene-environment interaction, epigenetics]
+  - id: psy-evolution
+    name: Evolutionary psychology
+    summary: Explaining behaviour by its evolutionary history, and the limits of that kind of explanation.
+    prereqs: [psy-genes-behaviour@1]
+    target_level: 2
+    concepts: [natural selection, adaptation, just-so stories]
+  - id: psy-sleep
+    name: Sleep and dreaming
+    summary: Circadian rhythms, the stages of sleep, why we sleep and theories of dreaming.
+    prereqs: [psy-nervous-system@1]
+    concepts: [circadian rhythm, sleep stages, REM sleep, sleep deprivation, theories of dreaming]
+  - id: psy-consciousness
+    name: Consciousness and drugs
+    summary: "Awareness and altered states: psychoactive drugs, tolerance and dependence, hypnosis and meditation."
+    prereqs: [psy-neurons@2]
+    target_level: 2
+    concepts: [psychoactive drugs, tolerance and withdrawal, hypnosis, meditation]

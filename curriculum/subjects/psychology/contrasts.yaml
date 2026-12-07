@@ -1,0 +1,93 @@
+# Easily confused ideas in psychology, practised side by side (curriculum/contrasts.py).
+# Interleaving helps most when the categories are similar to each other (Brunmair & Richter, 2019).
+pairs:
+  - id: psy-conditioning-types
+    anchor: psy-classical
+    topics: [psy-classical, psy-operant]
+    labels: [Classical conditioning, Operant conditioning]
+    confused: Both are learning by association; one links two events, the other links an action to its consequence.
+  - id: psy-consequences
+    anchor: psy-operant
+    topics: [psy-operant]
+    labels: [Positive reinforcement, Negative reinforcement, Punishment]
+    confused: Negative reinforcement is often mistaken for punishment, but it makes behaviour more likely by removing something unpleasant.
+  - id: psy-designs
+    anchor: psy-research-designs
+    topics: [psy-research-designs, psy-experiments, psy-correlation]
+    labels: [Descriptive study, Correlational study, Experiment]
+    confused: Only an experiment manipulates a variable and assigns people at random, which is what licenses a causal claim.
+  - id: psy-reliability-validity
+    anchor: psy-measurement
+    topics: [psy-measurement, psy-personality-assessment, psy-intelligence-testing]
+    labels: [A reliability problem, A validity problem]
+    confused: A measure can be perfectly consistent and still measure the wrong thing.
+  - id: psy-errors
+    anchor: psy-inference
+    topics: [psy-inference, psy-effect-sizes]
+    labels: [Type I error, Type II error]
+    confused: One is finding an effect that isn't there; the other is missing one that is.
+  - id: psy-signal-detection
+    anchor: psy-sensation
+    topics: [psy-sensation]
+    labels: [Sensitivity, Response bias]
+    confused: Saying "yes" more often can look like better detection when it's only a lower bar for saying yes.
+  - id: psy-interference
+    anchor: psy-retrieval
+    topics: [psy-retrieval, psy-false-memory]
+    labels: [Proactive interference, Retroactive interference]
+    confused: Proactive is old learning disrupting new; retroactive is new learning disrupting old.
+  - id: psy-heuristic-types
+    anchor: psy-heuristics
+    topics: [psy-heuristics, psy-decision-making]
+    labels: [Availability, Representativeness, Anchoring]
+    confused: All three are shortcuts in judging likelihood or size, using different cues.
+  - id: psy-attribution-biases
+    anchor: psy-attribution
+    topics: [psy-attribution]
+    labels: [Fundamental attribution error, Self-serving bias, Actor-observer bias]
+    confused: All three bend explanations of behaviour, depending on whose behaviour it is and how it turned out.
+  - id: psy-influence-types
+    anchor: psy-conformity
+    topics: [psy-conformity, psy-groups]
+    labels: [Conformity, Obedience, Compliance]
+    confused: Conformity follows a group, obedience follows an authority's order, compliance agrees to a direct request.
+  - id: psy-group-effects
+    anchor: psy-groups
+    topics: [psy-groups]
+    labels: [Social facilitation, Social loafing, Group polarisation]
+    confused: Others' presence can raise or lower effort and push opinions to extremes, depending on the situation.
+  - id: psy-piaget-processes
+    anchor: psy-cognitive-development
+    topics: [psy-cognitive-development]
+    labels: [Assimilation, Accommodation]
+    confused: Assimilation fits new experience into an existing schema; accommodation changes the schema.
+  - id: psy-attachment-styles
+    anchor: psy-attachment
+    topics: [psy-attachment, psy-relationships]
+    labels: [Secure, Anxious-ambivalent, Avoidant]
+    confused: Styles are told apart by how a child reacts to separation and reunion, not by how much they cry.
+  - id: psy-emotion-theory-types
+    anchor: psy-emotion-theories
+    topics: [psy-emotion-theories]
+    labels: [James-Lange, Cannon-Bard, Two-factor]
+    confused: They differ in the order and role of bodily arousal and interpretation.
+  - id: psy-motivation-sources
+    anchor: psy-motivation
+    topics: [psy-motivation, psy-wellbeing]
+    labels: [Intrinsic motivation, Extrinsic motivation]
+    confused: The same activity can be done for its own sake or for a reward, and rewards can change which it is.
+  - id: psy-anxiety-types
+    anchor: psy-anxiety
+    topics: [psy-anxiety]
+    labels: [Generalised anxiety disorder, Panic disorder, Specific phobia]
+    confused: They differ in what the fear is about and whether it comes in sudden attacks.
+  - id: psy-symptom-types
+    anchor: psy-schizophrenia
+    topics: [psy-schizophrenia]
+    labels: [Positive symptom, Negative symptom]
+    confused: Positive symptoms add experiences (like hallucinations); negative ones take away normal functions - not good and bad.
+  - id: psy-dev-designs
+    anchor: psy-dev-methods
+    topics: [psy-dev-methods, psy-ageing]
+    labels: [Cross-sectional design, Longitudinal design]
+    confused: Comparing different age groups at once mixes age with generation; following the same people takes years.

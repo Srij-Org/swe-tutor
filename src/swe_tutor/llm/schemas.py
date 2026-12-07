@@ -20,7 +20,10 @@ ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify"
                    # a change breaks, and a real function with one line changed.
                    "locate", "trace", "impact", "planted_bug",
                    # A change to the real code, its tests run on it (runner/repo_runner.py).
-                   "change"]
+                   "change",
+                   # Theory subjects: judge whether a described study's claim follows (critique), and
+                   # argue a position from the evidence (argue).
+                   "critique", "argue"]
 
 
 class QuestionConcept(BaseModel):
@@ -230,6 +233,17 @@ class PartRewrite(BaseModel):
     worked_example: WorkedExample
 
 
+class Finding(BaseModel):
+    """A research finding a theory lesson rests on, with how well it holds up (shown as a label)."""
+
+    claim: str = Field(description="What was found, in one plain sentence")
+    source: str = Field(description="Who showed it and when, as a textbook cites it: 'Loftus & Palmer (1974)'; "
+                                    "a review or meta-analysis where there is one")
+    strength: Literal["established", "mixed", "contested", "failed_to_replicate"] = Field(
+        description="established: replicated, broad agreement; mixed: some support and some failures; contested: "
+                    "experts actively disagree; failed_to_replicate: a well-known finding that didn't hold up")
+
+
 class LessonContent(BaseModel):
 
     title: str
@@ -237,6 +251,8 @@ class LessonContent(BaseModel):
     parts: list[LessonPart] = Field(description="2-4 parts, one small skill each, in teaching order")
     key_takeaways: list[str]
     common_mistakes: list[str]
+    findings: list[Finding] = Field(default_factory=list, description="Theory subjects only: the 1-4 research "
+                                    "findings the lesson rests on, each with how well it holds up; [] otherwise")
 
 
 class TraceStep(BaseModel):

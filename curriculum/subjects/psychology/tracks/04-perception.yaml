@@ -1,0 +1,42 @@
+id: psy-perception
+name: Sensation and perception
+description: >
+  How the senses turn the world into experience, how the brain organises it, and what we notice
+  and miss.
+order: 4
+weight: 0.8
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-sensation
+    name: Sensation and thresholds
+    summary: Transduction, absolute and difference thresholds, sensory adaptation and signal detection.
+    prereqs: [psy-neurons@1]
+    concepts: [transduction, absolute threshold, just noticeable difference, signal detection theory, sensory adaptation]
+  - id: psy-vision
+    name: Vision
+    summary: "How the eye and visual brain turn light into seeing: colour, contrast and feature detection."
+    prereqs: [psy-sensation@1]
+    concepts: [retina, rods and cones, trichromatic and opponent-process theories, feature detectors]
+  - id: psy-other-senses
+    name: Hearing and the other senses
+    summary: Hearing, touch, pain, taste, smell and the body senses.
+    prereqs: [psy-sensation@1]
+    target_level: 2
+    concepts: [pitch and loudness, gate control theory of pain, taste and smell, proprioception]
+  - id: psy-perceptual-organisation
+    name: Perceptual organisation
+    summary: Grouping, figure and ground, depth cues and perceptual constancy.
+    prereqs: [psy-vision@1]
+    concepts: [Gestalt principles, figure and ground, depth cues, perceptual constancy]
+  - id: psy-top-down
+    name: Expectation and illusions
+    summary: How knowledge and expectation shape perception, and what illusions reveal.
+    prereqs: [psy-perceptual-organisation@1]
+    concepts: [top-down processing, perceptual set, visual illusions, context effects]
+  - id: psy-attention
+    name: Attention
+    summary: Selective attention, divided attention and multitasking, and inattentional blindness.
+    prereqs: [psy-sensation@1]
+    concepts: [selective attention, cocktail party effect, inattentional blindness, multitasking]

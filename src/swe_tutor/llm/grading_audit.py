@@ -20,7 +20,7 @@ from swe_tutor.engine.mastery import CORRECT_SCORE
 from swe_tutor.llm.grade import MISCONCEPTION_CAP, POINT_CREDIT, is_optional
 
 # The kinds Claude marks point by point.
-AUDITED_KINDS = ("short", "scenario", "design", "review_diff", "impact")
+AUDITED_KINDS = ("short", "scenario", "design", "review_diff", "impact", "critique", "argue")
 VERDICTS = ("fair", "too_strict", "too_lenient")
 
 

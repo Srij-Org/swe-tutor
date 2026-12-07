@@ -1,0 +1,37 @@
+id: psy-personality
+name: Personality and intelligence
+description: >
+  How people differ: theories and measures of personality, and what intelligence is and how it's
+  tested.
+order: 9
+weight: 0.8
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-personality-theories
+    name: Theories of personality
+    summary: Psychodynamic, humanistic and social-cognitive accounts of personality, and how testable each is.
+    prereqs: [psy-science@2]
+    target_level: 2
+    concepts: [psychodynamic theory, humanistic theory, social-cognitive theory, testability]
+  - id: psy-traits
+    name: Traits and the Big Five
+    summary: Describing personality by traits, the Big Five, and how stable personality is.
+    prereqs: [psy-personality-theories@1, psy-correlation@1]
+    concepts: [Big Five traits, trait stability, person-situation debate]
+  - id: psy-personality-assessment
+    name: Personality assessment
+    summary: Self-report inventories, projective tests and typologies, judged by reliability and validity.
+    prereqs: [psy-traits@1, psy-measurement@2]
+    concepts: [self-report inventories, projective tests, Barnum effect, type indicators]
+  - id: psy-intelligence
+    name: Theories of intelligence
+    summary: General intelligence, multiple intelligences and other accounts, and what the evidence favours.
+    prereqs: [psy-correlation@2]
+    concepts: [general intelligence, positive manifold, multiple intelligences, emotional intelligence]
+  - id: psy-intelligence-testing
+    name: Measuring intelligence
+    summary: IQ tests, standardisation, the Flynn effect, group differences and what scores do and don't predict.
+    prereqs: [psy-intelligence@1, psy-measurement@2]
+    concepts: [IQ and standardisation, Flynn effect, test bias, predictive validity]

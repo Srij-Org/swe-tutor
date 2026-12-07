@@ -122,7 +122,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
         if open_session else None,
         "diagnosed_tracks": diagnosed,
-        "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.tracks.values(), key=lambda t: t.order_index)
+        "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.shown().tracks.values(), key=lambda t: t.order_index)
                    if not is_repo_track(t.id) and not is_drill_track(t.id)],
         "leetcode_due": len(leetcode.due_resolves(db)),
         "leetcode_next": [leetcode.as_dict(p, reach) for p in leetcode.recommended(db, reach, 3)],
@@ -136,8 +136,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "budget": budget_status(),
         "api_key": claude_ready(db),  # Claude can be asked: a key or the subscription
         "onboarded": bool(get_setting(db, "onboarded")),
-        "topics_done": sum(1 for t, e in edges.items() if e >= graph.topics[t].target_level),
-        "topics_total": len(graph.topics),
+        "topics_done": sum(1 for t, e in edges.items() if t in graph.shown().topics and e >= graph.topics[t].target_level),
+        "topics_total": len(graph.shown().topics),
         "pace": pace.week(db, now),
         "resting": [{"topic_id": t, "name": graph.topics[t].name, "level": lvl, "until": r.until.isoformat(),
                      "reason": r.reason} for (t, lvl), r in sorted(resting.items(), key=lambda kv: kv[1].until)
@@ -352,7 +352,7 @@ def get_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.get("/progress")
 def get_progress(db: Session = Depends(get_db)) -> dict[str, Any]:
     """The Progress tab: growth, consistency, accuracy, best and worst topics, milestones."""
-    return stats.progress(db, load_graph(db))
+    return stats.progress(db, load_graph(db).shown())
 
 
 @router.post("/vault/sync")

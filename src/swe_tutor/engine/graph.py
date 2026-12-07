@@ -39,6 +39,22 @@ class Graph:
         topic = self.topics.get(topic_id)
         return topic is not None and topic.track_id not in self.shelved and topic.track_id not in self.idle
 
+    def shown(self) -> "Graph":
+        """The graph without the subjects you aren't studying: what the Map, Progress, the dashboard
+        and the vault list. Idle tracks stay in the full graph, so old answers and reviews on them
+        still resolve and switching a subject back on loses nothing."""
+        if not self.idle:
+            return self
+        topics = {k: t for k, t in self.topics.items() if t.track_id not in self.idle}
+
+        def keep(edges: list[Edge]) -> list[Edge]:
+            return [e for e in edges if e.topic_id in topics and e.prereq_id in topics]
+
+        return Graph(topics=topics, tracks={k: t for k, t in self.tracks.items() if k not in self.idle},
+                     prereqs={k: keep(v) for k, v in self.prereqs.items() if k in topics},
+                     dependents={k: keep(v) for k, v in self.dependents.items() if k in topics},
+                     shelved=self.shelved, parked=self.parked, idle=self.idle)
+
     def ancestors(self, topic_id: str) -> set[str]:
         """All transitive prerequisites (excluding the topic itself)."""
         seen: set[str] = set()

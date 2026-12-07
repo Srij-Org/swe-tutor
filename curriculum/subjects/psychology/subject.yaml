@@ -1,0 +1,21 @@
+# Psychology: a theory subject (curriculum/README.md "Subjects"). Nothing to run, so ideas are
+# applied to new cases and weighed against evidence; research methods come first, because every
+# other claim in the subject rests on knowing how good its evidence is (APA Guidelines for the
+# Undergraduate Psychology Major 3.0, Goal 2: scientific inquiry and critical thinking).
+id: psychology
+name: Psychology
+description: >
+  How minds and behaviour work, and how we know: the brain, perception, learning and memory,
+  thinking, development, social life, personality, emotion and mental health, and the research
+  methods that every claim rests on.
+style: theory
+field: psychology
+goal: I want to understand how minds and behaviour work, and how we know what we know about them.
+starts: [psy-methods, psy-learning, psy-social]
+features: []
+order: 1
+# Where good sources for this subject are found (the resource finder is told).
+resources: >
+  Open textbooks (OpenStax Psychology 2e, Noba Project), review articles and meta-analyses,
+  university course materials, and the Association for Psychological Science and the British
+  Psychological Society. Avoid pop-psychology sites and single studies reported in the news.

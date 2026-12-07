@@ -129,6 +129,8 @@ const MARKED: Record<string, string> = {
   short: 'Marked on the key ideas the question asks for, in your own words. A sentence or two is enough.',
   scenario: 'Marked on the key points of your reasoning: the decision and why.',
   design: 'Marked on the substance (requirements, design, tradeoffs, risks) and on being clear enough to act on.',
+  critique: "Marked on the problems you spot in how the study backs its claim, why each matters, and what would test it properly.",
+  argue: 'Marked on a clear position, the best evidence for and against it, its limits, and being easy to follow. Any side you can defend earns full marks.',
   review_diff: 'Marked on the problems you find and why each matters.',
   prompt: 'Your prompt is run on hidden examples: marked on how many it gets right.',
   delegate: 'An agent implements your spec without seeing the tests: marked on the tests its code passes.',
@@ -386,11 +388,15 @@ export function ItemInput({
             disabled={disabled}
             onChange={(text) => setDraft({ text })}
             topic={topic}
-            rows={item.kind === 'design' ? 14 : item.kind === 'scenario' ? 9 : 5}
+            rows={item.kind === 'design' || item.kind === 'argue' ? 14 : item.kind === 'scenario' || item.kind === 'critique' ? 9 : 5}
             placeholder={
               item.kind === 'design'
                 ? 'Requirements → high-level design → data model → tradeoffs → failure modes…'
-                : 'Your answer, in your own words…'
+                : item.kind === 'argue'
+                  ? 'Your position → the best evidence for it → the strongest objection, answered → what we still don’t know…'
+                  : item.kind === 'critique'
+                    ? 'Does the claim follow? What in the study gets in the way, and what would test it properly…'
+                    : 'Your answer, in your own words…'
             }
             className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"
           />

@@ -263,6 +263,9 @@ export type ItemPayload = {
     | 'scenario'
     | 'review_diff'
     | 'design'
+    /** Theory subjects: judge a described study's claim, and argue a position from the evidence. */
+    | 'critique'
+    | 'argue'
     | 'two_tier'
     | 'contrast'
     | 'prompt'
@@ -331,7 +334,12 @@ export type Lesson = {
   faded_example?: { problem: string; partial_solution: string; solution: string }
   key_takeaways: string[]
   common_mistakes: string[]
+  /** Theory subjects: the research the lesson rests on, and how well each finding holds up. */
+  findings?: Finding[]
 }
+
+export type FindingStrength = 'established' | 'mixed' | 'contested' | 'failed_to_replicate'
+export type Finding = { claim: string; source: string; strength: FindingStrength }
 
 /** Steps done of about how many, and roughly how many minutes are left. */
 export type Progress = {
