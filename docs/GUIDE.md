@@ -147,6 +147,156 @@ every symbol by name ("sum of", "sigma"), and `Tab` jumps to the next box in a f
 Too much movement on screen? **Settings → Appearance → Fewer animations** turns it off (as macOS's Reduce motion
 does).
 
+## How to use it well, and why it works
+
+The same guide is in the app: the **Guide** button at the top of every page (or **Settings → How to use
+this app well**). There, each part's *Why it works* folds open, and **Why?** links beside questions and
+lessons open the part they're about.
+
+### Study a little most days
+
+Open Today and press Start today’s session. Fifteen minutes is a real day: it clears your most urgent reviews first. Set a weekly target in Plan rather than chasing a daily streak.
+
+*Why it works:* Memory holds far better when study is spread over many days than when the same time is crammed into one. Short, regular sessions also leave room for things to come back just before you’d forget them. (Cepeda et al. (2006), Psychological Bulletin: a review of 300+ experiments on spaced practice)
+
+### Answer, don’t reread
+
+Almost everything here is a question, even straight after a lesson. When you want to go over something again, answer a question on it rather than reading the lesson again.
+
+*Why it works:* Pulling an idea out of memory strengthens it much more than seeing it again. Rereading feels productive because the page looks familiar, but familiarity isn’t the same as being able to recall it. (Dunlosky et al. (2013), Psychological Science in the Public Interest: practice testing rated most useful, rereading least)
+
+### Say how sure you are
+
+Each answer is submitted with how sure you are, from 1 (a guess) to 4 (certain). Be honest: the rating changes nothing about your mark. Answers you were sure of but got wrong are flagged and come back sooner.
+
+*Why it works:* People are often more confident than they are right, and nothing in an ordinary study session shows it. Rating yourself makes the gap visible (Progress → Memory and calibration). Mistakes you were sure about are, once corrected, among the best remembered. (Butterfield & Metcalfe (2001), Journal of Experimental Psychology: Learning, Memory and Cognition)
+
+### “I don’t know” is a good answer
+
+Press I don’t know (or 0) when you have no idea. If you have a vague one, try a hint first. Either way you see the answer, and the idea comes back later in the session and the next day.
+
+*Why it works:* A blind guess on a multiple-choice question can leave you remembering the wrong option as right. Saying you don’t know is honest data for the tutor, and costs you nothing. (Roediger & Marsh (2005), Journal of Experimental Psychology: Learning, Memory and Cognition)
+
+### A question before the lesson
+
+A new topic often starts with a question you can’t answer yet. Have a go anyway: it isn’t marked against you. Then read the lesson with your guess in mind.
+
+*Why it works:* Trying to answer first, even wrongly, makes the lesson that follows stick better: you notice what you were missing, and the right answer has somewhere to land. (Pan & Sana (2021), Journal of Experimental Psychology: Applied)
+
+### Why things come back
+
+Reviews are quick questions on what you’ve learned, timed so each returns just as you’re about to forget it. A level counts as confirmed (✅) only after a review of it goes right on a later day.
+
+*Why it works:* Recalling something just as it starts to fade does the most for it, and each successful recall lets the next gap be longer. The scheduler (FSRS) learns those gaps from your own answers. (Cepeda et al. (2008), Psychological Science: the best gap grows with how long you want to remember)
+
+### Misses come back until right
+
+Get a question wrong and a fresh question on the same idea comes back at the end of the session, then again next time. Nothing to do: just answer it again.
+
+*Why it works:* Recalling an idea correctly once, then again in later sessions, gave students in an introductory psychology course far better memory weeks after the exam than studying it the usual way. (Rawson, Dunlosky & Sciartelli (2013), Educational Psychology Review)
+
+### Levels 1 to 5
+
+Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; you get 3 right in a row to learn a level.
+
+*Why it works:* Knowing a definition and being able to use the idea are different skills, and practice on one transfers only partly to the other. Climbing the levels makes sure you practise each. (Agarwal (2019), Journal of Educational Psychology: higher-order questions transfer to higher-order tests)
+
+### Ask for a hint, not the answer
+
+Stuck? Press H. The tutor guides you a step at a time and never gives the answer away. On a lesson part, Help me get this offers a picture, another example or another way of saying it.
+
+*Why it works:* Working an answer out with a nudge sticks better than reading it, as long as you aren’t left stuck for long. Step-by-step hints keep the effort with you without letting you flounder. (Bjork & Bjork (2011), “desirable difficulties”)
+
+### Try first, or a worked example first
+
+Lessons usually show a worked example, then ask you to do one. For tracks you know well (Plan → About you), lessons from level 2 up have you try first, then compare your attempt with the worked example.
+
+*Why it works:* Worked examples help most when something is new; once you know a field, they slow you down and trying first teaches more. The tutor switches by how much you already know. (Kalyuga (2007), Educational Psychology Review: the expertise reversal effect)
+
+### Telling look-alikes apart
+
+Ideas that are easy to mix up come up together as Tell them apart: a few short situations, each to match to the idea it calls for.
+
+*Why it works:* Mixing similar ideas forces you to notice what makes each one different, which studying them one at a time never does. It helps most exactly when the ideas are easy to confuse. (Brunmair & Richter (2019), Psychological Bulletin)
+
+### Wrong ideas, checked on purpose
+
+Some lessons open with a common wrong belief, say why it’s wrong, and give the right idea. If the same wrong idea shows up in two of your answers, it gets its own check questions until two are right in a row.
+
+*Why it works:* A wrong idea doesn’t disappear when you hear the right one; both sit side by side. Naming the wrong one and showing why it fails, with both in mind at once, is what changes it. (Schroeder & Kucera (2022), Educational Psychology Review: refutation texts)
+
+### How strong the evidence is
+
+Lessons in theory subjects end with What the evidence says: each finding is labelled Well established, Mixed evidence, Contested or Didn’t replicate. *(theory subjects, such as psychology)*
+
+*Why it works:* Findings differ a lot in how well they hold up, and some famous ones failed when repeated. Knowing how sure the field is matters as much as knowing what it claims. (Open Science Collaboration (2015), Science: repeating 100 psychology studies)
+
+### Judging a study, and arguing a case
+
+At deeper levels you’re shown a study and its headline claim, and asked whether the claim follows. At level 5 you argue a position from the evidence in a short answer. Any position you defend well earns full marks. *(theory subjects, such as psychology)*
+
+*Why it works:* Judging evidence is the heart of a theory subject: what was measured, on whom, and whether the result really shows what’s claimed. Writing it in your own words is also where understanding shows. (APA Guidelines for the Undergraduate Psychology Major 3.0 (2023), Goal 2)
+
+### The Map and the brain
+
+The Map shows every topic and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it. With several subjects, pick one at the top.
+
+*Why it works:* Seeing how ideas build on one another helps you know why you’re learning something now, and what it opens next.
+
+### The depth plan and open topics
+
+In Plan, pick the areas to know deeply; everything else stops at level 3. New topics wait while too many are half-finished, and your sessions finish those first. Park a topic to set it aside.
+
+*Why it works:* Starting many things and finishing few spreads your memory thin: every half-learned topic needs reviews. Finishing before starting more keeps the load you’re carrying small.
+
+### Breaks and Keep going
+
+At the end of a session, Keep going gives you another 15 minutes of whatever is most useful next. There’s always something. Stopping is fine too: nothing is lost.
+
+*Why it works:* A level that keeps going wrong rests for a couple of days and then comes back with a lesson that explains it another way: a short break often does more than more practice that day.
+
+### Your notes in Obsidian
+
+Everything you learn is written as linked notes in a folder you can open in Obsidian. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.
+
+*Why it works:* Putting an idea in your own words makes you work out what it means, and what you write there steers the lessons the tutor writes for you next.
+
+### Reviews on your phone
+
+With the phone set up (see the phone guide), short reviews come with you. They share one database with this computer.
+
+*Why it works:* Reviews are short and need no lesson, so they fit into spare minutes. Keeping them on time is what keeps spacing working.
+
+### What it costs
+
+Claude writes your questions and lessons and marks your answers. Settings → Spending shows the cost and sets a monthly budget; or use your Claude subscription instead of API credits.
+
+*Why it works:* Questions for tomorrow are written overnight at half price, and studying keeps working at the budget cap: only extras pause.
+
+### Adding a subject
+
+Settings → Your subjects → Add a subject. Say what you want to learn and how deep; Claude drafts a map of topics in a couple of minutes, which you trim and add. Share your time between subjects there too.
+
+*Why it works:* The method here (questions, spacing, levels, look-alikes, wrong ideas) works for any subject. What changes is the map of what to learn, so that’s what a new subject needs.
+
+### Interview practice
+
+Add an application and practise coding, system design and role questions in that company’s style, building up to whole timed questions and mock interviews. *(software engineering)*
+
+*Why it works:* Practising in the format you’ll be tested in, under the same time pressure, carries over to the real thing far better than studying the topics alone.
+
+### Learning a codebase
+
+Practice → Codebases teaches a real repository: why it’s built the way it is, where things are, and how to change it, with tasks run against its own tests. *(software engineering)*
+
+*Why it works:* Most engineering work is reading and changing code someone else wrote. Questions on a real codebase practise exactly that.
+
+### Projects
+
+Practice → Projects has builds that tie the tracks together. Each milestone is reviewed from the code in your own folder. *(software engineering)*
+
+*Why it works:* Using several ideas together in something real is a different skill from answering about each one, and it shows what you can actually do.
+
 ## The pages
 
 Every page is in the rail on the left, and only there: **Today**, **Map**, **Practice**,

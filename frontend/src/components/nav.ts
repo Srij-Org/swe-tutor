@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
-import { BarChart3, BookOpen, Briefcase, Code2, Dumbbell, FileText, FlaskConical, FolderGit2, FolderKanban, Home, Map, Settings, Target, TrendingUp, Trophy } from 'lucide-react'
+import { BarChart3, BookOpen, Lightbulb, Briefcase, Code2, Dumbbell, FileText, FlaskConical, FolderGit2, FolderKanban, Home, Map, Settings, Target, TrendingUp, Trophy } from 'lucide-react'
 import { api, type StatusData } from '../api'
 
 /** What only some subjects have (a subject's `features:`); a page or tab needing one shows only while
@@ -29,6 +29,7 @@ export const TAB_PAGES: { to: string; label: string; icon: typeof Home; hint: st
   { to: '/practice/labs', label: 'Labs', icon: FlaskConical, hint: 'Practice', feature: 'labs' },
   { to: '/progress/memory', label: 'Memory and calibration', icon: BarChart3, hint: 'Progress · stats' },
   { to: '/interviews/practice', label: 'Interview practice', icon: Trophy, hint: 'Interviews · ladder, mock interview, my questions', feature: 'interviews' },
+  { to: '/guide', label: 'How to use it well', icon: Lightbulb, hint: 'Guide · how each part works, and why' },
   { to: '/interviews/cv', label: 'CV and scope', icon: FileText, hint: 'Interviews · topics not asked', feature: 'interviews' },
 ]
 

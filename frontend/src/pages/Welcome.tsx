@@ -234,6 +234,13 @@ export function WelcomePage() {
           Start learning
         </Button>
         {!hasKey && <p className="mt-2 text-xs text-muted">Connect Claude first: questions are generated for you.</p>}
+        <p className="mt-4 text-sm text-muted">
+          Before you start:{' '}
+          <Link to="/guide" className="text-accent underline">
+            how to use it well
+          </Link>
+          , a three-minute read on getting the most from each session.
+        </p>
         {(begin.error ?? hours.error) && <div className="mt-3"><ErrorBox error={begin.error ?? hours.error} /></div>}
       </Card>
     </div>
