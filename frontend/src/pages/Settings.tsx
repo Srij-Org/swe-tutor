@@ -14,6 +14,7 @@ import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { SpendCharts } from './Stats'
 import { SubjectsCard } from '../components/SubjectsCard'
+import { ThisSubjectCard } from '../components/ThisSubjectCard'
 
 
 /** Settings edits not yet saved are kept under this draft key. */
@@ -95,12 +96,14 @@ export function SettingsPage() {
         title="Settings"
         subtitle={
           <>
-            Claude, spending, models, your vault and how the app looks. What you're learning toward is in{' '}
-            <Link to="/plan" className="text-accent hover:underline">Plan</Link>.
+            The subject you're in first, then what's shared by all of them: Claude, spending, models, your vault and how
+            the app looks. What you're learning toward is in <Link to="/plan" className="text-accent hover:underline">Plan</Link>.
           </>
         }
       />
 
+      {s?.mode !== 'cloud' && <ThisSubjectCard status={s} limit={saved?.subject_budget_usd ?? null} />}
+      <p className="eyebrow mb-3 text-faint">Across all your subjects</p>
       <Card className="mb-6">
         <SectionHeader
           icon={Lightbulb}

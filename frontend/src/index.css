@@ -122,6 +122,21 @@
   scrollbar-color: var(--border-strong) transparent; /* hairline scrollbars, not the light native ones */
 }
 
+/* A subject's accent colour (subject.tsx sets data-accent on the root): how you tell at a glance which
+ * subject you're in. Orange is the palette's own (software engineering's). Never green, amber or red:
+ * those mean status. The brain keeps its fire either way: only the accent changes. */
+/* Every subject's own colour at once, for the switcher's dots. */
+:root { --subject-orange: #ff7a2e; --subject-violet: #b48cff; --subject-blue: #6aa6ff; --subject-teal: #3ccdbd; --subject-magenta: #e27ae6; }
+:root[data-theme="light"] { --subject-orange: #b4441c; --subject-violet: #6a3ec2; --subject-blue: #2558b5; --subject-teal: #0e7c71; --subject-magenta: #9b2fa0; }
+:root[data-accent="violet"] { --accent: #b48cff; --accent-2: #dccbff; --accent-soft: #1e1729; --accent-fg: #130b20; }
+:root[data-accent="blue"] { --accent: #6aa6ff; --accent-2: #bcd6ff; --accent-soft: #111b2a; --accent-fg: #06101f; }
+:root[data-accent="teal"] { --accent: #3ccdbd; --accent-2: #a8ece4; --accent-soft: #0e2321; --accent-fg: #031513; }
+:root[data-accent="magenta"] { --accent: #e27ae6; --accent-2: #f3c3f4; --accent-soft: #27142a; --accent-fg: #1c0820; }
+:root[data-theme="light"][data-accent="violet"] { --accent: #6a3ec2; --accent-2: #4e2d92; --accent-soft: #e5ddf3; --accent-fg: #faf7ff; }
+:root[data-theme="light"][data-accent="blue"] { --accent: #2558b5; --accent-2: #1b4087; --accent-soft: #dae3f2; --accent-fg: #f5f8ff; }
+:root[data-theme="light"][data-accent="teal"] { --accent: #0e7c71; --accent-2: #0a5d55; --accent-soft: #d4eae6; --accent-fg: #f3fbfa; }
+:root[data-theme="light"][data-accent="magenta"] { --accent: #9b2fa0; --accent-2: #752278; --accent-soft: #f0dcf0; --accent-fg: #fdf6fd; }
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);

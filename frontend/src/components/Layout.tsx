@@ -8,6 +8,8 @@ import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
 import { NAV, useNav } from './nav'
 import { Rail } from './Rail'
+import { SubjectSwitcher } from './SubjectSwitcher'
+import { SubjectKeeper } from '../subject'
 import { warnings } from './warnings'
 import { typing } from '../focus'
 import { useBaseTitle } from '../title'
@@ -86,13 +88,17 @@ export function Layout() {
       </a>
       {/* The ember brain, behind every page: forward on Today, a small glyph elsewhere. */}
       <BrainStage />
+      <SubjectKeeper />
       {/* The top frame: the wordmark and where you are, then search and the time. */}
       <header className="vt-frame relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg px-6">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <NavLink to="/" className="font-display text-sm font-semibold whitespace-nowrap">
+        {/* The wordmark, the subject you're in (each its own space: the switcher), then the page. */}
+        <div className="flex min-w-0 items-center gap-2">
+          <NavLink to="/" className="font-display text-sm font-semibold whitespace-nowrap max-sm:hidden">
             Personal Tutor
           </NavLink>
-          {page && <span className="eyebrow truncate text-faint">/ {page.label}</span>}
+          <span className="text-faint max-sm:hidden" aria-hidden>/</span>
+          <SubjectSwitcher />
+          {page && <span className="eyebrow truncate text-faint max-sm:hidden">/ {page.label}</span>}
         </div>
         <div className="flex items-center gap-2">
           <Link to="/guide" className={HUD_BUTTON}>

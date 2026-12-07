@@ -2,11 +2,13 @@
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CornerDownLeft, Play, Search } from 'lucide-react'
+import { ArrowLeftRight, CornerDownLeft, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Pulse } from '../api'
 import { savedLength } from '../sessionLength'
+import { useCurrentSubject, useSwitchSubject } from '../subject'
+import { plural } from '../text'
 import { useFocusTrap, useRestoreFocus } from '../focus'
 import { islandError } from './Island'
 import { NAV, TAB_PAGES, useFeatures } from './nav'
@@ -76,6 +78,8 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   const today = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse') })
 
   const shows = useFeatures()
+  const { subject, active: subjects } = useCurrentSubject()
+  const switchTo = useSwitchSubject()
   const entries = useMemo(() => {
     const go = (to: string) => () => {
       setOpen(false)
@@ -103,6 +107,20 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
               }
             },
           },
+      // Each subject is its own space: going into another is an action here too.
+      ...subjects
+        .filter((s) => s.id !== subject?.id)
+        .map((s) => ({
+          id: `subject:${s.id}`,
+          group: 'Actions' as const,
+          label: `Switch to ${s.name}`,
+          hint: s.due ? `${plural(s.due, 'review')} due` : undefined,
+          icon: ArrowLeftRight,
+          run: () => {
+            setOpen(false)
+            switchTo(s.id)
+          },
+        })),
       ...NAV.filter(shows).map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
       ...TAB_PAGES.filter(shows).map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: n.hint, icon: n.icon, run: go(n.to) })),
     ]
@@ -119,7 +137,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
       .sort((a, b) => order[a.e.group] - order[b.e.group] || b.s - a.s)
       .slice(0, 40)
       .map((x) => x.e)
-  }, [graph.data, today.data, query, navigate, setOpen, shows])
+  }, [graph.data, today.data, query, navigate, setOpen, shows, subjects, subject?.id, switchTo])
 
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })

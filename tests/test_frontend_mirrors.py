@@ -51,3 +51,15 @@ def test_every_model_purpose_has_a_plain_english_name():
     labels = (FRONTEND / "labels.ts").read_text()
     named = set(re.findall(r"\['(\w+)', ['\"]", labels[labels.index("export const PURPOSES"):]))
     assert set(DEFAULTS["models"]) - named == set()
+
+
+def test_the_screen_offers_the_accent_colours_the_server_accepts():
+    from swe_tutor.curriculum.subjects import ACCENTS
+
+    match = re.search(r"export const ACCENTS = \[(.*?)\] as const", (FRONTEND / "api.ts").read_text())
+    assert match and tuple(re.findall(r"'(\w+)'", match.group(1))) == ACCENTS
+    css = (FRONTEND / "index.css").read_text()
+    for accent in ACCENTS:  # each has its colour for the switcher's dots; all but the palette's own, both themes
+        assert f"--subject-{accent}:" in css, accent
+        if accent != ACCENTS[0]:
+            assert f':root[data-accent="{accent}"]' in css and f':root[data-theme="light"][data-accent="{accent}"]' in css

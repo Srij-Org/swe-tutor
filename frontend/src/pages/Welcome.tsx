@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData, type SubjectsData } from '../api'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { Button, Card, ErrorBox, IconTile, PAGE_NARROW, PageHeader, SectionHeader, Segmented } from '../components/ui'
+import { useCurrentSubject } from '../subject'
 import { plural } from '../text'
 import { AboutYouCard } from './Plan'
 
@@ -40,7 +41,12 @@ export function WelcomePage() {
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
   const subjects = useQuery({ queryKey: ['subjects'], queryFn: () => api.get<SubjectsData>('/subjects') })
   const chosen = (subjects.data?.subjects ?? []).filter((x) => x.active)
-  const starts = chosen.flatMap((x) => x.starts.map((t) => ({ ...t, subject: x.name, ...(START_NOTES[t.id] ?? { recommended: 'scratch' as Start, note: GENERAL_NOTE }) })))
+  // Each subject is its own space with its own welcome: the first one also connects Claude and
+  // chooses subjects; any later one (the first visit after switching to it) is just about you for
+  // it, your time for it and where to start.
+  const { subject } = useCurrentSubject()
+  const firstRun = !chosen.some((x) => x.onboarded)
+  const starts = (subject?.starts ?? []).map((t) => ({ ...t, ...(START_NOTES[t.id] ?? { recommended: 'scratch' as Start, note: GENERAL_NOTE }) }))
   const [picked, setPicked] = useState<Record<string, Start>>({})
   const choice = (id: string) => picked[id] ?? starts.find((t) => t.id === id)?.recommended ?? 'scratch'
   const pick = useMutation({
@@ -84,13 +90,22 @@ export function WelcomePage() {
   // "Build real things" is for subjects with projects; the rest of the method holds for any subject.
   const method = METHOD.filter((_, i) => i < 4 || chosen.some((x) => x.features.includes('projects')))
   const weekly = settings.data?.settings.weekly_target_minutes
+  const showKey = firstRun || !hasKey
+  // The steps shown are numbered in order.
+  const n = (step: 'key' | 'subjects' | 'about' | 'start') =>
+    [showKey && 'key', firstRun && 'subjects', 'about', 'start'].filter(Boolean).indexOf(step) + 1
   return (
     <div className={PAGE_NARROW}>
       <PageHeader
         icon={Sparkles}
-        title="Welcome to your tutor"
-        subtitle="A personal tutor that finds the edge of your understanding and moves it forward, in whatever you choose to learn. Here's how it works:"
+        title={firstRun || !subject ? 'Welcome to your tutor' : `Welcome to ${subject.name}`}
+        subtitle={
+          firstRun || !subject
+            ? "A personal tutor that finds the edge of your understanding and moves it forward, in whatever you choose to learn. Here's how it works:"
+            : `${subject.name} is a space of its own: its own sessions, map, progress and plan. Tell the tutor about you for it, and where to start.`
+        }
       />
+      {firstRun && (
       <ol className="stagger grid gap-3 sm:grid-cols-2">
         {method.map(([title, body], i) => (
           <li
@@ -105,9 +120,11 @@ export function WelcomePage() {
           </li>
         ))}
       </ol>
+      )}
 
+      {showKey && (
       <Card className="mt-8">
-        <SectionHeader icon={KeyRound} title="1. Connect Claude" />
+        <SectionHeader icon={KeyRound} title={`${n('key')}. Connect Claude`} />
         {hasKey ? (
           <p className="mt-3 flex items-center gap-2 text-sm text-good">
             <CheckCircle2 className="h-4 w-4" /> API key found.
@@ -127,12 +144,14 @@ export function WelcomePage() {
           </div>
         )}
       </Card>
+      )}
 
+      {firstRun && (
       <Card className="mt-6">
         <SectionHeader
           icon={Library}
-          title="2. What do you want to learn?"
-          subtitle="Choose one or more. You can change this any time in Settings, and nothing you learn is lost when you switch a subject off."
+          title={`${n('subjects')}. What do you want to learn?`}
+          subtitle="Choose one or more. Each is a space of its own that you switch between at the top of the page; you start in the first, and each welcomes you when you first open it. Change this any time in Settings: nothing you learn is lost when you switch a subject off."
         />
         <div className="mt-4 grid gap-3 sm:grid-cols-2" role="group" aria-label="Subjects to learn">
           {(subjects.data?.subjects ?? []).map((x) => {
@@ -177,11 +196,12 @@ export function WelcomePage() {
         </div>
         {pick.error && <div className="mt-3"><ErrorBox error={pick.error} /></div>}
       </Card>
+      )}
 
       {settings.data && (
         <div className="mt-6">
           <AboutYouCard
-            title="3. About you"
+            title={`${n('about')}. About you${subject && !firstRun ? ` for ${subject.name}` : ''}`}
             profile={settings.data.settings.learner_profile}
             strong={settings.data.settings.strong_tracks}
           />
@@ -191,7 +211,7 @@ export function WelcomePage() {
       <Card className="mt-6">
         <SectionHeader
           icon={Compass}
-          title="4. Where to start"
+          title={`${n('start')}. Where to start${subject && chosen.length > 1 ? ` in ${subject.name}` : ''}`}
           subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
         />
         <div className="mt-4 space-y-4">
@@ -200,7 +220,7 @@ export function WelcomePage() {
               <div className="flex min-w-0 items-start gap-2.5">
                 <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-muted/50" aria-hidden />
                 <div className="min-w-0">
-                  <p className="font-medium">{s.name}{chosen.length > 1 && <span className="font-normal text-muted"> · {s.subject}</span>}</p>
+                  <p className="font-medium">{s.name}</p>
                   <p className="text-xs text-muted">{s.note}</p>
                 </div>
               </div>

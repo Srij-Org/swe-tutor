@@ -1,22 +1,19 @@
 // How to use it well (/guide): each part of the tutor, how to use it, and (folded) why it works. The
 // sections are data (guide/sections.ts); "Why?" links beside features open one here (/guide#<id>).
-import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Lightbulb } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
-import { api, type SubjectsData } from '../api'
 import { useFeatures } from '../components/nav'
 import { Card, PAGE_NARROW, PageHeader, Segmented } from '../components/ui'
 import { markGuideSeen, SECTIONS, type GuideSection } from '../guide/sections'
-import { CLOUD } from '../mode'
+import { useCurrentSubject } from '../subject'
 
-/** The sections for what you study: theory-only ones while a theory subject is on, feature ones while
- * a subject has that feature (all of them until the server says). */
+/** The sections for the subject you're in: theory-only ones in a theory subject, feature ones where it
+ * has that feature (all of them until the server says). */
 export function useGuideSections(): GuideSection[] {
   const shows = useFeatures()
-  const subjects = useQuery({ queryKey: ['subjects'], queryFn: () => api.get<SubjectsData>('/subjects'), enabled: !CLOUD })
-  const active = subjects.data?.subjects.filter((s) => s.active)
-  const theory = !active || active.some((s) => s.style === 'theory')
+  const { subject, active } = useCurrentSubject()
+  const theory = subject ? subject.style === 'theory' : !active.length || active.some((s) => s.style === 'theory')
   return SECTIONS.filter((s) => shows(s) && (!s.theory || theory))
 }
 

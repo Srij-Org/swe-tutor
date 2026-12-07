@@ -1,10 +1,12 @@
 // The Welcome page, for someone setting up for the first time: paste the API key (no hidden file to
 // edit), choose what to learn, say who you are, choose where to start, then Start learning, which
-// stays off until Claude is connected.
+// stays off until Claude is connected. Each subject is its own space: a later one, opened for the
+// first time, has a short welcome of its own.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCurrentSubject } from '../subjectStore'
 import { expectAccessible } from '../test/axe'
 import { WelcomePage } from './Welcome'
 
@@ -15,10 +17,12 @@ let hasKey: boolean
 let posts: { url: string; body: unknown }[]
 let puts: { url: string; body: unknown }[]
 let active: string[]
+let welcomed: string[]
 
 const subject = (id: string, name: string, starts: { id: string; name: string }[]) => ({
   id, name, description: `All about ${name.toLowerCase()}.`, style: 'theory', builtin: true, active: active.includes(id),
-  topics: 40, weight: 1, features: id === 'swe' ? ['projects'] : [], starts: starts.map((t) => ({ ...t, description: '' })),
+  topics: 40, due: 0, accent: id === 'swe' ? 'orange' : 'violet', onboarded: welcomed.includes(id),
+  features: id === 'swe' ? ['projects'] : [], starts: starts.map((t) => ({ ...t, description: '' })),
 })
 
 beforeEach(() => {
@@ -26,6 +30,8 @@ beforeEach(() => {
   posts = []
   puts = []
   active = ['swe']
+  welcomed = []
+  setCurrentSubject('swe')
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -94,7 +100,7 @@ describe('Welcome', () => {
     await waitFor(() => expect(begin.disabled).toBe(false))
   })
 
-  it('lets you choose subjects, then offers where to start in each', async () => {
+  it('lets you choose subjects, then offers where to start in the one you begin with', async () => {
     show()
     const psych = (await screen.findByText('Psychology')).closest('button')!
     expect(psych.getAttribute('aria-pressed')).toBe('false')
@@ -104,12 +110,12 @@ describe('Welcome', () => {
     expect(screen.queryByText('Research methods')).toBeNull()
 
     fireEvent.click(psych)
-    expect(await screen.findByText('Research methods')).toBeTruthy()
-    expect(puts).toEqual([{ url: '/api/subjects/psychology', body: { active: true } }])
-    expect(screen.getByText('Maths for ML')).toBeTruthy()
-    // Maths keeps its own advice; a new subject's start says the general thing.
+    await waitFor(() => expect(puts).toEqual([{ url: '/api/subjects/psychology', body: { active: true } }]))
+    expect(await screen.findByText('4. Where to start in Software engineering')).toBeTruthy()
+    // Psychology welcomes you itself, the first time you switch to it.
+    expect(screen.queryByText('Research methods')).toBeNull()
+    // Maths keeps its own advice.
     expect(screen.getByRole('radiogroup', { name: 'How to start Maths for ML' }).querySelector('[aria-checked="true"]')!.textContent).toBe('Take diagnostic')
-    expect(screen.getByRole('radiogroup', { name: 'How to start Research methods' }).querySelector('[aria-checked="true"]')!.textContent).toBe('Start from scratch')
 
     fireEvent.click(screen.getByRole('radio', { name: '4h' }))
     await waitFor(() => expect(puts.at(-1)).toEqual({ url: '/api/settings', body: { settings: { weekly_target_minutes: 240 } } }))
@@ -121,5 +127,23 @@ describe('Welcome', () => {
     expect(await screen.findByText('3. About you')).toBeTruthy()
     expect(screen.getByLabelText('About you')).toBeTruthy()
     expect(screen.queryByText(/Your strength/)).toBeNull() // no one learner's background in the page
+  })
+
+  it('welcomes you to a later subject with only what is its own', async () => {
+    hasKey = true
+    active = ['swe', 'psychology']
+    welcomed = ['swe']
+    setCurrentSubject('psychology')
+    show()
+    expect(await screen.findByRole('heading', { name: 'Welcome to Psychology' })).toBeTruthy()
+    expect(await screen.findByText('1. About you for Psychology')).toBeTruthy()
+    expect(screen.queryByText(/Connect Claude/)).toBeNull()
+    expect(screen.queryByText(/What do you want to learn/)).toBeNull()
+    // A general note for a start with no advice of its own.
+    expect(screen.getByRole('radiogroup', { name: 'How to start Research methods' }).querySelector('[aria-checked="true"]')!.textContent).toBe('Start from scratch')
+    expect(screen.queryByText('Maths for ML')).toBeNull()
+    fireEvent.click(screen.getByText('Start learning'))
+    await waitFor(() => expect(posts.map((p) => p.body)).toEqual([{ track_id: 'psy-methods', from_scratch: true }]))
+    await expectAccessible()
   })
 })
