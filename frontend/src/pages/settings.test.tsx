@@ -130,7 +130,7 @@ describe('Your Claude subscription', () => {
 describe('Quit', () => {
   it('takes two presses', async () => {
     showPage()
-    fireEvent.click(await screen.findByRole('button', { name: /Quit SWE Tutor/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Quit the tutor/ }))
     expect(posts.some((u) => u.endsWith('/shutdown'))).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: /Click again to quit/ }))
     await waitFor(() => expect(posts.some((u) => u.endsWith('/shutdown'))).toBe(true))

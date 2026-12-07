@@ -29,6 +29,7 @@ BUDGETS = {
     "/api/prepare/status": 36,
     "/api/brain": 10,
     "/api/brain/history": 4,
+    "/api/subjects": 5,  # subjects, settings (active, weights), topic counts, tracks
     "/api/interviews": 5,
     "/api/interviews/100": 14,  # (an id clear of the built-in practice entry made at start-up)
     "/api/codebases": 10,

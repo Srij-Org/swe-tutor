@@ -1,10 +1,10 @@
-# SWE Tutor on your phone
+# Personal Tutor on your phone
 
 The phone does **reviews**: multiple choice and one- or two-sentence answers about ideas, never
 code or calculations. Everything else (lessons, new topics, code, projects, the Obsidian vault)
 stays on the Mac.
 
-"The Mac" below is whichever computer runs SWE Tutor; a Windows PC works the same way. Its
+"The Mac" below is whichever computer runs Personal Tutor; a Windows PC works the same way. Its
 differences: the vault must be in a folder your phone's Obsidian can open (on an iPhone, iCloud
 Drive, which iCloud for Windows keeps in `C:\Users\<you>\iCloudDrive`: set `TUTOR_VAULT_DIR` to the
 vault's folder there), and conflict copies from OneDrive (`Name-PCNAME.md`) and Dropbox are listed
@@ -69,12 +69,12 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
       pooler** URI (port 6543), with your password filled in.
    5. In `.env` on the Mac, add `SUPABASE_SESSION_URL=<session pooler URI>`. Keep the
       transaction one for step 3.
-2. **Move the data** (quit SWE Tutor first):
+2. **Move the data** (quit Personal Tutor first):
    ```
    uv run python scripts/copy_to_postgres.py --switch
    ```
    It backs up `data/tutor.db`, copies everything, checks the counts, and points the app at
-   Supabase (`TUTOR_DATABASE_URL` in `.env`). Start SWE Tutor: it should look exactly as before.
+   Supabase (`TUTOR_DATABASE_URL` in `.env`). Start Personal Tutor: it should look exactly as before.
 3. **Vercel** (`vercel link` in the repo, a new project called `swe-tutor`). In Project
    Settings → Environment Variables (Production), add:
 
@@ -99,17 +99,18 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
        timeout_milliseconds := 5000) $$);
    ```
    Vercel's own daily cron (`/api/cron/daily`) keeps the free database from pausing.
-5. **The vault into iCloud** (quit SWE Tutor and Obsidian first):
+5. **The vault into iCloud** (quit Personal Tutor and Obsidian first):
    ```
-   V="$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/SWE Brain"
-   rsync -a --exclude .git "$HOME/Documents/Obsidian/SWE Brain/" "$V/"
-   mv "$HOME/Documents/Obsidian/SWE Brain/.git" data/vault.git
-   mv "$HOME/Documents/Obsidian/SWE Brain" "$HOME/Documents/Obsidian/SWE Brain (moved)"
+   # (Installed before the rename? Your vault is "SWE Brain": use that name in these lines.)
+   V="$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Personal Tutor Brain"
+   rsync -a --exclude .git "$HOME/Documents/Obsidian/Personal Tutor Brain/" "$V/"
+   mv "$HOME/Documents/Obsidian/Personal Tutor Brain/.git" data/vault.git
+   mv "$HOME/Documents/Obsidian/Personal Tutor Brain" "$HOME/Documents/Obsidian/Personal Tutor Brain (moved)"
    ```
    Add to `.env`: `TUTOR_VAULT_DIR=$V` (the expanded path) and
    `TUTOR_VAULT_GIT_DIR=<repo>/data/vault.git`. Open the vault in Obsidian on the Mac (Open folder
    as vault), and on the iPhone (Obsidian → it appears under iCloud). In Finder, right-click the
-   vault folder → Keep Downloaded. Delete "SWE Brain (moved)" after a week.
+   vault folder → Keep Downloaded. Delete "Personal Tutor Brain (moved)" after a week.
 6. **The iPhone**: open the Vercel URL in Safari → Share → **Add to Home Screen**. Open it from
    the Home Screen, sign in (username `me`), and let Keychain save the password: Face ID fills it
    from then on.
@@ -117,7 +118,7 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
 ## Going back
 
 - **Phone off:** delete the Vercel deployment, and run `select cron.unschedule('tutor-tick');`.
-- **Data back on the Mac:** quit SWE Tutor, copy the newest `data/backups/tutor-*.db` to
+- **Data back on the Mac:** quit Personal Tutor, copy the newest `data/backups/tutor-*.db` to
   `data/tutor.db`, and remove `TUTOR_DATABASE_URL` from `.env`.
 - **Vault back:** move the folder back to `~/Documents/Obsidian/`, then
   `mv data/vault.git "<vault>/.git"`, and remove the two `TUTOR_VAULT_*` lines.

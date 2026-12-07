@@ -1,11 +1,11 @@
-# Using SWE Tutor
+# Using Personal Tutor
 
 A plain-English guide to the app, for after you've set it up ([START-HERE.md](../START-HERE.md)).
 No technical knowledge needed.
 
 ## The idea in one minute
 
-SWE Tutor teaches software engineering the way good tutors do: it works out what you already know,
+Personal Tutor teaches software engineering the way good tutors do: it works out what you already know,
 teaches the next thing you're ready for, and brings each idea back just before you'd forget it.
 Almost everything is a question, because answering from memory is what makes things stick.
 
@@ -329,7 +329,7 @@ removes one; it also shows the topics an active codebase or interview adds while
 
 ## Your notes in Obsidian
 
-Everything you learn is also written as linked notes in a folder called **SWE Brain** in your
+Everything you learn is also written as linked notes in a folder called **Personal Tutor Brain** (**SWE Brain** if you installed before the rename) in your
 Documents. Open it in [Obsidian](https://obsidian.md) (free) to browse it as a map. Each topic note
 has practice questions with folded answers, your mistakes, and a **My notes** section that is yours:
 the tutor never changes it, and reads it when writing your lessons. When a topic leaves the

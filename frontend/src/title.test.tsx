@@ -15,20 +15,20 @@ const About = ({ what }: { what?: string }) => {
 describe('the tab title', () => {
   it('is the page, then the app', () => {
     render(<Shell label="Library" />)
-    expect(document.title).toBe('Library – SWE Tutor')
+    expect(document.title).toBe('Library – Personal Tutor')
   })
 
   it('is what the page is about once that is known, and the page again when it goes', () => {
     const { rerender } = render(<Shell label="Codebases"><About /></Shell>)
-    expect(document.title).toBe('Codebases – SWE Tutor')
+    expect(document.title).toBe('Codebases – Personal Tutor')
     rerender(<Shell label="Codebases"><About what="requests" /></Shell>)
-    expect(document.title).toBe('requests – SWE Tutor')
+    expect(document.title).toBe('requests – Personal Tutor')
     rerender(<Shell label="Codebases" />)
-    expect(document.title).toBe('Codebases – SWE Tutor')
+    expect(document.title).toBe('Codebases – Personal Tutor')
   })
 
   it('is just the app where there is nothing to name', () => {
     render(<Shell />)
-    expect(document.title).toBe('SWE Tutor')
+    expect(document.title).toBe('Personal Tutor')
   })
 })

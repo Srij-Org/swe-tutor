@@ -180,7 +180,7 @@ export function SettingsPage() {
         {s?.shell === false && (
           <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">
             Shell questions are off: there's no bash on this computer to run them in. On Windows, install Git for
-            Windows (it includes Git Bash), then quit and reopen SWE Tutor.
+            Windows (it includes Git Bash), then quit and reopen the tutor.
           </p>
         )}
         {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
@@ -329,7 +329,7 @@ function QuitCard() {
         title="Quit"
         subtitle={
           <>
-            Stops the tutor running on this computer. Your progress is saved. To start it again, open <em>SWE Tutor</em>{' '}
+            Stops the tutor running on this computer. Your progress is saved. To start it again, open it{' '}
             {isMac() ? 'from the Dock or Applications.' : 'from the Start menu or your Desktop.'}
           </>
         }
@@ -345,7 +345,7 @@ function QuitCard() {
           onClick={() => confirm.press('quit', () => quit.mutate())}
           loading={quit.isPending}
         >
-          <Power className="h-4 w-4" /> {confirm.armed ? 'Click again to quit' : 'Quit SWE Tutor'}
+          <Power className="h-4 w-4" /> {confirm.armed ? 'Click again to quit' : 'Quit the tutor'}
         </Button>
       )}
       {quit.error != null && <div className="mt-3"><ErrorBox error={quit.error} /></div>}

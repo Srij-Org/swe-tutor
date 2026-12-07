@@ -1,11 +1,11 @@
 #!/bin/bash
-# Sets SWE Tutor up from scratch, for someone who has never used a terminal: run it through
-# "Install SWE Tutor.command" (see START-HERE.md). Safe to run again: it updates what changed.
+# Sets Personal Tutor up from scratch, for someone who has never used a terminal: run it through
+# "Install Personal Tutor.command" (see START-HERE.md). Safe to run again: it updates what changed.
 #
 # It needs no admin password. Its tools go in .tools/ inside this folder: uv (which fetches Python)
 # and Node.js with pnpm (which build the app's screens), each a pinned version checked against the
 # checksum below. Outside this folder it adds only: Apple's command line developer tools (git; macOS
-# asks first), the SWE Tutor app in ~/Applications with a shortcut on the Desktop, and the usual
+# asks first), the Personal Tutor app in ~/Applications with a shortcut on the Desktop, and the usual
 # caches of uv and pnpm. Tools you already have (uv, Node 22.13+, pnpm) are used instead.
 #
 #   --no-start   set everything up, but don't open the tutor at the end
@@ -53,7 +53,7 @@ on_error() {
     printf '\n%sSomething went wrong (step %d of %d, %s line %s).%s\n' "$RED" "$STEP" "$TOTAL" \
         "$(basename "${BASH_SOURCE[0]}")" "$1" "$RESET" >&2
     printf 'Nothing is broken: you can run the installer again. If it stops in the same place, send a\n' >&2
-    printf 'screenshot of this window to whoever gave you SWE Tutor.\n' >&2
+    printf 'screenshot of this window to whoever gave you Personal Tutor.\n' >&2
 }
 trap 'on_error $LINENO' ERR
 
@@ -112,7 +112,7 @@ step "Checking this computer"
 case "$(uname -s)" in
     Darwin) OS=mac ;;
     Linux) OS=linux ;;
-    *) fail "this installer is for a Mac or Linux. On Windows, double-click \"Install SWE Tutor.cmd\" instead." ;;
+    *) fail "this installer is for a Mac or Linux. On Windows, double-click \"Install Personal Tutor.cmd\" instead." ;;
 esac
 case "$(uname -m)" in
     arm64 | aarch64) ARCH=arm64 ;;
@@ -126,7 +126,7 @@ command -v curl > /dev/null 2>&1 || fail "this computer has no curl, which the i
 if [ "$OS" = mac ]; then
     MACOS="$(sw_vers -productVersion)"
     version_at_least "$MACOS" 13 \
-        || fail "SWE Tutor needs macOS 13 (Ventura) or newer; this Mac has $MACOS. Update it in System Settings → General → Software Update."
+        || fail "Personal Tutor needs macOS 13 (Ventura) or newer; this Mac has $MACOS. Update it in System Settings → General → Software Update."
 fi
 
 # Where this folder lives. Downloads gets cleared out, and Desktop and Documents are often synced to
@@ -150,7 +150,7 @@ esac
 
 FREE_GB=$(($(df -Pk "$ROOT" | awk 'NR == 2 { print $4 }') / 1024 / 1024))
 if [ "$FREE_GB" -lt 3 ]; then
-    fail "there's only about ${FREE_GB} GB free on this disk; SWE Tutor needs about 3 GB. Free up some space first."
+    fail "there's only about ${FREE_GB} GB free on this disk; Personal Tutor needs about 3 GB. Free up some space first."
 fi
 say "OK: $( [ "$OS" = mac ] && echo "macOS $MACOS" || echo Linux ), $ARCH, ${FREE_GB} GB free."
 mkdir -p "$TOOLS/bin"
@@ -286,20 +286,23 @@ say "Done."
 # ------------------------------------------------------------------ 6. start it
 
 if [ "$OS" = mac ]; then
-    step "Adding SWE Tutor to Applications and your Desktop"
+    # The app's name: as in make_launcher.sh, an install from before the rename keeps Personal Tutor.
+    NAME="Personal Tutor"
+    if [ -d "$HOME/Applications/SWE Tutor.app" ] && [ ! -d "$HOME/Applications/$NAME.app" ]; then NAME="SWE Tutor"; fi
+    step "Adding $NAME to Applications and your Desktop"
     UV="$UV" bash "$ROOT/scripts/make_launcher.sh" | sed 's/^/      /'
-    APP="$HOME/Applications/SWE Tutor.app"
+    APP="$HOME/Applications/$NAME.app"
     printf '\n%sAll set!%s\n' "$GREEN$BOLD" "$RESET"
     if [ "$START" = 1 ]; then
         open "$APP"
-        say "SWE Tutor is opening in your web browser. If your Mac asks whether SWE Tutor may use"
+        say "$NAME is opening in your web browser. If your Mac asks whether $NAME may use"
         say "your Documents folder, click Allow: it keeps your notes there."
     fi
-    say "Next time, double-click ${BOLD}SWE Tutor${RESET} on your Desktop (or press ⌘ Space and type SWE Tutor)."
-    say "To stop it, right-click SWE Tutor in the Dock and choose Quit."
+    say "Next time, double-click ${BOLD}$NAME${RESET} on your Desktop (or press ⌘ Space and type $NAME)."
+    say "To stop it, right-click $NAME in the Dock and choose Quit."
     say "You can close this window."
 else
-    step "Starting SWE Tutor"
+    step "Starting Personal Tutor"
     printf '\n%sAll set!%s\n' "$GREEN$BOLD" "$RESET"
     say "To start it again later:  cd \"$ROOT\" && \"$UV\" run tutor"
     if [ "$START" = 1 ]; then

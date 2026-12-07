@@ -11,7 +11,7 @@ export function CrashedPage({ full = false }: { full?: boolean }) {
       <div className="mx-auto w-full max-w-xl">
         {full && (
           <p className="mb-6 flex items-center gap-2 font-display text-sm font-semibold">
-            <Logo size={20} /> SWE Tutor
+            <Logo size={20} /> Personal Tutor
           </p>
         )}
         <h1 className="font-display text-[1.75rem] leading-tight font-medium">This page stopped working</h1>

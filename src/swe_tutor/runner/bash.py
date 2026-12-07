@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
 MISSING = (
-    "Shell questions need bash. On Windows, install Git for Windows (it includes Git Bash), then restart SWE Tutor."
+    "Shell questions need bash. On Windows, install Git for Windows (it includes Git Bash), then restart Personal Tutor."
 )
 
 

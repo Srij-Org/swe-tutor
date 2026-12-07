@@ -68,7 +68,7 @@ export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; 
   }, [onSkip])
   return (
     <div role="status" aria-label="Starting up" className="pointer-events-none fixed inset-0 z-50">
-      <p className="absolute inset-x-0 top-10 text-center font-display text-sm tracking-[0.08em]">SWE TUTOR</p>
+      <p className="absolute inset-x-0 top-10 text-center font-display text-sm tracking-[0.08em]">PERSONAL TUTOR</p>
       <p className="absolute top-10 right-10 font-mono text-xs text-faint">any key to skip</p>
       <div className="absolute bottom-10 left-10 grid w-[28rem] max-w-[calc(100vw-5rem)] gap-1 font-mono text-xs">
         {lines.map((l, i) => (

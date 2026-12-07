@@ -3,7 +3,7 @@
 Lets you click through every question type in the UI without an API key. Never point this at
 your real data directory; use it like:
 
-    TUTOR_DATA_DIR=/tmp/tutor-demo/data TUTOR_VAULT_DIR="/tmp/tutor-demo/SWE Brain" \
+    TUTOR_DATA_DIR=/tmp/tutor-demo/data TUTOR_VAULT_DIR="/tmp/tutor-demo/Personal Tutor Brain" \
         uv run python scripts/dev_seed.py [--progress]
 
 `--progress` adds a few weeks of a plausible learner (levels learned and confirmed, reviews due,

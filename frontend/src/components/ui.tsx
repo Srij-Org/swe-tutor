@@ -541,7 +541,7 @@ export function PageError({ error, onRetry }: { error: unknown; onRetry?: () => 
     <div className="mx-auto max-w-5xl px-6 py-8">
       {said ? (
         <div className="text-sm text-muted">
-          <p>This page will load once SWE Tutor is running again.</p>
+          <p>This page will load once Personal Tutor is running again.</p>
           {onRetry && (
             <Button size="sm" className="mt-3" onClick={onRetry}>
               Try again

@@ -90,7 +90,7 @@ export function Layout() {
       <header className="vt-frame relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg px-6">
         <div className="flex min-w-0 items-baseline gap-3">
           <NavLink to="/" className="font-display text-sm font-semibold whitespace-nowrap">
-            SWE Tutor
+            Personal Tutor
           </NavLink>
           {page && <span className="eyebrow truncate text-faint">/ {page.label}</span>}
         </div>

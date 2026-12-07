@@ -1,4 +1,4 @@
-# SWE Tutor - notes for agents
+# Personal Tutor (formerly SWE Tutor) - notes for agents
 
 A personal learning app whose goal is a better, well-rounded software engineer (with an interest in
 applied AI and ML systems). Keep its wording about that goal, never about founding engineers or
@@ -50,7 +50,7 @@ for the phone). Frontend uses pnpm.
   `generate.load_bank` does), so interview questions stay in drills.
 - Topic-picking code respects drill-only tracks (`loader.is_drill_track`/`is_drill_topic`) and repo
   tracks (`loader.is_repo_track`); see Interviews and Codebases below.
-- The running app (SWE Tutor.app, :8765) serves `frontend/dist`: run `make build` after frontend
+- The running app (Personal Tutor.app; SWE Tutor.app on installs from before the rename; :8765) serves `frontend/dist`: run `make build` after frontend
   changes before checking there.
 
 ## Commands
@@ -187,8 +187,13 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 
 ## Installer (START-HERE.md, `scripts/install.sh`)
 
-For non-technical people, via `Install SWE Tutor.command` (Mac, `scripts/install.sh`) or `Install SWE
-Tutor.cmd` (Windows, `scripts/install.ps1`, plain ASCII, with `scripts/launch.ps1` behind its shortcuts):
+Installs from before the rename keep `SWE Tutor.app`, their shortcuts and the `SWE Brain` vault
+(`config.launcher_name`/`default_vault`, the scripts' `NAME`); internal names (`swe_tutor`, `tutor`,
+`TUTOR_*`, the `swe` subject) never changed.
+
+
+For non-technical people, via `Install Personal Tutor.command` (Mac, `scripts/install.sh`) or `Install
+Personal Tutor.cmd` (Windows, `scripts/install.ps1`, plain ASCII, with `scripts/launch.ps1` behind its shortcuts):
 both download pinned, checksummed uv and Node into `.tools/`. The versions and checksums live only in
 `scripts/tools.lock` (`tests/test_installers.py`); keep them in step with `.python-version`, pnpm's
 `packageManager` and the Node engine range. The `Windows installer` workflow (run by hand, after changing what it depends on) runs `install.ps1`. The API key is pasted in the app (`POST /settings/api-key` writes `.env`).

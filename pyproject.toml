@@ -1,7 +1,7 @@
 [project]
 name = "swe-tutor"
 version = "0.1.0"
-description = "A local, evidence-based AI tutor for software engineering"
+description = "Personal Tutor: a local, evidence-based AI tutor for any subject"
 authors = [
     { name = "Srijan-T", email = "srijantyagi04@gmail.com" }
 ]

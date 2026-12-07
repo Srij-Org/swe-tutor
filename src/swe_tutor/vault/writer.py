@@ -25,6 +25,7 @@ from pathlib import Path
 import frontmatter
 import yaml
 
+from swe_tutor.config import launcher_name
 from swe_tutor.vault import obsidian
 
 log = logging.getLogger(__name__)
@@ -160,13 +161,14 @@ def vault_error() -> str | None:
 def error_message(e: OSError, platform: str = sys.platform) -> str:
     """What to tell you when the vault can't be written, with the setting to change where the OS blocks it."""
     if platform == "darwin" and isinstance(e, PermissionError) and e.errno == errno.EPERM:  # privacy protection
+        app = launcher_name()  # the name macOS lists it under (an older install's is SWE Tutor)
         return ("macOS is blocking access to your Obsidian vault folder. In System Settings → Privacy & "
-                "Security → Files and Folders, allow SWE Tutor to use your Documents folder, then quit and "
-                "reopen SWE Tutor.")
+                f"Security → Files and Folders, allow {app} to use your Documents folder, then quit and "
+                f"reopen {app}.")
     if platform == "win32" and isinstance(e, PermissionError):
-        return ("Windows is blocking SWE Tutor from your Obsidian vault folder. If Controlled folder access is on "
+        return ("Windows is blocking Personal Tutor from your Obsidian vault folder. If Controlled folder access is on "
                 "(Windows Security → Virus & threat protection → Ransomware protection), choose \"Allow an app "
-                f"through Controlled folder access\" and add {sys.executable}, then quit and reopen SWE Tutor.")
+                f"through Controlled folder access\" and add {sys.executable}, then quit and reopen Personal Tutor.")
     return f"Couldn't write to your Obsidian vault: {e}"
 
 
@@ -393,7 +395,7 @@ class Vault:
         if not status.stdout.strip():
             return False
         proc = subprocess.run(
-            self._git("-c", "user.name=SWE Tutor", "-c", "user.email=tutor@localhost", "commit", "-q", "-m", message),
+            self._git("-c", "user.name=Personal Tutor", "-c", "user.email=tutor@localhost", "commit", "-q", "-m", message),
             cwd=self.root, capture_output=True, text=True,
         )
         if proc.returncode != 0:

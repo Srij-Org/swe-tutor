@@ -1012,7 +1012,7 @@ VAULT_GUIDE = """- **Topics/**: one note per topic. *Practice questions* are sel
 - **Quick switcher** (⌘O) finds a topic by its key terms too ("p-value", "MLE").
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
 - **Curriculum map** (a canvas): every track as a box, each topic to the right of what it builds on. Redrawn after each session.
-- **Graph view**: opens on your knowledge map (topics around their track, 🔵 tracks, 🟢 at target, 🟡 learning, 🔴 to learn, dark = not started). The *SWE Tutor* bookmarks switch views: *What I know*, *Concept web*, *Everything*. Hover a note to light up its links.
+- **Graph view**: opens on your knowledge map (topics around their track, 🔵 tracks, 🟢 at target, 🟡 learning, 🔴 to learn, dark = not started). The *Personal Tutor* bookmarks switch views: *What I know*, *Concept web*, *Everything*. Hover a note to light up its links.
 - Tidier notes: Settings → Editor → *Properties in document* → *Hidden* hides each note's metadata."""
 
 
@@ -1052,7 +1052,7 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     ]
 
     out += ["", f"🗺️ {aliased(CANVAS_REL, 'Curriculum map')}: every track at a glance, coloured by progress. "
-            "For the graph, use the *SWE Tutor* bookmarks (left sidebar)."]
+            "For the graph, use the *Personal Tutor* bookmarks (left sidebar)."]
 
     last = _last_studied(db)
     current = sorted((tid for tid in last if statuses[tid][0] != "done"), key=lambda t: last[t], reverse=True)[:8]

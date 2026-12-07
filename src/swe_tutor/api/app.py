@@ -174,7 +174,7 @@ SLOW_PAGE_QUERIES = 60
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="SWE Tutor", lifespan=lifespan)
+    app = FastAPI(title="Personal Tutor", lifespan=lifespan)
     @app.middleware("http")
     async def query_cost(request: Request, call_next):
         from swe_tutor.db import metrics
@@ -236,7 +236,7 @@ def create_app() -> FastAPI:
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     async def unknown_api(path: str):
         # Usually a page newer than the running server (the app was updated but not restarted).
-        return JSONResponse({"detail": f"Unknown API endpoint /api/{path}. If you just updated SWE Tutor, "
+        return JSONResponse({"detail": f"Unknown API endpoint /api/{path}. If you just updated Personal Tutor, "
                              "quit it and start it again.", "code": "not_found"}, status_code=404)
 
     dist = get_settings().frontend_dist

@@ -18,7 +18,7 @@ export function AppearanceToggles() {
           setLightState(v)
         }}
         label="Light theme"
-        description="SWE Tutor is dark unless this is on. Takes effect straight away, in this browser."
+        description="Personal Tutor is dark unless this is on. Takes effect straight away, in this browser."
       />
       <Toggle
         checked={calm}

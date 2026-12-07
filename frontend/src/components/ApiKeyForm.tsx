@@ -23,7 +23,7 @@ export function ApiKeySteps() {
         spend) and set a monthly limit, so it can never spend more than you choose.
       </li>
       <li>
-        In {link('/settings/keys', 'API keys')}, create a key (call it "SWE Tutor") and copy it. It starts with{' '}
+        In {link('/settings/keys', 'API keys')}, create a key (call it "Personal Tutor") and copy it. It starts with{' '}
         <code>sk-ant-</code>.
       </li>
       <li>Paste it below and press Save key. It's kept on this computer only.</li>

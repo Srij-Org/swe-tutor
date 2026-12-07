@@ -243,3 +243,13 @@ def test_pages_hear_which_features_and_starts_your_subjects_have(client):
     assert client.put("/api/settings", json={"settings": {"subject_weights": {"psychology": 7}}}).status_code >= 400
     graph = client.get("/api/graph").json()
     assert {t["subject_id"] for t in graph["tracks"]} == {"psychology"}
+
+
+def test_the_phone_can_see_and_switch_subjects_but_not_draft_one():
+    from swe_tutor.capabilities import cloud_allows
+
+    assert cloud_allows("GET", "/api/subjects") and cloud_allows("PUT", "/api/subjects/psychology")
+    for method, path in [("POST", "/api/subjects/drafts"), ("GET", "/api/subjects/estimate"),
+                         ("GET", "/api/subjects/drafts/astronomy"), ("PATCH", "/api/subjects/drafts/astronomy"),
+                         ("POST", "/api/subjects/drafts/astronomy/add")]:
+        assert not cloud_allows(method, path), (method, path)
