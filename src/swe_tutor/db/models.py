@@ -345,6 +345,9 @@ class StudySession(Base):
     # Queue of planned steps plus diagnostic state; see engine.session_planner / engine.diagnostic.
     state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # The subject it was in (each subject is its own space, scope.py); None for one that spanned
+    # several. Sessions from before subjects were all software engineering's.
+    subject_id: Mapped[str | None] = mapped_column(String, nullable=True, server_default="swe")
 
 
 class Lesson(Base):
@@ -497,6 +500,10 @@ class LLMCall(Base):
     # How long the call took, so slow purposes (e.g. grading while you wait) can be found.
     duration_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    # The subject the call was for (its topic's, else the request's: scope.py), so spend can be
+    # counted per subject; None for one about no subject. Calls from before subjects: software
+    # engineering's.
+    subject_id: Mapped[str | None] = mapped_column(String, nullable=True, server_default="swe")
 
 
 class Catchup(Base):

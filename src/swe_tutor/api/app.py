@@ -15,6 +15,7 @@ from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
 from swe_tutor.db.base import init_engine, session_scope
 from swe_tutor.engine import leetcode, prepare, scheduler
 from swe_tutor.llm.client import BudgetExceeded, LLMError, NoAPIKey, NoCredits, Refused
+from swe_tutor.scope import SubjectScope
 
 log = logging.getLogger(__name__)
 
@@ -175,6 +176,7 @@ SLOW_PAGE_QUERIES = 60
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Personal Tutor", lifespan=lifespan)
+    app.add_middleware(SubjectScope)  # the subject the request is in (scope.py)
     @app.middleware("http")
     async def query_cost(request: Request, call_next):
         from swe_tutor.db import metrics

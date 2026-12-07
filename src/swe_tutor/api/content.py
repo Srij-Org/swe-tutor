@@ -218,9 +218,9 @@ def list_goals(db: Session = Depends(get_db)) -> dict[str, Any]:
     automatic = [{"kind": "codebase", "name": r.name, "link": f"/codebases/{r.slug}",
                   "topics": [row(t) for t in codebase.concept_topics(g, r)]} for r in codebase.active(db)]
     automatic += [{"kind": "application", "name": f"{a.company}: {a.role}", "link": f"/interviews/{a.id}",
-                   "topics": [row(t) for t in interview.focus_topics(a) if t in g.topics]}
+                   "topics": [row(t) for t in interview.focus_topics(a) if g.in_scope(t)]}
                   for a in interview.active(db) if not interview.is_own(a)]
-    return {"own": [row(t) for t in get_setting(db, "goals") or [] if t in g.topics],
+    return {"own": [row(t) for t in get_setting(db, "goals") or [] if g.in_scope(t)],
             "automatic": [a for a in automatic if a["topics"]]}
 
 

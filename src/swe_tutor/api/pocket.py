@@ -22,9 +22,9 @@ router = APIRouter()
 def pocket_today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     graph = load_graph(db)
     due, mac_only = sess.pocket_units(db, graph)
-    open_session = db.scalars(select(StudySession).where(StudySession.ended_at.is_(None),
-                                                         StudySession.kind == "pocket")
-                              .order_by(StudySession.started_at.desc())).first()
+    open_session = db.scalars(sess.in_subject(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind == "pocket")
+        .order_by(StudySession.started_at.desc()), graph)).first()
     upcoming = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due > datetime.now(UTC))
                                       .order_by(ReviewUnit.due).limit(50)) if graph.active(u.topic_id)]
     early = sess.early_units(db, graph, {u.topic_id for u in due})
