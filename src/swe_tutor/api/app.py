@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from swe_tutor.api import codebases, content, interviews, learn, meta, pocket
+from swe_tutor.api import codebases, content, interviews, learn, meta, pocket, subjects
 from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
@@ -199,6 +199,7 @@ def create_app() -> FastAPI:
     app.include_router(content.router, prefix="/api")
     app.include_router(interviews.router, prefix="/api")
     app.include_router(codebases.router, prefix="/api")
+    app.include_router(subjects.router, prefix="/api")
 
     @app.exception_handler(MacOnly)
     async def mac_only(_r: Request, e: MacOnly):

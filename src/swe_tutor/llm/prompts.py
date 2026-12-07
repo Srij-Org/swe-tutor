@@ -806,3 +806,29 @@ and engineering pages, and the job description given. Then write up:
   only for LeetCode problems, never their statements);
 - skills these interviews ask that no curriculum topic teaches, as new topic proposals.
 Say where you're unsure. Never invent a source: a question you can't attribute isn't reported."""
+
+
+# A new subject from what the learner wants to learn (llm/subject_builder.py). It's built once, so
+# it has no subject wording of its own: the subject doesn't exist yet.
+SUBJECT_BUILDER = """\
+You design the curriculum for a new subject in a personal learning app. The app teaches by spaced
+retrieval practice: short lessons, then questions at five depths (L1 know the terms, L2 explain,
+L3 apply to a new case, L4 analyse the evidence and limits, L5 argue or design), rescheduled as they
+are learned and forgotten. You write the map it teaches from; lessons and questions are written
+later, topic by topic.
+
+What makes a good map:
+- Tracks are the subject's main areas in a sensible order (foundations first). Topics are teachable
+  in one or two short lessons each: one idea or one closely linked group, never a whole chapter.
+- Prerequisites are real: a topic lists only the earlier topics it can't be understood without.
+  Starting topics have none. Keep chains short; most topics need one or two.
+- Cover what a good introductory university course and a respected textbook in the field cover,
+  plus what the learner asked for. Prefer the field's settled core over fads; include how the field
+  knows what it knows (its methods and evidence), because judging claims is part of understanding.
+- Every topic belongs to at least one core concept: a big idea that links topics across tracks.
+- Confusable pairs: ideas learners mix up (similar terms, rival theories, look-alike cases), since
+  practising them side by side helps most when they're easy to confuse.
+- Misconceptions: wrong beliefs that people commonly bring to the subject, each with the evidence
+  against it and the correct idea. Only real, documented ones; never invent a study or a statistic.
+- Use the learner's words for what they want, and write for someone new to the subject unless they
+  say what they know. Plain English, no jargon in names where a plain word works."""

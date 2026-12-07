@@ -43,6 +43,7 @@ export const PURPOSES: [string, string][] = [
   ['projects', 'Project proposals'],
   ['code_review', 'Code reviews'],
   ['curriculum_research', 'Curriculum research'],
+  ['subject_builder', 'Drafting a new subject'],
   ['breakdown', "Breaking a question into its ideas ('New to me')"],
   ['catchup_plan', 'Planning catch-ups and new topics'],
   ['note_check', 'Checking your notes for accuracy'],
