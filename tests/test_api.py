@@ -731,3 +731,22 @@ def test_shelving_takes_known_tracks_only(client):
         == 200
     )
     assert client.put("/api/settings", json={"settings": {"shelved_tracks": ["no-such-track"]}}).status_code == 400
+
+
+def test_open_in_obsidian_explains_an_unknown_vault_instead_of_opening(client, monkeypatch, tmp_path):
+    import sys
+
+    from swe_tutor import desktop
+    from tests.test_desktop import _obsidian_knows as obsidian_knows
+
+    opened = []
+    monkeypatch.setattr(desktop, "open_uri", lambda uri, platform=sys.platform: opened.append(uri))
+    obsidian_knows(monkeypatch, tmp_path, tmp_path / "SWE Brain (moved)")
+    status = client.get("/api/status").json()
+    assert "Open folder as vault" in status["vault_obsidian"]
+    r = client.post("/api/vault/open", json={})
+    assert r.status_code == 400 and "Open folder as vault" in r.json()["detail"] and opened == []
+
+    obsidian_knows(monkeypatch, tmp_path, tmp_path / "SWE Brain")
+    assert client.get("/api/status").json()["vault_obsidian"] is None
+    assert client.post("/api/vault/open", json={}).status_code == 200 and len(opened) == 1

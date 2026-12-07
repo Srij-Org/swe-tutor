@@ -89,6 +89,22 @@ describe('unsaved settings', () => {
   })
 })
 
+describe('Obsidian vault', () => {
+  it("says when Obsidian hasn't opened the vault, and Open in Obsidian shows why beside the button", async () => {
+    const why = "Obsidian hasn't opened this folder as a vault yet. Choose Open folder as vault."
+    statusExtra = { vault_obsidian: why }
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+      url.endsWith('/vault/open')
+        ? new Response(JSON.stringify({ detail: why, code: 'bad_request' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+        : real(url, init)))
+    showPage()
+    expect(await screen.findByText(why)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Obsidian' }))
+    await waitFor(() => expect(screen.getAllByText(why)).toHaveLength(2))
+  })
+})
+
 describe('Spending', () => {
   it('shows what Claude cost beside the budget, and nothing about your plan', async () => {
     showPage()

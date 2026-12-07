@@ -1113,6 +1113,8 @@ export type StatusData = {
   vault_exists: boolean
   /** Why the Obsidian vault couldn't be written, if it couldn't. */
   vault_error: string | null
+  /** Why "Open in Obsidian" can't work yet: Obsidian hasn't opened the vault folder. */
+  vault_obsidian?: string | null
   onboarded: boolean
   budget: Budget
   /** local: the app on your computer. cloud: the phone's deployment (reviews only). */

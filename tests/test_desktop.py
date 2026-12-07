@@ -105,3 +105,47 @@ def test_onedrive_and_dropbox_conflict_copies_are_found(tmp_path: Path):
         "Topics/Loops 2.md",
         "Topics/Loops-DESKTOP-4F2K9JQ.md",
     ]
+
+
+@pytest.mark.parametrize(
+    ("platform", "tail"),
+    [
+        ("darwin", "Library/Application Support/obsidian/obsidian.json"),
+        ("linux", ".config/obsidian/obsidian.json"),
+    ],
+)
+def test_obsidian_keeps_its_vault_list_in_the_os_config_folder(monkeypatch, platform, tail):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert desktop.obsidian_config_file(platform) == Path.home() / tail
+
+
+def _obsidian_knows(monkeypatch, tmp_path: Path, *folders: Path) -> None:
+    import json
+
+    config = tmp_path / "obsidian.json"
+    config.write_text(json.dumps({"vaults": {f"id{i}": {"path": str(f)} for i, f in enumerate(folders)}}))
+    monkeypatch.setattr(desktop, "OBSIDIAN_CONFIG", config)
+
+
+def test_a_vault_obsidian_has_never_opened_is_explained(monkeypatch, tmp_path: Path):
+    vault = tmp_path / "SWE Brain"
+    _obsidian_knows(monkeypatch, tmp_path, tmp_path / "SWE Brain (moved)")
+    problem = desktop.obsidian_problem(vault)
+    assert problem and "Open folder as vault" in problem and str(vault) in problem
+
+
+def test_a_vault_obsidian_knows_is_fine(monkeypatch, tmp_path: Path):
+    vault = tmp_path / "SWE Brain"
+    vault.mkdir()
+    _obsidian_knows(monkeypatch, tmp_path, tmp_path / "other", vault)
+    assert desktop.obsidian_problem(vault) is None
+
+
+def test_no_obsidian_list_means_nothing_to_say(monkeypatch, tmp_path: Path):
+    # Not installed, never opened, or a list we can't read: say nothing rather than guess.
+    monkeypatch.setattr(desktop, "OBSIDIAN_CONFIG", tmp_path / "missing.json")
+    assert desktop.obsidian_problem(tmp_path / "SWE Brain") is None
+    (tmp_path / "bad.json").write_text("{not json")
+    monkeypatch.setattr(desktop, "OBSIDIAN_CONFIG", tmp_path / "bad.json")
+    assert desktop.obsidian_problem(tmp_path / "SWE Brain") is None
+

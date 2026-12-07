@@ -39,6 +39,17 @@ def obsidian_uri(rel_path: str) -> str:
     return f"obsidian://open?vault={quote(vault)}&file={quote(rel_path.removesuffix('.md'))}"
 
 
+def obsidian_problem() -> str | None:
+    """Why the vault's obsidian:// links would fail on this computer (desktop.obsidian_problem). Nothing
+    to check on the phone, or when the vault is named by hand because its folder is elsewhere."""
+    from swe_tutor import desktop
+
+    s = get_settings()
+    if cloud() or s.vault_name_override:
+        return None
+    return desktop.obsidian_problem(s.vault_dir)
+
+
 @router.get("/status")
 def status(db: Session = Depends(get_db)) -> dict[str, Any]:
     from swe_tutor.vault.writer import vault_error
@@ -56,6 +67,8 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         "vault_name": s.vault_name,
         "vault_exists": vault_exists,
         "vault_error": vault_error(),
+        # Obsidian hasn't opened the vault folder, so its links say "Vault not found".
+        "vault_obsidian": obsidian_problem(),
         "onboarded": bool(get_setting(db, "onboarded")),
         "budget": budget_status(),
         "mode": s.mode,
@@ -83,12 +96,19 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     # A codebase's own topics are started from its page, not suggested here.
     full = [f for f in compute_frontier(graph, edges, goals=steer.goals) if not is_repo_track(f.track_id)]
     wip = study.open_topics(db, [f for f in full if (f.topic_id, f.level) not in resting])
-    frontier = [f for f in full
-                if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)][:6]
+    frontier = [
+        f
+        for f in full
+        if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)
+    ][:6]
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
     open_session = db.scalars(
-        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
-                                   StudySession.kind.not_in(("pocket", "interview")))
+        select(StudySession)
+        .where(
+            StudySession.ended_at.is_(None),
+            StudySession.started_at >= now - timedelta(hours=12),
+            StudySession.kind.not_in(("pocket", "interview")),
+        )
         .order_by(StudySession.started_at.desc())
     ).first()
     # Get the session you're about to resume or start ready while you look at this page.
@@ -96,13 +116,30 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         bg.add_task(prepare.prepare_session, open_session.id)
     else:
         bg.add_task(prepare.prepare_planned)
-    diagnosed = sorted({s.track_id for s in db.scalars(select(StudySession).where(
-        StudySession.kind == "diagnostic", StudySession.ended_at.is_not(None))) if s.track_id})
+    diagnosed = sorted(
+        {
+            s.track_id
+            for s in db.scalars(
+                select(StudySession).where(StudySession.kind == "diagnostic", StudySession.ended_at.is_not(None))
+            )
+            if s.track_id
+        }
+    )
     project = db.scalars(select(Project).where(Project.status == "active")).first()
     next_milestone = next((m for m in project.milestones if m.status != "done"), None) if project else None
     # With no active project, the next one on the path that's open to start.
-    path_next = None if project else next(
-        (p for p in project_path.path_status(db, graph, get_settings().curriculum_dir) if p["state"] == "available"), None)
+    path_next = (
+        None
+        if project
+        else next(
+            (
+                p
+                for p in project_path.path_status(db, graph, get_settings().curriculum_dir)
+                if p["state"] == "available"
+            ),
+            None,
+        )
+    )
     return {
         "streak": stats.streak(db),
         "minutes_today": stats.minutes_on(db, datetime.now().astimezone().date()),
@@ -112,39 +149,74 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "due_tomorrow": due_tomorrow,
         # The depth plan's limit on open topics: at it, sessions take started topics deeper.
         "wip": {"open": wip[0], "limit": wip[1], "paused": wip[0] >= wip[1]} if wip else None,
-        "frontier": [{"topic_id": f.topic_id, "name": graph.topics[f.topic_id].name, "level": f.level,
-                      "target": graph.topics[f.topic_id].target_level,
-                      "track": graph.tracks[f.track_id].name, "in_progress": f.in_progress,
-                      "toward_goal": f.toward_goal} for f in frontier],
-        "goals": [{"id": g, "name": graph.topics[g].name, "edge": edges.get(g, 0), "target": graph.topics[g].target_level,
-                   "to_go": len(path_to(graph, edges, g))} for g in goals],
+        "frontier": [
+            {
+                "topic_id": f.topic_id,
+                "name": graph.topics[f.topic_id].name,
+                "level": f.level,
+                "target": graph.topics[f.topic_id].target_level,
+                "track": graph.tracks[f.track_id].name,
+                "in_progress": f.in_progress,
+                "toward_goal": f.toward_goal,
+            }
+            for f in frontier
+        ],
+        "goals": [
+            {
+                "id": g,
+                "name": graph.topics[g].name,
+                "edge": edges.get(g, 0),
+                "target": graph.topics[g].target_level,
+                "to_go": len(path_to(graph, edges, g)),
+            }
+            for g in goals
+        ],
         # Interview prep: a drill suggestion per active application (engine/interview.py).
         "interviews": interview.today_cards(db, applications),
         # Codebases you're studying, each with a Study button (engine/codebase.py).
         "codebases": [codebase.summary(db, graph, r, edges) for r in codebase.active(db)] if not cloud() else [],
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
-        if open_session else None,
+        if open_session
+        else None,
         "diagnosed_tracks": diagnosed,
-        "tracks": [{"id": t.id, "name": t.name} for t in sorted(graph.shown().tracks.values(), key=lambda t: t.order_index)
-                   if not is_repo_track(t.id) and not is_drill_track(t.id)],
+        "tracks": [
+            {"id": t.id, "name": t.name}
+            for t in sorted(graph.shown().tracks.values(), key=lambda t: t.order_index)
+            if not is_repo_track(t.id) and not is_drill_track(t.id)
+        ],
         "leetcode_due": len(leetcode.due_resolves(db)),
         "leetcode_next": [leetcode.as_dict(p, reach) for p in leetcode.recommended(db, reach, 3)],
-        "project": {"id": project.id, "title": project.title,
-                    "next_milestone": next_milestone.title if next_milestone else None,
-                    "milestone_description": next_milestone.description if next_milestone else "",
-                    "milestone_acceptance": next_milestone.acceptance if next_milestone else [],
-                    "milestones_done": sum(m.status == "done" for m in project.milestones),
-                    "milestones_total": len(project.milestones)} if project else None,
+        "project": {
+            "id": project.id,
+            "title": project.title,
+            "next_milestone": next_milestone.title if next_milestone else None,
+            "milestone_description": next_milestone.description if next_milestone else "",
+            "milestone_acceptance": next_milestone.acceptance if next_milestone else [],
+            "milestones_done": sum(m.status == "done" for m in project.milestones),
+            "milestones_total": len(project.milestones),
+        }
+        if project
+        else None,
         "path_next": {k: path_next[k] for k in ("key", "title", "pitch", "est_hours")} if path_next else None,
         "budget": budget_status(),
         "api_key": claude_ready(db),  # Claude can be asked: a key or the subscription
         "onboarded": bool(get_setting(db, "onboarded")),
-        "topics_done": sum(1 for t, e in edges.items() if t in graph.shown().topics and e >= graph.topics[t].target_level),
+        "topics_done": sum(
+            1 for t, e in edges.items() if t in graph.shown().topics and e >= graph.topics[t].target_level
+        ),
         "topics_total": len(graph.shown().topics),
         "pace": pace.week(db, now),
-        "resting": [{"topic_id": t, "name": graph.topics[t].name, "level": lvl, "until": r.until.isoformat(),
-                     "reason": r.reason} for (t, lvl), r in sorted(resting.items(), key=lambda kv: kv[1].until)
-                    if t in graph.topics],
+        "resting": [
+            {
+                "topic_id": t,
+                "name": graph.topics[t].name,
+                "level": lvl,
+                "until": r.until.isoformat(),
+                "reason": r.reason,
+            }
+            for (t, lvl), r in sorted(resting.items(), key=lambda kv: kv[1].until)
+            if t in graph.topics
+        ],
     }
 
 
@@ -159,8 +231,12 @@ def pulse(db: Session = Depends(get_db)) -> dict[str, Any]:
     ready = [f for f in compute_frontier(graph, edges) if not is_repo_track(f.track_id)]
     nxt = ready[0] if ready else None
     open_session = db.scalars(
-        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at >= now - timedelta(hours=12),
-                                   StudySession.kind.not_in(("pocket", "interview")))
+        select(StudySession)
+        .where(
+            StudySession.ended_at.is_(None),
+            StudySession.started_at >= now - timedelta(hours=12),
+            StudySession.kind.not_in(("pocket", "interview")),
+        )
         .order_by(StudySession.started_at.desc())
     ).first()
     return {
@@ -170,11 +246,22 @@ def pulse(db: Session = Depends(get_db)) -> dict[str, Any]:
         "weekly_target_minutes": get_setting(db, "weekly_target_minutes"),
         "onboarded": bool(get_setting(db, "onboarded")),
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
-        if open_session else None,
+        if open_session
+        else None,
         "ready": len(ready),  # topics you could start or take further now
-        "frontier": [{"topic_id": nxt.topic_id, "name": graph.topics[nxt.topic_id].name, "level": nxt.level,
-                      "target": graph.topics[nxt.topic_id].target_level, "track": graph.tracks[nxt.track_id].name,
-                      "in_progress": nxt.in_progress, "toward_goal": nxt.toward_goal}] if nxt else [],
+        "frontier": [
+            {
+                "topic_id": nxt.topic_id,
+                "name": graph.topics[nxt.topic_id].name,
+                "level": nxt.level,
+                "target": graph.topics[nxt.topic_id].target_level,
+                "track": graph.tracks[nxt.track_id].name,
+                "in_progress": nxt.in_progress,
+                "toward_goal": nxt.toward_goal,
+            }
+        ]
+        if nxt
+        else [],
     }
 
 
@@ -285,8 +372,10 @@ def clean_key(raw: str) -> str:
     if not key:
         raise ValueError("Paste your API key first.")
     if not key.startswith("sk-ant-") or not re.fullmatch(r"[A-Za-z0-9_\-]+", key):
-        raise ValueError("That doesn't look like an Anthropic API key: they start with sk-ant- and have no spaces. "
-                         "Copy it again from the Claude Console.")
+        raise ValueError(
+            "That doesn't look like an Anthropic API key: they start with sk-ant- and have no spaces. "
+            "Copy it again from the Claude Console."
+        )
     return key
 
 
@@ -337,8 +426,11 @@ def reminder(request: Request, db: Session = Depends(get_db)) -> Response:
     from swe_tutor.engine import forecast
 
     ics = forecast.reminder_ics(get_setting(db, "reminder_time") or "19:00", str(request.base_url))
-    return Response(ics, media_type="text/calendar",
-                    headers={"Content-Disposition": 'attachment; filename="swe-tutor-reminder.ics"'})
+    return Response(
+        ics,
+        media_type="text/calendar",
+        headers={"Content-Disposition": 'attachment; filename="swe-tutor-reminder.ics"'},
+    )
 
 
 @router.get("/stats")
@@ -377,11 +469,14 @@ def vault_sync(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.post("/vault/open")
 def vault_open(body: dict[str, str]) -> dict[str, str]:
     """Open a note (or the vault) in the Obsidian app."""
-    from swe_tutor.desktop import open_uri
+    from swe_tutor import desktop
 
+    problem = obsidian_problem()
+    if problem:  # opening would only show Obsidian's "Vault not found"
+        raise ValueError(problem)
     uri = obsidian_uri(body.get("path", "00 Dashboard.md"))
     try:
-        open_uri(uri)
+        desktop.open_uri(uri)
     except OSError:  # no app registered for obsidian:// (Obsidian not installed): the page shows the link
         log.warning("couldn't open %s", uri)
     return {"uri": uri}
