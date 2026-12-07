@@ -59,6 +59,7 @@ EFFORT: dict[str, str] = {
     "projects": "high",
     "code_review": "high",
     "curriculum_research": "high",
+    "subject_builder": "high",
     "breakdown": "low",
     "catchup_plan": "medium",
     "note_check": "low",
@@ -89,7 +90,7 @@ EFFORT: dict[str, str] = {
 
 # Purposes that stop working once the monthly budget is spent. Studying (grading, tutoring,
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.
-NON_ESSENTIAL = {"misconception_match", "resources", "resources_extract", "projects", "code_review", "curriculum_research", "interview_research",
+NON_ESSENTIAL = {"misconception_match", "resources", "resources_extract", "projects", "code_review", "curriculum_research", "subject_builder", "interview_research",
                  "interview_structure", "interview_own", "open_book", "codebase_topup",
                  "code_notes"}
 

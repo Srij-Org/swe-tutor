@@ -503,3 +503,67 @@ class InterviewProfileDraft(BaseModel):
     sources: list[str] = Field(description="URLs of the sources used")
     proposals: list[TopicProposal] = Field(description="Skills these interviews ask that no curriculum topic teaches "
                                            "([] if none)")
+
+
+# ---------------------------------------------------------------- a new subject (llm/subject_builder.py)
+
+
+class DraftPrereq(BaseModel):
+    id: str = Field(description="A topic id from this subject")
+    level: int = Field(description="Depth that topic must reach first: 1 (knows the terms) or 2 (can explain it)")
+
+
+class DraftTopic(BaseModel):
+    id: str = Field(description="Lowercase, starting with the subject's prefix and a hyphen, e.g. 'ast-orbits'")
+    name: str = Field(description="Short title, 1-5 words, unique in the subject")
+    summary: str = Field(description="One sentence: what the topic covers")
+    prereqs: list[DraftPrereq] = Field(description="Topics needed first (only earlier ones; [] for a starting topic)")
+    key_terms: list[str] = Field(description="3-6 key terms or ideas the topic's questions test")
+    target_level: int = Field(description="Depth at which it counts as done: 2 (explain), 3 (apply) or 4 (analyse)")
+
+
+class DraftTrack(BaseModel):
+    id: str = Field(description="Lowercase, starting with the subject's prefix and a hyphen")
+    name: str
+    description: str = Field(description="One or two sentences")
+    practice: Literal["", "numbers"] = Field(description="'numbers' when the track's topics involve calculating, else ''")
+    topics: list[DraftTopic]
+
+
+class DraftConcept(BaseModel):
+    id: str = Field(description="Lowercase, starting with the subject's prefix and 'c-', e.g. 'astc-gravity'")
+    name: str = Field(description="A big idea that cuts across topics; never the same as a topic's name")
+    definition: str = Field(description="One or two plain sentences")
+    topics: list[str] = Field(description="Topic ids that use it")
+
+
+class DraftPair(BaseModel):
+    id: str
+    anchor: str = Field(description="The topic id the pair is practised from; each topic anchors at most one pair")
+    topics: list[str] = Field(description="1-2 topic ids the ideas come from (including the anchor)")
+    labels: list[str] = Field(description="2-3 easily confused ideas, each a short noun phrase")
+    confused: str = Field(description="One sentence: why people mix them up")
+
+
+class DraftMisconception(BaseModel):
+    id: str
+    topics: list[str] = Field(description="Topic ids it belongs to")
+    belief: str = Field(description="The wrong idea, as someone holding it would say it")
+    why: str = Field(description="Why it's wrong: the evidence or reasoning against it")
+    correct: str = Field(description="What's true instead")
+
+
+class SubjectDraft(BaseModel):
+    name: str = Field(description="The subject's name, e.g. 'Astronomy'")
+    description: str = Field(description="One sentence for the learner")
+    style: Literal["theory", "hands-on"] = Field(
+        description="'theory' when understanding is shown by explaining and applying ideas; 'hands-on' only "
+                    "when answers can be run or calculated and checked (code, maths)")
+    field: str = Field(description="The adjective in 'a personal <field> tutor', lowercase, e.g. 'astronomy'")
+    goal: str = Field(description="The learner's goal in one first-person sentence")
+    prefix: str = Field(description="2-4 lowercase letters that start every id in the subject, e.g. 'ast'")
+    starts: list[str] = Field(description="1-3 track ids a beginner could start with")
+    tracks: list[DraftTrack]
+    concepts: list[DraftConcept]
+    contrasts: list[DraftPair]
+    misconceptions: list[DraftMisconception]

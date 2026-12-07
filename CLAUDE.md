@@ -80,6 +80,9 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   the full graph. Theory subjects (`subjects.theory_tracks()`, no queries) get their own kinds
   (`generate.THEORY_KINDS`, incl. `critique`/`argue`) and rules in the request, never the system prompt;
   `misconceptions.yaml` feeds them (`curriculum/misbeliefs.py`). Topic names are unique across subjects.
+  New subjects: Claude drafts them (`llm/subject_builder.py`, `api/subjects.py`, drafts in
+  `data/subject-drafts/`) or the `subject-profile` skill writes them; both pass
+  `curriculum/check.check_subject` (`python -m swe_tutor.curriculum.check <dir>`).
 - **Curriculum**: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core
   concept); `tests/test_curriculum.py` validates both, and `curriculum/contrasts.yaml` (confusable pairs,
   one per anchor topic, for the `contrast` kind). Track ids that get special question kinds are

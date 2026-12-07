@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
         "projects": OPUS,
         "code_review": OPUS,
         "curriculum_research": OPUS,
+        "subject_builder": OPUS,  # drafting a new subject's map (llm/subject_builder.py)
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")
         "catchup_plan": OPUS,  # mapping those ideas to topics, or designing new ones
         "note_check": SONNET,  # is a note in your own words accurate?

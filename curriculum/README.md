@@ -73,6 +73,20 @@ misconceptions:
 
 `tests/test_theory_learning.py` checks the psychology pack's files (`misbeliefs.problems`).
 
+### Adding a subject
+
+Check any subject folder (ids, names and concept names unique beside every other subject,
+prerequisites, cycles, concept coverage, pairs, misconceptions, starts) with:
+
+```bash
+uv run python -m swe_tutor.curriculum.check data/subjects/<id>
+```
+
+Two ways to write one. In the app, Claude drafts it from what you want to learn
+(`llm/subject_builder.py`, `api/subjects.py`): the draft sits in `data/subject-drafts/<slug>/`
+until you add it, which moves it to `data/subjects/<slug>/` and switches it on. In Claude Code, the
+`subject-profile` skill writes it straight to `data/subjects/<id>/` and runs the check.
+
 ## A track
 
 ```yaml
