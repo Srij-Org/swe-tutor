@@ -35,6 +35,26 @@ class Graph:
     # How much of your time each subject gets when you study several (the `subject_weights`
     # setting): a multiplier on its topics' priority on the frontier. 1 when not set.
     subject_weights: dict[str, float] = field(default_factory=dict)
+    # The subject this graph is scoped to (scope.py: the subject a request is in): every other
+    # subject's tracks are idle. None: every subject you're studying.
+    subject: str | None = None
+
+    def studying(self) -> str | None:
+        """The one subject this graph is about: its scope, or the only subject you're studying.
+        None when it spans several (a session started with no scope)."""
+        if self.subject:
+            return self.subject
+        ids = {t.subject_id or SWE_ID for k, t in self.tracks.items() if k not in self.idle}
+        return next(iter(ids)) if len(ids) == 1 else None
+
+    def in_scope(self, topic_id: str) -> bool:
+        """A topic in the curriculum and in a subject you're in (shelved or not): what pages list."""
+        topic = self.topics.get(topic_id)
+        return topic is not None and topic.track_id not in self.idle
+
+    def scope_topics(self) -> list[str] | None:
+        """The topics `in_scope`, for a query's filter; None when every topic is (nothing to filter)."""
+        return [t for t in self.topics if self.in_scope(t)] if self.idle else None
 
     def weight_of(self, topic_id: str) -> float:
         topic = self.topics.get(topic_id)
@@ -61,7 +81,8 @@ class Graph:
         return Graph(topics=topics, tracks={k: t for k, t in self.tracks.items() if k not in self.idle},
                      prereqs={k: keep(v) for k, v in self.prereqs.items() if k in topics},
                      dependents={k: keep(v) for k, v in self.dependents.items() if k in topics},
-                     shelved=self.shelved, parked=self.parked, idle=self.idle, subject_weights=self.subject_weights)
+                     shelved=self.shelved, parked=self.parked, idle=self.idle, subject_weights=self.subject_weights,
+                     subject=self.subject)
 
     def ancestors(self, topic_id: str) -> set[str]:
         """All transitive prerequisites (excluding the topic itself)."""
@@ -92,16 +113,25 @@ class Graph:
         )
 
 
-def load_graph(db: Session) -> Graph:
+def load_graph(db: Session, subject: str | None = None) -> Graph:
+    """The knowledge graph, scoped to `subject` (default: the subject the request is in, scope.py)
+    when that's one you're studying: the other subjects' tracks are idle, as if switched off."""
+    from swe_tutor import scope
+
     topics = {t.id: t for t in db.scalars(select(Topic))}
     tracks = {t.id: t for t in db.scalars(select(Track))}
     keys = ("shelved_tracks", "parked_topics", "active_subjects", "subject_weights")
     chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
     studying = set(chosen.get("active_subjects") or [SWE_ID])
+    subject = subject or scope.requested()
+    if subject in studying:
+        studying = {subject}
+    else:
+        subject = None
     graph = Graph(topics=topics, tracks=tracks, shelved=set(chosen.get("shelved_tracks") or []),
                   parked=set(chosen.get("parked_topics") or []),
                   idle={t.id for t in tracks.values() if (t.subject_id or SWE_ID) not in studying},
-                  subject_weights=dict(chosen.get("subject_weights") or {}))
+                  subject_weights=dict(chosen.get("subject_weights") or {}), subject=subject)
     for p in db.scalars(select(Prerequisite)):
         edge = Edge(p.prereq_id, p.topic_id, p.required_level, p.weight)
         graph.prereqs.setdefault(p.topic_id, []).append(edge)

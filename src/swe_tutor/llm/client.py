@@ -12,6 +12,7 @@ Responsibilities:
 import logging
 import time
 from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -21,6 +22,7 @@ import anthropic
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 
+from swe_tutor import scope
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum import subjects
 from swe_tutor.db.base import session_scope
@@ -185,6 +187,19 @@ def _price(model: str, usage: Any) -> float:
     return cost
 
 
+# The subject of the call being made, for its cost log row (LLMCall.subject_id): set when its system
+# prompt is built (`LLMClient._system`, once per call, in the calling thread).
+_call_subject: ContextVar[str | None] = ContextVar("llm_call_subject", default=None)
+
+
+def _subject_of(topic: str | None) -> str | None:
+    """A call's subject: its topic's, else the subject the request is in (scope.py)."""
+    if not topic:
+        return scope.requested()
+    with session_scope() as db:
+        return subjects.of_topic(db, topic)
+
+
 def month_spend() -> float:
     start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     with session_scope() as db:
@@ -254,10 +269,13 @@ class LLM:
         software engineering when there's none) and the learner's own description (the
         `learner_profile` setting) in it."""
         if "{{" not in system:
+            _call_subject.set(_subject_of(topic))
             return system
         with session_scope() as db:
             profile = get_setting(db, "learner_profile") or ""
-            spec = subjects.find(subjects.of_topic(db, topic), db)
+            sid = subjects.of_topic(db, topic)
+            spec = subjects.find(sid, db)
+        _call_subject.set(sid if topic else scope.requested())
         return prompts.with_learner(system, profile, spec)
 
     def _check_budget(self, purpose: str) -> None:
@@ -290,6 +308,7 @@ class LLM:
                 cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
                 ok=not error,
                 error=error[:2000],
+                subject_id=_call_subject.get(),
                 duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
             )
         )

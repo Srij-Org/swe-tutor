@@ -232,7 +232,7 @@ def steering(db: Session, graph: Graph, edges: dict[str, int], apps: list[JobApp
     from swe_tutor.engine import codebase
 
     # Codebases you're studying pull their concepts in too (engine/codebase.py).
-    own = list(dict.fromkeys([g for g in get_setting(db, "goals") or [] if g in graph.topics]
+    own = list(dict.fromkeys([g for g in get_setting(db, "goals") or [] if graph.in_scope(g)]
                              + codebase.concept_goals(db, graph)))
     # ("My questions" is your own collection, not an application: it doesn't steer.)
     apps = [a for a in (active(db) if apps is None else apps) if not is_own(a)]

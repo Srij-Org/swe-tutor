@@ -275,9 +275,13 @@ SUBJECT_WEIGHTS = (0.5, 1.0, 2.0)  # a little, balanced, mostly
 
 def features(db: Any) -> list[str]:
     """The pages only some subjects use (interviews, codebases, ...) that the subjects you're
-    studying have: the nav shows those. No query beyond the setting, unless a subject's files are
+    studying have (the subject you're in, when a request is in one: scope.py): the nav shows those. No query beyond the setting, unless a subject's files are
     missing (the phone), when its row is read."""
+    from swe_tutor import scope
+
+    studying = active(db)
+    asked = scope.requested()  # in one subject's space: only its pages
     out: set[str] = set()
-    for sid in active(db):
+    for sid in [asked] if asked in studying else studying:
         out |= set(find(sid, db).features)
     return sorted(out)

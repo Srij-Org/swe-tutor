@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from swe_tutor.capabilities import caps, cloud
+from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.loader import is_drill_topic, is_drill_track, is_repo_track
 from swe_tutor.db import leases
 from swe_tutor.db.models import (
@@ -881,9 +882,11 @@ def plan_daily(
     from swe_tutor.engine import interview
 
     edges, reach = mastery.topic_edges_and_reach(db)
-    recalls = [r for r in recall_steps(db, edges, consume_recall) if r["topic_id"] in graph.topics]
+    recalls = [r for r in recall_steps(db, edges, consume_recall) if graph.in_scope(r["topic_id"])]
+    # Another subject's reviews are left out in the query, so they never crowd this one's out.
+    due = scheduler.due_units(db, limit=REVIEW_CAP + 50, topics=graph.scope_topics())
     reviews = contrast_reviews(db, graph, [review_step(graph, u) for u in scheduler.interleave(
-        [u for u in scheduler.due_units(db, limit=REVIEW_CAP + 50) if graph.active(u.topic_id)][:REVIEW_CAP], graph)])
+        [u for u in due if graph.active(u.topic_id)][:REVIEW_CAP], graph)])
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
@@ -964,6 +967,11 @@ def end_stale(db: Session) -> int:
     return len(stale)
 
 
+def in_subject(stmt: Any, graph: Graph) -> Any:
+    """`stmt` (a select of StudySession) narrowed to the subject `graph` is scoped to, if any."""
+    return stmt.where(StudySession.subject_id == graph.subject) if graph.subject else stmt
+
+
 def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None,
                 more: bool = False) -> StudySession:
     """A daily session. more: "Keep going" after one (no second coding block today). Never empty:
@@ -971,15 +979,18 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
     from swe_tutor.db.models import Catchup
 
     end_stale(db)  # first, so their re-tests come into this session
-    # One session at a time: starting a new one ends an open one (its answers are kept), rather
-    # than leaving it to linger and plan the same reviews twice.
-    for open_one in db.scalars(
-        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind.not_in(("pocket", "interview")))
-    ):
-        end(db, open_one)
     graph = load_graph(db)
+    # One session at a time in each subject: starting a new one ends an open one (its answers are
+    # kept), rather than leaving it to linger and plan the same reviews twice. Another subject's
+    # waits for you to switch back.
+    for open_one in db.scalars(in_subject(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind.not_in(("pocket", "interview"))),
+        graph,
+    )):
+        end(db, open_one)
     s = StudySession(
         kind="daily",
+        subject_id=graph.studying(),
         state={
             "queue": plan_daily(db, graph, new_topics, minutes=minutes, coding=not more)
             or keep_going_steps(db, graph, minutes or KEEP_GOING_MINUTES),
@@ -1072,13 +1083,14 @@ def start_pocket(db: Session, minutes: int = 10) -> StudySession:
     """A phone review session. It never ends an open Mac session (that waits for you; reviews done
     here drop out of it), only an older phone one."""
     end_stale(db)
-    for open_one in db.scalars(
-        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind == "pocket")
-    ):
-        end(db, open_one)
     graph = load_graph(db)
+    for open_one in db.scalars(in_subject(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind == "pocket"), graph
+    )):
+        end(db, open_one)
     s = StudySession(
         kind="pocket",
+        subject_id=graph.studying(),
         state={
             "queue": plan_pocket(db, graph, minutes),
             "current": None,
@@ -1113,6 +1125,7 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
     level = min(5, edges.get(topic_id, 0) + 1)
     s = StudySession(
         kind="focus",
+        subject_id=subjects.of_topic(db, topic_id),
         state={
             "queue": topic_block(db, topic_id, level),
             "current": None,
@@ -1151,8 +1164,8 @@ LAB_QUESTIONS = 2  # on a learned topic's deepest lab level, plus one on the lev
 
 
 def lab_topics(graph: Graph, lab: str) -> list[Topic]:
-    """The lab's topics, in curriculum order."""
-    return sorted((t for t in graph.topics.values() if t.lab == lab),
+    """The lab's topics in the subjects you're in, in curriculum order."""
+    return sorted((t for t in graph.topics.values() if t.lab == lab and t.track_id not in graph.idle),
                   key=lambda t: (graph.tracks[t.track_id].order_index, t.order_index))
 
 
@@ -1181,10 +1194,13 @@ def start_lab(db: Session, lab: str, minutes: int | None = None) -> StudySession
         raise KeyError(lab)
     steps = plan_lab(db, graph, lab, minutes)
     if not steps:
-        first = lab_topics(graph, lab)[0]
-        raise ValueError(f"Nothing to practise yet: the lab starts with {first.name}, once its prerequisites are learned.")
-    s = StudySession(kind="focus", state={"queue": steps, "current": None, "history": [], "requeued": [],
-                                          "practice_counts": {}, "lab": lab})
+        topics = lab_topics(graph, lab)
+        if not topics:
+            raise ValueError("This lab belongs to another subject: switch to it to practise here.")
+        raise ValueError(f"Nothing to practise yet: the lab starts with {topics[0].name}, once its prerequisites are learned.")
+    s = StudySession(kind="focus", subject_id=subjects.of_topic(db, steps[0].get("topic_id")),
+                     state={"queue": steps, "current": None, "history": [], "requeued": [], "practice_counts": {},
+                            "lab": lab})
     db.add(s)
     db.flush()
     return s
@@ -1210,7 +1226,8 @@ def start_testout(db: Session, topic_id: str) -> StudySession:
         for i in range(TESTOUT_QUESTIONS)
     ]
     s = StudySession(
-        kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}}
+        kind="focus", subject_id=subjects.of_topic(db, topic_id),
+        state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}},
     )
     db.add(s)
     db.flush()
@@ -1274,7 +1291,8 @@ def start_relearn(db: Session, topic_id: str) -> StudySession:
     base = {"topic_id": topic_id, "level": level}
     queue = [{"type": "lesson", "style": "worked", **base}] + [{"type": "practice", **base} for _ in range(3)]
     s = StudySession(
-        kind="focus", state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}}
+        kind="focus", subject_id=subjects.of_topic(db, topic_id),
+        state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}},
     )
     db.add(s)
     db.flush()
@@ -1298,7 +1316,8 @@ def start_diagnostic(
     if from_scratch:
         state["done"] = True
     s = StudySession(
-        kind="diagnostic", track_id=track_id, state={"queue": [], "current": None, "history": [], "diagnostic": state}
+        kind="diagnostic", track_id=track_id, subject_id=subjects.of_topic(db, next(iter((graph.track_topics(track_id) if track_id else None) or topics or []), None)),
+        state={"queue": [], "current": None, "history": [], "diagnostic": state},
     )
     db.add(s)
     db.flush()

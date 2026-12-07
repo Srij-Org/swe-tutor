@@ -12,6 +12,7 @@ its first real test further away, and it never counts as that test.
 """
 
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 from fsrs import Card, Rating, Scheduler
@@ -292,11 +293,15 @@ def knock_out_prerequisites(db: Session, graph: Graph, topic_id: str, when: date
     return done
 
 
-def due_units(db: Session, when: datetime | None = None, limit: int = 50) -> list[ReviewUnit]:
+def due_units(db: Session, when: datetime | None = None, limit: int = 50,
+              topics: Collection[str] | None = None) -> list[ReviewUnit]:
     """Due units, most overdue first, one per topic: its highest due level. Passing that review
-    also reviews the levels below (knock_out_prerequisites), so they aren't asked separately."""
+    also reviews the levels below (knock_out_prerequisites), so they aren't asked separately.
+    topics: only these (the subject you're in), chosen in the query so the limit counts only them."""
     when = when or now_utc()
     stmt = select(ReviewUnit).where(ReviewUnit.due <= when).order_by(ReviewUnit.due)
+    if topics is not None:
+        stmt = stmt.where(ReviewUnit.topic_id.in_(list(topics)))
     top: dict[str, ReviewUnit] = {}
     for u in db.scalars(stmt):
         if u.topic_id not in top or u.level > top[u.topic_id].level:

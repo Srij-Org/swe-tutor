@@ -86,9 +86,12 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     graph = load_graph(db)
     edges, reach = mastery.topic_edges_and_reach(db)
     now = datetime.now(UTC)
-    due = db.query(ReviewUnit).filter(ReviewUnit.due <= now).count()
-    due_tomorrow = db.query(ReviewUnit).filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
-    goals = [g for g in get_setting(db, "goals") or [] if g in graph.topics]
+    units = db.query(ReviewUnit)
+    if (scoped := graph.scope_topics()) is not None:  # only the subject you're in
+        units = units.filter(ReviewUnit.topic_id.in_(scoped))
+    due = units.filter(ReviewUnit.due <= now).count()
+    due_tomorrow = units.filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
+    goals = [g for g in get_setting(db, "goals") or [] if graph.in_scope(g)]
     applications = interview.active(db)
     steer = interview.steering(db, graph, edges, applications)
     resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db)))
@@ -102,15 +105,16 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)
     ][:6]
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
-    open_session = db.scalars(
+    open_session = db.scalars(study.in_subject(
         select(StudySession)
         .where(
             StudySession.ended_at.is_(None),
             StudySession.started_at >= now - timedelta(hours=12),
             StudySession.kind.not_in(("pocket", "interview")),
         )
-        .order_by(StudySession.started_at.desc())
-    ).first()
+        .order_by(StudySession.started_at.desc()),
+        graph,
+    )).first()
     # Get the session you're about to resume or start ready while you look at this page.
     if open_session is not None:
         bg.add_task(prepare.prepare_session, open_session.id)
@@ -230,15 +234,16 @@ def pulse(db: Session = Depends(get_db)) -> dict[str, Any]:
     now = datetime.now(UTC)
     ready = [f for f in compute_frontier(graph, edges) if not is_repo_track(f.track_id)]
     nxt = ready[0] if ready else None
-    open_session = db.scalars(
+    open_session = db.scalars(study.in_subject(
         select(StudySession)
         .where(
             StudySession.ended_at.is_(None),
             StudySession.started_at >= now - timedelta(hours=12),
             StudySession.kind.not_in(("pocket", "interview")),
         )
-        .order_by(StudySession.started_at.desc())
-    ).first()
+        .order_by(StudySession.started_at.desc()),
+        graph,
+    )).first()
     return {
         "streak": stats.streak(db),
         "minutes_today": stats.minutes_on(db, datetime.now().astimezone().date()),
@@ -440,8 +445,8 @@ def get_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
         "calibration": stats.calibration(db),
         "activity": stats.activity(db),
         "retention": stats.retention(db),
-        "tracks": stats.track_progress(db, graph),
-        "weak_spots": stats.weak_spots(db, graph),
+        "tracks": stats.track_progress(db, graph.shown()),
+        "weak_spots": stats.weak_spots(db, graph.shown()),
         "spend": stats.spend(db),
         "budget": budget_status(),
         "streak": stats.streak(db),
