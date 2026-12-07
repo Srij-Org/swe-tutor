@@ -159,6 +159,8 @@ EXPECTED_SECONDS = {
     "impact": 300,
     "planted_bug": 300,
     "change": 1500,
+    "critique": 600,
+    "argue": 1200,
 }
 
 

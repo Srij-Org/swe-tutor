@@ -1,0 +1,47 @@
+id: psy-social
+name: Social psychology
+description: >
+  How other people shape what we think, feel and do: explaining behaviour, attitudes, conformity
+  and obedience, groups, prejudice, relationships, helping and harming.
+order: 8
+weight: 1.0
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-attribution
+    name: Attribution
+    summary: How people explain behaviour, and the biases in those explanations.
+    prereqs: [psy-science@1]
+    concepts: [dispositional and situational attribution, fundamental attribution error, self-serving bias, actor-observer bias]
+  - id: psy-attitudes
+    name: Attitudes and persuasion
+    summary: How attitudes form and change, cognitive dissonance, and routes to persuasion.
+    prereqs: [psy-attribution@1]
+    concepts: [cognitive dissonance, central and peripheral routes, attitude-behaviour gap, foot-in-the-door]
+  - id: psy-conformity
+    name: Conformity and obedience
+    summary: Asch, Milgram and what they show about social pressure, and how the classic studies are read today.
+    prereqs: [psy-attribution@1, psy-ethics@1]
+    concepts: [Asch conformity studies, normative and informational influence, Milgram obedience studies, situational variation]
+  - id: psy-groups
+    name: Group behaviour
+    summary: How groups change performance and decisions - facilitation, loafing, polarisation, groupthink and bystanders.
+    prereqs: [psy-conformity@1]
+    concepts: [social facilitation, social loafing, group polarisation, groupthink, bystander effect]
+  - id: psy-prejudice
+    name: Prejudice and stereotypes
+    summary: Where stereotypes and prejudice come from, how they're measured, and what reduces them.
+    prereqs: [psy-groups@1]
+    concepts: [stereotypes, in-group favouritism, implicit bias measures, contact hypothesis]
+  - id: psy-relationships
+    name: Attraction and relationships
+    summary: What draws people together and what keeps relationships going.
+    prereqs: [psy-attribution@1]
+    target_level: 2
+    concepts: [proximity and familiarity, similarity, reciprocity, relationship satisfaction]
+  - id: psy-prosocial
+    name: Helping and harming
+    summary: Why people help, and the situational and personal roots of aggression.
+    prereqs: [psy-groups@1]
+    concepts: [altruism and empathy, reciprocity norm, frustration-aggression, media violence debate]

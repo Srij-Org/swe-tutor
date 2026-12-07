@@ -1,0 +1,37 @@
+id: psy-emotion
+name: Emotion, motivation and stress
+description: >
+  What drives behaviour, what emotions are and how they're expressed, and how stress affects
+  health and wellbeing.
+order: 10
+weight: 0.8
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-motivation
+    name: Motivation
+    summary: Drives, incentives, intrinsic and extrinsic motivation, and self-determination.
+    prereqs: [psy-operant@1]
+    concepts: [drive reduction, intrinsic and extrinsic motivation, self-determination theory, overjustification effect]
+  - id: psy-emotion-theories
+    name: Theories of emotion
+    summary: What emotions are and how bodily arousal, appraisal and context combine.
+    prereqs: [psy-nervous-system@1]
+    concepts: [James-Lange theory, Cannon-Bard theory, two-factor theory, appraisal theory]
+  - id: psy-emotion-expression
+    name: Expressing and reading emotion
+    summary: Facial expressions, how universal they are, and detecting deception.
+    prereqs: [psy-emotion-theories@1, psy-sampling@1]
+    concepts: [facial expressions, universality debate, display rules, lie detection]
+  - id: psy-stress
+    name: Stress and health
+    summary: The stress response, how chronic stress affects health, and appraisal of stressors.
+    prereqs: [psy-nervous-system@1]
+    concepts: [stress response, general adaptation syndrome, cortisol, chronic stress]
+  - id: psy-wellbeing
+    name: Coping and wellbeing
+    summary: Ways of coping, social support and what research says makes people happier.
+    prereqs: [psy-stress@1]
+    target_level: 2
+    concepts: [problem- and emotion-focused coping, social support, subjective wellbeing, hedonic adaptation]

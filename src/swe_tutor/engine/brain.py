@@ -51,7 +51,7 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
     """Tracks with how many topics are lit, topics with their heat, and the prerequisite edges.
     A fixed handful of queries, however much history there is."""
     now = now or scheduler.now_utc()
-    g = load_graph(db)
+    g = load_graph(db).shown()
     edges = mastery.topic_edges(db)
     started = started_topics(db)
     states = topic_states(db, g, edges, started)

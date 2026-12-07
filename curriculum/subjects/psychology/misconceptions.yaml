@@ -1,0 +1,194 @@
+# Wrong beliefs most people bring to psychology (curriculum/misbeliefs.py). Lessons open by refuting
+# the ones on their topic; question writers use them for distractors and two_tier reasons.
+# Each: belief (as its holders would say it), why it's wrong, and what's true instead.
+misconceptions:
+  - id: psym-correlation-causation
+    topics: [psy-correlation, psy-research-designs]
+    belief: If two things go together, one must be causing the other.
+    why: Two things can move together because a third factor drives both, because the cause runs the other way, or by chance.
+    correct: Only designs that rule out those explanations, usually experiments with random assignment, support a causal claim.
+  - id: psym-significant-means-big
+    topics: [psy-inference, psy-effect-sizes]
+    belief: A statistically significant result is a large or important effect.
+    why: Significance only says a result would be unlikely if there were no effect; with enough participants a tiny effect is significant.
+    correct: How big an effect is comes from the effect size and its confidence interval, judged against what matters in practice.
+  - id: psym-p-value-meaning
+    topics: [psy-inference]
+    belief: p = .03 means there's a 3% chance the finding is a fluke, or a 97% chance the hypothesis is true.
+    why: A p-value is the probability of data at least this extreme if the null hypothesis were true, not the probability that any hypothesis is true.
+    correct: A small p-value says the data would be surprising with no effect; how likely the hypothesis is also depends on prior evidence.
+  - id: psym-one-study-settles
+    topics: [psy-replication, psy-science]
+    belief: A published study in a good journal shows something is true.
+    why: Single studies, especially small ones, are often false positives; large replication projects found many famous findings were weaker or absent.
+    correct: Confidence comes from findings that replicate, ideally pre-registered and pooled in meta-analyses.
+  - id: psym-common-sense
+    topics: [psy-science]
+    belief: Psychology is just common sense dressed up.
+    why: Common sense often predicts opposite outcomes ("birds of a feather" and "opposites attract") and hindsight makes any result seem obvious.
+    correct: Systematic testing finds which intuitions hold, and many do not.
+  - id: psym-ten-percent
+    topics: [psy-brain-structure, psy-brain-methods]
+    belief: We only use 10% of our brains.
+    why: Brain imaging shows activity throughout the brain over a day, and damage to almost any region has effects.
+    correct: Different regions are more active for different tasks, but all of the brain is used.
+  - id: psym-left-right-brained
+    topics: [psy-brain-structure]
+    belief: People are left-brained (logical) or right-brained (creative).
+    why: Some functions are lateralised, like much of language, but a large study of brain scans found no evidence that individuals rely more on one hemisphere overall (Nielsen et al., 2013).
+    correct: Both hemispheres work together on almost everything; some specialisation exists, not personality types.
+  - id: psym-heritability-individual
+    topics: [psy-genes-behaviour, psy-intelligence-testing]
+    belief: If a trait is 50% heritable, half of each person's trait comes from their genes, and it can't be changed.
+    why: Heritability describes variation across a population in a particular environment, not individuals, and it says nothing about how changeable a trait is.
+    correct: Highly heritable traits can still respond to environment; height is highly heritable and rose across generations with nutrition.
+  - id: psym-memory-recording
+    topics: [psy-false-memory, psy-memory-models]
+    belief: Memory works like a video recording that can be replayed accurately.
+    why: Remembering reconstructs events from fragments and knowledge; misleading questions and later information change what people recall.
+    correct: Memory is usually good for gist but can be wrong in detail, and confident memories can still be false.
+  - id: psym-vivid-means-accurate
+    topics: [psy-false-memory]
+    belief: Vivid, emotional memories, like where you were for shocking news, are accurate.
+    why: Studies tracking such memories over time found they changed as much as ordinary memories while confidence stayed high (Talarico & Rubin, 2003).
+    correct: Emotional memories feel vivid and certain, but feeling certain isn't evidence of accuracy.
+  - id: psym-repressed-memories
+    topics: [psy-false-memory, psy-consciousness]
+    belief: Hypnosis can recover accurate memories that were repressed.
+    why: Hypnosis increases confidence and the amount recalled, including false details, without making memories more accurate.
+    correct: Hypnotically "recovered" memories are unreliable, and suggestive techniques can create false memories.
+  - id: psym-learning-styles
+    topics: [psy-learning-science]
+    belief: People learn best when teaching matches their learning style, such as visual or auditory.
+    why: Studies testing whether matching instruction to a preferred style improves learning have found no such benefit (Pashler et al., 2008).
+    correct: The best way to present material depends on the material; techniques like retrieval practice and spacing help almost everyone.
+  - id: psym-rereading-works
+    topics: [psy-learning-science, psy-retrieval]
+    belief: Rereading and highlighting are good ways to study because the material feels familiar afterwards.
+    why: Familiarity is mistaken for knowing; rereading and highlighting are rated low-utility, while testing yourself and spacing are rated high (Dunlosky et al., 2013).
+    correct: Practise recalling the material, spread out over time, even though it feels harder.
+  - id: psym-negative-reinforcement
+    topics: [psy-operant]
+    belief: Negative reinforcement is another name for punishment.
+    why: Reinforcement always makes a behaviour more likely; "negative" means something unpleasant is taken away, as when buckling a seatbelt stops the beeping.
+    correct: Punishment makes behaviour less likely; negative reinforcement makes it more likely by removing something aversive.
+  - id: psym-punishment-best
+    topics: [psy-operant, psy-observational]
+    belief: Punishment is the most effective way to stop unwanted behaviour.
+    why: Punishment suppresses behaviour only while it's likely, teaches no alternative, and physical punishment models aggression.
+    correct: Reinforcing a better alternative behaviour usually works better and lasts longer.
+  - id: psym-mozart-effect
+    topics: [psy-infancy, psy-intelligence]
+    belief: Playing Mozart to babies makes them smarter.
+    why: The original finding was a brief effect on one spatial task in adults, and meta-analyses found it small and unreliable (Pietschnig et al., 2010).
+    correct: There's no good evidence that listening to classical music raises intelligence.
+  - id: psym-infants-blank
+    topics: [psy-infancy, psy-cognitive-development]
+    belief: Newborns can perceive and understand very little.
+    why: Looking-time studies show infants recognise faces and voices, tell quantities apart and expect objects to keep existing earlier than Piaget thought.
+    correct: Infants have substantial abilities from early on, which develop with experience.
+  - id: psym-storm-and-stress
+    topics: [psy-adolescence]
+    belief: Adolescence is always a time of turmoil and conflict with parents.
+    why: Most adolescents get on reasonably well with their parents; serious turmoil affects a minority.
+    correct: Adolescence brings more risk taking and mood change for many, but severe storm and stress isn't the norm.
+  - id: psym-ageing-decline
+    topics: [psy-ageing]
+    belief: Old age brings decline in every mental ability.
+    why: Processing speed and some fluid abilities decline, but vocabulary and knowledge (crystallised intelligence) hold up or grow, and older adults often report greater emotional wellbeing.
+    correct: Ageing is a mix of losses and stable or improving abilities, with large differences between people.
+  - id: psym-opposites-attract
+    topics: [psy-relationships]
+    belief: Opposites attract.
+    why: People tend to like, and pair with, others similar in attitudes, values and background.
+    correct: Similarity predicts attraction far better than difference.
+  - id: psym-safety-in-numbers
+    topics: [psy-groups, psy-prosocial]
+    belief: The more people who witness an emergency, the more likely someone will help.
+    why: In classic experiments each bystander was less likely to help when others were present (Darley & Latané, 1968), through diffusion of responsibility.
+    correct: Others' presence can make each person less likely to act; the famous Kitty Genovese story that inspired the research was itself exaggerated.
+  - id: psym-milgram-everyone
+    topics: [psy-conformity]
+    belief: Milgram showed that almost everyone will obey orders to harm someone.
+    why: Obedience varied widely across Milgram's variations, from about 65% in the best-known one to far less when the authority was absent or others refused.
+    correct: "Obedience depends heavily on the situation: the authority's presence, closeness to the victim and whether others resist."
+  - id: psym-stanford-prison
+    topics: [psy-conformity, psy-prosocial]
+    belief: The Stanford prison experiment proved that ordinary people given power inevitably become cruel.
+    why: It wasn't a controlled experiment, guards were coached towards toughness, and later analyses questioned what it shows (Le Texier, 2019).
+    correct: It's a vivid demonstration, not strong evidence; situations matter, but the study can't show cruelty is inevitable.
+  - id: psym-venting
+    topics: [psy-emotion-theories, psy-prosocial]
+    belief: Venting anger, like hitting a pillow, gets it out of your system.
+    why: Experiments found people who vented became more aggressive afterwards, not less (Bushman, 2002).
+    correct: Calming down, distraction and reappraisal reduce anger better than venting.
+  - id: psym-lie-detection
+    topics: [psy-emotion-expression]
+    belief: You can tell when someone is lying because they avoid eye contact or fidget.
+    why: Across many studies people detect lies only slightly better than chance (about 54%), and these cues barely differ between liars and truth-tellers (Bond & DePaulo, 2006).
+    correct: There's no reliable behavioural sign of lying, and polygraphs are not accurate enough for confident judgements.
+  - id: psym-power-posing
+    topics: [psy-emotion-expression]
+    belief: Standing in a "power pose" for two minutes raises testosterone and makes you take more risks.
+    why: A large replication found no effect on hormones or risk taking (Ranehill et al., 2015); at most, poses may slightly change how powerful people say they feel.
+    correct: Hormonal and behavioural effects of power posing didn't replicate.
+  - id: psym-willpower-runs-out
+    topics: [psy-motivation]
+    belief: Willpower is a fuel that runs out the more you use it.
+    why: A large multi-lab replication of the classic ego-depletion task found an effect close to zero (Hagger et al., 2016).
+    correct: Whether self-control fades with use is doubtful; beliefs about willpower and motivation seem to matter more.
+  - id: psym-dreams-hidden-meaning
+    topics: [psy-sleep]
+    belief: Dreams have hidden meanings that reveal repressed wishes.
+    why: Freud's interpretations can't be tested, since any dream can be read as fitting the theory.
+    correct: Dreams often draw on recent concerns and experiences; why we dream is still debated, and no theory has strong evidence for hidden symbolism.
+  - id: psym-multiple-intelligences
+    topics: [psy-intelligence]
+    belief: There are many separate intelligences, so being good at one says nothing about the others.
+    why: Scores on very different mental tests correlate positively (the positive manifold), which is why a general factor appears.
+    correct: Specific abilities exist, but they're related; Gardner's eight intelligences lack evidence as independent abilities.
+  - id: psym-iq-fixed
+    topics: [psy-intelligence-testing]
+    belief: IQ tests measure fixed, innate intelligence.
+    why: Average IQ scores rose substantially across the 20th century (the Flynn effect), far too fast for genes, and schooling raises scores.
+    correct: IQ scores are fairly stable and predict outcomes like school success, but they reflect environment as well as genes.
+  - id: psym-type-indicators
+    topics: [psy-personality-assessment, psy-traits]
+    belief: Personality-type tests sort people into accurate types, like introvert or extravert.
+    why: Traits are continuous, most people sit near the middle, and type tests often give a different type on retesting.
+    correct: Trait measures such as the Big Five describe people as positions on dimensions and are more reliable than types.
+  - id: psym-violent-mentally-ill
+    topics: [psy-defining-disorder, psy-schizophrenia]
+    belief: People with mental illness are usually dangerous.
+    why: Most people with mental illness are never violent and are more likely to be victims of violence than perpetrators.
+    correct: The link is small and concentrated in particular circumstances, such as substance misuse; stigma is the larger harm.
+  - id: psym-split-personality
+    topics: [psy-schizophrenia]
+    belief: Schizophrenia means having a split or multiple personality.
+    why: The "split" in the name referred to a split between thought, emotion and behaviour, not between personalities.
+    correct: Schizophrenia involves symptoms like hallucinations, delusions and reduced motivation; it is unrelated to dissociative identity disorder.
+  - id: psym-chemical-imbalance
+    topics: [psy-mood, psy-biomedical]
+    belief: Depression is simply caused by low serotonin, a chemical imbalance.
+    why: Reviews have not found consistent evidence that depression is caused by low serotonin, though the question is still debated (Moncrieff et al., 2022).
+    correct: Depression arises from many interacting causes - biological, psychological and social - and antidepressants can help many people even though the simple serotonin story doesn't hold.
+  - id: psym-ect-barbaric
+    topics: [psy-biomedical]
+    belief: Electroconvulsive therapy is a brutal, outdated treatment that doesn't work.
+    why: Modern ECT is given under anaesthesia with muscle relaxants and is among the most effective treatments for severe depression that hasn't responded to other treatment.
+    correct: ECT has real side effects, especially short-term memory problems, but it is effective for severe cases.
+  - id: psym-therapy-just-talking
+    topics: [psy-treatment-evidence, psy-psychotherapy]
+    belief: Talking therapy is just chatting and doesn't really work.
+    why: Many randomised trials and meta-analyses find psychological therapies help, with effects for common problems like depression and anxiety comparable to medication.
+    correct: Therapy works for many people, though effects are often more modest than early studies suggested and vary by problem and person.
+  - id: psym-vaccines-autism
+    topics: [psy-neurodevelopmental]
+    belief: Vaccines cause autism.
+    why: The study that claimed it was retracted for fraud, and large studies of millions of children found no link.
+    correct: Autism is largely heritable and begins developing before birth; vaccines do not cause it.
+  - id: psym-subliminal-ads
+    topics: [psy-attention, psy-attitudes]
+    belief: Hidden subliminal messages in ads can make people buy things they didn't want.
+    why: The famous cinema "eat popcorn" study was made up, and lab effects of subliminal primes are small, short-lived and only nudge people already inclined.
+    correct: Subliminal stimuli can be processed, but they don't override what people want.

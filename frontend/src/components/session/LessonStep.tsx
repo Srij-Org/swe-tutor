@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, errorText, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
+import { api, errorText, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
@@ -443,9 +443,44 @@ function WorkedExampleView({ example }: { example: WorkedExample }) {
   )
 }
 
+/** How well a finding holds up, in plain words, with a status colour. */
+export const STRENGTH: Record<FindingStrength, { label: string; tone: 'good' | 'warn' | 'bad' }> = {
+  established: { label: 'Well established', tone: 'good' },
+  mixed: { label: 'Mixed evidence', tone: 'warn' },
+  contested: { label: 'Contested', tone: 'warn' },
+  failed_to_replicate: { label: "Didn't replicate", tone: 'bad' },
+}
+
+/** The research a theory lesson rests on, each finding labelled with how well it holds up. */
+export function Findings({ findings }: { findings: Finding[] }) {
+  if (!findings.length) return null
+  return (
+    <section aria-labelledby="findings-heading">
+      <h3 id="findings-heading" className="mb-2 font-semibold">What the evidence says</h3>
+      <ul className="space-y-2 text-sm">
+        {findings.map((f) => (
+          <li key={f.claim} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
+            <Badge tone={STRENGTH[f.strength]?.tone ?? 'warn'} className="shrink-0 self-start">
+              {STRENGTH[f.strength]?.label ?? f.strength}
+            </Badge>
+            <span>
+              {f.claim} <span className="text-muted">({f.source})</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function WrapUp({ lesson }: { lesson: Lesson }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
+      {lesson.findings?.length ? (
+        <div className="md:col-span-2">
+          <Findings findings={lesson.findings} />
+        </div>
+      ) : null}
       <section>
         <h3 className="mb-2 font-semibold">Key takeaways</h3>
         <ul className="list-disc space-y-1 pl-5 text-sm">

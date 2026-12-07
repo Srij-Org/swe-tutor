@@ -1,0 +1,48 @@
+id: psy-development
+name: Development across the lifespan
+description: >
+  How people change from conception to old age: thinking, relationships, morality, adolescence
+  and ageing, and how development is studied.
+order: 7
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-dev-methods
+    name: Studying development
+    summary: Cross-sectional and longitudinal designs, and the nature-nurture question.
+    prereqs: [psy-research-designs@2]
+    concepts: [cross-sectional design, longitudinal design, cohort effects, continuity and stages]
+  - id: psy-infancy
+    name: Prenatal development and infancy
+    summary: Development before birth, teratogens, and what newborns and infants can perceive and do.
+    prereqs: [psy-dev-methods@1]
+    concepts: [teratogens, newborn reflexes, preferential looking, habituation methods]
+  - id: psy-cognitive-development
+    name: Cognitive development
+    summary: Piaget's stages and their critics, and Vygotsky's social view of learning.
+    prereqs: [psy-infancy@1]
+    concepts: [Piaget's stages, object permanence, conservation, zone of proximal development]
+  - id: psy-attachment
+    name: Attachment
+    summary: The bond between infants and caregivers, attachment styles and their later effects.
+    prereqs: [psy-infancy@1]
+    concepts: [Harlow's monkeys, strange situation, attachment styles, internal working models]
+  - id: psy-social-development
+    name: Social and moral development
+    summary: Theory of mind, moral reasoning and how children come to understand others.
+    prereqs: [psy-cognitive-development@1]
+    concepts: [theory of mind, false-belief task, Kohlberg's stages, parenting styles]
+  - id: psy-adolescence
+    name: Adolescence
+    summary: Puberty, the adolescent brain, identity and risk taking.
+    prereqs: [psy-social-development@1]
+    target_level: 2
+    concepts: [puberty, identity formation, adolescent risk taking, peer influence]
+  - id: psy-ageing
+    name: Adulthood and ageing
+    summary: How abilities, relationships and wellbeing change through adulthood and later life.
+    prereqs: [psy-dev-methods@2]
+    target_level: 2
+    concepts: [fluid and crystallised intelligence, dementia, socioemotional selectivity]

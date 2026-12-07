@@ -1,0 +1,48 @@
+id: psy-cognition
+name: Thinking and language
+description: >
+  How people categorise, solve problems, judge and decide, where intuition goes wrong, and how
+  language works and relates to thought.
+order: 6
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: psy-categories
+    name: Concepts and categories
+    summary: How the mind groups things - prototypes, exemplars and hierarchies of categories.
+    prereqs: [psy-memory-models@1]
+    target_level: 2
+    concepts: [prototypes, exemplars, basic-level categories]
+  - id: psy-problem-solving
+    name: Problem solving
+    summary: Algorithms and heuristics, insight, and the mental sets that block solutions.
+    prereqs: [psy-categories@1]
+    concepts: [algorithms and heuristics, insight, mental set, functional fixedness]
+  - id: psy-heuristics
+    name: Heuristics and biases
+    summary: The shortcuts behind everyday judgement and the predictable errors they cause.
+    prereqs: [psy-problem-solving@1]
+    concepts: [availability heuristic, representativeness heuristic, anchoring, confirmation bias, base rates]
+  - id: psy-dual-process
+    name: Fast and slow thinking
+    summary: Intuitive and deliberate thinking, when each is used, and the debate about the distinction.
+    prereqs: [psy-heuristics@1]
+    concepts: [intuitive and deliberate thinking, cognitive reflection, cognitive load]
+  - id: psy-decision-making
+    name: Judgement and decision making
+    summary: Risk, framing, loss aversion and the gap between rational models and real choices.
+    prereqs: [psy-heuristics@2]
+    concepts: [framing effect, loss aversion, prospect theory, sunk cost]
+  - id: psy-language
+    name: Language
+    summary: The structure of language and how children acquire it.
+    prereqs: [psy-categories@1]
+    concepts: [phonemes and morphemes, syntax and semantics, language acquisition, critical period for language]
+  - id: psy-language-thought
+    name: Language and thought
+    summary: Whether the language you speak shapes how you think, and what the evidence says.
+    prereqs: [psy-language@1]
+    target_level: 2
+    concepts: [linguistic relativity, colour naming studies]

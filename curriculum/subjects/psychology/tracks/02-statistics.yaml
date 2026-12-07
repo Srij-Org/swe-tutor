@@ -1,0 +1,32 @@
+id: psy-statistics
+name: Statistics for psychology
+description: >
+  Reading and reasoning with numbers: describing data, correlation, significance tests and
+  effect sizes, enough to judge what a study's numbers do and don't show.
+order: 2
+weight: 0.9
+diagnostic_level: 2
+default_target_level: 3
+default_required_level: 2
+practice: numbers
+topics:
+  - id: psy-descriptive-stats
+    name: Describing data
+    summary: Means, medians, spread and distributions, and what each hides.
+    prereqs: [psy-measurement@1]
+    concepts: [mean and median, standard deviation, normal distribution, outliers]
+  - id: psy-correlation
+    name: Correlation
+    summary: What a correlation coefficient tells you, what it can't, and why correlation isn't causation.
+    prereqs: [psy-descriptive-stats@2, psy-research-designs@2]
+    concepts: [correlation coefficient, scatterplot, third variable, direction of causation, restriction of range]
+  - id: psy-inference
+    name: Statistical significance
+    summary: Hypothesis tests and p-values, what "significant" does and doesn't mean, and the two kinds of error.
+    prereqs: [psy-descriptive-stats@2]
+    concepts: [null hypothesis, p-value, type I and type II error, confidence interval]
+  - id: psy-effect-sizes
+    name: Effect sizes and power
+    summary: How big an effect is, how big a study needs to be to find it, and why small studies mislead.
+    prereqs: [psy-inference@2]
+    concepts: [effect size, Cohen's d, statistical power, sample size]

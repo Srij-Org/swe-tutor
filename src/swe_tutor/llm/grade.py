@@ -788,7 +788,7 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
         return grade_change(item, response)
     if item.kind == "numeric":
         return grade_numeric(item, response)
-    deep = item.level >= 3 or item.kind in ("scenario", "design", "review_diff", "impact")
+    deep = item.level >= 3 or item.kind in ("scenario", "design", "review_diff", "impact", "critique", "argue")
     return grade_with_claude(item, response, deep)
 
 

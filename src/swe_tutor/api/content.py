@@ -39,7 +39,7 @@ router = APIRouter()
 
 @router.get("/graph")
 def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
-    g = load_graph(db)
+    g = load_graph(db).shown()
     edges = mastery.topic_edges(db)
     states = brain.topic_states(db, g, edges)
     topics = []

@@ -51,7 +51,7 @@ STREAK_TO_MASTER = 3
 # short answers and traces on the same levels. A level that offers one of these kinds is learned
 # only once one is answered right (record_direct `needs_produced`).
 PRODUCED_KINDS = frozenset({"short", "predict_output", "code", "scenario", "design", "explain", "shell", "numeric",
-                            "debug", "prompt", "sql", "review_diff"})
+                            "debug", "prompt", "sql", "review_diff", "critique", "argue"})
 # Each level's belief holds at most this much evidence (pseudo-answers; an answer weighs
 # DIRECT_WEIGHT, so about the last 6 answers). Past it, both counts shrink in proportion: the
 # mean is kept, but recent answers move it. You learn: misses from before something clicked

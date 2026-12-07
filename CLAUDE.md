@@ -76,6 +76,10 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   topic so its subject fills them (SWE's filled text must stay byte-identical, `tests/test_subjects.py`).
   Interview, LeetCode, project, codebase and code-review prompts stay software engineering's. Only
   `active_subjects` reach sessions (`Graph.idle`); SWE-only steps check that its tracks aren't idle.
+  Pages, the dashboard and the vault list `graph.shown()` (idle subjects left out); keep idle tracks in
+  the full graph. Theory subjects (`subjects.theory_tracks()`, no queries) get their own kinds
+  (`generate.THEORY_KINDS`, incl. `critique`/`argue`) and rules in the request, never the system prompt;
+  `misconceptions.yaml` feeds them (`curriculum/misbeliefs.py`). Topic names are unique across subjects.
 - **Curriculum**: `curriculum/tracks/*.yaml` and `curriculum/concepts.yaml` (every topic needs a core
   concept); `tests/test_curriculum.py` validates both, and `curriculum/contrasts.yaml` (confusable pairs,
   one per anchor topic, for the `contrast` kind). Track ids that get special question kinds are
