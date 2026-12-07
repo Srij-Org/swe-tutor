@@ -3,30 +3,32 @@
 // (practice that runs for real, such as SQL).
 // Interviews stay their own place: they have a different goal.
 import { Navigate, useLocation, useParams } from 'react-router'
+import { useFeatures, type Feature } from '../components/nav'
 import { PageTabs } from '../components/PageTabs'
 import { CodebasesPage } from './Codebases'
 import { LabsPage } from './Labs'
 import { LeetCodePage, LibraryPage } from './Library'
 import { ProjectsPage } from './Projects'
 
-const TABS = [
+const TABS: { to: string; label: string; feature?: Feature }[] = [
   { to: '/practice/library', label: 'Library' },
-  { to: '/practice/leetcode', label: 'LeetCode' },
-  { to: '/practice/projects', label: 'Projects' },
-  { to: '/practice/codebases', label: 'Codebases' },
-  { to: '/practice/labs', label: 'Labs' },
+  { to: '/practice/leetcode', label: 'LeetCode', feature: 'leetcode' },
+  { to: '/practice/projects', label: 'Projects', feature: 'projects' },
+  { to: '/practice/codebases', label: 'Codebases', feature: 'codebases' },
+  { to: '/practice/labs', label: 'Labs', feature: 'labs' },
 ]
 
 export function PracticePage() {
   const { tab } = useParams()
   const { search } = useLocation()
+  const shows = useFeatures()
   // LeetCode was a section of the Library (?tab=leetcode): that address opens its own tab now.
   if (tab === 'library' && new URLSearchParams(search).get('tab') === 'leetcode') return <Navigate to="/practice/leetcode" replace />
   const page = tab === 'library' ? <LibraryPage /> : tab === 'leetcode' ? <LeetCodePage /> : tab === 'projects' ? <ProjectsPage /> : tab === 'codebases' ? <CodebasesPage /> : tab === 'labs' ? <LabsPage /> : null
   if (!page) return <Navigate to="/practice/library" replace />
   return (
     <>
-      <PageTabs label="Practice" tabs={TABS} />
+      <PageTabs label="Practice" tabs={TABS.filter(shows)} />
       {page}
     </>
   )

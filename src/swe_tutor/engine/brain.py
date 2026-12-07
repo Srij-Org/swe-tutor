@@ -76,7 +76,7 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
     tracks = []
     for tr in sorted(g.tracks.values(), key=lambda t: t.order_index):
         mine = [x for x in topics if x["track_id"] == tr.id]
-        tracks.append({"id": tr.id, "name": tr.name, "order": tr.order_index,
+        tracks.append({"id": tr.id, "name": tr.name, "order": tr.order_index, "subject_id": tr.subject_id,
                        "lit": sum(1 for x in mine if x["edge"] > 0), "total": len(mine)})
     return {
         "tracks": tracks,

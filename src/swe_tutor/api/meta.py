@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from swe_tutor.capabilities import caps, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
-from swe_tutor.curriculum.subjects import SWE_ID
+from swe_tutor.curriculum.subjects import SUBJECT_WEIGHTS, SWE_ID
+from swe_tutor.curriculum.subjects import features as subject_features
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Subject, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
@@ -62,6 +63,8 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         "vault_sync": catchup_sync.waiting(db),
         # Shell questions need a bash (Git Bash on Windows): Settings says why they're off without one.
         "shell": not cloud() and shell_runner.available(),
+        # Pages only some subjects use (interviews, codebases, ...): the ones the subjects you study have.
+        "features": subject_features(db),
     }
 
 
@@ -213,6 +216,10 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             known = {sub.id for sub in db.scalars(select(Subject))} | {SWE_ID}
             if not isinstance(value, list) or not value or any(sub not in known for sub in value):
                 raise ValueError("Choose at least one subject, from the ones you have")
+        if key == "subject_weights":
+            known = {sub.id for sub in db.scalars(select(Subject))} | {SWE_ID}
+            if not isinstance(value, dict) or any(k not in known or v not in SUBJECT_WEIGHTS for k, v in value.items()):
+                raise ValueError("Each subject's share of your time is a little, balanced or mostly")
         if key == "reminder_time" and not (isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value)):
             raise ValueError("The reminder time is HH:MM, like 19:30")
         if key == "shelved_tracks":

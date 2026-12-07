@@ -133,7 +133,7 @@ def track_progress(db: Session, graph: Graph) -> list[dict]:
         done = sum(edges.get(t, 0) >= graph.topics[t].target_level for t in tids)
         levels = sum(min(edges.get(t, 0), graph.topics[t].target_level) for t in tids)
         target = sum(graph.topics[t].target_level for t in tids)
-        out.append({"track_id": track.id, "name": track.name, "done": done, "total": len(tids),
+        out.append({"track_id": track.id, "name": track.name, "subject_id": track.subject_id, "done": done, "total": len(tids),
                     "depth_fraction": round(levels / target, 3) if target else 0, "levels_left": target - levels})
     return out
 

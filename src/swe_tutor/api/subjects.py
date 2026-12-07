@@ -37,6 +37,8 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
         ).all()
     )
     rows = sorted(db.scalars(select(Subject)), key=lambda s: (s.order_index, s.id))
+    weights = get_setting(db, "subject_weights") or {}
+    tracks = {t.id: t for t in db.execute(select(Track.id, Track.name, Track.description)).all()}
     drafts_dir = builder.drafts_dir(get_settings().data_dir)
     drafts = []
     for folder in sorted(drafts_dir.glob("*/")) if drafts_dir.is_dir() else []:
@@ -57,6 +59,14 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "builtin": s.builtin,
                 "active": s.id in active,
                 "topics": counts.get(s.id, 0),
+                "weight": weights.get(s.id, 1.0),
+                "features": list((s.data or {}).get("features") or []),
+                # Where a beginner starts: the Welcome page offers these.
+                "starts": [
+                    {"id": t, "name": tracks[t].name, "description": tracks[t].description}
+                    for t in (s.data or {}).get("starts") or []
+                    if t in tracks
+                ],
             }
             for s in rows
         ],

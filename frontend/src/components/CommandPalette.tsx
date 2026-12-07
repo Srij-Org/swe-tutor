@@ -9,7 +9,7 @@ import { api, type GraphData, type GraphTopic, type Pulse } from '../api'
 import { savedLength } from '../sessionLength'
 import { useFocusTrap, useRestoreFocus } from '../focus'
 import { islandError } from './Island'
-import { NAV, TAB_PAGES } from './nav'
+import { NAV, TAB_PAGES, useFeatures } from './nav'
 import { LevelDots } from './ui'
 
 const STATE_DOT: Record<GraphTopic['state'], string> = {
@@ -75,6 +75,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const today = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse') })
 
+  const shows = useFeatures()
   const entries = useMemo(() => {
     const go = (to: string) => () => {
       setOpen(false)
@@ -102,8 +103,8 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
               }
             },
           },
-      ...NAV.map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
-      ...TAB_PAGES.map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: n.hint, icon: n.icon, run: go(n.to) })),
+      ...NAV.filter(shows).map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
+      ...TAB_PAGES.filter(shows).map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: n.hint, icon: n.icon, run: go(n.to) })),
     ]
     const tracks = new Map(graph.data?.tracks.map((t) => [t.id, t.name]))
     for (const t of graph.data?.topics ?? [])
@@ -118,7 +119,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
       .sort((a, b) => order[a.e.group] - order[b.e.group] || b.s - a.s)
       .slice(0, 40)
       .map((x) => x.e)
-  }, [graph.data, today.data, query, navigate, setOpen])
+  }, [graph.data, today.data, query, navigate, setOpen, shows])
 
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })

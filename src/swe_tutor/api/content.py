@@ -48,7 +48,8 @@ def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
                        "target": t.target_level, "state": states[t.id], "order": t.order_index,
                        "added_on": t.added_on, "added_from": t.added_from})
     return {
-        "tracks": [{"id": t.id, "name": t.name, "description": t.description, "weight": t.weight, "order": t.order_index}
+        "tracks": [{"id": t.id, "name": t.name, "description": t.description, "weight": t.weight, "order": t.order_index,
+                    "subject_id": t.subject_id}
                    for t in sorted(g.tracks.values(), key=lambda t: t.order_index)],
         "topics": topics,
         "edges": [{"from": e.prereq_id, "to": e.topic_id, "level": e.required_level}

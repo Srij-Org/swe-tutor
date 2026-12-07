@@ -219,3 +219,27 @@ def test_settings_check_the_subjects_you_study(client):
     assert client.put("/api/settings", json={"settings": {"active_subjects": []}}).status_code >= 400
     assert client.put("/api/settings", json={"settings": {"active_subjects": ["astrology"]}}).status_code >= 400
     assert client.put("/api/settings", json={"settings": {"active_subjects": ["swe"]}}).status_code == 200
+
+
+def test_a_subject_given_more_of_your_time_comes_first_on_the_frontier(db):
+    from swe_tutor.engine.frontier import compute_frontier
+
+    set_setting(db, "active_subjects", ["swe", "psychology"])
+    first = compute_frontier(load_graph(db), {})[0].topic_id
+    mostly = "swe" if first.startswith("psy-") else "psychology"
+    set_setting(db, "subject_weights", {mostly: 2.0, ("psychology" if mostly == "swe" else "swe"): 0.5})
+    first = compute_frontier(load_graph(db), {})[0].topic_id
+    assert first.startswith("psy-") == (mostly == "psychology")
+
+
+def test_pages_hear_which_features_and_starts_your_subjects_have(client):
+    assert client.get("/api/status").json()["features"] == sorted(subjects.FEATURES)
+    listed = {s["id"]: s for s in client.get("/api/subjects").json()["subjects"]}
+    assert [t["id"] for t in listed["psychology"]["starts"]] == ["psy-methods", "psy-learning", "psy-social"]
+    assert listed["psychology"]["features"] == [] and listed["swe"]["weight"] == 1.0
+    assert client.put("/api/settings", json={"settings": {"active_subjects": ["psychology"]}}).status_code == 200
+    assert client.get("/api/status").json()["features"] == []  # no interviews, codebases, ... without swe
+    assert client.put("/api/settings", json={"settings": {"subject_weights": {"psychology": 2.0}}}).status_code == 200
+    assert client.put("/api/settings", json={"settings": {"subject_weights": {"psychology": 7}}}).status_code >= 400
+    graph = client.get("/api/graph").json()
+    assert {t["subject_id"] for t in graph["tracks"]} == {"psychology"}

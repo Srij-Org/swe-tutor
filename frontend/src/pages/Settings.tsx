@@ -13,6 +13,7 @@ import { isMac } from '../platform'
 import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { SpendCharts } from './Stats'
+import { SubjectsCard } from '../components/SubjectsCard'
 
 
 /** Settings edits not yet saved are kept under this draft key. */
@@ -135,6 +136,8 @@ export function SettingsPage() {
           onChange={(on, fallback) => setDraft({ ...draft, claude_backend: on ? 'subscription' : 'api', subscription_fallback: fallback })}
         />
       )}
+
+      {s?.mode !== 'cloud' && <SubjectsCard />}
 
       <Card className="mt-6">
         <SectionHeader icon={Wallet} title="Spending" subtitle="What Claude costs, and the most you'll spend on it each month." />

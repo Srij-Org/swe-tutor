@@ -75,6 +75,8 @@ DEFAULTS: dict[str, Any] = {
     # The subjects you're studying (curriculum/subjects.py): the others' tracks are left alone, like
     # shelved ones (engine/graph.py), and their pages hidden.
     "active_subjects": ["swe"],
+    # How much time each subject gets when you study several: {subject id: 0.5 a little, 1 balanced, 2 mostly}.
+    "subject_weights": {},
     "monthly_budget_usd": 100.0,
     # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed
     # days, Lally et al., 2010). 420 is about an hour a day.
