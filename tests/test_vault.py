@@ -5,6 +5,8 @@ from swe_tutor.engine import mastery
 from swe_tutor.vault import notes
 from swe_tutor.vault.writer import MY_NOTES_HEADING, Vault, extract_section, merge_blocks
 
+SE = "Software engineering"  # software engineering's folder in the vault
+
 
 @pytest.fixture
 def vault(tmp_path, monkeypatch):
@@ -59,8 +61,8 @@ def test_placeholder_notes_read_as_empty(db, graph, vault):
 
 def test_sync_all_writes_everything_and_commits(db, vault):
     result = notes.sync_all(db)
-    assert result["topics"] == len(list(vault.path("Topics").glob("*.md")))
-    assert vault.path("00 Dashboard.md").exists()
+    assert result["topics"] == len(list(vault.path(f"{SE}/Topics").glob("*.md")))
+    assert vault.path(f"{SE}/00 Dashboard.md").exists()
     assert (vault.root / ".git").exists()
     # A second sync with no changes makes no new commit.
     assert vault.commit("noop") is False
@@ -111,6 +113,7 @@ off-by-one with range()
 
 def test_old_layout_is_rebuilt_once_keeping_everything_the_learner_wrote(db, graph, vault):
     path = vault.path(notes.topic_rel(graph.topics["py-loops"]))
+    path.parent.mkdir(parents=True)
     path.write_text(V2_NOTE)
     notes.write_topic_note(db, graph, "py-loops", vault)
     text = path.read_text()
@@ -211,7 +214,7 @@ def test_lesson_note_is_written_and_linked(db, graph, vault):
     db.flush()
     notes.write_lesson_note(db, graph, lesson, vault)
     notes.write_topic_note(db, graph, "py-loops", vault)
-    lesson_text = vault.path("Lessons/Loops (L2).md").read_text()
+    lesson_text = vault.path(f"{SE}/Lessons/Loops (L2).md").read_text()
     assert "> [!summary] Key takeaways\n> - k" in lesson_text
     assert "> [!question]- Why `range`?\n> Counts." in lesson_text
     assert "> [!success]- Solution" in lesson_text and "**[[Loops]]**" in lesson_text
@@ -222,7 +225,7 @@ def test_lesson_note_is_written_and_linked(db, graph, vault):
 def test_concept_notes_link_topics_across_tracks(db, graph, vault):
     n = notes.write_concept_notes(db, graph, None, vault)
     assert n >= 80
-    caching = vault.path("Concepts/Caching.md").read_text()
+    caching = vault.path(f"{SE}/Concepts/Caching.md").read_text()
     assert "[[Caching with Redis]]" in caching and "[[Memory hierarchy and latency]]" in caching
     assert "status/not-started" in caching
     notes.write_topic_note(db, graph, "db-caching", vault)
@@ -236,7 +239,7 @@ def test_concept_status_follows_topic_progress(db, graph, vault):
     for t in ["py-running-code", "py-expressions", "py-conditionals"]:
         mastery.infer_known(db, t, 3)
     notes.write_concept_notes(db, graph, {"py-conditionals"}, vault)
-    assert "status/learning" in vault.path("Concepts/Control flow.md").read_text()
+    assert "status/learning" in vault.path(f"{SE}/Concepts/Control flow.md").read_text()
 
 
 def test_obsidian_setup_merges_with_your_settings_once(vault):
@@ -252,8 +255,11 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
     old_group = {"type": "group", "ctime": 1, "title": "SWE Tutor", "items": []}  # from before the rename
     (cfg / "bookmarks.json").write_text(json.dumps({"items": [old_group, {"type": "file", "ctime": 1, "path": "My note.md"}]}))
     (cfg / "appearance.json").write_text(json.dumps({"enabledCssSnippets": ["mine"], "theme": "obsidian"}))
-    (cfg / "app.json").write_text(json.dumps({"readableLineLength": True}))
+    (cfg / "app.json").write_text(json.dumps({"readableLineLength": True, "openBehavior": "file:00 Dashboard.md"}))
     assert obsidian.setup(root)
+    # A group for each subject, written as your subjects change (each has its own folder).
+    assert obsidian.bookmark_subjects(root, [(SE, "Software engineering"), ("Psychology", "Psychology")])
+    assert not obsidian.bookmark_subjects(root, [(SE, "Software engineering"), ("Psychology", "Psychology")])
 
     graph = json.loads((cfg / "graph.json").read_text())
     assert graph["showTags"] is False and graph["search"] == obsidian.NOT_THE_MAP and graph["hideUnresolved"]
@@ -265,15 +271,19 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
     assert group["title"] == "Personal Tutor" and mine["path"] == "My note.md"
     graphs = [b for b in group["items"] if b["type"] == "graph"]
     assert {b["title"] for b in graphs} == set(obsidian.VIEWS) and all("search" in b["options"] for b in graphs)
-    assert {b["path"] for b in group["items"] if b["type"] == "file"} == {p for p, _ in obsidian.BOOKMARKED_NOTES}
+    assert [b["path"] for b in group["items"] if b["type"] == "file"] == ["00 Home.md"]
+    subjects = [b for b in group["items"] if b["type"] == "group"]
+    assert [b["title"] for b in subjects] == ["Software engineering", "Psychology"]
+    assert {b["path"] for b in subjects[1]["items"]} == {f"Psychology/{p}" for p, _ in obsidian.BOOKMARKED_NOTES}
+    assert json.loads((cfg / "daily-notes.json").read_text())["folder"] == f"{SE}/Sessions"
 
     appearance = json.loads((cfg / "appearance.json").read_text())
     assert appearance["enabledCssSnippets"] == ["mine", "swe-tutor-graph", "swe-tutor-notes"]
     assert appearance["theme"] == "obsidian"
     assert ".graph-view.color-line" in (cfg / "snippets" / "swe-tutor-graph.css").read_text()
     assert ".swe-topic .inline-title" in (cfg / "snippets" / "swe-tutor-notes.css").read_text()
-    # The vault opens on the dashboard, unless you'd chosen a file to open.
-    assert json.loads((cfg / "app.json").read_text()) == {"readableLineLength": True, "openBehavior": "file:00 Dashboard.md"}
+    # The vault opens on Home (it was the dashboard, before subjects had folders), unless you'd chosen a file.
+    assert json.loads((cfg / "app.json").read_text()) == {"readableLineLength": True, "openBehavior": "file:00 Home.md"}
 
     # Applied once: your later tweaks stay.
     (cfg / "graph.json").write_text(json.dumps({"search": "my filter"}))
@@ -296,7 +306,7 @@ def test_curriculum_canvas_is_a_tidy_map(db, graph, vault):
 
     mastery.infer_known(db, "py-running-code", 3)
     notes.write_curriculum_canvas(db, graph, vault)
-    canvas = json.loads(vault.path(notes.CANVAS_REL).read_text())
+    canvas = json.loads(vault.path(f"{SE}/{notes.CANVAS_REL}").read_text())
     nodes = {n["id"]: n for n in canvas["nodes"]}
     groups = [n for n in canvas["nodes"] if n["type"] == "group"]
     topics = [n for n in canvas["nodes"] if n["id"].startswith("topic-")]
@@ -331,8 +341,8 @@ def test_no_links_to_notes_that_dont_exist(db, graph, vault):
     import re
 
     names = {p.stem for p in vault.root.rglob("*.md")} | {p.relative_to(vault.root).with_suffix("").as_posix()
-                                                         for p in vault.root.rglob("*.md")} | {"Curriculum map.canvas"}
-    names |= {p.name for p in vault.root.glob("*.base")}
+                                                         for p in vault.root.rglob("*.md")}
+    names |= {p.relative_to(vault.root).as_posix() for p in [*vault.root.rglob("*.base"), *vault.root.rglob("*.canvas")]}
     for path in vault.root.rglob("*.md"):
         post = frontmatter.load(path)  # as Obsidian reads it (YAML unescaped)
         for link in re.findall(r"\[\[([^\]]+)\]\]", post.content + " " + str(post.metadata)):
@@ -344,7 +354,7 @@ def test_sync_all_marks_the_vault_upgraded(db, vault):
     assert vault.needs_upgrade()
     result = notes.sync_all(db, commit=False)
     assert result["concepts"] >= 80 and not vault.needs_upgrade()
-    assert len(list(vault.path("Concepts").glob("*.md"))) == result["concepts"]
+    assert len(list(vault.path(f"{SE}/Concepts").glob("*.md"))) == result["concepts"]
 
 
 def _wikilinks_in_tables(text):
@@ -355,12 +365,12 @@ def _wikilinks_in_tables(text):
 
 def test_tables_escape_aliased_links(db, graph, vault):
     notes.sync_all(db, commit=False)
-    for rel in ("00 Dashboard.md",):
+    for rel in (f"{SE}/00 Dashboard.md",):
         links = _wikilinks_in_tables(vault.path(rel).read_text())
         assert links, rel
         for link in links:
             assert "|" not in link.replace("\\|", ""), f"unescaped pipe in a table in {rel}: {link}"
-    assert "[[Tracks/Maths for ML\\|Maths for ML]]" in vault.path("00 Dashboard.md").read_text()
+    assert f"[[{SE}/Tracks/Maths for ML\\|Maths for ML]]" in vault.path(f"{SE}/00 Dashboard.md").read_text()
 
 
 def test_mistakes_log_puts_confident_errors_first_and_tracks_fixes(db, graph, vault):
@@ -390,7 +400,7 @@ def test_mistakes_log_puts_confident_errors_first_and_tracks_fixes(db, graph, va
     ])
     db.flush()
     notes.write_mistakes_note(db, graph, vault)
-    text = vault.path("Mistakes.md").read_text()
+    text = vault.path(f"{SE}/Mistakes.md").read_text()
     assert "**2 to fix** · 1 you were sure about · 1 fixed" in text
     assert text.index("Sure question") < text.index("Unsure question") < text.index("## Fixed")
     assert "- loops run once ([[Loops]])" in text
@@ -410,11 +420,11 @@ def test_dashboard_is_an_overview(db, graph, vault):
     db.add(Attempt(item_id=item.id, session_id=s.id, context="practice", response={"choice": 1}, score=0.0, feedback={}))
     db.flush()
     notes.write_dashboard(db, graph, {}, vault)
-    text = vault.path("00 Dashboard.md").read_text()
+    text = vault.path(f"{SE}/00 Dashboard.md").read_text()
     assert "| 🔥 Streak |" in text and "**1 day**" in text
     for section in ("## ▶️ Continue", "## ❌ Mistakes to revisit", "## 🧭 Up next", "## 🗺️ Tracks", "## 📅 Recent study"):
         assert section in text
-    assert "![[Study.base#Continue]]" in text.split("## ▶️ Continue")[1].split("##")[0]
+    assert f"![[{SE}/Study.base#Continue]]" in text.split("## ▶️ Continue")[1].split("##")[0]
     assert "> [!info]- How this vault works" in text
 
 
@@ -477,8 +487,9 @@ def test_no_graph_bookmarks_when_extended_graph_has_states(tmp_path):
 
     (tmp_path / ".obsidian" / "plugins" / "extended-graph").mkdir(parents=True)
     obsidian.setup(tmp_path)
+    obsidian.bookmark_subjects(tmp_path, [(SE, "Software engineering")])
     group = json.loads((tmp_path / ".obsidian" / "bookmarks.json").read_text())["items"][0]
-    assert {b["type"] for b in group["items"]} == {"file"}
+    assert {b["type"] for b in group["items"]} == {"file", "group"}
 
 
 def test_a_learned_level_shows_as_confirmed_after_its_first_spaced_review(db, graph, vault):
@@ -498,7 +509,7 @@ def test_a_learned_level_shows_as_confirmed_after_its_first_spaced_review(db, gr
     notes.write_topic_note(db, graph, "py-loops", vault)
     notes.write_dashboard(db, graph, mastery.topic_edges(db), vault)
     assert "| ✅ |" in vault.path(notes.topic_rel(graph.topics["py-loops"])).read_text()
-    assert "**1** confirmed · 0 awaiting review" in vault.path("00 Dashboard.md").read_text()
+    assert "**1** confirmed · 0 awaiting review" in vault.path(f"{SE}/00 Dashboard.md").read_text()
 
 
 
@@ -568,10 +579,11 @@ def test_bases_files_are_valid_and_use_properties_the_tutor_writes(db, graph, va
     notes.write_topic_note(db, graph, "py-loops", vault)
     topic_props = set(frontmatter.load(vault.path(notes.topic_rel(graph.topics["py-loops"]))).metadata)
     lesson_props = {"topic", "level", "track", "skills", "created", "tags"}
-    for name in bases.FILES:
+    assert bases.write_bases(vault, SE)  # a subject's own views, in its folder
+    for name in {**bases.ROOT_FILES, **bases.subject_files(SE)}:
         spec = yaml.safe_load(vault.path(name).read_text())
         assert spec["views"] and all(v["type"] in ("table", "cards", "list", "kanban") for v in spec["views"])
-        known = topic_props if name == "Study.base" else lesson_props
+        known = topic_props if name.endswith("Study.base") else lesson_props
         expressions = [*spec.get("formulas", {}).values()]
         for v in [spec, *spec["views"]]:
             for group in v.get("filters", {}).values():
@@ -586,7 +598,7 @@ def test_bases_files_are_valid_and_use_properties_the_tutor_writes(db, graph, va
                 bare = prop.removeprefix("formula.")
                 assert prop.startswith("file.") or bare in known or bare in spec.get("formulas", {}), (name, prop)
     # Embeds point at views that exist.
-    study = {v["name"] for v in yaml.safe_load(vault.path("Study.base").read_text())["views"]}
+    study = {v["name"] for v in yaml.safe_load(vault.path(f"{SE}/Study.base").read_text())["views"]}
     assert {"Continue", "This track"} <= study
 
 
@@ -602,8 +614,9 @@ def test_setup_points_daily_notes_at_sessions_and_keeps_your_settings(tmp_path):
     (tmp_path / "2026-10-04.md").write_text("")
     (tmp_path / "2026-10-05.md").write_text("I wrote this")
     obsidian.setup(tmp_path)
-    daily = json.loads((cfg / "daily-notes.json").read_text())
-    assert daily == {"template": "My template", "folder": "Sessions", "format": "YYYY-MM-DD"}
+    obsidian.bookmark_subjects(tmp_path, [(SE, "Software engineering"), ("Psychology", "Psychology")])
+    daily = json.loads((cfg / "daily-notes.json").read_text())  # the first subject's study logs
+    assert daily == {"template": "My template", "folder": f"{SE}/Sessions", "format": "YYYY-MM-DD"}
     types = json.loads((cfg / "types.json").read_text())["types"]
     assert types["mine"] == "checkbox" and types["next_review"] == "text" and types["last_studied"] == "date"
     assert not (tmp_path / "2026-10-04.md").exists() and (tmp_path / "2026-10-05.md").exists()
@@ -623,7 +636,7 @@ def test_lesson_note_links_levels_and_ends_with_its_check_questions(db, graph, v
     db.add_all([l1, l2])
     db.flush()
     notes.write_lesson_note(db, graph, l2, vault, studied={("py-loops", 1), ("py-loops", 2)})
-    post = frontmatter.load(vault.path(f"Lessons/{notes.lesson_name(graph.topics['py-loops'], 2)}.md"))
+    post = frontmatter.load(vault.path(f"{SE}/Lessons/{notes.lesson_name(graph.topics['py-loops'], 2)}.md"))
     assert "← [[Lessons/Loops (L1)|L1 Recall]]" in post.content or "← [[Loops (L1)|L1 Recall]]" in post.content
     assert "## Test yourself" in post.content and "Which loop counts?" in post.content
     assert "> [!success]- Answer\n> **A.** for" in post.content
@@ -663,7 +676,7 @@ def test_iconic_and_minimal_are_set_up_once_if_installed(tmp_path):
 def test_notes_keep_your_cssclasses_and_show_their_title_once(vault, tmp_path):
     import frontmatter
 
-    rel = "Topics/Example.md"
+    rel = f"{SE}/Topics/Example.md"
     vault.write_note(rel, {"cssclasses": ["swe-topic", "swe-status-learning"]}, "{{topic}}", {"topic": "Body"})
     path = vault.path(rel)
     post = frontmatter.load(path)
@@ -687,7 +700,7 @@ def test_a_lesson_notes_code_explanation_is_a_folded_callout_under_the_code(db, 
     db.add(lesson)
     db.flush()
     notes.write_lesson_note(db, graph, lesson, vault)
-    text = vault.path("Lessons/Loops (L2).md").read_text()
+    text = vault.path(f"{SE}/Lessons/Loops (L2).md").read_text()
     assert '```\n\n> [!note]- What this code does\n> - `sendto`: one datagram.' in text
     assert "```explain" not in text
 
@@ -720,31 +733,31 @@ def test_sync_retires_notes_the_curriculum_no_longer_writes(db, graph, vault):
 
     template = "{{body}}\n\n" + MY_NOTES_HEADING + "\n" + MY_NOTES_PLACEHOLDER + "\n"
     removed = {"tutor_id": "gone-topic", "tags": ["swe-tutor", "track/tooling", "status/not-started"]}
-    vault.write_note("Topics/Removed topic.md", removed, template, {"body": "old"})
-    vault.write_note("Topics/Removed but annotated.md", {**removed, "tutor_id": "gone-2"},
+    vault.write_note(f"{SE}/Topics/Removed topic.md", removed, template, {"body": "old"})
+    vault.write_note(f"{SE}/Topics/Removed but annotated.md", {**removed, "tutor_id": "gone-2"},
                      template.replace(MY_NOTES_PLACEHOLDER, "My own thoughts."), {"body": "old"})
-    vault.write_note("Topics/Removed but tagged.md", {**removed, "tutor_id": "gone-3",
+    vault.write_note(f"{SE}/Topics/Removed but tagged.md", {**removed, "tutor_id": "gone-3",
                                                       "tags": [*removed["tags"], "favourite"]}, template, {"body": "old"})
-    vault.write_note("Topics/Mine.md", {"tags": ["ideas"]}, template, {"body": "a note of my own"})
+    vault.write_note(f"{SE}/Topics/Mine.md", {"tags": ["ideas"]}, template, {"body": "a note of my own"})
     real = graph.topics["tool-shell"]
     notes.write_topic_note(db, graph, real.id, vault)  # already there: the old-name copy isn't adopted, it's left over
-    vault.write_note(f"Topics/{real.name} (old name).md", {**removed, "tutor_id": real.id}, template, {"body": "old"})
+    vault.write_note(f"{SE}/Topics/{real.name} (old name).md", {**removed, "tutor_id": real.id}, template, {"body": "old"})
     lesson = {"topic": f"[[{real.name}]]", "level": 1, "tags": ["swe-tutor", "lesson", "track/tooling"]}
-    vault.write_note("Lessons/Renamed topic (L1).md", lesson, template, {"body": "old"})
-    vault.write_note(f"Lessons/{notes.lesson_name(real, 1)}.md", lesson, template, {"body": "not studied, still current"})
-    vault.write_note("Concepts/Dropped concept.md", {"concept_id": "gone", "tags": ["swe-tutor", "concept"]},
+    vault.write_note(f"{SE}/Lessons/Renamed topic (L1).md", lesson, template, {"body": "old"})
+    vault.write_note(f"{SE}/Lessons/{notes.lesson_name(real, 1)}.md", lesson, template, {"body": "not studied, still current"})
+    vault.write_note(f"{SE}/Concepts/Dropped concept.md", {"concept_id": "gone", "tags": ["swe-tutor", "concept"]},
                      template, {"body": "old"})
-    vault.write_note("Tracks/Dropped track.md", {"tutor_track": "gone", "tags": ["swe-tutor", "track"]},
+    vault.write_note(f"{SE}/Tracks/Dropped track.md", {"tutor_track": "gone", "tags": ["swe-tutor", "track"]},
                      template, {"body": "old"})
 
     notes.sync_all(db, commit=False)
 
     trash = vault.root / ".trash"
-    for rel in ["Topics/Removed topic.md", f"Topics/{real.name} (old name).md", "Lessons/Renamed topic (L1).md",
-                "Concepts/Dropped concept.md", "Tracks/Dropped track.md"]:
+    for rel in [f"{SE}/Topics/Removed topic.md", f"{SE}/Topics/{real.name} (old name).md", f"{SE}/Lessons/Renamed topic (L1).md",
+                f"{SE}/Concepts/Dropped concept.md", f"{SE}/Tracks/Dropped track.md"]:
         assert not vault.path(rel).exists() and (trash / rel).exists(), rel  # in Obsidian's trash, recoverable
-    for rel in ["Topics/Removed but annotated.md", "Topics/Removed but tagged.md", "Topics/Mine.md",
-                f"Lessons/{notes.lesson_name(real, 1)}.md", notes.topic_rel(real)]:
+    for rel in [f"{SE}/Topics/Removed but annotated.md", f"{SE}/Topics/Removed but tagged.md", f"{SE}/Topics/Mine.md",
+                f"{SE}/Lessons/{notes.lesson_name(real, 1)}.md", notes.topic_rel(real)]:
         assert vault.path(rel).exists(), rel  # your words, your tags, your notes and current notes stay
 
 

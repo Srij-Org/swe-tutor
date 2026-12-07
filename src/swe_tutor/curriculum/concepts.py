@@ -21,6 +21,8 @@ class Concept:
     name: str
     definition: str
     topics: tuple[str, ...]
+    # The subject whose concepts.yaml it's in (its notes go in that subject's vault folder).
+    subject: str = subjects.SWE_ID
 
 
 def read_concepts(curriculum_dir: Path, additions: Path | None = None) -> list[Concept]:
@@ -28,10 +30,10 @@ def read_concepts(curriculum_dir: Path, additions: Path | None = None) -> list[C
     ids are ignored). The learner's own subjects are included when `additions` is given."""
     concepts: list[Concept] = []
     data_dir = additions.parent if additions is not None else None
-    for _, folder, _ in subjects.subject_dirs(curriculum_dir, data_dir):
+    for spec, folder, _ in subjects.subject_dirs(curriculum_dir, data_dir):
         path = folder / "concepts.yaml"
         if path.exists():
-            concepts += _read(path, path.stat().st_mtime)
+            concepts += _read(path, path.stat().st_mtime, spec.id)
     if not concepts:
         return []
     joined: dict[str, list[str]] = {}
@@ -40,14 +42,14 @@ def read_concepts(curriculum_dir: Path, additions: Path | None = None) -> list[C
             joined.setdefault(cid, []).append(entry["id"])
     if not joined:
         return concepts
-    return [Concept(c.id, c.name, c.definition, c.topics + tuple(t for t in joined.get(c.id, []) if t not in c.topics))
-            for c in concepts]
+    return [Concept(c.id, c.name, c.definition, c.topics + tuple(t for t in joined.get(c.id, []) if t not in c.topics),
+                    c.subject) for c in concepts]
 
 
 @lru_cache(maxsize=4)
-def _read(path: Path, _mtime: float) -> list[Concept]:
+def _read(path: Path, _mtime: float, subject: str) -> list[Concept]:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return [Concept(c["id"], str(c["name"]), str(c.get("definition", "")), tuple(c.get("topics", [])))
+    return [Concept(c["id"], str(c["name"]), str(c.get("definition", "")), tuple(c.get("topics", [])), subject)
             for c in data.get("concepts", [])]
 
 
