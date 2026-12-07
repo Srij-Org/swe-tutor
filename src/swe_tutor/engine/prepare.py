@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from swe_tutor import scope
 from swe_tutor.capabilities import cloud
 from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX, is_drill_topic, is_repo_track
 from swe_tutor.db import leases
@@ -726,7 +727,8 @@ def prepare_planned() -> int:
     with session_scope() as db:
         if batch.pending(db, "phone" if cloud() else "mac"):
             return 0  # an overnight batch is already writing these at half price
-        graph = load_graph(db)
+        # In a request, the subject it's in; otherwise (the phone's tick) the one you were last in.
+        graph = load_graph(db, subject=None if scope.requested() else get_setting(db, "last_subject"))
         queued = enqueue(needs(db, graph, planned_steps(db, graph)[:WARM_STEPS], set()), set(),
                          lambda n: PRIORITY_PLANNED + n.position)
     return _run_in_cloud(queued)

@@ -6,13 +6,15 @@ import weakref
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, load_only
 
+from swe_tutor import scope
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
-from swe_tutor.db.models import Attempt, Item, LLMCall, ReviewUnit, StudySession
+from swe_tutor.db.models import Attempt, Item, LLMCall, ReviewUnit, StudySession, Topic, Track
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import difficulty, forecast, hard, mastery, scheduler
 from swe_tutor.engine.graph import Graph
@@ -22,10 +24,25 @@ def _local_day(dt: datetime) -> date:
     return scheduler._as_utc(dt).astimezone().date()
 
 
+def subject_topics(db: Session) -> Any:
+    """The ids of the topics in the subject the request is in (scope.py), as a subquery; None with
+    no subject. Each subject is its own space: its streak, time, accuracy and memory are its own."""
+    sid = scope.current(db)
+    if not sid:
+        return None
+    return select(Topic.id).join(Track, Topic.track_id == Track.id).where(Track.subject_id == sid)
+
+
+def _answers(db: Session, stmt: Any) -> Any:
+    """`stmt` (a select over Attempt) narrowed to answers in the subject the request is in."""
+    topics = subject_topics(db)
+    return stmt if topics is None else stmt.where(Attempt.item_id.in_(select(Item.id).where(Item.topic_id.in_(topics))))
+
+
 def streak(db: Session) -> int:
     # Times only: a whole Attempt row brings its answer, feedback and question (every page asks this).
-    days = {_local_day(at) for at in db.scalars(select(Attempt.created_at).where(
-        Attempt.created_at >= datetime.now(UTC) - timedelta(days=400)))}
+    days = {_local_day(at) for at in db.scalars(_answers(db, select(Attempt.created_at).where(
+        Attempt.created_at >= datetime.now(UTC) - timedelta(days=400))))}
     today = datetime.now().astimezone().date()
     start = today if today in days else today - timedelta(days=1)
     n = 0
@@ -63,9 +80,12 @@ def minutes_by_session(db: Session, sessions: list[StudySession]) -> dict[int, i
 
 
 def _sessions_since(db: Session, since: datetime) -> list[StudySession]:
-    """Sessions started since then, with their times only (a session's saved state is large)."""
-    return list(db.scalars(select(StudySession).where(StudySession.started_at >= since)
-                           .options(load_only(StudySession.id, StudySession.started_at, StudySession.ended_at))))
+    """Sessions started since then (in the subject the request is in), with their times only (a
+    session's saved state is large)."""
+    stmt = select(StudySession).where(StudySession.started_at >= since)
+    if sid := scope.current(db):
+        stmt = stmt.where(StudySession.subject_id == sid)
+    return list(db.scalars(stmt.options(load_only(StudySession.id, StudySession.started_at, StudySession.ended_at))))
 
 
 def minutes_on(db: Session, day: date) -> int:
@@ -85,9 +105,9 @@ def minutes_this_week(db: Session) -> int:
 def calibration(db: Session) -> list[dict]:
     """Accuracy at each confidence level: well calibrated means confidence tracks accuracy."""
     buckets: dict[int, list[float]] = defaultdict(list)
-    for a in db.scalars(select(Attempt).where(Attempt.confidence.is_not(None), Attempt.dont_know.is_(False),
-                                              Attempt.discounted.is_(False),
-                                              Attempt.context != "pretest")):  # before learning it
+    for a in db.scalars(_answers(db, select(Attempt).where(
+            Attempt.confidence.is_not(None), Attempt.dont_know.is_(False), Attempt.discounted.is_(False),
+            Attempt.context != "pretest"))):  # before learning it
         buckets[a.confidence].append(a.score)
     labels = {1: "Guessing", 2: "Unsure", 3: "Fairly sure", 4: "Certain"}
     expected = {1: 0.25, 2: 0.5, 3: 0.75, 4: 0.95}
@@ -99,7 +119,7 @@ def calibration(db: Session) -> list[dict]:
 def activity(db: Session, days: int = 30) -> list[dict]:
     since = datetime.now(UTC) - timedelta(days=days)
     by_day: dict[date, dict] = defaultdict(lambda: {"questions": 0, "correct": 0, "reviews": 0})
-    for a in db.scalars(select(Attempt).where(Attempt.created_at >= since, Attempt.discounted.is_(False))):
+    for a in db.scalars(_answers(db, select(Attempt).where(Attempt.created_at >= since, Attempt.discounted.is_(False)))):
         d = by_day[_local_day(a.created_at)]
         d["questions"] += 1
         d["correct"] += a.score >= mastery.CORRECT_SCORE
@@ -111,9 +131,10 @@ def activity(db: Session, days: int = 30) -> list[dict]:
 
 def retention(db: Session) -> dict:
     since = datetime.now(UTC) - timedelta(days=30)
-    reviews = list(db.scalars(select(Attempt).where(Attempt.context == "review", Attempt.created_at >= since,
-                                                    Attempt.discounted.is_(False))))
-    units = list(db.scalars(select(ReviewUnit)))
+    reviews = list(db.scalars(_answers(db, select(Attempt).where(
+        Attempt.context == "review", Attempt.created_at >= since, Attempt.discounted.is_(False)))))
+    topics = subject_topics(db)
+    units = list(db.scalars(select(ReviewUnit) if topics is None else select(ReviewUnit).where(ReviewUnit.topic_id.in_(topics))))
     return {
         "reviews_30d": len(reviews),
         "review_success": round(sum(a.score >= mastery.FORGOTTEN_BELOW for a in reviews) / len(reviews), 3) if reviews else None,

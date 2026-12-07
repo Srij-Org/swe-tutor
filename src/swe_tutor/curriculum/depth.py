@@ -1,4 +1,5 @@
-"""The learner's depth plan: a T-shape over the curriculum (setting `depth_plan`, None by default).
+"""The learner's depth plan: a T-shape over a subject's curriculum (setting `depth_plan`, one per
+subject, None by default).
 
 Deep tracks are taken to `deep_level` (L4 analyse, or further where a topic already aims higher)
 and weigh more on the frontier; every other track stops at `breadth_level`, but never below the
@@ -50,18 +51,24 @@ def effective_target(track_id: str, target: int, needed: int, plan: dict[str, An
 
 def apply(db: Session, tracks: list) -> None:
     """Rewrite topic targets and track weights from the curriculum (`tracks`, as just synced) and
-    the plan. Run after every sync, so turning the plan off restores the curriculum's own."""
+    each track's subject's plan (every subject has its own). Run after every sync, so turning a plan
+    off restores the curriculum's own."""
     from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
+    from swe_tutor.curriculum.subjects import SWE_ID
     from swe_tutor.db.models import Prerequisite, Topic, Track
     from swe_tutor.db.settings_store import get_setting
 
-    plan = get_setting(db, "depth_plan")
+    plans: dict[str, Any] = {}
     needed: dict[str, int] = {}
     for prereq_id, level in db.execute(select(Prerequisite.prereq_id, Prerequisite.required_level)):
         needed[prereq_id] = max(needed.get(prereq_id, 0), level)
     for track in tracks:
         if is_repo_track(track.id) or is_drill_track(track.id):
             continue
+        sid = getattr(track, "subject_id", None) or SWE_ID
+        if sid not in plans:
+            plans[sid] = get_setting(db, "depth_plan", subject=sid)
+        plan = plans[sid]
         deep = bool(plan) and track.id in plan["deep_tracks"]
         row = db.get(Track, track.id)
         if row is not None:

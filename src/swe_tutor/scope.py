@@ -13,18 +13,29 @@ from typing import Any
 
 HEADER = "x-tutor-subject"
 
-_requested: ContextVar[str | None] = ContextVar("tutor_subject", default=None)
+class _Asked:
+    """A request's subject, and (once looked up) whether it's one you're studying. One object per
+    request, shared by the copies of the context its thread-pool work and background tasks run in,
+    so the check costs one query a request."""
+
+    def __init__(self, subject: str | None) -> None:
+        self.subject = subject
+        self.checked: tuple[str | None] | None = None
+
+
+_requested: ContextVar[_Asked | None] = ContextVar("tutor_subject", default=None)
 
 
 def requested() -> str | None:
     """The subject this request asked for, unchecked (`load_graph` and `current` check it)."""
-    return _requested.get()
+    asked = _requested.get()
+    return asked.subject if asked else None
 
 
 @contextmanager
 def use(subject: str | None) -> Iterator[None]:
     """Run as if in `subject` (tests, and background work for one subject)."""
-    token = _requested.set(subject)
+    token = _requested.set(_Asked(subject))
     try:
         yield
     finally:
@@ -35,8 +46,12 @@ def current(db: Any) -> str | None:
     """The subject this request is in, if it's one you're studying; None for no scope."""
     from swe_tutor.curriculum.subjects import active
 
-    sid = requested()
-    return sid if sid and sid in active(db) else None
+    asked = _requested.get()
+    if asked is None or not asked.subject:
+        return None
+    if asked.checked is None:
+        asked.checked = (asked.subject if asked.subject in active(db) else None,)
+    return asked.checked[0]
 
 
 class SubjectScope:
@@ -53,7 +68,7 @@ class SubjectScope:
             return
         raw = dict(scope.get("headers") or []).get(HEADER.encode())
         value = raw.decode("latin-1").strip() if raw else ""
-        token = _requested.set(value or None)
+        token = _requested.set(_Asked(value or None))
         try:
             await self.app(scope, receive, send)
         finally:

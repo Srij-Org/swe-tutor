@@ -81,7 +81,7 @@ def test_research_writes_a_profile_to_check(client, monkeypatch):
 def test_research_stops_when_the_budget_is_spent(client, monkeypatch):
     from swe_tutor.llm import client as client_mod
 
-    monkeypatch.setattr(client_mod, "budget_status", lambda: {"spent": 101, "budget": 100, "warn": True, "exceeded": True})
+    monkeypatch.setattr(client_mod, "budget_status", lambda *_a, **_k: {"spent": 101, "budget": 100, "warn": True, "exceeded": True})
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     get_settings.cache_clear()
     app_id = client.post("/api/interviews", json={"company": "Beta", "role": "SWE"}).json()["id"]

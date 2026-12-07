@@ -271,6 +271,9 @@ def theory_tracks() -> dict[str, dict[str, Any]]:
 
 # A subject's share of your time when you study several (the `subject_weights` setting).
 SUBJECT_WEIGHTS = (0.5, 1.0, 2.0)  # a little, balanced, mostly
+# The accent colours a subject can have, so you can tell at a glance which one you're in (the
+# frontend's index.css has their Ember and Ash values). Never green, amber or red: those mean status.
+ACCENTS = ("orange", "violet", "blue", "teal", "rose")
 
 
 def features(db: Any) -> list[str]:

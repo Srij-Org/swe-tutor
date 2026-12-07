@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from swe_tutor.capabilities import caps, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
-from swe_tutor.curriculum.subjects import SUBJECT_WEIGHTS, SWE_ID
+from swe_tutor.curriculum.subjects import ACCENTS, SUBJECT_WEIGHTS, SWE_ID
 from swe_tutor.curriculum.subjects import features as subject_features
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Subject, Track
@@ -288,6 +288,14 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             raise ValueError(f"Unknown setting '{key}'")
         if cloud() and key not in CLOUD_SETTINGS:
             raise MacOnly(f"Changing '{key}'")
+        if key in ("subject_settings", "last_subject"):
+            raise ValueError(f"'{key}' is kept by the app: change a subject's own settings while in it")
+        if key == "subject_budget_usd" and value is not None and not (
+            isinstance(value, int | float) and not isinstance(value, bool) and 0 < value <= 10_000
+        ):
+            raise ValueError("A subject's monthly limit is an amount in dollars, or none")
+        if key == "accent" and value is not None and value not in ACCENTS:
+            raise ValueError(f"The accent is one of: {', '.join(ACCENTS)}")
         if key == "models":
             unknown = [m for m in value.values() if m not in PRICES]
             if unknown:
