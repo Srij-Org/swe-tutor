@@ -7,6 +7,8 @@ import { api, errorText, type FindingStrength, type Finding, type GraphData, typ
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
+import { WhyLink } from '../WhyLink'
+import { guideSeen } from '../../guide/sections'
 import { CLOUD } from '../../mode'
 import { acting } from '../../focus'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
@@ -368,7 +370,7 @@ function LessonIntro({ lesson, tryFirst }: { lesson: Lesson; tryFirst: boolean }
       </div>
       {tryFirst && (
         <p className="rounded-lg bg-accent-soft p-3 text-sm">
-          Compare this with your attempt: what did you get right, and where did your thinking differ?
+          Compare this with your attempt: what did you get right, and where did your thinking differ? <WhyLink id="try-first" />
         </p>
       )}
     </>
@@ -456,7 +458,10 @@ export function Findings({ findings }: { findings: Finding[] }) {
   if (!findings.length) return null
   return (
     <section aria-labelledby="findings-heading">
-      <h3 id="findings-heading" className="mb-2 font-semibold">What the evidence says</h3>
+      <div className="mb-2 flex items-baseline gap-2">
+        <h3 id="findings-heading" className="font-semibold">What the evidence says</h3>
+        <WhyLink id="evidence" />
+      </div>
       <ul className="space-y-2 text-sm">
         {findings.map((f) => (
           <li key={f.claim} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
@@ -803,6 +808,16 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       )}
       {/* The phone never writes the vault (the Mac does, the next time it runs). */}
       {!CLOUD && <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>}
+      {/* Until you've read it once: the guide to using the tutor well (a few minutes). */}
+      {!CLOUD && !guideSeen() && (
+        <p className="text-sm">
+          New here?{' '}
+          <Link to="/guide" className="text-accent underline">
+            How to use it well
+          </Link>{' '}
+          <span className="text-muted">is a three-minute read on getting the most from each session, and why it works.</span>
+        </p>
+      )}
       {/* Studying more is never blocked: another quarter hour of what comes next (on the Mac; the
           phone has its own Another-few-minutes on its Today). */}
       {!CLOUD && !diagnostic && !summary.mock ? (

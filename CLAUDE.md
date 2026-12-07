@@ -175,6 +175,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - A `useMutation` whose error is drawn beside its button sets `meta: { inline: true }` (otherwise a
   failure raises an island message); page-level query errors use `PageError` with `onRetry`.
 - Overlays use `Dialog` (`ui.tsx`); shortcut handlers use `typing()`/`acting()` (`focus.ts`).
+- The guide (`/guide`, `guide/sections.ts`) and docs/GUIDE.md "How to use it well" say the same things
+  (`tests/test_guide.py`); a learning feature worth explaining gets a section, and a `WhyLink` beside it.
 - Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a
   link styled as a button is a `LinkButton`.
 - Counts go through `plural()` (`text.ts`), question kinds through `kindLabel()` (`labels.ts`; every

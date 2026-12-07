@@ -13,6 +13,7 @@ import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { CONTEXT_LABEL } from './labels'
+import { WhyLink, whyFor } from '../WhyLink'
 import { helpLabel } from '../../labels'
 
 import { LevelCountdown } from './LevelCountdown'
@@ -276,6 +277,7 @@ export function ItemStep({
         )}
         <span className="text-sm text-muted">{data.topic.name}</span>
         <LevelCountdown progress={data.progress.level} />
+        <WhyLink id={whyFor(item.kind, data.context)} />
         {data.has_lesson && !CLOUD && (
           <button
             type="button"
@@ -447,7 +449,7 @@ export function ItemStep({
               <span className="font-medium text-accent">How sure are you? Press 1–4, then the same key again to submit.</span>
             ) : (
               <>
-                How sure are you? Choose, then press again to submit.
+                How sure are you? Choose, then press again to submit. <WhyLink id="confidence" />
                 {TYPED_KINDS.has(item.kind) && (
                   <span className="text-xs">
                     {' '}
@@ -829,7 +831,7 @@ export function FeedbackView({
           <MessageSquareWarning className="h-4 w-4 shrink-0 text-warn" />
           <span>
             You were confident but wrong. That's actually useful: confident mistakes are the ones people correct best
-            after feedback. Read the explanation carefully; this will come back soon.
+            after feedback. Read the explanation carefully; this will come back soon. <WhyLink id="confidence" />
           </span>
         </div>
       )}

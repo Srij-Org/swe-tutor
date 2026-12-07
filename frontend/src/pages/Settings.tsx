@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BadgeCheck, CheckCircle2, ChevronRight, Cpu, KeyRound, NotebookPen, Palette, Power, RefreshCw, Settings, SlidersHorizontal, Wallet } from 'lucide-react'
+import { BadgeCheck, Lightbulb, CheckCircle2, ChevronRight, Cpu, KeyRound, NotebookPen, Palette, Power, RefreshCw, Settings, SlidersHorizontal, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type ClaudeCodeStatus, type SettingsData, type Stats, type StatusData } from '../api'
 import { PURPOSES } from '../labels'
-import { ARMED, Badge, Button, Card, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, LinkButton, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { island } from '../components/Island'
 import { clearDraft, readDraft, writeDraft } from '../drafts'
@@ -100,6 +100,15 @@ export function SettingsPage() {
           </>
         }
       />
+
+      <Card className="mb-6">
+        <SectionHeader
+          icon={Lightbulb}
+          title="How to use this app well"
+          subtitle="What each part of the tutor is for, how to get the most from it, and the research on why it works."
+          action={<LinkButton to="/guide" size="sm">Open the guide</LinkButton>}
+        />
+      </Card>
 
       <Card>
         <SectionHeader

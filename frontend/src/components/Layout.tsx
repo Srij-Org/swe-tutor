@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Search } from 'lucide-react'
+import { Lightbulb, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
@@ -95,6 +95,10 @@ export function Layout() {
           {page && <span className="eyebrow truncate text-faint">/ {page.label}</span>}
         </div>
         <div className="flex items-center gap-2">
+          <Link to="/guide" className={HUD_BUTTON}>
+            <Lightbulb className="h-4 w-4" aria-hidden />
+            <span className="max-md:sr-only">Guide</span>
+          </Link>
           <button type="button" onClick={() => setPaletteOpen(true)} className={HUD_BUTTON} title="Jump to a page or topic">
             <Search className="h-4 w-4" />
             <span className="flex gap-0.5 max-sm:hidden">
