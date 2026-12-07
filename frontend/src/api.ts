@@ -830,7 +830,7 @@ export type ProgressData = {
   worst: TopicProgressRow[]
   /** Levels ramping more slowly (engine/hard.py): not settling after many answers, or forgotten at review again and again. */
   hard: HardLevel[]
-  tracks: { track_id: string; name: string; done: number; total: number; depth_fraction: number; levels_left: number }[]
+  tracks: { track_id: string; name: string; subject_id?: string; done: number; total: number; depth_fraction: number; levels_left: number }[]
   /** When the targets are reached: at your recent pace, and at your weekly target (engine/forecast.py). */
   forecast: {
     levels_left: number
@@ -884,7 +884,7 @@ export function isNew(t: { added_on: string | null }, now = new Date()) {
 }
 
 export type GraphData = {
-  tracks: { id: string; name: string; description: string; weight: number; order: number }[]
+  tracks: { id: string; name: string; description: string; weight: number; order: number; subject_id?: string }[]
   topics: GraphTopic[]
   edges: { from: string; to: string; level: number }[]
 }
@@ -1098,7 +1098,7 @@ export type BrainTopic = {
   added_on: string | null
 }
 export type BrainData = {
-  tracks: { id: string; name: string; order: number; lit: number; total: number }[]
+  tracks: { id: string; name: string; order: number; subject_id?: string; lit: number; total: number }[]
   topics: BrainTopic[]
   edges: GraphData['edges']
   summary: { lit: number; total: number; cooling: number }
@@ -1122,7 +1122,49 @@ export type StatusData = {
   capabilities?: Record<string, boolean>
   /** When the Mac last wrote the vault for changes made elsewhere (vault/catchup_sync.py). */
   vault_sync?: VaultSync
+  /** Pages only some subjects use (interviews, codebases, projects, leetcode, labs) that the
+   * subjects you study have: the nav shows only those. */
+  features?: string[]
 }
+
+/** A track a beginner can start a subject with (Welcome). */
+export type SubjectStart = { id: string; name: string; description: string }
+
+/** A subject you have (GET /subjects): what it is, whether you study it, its share of your time. */
+export type SubjectInfo = {
+  id: string
+  name: string
+  description: string
+  style: 'theory' | 'hands-on'
+  builtin: boolean
+  active: boolean
+  topics: number
+  /** Share of your time when you study several: 0.5 a little, 1 balanced, 2 mostly. */
+  weight: number
+  features: string[]
+  starts: SubjectStart[]
+}
+
+export type DraftState = 'writing' | 'ready' | 'failed'
+
+export type SubjectsData = { subjects: SubjectInfo[]; drafts: { slug: string; state: DraftState; what: string }[] }
+
+export type DraftDepth = 'light' | 'standard' | 'deep'
+
+/** A subject Claude is drafting, or has drafted (llm/subject_builder.py), as the wizard shows it. */
+export type SubjectDraft = {
+  slug: string
+  state: DraftState
+  error: string
+  problems: string[]
+  request: { what: string; why: string; known: string; depth: DraftDepth }
+  subject: { name: string; description: string; style: string; goal: string } | null
+  tracks: { id: string; name: string; description: string; topics: { id: string; name: string; summary: string; target_level: number }[] }[]
+  counts?: { topics: number; misconceptions: number; contrasts: number }
+}
+
+/** What drafting a subject roughly costs (nothing extra on your Claude subscription). */
+export type DraftEstimate = { usd: number; high?: number; subscription: boolean }
 
 /** Claude Code on this computer (GET /settings/claude-code), for "Use my Claude subscription". */
 export type ClaudeCodeStatus = { installed: boolean; signed_in: boolean; method: string | null; limited_minutes: number }

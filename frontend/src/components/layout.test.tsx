@@ -78,6 +78,32 @@ describe('the shell', () => {
     expect(screen.queryByRole('button', { name: /Menu/ })).toBeNull()
   })
 
+  it("hides what none of your subjects have, and the number keys follow what's left", async () => {
+    status = { ...STATUS, features: [] } // only subjects without interviews, projects and the rest
+    show('/map')
+    const rail = screen.getByRole('navigation', { name: 'Main' })
+    await waitFor(() => expect(within(rail).queryByRole('link', { name: 'Interviews' })).toBeNull())
+    expect(within(rail).getAllByRole('link').map((a) => a.textContent)).toEqual(['Today', 'Map', 'Practice', 'Progress', 'Plan', 'Settings'])
+    fireEvent.keyDown(window, { key: '5' })
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan'))
+  })
+
+  it('shows only the Practice tabs your subjects have', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => json(url.endsWith('/status') ? { ...STATUS, features: ['projects'] } : [])))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/practice/library']}>
+          <Routes>
+            <Route path="/practice/:tab" element={<PracticePage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const tabs = screen.getByRole('navigation', { name: 'Practice' })
+    await waitFor(() => expect(within(tabs).queryByText('LeetCode')).toBeNull())
+    expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Library', 'Projects'])
+  })
+
   it('passes axe: the frame, the rail and the skip link', async () => {
     show('/map')
     await screen.findByTestId('where')

@@ -6,7 +6,7 @@ import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 're
 import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
-import { NAV } from './nav'
+import { NAV, useNav } from './nav'
 import { Rail } from './Rail'
 import { warnings } from './warnings'
 import { typing } from '../focus'
@@ -31,6 +31,7 @@ export function Layout() {
   const arrivedBy = useNavigationType()
   const main = useRef<HTMLElement>(null)
   const page = NAV.find((n) => n.match(location.pathname))
+  const nav = useNav()
 
   useBaseTitle(page?.label)
 
@@ -63,14 +64,14 @@ export function Layout() {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || paletteOpen) return
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
-      const to = /^[1-9]$/.test(e.key) ? NAV[Number(e.key) - 1]?.to : undefined
+      const to = /^[1-9]$/.test(e.key) ? nav[Number(e.key) - 1]?.to : undefined
       if (!to) return
       e.preventDefault()
       navigate(to)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate, paletteOpen])
+  }, [navigate, paletteOpen, nav])
 
   useEffect(() => {
     if (warned || !status.data) return

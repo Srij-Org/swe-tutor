@@ -4,6 +4,7 @@
 // lighting up (BrainReplay), and the charts follow below it.
 
 import { CLOUD } from '../mode'
+import { inSubject, SubjectPicker, useSubjectFilter } from '../subjectFilter'
 import { plural } from '../text'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -74,6 +75,7 @@ export function ProgressHub() {
 export function ProgressPage() {
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
   const drawable = useBrainDrawable()
+  const subjects = useSubjectFilter()
   if (progress.isLoading) return <Loading width={PAGE_WIDE} />
   if (progress.error) return <PageError error={progress.error} onRetry={() => progress.refetch()} />
   const p = progress.data!
@@ -120,9 +122,9 @@ export function ProgressPage() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <SectionHeader icon={Mountain} title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." />
+            <SectionHeader icon={Mountain} title="Depth by track" subtitle="How deep you’ve gone in each track, out of its target." action={<SubjectPicker filter={subjects} />} />
             <div className="mt-5 grid gap-x-6 gap-y-3.5 sm:grid-cols-2">
-              {p.tracks.map((t) => (
+              {p.tracks.filter((t) => inSubject(t, subjects.subject)).map((t) => (
                 <TrackBar key={t.track_id} name={t.name} value={t.depth_fraction} right={pct(t.depth_fraction)}
                   title={`${t.done} of ${t.total} topics at target`} />
               ))}

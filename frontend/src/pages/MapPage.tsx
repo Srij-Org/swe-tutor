@@ -8,6 +8,7 @@ import { BrainMap } from '../components/map/BrainMap'
 import { typing } from '../focus'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
 import { Loading, PageError, PageHeader, Segmented } from '../components/ui'
+import { filterGraph, SubjectPicker, useSubjectFilter } from '../subjectFilter'
 
 /** The knowledge map: your brain in 3D where it can be drawn, and the flat prerequisite graph (T
  * switches; the graph is the only view without WebGL or in the light theme). `?track=` is a region
@@ -19,6 +20,7 @@ export function MapPage() {
   const [params, setParams] = useSearchParams()
   const track = params.get('track')
   const brain = drawable && !flat
+  const filter = useSubjectFilter()
 
   useEffect(() => {
     if (!drawable) return
@@ -32,9 +34,11 @@ export function MapPage() {
 
   if (graph.isLoading) return <Loading shape="full" label="Loading the map…" />
   if (graph.error) return <PageError error={graph.error} onRetry={() => graph.refetch()} />
-  const g = graph.data!
-  const view = drawable && (
-    <span className="inline-flex items-center gap-2">
+  const g = filterGraph(graph.data!, filter.subject)
+  const view = (drawable || filter.active.length > 1) && (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <SubjectPicker filter={filter} />
+      {drawable && (<>
       <Segmented
         label="Map view"
         size="sm"
@@ -46,6 +50,7 @@ export function MapPage() {
         ]}
       />
       <kbd className="max-sm:hidden">T</kbd>
+      </>)}
     </span>
   )
   if (brain) return <BrainMap g={g} track={track} onRegion={(id) => setParams(id ? { track: id } : {})} view={view} />
@@ -56,7 +61,7 @@ export function MapPage() {
         subtitle="Every topic in your curriculum and what it needs. Click a topic for details."
         actions={view || undefined}
       />
-      <KnowledgeGraph key={track ?? 'mine'} g={g} track={track} />
+      <KnowledgeGraph key={`${filter.subject ?? 'all'}:${track ?? 'mine'}`} g={g} track={track} />
     </div>
   )
 }

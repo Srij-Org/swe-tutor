@@ -102,7 +102,7 @@ def compute_frontier(
             continue
         track = graph.tracks[topic.track_id]
         unlocks = len(graph.dependents.get(topic.id, []))
-        priority = track.weight * (1 + 0.15 * unlocks) / (1 + 0.03 * topic.order_index)
+        priority = track.weight * graph.weight_of(topic.id) * (1 + 0.15 * unlocks) / (1 + 0.03 * topic.order_index)
         started = topic.id in in_progress
         needed = max((e.required_level for e in graph.dependents.get(topic.id, [])), default=0)
         if started and edge < needed:

@@ -4,24 +4,25 @@
 // way around); the phone build has its own tabs.
 import clsx from 'clsx'
 import { Link, useLocation } from 'react-router'
-import { NAV } from './nav'
+import { useNav } from './nav'
 
 const ITEM = 'flex items-center gap-3 border-l-2 px-4 py-2.5 text-sm transition-colors duration-150 max-lg:justify-center max-lg:px-0'
 
 export function Rail() {
   const { pathname } = useLocation()
+  const nav = useNav()
   const item = (active: boolean) =>
     clsx(ITEM, active ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text')
   return (
     <nav aria-label="Main" className="vt-rail relative z-20 flex w-44 shrink-0 flex-col border-r border-border bg-bg py-3 max-lg:w-14">
-      {NAV.map((r, i) => {
+      {nav.map((r, i) => {
         const active = r.match(pathname)
         return (
           <Link
             key={r.to}
             to={r.to}
             aria-current={active ? 'page' : undefined}
-            className={clsx(item(active), i === NAV.length - 1 && 'mt-auto')}
+            className={clsx(item(active), i === nav.length - 1 && 'mt-auto')}
             title={r.label}
           >
             <r.icon className="h-4 w-4 shrink-0" aria-hidden />

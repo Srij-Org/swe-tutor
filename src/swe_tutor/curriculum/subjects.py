@@ -267,3 +267,17 @@ def theory_tracks() -> dict[str, dict[str, Any]]:
     files = tuple((str(f), f.stat().st_mtime) for spec, folder, _ in found if spec.theory
                   for f in sorted((folder / "tracks").glob("*.yaml")))
     return _theory_tracks(files)
+
+
+# A subject's share of your time when you study several (the `subject_weights` setting).
+SUBJECT_WEIGHTS = (0.5, 1.0, 2.0)  # a little, balanced, mostly
+
+
+def features(db: Any) -> list[str]:
+    """The pages only some subjects use (interviews, codebases, ...) that the subjects you're
+    studying have: the nav shows those. No query beyond the setting, unless a subject's files are
+    missing (the phone), when its row is read."""
+    out: set[str] = set()
+    for sid in active(db):
+        out |= set(find(sid, db).features)
+    return sorted(out)
