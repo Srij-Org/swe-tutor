@@ -35,6 +35,9 @@ def offline(request, monkeypatch, tmp_path):
         from swe_tutor.llm import open_book
 
         monkeypatch.setattr(open_book, "JUDGE", False)  # nor anything to judge open-book
+    from swe_tutor import desktop
+
+    monkeypatch.setattr(desktop, "OBSIDIAN_CONFIG", tmp_path / "obsidian.json")  # not this computer's Obsidian
     get_settings.cache_clear()
     llm.reset()
     preparer.reset()
@@ -96,9 +99,19 @@ def fake_llm(monkeypatch, tmp_path):
             # Each question its own situation, as the writer is asked to (near copies count as seen).
             k = next(written)
             situation = " ".join(f"case{k}{part}" for part in "abcd")
-            row = Item(topic_id=topic_id, level=level, kind="mcq", prompt=f"Q{i} about {topic_id} L{level}: {situation}",
-                       data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "because",
-                             "reference_answer": "right"}, model="fake")
+            row = Item(
+                topic_id=topic_id,
+                level=level,
+                kind="mcq",
+                prompt=f"Q{i} about {topic_id} L{level}: {situation}",
+                data={
+                    "choices": ["right", "wrong"],
+                    "answer_index": 0,
+                    "explanation": "because",
+                    "reference_answer": "right",
+                },
+                model="fake",
+            )
             db.add(row)
             rows.append(row)
         db.flush()
@@ -108,9 +121,20 @@ def fake_llm(monkeypatch, tmp_path):
         if output is LessonContent:
             calls.append(("lesson",))
             # One part and no check questions, so a lesson is one step (tests of parts set their own).
-            return LessonContent(title="t", hook="h", parts=[LessonPart(
-                skill="s", explanation_md="e", worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
-                questions=[])], key_takeaways=[], common_mistakes=[])
+            return LessonContent(
+                title="t",
+                hook="h",
+                parts=[
+                    LessonPart(
+                        skill="s",
+                        explanation_md="e",
+                        worked_example=WorkedExample(problem="p", steps=[], final_answer="a"),
+                        questions=[],
+                    )
+                ],
+                key_takeaways=[],
+                common_mistakes=[],
+            )
         if output is NoteCheck:
             calls.append(("note_check",))
             wrong = "WRONG" in prompt
@@ -118,19 +142,40 @@ def fake_llm(monkeypatch, tmp_path):
         if output is ItemBatch:  # e.g. a re-test of a missed question
             calls.append(("retest",))
             k = next(written)
-            return ItemBatch(items=[GeneratedItem(
-                kind="mcq", difficulty=2, prompt=f"Retest {k}: case{k}x case{k}y case{k}z", answer_index=0,
-                choices=[f"right {k}", f"wrong {k}a", f"wrong {k}b", f"wrong {k}c"], expected_output="",
-                parsons_lines=[], starter_code="", tests="", reference_answer="", rubric=[], explanation="e",
-                concepts=[])])
+            return ItemBatch(
+                items=[
+                    GeneratedItem(
+                        kind="mcq",
+                        difficulty=2,
+                        prompt=f"Retest {k}: case{k}x case{k}y case{k}z",
+                        answer_index=0,
+                        choices=[f"right {k}", f"wrong {k}a", f"wrong {k}b", f"wrong {k}c"],
+                        expected_output="",
+                        parsons_lines=[],
+                        starter_code="",
+                        tests="",
+                        reference_answer="",
+                        rubric=[],
+                        explanation="e",
+                        concepts=[],
+                    )
+                ]
+            )
         return GradeResult(score=0.9, verdict="correct", feedback="good", rubric_hits=[], missing=[], misconceptions=[])
 
-
     def fake_resource_items(db, graph, resource, n=4):
-        rows = [Item(topic_id=resource.topic_id, level=1, kind="mcq", prompt=f"About {resource.title} {i}", model="fake",
-                     resource_id=resource.id,
-                     data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "e", "reference_answer": "a"})
-                for i in range(n)]
+        rows = [
+            Item(
+                topic_id=resource.topic_id,
+                level=1,
+                kind="mcq",
+                prompt=f"About {resource.title} {i}",
+                model="fake",
+                resource_id=resource.id,
+                data={"choices": ["right", "wrong"], "answer_index": 0, "explanation": "e", "reference_answer": "a"},
+            )
+            for i in range(n)
+        ]
         db.add_all(rows)
         db.flush()
         return rows

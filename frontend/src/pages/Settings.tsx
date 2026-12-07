@@ -82,7 +82,7 @@ export function SettingsPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['status'] }),
   })
   const sync = useMutation({ mutationFn: () => api.post<{ topics: number; concepts: number }>('/vault/sync') })
-  const open = useMutation({ mutationFn: () => api.post('/vault/open', {}) })
+  const open = useMutation({ mutationFn: () => api.post('/vault/open', {}), meta: { inline: true } })
 
   if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
   if (settings.isLoading || status.isLoading || !draft) return <Loading width={PAGE_NARROW} />
@@ -265,6 +265,9 @@ export function SettingsPage() {
         {s?.vault_error && (
           <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_error}</p>
         )}
+        {s?.vault_obsidian && (
+          <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_obsidian}</p>
+        )}
         <p className="mt-2 text-sm text-muted">
           First time: in Obsidian choose <em>Open folder as vault</em> and pick this folder. After that, "Open in
           Obsidian" links work everywhere.
@@ -282,6 +285,7 @@ export function SettingsPage() {
             </span>
           )}
         </div>
+        {open.error && <div className="mt-3"><ErrorBox error={open.error} /></div>}
       </Card>
 
       <Card className="mt-6">

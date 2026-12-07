@@ -1,10 +1,46 @@
 """The few things that differ between a Mac, Windows and Linux desktop: opening a link in its app
-(Obsidian) and finding the Documents folder. No imports from the rest of the app, so config can use it."""
+(Obsidian), Obsidian's own list of vaults, and finding the Documents folder. No imports from the rest
+of the app, so config can use it."""
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+# Tests point this at a file of their own, so they never read the Obsidian list on this computer.
+OBSIDIAN_CONFIG: Path | None = None
+
+
+def obsidian_config_file(platform: str = sys.platform) -> Path:
+    """Where Obsidian keeps the vaults it has opened (obsidian.json, in its config folder)."""
+    if platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json"
+    if platform == "win32":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "obsidian" / "obsidian.json"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "obsidian" / "obsidian.json"
+
+
+def _same_folder(a: Path, b: Path) -> bool:
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def obsidian_problem(vault: Path) -> str | None:
+    """Why "Open in Obsidian" would fail: Obsidian finds a vault by name among the folders it has
+    opened, so one it has never opened gives "Vault not found". None when it knows the folder, or when
+    its list can't be read (not installed, or a format we don't know): then we say nothing."""
+    try:
+        data = json.loads((OBSIDIAN_CONFIG or obsidian_config_file()).read_text(encoding="utf-8"))
+        known = [Path(v["path"]) for v in data["vaults"].values()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if any(_same_folder(k, vault) for k in known):
+        return None
+    return (
+        f"Obsidian hasn't opened this folder as a vault yet, so \"Open in Obsidian\" can't find it. In "
+        f"Obsidian choose Manage vaults → Open folder as vault and pick {vault}. A vault it shows with a "
+        f"similar name in another folder is an older copy that the tutor no longer writes to."
+    )
 
 
 def open_uri(uri: str, platform: str = sys.platform) -> None:
