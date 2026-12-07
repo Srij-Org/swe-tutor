@@ -105,16 +105,25 @@ password that lets Personal Tutor use Claude on your account:
 Treat the key like a password: don't share it. Personal Tutor keeps it only on your computer. If you lose
 it, just create a new one and paste that in (**Settings → Claude API → Use a different key**).
 
-## 4. Tell it about you, then begin
+## 4. Choose what to learn, tell it about you, then begin
 
-Still on the welcome page, write a few sentences in **About you**: what you've studied, what you
-already know (or that you're completely new), and what you want to get out of this. Every lesson and
-question is written with this in mind. You can also tick any subjects you already know well. Click
-**Save about you**.
+Still on the welcome page:
 
-Then, under **Where to start**, choose for maths, programming and developer tooling: **Take
-diagnostic** (a short quiz that finds your level, if you've studied it before) or **Start from
-scratch**. Click **Begin**. The other subjects open up as you go.
+1. **What do you want to learn?** Click the subjects you want: software engineering, psychology, or
+   both. Want something else (astronomy, music theory, the history of Rome)? Click **Something
+   else**, say what and how deep, and Claude drafts it in about two minutes (about $0.35 to $0.75
+   of credit, or nothing extra with your Claude subscription). You check the list of topics, take
+   out what you don't want, and add it. [docs/SUBJECTS.md](docs/SUBJECTS.md) says more.
+2. **About you:** a few sentences on what you've studied, what you already know (or that you're
+   completely new), and what you want to get out of this. Every lesson and question is written
+   with this in mind. You can also tick any areas you already know well. Click **Save about you**.
+3. **Where to start:** for each starting area of your subjects, choose **Take diagnostic** (a short
+   quiz that finds your level, if you've studied it before) or **Start from scratch**, and pick
+   roughly how many **hours a week** you'd like to study. Click **Start learning**. The other areas
+   open up as you go.
+
+Under that is a link to **how to use it well**: a three-minute read on getting the most from each
+session, and why it works. It's always there behind **Guide** at the top of the app.
 
 From here, [docs/GUIDE.md](docs/GUIDE.md) explains what you'll see: sessions, the pages, the
 keyboard shortcuts and what the words mean.
@@ -127,8 +136,11 @@ keyboard shortcuts and what the words mean.
   or two while it gets your data ready; clicking it again meanwhile just keeps waiting.
 - **To stop:** use **Settings → Quit** in the app. On a Mac you can also right-click **Personal Tutor** in
   the Dock and choose **Quit**. Your progress is saved as you go.
-- **Costs:** **Settings → Claude API** shows what you've spent this month and has a monthly budget
-  you can lower. The limit you set on platform.claude.com is the hard stop.
+- **Costs:** **Settings → Spending** shows what you've spent this month and has a monthly budget
+  you can lower. The limit you set on platform.claude.com is the hard stop. Costs go with how
+  much you study, not how many subjects you have: sessions share their time between them.
+- **Your subjects:** **Settings → Your subjects** switches subjects on and off (nothing you learned
+  is lost) and sets how much time each gets.
 - **Your computer must stay on** while you use it, and needs the internet (Claude runs online).
 
 ## Optional: your notes in Obsidian

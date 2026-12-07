@@ -4,6 +4,9 @@ Interview prep (`engine/interview.py`, the Interviews page) drills you for real 
 coding, system design and role knowledge, in each company's current style, marked like the rest of
 the app and counting toward the same topics. No behavioural rounds.
 
+Interviews are part of the **Software engineering** subject ([SUBJECTS.md](SUBJECTS.md)): the page
+shows only while that subject is on.
+
 To save API credits, an application's research and its first questions are written **outside the
 app**, by a Claude Code session, into a file the app imports with no model calls. Only marking and
 the interviewer's follow-ups use the API, since they react to your answers. The in-app research

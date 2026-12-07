@@ -1,8 +1,8 @@
 # Personal Tutor (formerly SWE Tutor) - notes for agents
 
-A personal learning app whose goal is a better, well-rounded software engineer (with an interest in
-applied AI and ML systems). Keep its wording about that goal, never about founding engineers or
-startups. Design: docs/ARCHITECTURE.md. Users' docs: README.md, START-HERE.md, docs/GUIDE.md; keep
+A personal learning app for any subject (docs/SUBJECTS.md); each subject's goal is the learner's own.
+Software engineering's goal is a better, well-rounded software engineer (with an interest in applied
+AI and ML systems). Keep its wording about that goal, never about founding engineers or startups. Design: docs/ARCHITECTURE.md. Users' docs: README.md, START-HERE.md, docs/GUIDE.md; keep
 them plain-English and in step with what you change.
 
 **Who's learning is data, not code.** The `learner_profile` setting ("About you") fills
@@ -19,7 +19,7 @@ know well. Write prompts, code and tests for any learner, with no one person's b
 | `src/swe_tutor/runner/` | Runs Python/shell answers sandboxed, checks maths with sympy |
 | `src/swe_tutor/vault/` | Obsidian notes (`notes.py` templates, `writer.py` marker blocks) |
 | `src/swe_tutor/db/` | `models.py`, `settings_store.py` (defaults, incl. per-purpose models), `private.py`, `leases.py` |
-| `curriculum/` | YAML tracks, concepts, projects (format: curriculum/README.md) |
+| `curriculum/` | Subjects (`subjects.py`, `check.py`, `misbeliefs.py`; others in `subjects/`), YAML tracks, concepts, projects (format: curriculum/README.md) |
 | `frontend/src/` | Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router 8: `pages/`, `components/`, `brain/`, `api.ts` |
 
 Stack: Python 3.13 with uv, SQLAlchemy 2 + Alembic, SQLite at `data/tutor.db` (gitignored; Postgres
