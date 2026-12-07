@@ -1432,16 +1432,17 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
     topic = db.get(Topic, topic_id)
     language = languages.in_db(db, topic_id) or "python"
     code_notes.try_explain(data, topic.name, level, language)  # code the writer left unexplained, before any write
+    # The questions' checks call Claude, whose calls are logged in their own session: all of them
+    # before the first write, or the lesson's open write would lock that log out (SQLite).
+    allowed = check_kinds(topic.track_id, level)
+    checked = [[v for g in part.questions if g.kind in allowed and (v := validate_item(g, language=language))]
+               for part in content.parts]
     lesson = Lesson(topic_id=topic_id, level=level, style=style, content=data)
     db.add(lesson)
     db.flush()
-    allowed = check_kinds(topic.track_id, level)
-    for i, (part, raw) in enumerate(zip(content.parts, data["parts"], strict=True)):
+    for i, (part, raw, valid_items) in enumerate(zip(content.parts, data["parts"], checked, strict=True)):
         ids = []
-        for g in part.questions:
-            valid = validate_item(g, language=language) if g.kind in allowed else None
-            if valid is None:
-                continue
+        for valid in valid_items:
             row = _to_row(topic_id, level, valid, model, language)
             row.data = {**row.data, "lesson_id": lesson.id, "part": i, "skill": part.skill}
             db.add(row)
