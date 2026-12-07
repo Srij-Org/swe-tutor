@@ -5,19 +5,22 @@ No technical knowledge needed.
 
 ## The idea in one minute
 
-Personal Tutor teaches software engineering the way good tutors do: it works out what you already know,
-teaches the next thing you're ready for, and brings each idea back just before you'd forget it.
-Almost everything is a question, because answering from memory is what makes things stick.
+Personal Tutor teaches the way good tutors do: it works out what you already know, teaches the next
+thing you're ready for, and brings each idea back just before you'd forget it. Almost everything is a
+question, because answering from memory is what makes things stick.
 
-- **Topics** are single things to learn ("Loops", "Database indexes"). There are over 200.
-- **Tracks** group topics into subjects: Maths, Python, Developer tooling, Databases, AI engineering
-  and so on.
+- **Subjects** are what you're learning: software engineering and psychology come with the app, and
+  you can add your own (see [Your subjects](#your-subjects)).
+- **Topics** are single things to learn ("Loops", "Classical conditioning"). Software engineering
+  has over 200, psychology about 70.
+- **Tracks** group a subject's topics into areas: Maths, Python, Databases in software engineering;
+  Research methods, Memory, Social psychology in psychology; and so on.
 - **Levels** are how deep you know a topic, from 1 to 5:
   1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design with it.
   Each topic has a *target* level, the depth worth reaching.
 - **Prerequisites**: some topics need others first. A topic opens once the topics it needs are deep
   enough. The set of topics you can start right now is your **frontier**.
-- **Languages**: questions are written in Python unless a topic is about another language. Before
+- **Languages** (software engineering): questions are written in Python unless a topic is about another language. Before
   topics written in another language (frontend topics are in JavaScript), you learn that language's
   basics in its own track. Once you know Python well, those basics are taught side by side with
   Python. JavaScript questions run in Node, as Python ones run in Python.
@@ -33,11 +36,44 @@ Almost everything is a question, because answering from memory is what makes thi
 
 You don't need to manage any of this. Press **Start today's session** and the app picks for you.
 
+## Your subjects
+
+On the Welcome page, and any time in **Settings → Your subjects**:
+
+- **Switch subjects on and off.** Sessions only teach and review the subjects that are on. Switching
+  one off keeps everything you learned in it: its reviews wait until you switch it back on.
+- **Share your time.** With more than one subject on, give each **A little**, **Balanced** or
+  **Mostly**: new topics come from each in that proportion. Reviews always come when they're due.
+- **Add a subject.** Say what you want to learn, why, what you already know and how deep (about 25,
+  50 or 80 topics). Claude drafts it in about two minutes; the cost is shown before you start (about
+  $0.35 to $0.75, nothing extra on your Claude subscription). Then you see its tracks and topics:
+  remove any you don't want, rename it, or make the whole thing lighter or deeper, and add it. A
+  draft waits in Settings if you leave. More in [SUBJECTS.md](SUBJECTS.md).
+- **One subject at a time on the Map and Progress.** With several on, pick one at the top of the Map
+  or beside Progress → Depth by track.
+
+Pages and tabs only one subject uses appear only while it's on: Interviews, and Practice's
+LeetCode, Projects, Codebases and Labs belong to software engineering.
+
+**Theory subjects** (psychology, and most you'll add) have nothing to run, so they're taught a little
+differently:
+
+- Lessons often open with a common wrong belief, say why it's wrong and give the right idea, and ask
+  you to predict a classic study's result before telling you. They end with **What the evidence
+  says**: each finding labelled *Well established*, *Mixed evidence*, *Contested* or *Didn't
+  replicate*.
+- Questions ask you to apply an idea to a short new case from the first level, not only to recall it.
+- At level 4 a **study to judge**: a described study and its headline claim; say whether the claim
+  follows and why (what was measured, on whom, what else could explain it). At level 5 **argue a
+  case**: a short argument for a position from the evidence, answering the strongest objection. Any
+  position you defend well earns full marks.
+- A track with calculations (psychology's statistics) also asks for numbers, checked exactly.
+
 ## A daily session
 
 1. On **Today**, pick a length: 15 minutes (a *minimum day*: your reviews and one coding question),
    30, 45, or the full plan. A weekly target in Plan keeps it steady rather than daily.
-2. The session mixes reviews, one or two new topics, and a short coding block. Every other day or
+2. The session mixes reviews, one or two new topics, and (in software engineering) a short coding block. Every other day or
    so, a 45-minute or full session also has a **LeetCode problem** on a pattern you're learning (or
    one due to re-solve): open it on LeetCode, solve it, paste your solution back for a review, or
    press **Not today**. Problems open as you learn their pattern: Easy ones once you can recall it,
@@ -91,7 +127,9 @@ in your own calendar, so it reminds you even when the tutor isn't open, and reac
 your calendar syncs.
 
 While answering you rate your **confidence** (1 to 4). Being sure and wrong is flagged, because
-those are the mistakes most worth fixing.
+those are the mistakes most worth fixing. **Progress → Memory and calibration** shows your accuracy at
+each confidence level beside where a well-calibrated learner would be: bars short of the mark mean
+you were more sure than right.
 
 ### When you're stuck
 
@@ -300,7 +338,8 @@ Practice → Projects has builds that tie the tracks together. Each milestone is
 ## The pages
 
 Every page is in the rail on the left, and only there: **Today**, **Map**, **Practice**,
-**Progress**, **Interviews** and **Plan**, with **Settings** at the bottom. The keys `1`-`7` jump to
+**Progress**, **Interviews** (with software engineering on) and **Plan**, with **Settings** at the
+bottom. **Guide** at the top opens [how to use it well](#how-to-use-it-well-and-why-it-works). The keys `1`-`7` jump to
 them in that order, and search (`⌘K`) finds any page, tab or topic by name. Each thing you might
 look for lives in one place: your goals in Plan, your spending in Settings, your streak on Today.
 
@@ -314,7 +353,7 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
 | **Plan** | What you're learning toward: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |
-| **Settings** | How the app runs: Claude (your API key or subscription), spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |
+| **Settings** | How the app runs: the guide, Claude (your API key or subscription), your subjects, spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style (optional, see below). Three tabs: **Applications** (yours and your past work; Add application and Import profiles are at the top), **Practice** (the ladder every drill asks at, timed mock interviews with a debrief at the end, including an AI-allowed coding round, and My questions) and **CV and scope** (your CV, and topics today's interviews don't ask) |
 | **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it. The **reading path** there is eight small programs from *500 Lines or Less*, in order, then one real repository. Copy a chapter's command into Claude Code; the code is from 2015, so you read it, find your way through it and defend the design (optional, see below) |
 | **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one. The **Git lab** gives you a real repository to work on (a conflict, a commit to find with git bisect, a lost commit to recover) and shows the repository afterwards. The **Debugging and incidents lab** gives you a small package whose test fails, with the real traceback: fix it, **Run tests**, and say the root cause; then logs to search for what went wrong, and a postmortem to write. The **Security lab** gives you code with a hole in it (SQL or shell injection, a path that escapes its folder, a URL fetcher that reaches inside, another user's data, a guessable token, a prompt injection): hidden tests try the attack for real, offline, and your fix must stop it without breaking what the code is for. A fix the attack still gets through is never marked even partly right |

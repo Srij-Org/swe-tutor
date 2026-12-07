@@ -6,14 +6,14 @@ with Claude doing the language work and an Obsidian vault as a readable copy of 
 ```
 Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
                                    │
-                                   ├── curriculum/  reads and validates the YAML curriculum, syncs it into the DB
+                                   ├── curriculum/  reads and checks the subjects' YAML (tracks, concepts, misconceptions), syncs it into the DB
                                    ├── engine/      the learning science (pure Python, no LLM)
                                    │     graph ─ mastery ─ frontier ─ diagnostic ─ scheduler ─ session ─ prepare
                                    │     catchup ─ notes ─ stats ─ brain ─ progression ─ project_path ─ rescore
                                    │     interview ─ ladder ─ key_terms ─ own_questions ─ codebase ─ *_import (files → DB)
                                    ├── llm/         everything that talks to Claude
                                    │     client (routing, cost, budget) ─ prompts ─ schemas ─ generate ─ batch
-                                   │     grade ─ tutor ─ resources ─ projects ─ open_book ─ prompt_runner ─ interview
+                                   │     grade ─ tutor ─ resources ─ projects ─ open_book ─ prompt_runner ─ interview ─ subject_builder
                                    ├── runner/      runs your Python, JavaScript and shell answers (subprocess, sandboxed
                                    │                folder) and checks maths answers (sympy)
                                    ├── vault/       writes markdown notes into the Obsidian vault
@@ -22,7 +22,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
 ```
 
 `api/` holds one router per area (`learn` sessions and answers, `content` map/topics/projects,
-`meta` status/settings/stats, `interviews`, `codebases`, `pocket` and `cloud` for the phone, `auth`);
+`meta` status/settings/stats, `subjects`, `interviews`, `codebases`, `pocket` and `cloud` for the phone, `auth`);
 `capabilities.py` says which routes the phone may call. The frontend (`frontend/src/`) has one file
 per page in `pages/`, shared pieces in `components/`, the 3D brain in `brain/`, and the API client
 in `api.ts`.
@@ -702,6 +702,53 @@ in `api.ts`.
       every flush into `data/repos/<slug>/private.db` and filled back in on load (`set_committed_value`,
       so filling in never counts as a change). The vault's `Codebases/<name>.md` and topic notes keep
       structure and reasoning only.
+
+## Subjects
+
+Everything above tracks: what's being learned. Software engineering was the only subject until the
+app taught any; the engine (mastery, frontier, FSRS, sessions) never knew, because it works on a
+graph of topics. What changed is where the graph comes from, how prompts are worded, and which
+question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.md); file format:
+[curriculum/README.md](../curriculum/README.md#subjects).
+
+- **Where subjects live.** `curriculum/` itself is the subject `swe` (`curriculum/subject.yaml`, so
+  no file moved), built-in others are `curriculum/subjects/<id>/`, the learner's are
+  `data/subjects/<id>/` (`curriculum/subjects.py` `subject_dirs`). `loader.read_tracks` walks them
+  all and stamps each track's `subject_id`; `sync_to_db` writes the `subjects` table (`data` keeps
+  the subject.yaml, so the phone can rebuild a subject added on the Mac). Ids and topic names are
+  unique across subjects: names become Obsidian notes.
+- **Which are studied.** The `active_subjects` setting. `load_graph` marks other subjects' tracks
+  `idle`; `Graph.active` keeps them out of the frontier, sessions, reviews and the phone, and
+  `Graph.shown()` drops them from pages, the dashboard and the vault (their notes are left alone,
+  never retired). Progress in an idle subject is kept: switching it back on resumes it.
+- **Time share.** `subject_weights` (0.5, 1 or 2 per subject) multiplies a topic's frontier priority
+  (`Graph.weight_of`); reviews ignore it, so nothing due is ever held back.
+- **Prompts.** System prompts say `{FIELD}`, `{EXPLAIN}` and `{DEPTH_LADDER}` where the subject's
+  wording goes; `llm/client.py` fills them from the topic's subject when a call passes `topic=`
+  (`prompts.with_learner`, `subjects.fills`). One fixed prefix per subject keeps prompt caching
+  working, and software engineering's filled text is byte-identical to the wording before subjects
+  (`tests/test_subjects.py`). Interview, LeetCode, project, codebase and code-review prompts stay
+  software engineering's own.
+- **Theory subjects** (`style: theory`, `subjects.theory_tracks()`) have nothing to run. Their
+  questions use `generate.THEORY_KINDS` (apply-to-a-case from L1, `critique` at L4, `argue` at L5;
+  `numeric` too where a track says `practice: numbers`), and their rules (`THEORY_ITEM_RULES`,
+  `NUMBERS_RULES`, `THEORY_LESSON_RULES`) go in the request, never the system prompt, so the cached
+  prefix doesn't change. Each subject's `misconceptions.yaml` (`curriculum/misbeliefs.py`) feeds
+  lessons (they open by refuting one) and question writers (distractors, `two_tier` reasons).
+  Theory lessons carry `findings`, each with how well it holds up. Why: [research/theory-learning.md](research/theory-learning.md).
+- **Pages by feature.** A subject's `features` (interviews, codebases, projects, leetcode, labs:
+  only software engineering has any) reach the frontend through `/status` `features`
+  (`subjects.features`), which hides the pages and tabs no active subject has. Software
+  engineering's coding, build and LeetCode steps check its tracks aren't idle.
+- **Adding a subject.** `llm/subject_builder.py` (purpose `subject_builder`, Opus) drafts one in a
+  single structured call from what, why, what you know and how deep, in a background thread; the
+  draft is files in `data/subject-drafts/<slug>/` with a `status.json` the page polls. It's tidied
+  by rule (ids into the subject's prefix, links to missing topics dropped, names that clash with
+  another subject's renamed), checked by `curriculum/check.check_subject`, sent back to Claude once
+  if a problem remains, then repaired by rule (prerequisites kept only on earlier topics). The
+  learner trims it (`PATCH /subjects/drafts/<slug>`) and adds it: the folder moves to
+  `data/subjects/`, the curriculum re-syncs and the subject is switched on. The `subject-profile`
+  skill writes the same files from Claude Code and runs the same check.
 
 ## The shell sandbox
 

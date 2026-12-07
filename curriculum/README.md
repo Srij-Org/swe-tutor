@@ -47,7 +47,9 @@ its topics have no code (`language: none`) unless a track or topic names a langu
 
 Which subjects the learner studies is the `active_subjects` setting: the other subjects' tracks are
 left out of sessions (`engine/graph.py` `idle`), and software engineering's coding, build and
-LeetCode steps come only with it.
+LeetCode steps come only with it. With two or more on, `subject_weights` (0.5, 1 or 2 per subject,
+shown as A little / Balanced / Mostly) scales how often each one's new topics are picked
+(`Graph.weight_of` in the frontier); due reviews come regardless.
 
 ### Theory subjects
 

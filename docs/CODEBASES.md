@@ -4,6 +4,9 @@ Codebases (`engine/codebase.py`, the Codebases page, key 9) let you point the tu
 why it's built the way it is, and learn it like anything else here: the concepts it uses through
 your curriculum, then the codebase itself, deep enough to review a change to it.
 
+Codebases are part of the **Software engineering** subject ([SUBJECTS.md](SUBJECTS.md)): the page
+shows only while that subject is on.
+
 Everything about a repo is written **outside the app**, by a Claude Code run in this project (the
 skill `.claude/skills/codebase-profile`), into `data/repos/<slug>/`. The app imports those files
 with no model calls (`engine/repo_import.py`), checking every reference to the code against the

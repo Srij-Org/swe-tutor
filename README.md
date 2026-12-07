@@ -1,13 +1,20 @@
 # Personal Tutor
 
-A personal AI tutor for becoming a better, well-rounded software engineer. It runs on your own computer
-(a Mac, Windows or Linux), uses Claude to write lessons and questions and to mark your answers, and follows what learning
+A personal AI tutor for any subject you want to learn. It runs on your own computer (a Mac, Windows or
+Linux), uses Claude to write lessons and questions and to mark your answers, and follows what learning
 research says works:
 
 - it finds the edge of what you know with a short quiz, then teaches the next thing you're ready for;
 - almost everything is a question, and each idea comes back just before you'd forget it;
-- code, shell commands and maths answers are checked by actually running them;
+- in hands-on subjects, code, shell commands and maths answers are checked by actually running them;
+- in theory subjects, lessons start from the wrong ideas people bring, label how strong each finding's
+  evidence is, and questions ask you to apply ideas to new cases and judge studies;
 - it writes everything you learn into an [Obsidian](https://obsidian.md) notes folder you can browse.
+
+Two subjects come with it: **software engineering** (to become a better, well-rounded engineer, with
+an interest in applied AI and ML systems) and **psychology**. Study either or both, or **add your own**:
+say what you want to learn and Claude drafts a map of it for you to trim and add
+([docs/SUBJECTS.md](docs/SUBJECTS.md)). Personal Tutor was called SWE Tutor until it taught any subject.
 
 **New here, or not technical? Follow [START-HERE.md](START-HERE.md).** One installer sets everything
 up on a Mac or a Windows PC, with no terminal knowledge. Then [docs/GUIDE.md](docs/GUIDE.md) explains the app.
@@ -17,12 +24,14 @@ up on a Mac or a Windows PC, with no terminal knowledge. Then [docs/GUIDE.md](do
 | Document | For |
 |---|---|
 | [START-HERE.md](START-HERE.md) | Installing, connecting Claude, updating and removing it |
-| [docs/GUIDE.md](docs/GUIDE.md) | Using the app: sessions, pages, keyboard, costs, common questions |
+| [docs/GUIDE.md](docs/GUIDE.md) | Using the app: sessions, subjects, pages, keyboard, costs, common questions; the same "how to use it well" guide is in the app |
+| [docs/SUBJECTS.md](docs/SUBJECTS.md) | Your subjects: choosing them, adding your own, and what a subject is made of |
 | [docs/PHONE.md](docs/PHONE.md) | Optional: reviews on your iPhone (Supabase + Vercel) |
-| [docs/INTERVIEWS.md](docs/INTERVIEWS.md) | Optional: interview practice, and the profile file format |
-| [docs/CODEBASES.md](docs/CODEBASES.md) | Optional: learning a real repository, and its file format |
+| [docs/INTERVIEWS.md](docs/INTERVIEWS.md) | Optional, software engineering: interview practice, and the profile file format |
+| [docs/CODEBASES.md](docs/CODEBASES.md) | Optional, software engineering: learning a real repository, and its file format |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code fits together, and why it teaches the way it does |
-| [curriculum/README.md](curriculum/README.md) | The curriculum files: tracks, topics, concepts, projects |
+| [curriculum/README.md](curriculum/README.md) | The curriculum files: subjects, tracks, topics, concepts, misconceptions, projects |
+| [docs/research/theory-learning.md](docs/research/theory-learning.md) | The research behind how theory subjects are taught |
 
 ## Setup (once)
 
@@ -47,9 +56,9 @@ too), then paste it on the Welcome page (or in Settings → Claude API): it's ch
 and saved to `.env` in this folder. Other settings you can put in `.env` are listed in
 [.env.example](.env.example).
 
-Then write a few sentences in **About you** (on the Welcome page, later in Plan) and pick any
-tracks you already know well: every lesson, question and grade is written with it in mind. Left
-empty, the tutor assumes no particular background.
+Then, on the Welcome page, choose what to learn (or add a subject), write a few sentences in
+**About you** (later in Plan) and pick any tracks you already know well: every lesson, question and
+grade is written with it in mind. Left empty, the tutor assumes no particular background.
 
 Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsidian/Personal Tutor Brain` (`SWE Brain` on installs from before the rename)
 (the tutor creates it on first start, in your Documents folder: on Windows, often inside OneDrive). The community plugins **Extended Graph** and **Iconic** and
@@ -61,8 +70,8 @@ the **Minimal** theme are set up for you once you install them.
 make run
 ```
 
-(Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews and
-one coding question) and press **Start today's session**. `make launcher` adds a *Personal Tutor* app to
+(Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews, and in software
+engineering one coding question) and press **Start today's session**. `make launcher` adds a *Personal Tutor* app to
 `~/Applications` with a shortcut on the Desktop (the installer does this for you): it stays in the
 Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor. Use the shortcut
 rather than copying the app: a copy doesn't get the launcher's fixes. The first time, allow it to use
@@ -73,6 +82,9 @@ it starts the tutor if it isn't running and opens it; Settings → Quit stops it
 Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md).
 
 ## How it teaches
+
+Most of these hold in every subject. The coding, project and debugging rows are software
+engineering's; the last rows are what theory subjects add.
 
 | Principle | In the app |
 |---|---|
@@ -97,6 +109,10 @@ Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md
 | Confidence calibration | Rate confidence on every answer; confident mistakes are flagged |
 | Guardrailed AI tutoring | The tutor knows the worked solution but reveals one step at a time; full solutions only after an attempt |
 | Sustainable habits | Session lengths of 15 / 30 / 45 minutes, a weekly target, and a break prompt after 40 minutes |
+| Refutation of misconceptions (theory) | Each subject lists the wrong beliefs people bring; lessons open by naming one, saying why it's wrong and giving the right idea |
+| Higher-order retrieval (theory) | Questions apply ideas to fresh cases from level 1, not only after facts are known |
+| Judging evidence (theory) | Lessons label each finding (well established, mixed, contested, didn't replicate); deeper levels ask you to judge a study's claim and argue a case |
+| Interleaving confusable ideas | Look-alike pairs (classical vs operant conditioning, TCP vs UDP) come up together to tell apart |
 
 ## Development
 
