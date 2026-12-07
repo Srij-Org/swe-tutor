@@ -77,7 +77,17 @@ DEFAULTS: dict[str, Any] = {
     "active_subjects": ["swe"],
     # How much time each subject gets when you study several: {subject id: 0.5 a little, 1 balanced, 2 mostly}.
     "subject_weights": {},
+    # The most Claude may cost in a month, across every subject.
     "monthly_budget_usd": 100.0,
+    # A subject's own monthly limit (per subject, below), inside the overall one. None: only the overall.
+    "subject_budget_usd": None,
+    # A subject's accent colour (per subject): one of the app's presets. None: the subject's own.
+    "accent": None,
+    # The settings of each subject but software engineering, whose are the plain rows above, as
+    # before subjects: {subject id: {key in PER_SUBJECT: value}}.
+    "subject_settings": {},
+    # The subject a device was last in (scope.py), for work done with no request (writing ahead).
+    "last_subject": None,
     # A weekly target, not a daily one: a missed day doesn't break it (habits survive missed
     # days, Lally et al., 2010). 420 is about an hour a day.
     "weekly_target_minutes": 420,
@@ -158,7 +168,31 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
-def get_setting(db: Session, key: str) -> Any:
+# Settings each subject has its own of: each subject is its own space (scope.py). A request in a
+# subject reads and writes that subject's; with no subject, or in software engineering, they're the
+# plain rows. Lists of topic or track ids (goals, shelved tracks, ...) stay shared: every reader
+# filters them to the subject it's in.
+PER_SUBJECT = frozenset({"learner_profile", "weekly_target_minutes", "subject_budget_usd", "accent", "onboarded",
+                         "depth_plan"})
+
+
+def _subject_of(db: Session, key: str, subject: str | None) -> str | None:
+    """The subject whose own value `key` is, if it's kept apart from the plain row: `subject` when
+    given, else the subject the request is in. None: the plain row (software engineering's)."""
+    if key not in PER_SUBJECT:
+        return None
+    from swe_tutor import scope
+    from swe_tutor.curriculum.subjects import SWE_ID
+
+    sid = subject or scope.current(db)
+    return sid if sid and sid != SWE_ID else None
+
+
+def get_setting(db: Session, key: str, subject: str | None = None) -> Any:
+    """A setting's value. `subject`: that subject's own (a PER_SUBJECT key); default: the request's."""
+    if (sid := _subject_of(db, key, subject)) is not None:
+        own = (get_setting(db, "subject_settings") or {}).get(sid) or {}
+        return own[key] if key in own else DEFAULTS.get(key)
     row = db.get(Setting, key)
     if row is None:
         return DEFAULTS.get(key)
@@ -168,7 +202,13 @@ def get_setting(db: Session, key: str) -> Any:
     return row.value
 
 
-def set_setting(db: Session, key: str, value: Any) -> None:
+def set_setting(db: Session, key: str, value: Any, subject: str | None = None) -> None:
+    """Store a setting: for a PER_SUBJECT key, `subject`'s own (default: the request's)."""
+    if (sid := _subject_of(db, key, subject)) is not None:
+        everyone = dict(get_setting(db, "subject_settings") or {})
+        everyone[sid] = {**(everyone.get(sid) or {}), key: value}
+        set_setting(db, "subject_settings", everyone)
+        return
     row = db.get(Setting, key)
     if row is None:
         db.add(Setting(key=key, value=value))

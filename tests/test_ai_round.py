@@ -83,7 +83,7 @@ def test_the_budget_never_stops_an_ai_round_being_marked(monkeypatch):
     from swe_tutor.llm import client as client_mod
 
     monkeypatch.setattr(
-        client_mod, "budget_status", lambda: {"spent": 101, "budget": 100, "warn": True, "exceeded": True}
+        client_mod, "budget_status", lambda *_a, **_k: {"spent": 101, "budget": 100, "warn": True, "exceeded": True}
     )
     client_mod.llm._check_budget("grade_ai_round")  # essential: no BudgetExceeded
     with pytest.raises(client_mod.BudgetExceeded):

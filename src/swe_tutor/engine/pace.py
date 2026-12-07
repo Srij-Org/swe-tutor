@@ -96,8 +96,12 @@ def week(db: Session, now: datetime | None = None) -> dict:
     since = min(monday, now - timedelta(days=7))
     first_l1: dict[str, datetime] = {}
     learned = lost = 0
-    for e in db.scalars(select(ProgressEvent).where(or_(ProgressEvent.at >= since, ProgressEvent.level == 1))
-                        .order_by(ProgressEvent.at)):
+    from swe_tutor.engine.stats import subject_topics
+
+    events = select(ProgressEvent).where(or_(ProgressEvent.at >= since, ProgressEvent.level == 1))
+    if (topics := subject_topics(db)) is not None:  # the subject you're in
+        events = events.where(ProgressEvent.topic_id.in_(topics))
+    for e in db.scalars(events.order_by(ProgressEvent.at)):
         at = scheduler._as_utc(e.at)
         if e.level == 1 and e.kind in ("learned", "confirmed"):
             first_l1.setdefault(e.topic_id, at)

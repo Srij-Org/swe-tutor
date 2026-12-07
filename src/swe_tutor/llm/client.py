@@ -200,18 +200,35 @@ def _subject_of(topic: str | None) -> str | None:
         return subjects.of_topic(db, topic)
 
 
-def month_spend() -> float:
+def month_spend(subject: str | None = None) -> float:
+    """What Claude has cost this month: in all, or for one subject's calls."""
     start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    stmt = select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(LLMCall.created_at >= start)
+    if subject:
+        stmt = stmt.where(LLMCall.subject_id == subject)
     with session_scope() as db:
-        total = db.scalar(select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(LLMCall.created_at >= start))
+        total = db.scalar(stmt)
     return float(total or 0.0)
 
 
-def budget_status() -> dict[str, float | bool]:
+def budget_status(subject: str | None = None) -> dict[str, Any]:
+    """This month's spend against the overall budget and, for a subject (`subject`, else the one the
+    request is in) with a limit of its own, against that: `exceeded` when either is reached."""
     with session_scope() as db:
         budget = float(get_setting(db, "monthly_budget_usd"))
+        sid = subject or scope.current(db)
+        cap = get_setting(db, "subject_budget_usd", subject=sid) if sid else None
     spent = month_spend()
-    return {"spent": round(spent, 4), "budget": budget, "warn": spent >= 0.8 * budget, "exceeded": spent >= budget}
+    out: dict[str, Any] = {"spent": round(spent, 4), "budget": budget, "warn": spent >= 0.8 * budget,
+                           "exceeded": spent >= budget, "subject": None}
+    if sid:
+        own = month_spend(sid)
+        hit = cap is not None and own >= float(cap)
+        out["subject"] = {"id": sid, "spent": round(own, 4), "budget": cap,
+                          "warn": cap is not None and own >= 0.8 * float(cap), "exceeded": hit}
+        out["exceeded"] = out["exceeded"] or hit
+        out["warn"] = out["warn"] or out["subject"]["warn"]
+    return out
 
 
 def subscription_on(db: Any = None) -> bool:
@@ -272,15 +289,25 @@ class LLM:
             _call_subject.set(_subject_of(topic))
             return system
         with session_scope() as db:
-            profile = get_setting(db, "learner_profile") or ""
-            sid = subjects.of_topic(db, topic)
+            # The subject's own wording and your own "About you" for it: the topic's subject, else
+            # the one the request is in, else software engineering.
+            sid = subjects.of_topic(db, topic) if topic else (scope.current(db) or subjects.SWE_ID)
+            profile = get_setting(db, "learner_profile", subject=sid) or ""
             spec = subjects.find(sid, db)
         _call_subject.set(sid if topic else scope.requested())
         return prompts.with_learner(system, profile, spec)
 
-    def _check_budget(self, purpose: str) -> None:
-        status = budget_status()
-        if status["exceeded"] and purpose in NON_ESSENTIAL:
+    def _check_budget(self, purpose: str, topic: str | None = None) -> None:
+        if purpose not in NON_ESSENTIAL:
+            return
+        status = budget_status(_subject_of(topic) if topic else None)
+        own = status.get("subject")
+        if own and own["exceeded"]:
+            raise BudgetExceeded(
+                f"This subject's monthly limit of ${own['budget']:.0f} is reached (spent ${own['spent']:.2f}). "
+                "Raise it in Settings, while in this subject, to use this feature."
+            )
+        if status["exceeded"]:
             raise BudgetExceeded(
                 f"Monthly budget of ${status['budget']:.0f} reached (spent ${status['spent']:.2f}). "
                 "Raise it on the Settings page to use this feature."
@@ -314,7 +341,7 @@ class LLM:
         )
 
     def _common(self, purpose: str, system: str, max_tokens: int, topic: str | None = None) -> tuple[str, dict[str, Any]]:
-        self._check_budget(purpose)
+        self._check_budget(purpose, topic)
         model, effort, fallbacks = self._config(purpose)
         kwargs: dict[str, Any] = {
             "model": model,

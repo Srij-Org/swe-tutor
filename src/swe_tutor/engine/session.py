@@ -47,7 +47,7 @@ from swe_tutor.db.models import (
     StudySession,
     Topic,
 )
-from swe_tutor.db.settings_store import get_setting
+from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import (
     diagnostic,
     difficulty,
@@ -972,6 +972,12 @@ def in_subject(stmt: Any, graph: Graph) -> Any:
     return stmt.where(StudySession.subject_id == graph.subject) if graph.subject else stmt
 
 
+def _remember_subject(db: Session, graph: Graph) -> None:
+    """The subject a session starts in is the one work done with no request (writing ahead) is for."""
+    if graph.subject and get_setting(db, "last_subject") != graph.subject:
+        set_setting(db, "last_subject", graph.subject)
+
+
 def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None,
                 more: bool = False) -> StudySession:
     """A daily session. more: "Keep going" after one (no second coding block today). Never empty:
@@ -988,6 +994,7 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
         graph,
     )):
         end(db, open_one)
+    _remember_subject(db, graph)
     s = StudySession(
         kind="daily",
         subject_id=graph.studying(),
@@ -1088,6 +1095,7 @@ def start_pocket(db: Session, minutes: int = 10) -> StudySession:
         select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind == "pocket"), graph
     )):
         end(db, open_one)
+    _remember_subject(db, graph)
     s = StudySession(
         kind="pocket",
         subject_id=graph.studying(),

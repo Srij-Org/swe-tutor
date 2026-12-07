@@ -138,3 +138,114 @@ def test_spend_is_logged_with_the_calls_subject(db):
     llm._log("generate_items", "claude-sonnet-5-5")
     with session_scope() as own:
         assert [c.subject_id for c in own.scalars(select(LLMCall).order_by(LLMCall.id))][-2:] == ["psychology", "swe"]
+
+
+# ---------------------------------------------------------------- each subject's own settings
+
+
+def test_each_subject_has_its_own_about_you_weekly_target_and_welcome(client):
+    from swe_tutor.db.models import Setting
+
+    put = client.put("/api/settings", headers=PSY,
+                     json={"settings": {"learner_profile": "A nurse, curious about why people act as they do.",
+                                        "weekly_target_minutes": 120, "onboarded": True}})
+    assert put.status_code == 200, put.text
+    psy = client.get("/api/settings", headers=PSY).json()["settings"]
+    assert (psy["learner_profile"], psy["weekly_target_minutes"], psy["onboarded"]) == (
+        "A nurse, curious about why people act as they do.", 120, True)
+    for headers in (SWE, {}):  # software engineering's are the plain rows, untouched
+        own = client.get("/api/settings", headers=headers).json()["settings"]
+        assert (own["learner_profile"], own["weekly_target_minutes"]) == ("", 420)
+    with session_scope() as db:
+        assert db.get(Setting, "weekly_target_minutes") is None
+        assert db.get(Setting, "subject_settings").value["psychology"]["weekly_target_minutes"] == 120
+    assert client.get("/api/pulse", headers=PSY).json()["weekly_target_minutes"] == 120
+    assert client.get("/api/pulse", headers=SWE).json()["weekly_target_minutes"] == 420
+
+
+def test_settings_the_app_keeps_cannot_be_set_and_accents_are_presets(client):
+    for bad in ({"subject_settings": {}}, {"last_subject": "swe"}, {"accent": "green"},
+                {"subject_budget_usd": -5}, {"subject_budget_usd": True}):
+        assert client.put("/api/settings", json={"settings": bad}, headers=PSY).status_code >= 400, bad
+    ok = client.put("/api/settings", json={"settings": {"accent": "violet", "subject_budget_usd": 10}}, headers=PSY)
+    assert ok.status_code == 200 and ok.json()["settings"]["accent"] == "violet"
+    assert client.get("/api/settings", headers=SWE).json()["settings"]["accent"] is None
+
+
+def test_prompts_carry_the_about_you_of_the_topics_subject(db):
+    from swe_tutor.llm import prompts
+    from swe_tutor.llm.client import LLM
+
+    set_setting(db, "active_subjects", ["swe", "psychology"])
+    set_setting(db, "learner_profile", "I build web apps.")
+    set_setting(db, "learner_profile", "New to psychology, reading for fun.", subject="psychology")
+    db.commit()
+    assert "New to psychology, reading for fun." in LLM._system(prompts.ITEM_WRITER, "psy-science")
+    assert "I build web apps." in LLM._system(prompts.ITEM_WRITER, "py-functions")
+    with scope.use("psychology"):  # no topic: the subject the request is in
+        assert "New to psychology" in LLM._system(prompts.TUTOR)
+
+
+def test_each_subject_has_its_own_depth_plan(db):
+    from swe_tutor.config import PROJECT_ROOT
+    from swe_tutor.curriculum.loader import load_curriculum
+
+    def target(topic: str) -> int:
+        return db.get(Topic, topic).target_level
+
+    swe_before = target("py-functions")
+    plan = {"deep_tracks": ["psy-methods"], "deep_level": 5, "breadth_level": 2, "deep_weight": 2, "wip_limit": 3}
+    set_setting(db, "depth_plan", plan, subject="psychology")
+    load_curriculum(db, PROJECT_ROOT / "curriculum")
+    assert target("psy-science") == 5  # a deep track of psychology's
+    assert target("py-functions") == swe_before  # software engineering has no plan
+    with scope.use("psychology"):
+        set_setting(db, "active_subjects", ["swe", "psychology"])
+        from swe_tutor.db.settings_store import get_setting
+        assert get_setting(db, "depth_plan") == plan
+    assert get_setting(db, "depth_plan") is None
+
+
+def test_streak_and_calibration_count_only_the_subject_you_are_in(db):
+    from swe_tutor.db.models import Attempt, Item
+    from swe_tutor.engine import stats
+
+    set_setting(db, "active_subjects", ["swe", "psychology"])
+    for topic, confidence in (("py-functions", 4), ("psy-science", 1)):
+        item = Item(topic_id=topic, level=1, kind="mcq", prompt="Q", data={}, model="fake")
+        db.add(item)
+        db.flush()
+        db.add(Attempt(item_id=item.id, context="practice", response={}, score=1.0, feedback={}, confidence=confidence))
+    db.flush()
+    with scope.use("psychology"):
+        counts = {c["confidence"]: c["count"] for c in stats.calibration(db)}
+        assert counts == {1: 1, 2: 0, 3: 0, 4: 0} and stats.streak(db) == 1
+    with scope.use("swe"):
+        assert {c["confidence"]: c["count"] for c in stats.calibration(db)}[4] == 1
+    assert sum(c["count"] for c in stats.calibration(db)) == 2  # no subject: everything
+
+
+def test_a_subjects_own_limit_stops_its_optional_work_only(db):
+    from swe_tutor.llm.client import BudgetExceeded, budget_status, llm
+
+    set_setting(db, "active_subjects", ["swe", "psychology"])
+    set_setting(db, "subject_budget_usd", 1.0, subject="psychology")
+    db.add(LLMCall(purpose="generate_items", model="claude-sonnet-5-5", cost_usd=1.5, subject_id="psychology"))
+    db.commit()
+    with pytest.raises(BudgetExceeded, match="This subject's monthly limit"):
+        llm._check_budget("resources", "psy-science")
+    llm._check_budget("resources", "py-functions")  # software engineering has no limit of its own
+    llm._check_budget("grade", "psy-science")  # marking your answers is never stopped
+    with scope.use("psychology"):
+        status = budget_status()
+    assert status["exceeded"] and status["subject"] == {"id": "psychology", "spent": 1.5, "budget": 1.0,
+                                                        "warn": True, "exceeded": True}
+    assert not budget_status()["exceeded"] and budget_status()["subject"] is None
+
+
+def test_writing_ahead_follows_the_subject_you_were_last_in(client):
+    from swe_tutor.db.settings_store import get_setting
+
+    client.post("/api/sessions/daily", json={}, headers=PSY)
+    with session_scope() as db:
+        assert get_setting(db, "last_subject") == "psychology"
