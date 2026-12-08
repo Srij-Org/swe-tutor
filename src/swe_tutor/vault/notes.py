@@ -71,7 +71,7 @@ CONTEXT_LABEL = {"practice": "practice", "try_first": "try-first", "review": "re
                  "remediation": "catch-up", "recall": "recall", "coding": "coding", "testout": "test out",
                  "retest": "re-test", "check": "lesson check"}
 SESSION_LABEL = {"daily": "Daily session", "focus": "Focus session", "diagnostic": "Diagnostic",
-                 "interview": "Interview drill"}
+                 "interview": "Interview drill", "custom": "Chosen session"}
 RIGHT = mastery_mod.CORRECT_SCORE  # a score at or above this counts as right, as everywhere
 MAX_CODE_LINES = 80
 MAX_CHAT_CHARS = 2000

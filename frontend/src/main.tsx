@@ -21,6 +21,7 @@ import { PlanPage } from './pages/Plan'
 import { NotFoundPage } from './pages/NotFound'
 import { SessionPage } from './pages/Session'
 import { SettingsPage } from './pages/Settings'
+import { StudyPage } from './pages/Study'
 import { SubjectWizardPage } from './pages/SubjectWizard'
 import { GuidePage } from './pages/Guide'
 import { StatsPage } from './pages/Stats'
@@ -80,6 +81,7 @@ const MAC_ROUTES = (
         <Route path="/projects" element={<Moved to="/practice/projects" />} />
         <Route path="/stats" element={<Moved to="/progress/memory" />} />
         <Route path="/plan" element={<PlanPage />} />
+        <Route path="/study" element={<StudyPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/subjects/new" element={<SubjectWizardPage />} />
         <Route path="/guide" element={<GuidePage />} />

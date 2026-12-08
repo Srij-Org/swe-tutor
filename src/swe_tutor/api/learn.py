@@ -86,6 +86,59 @@ def start_focus(body: StartFocus, bg: BackgroundTasks, db: Session = Depends(get
     return {"session_id": s.id}
 
 
+class CustomPick(BaseModel):
+    topics: list[str] = []
+    tracks: list[str] = []
+    minutes: int = 30
+    style: str = "mixed"
+
+
+class StartCustom(CustomPick):
+    make_goals: bool = False
+    save_as: str | None = None
+
+
+@router.post("/sessions/custom/preview")
+def preview_custom(body: CustomPick, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """What a custom session on these picks would do: the path, and how much of it fits."""
+    from swe_tutor.engine import custom
+    from swe_tutor.engine.graph import load_graph
+
+    return custom.preview(db, load_graph(db), body.topics, body.tracks, body.minutes)
+
+
+@router.post("/sessions/custom")
+def start_custom(body: StartCustom, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Study something specific: the picks' prerequisites, then as deep as they go (engine/custom.py)."""
+    from swe_tutor.engine import custom
+
+    try:
+        s = custom.start(db, body.topics, body.tracks, body.minutes, body.style, body.make_goals,
+                         (body.save_as or "").strip() or None)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id, "goal": len(s.state["custom"]["goal"])}
+
+
+@router.get("/sessions/custom/picks")
+def custom_picks(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Recent and saved picks in this subject, each with what's left of it."""
+    from swe_tutor.engine import custom
+    from swe_tutor.engine.graph import load_graph
+
+    return custom.saved_picks(db, load_graph(db))
+
+
+@router.delete("/sessions/custom/picks/{name}")
+def forget_custom_pick(name: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.engine import custom
+
+    custom.forget_pick(db, name)
+    return {"ok": True}
+
+
 class StartLab(BaseModel):
     lab: str
     minutes: int | None = None

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
-import { ArrowRight, ArrowUpRight, Code2, FastForward, FolderKanban, Puzzle, Radar, Target, TrendingUp } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Code2, Crosshair, FastForward, FolderKanban, Puzzle, Radar, Target, TrendingUp } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
@@ -290,6 +290,10 @@ export function TodayPage() {
               </>
             )}
           </Frame>
+          {/* More on one area: its prerequisites first, then as deep as it goes (pages/Study.tsx). */}
+          <Link to="/study" className="-mt-3 inline-flex items-center gap-1.5 self-start text-sm text-muted hover:text-accent">
+            <Crosshair className="h-4 w-4" /> Study something specific
+          </Link>
 
           <DrillCard cards={t.interviews ?? []} />
           <CodebaseCard codebases={t.codebases ?? []} />

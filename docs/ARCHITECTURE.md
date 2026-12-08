@@ -165,6 +165,20 @@ in `api.ts`.
    - **Test out** (`session.start_testout`): two hard questions at a topic's target depth; both
      right marks its levels known (like the diagnostic's inference), a miss leads into its
      normal block.
+   - **Study something specific** (`engine/custom.py`, kind `custom`, `/study`, `POST
+     /sessions/custom`): topics or whole tracks plus minutes. `custom.plan` lays out the path:
+     prerequisites first, each only to the level a pick needs (`frontier.path_to`) and checked once
+     with a test-out at that level, then the picks to their target and on to L5, alternating
+     between picks. The minutes cut the path's start into the session's goal (estimated with
+     `STEP_MINUTES`, as if every check were missed); the session runs until the goal is learned or
+     ended, never stopped by time. Minutes a passed check saved go back into the goal
+     (`custom._extend_goal`): blocks taught and checks asked count as spent, learned or not.
+     It plans as it goes: when the queue empties, `current` calls `custom.refill`, which queues the
+     next ready goal levels (two topics at a time). No reviews; retests and remediation as usual.
+     A level resting (`pace.levels`) or not learned after two blocks is dropped from the goal. Picks
+     override shelved tracks and parked topics for that session only; `in_scope`, drill and repo
+     rules still apply. Recent and saved picks are the shared `custom_picks` setting, listed per
+     subject; the end screen (`summary["custom"]`) offers another 15 or 30 minutes on the same picks.
    - **Disputes**: a won dispute also undoes what the miss set off (the failed review's rating and
      lapse, the re-ask, the re-tests: `rescore.undo_miss_effects`). Each review keeps the recall
      the schedule predicted (`feedback.predicted_recall`), to compare with what happened.

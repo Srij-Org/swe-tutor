@@ -148,6 +148,8 @@ DEFAULTS: dict[str, Any] = {
     "vault_sync": {},
     # Topics you've chosen to work toward: the daily plan takes the path to them first (engine/frontier.py).
     "goals": [],
+    # Recent and saved picks for custom sessions (engine/custom.py): {name?, topics, tracks, minutes, style}.
+    "custom_picks": [],
     # What today's interviews don't ask, left out of interview questions. While an application is
     # active, the listed topics you haven't started aren't offered as new topics in daily sessions
     # (engine/interview.py steering). `unless`: when the exclusion doesn't apply.

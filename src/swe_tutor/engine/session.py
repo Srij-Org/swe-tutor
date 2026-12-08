@@ -978,6 +978,17 @@ def _remember_subject(db: Session, graph: Graph) -> None:
         set_setting(db, "last_subject", graph.subject)
 
 
+def end_open(db: Session, graph: Graph) -> None:
+    """One session at a time in each subject: starting a new one ends an open one (its answers are
+    kept), rather than leaving it to linger and plan the same reviews twice. Another subject's
+    waits for you to switch back."""
+    for open_one in db.scalars(in_subject(
+        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind.not_in(("pocket", "interview"))),
+        graph,
+    )):
+        end(db, open_one)
+
+
 def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: int | None = None,
                 more: bool = False) -> StudySession:
     """A daily session. more: "Keep going" after one (no second coding block today). Never empty:
@@ -986,14 +997,7 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
 
     end_stale(db)  # first, so their re-tests come into this session
     graph = load_graph(db)
-    # One session at a time in each subject: starting a new one ends an open one (its answers are
-    # kept), rather than leaving it to linger and plan the same reviews twice. Another subject's
-    # waits for you to switch back.
-    for open_one in db.scalars(in_subject(
-        select(StudySession).where(StudySession.ended_at.is_(None), StudySession.kind.not_in(("pocket", "interview"))),
-        graph,
-    )):
-        end(db, open_one)
+    end_open(db, graph)
     _remember_subject(db, graph)
     s = StudySession(
         kind="daily",
@@ -1629,14 +1633,26 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
                 end(db, s)
                 return {"type": "complete", "summary": s.summary}
             elsewhere = reviewed_elsewhere(db, s)
-            queue = [
-                st
-                for st in state.get("queue", [])
-                if not _settled(db, st)
-                and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)
-                and not (st["type"] == "review" and (st["topic_id"], st["level"]) in elsewhere)
-                and (s.kind != "pocket" or (st["type"] == "review" and st.get("phone")))
-            ]
+
+            def waiting(state: dict[str, Any]) -> list[dict[str, Any]]:
+                return [
+                    st
+                    for st in state.get("queue", [])
+                    if not _settled(db, st)
+                    and not (st["type"] in ASKED_TYPES and _asks(state, (st["topic_id"], st["level"])) >= MAX_ASKS)
+                    and not (st["type"] == "review" and (st["topic_id"], st["level"]) in elsewhere)
+                    and (s.kind != "pocket" or (st["type"] == "review" and st.get("phone")))
+                ]
+
+            queue = waiting(state)
+            if not queue and s.kind == "custom":
+                # A custom session plans its next levels as you learn (engine/custom.py).
+                from swe_tutor.engine import custom
+
+                _save(s, {**state, "queue": []})
+                custom.refill(db, graph, s)
+                state = _state(s)
+                queue = waiting(state)
             if not queue:
                 end(db, s)
                 return {"type": "complete", "summary": s.summary}
@@ -1909,6 +1925,9 @@ def _progress(s: StudySession) -> dict[str, Any]:
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
     out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s)),
            "tally": tally(s)}
+    if s.kind == "custom":  # planned a block at a time: how many of its goal's levels are left
+        c = s.state["custom"]
+        out["goal"] = {"total": len(c["goal"]), "left": c.get("left", len(c["goal"]))}
     from swe_tutor.engine import mock
 
     if mock.running(s):
@@ -2764,6 +2783,10 @@ def end(db: Session, s: StudySession) -> StudySession:
         elif s.kind == "codebase" and (repo := db.scalar(select(Repo).where(Repo.slug == s.state.get("repo")))):
             # Its end screen's Keep going carries on with the same codebase (and the same kind of session).
             summary["repo"] = {"slug": repo.slug, "name": repo.name, "prep": bool(s.state.get("prep"))}
+        elif s.kind == "custom":
+            from swe_tutor.engine import custom
+
+            summary["custom"] = custom.recap(db, graph, s)
     s.summary = summary
     db.flush()
     if not caps()["vault"]:

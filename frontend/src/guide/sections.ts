@@ -149,6 +149,12 @@ export const SECTIONS: GuideSection[] = [
     why: 'A level that keeps going wrong rests for a couple of days and then comes back with a lesson that explains it another way: a short break often does more than more practice that day.',
   },
   {
+    id: 'study-specific',
+    title: 'Study something specific',
+    how: 'When you want more on one area, open Study something specific: from Today, the end of a session, a topic’s page or ⌘K. Pick topics or whole tracks and how long. A prerequisite you might already know gets two harder questions first; pass them and its lessons are skipped. The session keeps going until what it set out to learn is learned, or you end it.',
+    why: 'An idea taught before what it builds on has nothing to attach to, which is where most confusion starts. Going through only what’s missing, and only as far as your topic needs, gets you to the part you wanted soonest while each new idea still rests on the last.',
+  },
+  {
     id: 'obsidian',
     title: 'Your notes in Obsidian',
     how: 'Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.',
