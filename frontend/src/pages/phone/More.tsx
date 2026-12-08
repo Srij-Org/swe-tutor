@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData } from '../../api'
 import { AppearanceToggles } from '../../components/AppearanceToggles'
 import { ARMED, Button, ErrorBox, useTwoStep } from '../../components/ui'
+import { useCurrentSubject } from '../../subject'
 
 function ago(iso: string) {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
@@ -27,6 +28,7 @@ export function MorePage() {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const everywhere = useTwoStep()
+  const { subject } = useCurrentSubject()
 
   const signOut = async (all: boolean) => {
     await api.post(all ? '/logout-all' : '/logout')
@@ -89,7 +91,7 @@ export function MorePage() {
 
       <section className="space-y-3 border border-border bg-bg/85 p-4">
         <h2 className="flex items-center gap-2 font-semibold">
-          <Target className="h-4 w-4 text-accent" /> Weekly target
+          <Target className="h-4 w-4 text-accent" /> Weekly target{subject && ` for ${subject.name}`}
         </h2>
         <div className="flex items-center gap-3">
           <input

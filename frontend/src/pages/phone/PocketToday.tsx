@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Laptop, Play, Repeat, Sparkles } from 'lucide-react'
+import { ArrowRight, Laptop, Play, Repeat, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type BrainData, type PocketToday } from '../../api'
 import { BrainSketch } from '../../brain/BrainSketch'
 import { Button, Odometer, ErrorBox, Loading, Ring, StreakFlame } from '../../components/ui'
+import { useCurrentSubject, useSwitchSubject } from '../../subject'
+import { plural } from '../../text'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -27,6 +29,10 @@ export function PocketTodayPage() {
   const [minutes, setMinutes] = useState(10)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const { id: here, active } = useCurrentSubject()
+  const switchTo = useSwitchSubject()
+  // Each subject is its own space: its reviews wait there. Say where others are waiting.
+  const elsewhere = active.filter((s) => s.id !== here && s.due > 0)
 
   const start = async () => {
     setStarting(true)
@@ -135,6 +141,25 @@ export function PocketTodayPage() {
           </div>
         )}
       </section>
+
+      {elsewhere.length > 0 && (
+        <section aria-labelledby="elsewhere" className="border border-border bg-bg/85 p-4">
+          <h2 id="elsewhere" className="text-sm text-muted">Waiting in your other subjects</h2>
+          <ul className="mt-2 space-y-1">
+            {elsewhere.map((s) => (
+              <li key={s.id}>
+                <button type="button" onClick={() => switchTo(s.id)} aria-label={`Switch to ${s.name}: ${plural(s.due, 'review')} due`}
+                  className="flex min-h-11 w-full items-center gap-2.5 text-left">
+                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: `var(--subject-${s.accent})` }} />
+                  <span className="flex-1 font-medium">{s.name}</span>
+                  <span className="font-mono text-label text-muted">{plural(s.due, 'review')} due</span>
+                  <ArrowRight className="h-4 w-4 text-muted" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {t.due_on_mac > 0 && (
         <p className="flex items-start gap-2 border border-border bg-bg/85 p-4 text-sm text-muted">

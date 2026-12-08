@@ -30,6 +30,7 @@ export function useSwitchSubject() {
       setCurrentSubject(id)
       void qc.resetQueries()
       navigate('/')
+      document.scrollingElement?.scrollTo?.(0, 0) // the phone scrolls the page itself: start at the top
     },
     [qc, navigate],
   )
