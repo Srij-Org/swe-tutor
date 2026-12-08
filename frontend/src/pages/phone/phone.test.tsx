@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PocketToday, Step } from '../../api'
+import type { PocketToday, Step, SubjectInfo } from '../../api'
 import { PhoneLayout } from '../../components/phone/PhoneLayout'
+import { currentSubject, SUBJECT_HEADER, setCurrentSubject } from '../../subjectStore'
+import { expectAccessible } from '../../test/axe'
 import { item, itemStep, result } from '../../test/fixtures'
 import { SessionPage } from '../Session'
 import { LoginPage } from './Login'
@@ -23,6 +25,8 @@ const json = (body: unknown, status = 200) =>
 beforeEach(() => {
   routes = []
   calls = []
+  localStorage.clear()
+  setCurrentSubject(null)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init })
     const hit = routes.find(([re]) => re.test(url))
@@ -139,6 +143,40 @@ describe("the phone's Today", () => {
     routes.push([/\/pocket\/today$/, () => ({ ...TODAY, due: 0 })])
     open('/')
     expect(await screen.findByText('to review early')).toBeTruthy()
+  })
+})
+
+describe('subjects on the phone', () => {
+  const subject = (id: string, name: string, due: number): SubjectInfo => ({
+    id, name, description: '', style: 'theory', builtin: true, active: true, topics: 40, due,
+    accent: id === 'swe' ? 'orange' : 'violet', onboarded: true, features: [], starts: [],
+  })
+  const SUBJECTS = [subject('swe', 'Software engineering', 0), subject('psychology', 'Psychology', 12)]
+
+  it('has the switcher on every tab, with only your subjects (adding one is on the Mac)', async () => {
+    routes.push([/\/subjects$/, () => ({ subjects: SUBJECTS, drafts: [] })], [/\/pocket\/today$/, () => TODAY])
+    setCurrentSubject('swe')
+    open('/progress')
+    fireEvent.click(await screen.findByRole('button', { name: 'Subject: Software engineering. Switch subject' }))
+    expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Software engineering', 'Psychology12 reviews due'])
+    expect(screen.queryByRole('menuitem', { name: /Add a subject|Manage subjects/ })).toBeNull()
+    fireEvent.click(screen.getAllByRole('menuitemradio')[1])
+    expect(currentSubject()).toBe('psychology')
+    expect(await screen.findByText('reviews due')).toBeTruthy() // back at Today, in Psychology
+    await waitFor(() => expect(document.documentElement.dataset.accent).toBe('violet'))
+    const asked = calls.filter((c) => c.url.endsWith('/pocket/today')).at(-1)!
+    expect((asked.init?.headers as Record<string, string>)[SUBJECT_HEADER]).toBe('psychology')
+  })
+
+  it("says where reviews wait in your other subjects, a tap from each", async () => {
+    routes.push([/\/subjects$/, () => ({ subjects: SUBJECTS, drafts: [] })],
+      [/\/pocket\/today$/, () => ({ ...TODAY, due: 0, early_available: 0, due_on_mac: 0 })])
+    setCurrentSubject('swe')
+    open('/')
+    expect(await screen.findByText('All caught up')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch to Psychology: 12 reviews due' }))
+    expect(currentSubject()).toBe('psychology')
+    await expectAccessible()
   })
 })
 

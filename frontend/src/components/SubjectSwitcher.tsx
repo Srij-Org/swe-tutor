@@ -1,9 +1,11 @@
 // The subject you're in, in the header, and the menu that takes you to another: each subject is its own
 // space (subject.tsx). With one subject it's just its name. Reviews waiting elsewhere show beside each.
+// The phone has it too, without Add and Manage: adding and arranging subjects is done on the Mac.
 import clsx from 'clsx'
 import { BookPlus, Check, ChevronDown, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { CLOUD } from '../mode'
 import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
 
@@ -95,6 +97,7 @@ export function SubjectSwitcher() {
               {s.id === subject.id && <Check className="h-4 w-4 shrink-0 text-accent" aria-hidden />}
             </button>
           ))}
+          {!CLOUD && <>
           <div role="separator" className="my-1 border-t border-border" />
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => go(() => navigate('/subjects/new'))}
             className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-muted hover:bg-surface hover:text-text focus:bg-surface focus:text-text focus:outline-none">
@@ -104,6 +107,7 @@ export function SubjectSwitcher() {
             className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-muted hover:bg-surface hover:text-text focus:bg-surface focus:text-text focus:outline-none">
             <Settings2 className="h-4 w-4" aria-hidden /> Manage subjects
           </button>
+          </>}
         </div>
       )}
     </div>

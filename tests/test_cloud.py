@@ -187,6 +187,39 @@ def test_a_phone_review_session_end_to_end(cloud):
     assert not (get_settings().vault_dir).exists()
 
 
+def test_the_phone_is_in_one_subject_at_a_time(cloud):
+    """Each subject is its own space on the phone too: the header says which, its reviews and its
+    weekly target are its own, and the switcher's list says what waits in the others."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Item, StudySession
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import mastery, scheduler
+    from swe_tutor.scope import use
+
+    with session_scope() as db:
+        set_setting(db, "active_subjects", ["swe", "psychology"])
+        for topic in ("net-internet-basics", "psy-science"):
+            mastery.infer_known(db, topic, 2)
+            scheduler.ensure_unit(db, topic, 2).due = scheduler.now_utc() - timedelta(hours=2)
+            db.add(Item(topic_id=topic, level=2, kind="mcq", prompt=f"A question on {topic}?", model="t",
+                        data={"choices": ["Yes", "No"], "answer_index": 0, "explanation": "e"}))
+    _sign_in(cloud)
+    listed = {s["id"]: s["due"] for s in cloud.get("/api/subjects").json()["subjects"] if s["active"]}
+    assert listed == {"swe": 1, "psychology": 1}
+
+    psy = {**ORIGIN, "X-Tutor-Subject": "psychology"}
+    assert cloud.get("/api/pocket/today", headers=psy).json()["due"] == 1
+    sid = cloud.post("/api/sessions/pocket", json={"minutes": 5}, headers=psy).json()["session_id"]
+    assert cloud.get(f"/api/sessions/{sid}/current", headers=psy).json()["topic"]["id"] == "psy-science"
+    assert cloud.put("/api/settings", json={"settings": {"weekly_target_minutes": 90}}, headers=psy).status_code == 200
+    with session_scope() as db:
+        assert db.get(StudySession, sid).subject_id == "psychology"
+        with use("psychology"):
+            assert get_setting(db, "weekly_target_minutes") == 90
+        with use("swe"):
+            assert get_setting(db, "weekly_target_minutes") == 420  # software engineering's own is untouched
+
+
 def test_without_sign_in_set_up_it_says_so(cloud, monkeypatch):
     monkeypatch.delenv("TUTOR_SESSION_SECRET")
     get_settings.cache_clear()

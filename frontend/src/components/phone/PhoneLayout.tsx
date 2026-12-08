@@ -6,6 +6,8 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 import { api, type StatusData } from '../../api'
 import { Ambience } from '../Ambience'
 import { canMorph } from '../../transitions'
+import { SubjectKeeper } from '../../subject'
+import { SubjectSwitcher } from '../SubjectSwitcher'
 
 /** The phone's tabs: four, so each is a wide target (at least 44pt) on a 393pt-wide screen. */
 export const PHONE_TABS: { to: string; label: string; icon: typeof Home }[] = [
@@ -25,7 +27,12 @@ export function PhoneLayout() {
   return (
     <div className="page-backdrop min-h-dvh">
       <Ambience />
+      <SubjectKeeper />
       <main className="vt-page with-tab-bar pt-safe mx-auto max-w-xl px-4">
+        {/* The subject you're in, on every tab: each is its own space, as on the Mac. */}
+        <div className="pt-3">
+          <SubjectSwitcher />
+        </div>
         {budget?.exceeded && (
           <p className="mt-2 rounded-lg bg-bad-soft p-3 text-sm text-bad">
             This month's budget is used up (${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)}). Raise it on your computer.
