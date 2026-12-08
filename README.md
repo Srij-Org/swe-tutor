@@ -14,7 +14,8 @@ research says works:
 Two subjects come with it: **software engineering** (to become a better, well-rounded engineer, with
 an interest in applied AI and ML systems) and **psychology**. Study either or both, or **add your own**:
 say what you want to learn and Claude drafts a map of it for you to trim and add
-([docs/SUBJECTS.md](docs/SUBJECTS.md)). Personal Tutor was called SWE Tutor until it taught any subject.
+([docs/SUBJECTS.md](docs/SUBJECTS.md)). Each subject is its own space, with its own sessions, pages,
+settings and notes folder; switch between them at the top of the app. Personal Tutor was called SWE Tutor until it taught any subject.
 
 **New here, or not technical? Follow [START-HERE.md](START-HERE.md).** One installer sets everything
 up on a Mac or a Windows PC, with no terminal knowledge. Then [docs/GUIDE.md](docs/GUIDE.md) explains the app.

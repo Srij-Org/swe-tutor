@@ -27,25 +27,38 @@ Subjects come in two styles:
 | **Software engineering** | hands-on | Over 200 topics from maths and Python to systems, databases, distributed systems and AI engineering, plus Interviews, Codebases, Projects, LeetCode and Labs. Its goal: a better, well-rounded engineer. |
 | **Psychology** | theory | About 70 topics in 11 tracks, from research methods and statistics through memory, development, social psychology and mental health, following the APA's guidelines for an undergraduate major. Off until you choose it. |
 
-## Choosing and sharing your time
+## Each subject is its own space
 
-On the Welcome page, or any time in **Settings → Your subjects**:
+The app is always in one subject: its name is at the top of every page, and everything you see is
+that subject's. Click the name to switch; the menu shows how many reviews wait in each subject, and
+the app opens the new one's Today in its own colour.
 
-- **On or off.** Only subjects that are on reach your sessions. Switching one off loses nothing: its
-  reviews wait, and your progress is there when you switch it back on.
-- **How much time.** With two or more on, give each **A little**, **Balanced** or **Mostly**. New
-  topics come from each in that proportion; reviews always come when they're due, whatever the share.
-- **The Map and Progress** can show one subject at a time (a picker at the top of the Map, and beside
-  Progress → Depth by track).
-- **Pages for one subject** only show while it's on: Interviews, and Practice's LeetCode, Projects,
-  Codebases and Labs, are software engineering's.
-- **The phone** reviews only the subjects that are on.
+- **Sessions.** You only study the subject you're in. Its reviews come when they're due; another
+  subject's reviews wait until you go back to it (nothing is lost while they wait).
+- **Its own settings.** About you, the weekly target (with its own streak and week) and the depth
+  plan are in **Plan**; its colour and its own monthly limit in **Settings → This subject**. The
+  first time you open a subject, a short welcome asks about you, your hours and where to start.
+- **Shared.** Your Claude connection and models, the overall monthly budget (a subject's limit sits
+  inside it), appearance, and where your notes are kept.
+- **Notes.** Each subject has its own folder in your Obsidian notes, with its own topics, lessons,
+  day logs, dashboard, mistakes and curriculum map. A **Home** note at the top links them.
+- **Pages for one subject** only show while you're in it: Interviews, and Practice's LeetCode,
+  Projects, Codebases and Labs, are software engineering's.
+- **The phone** has the same switcher, and its Today says what waits in your other subjects. The
+  phone and the computer can be in different subjects at once.
+
+## Choosing your subjects
+
+On the Welcome page, or any time in **Settings → Your subjects**, switch subjects **on or off**. Only
+subjects that are on appear in the switcher. Switching one off loses nothing: its reviews wait, and
+your progress is there when you switch it back on.
 
 ## Adding your own
 
 ### In the app
 
-1. **Settings → Your subjects → Add a subject** (or **Something else** on the Welcome page).
+1. **Add a subject** in the switcher's menu, or in **Settings → Your subjects** (or **Something
+   else** on the Welcome page).
 2. Say **what you want to learn**, and if you like **why** and **what you already know**: the draft
    is shaped by both.
 3. Choose **how deep**: Light (about 25 topics), Standard (about 50) or Deep (about 80). The cost is
@@ -57,7 +70,8 @@ On the Welcome page, or any time in **Settings → Your subjects**:
    don't want, rename the subject, or make the whole thing **Lighter** or **Deeper**. If the app
    finds a problem it can't fix itself (it fixes most), it says what, and adding waits until it's
    gone: removing the topic named usually does it, or discard the draft and try again.
-6. **Add it.** It's switched on straight away, and its starting tracks are offered on Today.
+6. **Add it.** It's switched on straight away; switch to it at the top, and its welcome offers its
+   starting tracks.
 
 Drafts are written by Claude from what's well known about a field, and checked by the app for
 structure (no missing prerequisites, no loops, every topic covered by a big idea). They're not
@@ -73,9 +87,9 @@ subject with more care: it can research the field on the web and asks you questi
 
 ### Removing one
 
-Switch it off in Settings → Your subjects. Its topics leave your sessions, the Map and Progress, and
-come back with your progress if you switch it on again. Its Obsidian notes stay where they are,
-untouched until it's back on.
+Switch it off in Settings → Your subjects (or **Switch <name> off** in Settings → This subject while
+you're in it). It leaves the switcher, and comes back with your progress if you switch it on again.
+Its Obsidian folder stays where it is, untouched until it's back on.
 
 ## For writers: the files
 
