@@ -721,8 +721,31 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
   `idle`; `Graph.active` keeps them out of the frontier, sessions, reviews and the phone, and
   `Graph.shown()` drops them from pages, the dashboard and the vault (their notes are left alone,
   never retired). Progress in an idle subject is kept: switching it back on resumes it.
-- **Time share.** `subject_weights` (0.5, 1 or 2 per subject) multiplies a topic's frontier priority
-  (`Graph.weight_of`); reviews ignore it, so nothing due is ever held back.
+- **Each subject its own space (the scope seam).** A device is in one subject at a time. The
+  frontend keeps it in localStorage (`subjectStore.ts`, key `tutor.subject`) and sends it on every
+  request as `X-Tutor-Subject`; `scope.SubjectScope` (plain ASGI middleware, so the value reaches
+  thread-pool endpoints and background tasks) puts it in a context variable. `load_graph` reads it
+  (`scope.requested()`, or `subject=` explicitly) and idles every other subject's tracks too, so all
+  that's built on the graph (frontier, sessions, pages, brain, vault, the phone) sees one subject
+  with no code of its own. `scope.current(db)` is the checked value (None for a subject not studied,
+  or no header: background work and old pages, which see every studied subject as before);
+  `scope.use(subject)` runs code as if in one.
+  - Sessions and Claude calls record their subject (`study_sessions.subject_id`,
+    `llm_calls.subject_id`, server default `swe`), so one daily session can stay open per subject
+    and stats and spend count per subject with a filter, never a join or a loop.
+  - Settings in `settings_store.PER_SUBJECT` (About you, weekly target, depth plan, accent,
+    `subject_budget_usd`, `onboarded`) are the request's subject's own: software engineering's are the
+    plain rows, others' live in `subject_settings`. `get_setting`/`set_setting` pick by scope (or
+    `subject=`). Shared id lists (goals, shelved tracks, parked topics) stay one list each, filtered
+    by whoever reads them.
+  - `client.budget_status` checks the overall budget and the subject's own limit; non-essential work
+    stops at either.
+  - `GET /subjects` gives each subject's `due` count and `accent` for the switcher
+    (`SubjectSwitcher.tsx`, in the Mac header and above the phone's tabs); switching resets the query
+    cache and opens Today, and `SubjectKeeper` sets `data-accent` on the page.
+- **Time share.** `subject_weights` (0.5, 1 or 2 per subject) still multiplies a topic's frontier
+  priority (`Graph.weight_of`), but only where a graph spans subjects (no scope); its control is
+  gone, since sessions are in one subject.
 - **Prompts.** System prompts say `{FIELD}`, `{EXPLAIN}` and `{DEPTH_LADDER}` where the subject's
   wording goes; `llm/client.py` fills them from the topic's subject when a call passes `topic=`
   (`prompts.with_learner`, `subjects.fills`). One fixed prefix per subject keeps prompt caching

@@ -32,9 +32,11 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
   - They're filled to 5, 10 or 15 minutes, then with early reviews of what comes due within two
     days.
   - A level reviewed on one device drops out of an open session on the other.
-  - Only subjects switched on in Settings are reviewed ([SUBJECTS.md](SUBJECTS.md)); a theory
-    subject's study critiques and arguments stay for the Mac. Settings → Your subjects works on
-    the phone too (on/off and time share; adding one needs the Mac).
+  - They review only the subject the phone is in ([SUBJECTS.md](SUBJECTS.md)): the same switcher
+    as the Mac's sits above every tab, kept in the phone's own storage and sent with every request
+    (`X-Tutor-Subject`), so the phone and the Mac can be in different subjects. Today lists the
+    reviews waiting in the others. Switching subjects on or off, and adding one, are done on the
+    Mac. A theory subject's study critiques and arguments stay for the Mac.
 - **Phone questions** (`generate.phone_fit`, `PHONE_RULES`): existing questions are used when
   they have no code or maths to read, short options and at most two marking points; new ones
   are written for the phone and tagged `format: phone`. They're written:

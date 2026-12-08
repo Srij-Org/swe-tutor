@@ -122,6 +122,10 @@ Still on the welcome page:
    roughly how many **hours a week** you'd like to study. Click **Start learning**. The other areas
    open up as you go.
 
+With more than one subject, each is its own space: the one you're in is named at the top of the
+app, and clicking its name switches to another. The first time you open each one, it asks these
+questions again, for that subject alone.
+
 Under that is a link to **how to use it well**: a three-minute read on getting the most from each
 session, and why it works. It's always there behind **Guide** at the top of the app.
 
@@ -138,9 +142,10 @@ keyboard shortcuts and what the words mean.
   the Dock and choose **Quit**. Your progress is saved as you go.
 - **Costs:** **Settings → Spending** shows what you've spent this month and has a monthly budget
   you can lower. The limit you set on platform.claude.com is the hard stop. Costs go with how
-  much you study, not how many subjects you have: sessions share their time between them.
-- **Your subjects:** **Settings → Your subjects** switches subjects on and off (nothing you learned
-  is lost) and sets how much time each gets.
+  much you study, not how many subjects you have: you study one at a time.
+- **Your subjects:** switch between them from the subject's name at the top of the app. Reviews in
+  the others wait for you. **Settings → Your subjects** switches subjects on and off (nothing you
+  learned is lost).
 - **Your computer must stay on** while you use it, and needs the internet (Claude runs online).
 
 ## Optional: your notes in Obsidian

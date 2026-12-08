@@ -133,7 +133,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'map',
     title: 'The Map and the brain',
-    how: 'The Map shows every topic and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it. With several subjects, pick one at the top.',
+    how: 'The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it.',
     why: 'Seeing how ideas build on one another helps you know why you’re learning something now, and what it opens next.',
   },
   {
@@ -151,13 +151,13 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'obsidian',
     title: 'Your notes in Obsidian',
-    how: 'Everything you learn is written as linked notes in a folder you can open in Obsidian. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.',
+    how: 'Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.',
     why: 'Putting an idea in your own words makes you work out what it means, and what you write there steers the lessons the tutor writes for you next.',
   },
   {
     id: 'phone',
     title: 'Reviews on your phone',
-    how: 'With the phone set up (see the phone guide), short reviews come with you. They share one database with this computer.',
+    how: 'With the phone set up (see the phone guide), short reviews come with you. They share one database with this computer, and you switch subject at the top, as here.',
     why: 'Reviews are short and need no lesson, so they fit into spare minutes. Keeping them on time is what keeps spacing working.',
   },
   {
@@ -168,9 +168,9 @@ export const SECTIONS: GuideSection[] = [
   },
   {
     id: 'subjects',
-    title: 'Adding a subject',
-    how: 'Settings → Your subjects → Add a subject. Say what you want to learn and how deep; Claude drafts a map of topics in a couple of minutes, which you trim and add. Share your time between subjects there too.',
-    why: 'The method here (questions, spacing, levels, look-alikes, wrong ideas) works for any subject. What changes is the map of what to learn, so that’s what a new subject needs.',
+    title: 'Your subjects, one at a time',
+    how: 'Each subject is its own space, with its own sessions, Today, Map, Progress, plan and colour. Switch between them from the subject’s name at the top: reviews in the others wait, and the menu shows how many. Add a subject from the same menu: say what you want to learn and how deep, and Claude drafts a map of topics in a couple of minutes, which you trim and add.',
+    why: 'The method here (questions, spacing, levels, look-alikes, wrong ideas) works for any subject. What changes is the map of what to learn, so that’s what a new subject needs. Keeping subjects apart keeps a session’s questions related, so each one builds on the last.',
   },
   {
     id: 'interviews',

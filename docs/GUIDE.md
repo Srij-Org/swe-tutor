@@ -38,21 +38,33 @@ You don't need to manage any of this. Press **Start today's session** and the ap
 
 ## Your subjects
 
-On the Welcome page, and any time in **Settings → Your subjects**:
+**Each subject is its own space.** The subject you're in is named at the top of every page, beside
+**Personal Tutor**, and the whole app is that subject's: its sessions, Today, Map, Practice,
+Progress, Plan and colour. Click its name to switch to another (the menu shows how many reviews wait
+in each); the app opens that subject's Today. You only ever study the subject you're in: reviews
+in the others wait until you go back to them.
 
-- **Switch subjects on and off.** Sessions only teach and review the subjects that are on. Switching
-  one off keeps everything you learned in it: its reviews wait until you switch it back on.
-- **Share your time.** With more than one subject on, give each **A little**, **Balanced** or
-  **Mostly**: new topics come from each in that proportion. Reviews always come when they're due.
+Each subject has its own:
+
+- **About you** and **weekly target** (with its own streak and week), in **Plan**;
+- **depth plan**, in **Plan**;
+- **colour** and **monthly limit**, in **Settings → This subject** (the overall budget still applies);
+- **folder** in your Obsidian notes.
+
+Shared by all of them: your Claude connection and models, the overall budget, appearance, and where
+your notes are kept. The first time you open a subject, a short welcome asks about you, your hours
+and where to start, for that subject alone.
+
+In **Settings → Your subjects** (also on the Welcome page):
+
+- **Switch subjects on and off.** Only subjects that are on appear in the switcher. Switching one
+  off keeps everything you learned in it: its reviews wait until you switch it back on.
 - **Add a subject.** Say what you want to learn, why, what you already know and how deep (about 25,
   50 or 80 topics). Claude drafts it in about two minutes; the cost is shown before you start (about
   $0.35 to $0.75, nothing extra on your Claude subscription). Then you see its tracks and topics:
   remove any you don't want, rename it, or make the whole thing lighter or deeper, and add it. A
   draft waits in Settings if you leave. More in [SUBJECTS.md](SUBJECTS.md).
-- **One subject at a time on the Map and Progress.** With several on, pick one at the top of the Map
-  or beside Progress → Depth by track.
-
-Pages and tabs only one subject uses appear only while it's on: Interviews, and Practice's
+Pages and tabs only one subject uses appear only while you're in it: Interviews, and Practice's
 LeetCode, Projects, Codebases and Labs belong to software engineering.
 
 **Theory subjects** (psychology, and most you'll add) have nothing to run, so they're taught a little
@@ -277,7 +289,7 @@ At deeper levels you’re shown a study and its headline claim, and asked whethe
 
 ### The Map and the brain
 
-The Map shows every topic and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it. With several subjects, pick one at the top.
+The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it.
 
 *Why it works:* Seeing how ideas build on one another helps you know why you’re learning something now, and what it opens next.
 
@@ -295,13 +307,13 @@ At the end of a session, Keep going gives you another 15 minutes of whatever is 
 
 ### Your notes in Obsidian
 
-Everything you learn is written as linked notes in a folder you can open in Obsidian. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.
+Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.
 
 *Why it works:* Putting an idea in your own words makes you work out what it means, and what you write there steers the lessons the tutor writes for you next.
 
 ### Reviews on your phone
 
-With the phone set up (see the phone guide), short reviews come with you. They share one database with this computer.
+With the phone set up (see the phone guide), short reviews come with you. They share one database with this computer, and you switch subject at the top, as here.
 
 *Why it works:* Reviews are short and need no lesson, so they fit into spare minutes. Keeping them on time is what keeps spacing working.
 
@@ -311,11 +323,11 @@ Claude writes your questions and lessons and marks your answers. Settings → Sp
 
 *Why it works:* Questions for tomorrow are written overnight at half price, and studying keeps working at the budget cap: only extras pause.
 
-### Adding a subject
+### Your subjects, one at a time
 
-Settings → Your subjects → Add a subject. Say what you want to learn and how deep; Claude drafts a map of topics in a couple of minutes, which you trim and add. Share your time between subjects there too.
+Each subject is its own space, with its own sessions, Today, Map, Progress, plan and colour. Switch between them from the subject’s name at the top: reviews in the others wait, and the menu shows how many. Add a subject from the same menu: say what you want to learn and how deep, and Claude drafts a map of topics in a couple of minutes, which you trim and add.
 
-*Why it works:* The method here (questions, spacing, levels, look-alikes, wrong ideas) works for any subject. What changes is the map of what to learn, so that’s what a new subject needs.
+*Why it works:* The method here (questions, spacing, levels, look-alikes, wrong ideas) works for any subject. What changes is the map of what to learn, so that’s what a new subject needs. Keeping subjects apart keeps a session’s questions related, so each one builds on the last.
 
 ### Interview practice
 
@@ -352,8 +364,8 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 | **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
-| **Plan** | What you're learning toward: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |
-| **Settings** | How the app runs: the guide, Claude (your API key or subscription), your subjects, spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |
+| **Plan** | What you're learning toward in this subject: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |
+| **Settings** | **This subject** first (its colour, its own monthly limit, switching it off), then how the app runs: the guide, Claude (your API key or subscription), your subjects, spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style (optional, see below). Three tabs: **Applications** (yours and your past work; Add application and Import profiles are at the top), **Practice** (the ladder every drill asks at, timed mock interviews with a debrief at the end, including an AI-allowed coding round, and My questions) and **CV and scope** (your CV, and topics today's interviews don't ask) |
 | **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it. The **reading path** there is eight small programs from *500 Lines or Less*, in order, then one real repository. Copy a chapter's command into Claude Code; the code is from 2015, so you read it, find your way through it and defend the design (optional, see below) |
 | **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one. The **Git lab** gives you a real repository to work on (a conflict, a commit to find with git bisect, a lost commit to recover) and shows the repository afterwards. The **Debugging and incidents lab** gives you a small package whose test fails, with the real traceback: fix it, **Run tests**, and say the root cause; then logs to search for what went wrong, and a postmortem to write. The **Security lab** gives you code with a hole in it (SQL or shell injection, a path that escapes its folder, a URL fetcher that reaches inside, another user's data, a guessable token, a prompt injection): hidden tests try the attack for real, offline, and your fix must stop it without breaking what the code is for. A fix the attack still gets through is never marked even partly right |
@@ -369,7 +381,9 @@ removes one; it also shows the topics an active codebase or interview adds while
 ## Your notes in Obsidian
 
 Everything you learn is also written as linked notes in a folder called **Personal Tutor Brain** (**SWE Brain** if you installed before the rename) in your
-Documents. Open it in [Obsidian](https://obsidian.md) (free) to browse it as a map. Each topic note
+Documents. Open it in [Obsidian](https://obsidian.md) (free) to browse it as a map. It opens on
+**Home**, which links each subject's folder: every subject has its own topics, lessons, day logs,
+dashboard, mistakes and curriculum map, and **Open in Obsidian** opens the one you're in. Each topic note
 has practice questions with folded answers, your mistakes, and a **My notes** section that is yours:
 the tutor never changes it, and reads it when writing your lessons. When a topic leaves the
 curriculum, its note goes to Obsidian's trash, unless you've written in it.
@@ -381,6 +395,8 @@ each. Ways the app keeps that down:
 
 - Questions for tomorrow are written overnight at half price.
 - **Settings → Spending** shows what Claude has cost (by day and by feature) beside a monthly budget the app stops at.
+- **Settings → This subject** can give a subject its own monthly limit inside that budget; at it,
+  that subject's extras pause and studying keeps working.
 - The spend limit you set on platform.claude.com is the hard stop.
 - **Settings → Your Claude subscription**: if you pay for Claude (Pro or Max) and have
   [Claude Code](https://claude.com/claude-code) on this computer, the app can use your plan

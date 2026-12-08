@@ -37,6 +37,12 @@ for the phone). Frontend uses pnpm.
   A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
   `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
 - Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix (one per subject).
+- **Each subject is its own space** (docs/SUBJECTS.md): a device is in one subject, sent as the
+  `X-Tutor-Subject` header (`frontend/src/subjectStore.ts`) and held by `scope.py`. Scope through the
+  graph (`load_graph` reads it; `scope.use(sid)` or `subject=` outside a request), never by reading
+  the header yourself; queries that bypass the graph filter by `graph.studying()`/`in_scope`, or
+  `subject_id` on sessions and LLM calls. A setting each subject has its own of goes in
+  `settings_store.PER_SUBJECT` (read and written through `get_setting`/`set_setting` as usual).
 - Topic targets are read from `Topic.target_level` (the graph), never from the YAML: the learner's
   depth plan (`curriculum/depth.py`, applied in `loader.sync_to_db`) rewrites them.
 - No daily session is empty: `session.start_daily` falls back to `keep_going_steps`. Code that
@@ -75,7 +81,7 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   where the subject's wording goes; pass `topic=` to `llm.structured/text/stream` on any call about a
   topic so its subject fills them (SWE's filled text must stay byte-identical, `tests/test_subjects.py`).
   Interview, LeetCode, project, codebase and code-review prompts stay software engineering's. Only
-  `active_subjects` reach sessions (`Graph.idle`); SWE-only steps check that its tracks aren't idle.
+  `active_subjects` reach sessions (`Graph.idle`), and only the request's subject among them (`scope.py`); SWE-only steps check that its tracks aren't idle.
   Pages, the dashboard and the vault list `graph.shown()` (idle subjects left out); keep idle tracks in
   the full graph. Theory subjects (`subjects.theory_tracks()`, no queries) get their own kinds
   (`generate.THEORY_KINDS`, incl. `critique`/`argue`) and rules in the request, never the system prompt;
