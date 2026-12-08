@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, errorText, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
+import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
@@ -21,6 +21,8 @@ import { byPart, PartClarifications, useClarifications } from './Clarifications'
 import { PartHelp } from './LessonHelp'
 
 import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
+import { duration, useStartCustom } from '../../customSession'
+import { plural } from '../../text'
 
 /** A topic level first mastered during this session (tallied by the session page). */
 export type MasteredLevel = { topic: string; topicId: string; level: number }
@@ -821,7 +823,10 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       {/* Studying more is never blocked: another quarter hour of what comes next (on the Mac; the
           phone has its own Another-few-minutes on its Today). */}
       {!CLOUD && !diagnostic && !summary.mock ? (
-        <KeepGoing repo={summary.repo} />
+        <>
+          {summary.custom && <CustomRecapView r={summary.custom} />}
+          <KeepGoing repo={summary.repo} custom={summary.custom} />
+        </>
       ) : (
         <div className="flex justify-center gap-3">
           <LinkButton variant="primary" to="/">
@@ -834,11 +839,35 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   )
 }
 
+/** The end of a custom session: how much of what it set out to learn was learned, and what's next
+ * on the picks' path. */
+function CustomRecapView({ r }: { r: CustomRecap }) {
+  return (
+    <section className="mx-auto max-w-lg border border-border px-4 py-3 text-left text-sm">
+      <p className="font-medium">
+        {r.title}: {r.goal_done} of {plural(r.goal_total, 'level')} it set out to learn
+      </p>
+      <p className="mt-1 text-muted">
+        {r.path_left
+          ? `${plural(r.path_left, 'level')} left on the path (about ${duration(r.minutes_left)})${r.next ? `; next: ${r.next.name} L${r.next.level}` : ''}.`
+          : 'Everything there is learned to the deepest level.'}
+      </p>
+      {r.dropped.length > 0 && (
+        <p className="mt-1 text-muted">
+          Set aside for now: {r.dropped.map((d) => `${d.name} L${d.level}`).join(', ')}. A level that kept going wrong rests, then comes back
+          taught another way.
+        </p>
+      )}
+    </section>
+  )
+}
+
 /** "Keep going": a new session of what comes next (POST /sessions/daily with `more`), never empty.
  * After a codebase session it carries on with that codebase (its next batch, or more of its
  * interview prep), with the daily plan a click away. */
-function KeepGoing({ repo }: { repo?: SessionSummary['repo'] }) {
+function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: CustomRecap }) {
   const navigate = useNavigate()
+  const again = useStartCustom()
   const go = (r: { session_id: number }) => navigate(`/session/${r.session_id}`)
   const more = useMutation({
     mutationFn: () => api.post<{ session_id: number }>('/sessions/daily', { minutes: 15, more: true }),
@@ -850,11 +879,29 @@ function KeepGoing({ repo }: { repo?: SessionSummary['repo'] }) {
     onSuccess: go,
     meta: { inline: true },
   })
-  const failed = same.error ?? more.error
+  const failed = same.error ?? more.error ?? again.error
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap justify-center gap-3">
-        {repo ? (
+        {custom && custom.path_left > 0 ? (
+          // The same picks, carrying on along their path: a new goal from where you are now.
+          <>
+            {[15, 30].map((minutes, i) => (
+              <Button
+                key={minutes}
+                variant={i === 0 ? 'primary' : 'secondary'}
+                autoFocus={i === 0}
+                loading={again.isPending && again.variables?.minutes === minutes}
+                onClick={() => again.mutate({ ...custom.picks, minutes, style: custom.style })}
+              >
+                Another {minutes} min on this
+              </Button>
+            ))}
+            <Button loading={more.isPending} onClick={() => more.mutate()}>
+              Something else · 15 min
+            </Button>
+          </>
+        ) : repo ? (
           <>
             <Button variant="primary" autoFocus loading={same.isPending} onClick={() => same.mutate()}>
               Keep going on {repo.name}
@@ -868,10 +915,11 @@ function KeepGoing({ repo }: { repo?: SessionSummary['repo'] }) {
             Keep going · 15 min
           </Button>
         )}
+        <LinkButton to="/study">Something specific…</LinkButton>
         <LinkButton to="/">Back to Today</LinkButton>
         <LinkButton to="/map">See your map</LinkButton>
       </div>
-      {failed && <ErrorBox error={failed} onRetry={() => (same.error ? same : more).mutate()} />}
+      {failed && <ErrorBox error={failed} onRetry={again.error ? undefined : () => (same.error ? same : more).mutate()} />}
     </div>
   )
 }

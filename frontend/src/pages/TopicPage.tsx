@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookMarked, BookOpen, Bot, Check, Code2, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
+import { BookMarked, BookOpen, Bot, Check, Code2, Crosshair, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
@@ -134,6 +134,12 @@ export function TopicPage() {
                 >
                   <Target className="h-4 w-4" /> {t.goal ? 'Your goal' : 'Make it a goal'}
                 </Button>
+              )}
+              {!CLOUD && t.edge < 5 && !isDrillTrack(t.track_id) && (
+                // Its prerequisites (checked first), then as deep as it goes (pages/Study.tsx).
+                <LinkButton to={`/study?topic=${encodeURIComponent(t.id)}`}>
+                  <Crosshair className="h-4 w-4" /> Study this…
+                </LinkButton>
               )}
               {!CLOUD && (
                 <Button onClick={() => setAskOpen(!askOpen)}>

@@ -22,6 +22,7 @@ const PAGES: [RegExp, (m: RegExpExecArray) => Fetch[]][] = [
   [/^\/practice\/projects$/, () => [[['projects'], '/projects'], [['projects', 'path'], '/projects/path'], [['progression'], '/progression']]],
   [/^\/practice\/codebases$/, () => [[['codebases'], '/codebases']]],
   [/^\/practice\/labs$/, () => [[['labs'], '/labs']]],
+  [/^\/study$/, () => [graph, [['custom-picks'], '/sessions/custom/picks']]],
   [/^\/progress$/, () => [[['progress'], '/progress']]],
   [/^\/(stats|progress\/memory)$/, () => [[['stats'], '/stats']]],
   [/^\/plan$/, () => [settings, [['goals'], '/goals'], [['added-topics'], '/curriculum/added']]],

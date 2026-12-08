@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeftRight, CornerDownLeft, Play, Search } from 'lucide-react'
+import { ArrowLeftRight, CornerDownLeft, Crosshair, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Pulse } from '../api'
@@ -35,7 +35,7 @@ type Entry = {
 /** How well `query` matches `text`: higher is better, null for no match. A substring (earlier is
  * better) beats the words' initials ("dp" for "Dynamic programming"), which beats the letters in
  * order with a few skipped ("pytrch"). */
-function score(text: string, query: string): number | null {
+export function score(text: string, query: string): number | null {
   if (!query) return 0
   const t = text.toLowerCase()
   const at = t.indexOf(query)
@@ -107,6 +107,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
               }
             },
           },
+      { id: 'study', group: 'Actions', label: 'Study something specific…', hint: 'topics or a track, and their prerequisites', icon: Crosshair, run: go('/study') },
       // Each subject is its own space: going into another is an action here too.
       ...subjects
         .filter((s) => s.id !== subject?.id)

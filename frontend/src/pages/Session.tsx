@@ -27,6 +27,7 @@ import { CLOUD } from '../mode'
 import { typing } from '../focus'
 import { clearDrafts, sessionScope, stepScope } from '../drafts'
 import { MockClock } from '../components/session/Mock'
+import { plural } from '../text'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -500,6 +501,14 @@ export function SessionPage() {
               <p className="text-xs text-muted">
                 Interview drill · question {(progress.questions ?? progress.done) + 1} · end it whenever you like
               </p>
+            ) : progress?.goal ? (
+              // A custom session plans as you learn, so it counts its goal's levels, not its steps.
+              <>
+                <ProgressBar value={progress.goal.total ? (progress.goal.total - progress.goal.left) / progress.goal.total : 0} label="Goal progress" />
+                <p className="mt-1 text-xs text-muted">
+                  {progress.goal.total - progress.goal.left} of {plural(progress.goal.total, 'level')} learned · runs until they are, or you end it
+                </p>
+              </>
             ) : progress && (
               <>
                 <ProgressBar value={progress.total ? progress.done / progress.total : 0} label="Session progress" />

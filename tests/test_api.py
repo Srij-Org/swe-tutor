@@ -750,3 +750,20 @@ def test_open_in_obsidian_explains_an_unknown_vault_instead_of_opening(client, m
     obsidian_knows(monkeypatch, tmp_path, tmp_path / "SWE Brain")
     assert client.get("/api/status").json()["vault_obsidian"] is None
     assert client.post("/api/vault/open", json={}).status_code == 200 and len(opened) == 1
+
+
+def test_a_custom_session_previews_starts_and_is_remembered(client):
+    body = {"topics": [], "tracks": ["databases"], "minutes": 45, "style": "quick"}
+    preview = client.post("/api/sessions/custom/preview", json=body).json()
+    assert preview["title"] == "Databases and data modelling"
+    assert preview["path"][0]["check"] and preview["path"][0]["prereq"] and preview["path"][0]["in_session"]
+    assert preview["total_minutes"] > preview["session_minutes"] > 0
+    started = client.post("/api/sessions/custom", json={**body, "save_as": "DB"})
+    assert started.status_code == 200 and started.json()["goal"] >= 1
+    step = client.get(f"/api/sessions/{started.json()['session_id']}/current").json()
+    assert step["context"] == "testout" and step["progress"]["goal"]["total"] == started.json()["goal"]
+    picks = client.get("/api/sessions/custom/picks").json()
+    assert [p["name"] for p in picks["saved"]] == ["DB"] and picks["recent"][0]["tracks"] == ["databases"]
+    assert client.delete("/api/sessions/custom/picks/DB").json() == {"ok": True}
+    bad = client.post("/api/sessions/custom", json={"topics": ["iv-design-requirements"], "minutes": 30})
+    assert bad.status_code == 400 and "interview drills" in bad.json()["detail"]

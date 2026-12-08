@@ -360,6 +360,8 @@ export type Progress = {
   past?: number
   /** Interview drills: questions done so far (lesson parts and their checks aren't counted). */
   questions?: number
+  /** A custom session: the levels it set out to learn, and how many are still to go. */
+  goal?: { total: number; left: number }
   /** A codebase's timed mock: its one timer (marks are held back until the debrief). */
   mock?: MockClock
   /** What the session has added up to so far, kept with it (so resuming carries on, catch-ups included). */
@@ -569,6 +571,45 @@ export type SessionSummary = {
   mock?: MockDebrief
   /** A codebase session's codebase: its Keep going carries on with it (prep: interview prep on it). */
   repo?: { slug: string; name: string; prep: boolean }
+  /** A custom session ("Study something specific"): its goal, and what's left of the picks' path. */
+  custom?: CustomRecap
+}
+
+export type CustomStyle = 'mixed' | 'hands_on' | 'quick'
+
+/** What a custom session is on (engine/custom.py): topics, and tracks standing for their topics. */
+export type CustomChoice = { topics: string[]; tracks: string[] }
+
+export type CustomRecap = {
+  title: string
+  picks: CustomChoice
+  minutes: number
+  style: CustomStyle
+  goal_done: number
+  goal_total: number
+  dropped: { topic_id: string; level: number; why: 'resting' | 'stuck'; name: string }[]
+  /** Levels still to learn on the whole path, and about how long they take. */
+  path_left: number
+  minutes_left: number
+  next: { topic_id: string; name: string; level: number } | null
+}
+
+export type CustomPreview = {
+  title: string
+  picks: { id: string; name: string; edge: number; target: number }[]
+  /** Every level still to learn, in order; `in_session`: what these minutes set out to do. */
+  path: { topic_id: string; name: string; track: string; level: number; check: boolean; prereq: boolean; in_session: boolean }[]
+  session_minutes: number
+  total_minutes: number
+}
+
+export type CustomPick = CustomChoice & {
+  name: string | null
+  minutes: number
+  style: CustomStyle
+  title: string
+  levels_left: number
+  minutes_left: number
 }
 
 export type PromptCaseResult = { input: string; expected: string; output: string; passed: boolean; error?: string }
@@ -1085,7 +1126,7 @@ export type SettingsData = {
 
 /** How much of a session (or the session Start would create) is written ahead of time. */
 export type PrepStatus = {
-  kind: 'planned' | 'daily' | 'focus' | 'diagnostic'
+  kind: 'planned' | 'daily' | 'focus' | 'diagnostic' | 'custom'
   queued: number
   running: number
   workers: number
