@@ -173,7 +173,7 @@ export function PocketTodayPage() {
         <div className="frame bg-bg/85 p-4">
           <p className="eyebrow text-muted">Streak</p>
           <p className="mt-1 font-display text-2xl font-medium tabular-nums">
-            <Odometer text={`${t.streak} ${t.streak === 1 ? 'day' : 'days'}`} />
+            <Odometer text={plural(t.streak, 'day')} />
           </p>
         </div>
         <div className="frame bg-bg/85 p-4">

@@ -289,12 +289,12 @@ export function InterviewStep({
               </Button>
             )}
             {info.ladder?.tutor !== false && !ai && (
-              <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} title="The tutor's hint: counts like a hint">
+              <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} tip="The tutor's hint: counts like a hint">
                 Hint{hints > 0 && ` (${hints})`}
               </Button>
             )}
             {info.round === 'design' && info.ladder?.tutor !== false && !inFollowUp && !data.step.answered && (
-              <Button size="sm" variant="ghost" onClick={breakDown} loading={breaking} title="Small questions on this section first, then this question again with your draft">
+              <Button size="sm" variant="ghost" onClick={breakDown} loading={breaking} tip="Small questions on this section first, then this question again with your draft">
                 <ListTree className="h-4 w-4" /> {breaking ? 'Writing smaller questions…' : 'Break it down'}
               </Button>
             )}

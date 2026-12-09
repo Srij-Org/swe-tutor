@@ -205,7 +205,7 @@ export function TodayPage() {
               // One headline number: this week's levels, a number that moves when you study. The streak,
               // the week's minutes and its days are in the second layer.
               <Link to="/progress" className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent">
-                <TrendingUp className="h-4 w-4" /> {week.learned} {week.learned === 1 ? 'level' : 'levels'} learned this week
+                <TrendingUp className="h-4 w-4" /> {plural(week.learned, 'level')} learned this week
               </Link>
             )}
           </header>
@@ -248,7 +248,7 @@ export function TodayPage() {
                     loading={start.isPending}
                     className={startOver.armed ? ARMED : undefined}
                     aria-pressed={startOver.armed === 'new'}
-                    title="Ends the open session (its answers are kept) and plans a new one"
+                    tip="Ends the open session (its answers are kept) and plans a new one"
                   >
                     {startOver.armed ? 'Click again: ends this one' : 'Start a new one'}
                   </Button>
@@ -257,7 +257,7 @@ export function TodayPage() {
                     variant="ghost"
                     onClick={() => endOpen.mutate(t.open_session!.id)}
                     loading={endOpen.isPending}
-                    title="Finish it as it is: your answers are saved"
+                    tip="Finish it as it is: your answers are saved"
                   >
                     End it
                   </Button>
@@ -270,19 +270,20 @@ export function TodayPage() {
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => start.mutate()}
-                  disabled={start.isPending || !t.api_key}
-                  title={t.api_key ? undefined : 'Add your Anthropic API key in Settings first'}
-                  className="group flex w-full items-center justify-between gap-4 text-left disabled:opacity-60"
-                >
-                  <span className="font-display text-2xl font-medium">{start.isPending ? 'Planning…' : 'Start session'}</span>
-                  <ArrowUpRight className="h-7 w-7 shrink-0 text-accent transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </button>
+                <Tip text={t.api_key ? undefined : 'Add your Anthropic API key in Settings first'} focusable={false} className="w-full">
+                  <button
+                    type="button"
+                    onClick={() => start.mutate()}
+                    disabled={start.isPending || !t.api_key}
+                    className="group flex w-full items-center justify-between gap-4 text-left disabled:opacity-60"
+                  >
+                    <span className="font-display text-2xl font-medium">{start.isPending ? 'Planning…' : 'Start session'}</span>
+                    <ArrowUpRight className="h-7 w-7 shrink-0 text-accent transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </button>
+                </Tip>
                 <p className="mt-2 text-sm text-muted">
                   {t.due_reviews > 0
-                    ? `${t.due_reviews} ${t.due_reviews === 1 ? 'review' : 'reviews'} due, mixed across topics.`
+                    ? `${plural(t.due_reviews, 'review')} due, mixed across topics.`
                     : `No reviews due${t.due_tomorrow ? ` (${t.due_tomorrow} tomorrow)` : ''}.`}{' '}
                   New: {t.frontier.slice(0, 3).map((f) => f.name).join(', ') || 'nothing on your frontier'}.
                 </p>
@@ -321,7 +322,7 @@ export function TodayPage() {
                           {f.name}
                         </Link>
                         <p className="flex items-center gap-1.5 font-mono text-xs text-muted">
-                          {f.track.toLowerCase()} · L{f.level}
+                          {f.track.toLowerCase()} · level {f.level}
                           {f.in_progress && ' · in progress'}
                           {f.toward_goal && (
                             <Badge tone="accent" className="ml-1 px-1.5 py-0 text-micro">
@@ -339,7 +340,7 @@ export function TodayPage() {
                           disabled={starting}
                           loading={testOut.isPending && testOut.variables === f.topic_id}
                           className="whitespace-nowrap"
-                          title={`Already know it? Two harder L${f.target} questions: get both right to skip ahead`}
+                          tip={`Already know it? Two harder level ${f.target} questions: get both right to skip ahead`}
                         >
                           <FastForward className="h-4 w-4" /> Test out
                         </Button>
@@ -349,7 +350,7 @@ export function TodayPage() {
                           onClick={() => focus.mutate(f.topic_id)}
                           disabled={starting}
                           loading={focus.isPending && focus.variables === f.topic_id}
-                          title="A session on just this topic"
+                          tip="A session on just this topic"
                         >
                           Study <ArrowRight className="h-4 w-4" />
                         </Button>
@@ -415,7 +416,7 @@ export function TodayPage() {
                     className="-mx-2 flex items-center justify-between gap-2 px-2 py-1 transition-colors hover:bg-surface hover:text-accent"
                   >
                     <span className="truncate">{p.title}</span>
-                    <Badge tone={p.difficulty === 'Easy' ? 'good' : p.difficulty === 'Medium' ? 'warn' : 'bad'}>{p.difficulty}</Badge>
+                    <Badge>{p.difficulty}</Badge>
                   </a>
                 </li>
               ))}
@@ -509,7 +510,8 @@ export function TodayPage() {
                 {tr.name}
               </Button>
             ))}
-            {diagnosable.length === 0 && <p className="text-sm text-muted">Nothing to diagnose right now.</p>}
+            {/* Only once the map says what's reachable: before that, "nothing" would be a guess. */}
+            {graph.data && diagnosable.length === 0 && <p className="text-sm text-muted">Nothing to diagnose right now.</p>}
           </div>
           {diagnose.error && <div className="mt-3"><ErrorBox error={diagnose.error} /></div>}
         </Card>

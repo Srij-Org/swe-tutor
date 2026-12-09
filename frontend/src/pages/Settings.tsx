@@ -388,7 +388,11 @@ export function SubscriptionCard({ on, fallback, onChange }: { on: boolean; fall
       {cli.error && <ErrorBox error={cli.error} />}
       {c && !c.installed && (
         <p className="mt-3 text-sm text-muted">
-          Claude Code isn't installed on this computer. Install it from claude.com/claude-code, sign in, then press Check again.
+          Claude Code isn't installed on this computer. Install it from{' '}
+          <a href="https://claude.com/claude-code" target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
+            claude.com/claude-code
+          </a>
+          , sign in, then press Check again.
         </p>
       )}
       {c?.installed && !c.signed_in && (

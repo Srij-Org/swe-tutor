@@ -14,6 +14,7 @@ import { CLOUD } from '../mode'
 import { isDrillTrack } from '../brain/regions'
 import { MathsNotation } from '../components/math/notation'
 import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
+import { plural } from '../text'
 
 function when(iso: string) {
   const d = new Date(iso)
@@ -105,7 +106,7 @@ export function TopicPage() {
                   {isDrillTrack(t.track_id) ? (
                     // Interview technique is taught inside interview drills, section by section (engine/ladder.py).
                     !CLOUD && (
-                      <LinkButton variant="primary" to="/interviews/practice" title="Taught as you climb the interview ladder, before the questions that need it">
+                      <LinkButton variant="primary" to="/interviews/practice" tip="Taught as you climb the interview ladder, before the questions that need it">
                         <Play className="h-4 w-4" /> Taught in interview drills
                       </LinkButton>
                     )
@@ -113,7 +114,7 @@ export function TopicPage() {
                     <Button
                       onClick={() => study.mutate()}
                       loading={study.isPending}
-                      title="Optional: past its target depth. Reviews keep what you've learned either way."
+                      tip="Optional: past its target depth. Reviews keep what you've learned either way."
                     >
                       <Play className="h-4 w-4" /> Go deeper: L{t.edge + 1} {LEVEL_NAMES[t.edge + 1]}
                     </Button>
@@ -126,7 +127,7 @@ export function TopicPage() {
                     <Button
                       onClick={() => testOut.mutate()}
                       loading={testOut.isPending}
-                      title="Already know it? Two harder questions at its target depth: get both right to skip its lessons"
+                      tip="Already know it? Two harder questions at its target depth: get both right to skip its lessons"
                     >
                       <FastForward className="h-4 w-4" /> Test out
                     </Button>
@@ -149,7 +150,7 @@ export function TopicPage() {
                     loading={goal.isPending}
                     aria-pressed={t.goal}
                     className={clsx(t.goal && 'border-accent text-accent')}
-                    title={t.goal ? 'Stop working toward it' : 'Daily sessions take the topics on the way to it first'}
+                    tip={t.goal ? 'Stop working toward it' : 'Daily sessions take the topics on the way to it first'}
                   >
                     <Target className="h-4 w-4" /> {t.goal ? 'Your goal' : 'Make it a goal'}
                   </Button>
@@ -240,7 +241,7 @@ export function TopicPage() {
                         {p.edge >= p.required ? <Check className="h-3.5 w-3.5 shrink-0 text-good" /> : <Lock className="h-3.5 w-3.5 shrink-0 text-muted" />}
                         <span className="truncate">{p.name}</span>
                       </span>
-                      <Badge tone={p.edge >= p.required ? 'good' : 'neutral'}>
+                      <Badge tone={p.edge >= p.required ? 'good' : 'muted'}>
                         L{p.edge}/{p.required}
                       </Badge>
                     </Link>
@@ -400,7 +401,7 @@ function InTheWay({ t }: { t: TopicDetail }) {
       <SectionHeader
         as="h3"
         icon={Lock}
-        title={`${t.path.length} topic${t.path.length === 1 ? '' : 's'} in the way`}
+        title={`${plural(t.path.length, 'topic')} in the way`}
         subtitle={
           CLOUD
             ? 'Most fundamental first.'

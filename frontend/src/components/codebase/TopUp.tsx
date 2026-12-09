@@ -22,7 +22,7 @@ export function TopUpButton({ slug, body, label }: { slug: string; body: { topic
   const t = write.data?.topup
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <Button size="sm" variant="ghost" onClick={() => write.mutate()} loading={write.isPending} aria-label={label} title="A few questions written in the app, each checked against the code">
+      <Button size="sm" variant="ghost" onClick={() => write.mutate()} loading={write.isPending} aria-label={label} tip="A few questions written in the app, each checked against the code">
         <PenLine className="h-3.5 w-3.5" /> Write more
       </Button>
       {t && (

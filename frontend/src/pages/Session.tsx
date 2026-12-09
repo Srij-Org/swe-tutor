@@ -536,7 +536,7 @@ export function SessionPage() {
             {skipConfirm.armed ? 'Press Bad question again to remove it from your questions, or Esc to cancel.' : 'Press End session again to end it, or Esc to cancel.'}
           </ArmedNote>
           {canBack && (
-            <Button variant="ghost" size="sm" onClick={back} title="Go back a step to read it again (←)">
+            <Button variant="ghost" size="sm" onClick={back} tip="Go back a step to read it again (←)">
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
           )}
@@ -545,7 +545,7 @@ export function SessionPage() {
               variant="ghost"
               size="sm"
               onClick={() => endConfirm.press('end', endSession)}
-              title="Finish now: your answers so far are saved, the remaining steps are dropped (click twice)"
+              tip="Finish now: your answers so far are saved, the remaining steps are dropped (click twice)"
               className={endConfirm.armed ? ARMED : undefined}
               aria-pressed={endConfirm.armed === 'end'}
             >

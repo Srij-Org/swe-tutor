@@ -133,7 +133,7 @@ function PlanDialog({ outlook, onClose }: { outlook: OutlookBlock[]; onClose: ()
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <Badge tone={i === 0 ? 'accent' : 'neutral'} className="px-1.5 py-0 text-label">
+                  <Badge tone={i === 0 ? 'accent' : 'muted'} className="px-1.5 py-0 text-label">
                     {i === 0 ? `Next · ${p.kind}` : p.kind}
                   </Badge>
                   {p.level && <span className="font-mono text-label text-muted">L{p.level}</span>}

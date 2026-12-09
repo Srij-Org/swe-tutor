@@ -79,13 +79,13 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
         {!r.validated && !done && <Badge tone="warn">link unverified</Badge>}
         {done || skipped ? (
           <div className="flex items-center gap-1">
-            <Badge tone={done ? 'good' : 'neutral'}>{done ? 'Done' : 'Skipped'}</Badge>
+            <Badge tone={done ? 'good' : 'muted'}>{done ? 'Done' : 'Skipped'}</Badge>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setStatus('todo')}
               loading={busy}
-              title={done ? 'Not finished after all: move it back to your to-do list' : 'Move it back to your to-do list'}
+              tip={done ? 'Not finished after all: move it back to your to-do list' : 'Move it back to your to-do list'}
             >
               <Undo2 className="h-4 w-4" /> Undo
             </Button>

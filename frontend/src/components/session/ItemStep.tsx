@@ -7,7 +7,7 @@ import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, MARKING, useCountUp, useWaitSeconds, useTwoStep, waitingText } from '../ui'
+import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, MARKING, Tip, useCountUp, useWaitSeconds, useTwoStep, waitingText } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -296,7 +296,7 @@ export function ItemStep({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={data.context === 'review' ? 'neutral' : data.context === 'diagnostic' ? 'warn' : 'accent'}>
+        <Badge tone={data.context === 'review' ? 'muted' : data.context === 'diagnostic' ? 'warn' : 'accent'}>
           {CONTEXT_LABEL[data.context] ?? data.context}
         </Badge>
         <Badge>
@@ -311,27 +311,26 @@ export function ItemStep({
         <LevelCountdown progress={data.progress.level} />
         <WhyLink id={whyFor(item.kind, data.context)} />
         {data.has_lesson && !CLOUD && (
-          <button
-            type="button"
-            onClick={() => setShowLesson((v) => !v)}
-            title="Reopen the lesson for this level"
-            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
-          >
-            <BookOpen className="h-3.5 w-3.5" /> {showLesson ? 'Hide lesson' : 'Lesson'}
-          </button>
+          <Tip text="Reopen the lesson for this level" focusable={false} className="ml-auto">
+            <button
+              type="button"
+              onClick={() => setShowLesson((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+            >
+              <BookOpen className="h-3.5 w-3.5" /> {showLesson ? 'Hide lesson' : 'Lesson'}
+            </button>
+          </Tip>
         )}
         {data.has_notes && !result && !CLOUD && !noHelp && (
-          <button
-            type="button"
-            onClick={openNotes}
-            title="Your notes on this topic. Looking before you answer counts like a hint."
-            className={clsx(
-              'inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent',
-              !data.has_lesson && 'ml-auto',
-            )}
-          >
-            <NotebookPen className="h-3.5 w-3.5" /> {myNotes ? 'Hide notes' : 'My notes'}
-          </button>
+          <Tip text="Your notes on this topic. Looking before you answer counts like a hint." focusable={false} className={clsx(!data.has_lesson && 'ml-auto')}>
+            <button
+              type="button"
+              onClick={openNotes}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+            >
+              <NotebookPen className="h-3.5 w-3.5" /> {myNotes ? 'Hide notes' : 'My notes'}
+            </button>
+          </Tip>
         )}
       </div>
 
@@ -523,7 +522,7 @@ export function ItemStep({
               disabled={submitting}
               className={clsx(twoStep.armed === 'new' && ARMED)}
               aria-pressed={twoStep.armed === 'new'}
-              title="Some ideas in this question are new to you: learn them first, then come back to it"
+              tip="Some ideas in this question are new to you: learn them first, then come back to it"
             >
               <Puzzle className="h-4 w-4" /> New to me <kbd>N</kbd>
             </Button>
@@ -786,7 +785,7 @@ export function FeedbackView({
       : verdict === 'partially_correct'
         ? 'warn'
         : verdict === 'dont_know' || verdict === 'pretest'
-          ? 'neutral'
+          ? 'muted'
           : 'bad'
   const Icon =
     verdict === 'correct'
@@ -857,7 +856,7 @@ export function FeedbackView({
           tone === 'good' && 'animate-pop border-good/30 bg-good-soft text-good',
           tone === 'warn' && 'animate-pop border-warn/30 bg-warn-soft text-warn',
           tone === 'bad' && 'animate-step-in border-bad/30 bg-bad-soft text-bad',
-          tone === 'neutral' && 'animate-pop border-transparent bg-surface-2 text-text',
+          tone === 'muted' && 'animate-pop border-transparent bg-surface-2 text-text',
         )}
       >
         <Icon className={clsx('h-5 w-5 shrink-0', tone === 'good' && 'animate-pop [animation-delay:80ms]')} />
@@ -1060,7 +1059,7 @@ export function FeedbackView({
         </Button>
         )}
         {verdict !== 'correct' && result.attempt_id && !CLOUD && onNewToMe && !past && (
-          <Button variant="ghost" size="sm" onClick={onNewToMe} title="Learn the ideas you were missing, then try it again">
+          <Button variant="ghost" size="sm" onClick={onNewToMe} tip="Learn the ideas you were missing, then try it again">
             <Puzzle className="h-4 w-4" /> Some of this was new to me
           </Button>
         )}

@@ -338,7 +338,7 @@ function TimeByKind({ p }: { p: ProgressData }) {
             <span className="truncate">{kindLabel(r.kind)}</span>
             <ProgressBar value={r.median_minutes / longest} className="h-1.5" />
             <span className="text-xs text-muted tabular-nums max-sm:col-span-2">
-              {r.median_minutes} min · {pct(r.right)} right · {r.answers} {r.answers === 1 ? 'answer' : 'answers'}
+              {r.median_minutes} min · {pct(r.right)} right · {plural(r.answers, 'answer')}
             </span>
           </li>
         ))}
@@ -448,7 +448,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
             <Tooltip
               cursor={{ fill: 'var(--surface-2)' }}
               content={<ChartTooltip labelFormat={(l) => `Week of ${shortDay(l)}`}
-                format={(v, row) => `${v}% of ${row.count} question${row.count === 1 ? '' : 's'}`} />}
+                format={(v, row) => `${v}% of ${plural(Number(row.count), 'question')}`} />}
             />
             <ReferenceLine y={target} stroke="var(--border-strong)" strokeDasharray="4 4"
               label={{ value: 'right', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
@@ -570,7 +570,7 @@ function TopicList({ icon, title, subtitle, rows, action = false }: { icon: type
                   {!CLOUD && <><Button
                     size="sm"
                     variant="ghost"
-                    title="Read the lesson again from the level you've been missing, then practise it"
+                    tip="Read the lesson again from the level you've been missing, then practise it"
                     onClick={() => relearn.mutate(r.topic_id)}
                     loading={relearn.isPending && relearn.variables === r.topic_id}
                   >

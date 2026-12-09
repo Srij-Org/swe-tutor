@@ -73,7 +73,7 @@ export function ProjectsPage() {
                   size="sm"
                   onClick={() => setStatus.mutate({ id: p.id, status: 'active' })}
                   disabled={active.length > 0}
-                  title={active.length ? 'Finish or drop your active project first' : undefined}
+                  tip={active.length ? 'Finish or drop your active project first' : undefined}
                 >
                   Start this project
                 </Button>
@@ -96,7 +96,7 @@ export function ProjectsPage() {
           <ul className="flex flex-wrap gap-2 text-sm">
             {past.map((p) => (
               <li key={p.id} className="flex items-center gap-2 border border-border py-1 pr-3 pl-1">
-                <Badge tone={p.status === 'done' ? 'good' : 'neutral'}>{p.status}</Badge> {p.title}
+                <Badge tone={p.status === 'done' ? 'good' : 'muted'}>{p.status}</Badge> {p.title}
               </li>
             ))}
           </ul>
@@ -177,7 +177,7 @@ function PathSection({ hasActive }: { hasActive: boolean }) {
                   onClick={() => start.mutate(p.key)}
                   loading={start.isPending && start.variables === p.key}
                   disabled={hasActive}
-                  title={hasActive ? 'Finish or drop your active project first' : undefined}
+                  tip={hasActive ? 'Finish or drop your active project first' : undefined}
                 >
                   Start this project
                 </Button>
@@ -321,7 +321,7 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
                 <ul className="mt-2 space-y-2">
                   {r.issues.map((iss, i) => (
                     <li key={i}>
-                      <Badge tone={iss.severity === 'blocker' ? 'bad' : iss.severity === 'important' ? 'warn' : 'neutral'}>
+                      <Badge tone={iss.severity === 'blocker' ? 'bad' : iss.severity === 'important' ? 'warn' : 'muted'}>
                         {iss.severity}
                       </Badge>{' '}
                       <code className="text-xs">{iss.location}</code>: {iss.explanation}

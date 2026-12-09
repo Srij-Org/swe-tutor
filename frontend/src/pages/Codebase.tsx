@@ -480,7 +480,7 @@ function TestEnv({ r }: { r: CodebaseDetail }) {
   )
 }
 
-const SEVERITY_TONE = { low: 'neutral', medium: 'warn', high: 'bad' } as const
+const SEVERITY_TONE = { low: 'muted', medium: 'warn', high: 'bad' } as const
 
 function Risks({ r }: { r: CodebaseDetail }) {
   const risks = r.breakdown.risks ?? []
@@ -582,7 +582,7 @@ function Learn({
             title="The ideas it uses"
             subtitle="Curriculum topics this codebase relies on. While it's active they join your goals, so daily sessions cover them too."
             action={
-              <Button size="sm" onClick={onDiagnose} loading={diagnosing} title="A few questions to skip what you already know">
+              <Button size="sm" onClick={onDiagnose} loading={diagnosing} tip="A few questions to skip what you already know">
                 <Stethoscope className="h-4 w-4" /> Map what I already know
               </Button>
             }

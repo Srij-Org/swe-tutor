@@ -259,7 +259,7 @@ function ProblemList({
           </a>
           <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-2')}>
             {p.premium && <Badge>premium</Badge>}
-            <Badge tone="neutral">{p.difficulty}</Badge>
+            <Badge tone="muted">{p.difficulty}</Badge>
             {p.status === 'solved' && (
               <Badge tone="accent">
                 <Check className="h-3 w-3" aria-label="Solved" /> {Math.round((p.review.score ?? 0) * 100)}%

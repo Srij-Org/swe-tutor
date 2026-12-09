@@ -10,6 +10,7 @@ import { api, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, t
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
+import { plural } from '../text'
 
 export function PlanPage() {
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
@@ -63,25 +64,38 @@ export function StudyRhythmCard({ target, time }: { target: number; time: string
             step={30}
             className="field w-24 px-2 py-1"
             value={minutes}
-            onChange={(e) => setMinutes(Number(e.target.value))}
+            onChange={(e) => {
+              setMinutes(Number(e.target.value))
+              saveTarget.reset() // "Saved" was about the last value
+            }}
           />
         </label>
         <Button size="sm" onClick={() => saveTarget.mutate()} loading={saveTarget.isPending} disabled={minutes === target || minutes < 30}>
           Save target
         </Button>
+        {saveTarget.isSuccess && <span className="text-good">Saved</span>}
       </div>
-      <p className="mt-1 text-xs text-muted">About {Math.round(minutes / 7)} minutes a day. Today's week card fills toward it.</p>
+      <p className="mt-1 text-xs text-muted">About {Math.round(minutes / 7)} minutes a day. The week strip on Today fills toward it.</p>
       {saveTarget.error && <ErrorBox error={saveTarget.error} />}
 
       <div className="mt-5 flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
           Remind me at
-          <input type="time" className="field px-2 py-1" value={at} onChange={(e) => setAt(e.target.value)} />
+          <input
+            type="time"
+            className="field px-2 py-1"
+            value={at}
+            onChange={(e) => {
+              setAt(e.target.value)
+              saveTime.reset()
+            }}
+          />
         </label>
         <Button size="sm" onClick={() => saveTime.mutate()} loading={saveTime.isPending} disabled={at === time}>
           Save time
         </Button>
-        <a className="text-accent underline-offset-4 hover:underline" href="/api/reminder.ics" download="swe-tutor-reminder.ics">
+        {saveTime.isSuccess && <span className="text-good">Saved</span>}
+        <a className="text-accent underline-offset-4 hover:underline" href="/api/reminder.ics" download="personal-tutor-reminder.ics">
           Add to Calendar
         </a>
       </div>
@@ -186,7 +200,7 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
       <SectionHeader
         icon={Layers}
         title="Depth plan"
-        subtitle="A T-shape: a few areas taken deep, every other one to applying it. Started topics are finished before many new ones open."
+        subtitle="A few areas you take deep, and every other one as far as using it: a T shape. Started topics are finished before many new ones open."
       />
       <div className="mt-3">
         <Toggle checked={on} onChange={setOn} label="Use a depth plan" description="Off: each topic aims at the depth the curriculum gives it." />
@@ -216,7 +230,7 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
                 onChange={(n) => setDraft({ ...draft, wip_limit: Math.round(n) })} />
             </label>
           </div>
-          <p className="mt-1 text-xs text-muted">At the limit, sessions take started topics deeper instead of opening new ones. Studying more is never blocked: Keep going always has something next.</p>
+          <p className="mt-1 text-xs text-muted">At the limit, sessions take started topics deeper instead of opening new ones. Studying more is never blocked: Keep going, at the end of a session, always has something next.</p>
         </>
       )}
       <div className="mt-4 flex items-center gap-3">
@@ -342,8 +356,11 @@ function CurriculumResearch() {
       research.reset()
     },
   })
+  // Names, not ids: a proposal's own topics, then the curriculum's topics and tracks.
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const proposed = new Map((research.data?.new_topics ?? []).map((t) => [t.id, t.name]))
-  const named = (id: string) => proposed.get(id) ?? id
+  const known = new Map([...(graph.data?.topics ?? []), ...(graph.data?.tracks ?? [])].map((x) => [x.id, x.name]))
+  const named = (id: string) => proposed.get(id) ?? known.get(id) ?? id
   return (
     <Card className="mt-6">
       <SectionHeader
@@ -387,11 +404,11 @@ function CurriculumResearch() {
                 }}
               />
               <span>
-                <span className="font-medium">{t.name}</span> <Badge>{t.track_id}</Badge>
+                <span className="font-medium">{t.name}</span> <Badge>{named(t.track_id)}</Badge>
                 <span className="block text-muted">{t.summary}</span>
                 <span className="block text-xs text-muted">Why: {t.rationale}</span>
                 <span className="block text-xs text-muted">
-                  Builds on: {t.prereq_ids.map(named).join(', ') || 'nothing'} · target L{t.target_level}
+                  Builds on: {t.prereq_ids.map(named).join(', ') || 'nothing'} · aims at level {t.target_level}
                 </span>
                 {t.required_by.length > 0 && (
                   <span className="block text-xs text-muted">
@@ -404,7 +421,7 @@ function CurriculumResearch() {
           {research.data.new_topics.length === 0 && <p className="text-sm text-muted">No gaps found.</p>}
           {research.data.new_topics.length > 0 && (
             <Button variant="primary" onClick={() => approve.mutate()} loading={approve.isPending} disabled={selected.size === 0}>
-              Add {selected.size} topic{selected.size === 1 ? '' : 's'}
+              Add {plural(selected.size, 'topic')}
             </Button>
           )}
           {approve.error && <ErrorBox error={approve.error} />}

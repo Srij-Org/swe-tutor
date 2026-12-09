@@ -10,15 +10,15 @@ import { api, ROUND_NAMES, type InterviewRound, type OwnDraft, type OwnList, typ
 import { useDraft } from '../../drafts'
 import { plural } from '../../text'
 import { useStartDrill } from '../today/DrillCard'
-import { ARMED, AS_TYPED, Badge, Button, Card, Dialog, ErrorBox, SectionHeader, Spinner, useTwoStep } from '../ui'
+import { ARMED, AS_TYPED, Badge, Button, Card, Dialog, ErrorBox, SectionHeader, Spinner, Tip, useTwoStep } from '../ui'
 
 const KEY = ['interviews', 'own']
 const PASTE_DRAFT = 'own-questions:paste'
 const ROWS_DRAFT = 'own-questions:rows'
 
-const STATUS: Record<OwnPending['status'], { label: string; tone: 'neutral' | 'warn' }> = {
-  writing: { label: 'Preparing', tone: 'neutral' },
-  saved: { label: 'Waiting for Claude Code', tone: 'neutral' },
+const STATUS: Record<OwnPending['status'], { label: string; tone: 'muted' | 'warn' }> = {
+  writing: { label: 'Preparing', tone: 'muted' },
+  saved: { label: 'Waiting for Claude Code', tone: 'muted' },
   failed: { label: 'Needs attention', tone: 'warn' },
 }
 
@@ -121,16 +121,17 @@ export function MyQuestions() {
 
 function RemoveButton({ armed, onRemove, what }: { armed: boolean; onRemove: () => void; what: string }) {
   return (
-    <button
-      type="button"
-      aria-label={armed ? `Click again to remove ${what}` : `Remove ${what}`}
-      title={armed ? 'Click again to remove' : 'Remove (two clicks)'}
-      aria-pressed={armed}
-      className={clsx('p-1', armed ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
-      onClick={onRemove}
-    >
-      <Trash2 className="h-4 w-4" />
-    </button>
+    <Tip text={armed ? 'Click again to remove' : 'Remove (two clicks)'} focusable={false}>
+      <button
+        type="button"
+        aria-label={armed ? `Click again to remove ${what}` : `Remove ${what}`}
+        aria-pressed={armed}
+        className={clsx('p-1', armed ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
+        onClick={onRemove}
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </Tip>
   )
 }
 
@@ -150,7 +151,7 @@ function QuestionRow({ q, onFull, starting, armed, onRemove }: { q: OwnQuestion;
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <Button size="sm" variant="ghost" onClick={onFull} loading={starting} title="The whole question, timed and with no help. It doesn't move your ladder.">
+        <Button size="sm" variant="ghost" onClick={onFull} loading={starting} tip="The whole question, timed and with no help. It doesn't move your ladder.">
           <Timer className="h-4 w-4" /> Do it in full now
         </Button>
         <RemoveButton armed={armed} onRemove={onRemove} what="this question" />
@@ -177,7 +178,7 @@ function PendingRow({ p, onRetry, retrying, armed, onRemove }: { p: OwnPending; 
       </div>
       <div className="flex items-center gap-1">
         {p.status === 'failed' && (
-          <Button size="sm" variant="ghost" onClick={onRetry} loading={retrying} title="Prepare it again (uses credits)">
+          <Button size="sm" variant="ghost" onClick={onRetry} loading={retrying} tip="Prepare it again (uses credits)">
             <RotateCcw className="h-4 w-4" /> Retry
           </Button>
         )}
@@ -284,7 +285,7 @@ function AddQuestions({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
                     className="field min-w-0 flex-1 px-2 py-1 text-sm"
                   />
                   {i > 0 && (
-                    <Button size="sm" variant="ghost" onClick={() => join(i)} title="It's part of the question above">
+                    <Button size="sm" variant="ghost" onClick={() => join(i)} tip="It's part of the question above">
                       <Merge className="h-4 w-4" /> Join with above
                     </Button>
                   )}

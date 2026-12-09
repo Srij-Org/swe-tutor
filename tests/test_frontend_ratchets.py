@@ -16,12 +16,14 @@ from pathlib import Path
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend" / "src"
 
-TITLE = re.compile(r"<[a-z][a-z0-9]*\b[^<>]*?\stitle=", re.S)
+TAG = re.compile(r"<([A-Za-z][\w.]*)\b")
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}(?![\w-])")
 TEXT_PX = re.compile(r"\btext-\[\d+(?:\.\d+)?px\]")
 ARBITRARY_PX = re.compile(r"-\[-?\d+(?:\.\d+)?px\]")
 
 MAX_TITLES = 10
+# Components that pass `title` on to the page; theirs is `tip` (a Tip), so `title=` on them is never right.
+TITLE_PASSING = {"Button", "LinkButton"}
 HEX_ALLOWED = {
     "components/CodeEditor.tsx": 28,  # Monaco's two editor themes
     "brain/scene.ts": 16,  # the brain's palette, for three.js
@@ -45,9 +47,47 @@ def test_paths_are_written_as_the_allowlist_writes_them():
     assert "components/Ambience.tsx" in _sources()
 
 
+def _tags(text: str):
+    """Each JSX opening tag's name and attributes, read past `{...}` (so `() => x` doesn't end it)."""
+    for m in TAG.finditer(text):
+        depth, quote, i = 0, None, m.end()
+        while i < len(text):
+            c = text[i]
+            if quote:
+                quote = None if c == quote else quote
+            elif c in "\"'`" and (depth or c == '"'):
+                quote = c
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            elif c == ">" and depth == 0:
+                break
+            i += 1
+        yield m.group(1), text[m.end() : i]
+
+
+def _hover_titles(text: str) -> int:
+    return sum(
+        1
+        for name, attrs in _tags(text)
+        if (name[0].islower() or name in TITLE_PASSING) and re.search(r"\stitle=", attrs)
+    )
+
+
 def test_hover_only_hints_do_not_come_back():
-    found = {path: len(TITLE.findall(text)) for path, text in _sources().items() if TITLE.search(text)}
+    found = {path: n for path, text in _sources().items() if (n := _hover_titles(text))}
     assert sum(found.values()) <= MAX_TITLES, f"use Tip, not title= on an element: {found}"
+
+
+def test_buttons_take_a_tip_not_a_title():
+    assert _hover_titles('<Button onClick={() => go()} title="Hint">') == 1  # read past the arrow
+    assert _hover_titles('<PageHeader title="Map" />') == 0  # a heading, not a hint
+    found = {
+        path: [n for n, a in _tags(text) if n in TITLE_PASSING and re.search(r"\stitle=", a)]
+        for path, text in _sources().items()
+    }
+    assert not any(found.values()), f"pass tip=, not title=: {found}"
 
 
 def test_colours_are_variables_outside_the_few_that_need_literals():

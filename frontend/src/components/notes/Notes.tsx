@@ -9,7 +9,7 @@ import { api, errorText, type LearnerNote } from '../../api'
 import { Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
 import { island } from '../Island'
-import { Button, LEVEL_NAMES } from '../ui'
+import { Button, LEVEL_NAMES, Tip } from '../ui'
 
 const SOFT_LIMIT = 60 // words: what you'll actually remember
 
@@ -81,10 +81,11 @@ export function NoteCard({ note: initial, topic, editable = true }: { note: Lear
             <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => setEditing(true)}>
               <Pencil className="h-3 w-3" /> Edit
             </button>
-            <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save({ archived: true })}
-              title="Hide it: you don't need it any more">
-              <Archive className="h-3 w-3" /> Archive
-            </button>
+            <Tip text="Hide it: you don't need it any more" focusable={false}>
+              <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save({ archived: true })}>
+                <Archive className="h-3 w-3" /> Archive
+              </button>
+            </Tip>
           </>
         )}
       </div>
@@ -155,7 +156,7 @@ export function NoteComposer({
     )
   if (!open)
     return (
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} title="Write what you missed in your own words, to look back on">
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} tip="Write what you missed in your own words, to look back on">
         <NotebookPen className="h-4 w-4" /> {title}
       </Button>
     )
