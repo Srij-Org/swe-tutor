@@ -65,7 +65,7 @@ export function ProgressHub() {
   if (!page) return <Navigate to="/progress" replace />
   return (
     <>
-      <PageTabs label="Progress" tabs={PROGRESS_TABS} />
+      <PageTabs label="Progress" tabs={PROGRESS_TABS} wide />
       {page}
     </>
   )

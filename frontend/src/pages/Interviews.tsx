@@ -83,8 +83,9 @@ function ApplicationsTab({ applications }: { applications: ApplicationSummary[] 
         <section aria-label="Applications" className="space-y-3">
           {active.length === 0 ? (
             <Empty icon={Briefcase} title="No applications yet">
-              Press Add application. To add several at once, put their job descriptions in the app's interviews inbox
-              folder, have their profiles written, then press Import profiles.
+              Press Add application. To add several at once, put their job descriptions in{' '}
+              <code className="font-mono text-xs">data/interviews/inbox/</code> (in the app's folder), have their profiles written
+              in Claude Code, then press Import profiles.
             </Empty>
           ) : (
             active.map((a) => <ApplicationRow key={a.id} a={a} />)

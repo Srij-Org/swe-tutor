@@ -95,61 +95,74 @@ export function TopicPage() {
                 )}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {isDrillTrack(t.track_id) ? (
-                // Interview technique is taught inside interview drills, section by section (engine/ladder.py).
-                !CLOUD && (
-                  <LinkButton variant="primary" to="/interviews/practice" title="Taught as you climb the interview ladder, before the questions that need it">
-                    <Play className="h-4 w-4" /> Taught in interview drills
-                  </LinkButton>
-                )
-              ) : CLOUD ? null : complete && t.can_go_deeper ? (
-                <Button
-                  onClick={() => study.mutate()}
-                  loading={study.isPending}
-                  title="Optional: past its target depth. Reviews keep what you've learned either way."
-                >
-                  <Play className="h-4 w-4" /> Go deeper: L{t.edge + 1} {LEVEL_NAMES[t.edge + 1]}
-                </Button>
-              ) : (
-                <Button variant="primary" onClick={() => study.mutate()} loading={study.isPending} disabled={blocked.length > 0 || complete}>
-                  <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
-                </Button>
-              )}
-              {!CLOUD && !complete && blocked.length === 0 && !isDrillTrack(t.track_id) && (
-                <Button
-                  onClick={() => testOut.mutate()}
-                  loading={testOut.isPending}
-                  title="Already know it? Two harder questions at its target depth: get both right to skip its lessons"
-                >
-                  <FastForward className="h-4 w-4" /> Test out
-                </Button>
-              )}
-              {!CLOUD && !complete && !isDrillTrack(t.track_id) && (
-                <Button
-                  onClick={() => goal.mutate(!t.goal)}
-                  loading={goal.isPending}
-                  aria-pressed={t.goal}
-                  className={clsx(t.goal && 'border-accent text-accent')}
-                  title={t.goal ? 'Stop working toward it' : 'Daily sessions take the topics on the way to it first'}
-                >
-                  <Target className="h-4 w-4" /> {t.goal ? 'Your goal' : 'Make it a goal'}
-                </Button>
-              )}
-              {!CLOUD && t.edge < 5 && !isDrillTrack(t.track_id) && (
-                // Its prerequisites (checked first), then as deep as it goes (pages/Study.tsx).
-                <LinkButton to={`/study?topic=${encodeURIComponent(t.id)}`}>
-                  <Crosshair className="h-4 w-4" /> Study this…
+          </div>
+          {/* Two kinds of action, labelled: learning it now, and organising it for later. */}
+          <div className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
+            {!CLOUD && (
+              <div role="group" aria-labelledby="topic-learn">
+                <p id="topic-learn" className="eyebrow mb-2 text-muted">Learn</p>
+                <div className="flex flex-wrap gap-2">
+                  {isDrillTrack(t.track_id) ? (
+                    // Interview technique is taught inside interview drills, section by section (engine/ladder.py).
+                    !CLOUD && (
+                      <LinkButton variant="primary" to="/interviews/practice" title="Taught as you climb the interview ladder, before the questions that need it">
+                        <Play className="h-4 w-4" /> Taught in interview drills
+                      </LinkButton>
+                    )
+                  ) : CLOUD ? null : complete && t.can_go_deeper ? (
+                    <Button
+                      onClick={() => study.mutate()}
+                      loading={study.isPending}
+                      title="Optional: past its target depth. Reviews keep what you've learned either way."
+                    >
+                      <Play className="h-4 w-4" /> Go deeper: L{t.edge + 1} {LEVEL_NAMES[t.edge + 1]}
+                    </Button>
+                  ) : (
+                    <Button variant="primary" onClick={() => study.mutate()} loading={study.isPending} disabled={blocked.length > 0 || complete}>
+                      <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
+                    </Button>
+                  )}
+                  {!CLOUD && !complete && blocked.length === 0 && !isDrillTrack(t.track_id) && (
+                    <Button
+                      onClick={() => testOut.mutate()}
+                      loading={testOut.isPending}
+                      title="Already know it? Two harder questions at its target depth: get both right to skip its lessons"
+                    >
+                      <FastForward className="h-4 w-4" /> Test out
+                    </Button>
+                  )}
+                  {!CLOUD && t.edge < 5 && !isDrillTrack(t.track_id) && (
+                    // Its prerequisites (checked first), then as deep as it goes (pages/Study.tsx).
+                    <LinkButton to={`/study?topic=${encodeURIComponent(t.id)}`}>
+                      <Crosshair className="h-4 w-4" /> Plan a session on it…
+                    </LinkButton>
+                  )}
+                </div>
+              </div>
+            )}
+            <div role="group" aria-labelledby="topic-organise">
+              <p id="topic-organise" className="eyebrow mb-2 text-muted">Organise</p>
+              <div className="flex flex-wrap gap-2">
+                {!CLOUD && !complete && !isDrillTrack(t.track_id) && (
+                  <Button
+                    onClick={() => goal.mutate(!t.goal)}
+                    loading={goal.isPending}
+                    aria-pressed={t.goal}
+                    className={clsx(t.goal && 'border-accent text-accent')}
+                    title={t.goal ? 'Stop working toward it' : 'Daily sessions take the topics on the way to it first'}
+                  >
+                    <Target className="h-4 w-4" /> {t.goal ? 'Your goal' : 'Make it a goal'}
+                  </Button>
+                )}
+                {!CLOUD && (
+                  <Button onClick={() => setAskOpen(!askOpen)}>
+                    <Bot className="h-4 w-4" /> Ask
+                  </Button>
+                )}
+                <LinkButton href={t.obsidian_uri}>
+                  <BookMarked className="h-4 w-4" /> Obsidian
                 </LinkButton>
-              )}
-              {!CLOUD && (
-                <Button onClick={() => setAskOpen(!askOpen)}>
-                  <Bot className="h-4 w-4" /> Ask
-                </Button>
-              )}
-              <LinkButton href={t.obsidian_uri}>
-                <BookMarked className="h-4 w-4" /> Obsidian
-              </LinkButton>
+              </div>
             </div>
           </div>
           {blocked.length > 0 && !isDrillTrack(t.track_id) && <InTheWay t={t} />}

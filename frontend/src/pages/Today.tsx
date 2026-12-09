@@ -12,7 +12,7 @@ import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
 import { plural } from '../text'
-import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StreakFlame, Tip, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, LinkButton, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StreakFlame, Tip, useTwoStep } from '../components/ui'
 
 function greeting() {
   const h = new Date().getHours()
@@ -397,7 +397,7 @@ export function TodayPage() {
             as="h3"
             icon={Code2}
             title="LeetCode"
-            action={<Link to="/practice/leetcode" className="text-xs text-accent hover:underline">All</Link>}
+            action={<Link to="/practice/leetcode" className="text-xs text-accent hover:underline">All problems</Link>}
           />
           {t.leetcode_due > 0 && (
             <p className="mt-2 text-sm">
@@ -430,7 +430,7 @@ export function TodayPage() {
             as="h3"
             icon={FolderKanban}
             title="Project"
-            action={<Link to="/practice/projects" className="text-xs text-accent hover:underline">Open</Link>}
+            action={<Link to="/practice/projects" className="text-xs text-accent hover:underline">All projects</Link>}
           />
           {t.project ? (
             <div className="mt-2 text-sm">
@@ -459,7 +459,12 @@ export function TodayPage() {
                   )}
                 </>
               ) : (
-                <p className="text-muted">All milestones done. Mark the project done on the Projects page.</p>
+                <>
+                  <p className="mt-3 text-muted">All milestones done.</p>
+                  <LinkButton size="sm" className="mt-2" to="/practice/projects">
+                    Mark it done in Projects
+                  </LinkButton>
+                </>
               )}
             </div>
           ) : t.path_next ? (
@@ -482,7 +487,12 @@ export function TodayPage() {
               {startPath.error && <div className="mt-2"><ErrorBox error={startPath.error} /></div>}
             </div>
           ) : (
-            <p className="mt-2 text-sm text-muted">No active project. Get proposals matched to your frontier.</p>
+            <div className="mt-2 text-sm">
+              <p className="text-muted">No active project yet.</p>
+              <LinkButton size="sm" className="mt-2" to="/practice/projects">
+                Get proposals matched to your frontier
+              </LinkButton>
+            </div>
           )}
         </Card>
 

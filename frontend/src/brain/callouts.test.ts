@@ -1,7 +1,7 @@
 // Today's callouts: the hottest region, the one with most due for review, and what comes next.
 import { describe, expect, it } from 'vitest'
 import type { BrainData, BrainTopic } from '../api'
-import { pickCallouts } from './callouts'
+import { calloutSlots, pickCallouts } from './callouts'
 
 const topic = (id: string, track: string, heat: number, edge: number, cooling = false): BrainTopic => ({
   id, name: id, track_id: track, edge, target: 4, state: edge ? 'learning' : 'locked', heat, recall: heat ? 0.9 : 0, cooling, added_on: null,
@@ -47,5 +47,21 @@ describe('Today’s callouts', () => {
     const shared = brain([topic('cb', 'codebase', 0.2, 1), topic('r1', 'repo-shop', 0.9, 4), topic('r2', 'repo-shop', 0.9, 4)])
     const [hot] = pickCallouts(shared, undefined)
     expect(hot).toMatchObject({ track: 'codebase', detail: 'hottest · 3/3 lit' })
+  })
+})
+
+describe('where the callouts stand', () => {
+  it('are numbered 01, 02, 03 from left to right, whatever kind each is', () => {
+    // The third callout points furthest left, the first in the middle.
+    const { xs, rank } = calloutSlots([500, 700, 200], 1440)
+    expect(rank).toEqual([1, 2, 0])
+    const byPlace = [0, 1, 2].sort((a, b) => xs[a] - xs[b])
+    expect(byPlace.map((i) => rank[i])).toEqual([0, 1, 2])
+  })
+  it('keeps each a slot apart and clear of the plan column', () => {
+    const { xs } = calloutSlots([400, 410, 420], 1440)
+    const sorted = [...xs].sort((a, b) => a - b)
+    expect(sorted[1] - sorted[0]).toBeGreaterThanOrEqual(210)
+    expect(sorted[2] + 210).toBeLessThanOrEqual(1440 * 0.6)
   })
 })

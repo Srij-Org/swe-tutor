@@ -72,8 +72,8 @@ describe('Today', () => {
     show()
     expect(await screen.findByText('3 days in a row')).toBeTruthy()
     expect(screen.queryByText('Working toward')).toBeNull()
-    expect(screen.getByRole('link', { name: 'All' }).getAttribute('href')).toBe('/practice/leetcode')
-    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/practice/projects')
+    expect(screen.getByRole('link', { name: 'All problems' }).getAttribute('href')).toBe('/practice/leetcode')
+    expect(screen.getByRole('link', { name: 'All projects' }).getAttribute('href')).toBe('/practice/projects')
   })
 
   it('passes axe', async () => {

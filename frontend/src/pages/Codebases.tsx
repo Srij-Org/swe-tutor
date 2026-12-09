@@ -135,7 +135,7 @@ function ChapterCard({ ch, n }: { ch: ReadingPath['chapters'][number]; n: number
             <Badge tone={status.tone}>{status.label}</Badge>
             {ch.slug && (
               <Link to={`/codebases/${ch.slug}`} className="text-sm text-accent">
-                Open
+                Open codebase
               </Link>
             )}
           </div>
