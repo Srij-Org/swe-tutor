@@ -302,11 +302,13 @@ def update_resource(resource_id: int, body: ResourceUpdate, bg: BackgroundTasks,
 
 @router.get("/leetcode")
 def list_leetcode(db: Session = Depends(get_db)) -> dict[str, Any]:
-    _, reach = mastery.topic_edges_and_reach(db)
+    edges, reach = mastery.topic_edges_and_reach(db)
     problems = list(db.scalars(select(LeetCodeProblem).order_by(LeetCodeProblem.order_index)))
     return {"problems": [leetcode.as_dict(p, reach) for p in problems],
             "recommended": [p.slug for p in leetcode.recommended(db, reach, 5)],
-            "due": [p.slug for p in leetcode.due_resolves(db)]}
+            "due": [p.slug for p in leetcode.due_resolves(db)],
+            # Each locked pattern: the topics and lessons still to learn before its problems open.
+            "locked": leetcode.unlock_paths(load_graph(db), edges, reach, problems)}
 
 
 class LeetCodeSubmit(BaseModel):

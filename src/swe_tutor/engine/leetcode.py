@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import LeetCodeProblem, LeetCodeSubmission
 from swe_tutor.engine import mastery, scheduler
+from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
+from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import GradeResult
@@ -65,6 +67,29 @@ def as_dict(p: LeetCodeProblem, reach: dict[str, int]) -> dict:
         "due": scheduler._as_utc(p.due).isoformat() if p.due else None,
         "solved_at": p.solved_at.isoformat() if p.solved_at else None,
     }
+
+
+def unlock_paths(graph: Graph, edges: dict[str, int], reach: dict[str, int],
+                 problems: list[LeetCodeProblem]) -> dict[str, dict]:
+    """What opens each locked pattern (one with no problem open yet), keyed by pattern: its topic
+    to recall (L1), which opens its Easy problems, after everything still in the way of it
+    (`frontier.path_to`), most fundamental first. `done` of `total` counts the topics it builds on,
+    itself included, that are no longer in the way. Patterns whose topic isn't in scope are left out."""
+    open_ = {p.pattern for p in problems if is_unlocked(p, reach)}
+    locked: dict[str, dict] = {}
+    for p in problems:
+        if p.pattern in locked or p.pattern in open_ or not p.topic_id or not graph.in_scope(p.topic_id):
+            continue
+        need = path_to(graph, edges, p.topic_id) | {p.topic_id: UNLOCK_AT["Easy"]}
+        total = len(graph.ancestors(p.topic_id)) + 1
+        locked[p.pattern] = {
+            "topic_id": p.topic_id, "done": total - len(need), "total": total,
+            "steps": [{"id": t, "name": graph.topics[t].name, "track": graph.tracks[graph.topics[t].track_id].name,
+                       "edge": edges.get(t, 0), "needed": need[t], "ready": not missing_prereqs(graph, edges, t),
+                       "shelved": not graph.active(t)}
+                      for t in path_order(graph, need)],
+        }
+    return locked
 
 
 def recommended(db: Session, reach: dict[str, int], limit: int = 5) -> list[LeetCodeProblem]:

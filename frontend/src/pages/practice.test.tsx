@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LeetCodeProblem, LeetCodeSubmission, Resource } from '../api'
+import type { LeetCodeLock, LeetCodeProblem, LeetCodeSubmission, Resource } from '../api'
 import { expectAccessible } from '../test/axe'
 import { PracticePage } from './Practice'
 
@@ -21,12 +21,12 @@ const problem = (slug: string, pattern: string, unlocked: boolean, status: LeetC
 })
 
 let resources: Resource[]
-let leetcode: { problems: LeetCodeProblem[]; recommended: string[]; due: string[] }
+let leetcode: { problems: LeetCodeProblem[]; recommended: string[]; due: string[]; locked: Record<string, LeetCodeLock> }
 let submissions: LeetCodeSubmission[] = []
 
 beforeEach(() => {
   resources = []
-  leetcode = { problems: [], recommended: [], due: [] }
+  leetcode = { problems: [], recommended: [], due: [], locked: {} }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/leetcode')) return json(leetcode)
     if (url.endsWith('/leetcode/two-sum/submissions')) return json({ submissions })
@@ -41,6 +41,7 @@ function show(at: string) {
       <MemoryRouter initialEntries={[at]}>
         <Routes>
           <Route path="/practice/:tab" element={<PracticePage />} />
+          <Route path="/topic/:id" element={<p>Topic page</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -104,6 +105,7 @@ describe('LeetCode', () => {
       problems: [problem('stack-a', 'Stack', false), problem('two-sum', 'Arrays and hashing', true, 'solved'), problem('group-anagrams', 'Arrays and hashing', true)],
       recommended: [],
       due: [],
+      locked: {},
     }
     show('/practice/leetcode')
     const patterns = await screen.findByRole('region', { name: 'Patterns' })
@@ -115,13 +117,53 @@ describe('LeetCode', () => {
   })
 })
 
+describe('a locked LeetCode pattern', () => {
+  const step = (id: string, name: string, edge: number, needed: number, ready: boolean, shelved = false) => ({
+    id, name, track: 'Data structures and algorithms', edge, needed, ready, shelved,
+  })
+
+  it('lists the topics still to learn, how far along you are, and links each to its page', async () => {
+    leetcode = {
+      problems: [problem('contains-duplicate', 'Arrays and hashing', true), problem('valid-parentheses', 'Stack', false)],
+      recommended: [],
+      due: [],
+      locked: {
+        Stack: {
+          topic_id: 'dsa-stack', done: 3, total: 5,
+          steps: [step('dsa-complexity', 'Complexity', 0, 1, true), step('dsa-stack', 'Stacks', 0, 1, false)],
+        },
+      },
+    }
+    show('/practice/leetcode')
+    const patterns = await screen.findByRole('region', { name: 'Patterns' })
+    const [open, locked] = [...patterns.querySelectorAll<HTMLElement>(':scope > ul > li')]
+    expect(within(open).queryByText(/to learn/)).toBeNull() // an open pattern needs nothing
+    expect(within(locked).getByText('2 topics to learn')).toBeTruthy()
+
+    fireEvent.click(locked.querySelector('summary')!)
+    const path = within(locked).getByRole('region', { name: 'What opens Stack' })
+    expect(within(path).getByText('3 of 5 topics learned')).toBeTruthy()
+    expect(within(path).getByRole('progressbar', { name: 'Stack: topics on the way learned' }).getAttribute('aria-valuenow')).toBe('60')
+    const rows = within(path).getAllByRole('listitem')
+    expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['ComplexityData structures and algorithms', 'StacksData structures and algorithms'])
+    expect(within(rows[0]).getByText('Ready now')).toBeTruthy()
+    expect(within(rows[1]).queryByText('Ready now')).toBeNull()
+    expect(within(rows[1]).getByText('L0 → L1')).toBeTruthy()
+    expect(within(path).getByRole('link', { name: 'Study these' }).getAttribute('href')).toBe('/study?topic=dsa-stack')
+    await expectAccessible(document.body)
+
+    fireEvent.click(within(rows[1]).getByRole('link'))
+    expect(await screen.findByText('Topic page')).toBeTruthy()
+  })
+})
+
 describe('past LeetCode reviews', () => {
   const review = (score: number, feedback: string, missing: string[] = []) => ({
     score, verdict: 'correct', feedback, rubric_hits: [], missing, misconceptions: [],
   })
 
   it('keeps every submission of a solved problem, newest open first, and passes axe', async () => {
-    leetcode = { problems: [problem('two-sum', 'Arrays and hashing', true, 'solved')], recommended: [], due: [] }
+    leetcode = { problems: [problem('two-sum', 'Arrays and hashing', true, 'solved')], recommended: [], due: [], locked: {} }
     submissions = [
       { id: 2, code: 'def better(): pass', minutes: 8, used_help: false, review: review(0.9, 'O(n) with a hash map.'), submitted_at: '2026-11-28T10:00:00Z' },
       { id: 1, code: 'def brute(): pass', minutes: 30, used_help: true, review: review(0.5, 'O(n^2): two loops.', ['A hash map']), submitted_at: '2026-11-20T10:00:00Z' },
@@ -144,7 +186,7 @@ describe('past LeetCode reviews', () => {
   })
 
   it('has no past reviews for a problem not solved yet', async () => {
-    leetcode = { problems: [problem('two-sum', 'Arrays and hashing', true)], recommended: [], due: [] }
+    leetcode = { problems: [problem('two-sum', 'Arrays and hashing', true)], recommended: [], due: [], locked: {} }
     show('/practice/leetcode')
     await screen.findByText('two-sum')
     expect(screen.queryByRole('button', { name: /Past reviews/ })).toBeNull()

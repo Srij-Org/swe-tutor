@@ -1,14 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookOpen, CalendarClock, Check, ChevronRight, Code2, ExternalLink, History, Library, Lock, Sparkles } from 'lucide-react'
+import { BookOpen, CalendarClock, Check, ChevronRight, Code2, ExternalLink, History, Library, Lock, Play, Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { api, CORRECT_SCORE, isShortResource, PARTLY_SCORE, type LeetCodeProblem, type LeetCodeSubmission, type Resource } from '../api'
+import { Link, useSearchParams } from 'react-router'
+import { api, CORRECT_SCORE, isShortResource, PARTLY_SCORE, type LeetCodeLock, type LeetCodeProblem, type LeetCodeSubmission, type Resource } from '../api'
 import { LeetCodeSubmit, type LeetCodeReview } from '../components/LeetCodeSubmit'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
 import { plural } from '../text'
-import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented } from '../components/ui'
+import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented, Tip } from '../components/ui'
 
 /** Practice → Library: resources found for your frontier topics. */
 export function LibraryPage() {
@@ -158,7 +158,7 @@ function Shelf({ label, subtitle, items, empty, onChange }: { label: string; sub
   )
 }
 
-type LeetData = { problems: LeetCodeProblem[]; recommended: string[]; due: string[] }
+type LeetData = { problems: LeetCodeProblem[]; recommended: string[]; due: string[]; locked: Record<string, LeetCodeLock> }
 
 function LeetCode() {
   const data = useQuery({ queryKey: ['leetcode'], queryFn: () => api.get<LeetData>('/leetcode') })
@@ -204,7 +204,7 @@ function LeetCode() {
         </div>
       )}
       <section aria-label="Patterns">
-        <SectionHeader as="h3" icon={Code2} title="By pattern" subtitle="Open one to see its problems. Unlocked patterns come first." />
+        <SectionHeader as="h3" icon={Code2} title="By pattern" subtitle="Open one to see its problems, or, while it's locked, the topics that open it. Unlocked patterns come first." />
         <ul className="mt-3 divide-y divide-border border border-border">
           {[...patterns]
             .sort((x, y) => Number(!d.problems.some((p) => p.pattern === x && p.unlocked)) - Number(!d.problems.some((p) => p.pattern === y && p.unlocked)))
@@ -212,6 +212,7 @@ function LeetCode() {
               const ps = d.problems.filter((p) => p.pattern === pattern)
               const unlocked = ps.some((p) => p.unlocked)
               const done = ps.filter((p) => p.status === 'solved').length
+              const lock = unlocked ? undefined : d.locked[pattern]
               return (
                 <li key={pattern}>
                   <details className="group">
@@ -219,6 +220,7 @@ function LeetCode() {
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
                       <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
                       <span className={clsx('min-w-0 flex-1 truncate font-medium', !unlocked && 'text-muted')}>{pattern}</span>
+                      {lock && <span className="shrink-0 text-micro text-muted max-sm:hidden">{plural(lock.steps.length, 'topic')} to learn</span>}
                       <span className="w-20 shrink-0">
                         <ProgressBar value={done / ps.length} label={`${pattern}: problems done`} />
                       </span>
@@ -227,6 +229,7 @@ function LeetCode() {
                       </span>
                     </summary>
                     <div className="px-3 pb-3">
+                      {lock && <UnlockPath pattern={pattern} lock={lock} />}
                       <ProblemList problems={ps} onOpen={setOpen} onPast={setPast} />
                     </div>
                   </details>
@@ -238,6 +241,61 @@ function LeetCode() {
       {open && <SubmitDialog problem={open} onClose={() => setOpen(null)} />}
       {past && <PastReviewsDialog problem={past} onClose={() => setPast(null)} />}
     </div>
+  )
+}
+
+/** A locked pattern: the topics still to learn before its problems open, most fundamental first,
+ * each to the level its lessons must reach, and how far along the way there you are. */
+function UnlockPath({ pattern, lock }: { pattern: string; lock: LeetCodeLock }) {
+  const topic = lock.steps[lock.steps.length - 1]
+  return (
+    <section aria-label={`What opens ${pattern}`} className="mt-3 border border-border p-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">What opens it</p>
+          <p className="text-compact text-muted">
+            Learn {topic.name} to recall (L1) and its Easy problems open; Medium at L2, Hard at L3. Each topic below needs its
+            lessons up to the level shown, most fundamental first.
+          </p>
+        </div>
+        <LinkButton size="sm" to={`/study?topic=${encodeURIComponent(lock.topic_id)}`} tip={`A session on ${topic.name}, what it builds on first`}>
+          Study these
+        </LinkButton>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <ProgressBar value={lock.done / lock.total} label={`${pattern}: topics on the way learned`} className="flex-1" />
+        <span className="shrink-0 text-micro text-muted tabular-nums">
+          {lock.done} of {plural(lock.total, 'topic')} learned
+        </span>
+      </div>
+      <ol className="mt-3 divide-y divide-border border border-border">
+        {lock.steps.map((s) => (
+          <li key={s.id} className={clsx(ROW, 'flex items-center justify-between gap-3 px-3 py-2 text-sm')}>
+            <Link to={`/topic/${s.id}`} className={clsx(ROW_LINK, 'flex min-w-0 items-center gap-2 font-normal!')}>
+              {s.ready ? <Play className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden /> : <Lock className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />}
+              <span className="truncate">{s.name}</span>
+              <span className="shrink-0 text-xs text-muted max-sm:hidden">{s.track}</span>
+            </Link>
+            <span className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-2')}>
+              {s.shelved ? (
+                <Tip text="Its track is shelved: take it off the shelf in Plan and sessions teach it again">
+                  <Badge tone="warn">Shelved</Badge>
+                </Tip>
+              ) : (
+                s.ready && (
+                  <Tip text="Everything it builds on is learned: daily sessions can teach it now">
+                    <Badge tone="accent">Ready now</Badge>
+                  </Tip>
+                )
+              )}
+              <Badge>
+                L{s.edge} → L{s.needed}
+              </Badge>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

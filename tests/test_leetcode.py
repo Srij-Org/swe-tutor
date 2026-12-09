@@ -159,3 +159,34 @@ def test_every_submission_is_kept_with_its_review(db, fake_llm):
     assert kept[1]["minutes"] == 20 and kept[1]["used_help"] and kept[1]["review"]["feedback"] == "good"
     assert kept[0]["review"]["score"] == 0.9 and kept[0]["submitted_at"]
     assert leetcode.submissions(db, "two-sum") == []
+
+
+def _locks(db, graph):
+    edges, reach = mastery.topic_edges_and_reach(db)
+    return leetcode.unlock_paths(graph, edges, reach, db.query(LeetCodeProblem).all())
+
+
+def test_a_locked_set_lists_what_opens_it_most_fundamental_first(db, graph):
+    _load(db)
+    locks = _locks(db, graph)
+    assert "Arrays & Hashing" in locks  # nothing learned yet: every set is locked
+    two = locks["Two Pointers"]
+    ids = [s["id"] for s in two["steps"]]
+    # The set's own topic, to recall (L1), comes last, after everything it builds on.
+    assert ids[-1] == "dsa-two-pointers" and two["steps"][-1]["needed"] == 1
+    assert {"dsa-arrays-hashing", "dsa-sorting"} <= set(ids)
+    assert ids.index("dsa-sorting") > ids.index("dsa-complexity")
+    assert next(s for s in two["steps"] if s["id"] == "dsa-sorting")["needed"] == 2  # dsa-sorting@2
+    assert two["done"] == 0 and two["total"] == len(ids)
+
+
+def test_learning_the_way_there_counts_and_opening_it_drops_the_set(db, graph):
+    _load(db)
+    before = _locks(db, graph)["Stack"]
+    for step in before["steps"][:-1]:  # everything Stacks builds on, to the depth it needs
+        _master(db, step["id"], *range(1, step["needed"] + 1))
+    after = _locks(db, graph)["Stack"]
+    assert [s["id"] for s in after["steps"]] == ["dsa-stack"]
+    assert after["steps"][0]["ready"] and after["done"] == after["total"] - 1 == len(before["steps"]) - 1
+    _master(db, "dsa-stack", 1)
+    assert "Stack" not in _locks(db, graph)  # Easy problems open: the set is no longer locked
