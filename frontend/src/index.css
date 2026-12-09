@@ -928,7 +928,7 @@ mark.concept-mark.is-active {
   transition: opacity 0.8s ease;
 }
 [data-focus] .focus-dim {
-  opacity: 0.18;
+  opacity: 0.5; /* receded, still readable: End and the time left stay in view */
 }
 [data-focus] .focus-dim:hover,
 [data-focus] .focus-dim:focus-within {

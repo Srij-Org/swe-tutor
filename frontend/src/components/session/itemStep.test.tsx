@@ -1,13 +1,13 @@
 // The question screen as you use it: keys to pick and submit (two presses), the feedback, and
 // continuing, against a faked server.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnswerResult, ItemPayload } from '../../api'
 import { item, itemStep, result } from '../../test/fixtures'
 import type { TutorThread } from '../Tutor'
-import { ItemStep } from './ItemStep'
+import { ItemStep, MISS_HOLD_MS } from './ItemStep'
 
 let answer: AnswerResult
 let sent: Record<string, unknown>[]
@@ -23,6 +23,8 @@ beforeEach(() => {
     return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))
 })
+
+afterEach(() => vi.useRealTimers())
 
 const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: true, setOpen: vi.fn() } as unknown as TutorThread
 
@@ -139,5 +141,56 @@ describe('typing an answer', () => {
   it('says what earns the marks before you answer', () => {
     show(item('predict_output'))
     expect(screen.getByText(/Only the output is marked/)).toBeTruthy()
+  })
+})
+
+describe('a slow marking', () => {
+  it('says it is still marking after 10 s, and after a minute that the answer is kept', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
+    show(item('mcq'))
+    key('a')
+    key('3')
+    key('3')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(screen.getByText('Marking your answer…')).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(screen.getByText(/Still marking: longer answers take a little while/)).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect(screen.getByText(/Still marking\. Your answer is kept here/)).toBeTruthy()
+    vi.useRealTimers()
+  })
+})
+
+describe('the moment the mark arrives', () => {
+  it('puts focus on the verdict, and after a miss Enter waits a moment before moving on', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    answer = result(0.2, { feedback: { verdict: 'incorrect', explanation: '`>` overwrites the file.' } })
+    const { onContinue } = show(item('mcq'))
+    key('a')
+    key('3')
+    key('3')
+    for (let i = 0; i < 5 && !screen.queryByText('Not quite'); i++) await vi.advanceTimersByTimeAsync(1)
+    const verdict = screen.getByText('Not quite').closest('[tabindex="-1"]') as HTMLElement
+    expect(verdict).toBeTruthy()
+    expect(document.activeElement).toBe(verdict)
+    key('Enter', verdict)
+    expect(onContinue).not.toHaveBeenCalled()
+    expect((screen.getByRole('button', { name: /Continue/ }) as HTMLButtonElement).disabled).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(MISS_HOLD_MS + 50))
+    expect((screen.getByRole('button', { name: /Continue/ }) as HTMLButtonElement).disabled).toBe(false)
+    key('Enter', verdict)
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('moves straight on from a right answer', async () => {
+    const { onContinue } = show(item('mcq'))
+    key('a')
+    key('3')
+    key('3')
+    await screen.findByText('Correct')
+    key('Enter', document.activeElement!)
+    expect(onContinue).toHaveBeenCalledTimes(1)
   })
 })

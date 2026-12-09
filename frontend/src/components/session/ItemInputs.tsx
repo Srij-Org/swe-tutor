@@ -164,7 +164,7 @@ function Options({
   keysActive?: boolean
 }) {
   return (
-    <div className="space-y-2">
+    <div role="radiogroup" aria-label="Choices" className="space-y-2">
       {options.map((c, i) => {
         const picked = chosen === i
         const isCorrect = correct === i
@@ -172,6 +172,8 @@ function Options({
         return (
           <button
             key={i}
+            role="radio"
+            aria-checked={picked}
             disabled={disabled}
             onClick={() => onChoose(i)}
             className={clsx(

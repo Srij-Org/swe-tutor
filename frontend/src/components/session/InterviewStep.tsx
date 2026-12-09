@@ -11,7 +11,7 @@ import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
-import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep } from '../ui'
+import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep, useWaitSeconds, waitingText } from '../ui'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
@@ -127,6 +127,7 @@ export function InterviewStep({
   const [submitting, setSubmitting] = useState(false)
   // Submitting takes two presses of the same button: a stray click only highlights it.
   const twoStep = useTwoStep()
+  const waited = useWaitSeconds(submitting)
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
   const [askOpen, setAskOpen] = useState(false)
@@ -387,7 +388,15 @@ export function InterviewStep({
             <ArmedNote armed={twoStep.armed}>Press it again to submit, or Esc to cancel.</ArmedNote>
           </div>
         )}
-        {submitting && !result && <p className="text-sm text-muted">The interviewer is thinking…</p>}
+        {submitting && !result && (
+          <p role="status" className="text-sm text-muted">
+            {waitingText(waited, {
+              now: 'The interviewer is thinking…',
+              slow: 'Still thinking: a long answer takes a little while to read.',
+              long: 'Still thinking. Your answer is kept here: it can take a minute or two when Claude is busy.',
+            })}
+          </p>
+        )}
         {error && <p className="text-sm text-bad">{error}</p>}
         {result?.held && <HeldAnswer onContinue={onContinue} />}
         {result && !result.held && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}

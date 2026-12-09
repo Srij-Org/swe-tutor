@@ -19,6 +19,7 @@ import { LeetCodeStep } from '../components/session/LeetCodeStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { SessionOutlook } from '../components/session/SessionOutlook'
 import { MathsNotation } from '../components/math/notation'
+import { MoreMenu } from '../components/session/MoreMenu'
 import { TutorPanel, useTutor } from '../components/Tutor'
 import type { KeepTarget } from '../components/session/Clarifications'
 import { ARMED, ArmedNote, Button, ErrorBox, ProgressBar, Spinner, Tip, useTwoStep } from '../components/ui'
@@ -489,13 +490,13 @@ export function SessionPage() {
             onEnd={canEnd ? endSession : undefined}
           />
         ) : (
-        <header className="focus-dim relative z-10 flex items-center gap-4 border-b border-border bg-bg px-6 py-3">
+        <header className="focus-dim relative z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-bg px-6 py-3">
           <Tip text="Pause and leave" focusable={false}>
             <button onClick={exit} className="grid h-8 w-8 place-items-center text-muted hover:text-text" aria-label="Pause and leave the session">
               <X className="h-5 w-5" />
             </button>
           </Tip>
-          <div className="flex-1">
+          <div className="min-w-48 flex-1">
             {progress?.mock ? (
               <>
                 <ProgressBar value={progress.total ? progress.done / progress.total : 0} label="Mock interview progress" />
@@ -521,9 +522,9 @@ export function SessionPage() {
             ) : progress && (
               <>
                 <ProgressBar value={progress.total ? progress.done / progress.total : 0} label="Session progress" />
+                {/* Time left, not "step 7 of ~40": the total moves as a miss queues a retry. */}
                 <p className="mt-1 text-xs text-muted">
-                  Step {Math.min(progress.done + 1, progress.total)} of ~{progress.total}
-                  {progress.minutes_left > 0 && ` · about ${progress.minutes_left} min left`}
+                  {progress.minutes_left > 0 ? `About ${progress.minutes_left} min left` : 'Nearly done'}
                   {towards && <> · on the way to <span className="text-text">{towards.name}</span></>}
                 </p>
                 {step?.type !== 'complete' && <SessionOutlook outlook={progress.outlook} />}
@@ -537,24 +538,6 @@ export function SessionPage() {
           {canBack && (
             <Button variant="ghost" size="sm" onClick={back} title="Go back a step to read it again (←)">
               <ArrowLeft className="h-4 w-4" /> Back
-            </Button>
-          )}
-          {/* Not once it's answered, nor while the next step loads (it would skip one you haven't seen). */}
-          {canSkip && (
-            <Button variant="ghost" size="sm" onClick={() => go('later')} title="Move on; the question, and anything you have typed, waits for another time">
-              <SkipForward className="h-4 w-4" /> Not now
-            </Button>
-          )}
-          {canSkip && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => skipConfirm.press('skip', () => go('skip'))}
-              title="A broken or unclear question: remove it from your questions (click twice)"
-              className={skipConfirm.armed ? ARMED : undefined}
-              aria-pressed={skipConfirm.armed === 'skip'}
-            >
-              <Ban className="h-4 w-4" /> {skipConfirm.armed ? 'Click again to remove it' : 'Bad question'}
             </Button>
           )}
           {step && step.type !== 'complete' && !ending && (
@@ -582,9 +565,27 @@ export function SessionPage() {
             </Button>
           )}
           {step && step.type !== 'complete' && (
-            <Button variant="ghost" size="sm" onClick={() => setShowKeys(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
-              <Keyboard className="h-4 w-4" />
-            </Button>
+            <MoreMenu
+              onOpen={() => skipConfirm.reset()}
+              items={[
+                // Not once it's answered, nor while the next step loads (it would skip one you haven't seen).
+                ...(canSkip
+                  ? [
+                      { key: 'later', icon: SkipForward, label: 'Not now', note: 'Move on. The question, and anything you typed, waits for another time.', onSelect: () => go('later') },
+                      {
+                        key: 'skip',
+                        icon: Ban,
+                        label: skipConfirm.armed === 'skip' ? 'Press again to remove it' : 'Bad question',
+                        note: 'Broken or unclear: take it out of your questions (two presses).',
+                        armed: skipConfirm.armed === 'skip',
+                        keepOpen: skipConfirm.armed !== 'skip',
+                        onSelect: () => skipConfirm.press('skip', () => go('skip')),
+                      },
+                    ]
+                  : []),
+                { key: 'keys', icon: Keyboard, label: 'Keyboard shortcuts', note: 'Every key this screen answers to (or press ?).', onSelect: () => setShowKeys(true) },
+              ]}
+            />
           )}
         </header>
         )}

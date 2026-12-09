@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
+import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type StatusData, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
@@ -20,7 +20,7 @@ import { LessonNewToMe } from './Catchup'
 import { byPart, PartClarifications, useClarifications } from './Clarifications'
 import { PartHelp } from './LessonHelp'
 
-import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, StreakFlame, useCountUp } from '../ui'
+import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, ProgressBar, StreakFlame, useCountUp } from '../ui'
 import { duration, useStartCustom } from '../../customSession'
 import { plural } from '../../text'
 
@@ -119,7 +119,8 @@ export function LessonStep({
           L{data.step.level} · {LEVEL_NAMES[data.step.level]}
         </Badge>
         {part && (
-          <span className="text-sm text-muted">
+          <span className="flex items-center gap-2 text-sm text-muted">
+            {parts.length > 1 && <ProgressBar value={(index + 1) / parts.length} className="w-16" />}
             Part {index + 1} of {parts.length} · {part.skill}
           </span>
         )}
@@ -676,13 +677,24 @@ function RecapTile({ icon: Icon, label, value, suffix = '', delay }: { icon: Com
 
 /** What the session achieved, in words: levels learned and confirmed, not % right (above 90%
  * usually means it was too easy; questions you get wrong are part of learning). */
-function recapHeadline(learned: number, confirmed: number) {
+function recapHeadline(learned: number, confirmed: number, summary: SessionSummary) {
   const parts = [
     learned && `${learned} ${learned === 1 ? 'level' : 'levels'} learned`,
     confirmed && `${confirmed} confirmed by review`,
   ].filter(Boolean)
   if (parts.length) return parts.join(', ')
+  // Nothing moved up a level: say what the time went on, rather than a bare "done".
+  if (summary.questions) return `You practised ${plural(summary.questions, 'question')}`
+  if (summary.topics.length) return `You studied ${plural(summary.topics.length, 'topic')}`
   return 'Session done'
+}
+
+/** When the next reviews fall due (the Mac's Today counts them); null when it isn't known. */
+export function dueNextText(t: Pick<Today, 'due_reviews' | 'due_tomorrow'> | undefined): string | null {
+  if (!t) return null
+  if (t.due_reviews > 0) return `Due next: ${plural(t.due_reviews, 'review')} waiting now.`
+  if (t.due_tomorrow > 0) return `Due next: ${plural(t.due_tomorrow, 'review')} tomorrow.`
+  return 'Due next: nothing tomorrow. Your next reviews are a few days off.'
 }
 
 export function CompleteView({ summary, kind, mastered = [] }: { summary: SessionSummary; kind?: string; mastered?: MasteredLevel[] }) {
@@ -692,8 +704,11 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   // The phone has no /today (it plans a whole Mac session): its own Today has the streak too.
   const today = useQuery({
     queryKey: [CLOUD ? 'pocket-today' : 'today'],
-    queryFn: () => api.get<Pick<Today, 'streak'>>(CLOUD ? '/pocket/today' : '/today'),
+    queryFn: () => api.get<Pick<Today, 'streak'> & Partial<Pick<Today, 'due_reviews' | 'due_tomorrow'>>>(CLOUD ? '/pocket/today' : '/today'),
   })
+  // Said only once the vault has written (never on the phone, which doesn't write it).
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), enabled: !CLOUD })
+  const dueNext = CLOUD || today.data?.due_reviews === undefined ? null : dueNextText(today.data as Pick<Today, 'due_reviews' | 'due_tomorrow'>)
   const names = new Map(graph.data?.topics.map((t) => [t.id, t.name]))
   const diagnostic = kind === 'diagnostic' || summary.known !== undefined
   // Kept with the session (so they survive leaving and coming back); older sessions fall back
@@ -721,7 +736,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
           </div>
         )}
         <h2 className="mt-4 animate-rise font-display text-2xl font-medium [animation-delay:150ms]">
-          {diagnostic ? 'Diagnostic complete' : recapHeadline(learned.length, confirmed.length)}
+          {diagnostic ? 'Diagnostic complete' : recapHeadline(learned.length, confirmed.length, summary)}
         </h2>
         {today.data && today.data.streak > 0 && (
           <p className="mt-2 inline-flex animate-rise items-center gap-1.5 text-sm font-medium text-warn [animation-delay:250ms]">
@@ -730,11 +745,15 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
         )}
       </div>
 
-      <div className="mx-auto grid max-w-md grid-cols-3 gap-3">
+      <div className={clsx('mx-auto grid max-w-md gap-3', summary.questions ? 'grid-cols-3' : 'max-w-xs grid-cols-2')}>
         <RecapTile icon={Target} label="questions" value={summary.questions} delay={200} />
-        <RecapTile icon={CheckCircle2} label="right (80–85% is the sweet spot)" value={accuracy} suffix="%" delay={300} />
+        {/* A percentage of no questions says nothing. */}
+        {summary.questions > 0 && (
+          <RecapTile icon={CheckCircle2} label="right (80–85% is the sweet spot)" value={accuracy} suffix="%" delay={300} />
+        )}
         <RecapTile icon={Clock} label="minutes" value={summary.minutes} delay={400} />
       </div>
+      {dueNext && <p className="text-sm">{dueNext}</p>}
 
       {summary.mock && <MockDebrief debrief={summary.mock} />}
 
@@ -809,7 +828,9 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
         </div>
       )}
       {/* The phone never writes the vault (the Mac does, the next time it runs). */}
-      {!CLOUD && <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>}
+      {!CLOUD && status.data && !status.data.vault_error && (
+        <p className="text-sm text-muted">Your Obsidian vault has been updated with today's progress.</p>
+      )}
       {/* Until you've read it once: the guide to using the tutor well (a few minutes). */}
       {!CLOUD && !guideSeen() && (
         <p className="text-sm">

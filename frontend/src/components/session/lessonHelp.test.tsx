@@ -205,7 +205,7 @@ describe('help on a lesson part', () => {
     expect(within(check).getByText(/do first\?/)).toBeTruthy()
     const mark = within(check).getByRole('button', { name: /^Check$/ }) as HTMLButtonElement
     expect(mark.disabled).toBe(true) // nothing picked yet
-    fireEvent.click(within(check).getByRole('button', { name: /Empties the file/ }))
+    fireEvent.click(within(check).getByRole('radio', { name: /Empties the file/ }))
     fireEvent.click(mark)
     expect(await within(check).findByText('Correct')).toBeTruthy()
     expect(within(check).getByText(/truncates first/)).toBeTruthy()

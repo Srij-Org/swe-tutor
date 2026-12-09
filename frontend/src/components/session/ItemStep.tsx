@@ -7,7 +7,7 @@ import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, useCountUp, useTwoStep } from '../ui'
+import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, MARKING, useCountUp, useWaitSeconds, useTwoStep, waitingText } from '../ui'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -45,6 +45,13 @@ const ARMED_LABEL: Record<string, string> = {
 }
 
 const MAX_HINTS = 4
+/** After a miss, Continue (and Enter) waits this long: a moment to see what went wrong before a
+ * stray Enter moves on. A right answer moves on at once. */
+export const MISS_HOLD_MS = 1500
+const isMiss = (r: AnswerResult) => {
+  const v = r.feedback.verdict
+  return v === 'incorrect' || v === 'partially_correct' || (!v && (r.score ?? 0) < CORRECT_SCORE)
+}
 
 // Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
 const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'critique', 'argue', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql', 'debug',
@@ -88,6 +95,13 @@ export function ItemStep({
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (!held) return
+    const t = setTimeout(() => setHeld(false), MISS_HOLD_MS)
+    return () => clearTimeout(t)
+  }, [held])
+  const waited = useWaitSeconds(submitting)
   useEffect(() => {
     onMarking?.(submitting)
     return () => onMarking?.(false)
@@ -172,6 +186,7 @@ export function ItemStep({
         hints_used: hints,
       })
       setResult(r)
+      setHeld(isMiss(r))
       clearKept()
       clearHints()
       if (unfamiliar) setNewToMe(true)
@@ -224,6 +239,7 @@ export function ItemStep({
       if (paused) return // looking back at an earlier step
       if (newToMe || plan || lessonCatchup) return // the panel and the plan have their own keys
       if (result) {
+        if (held) return // a moment on a miss first
         // Not on a button, link or disclosure: there Enter is that control's own (Save note, Dispute grade).
         if (e.key === 'Enter' && (!acting(e.target) || (mod && typing(e.target)))) {
           e.preventDefault()
@@ -448,6 +464,7 @@ export function ItemStep({
           canAnswer={hasAnswer(item, draft)}
           submitting={submitting}
           sentWith={sentWith}
+          waited={waited}
           onConfidence={(value) => twoStep.press(`c${value}`, () => submit(value))}
           onDontKnow={() => twoStep.press('dk', () => submit(null, true))}
         />
@@ -455,7 +472,7 @@ export function ItemStep({
         <div className="space-y-3 border-t border-border pt-4">
           <p className="text-sm text-muted" aria-live="polite">
             {submitting ? (
-              <span className="font-medium text-text">Marking your answer…</span>
+              <span className="font-medium text-text">{waitingText(waited, MARKING)}</span>
             ) : twoStep.armed ? (
               <span className="font-medium text-accent">
                 {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm,{' '}
@@ -569,6 +586,7 @@ export function ItemStep({
           level={item.level}
           topic={data.topic}
           onContinue={onContinue}
+          held={held}
           diagnostic={isDiagnostic}
           onNewToMe={() => setNewToMe(true)}
         />
@@ -634,6 +652,7 @@ function PhoneAnswerBar({
   canAnswer,
   submitting,
   sentWith,
+  waited,
   onConfidence,
   onDontKnow,
 }: {
@@ -642,6 +661,8 @@ function PhoneAnswerBar({
   submitting: boolean
   /** The button that sent the answer being marked: it shows the spinner (`armed` is cleared on sending). */
   sentWith: string | null
+  /** Seconds the answer has been out being marked. */
+  waited: number
   onConfidence: (value: number) => void
   onDontKnow: () => void
 }) {
@@ -657,7 +678,7 @@ function PhoneAnswerBar({
       <div className="mx-auto max-w-xl space-y-2 px-4">
       <p className="text-center text-sm text-muted" aria-live="polite">
         {submitting ? (
-          'Marking your answer…'
+          waitingText(waited, MARKING)
         ) : armed ? (
           <span className="font-medium text-accent">{ARMED_LABEL[armed] ?? 'Tap it again'}: tap again to confirm.</span>
         ) : canAnswer ? (
@@ -731,6 +752,7 @@ export function FeedbackView({
   diagnostic,
   onNewToMe,
   past = false,
+  held = false,
   continueLabel = 'Continue',
   language = 'python',
 }: {
@@ -744,6 +766,8 @@ export function FeedbackView({
   diagnostic: boolean
   onNewToMe?: () => void
   past?: boolean
+  /** Continue waits (a moment after a miss). */
+  held?: boolean
   continueLabel?: string
 }) {
   const f = result.feedback
@@ -814,16 +838,22 @@ export function FeedbackView({
   // The feedback opens at its verdict: if that landed low on the screen (a long question above it),
   // bring it up, rather than opening at the Continue button below the explanation.
   const top = useRef<HTMLDivElement>(null)
+  // Focus goes to the verdict (a screen reader reads it out; Enter still continues from there), not
+  // to Continue below the explanation.
+  const verdictBox = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = top.current
     if (el && !past && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' })
+    if (!past) verdictBox.current?.focus({ preventScroll: true })
   }, [])
 
   return (
     <div ref={top} className="animate-step-in scroll-mt-24 space-y-4 border-t border-border pt-4">
       <div
+        ref={verdictBox}
+        tabIndex={-1}
         className={clsx(
-          'flex flex-wrap items-center gap-3 rounded-lg border p-3',
+          'flex flex-wrap items-center gap-3 rounded-lg border p-3 outline-none',
           tone === 'good' && 'animate-pop border-good/30 bg-good-soft text-good',
           tone === 'warn' && 'animate-pop border-warn/30 bg-warn-soft text-warn',
           tone === 'bad' && 'animate-step-in border-bad/30 bg-bad-soft text-bad',
@@ -859,8 +889,8 @@ export function FeedbackView({
         <div className="flex gap-2 rounded-lg border border-warn/40 p-3 text-sm">
           <MessageSquareWarning className="h-4 w-4 shrink-0 text-warn" />
           <span>
-            You were confident but wrong. That's actually useful: confident mistakes are the ones people correct best
-            after feedback. Read the explanation carefully; this will come back soon. <WhyLink id="confidence" />
+            You were sure of this one. Read where it went wrong below: it comes back soon, so you can check it has
+            stuck. <WhyLink id="confidence" />
           </span>
         </div>
       )}
@@ -1017,7 +1047,7 @@ export function FeedbackView({
       {CLOUD && (
         <PinnedToBottom>
           <div className="glass-dense pb-safe fixed inset-x-0 bottom-0 z-20 border-t px-4 pt-3">
-            <Button variant="primary" onClick={onContinue} autoFocus size="lg" className="mx-auto flex h-14 w-full max-w-xl text-lg">
+            <Button variant="primary" onClick={onContinue} disabled={held} autoFocus={past} size="lg" className="mx-auto flex h-14 w-full max-w-xl text-lg">
               {continueLabel}
             </Button>
           </div>
@@ -1025,7 +1055,7 @@ export function FeedbackView({
       )}
       <div className="flex flex-wrap items-center gap-3">
         {!CLOUD && (
-        <Button variant="primary" onClick={onContinue} autoFocus>
+        <Button variant="primary" onClick={onContinue} disabled={held} autoFocus={past}>
           {continueLabel} <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
         )}
