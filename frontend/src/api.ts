@@ -986,6 +986,16 @@ export type LeetCodeProblem = {
   solved_at: string | null
 }
 
+/** What opens a locked LeetCode pattern (GET /leetcode `locked`): its topic to L1, last, after
+ * everything still in the way of it, most fundamental first. `done` of `total` counts the topics
+ * it builds on, itself included, that are no longer in the way. */
+export type LeetCodeLock = {
+  topic_id: string
+  done: number
+  total: number
+  steps: { id: string; name: string; track: string; edge: number; needed: number; ready: boolean; shelved: boolean }[]
+}
+
 /** One solution pasted back for review, kept with its review (GET /leetcode/{slug}/submissions). */
 export type LeetCodeSubmission = {
   id: number

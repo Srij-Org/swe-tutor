@@ -158,6 +158,11 @@ def test_leetcode_list(client):
     data = client.get("/api/leetcode").json()
     assert len(data["problems"]) == 150
     assert data["recommended"] == []  # nothing unlocked for a new learner
+    # Every set is locked, each with what opens it: its topic last, after the topics it builds on.
+    assert len(data["locked"]) == len({p["pattern"] for p in data["problems"]})
+    trees = data["locked"]["Trees"]
+    assert trees["topic_id"] == "dsa-trees" and trees["steps"][-1]["id"] == "dsa-trees"
+    assert {"dsa-linked-lists", "py-recursion"} <= {s["id"] for s in trees["steps"]}
 
 
 def test_leetcode_submissions_listed(client):
