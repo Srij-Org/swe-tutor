@@ -24,7 +24,7 @@ from swe_tutor.db.models import (
     ReviewUnit,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import brain, hard, leetcode, mastery, progression, project_path, scheduler
+from swe_tutor.engine import brain, hard, leetcode, mastery, progression, project_path, scheduler, slip
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, projects, resources
@@ -117,6 +117,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
         "can_go_deeper": t.target_level <= edges.get(topic_id, 0) < 5,
         "added_on": t.added_on, "added_from": t.added_from,
         "goal": topic_id in (get_setting(db, "goals") or []),
+        "slips": slip.count(db, topic_id),  # answers marked as silly mistakes (left out of `attempts`)
         # Everything still in the way, most fundamental first: what a goal's sessions work through.
         "path": [{"id": p, "name": g.topics[p].name, "track": g.tracks[g.topics[p].track_id].name,
                   "edge": edges.get(p, 0), "needed": level, "ready": not missing_prereqs(g, edges, p)}

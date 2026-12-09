@@ -12,7 +12,7 @@ from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Attempt, Item, LearnerNote, StudySession
 from swe_tutor.db.settings_store import set_setting
-from swe_tutor.engine import languages, mastery, prepare
+from swe_tutor.engine import languages, mastery, prepare, slip
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine import session as sess
 from swe_tutor.llm import code_notes, generate, grade, tutor
@@ -751,6 +751,20 @@ def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> di
 
         rescore.undo_miss_effects(db, [attempt])
     return {"score": outcome.score, "previous": old, "feedback": attempt.feedback}
+
+
+@router.post("/attempts/{attempt_id}/slip")
+def silly_mistake(attempt_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A miss you misread, still on screen: put back what it set off and move on, as if it was never
+    asked (engine/slip.py). Returns `slips`: how many you've marked on its topic. The page then asks for
+    the next step (`/next`), so a failure writing it leaves the answer erased and can be retried."""
+    attempt = db.get(Attempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(404, "Attempt not found")
+    result = slip.undo(db, attempt_id)
+    db.commit()
+    bg.add_task(_refresh_notes, attempt.item_id)  # its topic's Mistakes note drops the answer
+    return result
 
 
 class ChatBody(BaseModel):

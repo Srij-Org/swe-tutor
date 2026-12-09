@@ -56,7 +56,8 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
     rows = db.execute(
         select(Item.topic_id, Item.level, Attempt.created_at, Attempt.context, Attempt.score)
         .join(Item, Item.id == Attempt.item_id)
-        .where(Attempt.context.in_(STRUGGLE_CONTEXTS), Attempt.created_at >= now - LOOKBACK)
+        .where(Attempt.context.in_(STRUGGLE_CONTEXTS), Attempt.created_at >= now - LOOKBACK,
+               Attempt.discounted.is_(False))  # a silly mistake erased (engine/slip.py) isn't a struggle
         .order_by(Attempt.created_at)
     ).all()
     seen: dict[tuple[str, int], tuple[set, datetime | None, int]] = {}

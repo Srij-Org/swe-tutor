@@ -684,6 +684,7 @@ export function SessionPage() {
                     onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
                     onLessonShown={setReopened}
                     onMarking={setMarking}
+                    onSlipped={() => go('next')}
                   />
                 )}
                 {step.type === 'lesson' && (
