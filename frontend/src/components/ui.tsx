@@ -232,15 +232,16 @@ export function NumberField({
 }
 
 /** Whole seconds since `active` turned on (0 while it's off): for saying more as a wait goes on. */
-export function useWaitSeconds(active: boolean): number {
+export function useWaitSeconds(active: boolean, restart: unknown = 0): number {
   const [seconds, setSeconds] = useState(0)
+  // A new `restart` counts again from 0 (a request sent again).
   useEffect(() => {
     setSeconds(0)
     if (!active) return
     const start = Date.now()
     const t = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
     return () => clearInterval(t)
-  }, [active])
+  }, [active, restart])
   return active ? seconds : 0
 }
 

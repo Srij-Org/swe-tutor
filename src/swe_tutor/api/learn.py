@@ -1,6 +1,7 @@
 """Study sessions, diagnostics, tutor chat and the code runner."""
 
 import json
+import threading
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -232,17 +233,34 @@ class Answer(BaseModel):
     unfamiliar: bool = False
 
 
+_answering: dict[int, threading.Lock] = {}
+_answering_guard = threading.Lock()
+
+
+def _answer_lock(session_id: int) -> threading.Lock:
+    """One answer at a time per session. Marking commits before it calls Claude (so the row lock
+    doesn't cover it), and SQLite has no row locks: without this, an answer sent again while the
+    first is being marked would be marked twice. (The phone runs one answer per request anyway.)"""
+    with _answering_guard:
+        return _answering.setdefault(session_id, threading.Lock())
+
+
 @router.post("/sessions/{session_id}/answer")
 def answer(session_id: int, body: Answer, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
-    s = _session(db, session_id)
     if body.confidence is not None and not 1 <= body.confidence <= 4:
         raise ValueError("confidence must be 1-4")
-    result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know, body.hints_used,
-                         unfamiliar=body.unfamiliar, refresh_notes=False)
-    from swe_tutor.engine import mock
+    with _answer_lock(session_id):
+        s = _session(db, session_id)  # read once the answer before it is done
+        kept = sess.kept_reply(s)
+        if kept is not None:
+            return kept  # sent again: the first mark, not a second
+        result = sess.submit(db, s, body.response, body.confidence, body.duration_ms, body.dont_know,
+                             body.hints_used, unfamiliar=body.unfamiliar, refresh_notes=False)
+        from swe_tutor.engine import mock
 
-    result = mock.hold(s, result)  # a timed mock's marks wait for its debrief
-    db.commit()
+        result = mock.hold(s, result)  # a timed mock's marks wait for its debrief
+        sess.keep_reply(s, result)
+        db.commit()
     # Obsidian notes (topic, mistakes, dashboard) after the reply: up to a second you'd otherwise wait.
     if result.get("item_id"):
         bg.add_task(_refresh_notes, result["item_id"])
