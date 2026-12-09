@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { expectAccessible } from '../test/axe'
-import { ArmedNote, DecodeTitle, Dialog, HEAT_RAMP, LinkButton, ProgressBar, scramble, Segmented, Tip, useTwoStep } from './ui'
+import { ArmedNote, CopyText, DecodeTitle, Dialog, HEAT_RAMP, LinkButton, NumberField, ProgressBar, scramble, Segmented, Tip, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -248,5 +248,84 @@ describe('Dialog (a layer over the page for one job)', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.mouseDown(screen.getByRole('dialog').parentElement!)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  function Typed() {
+    const [open, setOpen] = useState(true)
+    const [text, setText] = useState('')
+    return open ? (
+      <Dialog label="Submit Two Sum" dirty={!!text.trim()} onClose={() => setOpen(false)}>
+        <textarea aria-label="Your solution" value={text} onChange={(e) => setText(e.target.value)} />
+      </Dialog>
+    ) : (
+      <p>closed</p>
+    )
+  }
+
+  it('asks before a stray click or Esc throws away what was typed', () => {
+    render(<Typed />)
+    fireEvent.change(screen.getByLabelText('Your solution'), { target: { value: 'def two_sum(): ...' } })
+    fireEvent.mouseDown(screen.getByRole('dialog').parentElement!)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('Discard what you typed?')).toBeTruthy()
+    // Esc while asking keeps it, text and all
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByText('Discard what you typed?')).toBeNull()
+    expect((screen.getByLabelText('Your solution') as HTMLTextAreaElement).value).toBe('def two_sum(): ...')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(screen.getByText('closed')).toBeTruthy()
+  })
+
+  it('closes at once while nothing is typed', () => {
+    render(<Typed />)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByText('closed')).toBeTruthy()
+  })
+})
+
+describe('NumberField (type a number without it fighting you)', () => {
+  function Minutes({ onChange }: { onChange: (n: number) => void }) {
+    const [v, setV] = useState(30)
+    return <NumberField label="Minutes" min={10} max={180} value={v} onChange={(n) => (setV(n), onChange(n))} />
+  }
+
+  it('lets you type 45 through 4, taking it once it is in range', () => {
+    const onChange = vi.fn()
+    render(<Minutes onChange={onChange} />)
+    const field = screen.getByLabelText('Minutes') as HTMLInputElement
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.change(field, { target: { value: '4' } })
+    expect(field.value).toBe('4')
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: '45' } })
+    expect(field.value).toBe('45')
+    expect(onChange).toHaveBeenLastCalledWith(45)
+  })
+
+  it('on leaving, a blank goes back to the last number and one out of range is brought into it', () => {
+    const onChange = vi.fn()
+    render(<Minutes onChange={onChange} />)
+    const field = screen.getByLabelText('Minutes') as HTMLInputElement
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+    expect(field.value).toBe('30')
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: '500' } })
+    fireEvent.blur(field)
+    expect(field.value).toBe('180')
+    expect(onChange).toHaveBeenLastCalledWith(180)
+  })
+})
+
+describe('CopyText (says whether it copied)', () => {
+  it('says Copied once the clipboard has it, and says so when it could not', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render(<CopyText text="make check" />)
+    fireEvent.click(screen.getByRole('button'))
+    expect(await screen.findByText('Copied')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button'))
+    expect(await screen.findByText("Couldn't copy")).toBeTruthy()
   })
 })

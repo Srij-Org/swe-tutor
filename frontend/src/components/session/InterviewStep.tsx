@@ -11,7 +11,7 @@ import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
-import { AS_TYPED, Badge, Button, Tip } from '../ui'
+import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep } from '../ui'
 import { isBlank, itemDraftKey, useDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
@@ -125,6 +125,8 @@ export function InterviewStep({
     if (!isBlank(answer, start())) onDraftChange(answer.code ?? answer.text ?? '', 0)
   }, [])
   const [submitting, setSubmitting] = useState(false)
+  // Submitting takes two presses of the same button: a stray click only highlights it.
+  const twoStep = useTwoStep()
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
   const [askOpen, setAskOpen] = useState(false)
@@ -321,9 +323,9 @@ export function InterviewStep({
             </Button>
           </div>
         ) : ai ? (
-          <AiRoundAnswer item={item} info={ai} sessionId={sessionId} draft={answer} setDraft={set} disabled={!!result} />
+          <AiRoundAnswer item={item} info={ai} sessionId={sessionId} draft={answer} setDraft={set} disabled={!!result || submitting} />
         ) : (
-          <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result} />
+          <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result || submitting} />
         )}
 
         {followUps.map((f, i) => (
@@ -360,13 +362,29 @@ export function InterviewStep({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted">Submit as</span>
             {CONFIDENCE.map((c) => (
-              <Button key={c.value} size="sm" disabled={!ready} loading={submitting && confidence === c.value} onClick={() => submitMain(c.value)}>
+              <Button
+                key={c.value}
+                size="sm"
+                disabled={!ready}
+                loading={submitting && confidence === c.value}
+                onClick={() => twoStep.press(`c${c.value}`, () => submitMain(c.value))}
+                className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
+                aria-pressed={twoStep.armed === `c${c.value}`}
+              >
                 {c.label}
               </Button>
             ))}
-            <Button size="sm" variant="ghost" onClick={() => send({}, null, true)} disabled={submitting}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => twoStep.press('dk', () => send({}, null, true))}
+              disabled={submitting}
+              className={clsx(twoStep.armed === 'dk' && ARMED)}
+              aria-pressed={twoStep.armed === 'dk'}
+            >
               I don't know
             </Button>
+            <ArmedNote armed={twoStep.armed}>Press it again to submit, or Esc to cancel.</ArmedNote>
           </div>
         )}
         {submitting && !result && <p className="text-sm text-muted">The interviewer is thinking…</p>}

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastStep, Step } from '../api'
-import { readDraft, writeDraft } from '../drafts'
+import { parkedKey, readDraft, writeDraft } from '../drafts'
 import { expectAccessible } from '../test/axe'
 import { item, itemStep, result } from '../test/fixtures'
 import { NotFoundPage } from './NotFound'
@@ -72,6 +72,21 @@ describe('the session header', () => {
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
     expect(screen.queryByText('Not now')).toBeNull()
+  })
+
+  it('holds skipping and going back while an answer is being marked', async () => {
+    const mid: Step = { ...step, progress: { ...step.progress, past: 1 } }
+    routes.push([/\/current$/, () => mid], [/\/answer$/, () => new Promise(() => {})])
+    open()
+    await screen.findByText('Not now')
+    expect(screen.getByText('Back')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText(/Marking your answer/)
+    expect(screen.queryByText('Not now')).toBeNull()
+    expect(screen.queryByText('Bad question')).toBeNull()
+    expect(screen.queryByText('Back')).toBeNull()
   })
 })
 
@@ -337,6 +352,39 @@ describe('half-written answers', () => {
     fireEvent.click(await screen.findByText('Not now'))
     expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
     expect(kept).toBe(true)
+  })
+
+  it('"Not now" keeps a half-written answer for when the question comes back', async () => {
+    const next: Step = { ...itemStep(item('short', { id: 8, prompt: 'What does 2>&1 do?' })), progress: { done: 4, total: 10, minutes_left: 18 } }
+    writeDraft('s1:3:item7', { text: 'half an answer' })
+    routes.push([/\/current$/, () => itemStep(item('short'))], [/\/skip\?retire=false$/, () => next])
+    open()
+    fireEvent.click(await screen.findByText('Not now'))
+    expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
+    expect(readDraft('s1:3:item7')).toBeUndefined()
+    expect(readDraft(parkedKey(7))).toEqual({ text: 'half an answer' })
+  })
+
+  it('a parked answer is back in the box when its question is asked again, in any session', async () => {
+    writeDraft(parkedKey(7), { text: 'half an answer' })
+    routes.push([/\/current$/, () => itemStep(item('short'))])
+    open('/session/2')
+    await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('half an answer'))
+    expect(readDraft(parkedKey(7))).toBeUndefined()
+  })
+
+  it('ending a session keeps the half-written answer of the step it ended on', async () => {
+    writeDraft('s1:3:item7', { text: 'still thinking' })
+    routes.push(
+      [/\/current$/, () => itemStep(item('short'))],
+      [/\/end$/, () => ({ summary: { questions: 3, correct: 2, topics: [], minutes: 9 } })],
+      [/\/graph$/, () => ({ tracks: [], edges: [], topics: [] })],
+    )
+    open()
+    fireEvent.click(await screen.findByText('End session'))
+    fireEvent.click(await screen.findByText('Click again to end'))
+    await waitFor(() => expect(readDraft('s1:3:item7')).toBeUndefined())
+    expect(readDraft(parkedKey(7))).toEqual({ text: 'still thinking' })
   })
 
   it("a finished session's drafts go, and other sessions' stay", async () => {

@@ -631,7 +631,7 @@ export function ExplainStep({ data, sessionId, onContinue }: { data: ExplainData
       <MathTextarea
         value={text}
         onChange={setText}
-        disabled={!!result}
+        disabled={!!result || busy}
         topic={data.topic}
         rows={10}
         className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"

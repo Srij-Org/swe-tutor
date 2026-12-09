@@ -93,6 +93,7 @@ describe('an explain-style question', () => {
     expect(screen.getByText('How it is marked')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'A sorted B-tree, no scan.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
     expect(await screen.findByText('When would Postgres ignore it?')).toBeTruthy()
     expect(onAnswered).not.toHaveBeenCalled() // nothing is marked mid-exchange
     expect(sent[0]).toMatchObject({ response: { text: 'A sorted B-tree, no scan.' }, confidence: 3 })
@@ -116,6 +117,7 @@ describe('an explain-style question', () => {
     show(item('mcq'), info())
     fireEvent.click(screen.getByText('It appends'))
     fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     expect(await screen.findByText('Not yet')).toBeTruthy()
     expect(screen.getByText('Indexes')).toBeTruthy()
     expect(sent[0]).toMatchObject({ response: { choice: 0 } })
@@ -134,6 +136,7 @@ describe('a coding question', () => {
     fireEvent.click(screen.getByRole('button', { name: /Run the examples/ }))
     await waitFor(() => expect(runs).toHaveLength(1))
     expect(runs[0]).toEqual({ code: 'def two_sum(n, t): return [0, 1]', item_id: 7 })
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
     await screen.findByText('A strong answer')
     expect(document.querySelector('pre code')?.textContent).toContain('def two_sum(nums, target):\n    seen = {}')
@@ -167,6 +170,7 @@ describe('a system design stage', () => {
     fireEvent.change(screen.getByLabelText('Diagram (Mermaid)'), { target: { value: 'flowchart LR\n  api --> kv' } })
     await act(async () => void vi.advanceTimersByTime(700))
     expect(screen.getByText(/drawn: flowchart LR/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     await screen.findByText('A strong answer')
     expect(sent[0].response).toEqual({ text: 'An API in front of a KV store', diagram: 'flowchart LR\n  api --> kv' })
@@ -241,8 +245,20 @@ describe('the interview ladder', () => {
     expect((screen.getByRole('button', { name: 'Fairly sure' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Complexity'), { target: { value: 'O(n)' } })
     fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
     await screen.findByText('A strong answer')
     expect(sent[0].response).toEqual({ approach: 'Brute force, then a hash map', complexity: 'O(n)' })
+  })
+
+  it('submits on a second press of the same button, not a stray first click', async () => {
+    replies = [result(0.9, { feedback: { verdict: 'correct', points: [] } })]
+    show(item('short'), info())
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'A sorted B-tree, no scan.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    expect(sent).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Certain' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
   })
 
   it('says when you move up a rung, and that a question left part-way picks up later', async () => {
@@ -250,6 +266,7 @@ describe('the interview ladder', () => {
       ladder: { kind: 'design', result: 0.9, moved: 'up', rung: 2, name: 'A few sections together' } })]
     show(item('short'), design(ladder()), { unit_end: false })
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '100 writes a second' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     expect(await screen.findByText(/Up a rung: a few sections together from now on \(rung 2 of 4\)/)).toBeTruthy()
     expect(screen.getByText(/picks up from the next section/)).toBeTruthy()
@@ -274,6 +291,7 @@ describe('key terms', () => {
 
     replies.push(result(1))
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Lets it through up to the size' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
     expect(await screen.findByText('steady rate')).toBeTruthy()
   })

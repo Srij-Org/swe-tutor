@@ -176,6 +176,29 @@ describe('every kind of answer box', () => {
   })
 })
 
+describe('hints taken', () => {
+  const answering = (ok: boolean) =>
+    ({ ...tutor, send: vi.fn((_m: string, o?: { onDone?: (ok: boolean) => void }) => (setTimeout(() => o?.onDone?.(ok), 0), true)) }) as unknown as TutorThread
+  const show = (t: TutorThread) =>
+    wrap(<ItemStep data={{ ...itemStep(item('short')), progress: { done: 3, total: 10, minutes_left: 20 } }} sessionId={1} tutor={t}
+      onAnswered={vi.fn()} onContinue={vi.fn()} onDraftChange={vi.fn()} />)
+
+  it('still count after leaving and coming back (a reload is no way round them)', async () => {
+    const first = show(answering(true))
+    fireEvent.click(screen.getByRole('button', { name: /Hint/ }))
+    expect(screen.getByRole('button', { name: /Hint \(1\/4\)/ })).toBeTruthy()
+    first.unmount()
+    show(answering(true))
+    expect(screen.getByRole('button', { name: /Hint \(1\/4\)/ })).toBeTruthy()
+  })
+
+  it("don't count when the hint never arrived", async () => {
+    show(answering(false))
+    fireEvent.click(screen.getByRole('button', { name: /Hint/ }))
+    await waitFor(() => expect(screen.queryByText(/\(1\/4\)/)).toBeNull())
+  })
+})
+
 describe('an interview exchange', () => {
   const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
     round: 'knowledge', round_name: 'Role knowledge', company: 'Acme AI', provenance: 'style', source: {}, minutes: 5,
@@ -195,6 +218,7 @@ describe('an interview exchange', () => {
 
     const second = showDrill(item('short'), info())
     expect(valueOf(screen.getByLabelText('Your answer'))).toBe('A sorted B-tree')
+    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
     await screen.findByText(asked.text)
     expect(kept()).toEqual([]) // the answer was sent

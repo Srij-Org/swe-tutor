@@ -24,8 +24,8 @@ import type { KeepTarget } from '../components/session/Clarifications'
 import { ARMED, ArmedNote, Button, ErrorBox, ProgressBar, Spinner, Tip, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
-import { typing } from '../focus'
-import { clearDrafts, sessionScope, stepScope } from '../drafts'
+import { acting, typing } from '../focus'
+import { clearDrafts, itemDraftKey, moveDraft, parkedKey, sessionScope, stepScope } from '../drafts'
 import { MockClock } from '../components/session/Mock'
 import { plural } from '../text'
 
@@ -203,6 +203,8 @@ export function SessionPage() {
   const [failed, setFailed] = useState<'next' | 'skip' | 'later' | 'end' | null>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
+  /** An answer is out being marked: no skipping or going back until it's in. */
+  const [marking, setMarking] = useState(false)
   const [loadedOnce, setLoadedOnce] = useState(false)
   const [moved, setMoved] = useState(false) // past the first step: the boot line has had its moment
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
@@ -338,9 +340,14 @@ export function SessionPage() {
     qc.invalidateQueries({ queryKey: ['prepare'] })
   }
 
+  // A question put off ("Not now", or ending here) keeps its half-written answer for when it's next asked.
+  const park = () => {
+    if (step?.type === 'item' && !step.step.answered) moveDraft(itemDraftKey(sessionId, step), parkedKey(step.item.id))
+  }
+
   const go = async (path: 'next' | 'skip' | 'later') => {
-    // A skipped step doesn't come back in this session: its half-written answer goes with it.
-    // 'skip' is a bad question (taken out of the bank); 'later' keeps it for another time.
+    // A skipped step doesn't come back in this session: its half-written answer goes with it, unless
+    // it's put off ('later' keeps the question for another time; 'skip' takes a bad one out of the bank).
     const skipped = path !== 'next' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
     setViewing(null)
     setMoved(true)
@@ -350,6 +357,7 @@ export function SessionPage() {
     try {
       const url = path === 'later' ? `/sessions/${sessionId}/skip?retire=false` : `/sessions/${sessionId}/${path}`
       const next = await api.post<Step>(url)
+      if (path === 'later') park()
       if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)
       setDraft({ text: '', hintLevel: 0 })
@@ -382,6 +390,7 @@ export function SessionPage() {
     setFailed(null)
     try {
       const r = await api.post<{ summary: SessionSummary }>(`/sessions/${sessionId}/end`)
+      park()
       qc.setQueryData(key, { type: 'complete', summary: r.summary })
     } catch (e) {
       setAdvanceError(e)
@@ -422,13 +431,13 @@ export function SessionPage() {
             ? `leetcode:${step.problem.slug}`
             : 'complete'
 
-  const canSkip = step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null
+  const canSkip = step?.type === 'item' && !step.step.answered && !answered && !marking && !loading && viewing === null
   // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
   // No tutor in a timed mock until its debrief (as in the room); none on a ladder rung that forbids it.
   const inMock = !!step && step.type !== 'complete' && !!step.progress.mock
   const noTutor = inMock || (step?.type === 'item' && step.interview?.ladder?.tutor === false && !step.step.answered && !answered)
   const canEnd = !!step && step.type !== 'complete' && !ending
-  const canBack = pastCount > 0 && !loading && !error && step?.type !== 'complete'
+  const canBack = pastCount > 0 && !marking && !loading && !error && step?.type !== 'complete'
   // Focus mode: a few quiet seconds on an unanswered question and what's around it fades.
   const focus = useFocusMode(
     step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null && !showKeys,
@@ -455,7 +464,7 @@ export function SessionPage() {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
         later()
-      } else if (e.key === 'Escape' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) {
+      } else if (e.key === 'Escape' || (e.key === 'Enter' && !acting(e.target))) {
         e.preventDefault()
         toCurrent()
       }
@@ -532,7 +541,7 @@ export function SessionPage() {
           )}
           {/* Not once it's answered, nor while the next step loads (it would skip one you haven't seen). */}
           {canSkip && (
-            <Button variant="ghost" size="sm" onClick={() => go('later')} title="Move on; the question stays to be asked another time">
+            <Button variant="ghost" size="sm" onClick={() => go('later')} title="Move on; the question, and anything you have typed, waits for another time">
               <SkipForward className="h-4 w-4" /> Not now
             </Button>
           )}
@@ -673,6 +682,7 @@ export function SessionPage() {
                     onContinue={() => go('next')}
                     onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
                     onLessonShown={setReopened}
+                    onMarking={setMarking}
                   />
                 )}
                 {step.type === 'lesson' && (

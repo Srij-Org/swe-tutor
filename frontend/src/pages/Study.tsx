@@ -12,7 +12,7 @@ import { api, type CustomChoice, type CustomPick, type CustomPreview, type Custo
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_MINUTES_KEY, duration, savedCustomMinutes, useStartCustom } from '../customSession'
 import { isDrillTrack, isRepoTrack } from '../brain/regions'
 import { score } from '../components/CommandPalette'
-import { Badge, Button, Card, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
 import { WhyLink } from '../components/WhyLink'
 import { plural } from '../text'
 
@@ -147,16 +147,7 @@ export function StudyPage() {
             />
             <label className="flex items-center gap-2 text-sm text-muted">
               or
-              <input
-                type="number"
-                min={MIN}
-                max={MAX}
-                step={5}
-                value={minutes}
-                onChange={(e) => chooseMinutes(Number(e.target.value))}
-                aria-label="Minutes, any number from 10 to 180"
-                className="field w-20 px-2 py-1 text-sm tabular-nums"
-              />
+              <NumberField label="Minutes, any number from 10 to 180" min={MIN} max={MAX} step={5} value={minutes} onChange={chooseMinutes} />
               min
             </label>
           </div>

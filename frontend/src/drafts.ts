@@ -33,6 +33,20 @@ export function itemDraftKey(sessionId: number, step: { progress: { done: number
   return `${stepScope(sessionId, step.progress)}item${step.item.id}${turn === undefined ? '' : `:f${turn}`}`
 }
 
+/** Where a half-written answer waits when its question is put off ("Not now", ending the session): it
+ * goes back in the box the next time that question is asked, in any session. */
+export function parkedKey(itemId: number): string {
+  return `parked:item${itemId}`
+}
+
+/** Moves what's typed under `from` to wait under `to` (nothing typed: nothing moves). */
+export function moveDraft(from: string, to: string) {
+  const v = readDraft(from)
+  if (v === undefined) return
+  writeDraft(to, v)
+  clearDraft(from)
+}
+
 /** A short, stable name for a piece of text (a lesson exercise has no id of its own). */
 export function textKey(text: string): string {
   let h = 5381
@@ -135,8 +149,12 @@ export function clearDrafts(prefix: string) {
 
 /** State that's also kept as a draft under `key` (null: not kept, e.g. already answered). Reads it
  * back on mount and when the key changes; `clear` forgets the stored copy, leaving what's shown. */
-export function useDraft<T>(key: string | null, initial: () => T): [T, (value: T) => void, () => void] {
-  const load = (k: string | null) => ({ key: k, value: (k !== null ? readDraft<T>(k) : undefined) ?? initial() })
+export function useDraft<T>(key: string | null, initial: () => T, waiting?: string): [T, (value: T) => void, () => void] {
+  // A draft put off earlier (`waiting`, e.g. parkedKey) moves in under this key the first time it's read.
+  const load = (k: string | null) => {
+    if (k !== null && waiting && readDraft(k) === undefined) moveDraft(waiting, k)
+    return { key: k, value: (k !== null ? readDraft<T>(k) : undefined) ?? initial() }
+  }
   const [state, setState] = useState(() => load(key))
   let current = state
   if (state.key !== key) {

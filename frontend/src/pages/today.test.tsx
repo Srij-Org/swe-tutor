@@ -130,6 +130,51 @@ describe("Today's frontier", () => {
   })
 })
 
+describe('starting from the frontier', () => {
+  const TWO = { ...TODAY, frontier: [...TODAY.frontier, { ...TODAY.frontier[0], topic_id: 'py-dec', name: 'Decorators' }] } as Today
+  const hang = (fail?: boolean) => {
+    const usual = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === 'POST') {
+        posted.push(String(url))
+        if (fail) return new Response(JSON.stringify({ detail: 'No questions ready for Generators' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+        return new Promise(() => {})
+      }
+      return usual(url, init)
+    })
+  }
+
+  it('starts one session at a time: the other buttons wait while one is starting', async () => {
+    fetchToday(TWO)
+    hang()
+    show()
+    const studies = await screen.findAllByRole('button', { name: /^Study/ })
+    fireEvent.click(studies[0])
+    await waitFor(() => expect((studies[1] as HTMLButtonElement).disabled).toBe(true))
+    fireEvent.click(studies[1])
+    expect(screen.getAllByRole('button', { name: /Test out/ }).every((b) => (b as HTMLButtonElement).disabled)).toBe(true)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(posted).toHaveLength(1)
+  })
+
+  it('ignores a held-down Enter repeating', async () => {
+    hang()
+    show()
+    await screen.findByRole('button', { name: /Start session/ })
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(posted).toEqual([])
+  })
+
+  it('says beside the list why a topic could not start', async () => {
+    hang(true)
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: /^Study/ }))
+    expect(await screen.findByText(/No questions ready for Generators/)).toBeTruthy()
+  })
+})
+
 describe('interview drills on Today', () => {
   it('suggests a drill per active application and starts it', async () => {
     Object.assign(TODAY, {

@@ -1,4 +1,4 @@
-// The boot (every time the app opens): the brain assembles out of scattered embers while a short
+// The boot (each time the app opens onto Today): the brain assembles out of scattered embers while a short
 // checklist reads the real systems behind it. About two seconds; any key or click skips it.
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'

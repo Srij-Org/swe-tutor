@@ -4,7 +4,7 @@ import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProp
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import type { Tone } from './tones'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorText, isUnreachable } from '../api'
 import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
@@ -107,27 +107,45 @@ export function Frame({
 }
 
 /** A layer over the page for one job (submit a solution, read a file). It takes the keyboard and holds
- * Tab while it's open, Esc or a click outside closes it, and focus goes back to where it was. */
-export function Dialog({ label, onClose, className, children }: { label: string; onClose: () => void; className?: string; children: ReactNode }) {
+ * Tab while it's open, Esc or a click outside closes it, and focus goes back to where it was. With
+ * `dirty` (something typed), Esc or a click outside asks before throwing it away; its own buttons close
+ * it as they say. */
+export function Dialog({
+  label,
+  onClose,
+  dirty = false,
+  className,
+  children,
+}: {
+  label: string
+  onClose: () => void
+  dirty?: boolean
+  className?: string
+  children: ReactNode
+}) {
   const box = useRef<HTMLDivElement>(null)
+  const [asking, setAsking] = useState(false)
   useRestoreFocus()
   useFocusTrap(box)
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus()
   }, [])
+  const leave = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose])
   useEffect(() => {
-    // Caught first: Esc here closes this, not whatever the page under it does with Esc.
+    // Caught first: Esc here closes this, not whatever the page under it does with Esc. Esc while
+    // asking means keep it.
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
-      onClose()
+      if (asking) setAsking(false)
+      else leave()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [leave, asking])
   return createPortal(
     // (mousedown, so a drag that starts in a field and ends outside doesn't close it)
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && leave()}>
       <div
         ref={box}
         tabIndex={-1}
@@ -136,6 +154,17 @@ export function Dialog({ label, onClose, className, children }: { label: string;
         aria-label={label}
         className={clsx('max-h-[90vh] w-full overflow-y-auto border border-border-strong bg-bg outline-none', className)}
       >
+        {asking && (
+          <div role="alert" className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border-strong bg-surface px-4 py-2.5 text-sm">
+            <span className="mr-auto">Discard what you typed?</span>
+            <Button size="sm" autoFocus onClick={() => setAsking(false)}>
+              Keep editing
+            </Button>
+            <Button size="sm" variant="danger" onClick={onClose}>
+              Discard
+            </Button>
+          </div>
+        )}
         {children}
       </div>
     </div>,
@@ -143,27 +172,88 @@ export function Dialog({ label, onClose, className, children }: { label: string;
   )
 }
 
+/** A number box that lets you type: what you type stays as typed, a number in range is taken at
+ * once, and on leaving the box a blank goes back to the last number and one out of range is brought
+ * into it. (A box that clamps on every key turns "4" of "45" into the minimum.) */
+export function NumberField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  className = 'field w-20 px-2 py-1 text-sm tabular-nums',
+}: {
+  label: string
+  value: number
+  onChange: (n: number) => void
+  min: number
+  max?: number
+  step?: number
+  className?: string
+}) {
+  const [text, setText] = useState(String(value))
+  // A change from outside (Discard, a reload) shows at once; one that came from this box is already shown.
+  const [seen, setSeen] = useState(value)
+  if (seen !== value) {
+    setSeen(value)
+    if (Number(text) !== value || text.trim() === '') setText(String(value))
+  }
+  const inRange = (n: number) => Number.isFinite(n) && n >= min && (max === undefined || n <= max)
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      aria-label={label}
+      min={min}
+      max={max}
+      step={step}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = Number(e.target.value)
+        if (e.target.value.trim() !== '' && inRange(n)) onChange(n)
+      }}
+      onBlur={() => {
+        const n = Number(text)
+        if (text.trim() === '' || !Number.isFinite(n)) return setText(String(value))
+        const kept = Math.min(max ?? Infinity, Math.max(min, n))
+        setText(String(kept))
+        if (kept !== value) onChange(kept)
+      }}
+      className={className}
+    />
+  )
+}
+
 /** A quiet text button that copies `text` (code, a path, a file:lines reference), saying so briefly. */
 export function CopyText({ text, label = 'Copy', className }: { text: string; label?: string; className?: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(t)
-  }, [copied])
+  const [copied, copy] = useCopy(text)
   return (
-    <button
-      type="button"
-      onClick={() => {
-        void navigator.clipboard?.writeText(text)
-        setCopied(true)
-      }}
-      className={clsx('inline-flex items-center gap-1 text-xs text-muted hover:text-text', className)}
-    >
-      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-      <span aria-live="polite">{copied ? 'Copied' : label}</span>
+    <button type="button" onClick={copy} className={clsx('inline-flex items-center gap-1 text-xs text-muted hover:text-text', className)}>
+      {copied === 'copied' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      <span aria-live="polite">{copied === 'copied' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : label}</span>
     </button>
   )
+}
+
+/** Copies `text` when called, then says how it went for a moment: 'copied', or 'failed' (no clipboard,
+ * or the browser said no). */
+export function useCopy(text: string): ['idle' | 'copied' | 'failed', () => void] {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  useEffect(() => {
+    if (state === 'idle') return
+    const t = setTimeout(() => setState('idle'), state === 'failed' ? 3000 : 1500)
+    return () => clearTimeout(t)
+  }, [state])
+  const copy = () => {
+    if (!navigator.clipboard) return setState('failed')
+    navigator.clipboard.writeText(text).then(
+      () => setState('copied'),
+      () => setState('failed'),
+    )
+  }
+  return [state, copy]
 }
 
 /** A row that opens something: the whole row is the target (its main link, `ROW_LINK`, is stretched

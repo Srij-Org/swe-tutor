@@ -3,9 +3,8 @@ import { Play, RotateCcw } from 'lucide-react'
 import { lazy, Suspense, useState, type InputHTMLAttributes } from 'react'
 import { api, type ItemPayload, type PromptCaseResult, type SqlRun } from '../../api'
 import { plural } from '../../text'
-import { islandError } from '../Island'
 import { Markdown } from '../Markdown'
-import { AS_TYPED, Button } from '../ui'
+import { AS_TYPED, Button, ErrorBox } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
 import { ChangeTaskInput, changedFiles, DebugInput } from './ChangeTaskInput'
 
@@ -531,13 +530,15 @@ type RunResult =
 
 function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
   const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<unknown>(null) // beside the button, not a passing toast
   const [result, setResult] = useState<RunResult | null>(null)
   const run = async (tests: boolean) => {
     setRunning(true)
+    setRunError(null)
     try {
       setResult(await api.post<RunResult>('/code/run', { code: draft.code ?? '', item_id: tests ? item.id : undefined, language: item.language ?? 'python' }))
     } catch (e) {
-      islandError(e)
+      setRunError(e)
     } finally {
       setRunning(false)
     }
@@ -562,6 +563,7 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
         </div>
       )}
       {result && !disabled && <RunOutput result={result} />}
+      {runError != null && !disabled && <ErrorBox error={runError} />}
     </div>
   )
 }
@@ -620,13 +622,15 @@ const CHECK_HELP: Record<string, string> = {
 /** A prompt problem: your prompt becomes the system prompt; each input is sent as the message. */
 function PromptInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
   const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<unknown>(null) // beside the button, not a passing toast
   const [results, setResults] = useState<PromptCaseResult[] | null>(null)
   const run = async () => {
     setRunning(true)
+    setRunError(null)
     try {
       setResults((await api.post<{ results: PromptCaseResult[] }>('/prompt/run', { item_id: item.id, prompt: draft.text ?? '' })).results)
     } catch (e) {
-      islandError(e)
+      setRunError(e)
     } finally {
       setRunning(false)
     }
@@ -661,6 +665,7 @@ function PromptInput({ item, draft, setDraft, disabled }: { item: ItemPayload; d
         </div>
       )}
       {results && !disabled && <PromptCases cases={results} />}
+      {runError != null && !disabled && <ErrorBox error={runError} />}
     </div>
   )
 }
@@ -700,13 +705,15 @@ type ShellRun = { stdout: string; stderr: string; returncode: number; timed_out:
 /** Commands for a shell task, with a way to try them in a fresh copy of the starting folder. */
 function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
   const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<unknown>(null) // beside the button, not a passing toast
   const [result, setResult] = useState<ShellRun | null>(null)
   const run = async () => {
     setRunning(true)
+    setRunError(null)
     try {
       setResult(await api.post<ShellRun>('/shell/run', { item_id: item.id, commands: draft.text ?? '' }))
     } catch (e) {
-      islandError(e)
+      setRunError(e)
     } finally {
       setRunning(false)
     }
@@ -735,6 +742,7 @@ function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dr
         </div>
       )}
       {result && !disabled && <ShellOutput run={result} />}
+      {runError != null && !disabled && <ErrorBox error={runError} />}
     </div>
   )
 }
@@ -743,13 +751,15 @@ function ShellInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dr
  * on a fresh copy without submitting. */
 function SqlInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
   const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<unknown>(null) // beside the button, not a passing toast
   const [result, setResult] = useState<SqlRun | null>(null)
   const run = async () => {
     setRunning(true)
+    setRunError(null)
     try {
       setResult(await api.post<SqlRun>('/sql/run', { item_id: item.id, query: draft.text ?? '' }))
     } catch (e) {
-      islandError(e)
+      setRunError(e)
     } finally {
       setRunning(false)
     }
@@ -783,6 +793,7 @@ function SqlInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draf
         </div>
       )}
       {result && !disabled && <SqlTable run={result} label="Your result" />}
+      {runError != null && !disabled && <ErrorBox error={runError} />}
     </div>
   )
 }

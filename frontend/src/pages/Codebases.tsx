@@ -3,11 +3,10 @@
 // (docs/CODEBASES.md); its page (pages/Codebase.tsx) holds the breakdown and starts sessions.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { plural } from '../text'
 import { api, type CodebasesList, type CodebaseSummary, type ReadingPath } from '../api'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, useCopy } from '../components/ui'
 
 export type ImportReport = {
   slug: string
@@ -216,20 +215,13 @@ function AddCodebase({ command, folder }: { command: string; folder: string }) {
 }
 
 export function CopyLine({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopy(text)
+  const said = copied === 'copied' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : null
   return (
     <span className="mt-1 flex items-center gap-2 border border-border bg-surface px-2 py-1.5">
       <code className="min-w-0 flex-1 truncate font-mono text-xs text-text">{text}</code>
-      <button
-        type="button"
-        aria-label="Copy"
-        className="text-faint hover:text-text"
-        onClick={() => {
-          void navigator.clipboard?.writeText(text)
-          setCopied(true)
-        }}
-      >
-        {copied ? <span className="text-xs">Copied</span> : <Copy className="h-3.5 w-3.5" />}
+      <button type="button" aria-label={said ?? 'Copy'} className="text-faint hover:text-text" onClick={copy}>
+        {said ? <span className="text-xs">{said}</span> : <Copy className="h-3.5 w-3.5" />}
       </button>
     </span>
   )
