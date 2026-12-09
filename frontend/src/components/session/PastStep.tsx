@@ -41,13 +41,13 @@ export function LookingBackBar({
         step {index + 1} of {count}
       </span>
       <span className="ml-auto flex flex-wrap items-center gap-1">
-        <Button variant="ghost" size="sm" onClick={onEarlier} disabled={index === 0} title="Earlier (←)">
+        <Button variant="ghost" size="sm" onClick={onEarlier} disabled={index === 0} tip="Earlier (←)">
           <ArrowLeft className="h-4 w-4" /> Earlier
         </Button>
-        <Button variant="ghost" size="sm" onClick={onLater} title="Later (→)">
+        <Button variant="ghost" size="sm" onClick={onLater} tip="Later (→)">
           Later <ArrowRight className="h-4 w-4" />
         </Button>
-        <Button variant="primary" size="sm" onClick={onCurrent} title={`${backLabel} (Esc)`}>
+        <Button variant="primary" size="sm" onClick={onCurrent} tip={`${backLabel} (Esc)`}>
           {backLabel}
         </Button>
       </span>
@@ -97,7 +97,7 @@ export function PastStepView({ data, backLabel, onCurrent }: { data: PastStep; b
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={data.context === 'review' ? 'neutral' : data.context === 'diagnostic' ? 'warn' : 'accent'}>
+        <Badge tone={data.context === 'review' ? 'muted' : data.context === 'diagnostic' ? 'warn' : 'accent'}>
           {CONTEXT_LABEL[data.context] ?? data.context}
         </Badge>
         <Badge>

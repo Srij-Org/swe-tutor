@@ -205,7 +205,7 @@ export function LessonStep({
         <span className="text-sm text-muted">
           {part && !last
             ? 'One small skill at a time: a quick question on each part before the next.'
-            : "You won't see this lesson again before its questions, but you can reopen it from any of them (📖 Lesson)."}
+            : "You won't see this lesson again before its questions, but you can reopen it from any of them with the Lesson button."}
         </span>
       </div>
     </div>
@@ -412,7 +412,7 @@ function WorkedExampleView({ example }: { example: WorkedExample }) {
             </p>
             <Markdown>{s.step}</Markdown>
             <div className="mt-2 rounded-lg border border-border bg-surface-2 p-3 text-sm">
-              <Markdown className="prose-sm! font-medium [&_p]:my-0">{`🤔 ${s.why_prompt}`}</Markdown>
+              <Markdown className="prose-sm! font-medium [&_p]:my-0">{s.why_prompt}</Markdown>
               <div
                 className={clsx(
                   'grid transition-[grid-template-rows,opacity] duration-300 ease-out',
@@ -679,7 +679,7 @@ function RecapTile({ icon: Icon, label, value, suffix = '', delay }: { icon: Com
  * usually means it was too easy; questions you get wrong are part of learning). */
 function recapHeadline(learned: number, confirmed: number, summary: SessionSummary) {
   const parts = [
-    learned && `${learned} ${learned === 1 ? 'level' : 'levels'} learned`,
+    learned && `${plural(learned, 'level')} learned`,
     confirmed && `${confirmed} confirmed by review`,
   ].filter(Boolean)
   if (parts.length) return parts.join(', ')

@@ -787,12 +787,13 @@ mark.concept-mark.is-active {
   max-width: min(92vw, 30rem);
   padding: 0.55rem 1.1rem 0.55rem 0.85rem;
   border-radius: 999px;
-  background: #000;
-  color: #f3e3d6;
+  /* Themed, so its icons' status colours (made for the theme's surfaces) stay readable in light too. */
+  background: var(--surface);
+  color: var(--text);
   font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
-  box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 230 210 / 0.06);
+  box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border-strong);
   animation: island-in 0.5s var(--ease-smooth) both;
 }
 .island-text,

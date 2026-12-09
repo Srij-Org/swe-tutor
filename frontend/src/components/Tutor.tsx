@@ -250,7 +250,7 @@ export function TutorPanel({
             className="w-full resize-none rounded-lg border border-border bg-surface py-2 pl-3 pr-9 text-sm outline-none focus:border-accent"
           />
           {tutor.busy ? (
-            <Button onClick={tutor.stop} aria-label="Stop the reply" title="Stop the reply">
+            <Button onClick={tutor.stop} aria-label="Stop the reply" tip="Stop the reply">
               <Square className="h-3.5 w-3.5 fill-current" />
             </Button>
           ) : (

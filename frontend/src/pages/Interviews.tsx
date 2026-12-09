@@ -12,7 +12,7 @@ import clsx from 'clsx'
 import { PageTabs } from '../components/PageTabs'
 import { MockInterview } from '../components/interviews/MockInterview'
 import { MyQuestions } from '../components/interviews/MyQuestions'
-import { ARMED, AS_TYPED, Badge, Button, Card, Dialog, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, useTwoStep } from '../components/ui'
+import { ARMED, AS_TYPED, Badge, Button, Card, Dialog, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, SectionHeader, Tip, useTwoStep } from '../components/ui'
 
 const SOURCE: Record<ApplicationSummary['source'], string> = {
   imported: 'Imported profile',
@@ -68,7 +68,7 @@ function ApplicationsTab({ applications }: { applications: ApplicationSummary[] 
         subtitle="Practise for the jobs you're applying to: questions in each company's current style, marked and taught like the rest of your learning, counting toward the same topics."
         actions={
           <>
-            <Button onClick={() => importer.mutate()} loading={importer.isPending} title="Import the profile files in data/interviews/profiles/">
+            <Button onClick={() => importer.mutate()} loading={importer.isPending} tip="Import the profile files in data/interviews/profiles/">
               <FolderInput className="h-4 w-4" /> Import profiles
             </Button>
             <Button variant="primary" onClick={() => setAdding(true)}>
@@ -382,16 +382,17 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
               {e.unless && <p className="text-xs text-faint">Unless {e.unless}</p>}
               {e.topic_ids.length > 0 && <p className="font-mono text-xs text-faint">{e.topic_ids.join(', ')}</p>}
             </div>
-            <button
-              type="button"
-              aria-label={confirm.armed === e.label ? `Click again to remove ${e.label}` : `Remove ${e.label}`}
-              title={confirm.armed === e.label ? 'Click again to remove' : 'Remove (two clicks)'}
-              aria-pressed={confirm.armed === e.label}
-              className={clsx('p-1', confirm.armed === e.label ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
-              onClick={() => confirm.press(e.label, () => save.mutate(exclusions.filter((_, j) => j !== i)))}
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+            <Tip text={confirm.armed === e.label ? 'Click again to remove' : 'Remove (two clicks)'} focusable={false}>
+              <button
+                type="button"
+                aria-label={confirm.armed === e.label ? `Click again to remove ${e.label}` : `Remove ${e.label}`}
+                aria-pressed={confirm.armed === e.label}
+                className={clsx('p-1', confirm.armed === e.label ? clsx('text-bad', ARMED) : 'text-faint hover:text-text')}
+                onClick={() => confirm.press(e.label, () => save.mutate(exclusions.filter((_, j) => j !== i)))}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </Tip>
           </li>
         ))}
       </ul>

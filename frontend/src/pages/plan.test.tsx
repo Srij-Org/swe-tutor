@@ -85,11 +85,16 @@ describe('the Plan page', () => {
     fireEvent.change(target, { target: { value: '420' } })
     fireEvent.click(save)
     await waitFor(() => expect(puts).toEqual([{ settings: { weekly_target_minutes: 420 } }]))
+    expect(await screen.findByText('Saved')).toBeTruthy() // says so, until it changes again
+    fireEvent.change(target, { target: { value: '450' } })
+    expect(screen.queryByText('Saved')).toBeNull()
   })
 
   it('saves the reminder time and offers the calendar file', async () => {
     wrap(<PlanPage />)
-    expect((await screen.findByRole('link', { name: 'Add to Calendar' })).getAttribute('href')).toBe('/api/reminder.ics')
+    const calendar = await screen.findByRole('link', { name: 'Add to Calendar' })
+    expect(calendar.getAttribute('href')).toBe('/api/reminder.ics')
+    expect(calendar.getAttribute('download')).toBe('personal-tutor-reminder.ics')
     expect((screen.getByRole('button', { name: 'Save time' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Remind me at'), { target: { value: '07:30' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save time' }))

@@ -442,7 +442,7 @@ def reminder(request: Request, db: Session = Depends(get_db)) -> Response:
     return Response(
         ics,
         media_type="text/calendar",
-        headers={"Content-Disposition": 'attachment; filename="swe-tutor-reminder.ics"'},
+        headers={"Content-Disposition": 'attachment; filename="personal-tutor-reminder.ics"'},
     )
 
 

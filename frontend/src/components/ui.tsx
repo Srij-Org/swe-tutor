@@ -37,16 +37,19 @@ function buttonClass(variant: Variant, size: Size, className?: string) {
 
 /** A link drawn as a button: one element, so one tab stop (never a button inside a link). `to` goes
  * through the router; `href` is a plain link (another site, or a fresh load of the app). */
+/** `tip`: a hint shown on hover, focus and tap (a Tip), never a `title`, which only a mouse can reach. */
 export function LinkButton({
   variant = 'secondary',
   size = 'md',
   className,
   to,
+  tip,
   ...props
-}: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant; size?: Size; to?: string }) {
+}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'title'> & { variant?: Variant; size?: Size; to?: string; tip?: ReactNode }) {
   // A link is never `:enabled`, so its hover and press states are unconditional.
   const cls = buttonClass(variant, size, className).replaceAll('enabled:', '')
-  return to ? <Link {...props} to={to} className={cls} /> : <a {...props} className={cls} />
+  const link = to ? <Link {...props} to={to} className={cls} /> : <a {...props} className={cls} />
+  return tip ? <Tip text={tip} focusable={false}>{link}</Tip> : link
 }
 
 export function Button({
@@ -56,15 +59,16 @@ export function Button({
   className,
   children,
   autoFocus,
+  tip,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }) {
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & { variant?: Variant; size?: Size; loading?: boolean; tip?: ReactNode }) {
   // `autoFocus` takes the keyboard without scrolling to the button: Continue sits under the feedback,
   // and the browser's own autofocus would open a long explanation at its bottom.
   const own = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (autoFocus) own.current?.focus({ preventScroll: true })
   }, [])
-  return (
+  const button = (
     <button
       {...props}
       ref={own}
@@ -75,6 +79,7 @@ export function Button({
       {children}
     </button>
   )
+  return tip ? <Tip text={tip} focusable={false}>{button}</Tip> : button
 }
 
 /** Hover for anything clickable that looks like a panel: its frame and fill brighten a little.
@@ -353,11 +358,11 @@ export function DecodeTitle({ text, className }: { text: string; className?: str
 }
 
 export function Badge({
-  tone = 'neutral',
+  tone = 'muted',
   children,
   className,
 }: {
-  tone?: 'neutral' | 'accent' | 'good' | 'warn' | 'bad'
+  tone?: 'muted' | 'accent' | 'good' | 'warn' | 'bad'
   children: ReactNode
   className?: string
 }) {
@@ -365,7 +370,7 @@ export function Badge({
     <span
       className={clsx(
         'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium',
-        tone === 'neutral' && 'bg-surface-2 text-muted',
+        tone === 'muted' && 'bg-surface-2 text-muted',
         tone === 'accent' && 'bg-accent-soft text-accent',
         tone === 'good' && 'bg-good-soft text-good',
         tone === 'warn' && 'bg-warn-soft text-warn',
@@ -1056,6 +1061,9 @@ function tipCeiling(el: HTMLElement): number {
 export function Tip({ text, children, className, focusable = true }: { text?: ReactNode; children: ReactNode; className?: string; focusable?: boolean }) {
   const id = useId()
   const [closed, setClosed] = useState(false)
+  // Where nothing hovers (a phone, a tablet), a tap opens it and another closes it. A Tip around a
+  // control leaves the tap to the control.
+  const [tapped, setTapped] = useState(false)
   const tipRef = useRef<HTMLSpanElement>(null)
   const [place, setPlace] = useState<TipPlace>({ below: false, left: 0 })
   if (!text) return <span className={clsx('inline-flex', className)}>{children}</span>
@@ -1074,14 +1082,24 @@ export function Tip({ text, children, className, focusable = true }: { text?: Re
       aria-describedby={id}
       onMouseEnter={fit}
       onFocus={fit}
+      onClick={(e) => {
+        if (!focusable || !window.matchMedia?.('(hover: none)').matches) return
+        const host = e.currentTarget
+        setTapped((t) => !t)
+        requestAnimationFrame(() => fit({ currentTarget: host }))
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !closed) {
           e.stopPropagation()
           setClosed(true)
+          setTapped(false)
         }
       }}
       onMouseLeave={() => setClosed(false)}
-      onBlur={() => setClosed(false)}
+      onBlur={() => {
+        setClosed(false)
+        setTapped(false)
+      }}
     >
       {children}
       <span
@@ -1091,7 +1109,8 @@ export function Tip({ text, children, className, focusable = true }: { text?: Re
         style={{ left: place.left }}
         className={clsx(
           place.below ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
-          'absolute z-40 hidden w-max max-w-64 border border-border-strong bg-surface px-2 py-1 text-left text-xs leading-snug font-normal tracking-normal whitespace-normal text-text normal-case shadow-lift',
+          'absolute z-40 w-max max-w-64 border border-border-strong bg-surface px-2 py-1 text-left text-xs leading-snug font-normal tracking-normal whitespace-normal text-text normal-case shadow-lift',
+          tapped && !closed ? 'block' : 'hidden',
           !closed && 'group-hover/tip:block group-focus-within/tip:block',
         )}
       >

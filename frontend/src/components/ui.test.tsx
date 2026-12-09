@@ -99,6 +99,26 @@ describe('Tip (a hint keyboards and screen readers can reach)', () => {
     expect(tip.className).toContain('group-focus-within/tip:block')
   })
 
+  it('opens on a tap where there is no hover, and closes on another tap or leaving it', () => {
+    const real = window.matchMedia
+    window.matchMedia = ((q: string) => ({ ...real(q), matches: q === '(hover: none)' })) as typeof window.matchMedia
+    try {
+      const { container } = render(<Tip text="Since you opened this session">3 right</Tip>)
+      const host = container.firstElementChild as HTMLElement
+      const tip = screen.getByRole('tooltip', { hidden: true })
+      expect(tip.classList).not.toContain('block')
+      fireEvent.click(host)
+      expect(tip.classList).toContain('block')
+      fireEvent.click(host)
+      expect(tip.classList).not.toContain('block')
+      fireEvent.click(host)
+      fireEvent.blur(host)
+      expect(tip.classList).not.toContain('block')
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
   it('stays on screen: opens below when there is no room above, and moves in from the right edge', () => {
     // A hint at the very top of the window (the session's "12 right" line) used to open above it, off screen.
     const rect = (left: number, top: number, width: number, height: number) =>

@@ -437,10 +437,10 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
           ))}
         </div>
         <div className="ml-auto flex gap-1">
-          <Button size="sm" variant="ghost" onClick={fitFrontier} title="Zoom to what you're learning (F)">
+          <Button size="sm" variant="ghost" onClick={fitFrontier} tip="Zoom to what you're learning (F)">
             <Target className="h-4 w-4" /> Frontier
           </Button>
-          <Button size="sm" variant="ghost" onClick={fitAll} title="The whole map (0)">
+          <Button size="sm" variant="ghost" onClick={fitAll} tip="The whole map (0)">
             <Maximize2 className="h-4 w-4" /> Whole map
           </Button>
         </div>

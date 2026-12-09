@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import { Search, Sigma } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import { Markdown } from '../Markdown'
-import { AS_TYPED } from '../ui'
+import { AS_TYPED, Tip } from '../ui'
 import { searchSymbols, symbolsFor, usesMaths, type MathSymbol } from './symbols'
 import { CLOUD } from '../../mode'
 import { altChord } from '../../platform'
@@ -118,15 +118,17 @@ export function MathTextarea({
       <div className={clsx('relative min-w-0', compact ? 'flex-1' : 'space-y-2')}>
         {textarea}
         {!disabled && !CLOUD && (
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setOpen((o) => !o)}
-            title={`Insert a maths symbol (${altChord('M')})`}
-            className="absolute right-2 top-2 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-accent"
-          >
-            <Sigma className="h-4 w-4" />
-          </button>
+          <Tip text={`Insert a maths symbol (${altChord('M')})`} focusable={false} className="absolute right-2 top-2">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setOpen((o) => !o)}
+              aria-label="Insert a maths symbol"
+              className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-accent"
+            >
+              <Sigma className="h-4 w-4" />
+            </button>
+          </Tip>
         )}
         {panel}
         {!compact && preview && value.includes('$') && (

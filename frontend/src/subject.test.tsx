@@ -105,9 +105,17 @@ describe('the switcher', () => {
     await waitFor(() => expect(document.activeElement).toBe(items[0])) // the one you're in takes focus
     await expectAccessible()
 
+    // The page's own scrolling column, part-way down the last subject's page.
+    const content = document.createElement('main')
+    content.id = 'content'
+    content.scrollTo = vi.fn() as unknown as typeof content.scrollTo
+    document.body.append(content)
+
     fireEvent.keyDown(menu, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(items[1])
     fireEvent.click(items[1])
+    expect(content.scrollTo).toHaveBeenCalledWith(0, 0) // the new subject's Today starts at its top
+    content.remove()
     expect(currentSubject()).toBe('psychology')
     expect(reset).toHaveBeenCalled() // what's cached was the last subject's
     expect(screen.getByTestId('at').textContent).toBe('/')

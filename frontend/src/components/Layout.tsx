@@ -105,7 +105,7 @@ export function Layout() {
             <Lightbulb className="h-4 w-4" aria-hidden />
             <span className="max-md:sr-only">Guide</span>
           </Link>
-          <button type="button" onClick={() => setPaletteOpen(true)} className={HUD_BUTTON} title="Jump to a page or topic">
+          <button type="button" onClick={() => setPaletteOpen(true)} className={HUD_BUTTON} aria-label="Jump to a page or topic">
             <Search className="h-4 w-4" />
             <span className="flex gap-0.5 max-sm:hidden">
               <kbd>{modKey()}</kbd>

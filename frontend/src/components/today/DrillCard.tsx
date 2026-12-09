@@ -5,6 +5,7 @@ import { ArrowUpRight, Briefcase } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { api, ROUND_NAMES, type Today } from '../../api'
 import { Button, ErrorBox, Frame } from '../ui'
+import { plural } from '../../text'
 
 type Card = NonNullable<Today['interviews']>[number]
 
@@ -38,7 +39,7 @@ export function DrillCard({ cards }: { cards: Card[] }) {
               <span className="font-medium">{c.company}</span> <span className="text-muted">· {c.role}</span>
               <span className="block text-xs text-faint">
                 Starts on {ROUND_NAMES[c.weakest].toLowerCase()}
-                {c.due > 0 && ` · ${c.due} re-solve${c.due === 1 ? '' : 's'} due`}
+                {c.due > 0 && ` · ${plural(c.due, 're-solve')} due`}
               </span>
             </Link>
             {c.open_session_id ? (

@@ -31,7 +31,6 @@ export function CodeLink({ repo, r, className }: { repo: string; r: CodeRef; cla
         onClick={() => setOpen(true)}
         className={clsx('inline-flex items-center gap-1 font-mono text-xs text-accent hover:underline', className)}
         aria-label={`Open ${refLabel(r)}`}
-        title="Open the file at these lines"
       >
         <FileCode2 className="h-3 w-3" /> {refLabel(r)}
       </button>
@@ -113,7 +112,6 @@ export function CodeViewer({ repo, r, onClose }: { repo: string; r: CodeRef; onC
                   type="button"
                   onClick={() => goTo(quoted.a)}
                   aria-label={`Go to the quoted ${quoted.a === quoted.b ? 'line' : 'lines'}`}
-                  title="Scroll back to the quoted lines"
                   className="inline-flex items-center gap-1 text-accent hover:underline"
                 >
                   <Crosshair className="h-3 w-3" /> {quoted.a === quoted.b ? `Line ${quoted.a}` : `Lines ${quoted.a}–${quoted.b}`}

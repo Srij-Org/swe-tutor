@@ -20,6 +20,7 @@ const TODAY = {
 
 const BRAIN = { tracks: [], topics: [], edges: [], summary: { lit: 61, total: 224, cooling: 9 } } as unknown as BrainData
 
+let graphWaits = false
 let posted: string[]
 let today: Today
 const fetchToday = (t: Today) => (today = t)
@@ -27,6 +28,7 @@ const fetchToday = (t: Today) => (today = t)
 beforeEach(() => {
   posted = []
   today = TODAY
+  graphWaits = false
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -37,7 +39,7 @@ beforeEach(() => {
       if (url.endsWith('/today')) return json(today)
       if (url.endsWith('/brain')) return json(BRAIN)
       if (url.includes('/catchups')) return json([])
-      if (url.endsWith('/graph')) return json({ tracks: [], topics: [], edges: [] })
+      if (url.endsWith('/graph')) return graphWaits ? new Promise<Response>(() => {}) : json({ tracks: [], topics: [], edges: [] })
       if (url.endsWith('/progress')) return json({ hero: { this_week: { learned: 4 } }, daily_minutes: [] })
       if (url.includes('/prepare')) return json({ total_steps: 0, ready_steps: 0 })
       return json({})
@@ -74,6 +76,13 @@ describe('Today', () => {
     expect(screen.queryByText('Working toward')).toBeNull()
     expect(screen.getByRole('link', { name: 'All problems' }).getAttribute('href')).toBe('/practice/leetcode')
     expect(screen.getByRole('link', { name: 'All projects' }).getAttribute('href')).toBe('/practice/projects')
+  })
+
+  it("doesn't say there's nothing to diagnose before it knows", async () => {
+    graphWaits = true // the map hasn't loaded yet
+    show()
+    expect(await screen.findByText('Map what you already know')).toBeTruthy()
+    expect(screen.queryByText('Nothing to diagnose right now.')).toBeNull()
   })
 
   it('passes axe', async () => {
@@ -125,7 +134,7 @@ describe("Today's frontier", () => {
     expect(row.className).toContain('relative') // the link is stretched over the row…
     expect(topic.className).toContain('after:inset-0')
     const study = within(row).getByRole('button', { name: /Study/ })
-    expect(study.parentElement!.className).toContain('z-10') // …and the buttons sit above it
+    expect(study.closest('.z-10')).toBeTruthy() // …and the buttons sit above it
     expect(within(row).getByRole('button', { name: /Test out/ })).toBeTruthy()
   })
 })

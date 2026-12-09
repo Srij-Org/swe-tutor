@@ -42,7 +42,7 @@ export function CodebasesPage() {
         title="Codebases"
         subtitle="Point the tutor at a repo: read why it's built the way it is, learn the ideas it uses, then the code itself, deep enough to review a change to it."
         actions={
-          <Button onClick={() => importer.mutate()} loading={importer.isPending} title={`Import the folders in ${folder}`}>
+          <Button onClick={() => importer.mutate()} loading={importer.isPending} tip={`Import the folders in ${folder}`}>
             <FolderInput className="h-4 w-4" /> Import
           </Button>
         }
@@ -76,12 +76,12 @@ export function CodebasesPage() {
   )
 }
 
-const READING_STATUS: Record<ReadingPath['chapters'][number]['status'], { label: string; tone: 'accent' | 'good' | 'neutral' }> = {
+const READING_STATUS: Record<ReadingPath['chapters'][number]['status'], { label: string; tone: 'accent' | 'good' | 'muted' }> = {
   next: { label: 'Next', tone: 'accent' },
   reading: { label: 'In progress', tone: 'accent' },
   done: { label: 'Done', tone: 'good' },
-  waiting: { label: 'Queued', tone: 'neutral' },
-  later: { label: 'Chosen later', tone: 'neutral' },
+  waiting: { label: 'Queued', tone: 'muted' },
+  later: { label: 'Chosen later', tone: 'muted' },
 }
 
 /** Eight chapters of 500 Lines or Less, then one real repository. Each command is for Claude Code.
@@ -248,7 +248,7 @@ export function ImportReports({ reports, folder }: { reports: ImportReport[]; fo
           </p>
           {r.stale.length > 0 && (
             <p className="mt-1 text-warn">
-              {r.stale.length} question{r.stale.length === 1 ? '' : 's'} quoted code that has changed: retired until rewritten ({r.stale.join(', ')}).
+              {plural(r.stale.length, 'question')} quoted code that has changed: retired until rewritten ({r.stale.join(', ')}).
             </p>
           )}
           {r.errors.length > 0 && (
