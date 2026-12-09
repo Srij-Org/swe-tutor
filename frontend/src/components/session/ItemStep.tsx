@@ -106,7 +106,11 @@ export function ItemStep({
     const t = setTimeout(() => setHeld(false), MISS_HOLD_MS)
     return () => clearTimeout(t)
   }, [held])
-  const waited = useWaitSeconds(submitting)
+  // The answer being marked, kept so "Try again" can send the very same one (the server marks it
+  // once however often it arrives: api/learn.py answer).
+  const sending = useRef<{ body: Record<string, unknown>; confidence: number | null; dontKnow: boolean; unfamiliar: boolean; ctl?: AbortController } | null>(null)
+  const [tries, setTries] = useState(0)
+  const waited = useWaitSeconds(submitting, tries)
   useEffect(() => {
     onMarking?.(submitting)
     return () => onMarking?.(false)
@@ -181,15 +185,33 @@ export function ItemStep({
     setSubmitting(true)
     setSentWith(dontKnow ? 'dk' : unfamiliar ? 'new' : `c${confidence}`)
     setError(null)
-    try {
-      const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
+    sending.current = {
+      body: {
         response: dontKnow || unfamiliar ? {} : toResponse(item, draft),
         confidence: dontKnow || unfamiliar ? null : confidence,
         duration_ms: Math.max(activeMs.current, 1000),
         dont_know: dontKnow,
         unfamiliar,
         hints_used: hints,
-      })
+      },
+      confidence,
+      dontKnow,
+      unfamiliar,
+    }
+    await send()
+  }
+
+  /** Send the kept answer, giving up on any earlier send still waiting. */
+  const send = async () => {
+    const s = sending.current
+    if (!s) return
+    s.ctl?.abort()
+    const ctl = new AbortController()
+    s.ctl = ctl
+    const { confidence, dontKnow, unfamiliar } = s
+    try {
+      const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, s.body, ctl.signal)
+      sending.current = null
       setResult(r)
       setHeld(isMiss(r))
       clearKept()
@@ -198,10 +220,16 @@ export function ItemStep({
       onAnswered(r)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
     } catch (e) {
+      if (ctl.signal.aborted) return // given up for a send again: that one carries on
+      sending.current = null
       setError(e)
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
+  }
+
+  const tryAgain = () => {
+    setTries((t) => t + 1)
+    void send()
   }
 
   const hint = () => {
@@ -476,7 +504,16 @@ export function ItemStep({
         <div className="space-y-3 border-t border-border pt-4">
           <p className="text-sm text-muted" aria-live="polite">
             {submitting ? (
-              <span className="font-medium text-text">{waitingText(waited, MARKING)}</span>
+              <span className="font-medium text-text">
+                {waitingText(waited, MARKING)}
+                {/* After a minute, send it again: the server marks it once, so this can't count it twice.
+                    (Not on the phone, whose server instances don't share the lock that waits for the first.) */}
+                {waited >= 60 && !CLOUD && (
+                  <Button size="sm" variant="ghost" className="ml-2 align-middle" onClick={tryAgain}>
+                    Try again
+                  </Button>
+                )}
+              </span>
             ) : twoStep.armed ? (
               <span className="font-medium text-accent">
                 {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm,{' '}

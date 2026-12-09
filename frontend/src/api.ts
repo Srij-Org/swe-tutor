@@ -18,13 +18,14 @@ export function signInAgain() {
   if (window.location.pathname !== '/login') window.location.assign(`/login?next=${encodeURIComponent(here)}`)
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // Every request says which subject this device is in (subjectStore.ts): the server answers for it alone.
   const headers = { ...subjectHeader(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }
   const res = await fetch(`/api${path}`, {
     method,
     headers: Object.keys(headers).length ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   })
   if (res.status === 401 && path !== '/login') {
     const data = await res.clone().json().catch(() => ({}))
@@ -83,7 +84,8 @@ export const SLIP_STEPS = ['practice', 'try_first', 'check', 'review', 'recall',
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),
+  /** `signal` stops waiting for the reply (the request may still finish on the server). */
+  post: <T>(path: string, body: unknown = {}, signal?: AbortSignal) => request<T>('POST', path, body, signal),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),

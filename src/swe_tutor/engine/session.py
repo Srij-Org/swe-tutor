@@ -2153,6 +2153,26 @@ def submit(
     return {**result, "tally": tally(s), "progress": study_progress(db, load_graph(db), s, step)}
 
 
+def kept_reply(s: StudySession) -> dict[str, Any] | None:
+    """The reply to the current step's answer, if it was answered already: an answer sent again
+    (the page's "Try again" while marking, or a resend after a dropped connection) gets the first
+    mark back rather than being marked a second time."""
+    step = (s.state or {}).get("current") or {}
+    return s.state.get("reply") if step.get("answered") and step.get("replied") else None
+
+
+def keep_reply(s: StudySession, reply: dict[str, Any]) -> None:
+    """Kept with the step until the session moves on (a new `current` has no `replied`)."""
+    from fastapi.encoders import jsonable_encoder
+
+    state = _state(s)
+    if not (state.get("current") or {}).get("answered"):
+        return
+    state["current"] = {**state["current"], "replied": True}
+    state["reply"] = jsonable_encoder(reply)
+    _save(s, state)
+
+
 def tally(s: StudySession) -> dict[str, int]:
     """What the session has added up to so far: right answers and levels learned. Kept in the
     session (not the page), so leaving and resuming carries on from it; a catch-up's steps are the

@@ -185,7 +185,7 @@ you were more sure than right.
   - **Keyboard shortcuts** lists every key.
 - **Dispute** a mark you think is wrong, and it's checked again.
 - Marking usually takes a few seconds. If it takes longer, the page says it's still marking, and your answer stays on
-  screen.
+  screen. After a minute, **Try again** sends the same answer once more; it's still marked only once.
 - After a wrong or partly right answer, **Continue** (and `Enter`) wait a second and a half, so you read why before
   moving on. A right answer moves on at once.
 

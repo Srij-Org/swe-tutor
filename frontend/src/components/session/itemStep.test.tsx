@@ -160,6 +160,36 @@ describe('a slow marking', () => {
     expect(screen.getByText(/Still marking\. Your answer is kept here/)).toBeTruthy()
     vi.useRealTimers()
   })
+
+  it('after a minute, sends the same answer again and shows the mark that comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    const usual = vi.mocked(fetch).getMockImplementation()!
+    const sent: { body: string; signal?: AbortSignal | null }[] = []
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (!String(url).endsWith('/answer')) return usual(url, init)
+      sent.push({ body: String(init?.body), signal: init?.signal })
+      // The first never comes back (until given up); the second is marked.
+      if (sent.length === 1)
+        return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+      return usual(url, init)
+    })
+    show(item('mcq'))
+    key('a')
+    key('3')
+    key('3')
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull() // not before a minute
+    await vi.advanceTimersByTimeAsync(2_000)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByText('Marking your answer…')).toBeTruthy() // counting again
+    for (let i = 0; i < 5 && !screen.queryByText('Correct'); i++) await vi.advanceTimersByTimeAsync(1)
+    expect(screen.getByText('Correct')).toBeTruthy()
+    expect(sent).toHaveLength(2)
+    expect(sent[1].body).toBe(sent[0].body) // the very same answer
+    expect(sent[0].signal?.aborted).toBe(true)
+    expect(screen.queryByRole('alert')).toBeNull() // giving up on the first isn't an error
+    vi.useRealTimers()
+  })
 })
 
 describe('the moment the mark arrives', () => {

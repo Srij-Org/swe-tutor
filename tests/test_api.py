@@ -782,3 +782,50 @@ def test_a_custom_session_previews_starts_and_is_remembered(client):
     assert client.delete("/api/sessions/custom/picks/DB").json() == {"ok": True}
     bad = client.post("/api/sessions/custom", json={"topics": ["iv-design-requirements"], "minutes": 30})
     assert bad.status_code == 400 and "interview drills" in bad.json()["detail"]
+
+
+def _answers(sid: int) -> int:
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Attempt
+
+    with session_scope() as db:
+        return db.query(Attempt).filter_by(session_id=sid).count()
+
+
+def test_an_answer_sent_again_is_marked_once(client):
+    # "Try again" while marking resends the same answer: it gets the first mark back, not a second one.
+    sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
+    client.get(f"/api/sessions/{sid}/current")
+    body = {"response": {"choice": 1}, "confidence": 1, "duration_ms": 9000}
+    first = client.post(f"/api/sessions/{sid}/answer", json=body).json()
+    again = client.post(f"/api/sessions/{sid}/answer", json=body).json()
+    assert again == first
+    assert _answers(sid) == 1
+
+
+def test_an_answer_resent_while_marking_waits_for_the_first(client, monkeypatch):
+    import threading
+    import time
+
+    from swe_tutor.llm import grade
+
+    real = grade.grade
+
+    def slow(*args, **kwargs):
+        time.sleep(0.3)  # Claude taking its time
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(grade, "grade", slow)
+    sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
+    client.get(f"/api/sessions/{sid}/current")
+    body = {"response": {"choice": 1}, "confidence": 1}
+    replies: list[dict] = []
+    sends = [threading.Thread(target=lambda: replies.append(client.post(f"/api/sessions/{sid}/answer", json=body).json()))
+             for _ in range(2)]
+    for t in sends:
+        t.start()
+        time.sleep(0.05)  # the second goes while the first is being marked
+    for t in sends:
+        t.join()
+    assert len(replies) == 2 and replies[0] == replies[1]
+    assert _answers(sid) == 1
