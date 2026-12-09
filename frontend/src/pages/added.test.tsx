@@ -80,7 +80,7 @@ const detail = (extra: Partial<TopicDetail> = {}): TopicDetail => ({
     next_review: null, confirmed: false })),
   prereqs: [{ id: 'sys-gpus', name: 'GPUs and accelerators', required: 2, edge: 0 }],
   unlocks: [], attempts: [], resources: [], explanation: null, leetcode: [], obsidian_uri: 'obsidian://open', projects: [],
-  can_go_deeper: false, added_on: '2026-10-27', added_from: 'Research: speed', goal: false,
+  can_go_deeper: false, added_on: '2026-10-27', added_from: 'Research: speed', goal: false, slips: 0,
   path: [
     { id: 'sys-memory-hierarchy', name: 'Memory hierarchy', track: 'Computer systems', edge: 1, needed: 2, ready: true },
     { id: 'sys-gpus', name: 'GPUs and accelerators', track: 'Computer systems', edge: 0, needed: 2, ready: false },

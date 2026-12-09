@@ -4,10 +4,12 @@ import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } 
 import { createPortal } from 'react-dom'
 import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
-import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
+import { api, CORRECT_SCORE, PARTLY_SCORE, SLIP_STEPS, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, MARKING, Tip, useCountUp, useWaitSeconds, useTwoStep, waitingText } from '../ui'
+import { island } from '../Island'
+import { plural } from '../../text'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
@@ -67,12 +69,15 @@ export function ItemStep({
   onDraftChange,
   onLessonShown,
   onMarking,
+  onSlipped,
 }: {
   data: ItemStepData
   sessionId: number
   tutor: TutorThread
   onAnswered: (result: AnswerResult) => void
   onContinue: () => void
+  /** "Silly mistake": the answer was erased; the page moves on to the next step. */
+  onSlipped?: () => void
   onDraftChange: (text: string, hintLevel: number) => void
   /** True while the answer is out being marked: the page holds skipping and going back meanwhile. */
   onMarking?: (busy: boolean) => void
@@ -588,6 +593,8 @@ export function ItemStep({
           held={held}
           diagnostic={isDiagnostic}
           onNewToMe={() => setNewToMe(true)}
+          context={data.context}
+          onSlipped={onSlipped}
         />
         </>
       )}
@@ -754,6 +761,8 @@ export function FeedbackView({
   held = false,
   continueLabel = 'Continue',
   language = 'python',
+  context,
+  onSlipped,
 }: {
   result: AnswerResult
   kind: string
@@ -768,6 +777,10 @@ export function FeedbackView({
   /** Continue waits (a moment after a miss). */
   held?: boolean
   continueLabel?: string
+  /** Why the question was asked (its step type): only some steps' misses can be erased. */
+  context?: string
+  /** Offers "Silly mistake" on a miss still on screen; called once it's erased, to move on. */
+  onSlipped?: () => void
 }) {
   const f = result.feedback
   const score = result.score ?? 0
@@ -778,6 +791,11 @@ export function FeedbackView({
   const [disputeError, setDisputeError] = useState<unknown>(null)
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
   const claudeGraded = ['short', 'scenario', 'design', 'review_diff', 'critique', 'argue'].includes(kind)
+  const [slipping, setSlipping] = useState(false)
+  const [slipError, setSlipError] = useState<unknown>(null)
+  // A miss you misread, still on screen: erased, and the session moves on (engine/slip.py).
+  const canSlip = !!onSlipped && !past && !diagnostic && !!result.attempt_id && score < CORRECT_SCORE
+    && verdict !== 'dont_know' && (SLIP_STEPS as readonly string[]).includes(context ?? '')
 
   const tone =
     verdict === 'correct'
@@ -818,6 +836,20 @@ export function FeedbackView({
         </Button>
       </div>
     )
+
+  const markSlip = async () => {
+    if (!result.attempt_id || !onSlipped || slipping) return
+    setSlipping(true)
+    setSlipError(null)
+    try {
+      const { slips } = await api.post<{ slips: number }>(`/attempts/${result.attempt_id}/slip`)
+      island(slips > 1 ? `Erased: ${plural(slips, 'silly mistake')} marked on this topic` : 'Erased as a silly mistake', 'saved')
+      onSlipped()
+    } catch (e) {
+      setSlipError(e) // beside the button
+      setSlipping(false)
+    }
+  }
 
   const dispute = async () => {
     if (!result.attempt_id || !reason.trim() || sendingDispute) return
@@ -1068,7 +1100,16 @@ export function FeedbackView({
             Dispute grade
           </Button>
         )}
+        {canSlip && (
+          <Tip text="Misread it, though you know this? Erase this answer and move on, as if it was never asked.">
+            <Button variant="ghost" size="sm" onClick={markSlip} loading={slipping}>
+              Silly mistake
+            </Button>
+          </Tip>
+        )}
+        {canSlip && <WhyLink id="silly-mistakes" />}
       </div>
+      {slipError != null && <ErrorBox error={slipError} />}
     </div>
   )
 }

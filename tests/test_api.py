@@ -222,6 +222,21 @@ def test_an_earlier_step_can_be_looked_back_at(client):
     assert client.get(f"/api/sessions/{sid}/current").json()["type"] == "lesson"  # still where you were
 
 
+def test_a_silly_mistake_is_erased_over_http(client):
+    sid = client.post("/api/sessions/focus", json={"topic_id": "py-running-code"}).json()["session_id"]
+    client.get(f"/api/sessions/{sid}/current")  # the question before the lesson
+    client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 1})
+    client.post(f"/api/sessions/{sid}/next")  # the lesson
+    client.post(f"/api/sessions/{sid}/next")  # that question again, now a check
+    missed = client.post(f"/api/sessions/{sid}/answer", json={"response": {"choice": 1}, "confidence": 3}).json()
+    erased = client.post(f"/api/attempts/{missed['attempt_id']}/slip")
+    assert erased.status_code == 200 and erased.json() == {"slips": 1}
+    assert client.post(f"/api/sessions/{sid}/next").json()["type"] in ("item", "complete")  # moves on
+    assert client.post(f"/api/attempts/{missed['attempt_id']}/slip").status_code == 400  # once only
+    topic = client.get("/api/topics/py-running-code").json()
+    assert topic["slips"] == 1 and missed["attempt_id"] not in [a["id"] for a in topic["attempts"]]
+
+
 def test_today_warms_up_the_start_of_the_planned_session(client):
     from swe_tutor.engine.prepare import WARM_STEPS, preparer
 

@@ -63,3 +63,10 @@ def test_the_screen_offers_the_accent_colours_the_server_accepts():
         assert f"--subject-{accent}:" in css, accent
         if accent != ACCENTS[0]:
             assert f':root[data-accent="{accent}"]' in css and f':root[data-theme="light"][data-accent="{accent}"]' in css
+
+
+def test_the_screen_offers_silly_mistake_on_the_steps_the_engine_can_erase():
+    from swe_tutor.engine.slip import SLIP_STEPS
+
+    match = re.search(r"export const SLIP_STEPS = \[(.*?)\] as const", (FRONTEND / "api.ts").read_text())
+    assert match and set(re.findall(r"'(\w+)'", match.group(1))) == SLIP_STEPS

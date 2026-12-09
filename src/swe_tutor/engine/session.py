@@ -59,6 +59,7 @@ from swe_tutor.engine import (
     pace,
     prepare,
     scheduler,
+    slip,
     stats,
 )
 from swe_tutor.engine import notes as learner_notes
@@ -398,8 +399,8 @@ def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
 
     chosen: dict[tuple[str, int], dict[str, Any]] = {}
     for a in sorted(attempts, key=lambda a: a.id):
-        if a.context not in RETEST_CONTEXTS or a.feedback.get("unfamiliar"):
-            continue
+        if a.context not in RETEST_CONTEXTS or a.feedback.get("unfamiliar") or a.discounted:
+            continue  # (a discounted answer: one marked a silly mistake, engine/slip.py)
         key = (a.item.topic_id, a.item.level)
         missed = a.dont_know or (a.score < mastery.CORRECT_SCORE and not mastery.is_partly_right(a.score))
         if not missed and a.score >= mastery.CORRECT_SCORE and chosen.get(key, {}).get("reason") == "mistake":
@@ -1126,6 +1127,7 @@ def reviewed_elsewhere(db: Session, s: StudySession) -> set[tuple[str, int]]:
             Attempt.context.in_(("review", "recall", "remediation")),
             Attempt.created_at >= s.started_at,
             Attempt.session_id != s.id,
+            Attempt.discounted.is_(False),  # erased as a silly mistake: that review still to do
         )
     )
     return {(t, lvl) for t, lvl in rows}
@@ -1288,6 +1290,7 @@ def relearn_level(db: Session, topic_id: str) -> int:
             Attempt.created_at >= since,
             Attempt.score < mastery.CORRECT_SCORE,
             Attempt.context != "pretest",
+            Attempt.discounted.is_(False),
         )
     ).all()
     return min(missed, default=1)
@@ -2213,6 +2216,7 @@ def _submit(
     asked = tutor_questions(db, item.id, step.get("served_at")) + (1 if step.get("notes_opened") else 0)
     hints_used = min(MAX_HINTS, max(hints_used, asked))
     taught = bool(asked) and step["type"] == "diagnostic"
+    undo = slip.take(db, s, graph, step, item)  # what this answer can change, if it turns out a misread
     db.commit()
     outcome = grade.grade(item, response, dont_know=dont_know)
     if unfamiliar:
@@ -2239,6 +2243,9 @@ def _submit(
     state = _state(s)
     state.setdefault("history", []).append({**step, "attempt_id": attempt.id, "score": outcome.score})
     state["current"] = {**step, "answered": True, "attempt_id": attempt.id}
+    state.pop(slip.UNDO_KEY, None)
+    if undo is not None and slip.erasable(attempt):
+        state[slip.UNDO_KEY] = {**undo, "attempt_id": attempt.id}
     _save(s, state)
     db.flush()
     if step["type"] == "retry" and step.get("catchup"):
@@ -2696,6 +2703,7 @@ def advance(db: Session, s: StudySession) -> dict[str, Any]:
     if step and step["type"] in ("lesson", "leetcode"):
         state.setdefault("history", []).append({**step})
     state["current"] = None
+    state.pop(slip.UNDO_KEY, None)  # moved on: the answer can't be erased now
     _save(s, state)
     if step and step.get("revisit") and step.get("catchup"):
         from swe_tutor.engine import catchup
@@ -2717,6 +2725,7 @@ def skip(db: Session, s: StudySession, retire: bool = True) -> dict[str, Any]:
     if step and step["type"] == "leetcode":
         _stamp_leetcode(db)  # "not today": it comes back after LEETCODE_EVERY, not next session
     state["current"] = None
+    state.pop(slip.UNDO_KEY, None)
     _save(s, state)
     db.flush()
     return current(db, s)
@@ -2762,7 +2771,7 @@ def end(db: Session, s: StudySession) -> StudySession:
     graph = load_graph(db)
     attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
     # A question before its lesson is asked expecting not to know: it's not counted as a miss.
-    counted = [a for a in attempts if a.context != "pretest"]
+    counted = [a for a in attempts if a.context != "pretest" and not a.discounted]
     summary: dict[str, Any] = {
         "questions": len(counted),
         "correct": sum(a.score >= mastery.CORRECT_SCORE for a in counted),

@@ -78,6 +78,8 @@ export const CORRECT_SCORE = 0.8
 /** Below right but at or above this, an answer is partly right: amber on screen and progress for the engine
  * (engine/mastery.py PARTLY_SCORE, its FORGOTTEN_BELOW line). Below it, a miss, scheduled as forgotten. */
 export const PARTLY_SCORE = 0.6
+/** Steps whose miss can be erased as a silly mistake while it's on screen (engine/slip.py SLIP_STEPS). */
+export const SLIP_STEPS = ['practice', 'try_first', 'check', 'review', 'recall', 'remediation', 'retry', 'retest'] as const
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
@@ -1029,6 +1031,8 @@ export type TopicDetail = {
   added_from: string | null
   /** You're working toward it: daily sessions take the path to it first. */
   goal: boolean
+  /** Answers on this topic marked as silly mistakes (engine/slip.py): erased, so not in `attempts`. */
+  slips: number
   /** Everything still in the way, most fundamental first; `needed` is the depth the way needs. */
   path: { id: string; name: string; track: string; edge: number; needed: number; ready: boolean }[]
 }

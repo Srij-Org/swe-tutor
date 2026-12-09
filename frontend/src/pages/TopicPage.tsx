@@ -326,9 +326,14 @@ export function TopicPage() {
             </Card>
           )}
 
-          {t.attempts.length > 0 && (
+          {(t.attempts.length > 0 || t.slips > 0) && (
             <Card className="mt-6">
               <SectionHeader as="h3" icon={History} title="History" />
+              {t.slips > 0 && (
+                <p className="mt-1 text-compact text-muted">
+                  {plural(t.slips, 'answer')} marked as {t.slips === 1 ? 'a silly mistake' : 'silly mistakes'}, left out below. If they keep happening here, it may be a gap.
+                </p>
+              )}
               <ul className="mt-2 divide-y divide-border text-sm">
                 {t.attempts.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-4 py-2">

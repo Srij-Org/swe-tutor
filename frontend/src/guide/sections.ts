@@ -78,6 +78,12 @@ export const SECTIONS: GuideSection[] = [
     source: 'Rawson, Dunlosky & Sciartelli (2013), Educational Psychology Review',
   },
   {
+    id: 'silly-mistakes',
+    title: 'A misread isn’t a miss',
+    how: 'Got one wrong only because you misread the question or slipped on a key, though you know the idea? Press Silly mistake beside Continue, before you move on. The answer is erased and the session carries on as if it was never asked; a review stays due and comes back another day. Don’t use it when you didn’t know the answer: that’s what the re-test is for. The topic’s page counts how many you’ve marked.',
+    why: 'A misread says nothing about what you know, but counted as a miss it would reset your run of right answers and could even take a learned level away. Only the answer still on screen can be erased, so nothing else has been built on it, and the count keeps you honest: slips that pile up on one topic may be a gap after all.',
+  },
+  {
     id: 'levels',
     title: 'Levels 1 to 5',
     start: true,

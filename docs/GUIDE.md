@@ -253,6 +253,12 @@ Get a question wrong and a fresh question on the same idea comes back at the end
 
 *Why it works:* Recalling an idea correctly once, then again in later sessions, gave students in an introductory psychology course far better memory weeks after the exam than studying it the usual way. (Rawson, Dunlosky & Sciartelli (2013), Educational Psychology Review)
 
+### A misread isn’t a miss
+
+Got one wrong only because you misread the question or slipped on a key, though you know the idea? Press Silly mistake beside Continue, before you move on. The answer is erased and the session carries on as if it was never asked; a review stays due and comes back another day. Don’t use it when you didn’t know the answer: that’s what the re-test is for. The topic’s page counts how many you’ve marked.
+
+*Why it works:* A misread says nothing about what you know, but counted as a miss it would reset your run of right answers and could even take a learned level away. Only the answer still on screen can be erased, so nothing else has been built on it, and the count keeps you honest: slips that pile up on one topic may be a gap after all.
+
 ### Levels 1 to 5
 
 Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; you get 3 right in a row to learn a level.

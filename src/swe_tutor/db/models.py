@@ -329,6 +329,9 @@ class Attempt(Base):
     # Not counted as evidence anywhere (mastery, stats, Mistakes): an answer to a kind of question
     # since retired as a poor measure, e.g. prose explanations in maths (engine/rescore.py).
     discounted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # A miss you marked as a silly mistake (a misread) while its result was on screen: what it set off
+    # was put back, and it's discounted too. Kept so the slips on a topic can be counted (engine/slip.py).
+    slip: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
     item: Mapped[Item] = relationship(lazy="selectin")  # loaded in one query for a list of answers
