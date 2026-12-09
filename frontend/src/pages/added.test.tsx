@@ -1,7 +1,7 @@
 // Topics added after the curriculum's own (research, catch-ups): new for three weeks (the Map lists them), listed in
 // Plan where an unstarted one can come back out, and a locked topic's way there, as a goal.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,7 +102,11 @@ describe('a locked topic', () => {
     const rows = screen.getAllByRole('listitem').map((li) => li.textContent)
     expect(rows[0]).toMatch(/Memory hierarchy.*Ready now.*L1 → L2/)
     expect(rows[1]).toMatch(/GPUs and accelerators.*L0 → L2/)
-    fireEvent.click(screen.getByRole('button', { name: /Make it a goal/ }))
+    // Its actions in two labelled groups: learning it, and organising it.
+    expect(within(screen.getByRole('group', { name: 'Learn' })).getByRole('link', { name: /Plan a session on it/ })).toBeTruthy()
+    const organise = screen.getByRole('group', { name: 'Organise' })
+    expect(within(organise).getByRole('button', { name: /Ask/ })).toBeTruthy()
+    fireEvent.click(within(organise).getByRole('button', { name: /Make it a goal/ }))
     expect(await screen.findByRole('button', { name: /Your goal/ })).toBeTruthy()
     expect(screen.getByText(/Your goal: daily sessions take these first/)).toBeTruthy()
   })

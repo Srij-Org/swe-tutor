@@ -190,6 +190,8 @@ describe('the moment the mark arrives', () => {
     key('3')
     key('3')
     await screen.findByText('Correct')
+    // The verdict takes focus once it's drawn: Enter from there moves on at once.
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/Correct/))
     key('Enter', document.activeElement!)
     expect(onContinue).toHaveBeenCalledTimes(1)
   })

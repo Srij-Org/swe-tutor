@@ -14,7 +14,7 @@ import { api, type BrainData, type Pulse, type StatusData } from '../api'
 import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
-import { pickCallouts, type Callout } from './callouts'
+import { calloutSlots, pickCallouts, type Callout } from './callouts'
 import { BOOT, FORWARD, framingFor, WIDE } from './framing'
 import { sharedRegion } from './regions'
 import type { BrainScene } from './scene'
@@ -263,16 +263,7 @@ export function BrainStage() {
       // up from each to its place (fainter where that place is on the far side).
       const pts = anchors.map((a) => scene.toScreen(a.at, [0, 0.05, 0]))
       const base = Math.min(H - 150, scene.toScreen([0, -0.62, 0]).y + 24)
-      const order = pts.map((_, i) => i).sort((a, b) => pts[a].x - pts[b].x)
-      const SLOT = 210
-      const right = W * 0.6 - SLOT
-      let x = 32
-      const xs: number[] = []
-      order.forEach((i, n) => {
-        x = Math.max(x, Math.min(pts[i].x - 24, right - SLOT * (order.length - 1 - n)))
-        xs[i] = x
-        x += SLOT
-      })
+      const { xs, rank } = calloutSlots(pts.map((p) => p.x), W)
       pts.forEach((p, i) => {
         const lx = xs[i] + 0.5
         lines[i]?.setAttribute('x1', String(p.x))
@@ -282,7 +273,13 @@ export function BrainStage() {
         dots[i]?.setAttribute('cx', String(p.x))
         dots[i]?.setAttribute('cy', String(p.y))
         const tag = tags[i]
-        if (tag) tag.style.transform = `translate(${lx}px, ${base}px)`
+        if (tag) {
+          tag.style.transform = `translate(${lx}px, ${base}px)`
+          // Numbered as they stand, left to right (their order follows what they point at, so leaders never cross).
+          const num = tag.firstElementChild as HTMLElement | null
+          const want = `0${rank[i] + 1}`
+          if (num && num.textContent !== want) num.textContent = want
+        }
         const far = p.front ? '1' : '0.4'
         for (const el of [lines[i], dots[i]]) if (el) el.style.opacity = far
       })
@@ -330,7 +327,7 @@ export function BrainStage() {
         </svg>
         {callouts.map((c) => (
           <div key={c.kind} data-callout className="absolute top-0 left-0 grid w-48 gap-0.5 border-l border-border-strong pl-2 font-mono text-xs">
-            <span className="text-faint">{c.kind === 'hot' ? '01' : c.kind === 'cooling' ? '02' : '03'}</span>
+            <span className="text-faint" />
             <span className="truncate text-text">{c.label}</span>
             <span style={{ color: CALLOUT_TONE[c.kind] }}>{c.detail}</span>
           </div>

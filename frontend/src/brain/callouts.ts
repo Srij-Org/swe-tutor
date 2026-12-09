@@ -40,3 +40,22 @@ export function pickCallouts(brain: BrainData, today: Pick<Today, 'frontier'> | 
   if (next) out.push({ kind: 'next', topic: next.topic_id, label: next.name, detail: next.in_progress ? `next · L${next.level + 1} of ${next.target}` : 'next · ready to start' })
   return out
 }
+
+/** Where each callout's label stands on its line under the brain: in the order of what it points at,
+ * left to right (so leaders never cross), kept a slot apart and clear of the plan's column. `rank`
+ * is each one's place in that order, which is the number it shows. */
+export function calloutSlots(pointsX: number[], width: number): { xs: number[]; rank: number[] } {
+  const SLOT = 210
+  const right = width * 0.6 - SLOT
+  const order = pointsX.map((_, i) => i).sort((a, b) => pointsX[a] - pointsX[b])
+  const xs: number[] = []
+  const rank: number[] = []
+  let x = 32
+  order.forEach((i, n) => {
+    x = Math.max(x, Math.min(pointsX[i] - 24, right - SLOT * (order.length - 1 - n)))
+    xs[i] = x
+    rank[i] = n
+    x += SLOT
+  })
+  return { xs, rank }
+}

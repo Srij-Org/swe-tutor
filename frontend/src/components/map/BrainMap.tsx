@@ -248,30 +248,71 @@ export function BrainMap({
         </p>
       </div>
 
-      {/* Bounded above the legend: on a short window (or with many tracks) the list scrolls rather than running into it. */}
-      <nav ref={regionsNav} aria-label="Regions" className="pointer-events-auto absolute top-28 bottom-36 left-6 flex w-56 flex-col max-lg:hidden">
-        <p className="eyebrow mb-2 text-muted">regions</p>
-        <ul className="min-h-0 overflow-y-auto">
-          {regions.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                aria-pressed={r.id === track}
-                onClick={() => chooseRegion(r.id)}
-                className={clsx(
-                  'flex w-full items-baseline justify-between gap-3 border-l py-1 pl-2.5 text-left text-compact transition-colors duration-150',
-                  r.id === track ? 'border-accent text-text' : 'border-transparent text-muted hover:border-border-strong hover:text-text',
-                )}
-              >
-                <span className="truncate">{r.name}</span>
-                <span className="font-mono text-xs tabular-nums">
-                  {r.lit}/{r.topics.length}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {/* The region list and the legend share one column: the list takes what height is left and scrolls, so on a
+          short window (or with many tracks) it never runs into the legend. */}
+      <div className="pointer-events-none absolute top-28 bottom-6 left-6 flex w-56 flex-col gap-6 max-lg:hidden">
+        <nav ref={regionsNav} aria-label="Regions" className="pointer-events-auto flex min-h-0 flex-col">
+          <p className="eyebrow mb-2 text-muted">regions</p>
+          <ul className="min-h-0 overflow-y-auto">
+            {regions.map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  aria-pressed={r.id === track}
+                  onClick={() => chooseRegion(r.id)}
+                  className={clsx(
+                    'flex w-full items-baseline justify-between gap-3 border-l py-1 pl-2.5 text-left text-compact transition-colors duration-150',
+                    r.id === track ? 'border-accent text-text' : 'border-transparent text-muted hover:border-border-strong hover:text-text',
+                  )}
+                >
+                  <span className="truncate">{r.name}</span>
+                  <span className="font-mono text-xs tabular-nums">
+                    {r.lit}/{r.topics.length}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="pointer-events-auto mt-auto grid shrink-0 gap-1.5 font-mono text-xs text-muted">
+          <div className="h-1 w-44" style={{ background: HEAT_RAMP }} />
+          <div className="flex w-44 justify-between">
+            <span>cold</span>
+            <span>remembered</span>
+          </div>
+          <span className="mt-1 flex items-center gap-2">
+            <DepthGlyph /> depth: a segment per level
+          </span>
+          <span className="flex items-center gap-2">
+            <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+              <circle r="4.2" fill="none" stroke="var(--heat-3)" strokeWidth="1.1" />
+            </svg>
+            ready to start
+          </span>
+          <span className="flex items-center gap-2">
+            <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+              <circle r="1.6" fill="var(--faint)" />
+            </svg>
+            not started
+          </span>
+          {!light && (
+            <>
+              <span className="mt-1 flex items-center gap-2">
+                <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+                  <path d="M-5 2 C-2 -3 1 4 5 -2" fill="none" stroke="var(--heat-3)" strokeWidth="1.3" />
+                </svg>
+                seams glow where you remember
+              </span>
+              <span className="flex items-center gap-2">
+                <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+                  <path d="M-5 4 Q0 -6 5 4" fill="none" stroke="var(--heat-2)" strokeWidth="0.8" />
+                </svg>
+                lines: prerequisites
+              </span>
+            </>
+          )}
+        </div>
+      </div>
 
       <div className="pointer-events-auto absolute top-6 right-6 flex flex-wrap items-center justify-end gap-2 max-lg:top-24 max-lg:left-6 max-lg:justify-start">
         <MapSearch g={g} onPick={pick} />
@@ -379,45 +420,6 @@ export function BrainMap({
         <span className="text-muted">
           L{shown?.edge}/{shown?.target}
         </span>
-      </div>
-
-      <div className="pointer-events-auto absolute bottom-6 left-6 grid gap-1.5 font-mono text-xs text-muted max-lg:hidden">
-        <div className="h-1 w-44" style={{ background: HEAT_RAMP }} />
-        <div className="flex w-44 justify-between">
-          <span>cold</span>
-          <span>remembered</span>
-        </div>
-        <span className="mt-1 flex items-center gap-2">
-          <DepthGlyph /> depth: a segment per level
-        </span>
-        <span className="flex items-center gap-2">
-          <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
-            <circle r="4.2" fill="none" stroke="var(--heat-3)" strokeWidth="1.1" />
-          </svg>
-          ready to start
-        </span>
-        <span className="flex items-center gap-2">
-          <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
-            <circle r="1.6" fill="var(--faint)" />
-          </svg>
-          not started
-        </span>
-        {!light && (
-          <>
-            <span className="mt-1 flex items-center gap-2">
-              <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
-                <path d="M-5 2 C-2 -3 1 4 5 -2" fill="none" stroke="var(--heat-3)" strokeWidth="1.3" />
-              </svg>
-              seams glow where you remember
-            </span>
-            <span className="flex items-center gap-2">
-              <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
-                <path d="M-5 4 Q0 -6 5 4" fill="none" stroke="var(--heat-2)" strokeWidth="0.8" />
-              </svg>
-              lines: prerequisites
-            </span>
-          </>
-        )}
       </div>
 
       {brain.data && history.data && <WeekScrub brain={brain.data} history={history.data} />}
