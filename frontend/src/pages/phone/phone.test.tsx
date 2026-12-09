@@ -200,6 +200,18 @@ describe('a review on the phone', () => {
     expect(screen.queryByText('Some of this was new to me')).toBeNull()
   })
 
+  it('says the answer is being marked, on the button that sent it', async () => {
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => new Promise(() => {})])
+    open('/session/1')
+    await screen.findByText('Certain')
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.includes(step.type === 'item' ? step.item.choices![0] : ''))!)
+    fireEvent.click(screen.getByText('Fairly sure'))
+    fireEvent.click(screen.getByText('Fairly sure'))
+    expect(await screen.findByText('Marking your answer…')).toBeTruthy()
+    expect((screen.getByText('Fairly sure').closest('button') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Fairly sure').closest('button')!.querySelector('.animate-spin')).toBeTruthy()
+  })
+
   it('removes a bad question and ends from a menu, each with a second tap', async () => {
     routes.push([/\/current$/, () => step])
     open('/session/1')

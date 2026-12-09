@@ -178,7 +178,7 @@ you were more sure than right.
   - Miss a lesson's question and the answer suggests one kind of help for that part (for example
     "Step through it"), which opens the lesson with that help.
   - Not on the phone.
-- **Not now** moves past a question and keeps it for another time. **Bad question** removes one
+- **Not now** moves past a question and keeps it for another time, with anything you'd typed. **Bad question** removes one
   that's broken or unclear (click twice). **Dispute** a mark you think is wrong, and it's checked again.
 
 ### Keyboard

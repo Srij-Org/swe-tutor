@@ -2,7 +2,6 @@ import clsx from 'clsx'
 import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { islandError } from '../Island'
 import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, PARTLY_SCORE, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
@@ -23,7 +22,7 @@ import { useActiveTime } from './useActiveTime'
 import { CLOUD } from '../../mode'
 import { acting, typing } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
-import { isBlank, itemDraftKey, useDraft } from '../../drafts'
+import { isBlank, itemDraftKey, parkedKey, useDraft } from '../../drafts'
 import { ChangeResult } from './ChangeTaskInput'
 import { HeldAnswer } from './Mock'
 import { draftText, expectedSql, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, SqlTable, TestList, toResponse, type Draft } from './ItemInputs'
@@ -60,6 +59,7 @@ export function ItemStep({
   onContinue,
   onDraftChange,
   onLessonShown,
+  onMarking,
 }: {
   data: ItemStepData
   sessionId: number
@@ -67,6 +67,8 @@ export function ItemStep({
   onAnswered: (result: AnswerResult) => void
   onContinue: () => void
   onDraftChange: (text: string, hintLevel: number) => void
+  /** True while the answer is out being marked: the page holds skipping and going back meanwhile. */
+  onMarking?: (busy: boolean) => void
   /** The lesson reopened above this question (null once closed): the tutor can keep a reply in it. */
   onLessonShown?: (shown: { lessonId: number; level: number; parts: string[] } | null) => void
 }) {
@@ -75,15 +77,21 @@ export function ItemStep({
   const [draft, setDraftState, clearKept] = useDraft<Draft>(
     data.step.answered ? null : itemDraftKey(sessionId, data),
     () => initialDraft(item),
+    parkedKey(item.id),
   )
   // A restored draft: the tutor sees it as context, like one typed now.
   useEffect(() => {
     if (!isBlank(draft, initialDraft(item))) onDraftChange(draftText(item, draft), 0)
   }, [])
-  const [hints, setHints] = useState(0)
+  // Hints taken are kept with the draft: leaving and coming back (a reload) doesn't wipe them.
+  const [hints, setHints, clearHints] = useDraft<number>(data.step.answered ? null : `${itemDraftKey(sessionId, data)}:hints`, () => 0)
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
   const [result, setResult] = useState<AnswerResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  useEffect(() => {
+    onMarking?.(submitting)
+    return () => onMarking?.(false)
+  }, [submitting])
   /** The button that sent the answer being marked (`c3`, `dk`, `new`): only it shows the spinner. */
   const [sentWith, setSentWith] = useState<string | null>(null)
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
@@ -165,6 +173,7 @@ export function ItemStep({
       })
       setResult(r)
       clearKept()
+      clearHints()
       if (unfamiliar) setNewToMe(true)
       onAnswered(r)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
@@ -182,6 +191,13 @@ export function ItemStep({
     const taken = tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
       draft: draftText(item, draft),
       hintLevel: next,
+      // A hint that never arrived (the reply failed) isn't counted against the answer.
+      onDone: (ok) => {
+        if (!ok) {
+          setHints(next - 1)
+          onDraftChange(draftText(item, draft), next - 1)
+        }
+      },
     })
     if (!taken) return
     twoStep.reset() // a hint taken instead of a half-made "I don't know" (or submit) cancels it
@@ -431,6 +447,7 @@ export function ItemStep({
           armed={twoStep.armed}
           canAnswer={hasAnswer(item, draft)}
           submitting={submitting}
+          sentWith={sentWith}
           onConfidence={(value) => twoStep.press(`c${value}`, () => submit(value))}
           onDontKnow={() => twoStep.press('dk', () => submit(null, true))}
         />
@@ -616,12 +633,15 @@ function PhoneAnswerBar({
   armed,
   canAnswer,
   submitting,
+  sentWith,
   onConfidence,
   onDontKnow,
 }: {
   armed: string | null
   canAnswer: boolean
   submitting: boolean
+  /** The button that sent the answer being marked: it shows the spinner (`armed` is cleared on sending). */
+  sentWith: string | null
   onConfidence: (value: number) => void
   onDontKnow: () => void
 }) {
@@ -636,7 +656,9 @@ function PhoneAnswerBar({
     >
       <div className="mx-auto max-w-xl space-y-2 px-4">
       <p className="text-center text-sm text-muted" aria-live="polite">
-        {armed ? (
+        {submitting ? (
+          'Marking your answer…'
+        ) : armed ? (
           <span className="font-medium text-accent">{ARMED_LABEL[armed] ?? 'Tap it again'}: tap again to confirm.</span>
         ) : canAnswer ? (
           'How sure are you? Tap one, then tap it again.'
@@ -649,8 +671,8 @@ function PhoneAnswerBar({
           <Button
             key={c.value}
             onClick={() => onConfidence(c.value)}
-            disabled={!canAnswer}
-            loading={submitting && armed === `c${c.value}`}
+            disabled={!canAnswer || submitting}
+            loading={submitting && sentWith === `c${c.value}`}
             variant={c.value >= 3 ? 'primary' : 'secondary'}
             className={clsx('h-12', armed === `c${c.value}` && ARMED)}
             aria-pressed={armed === `c${c.value}`}
@@ -663,6 +685,7 @@ function PhoneAnswerBar({
         variant="ghost"
         onClick={onDontKnow}
         disabled={submitting}
+        loading={submitting && sentWith === 'dk'}
         className={clsx('h-11 w-full', armed === 'dk' && ARMED)}
         aria-pressed={armed === 'dk'}
       >
@@ -728,6 +751,8 @@ export function FeedbackView({
   const verdict = f.verdict ?? (score >= CORRECT_SCORE ? 'correct' : score >= PARTLY_SCORE ? 'partially_correct' : 'incorrect')
   const [disputing, setDisputing] = useState(false)
   const [reason, setReason] = useState('')
+  const [sendingDispute, setSendingDispute] = useState(false)
+  const [disputeError, setDisputeError] = useState<unknown>(null)
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
   const claudeGraded = ['short', 'scenario', 'design', 'review_diff', 'critique', 'argue'].includes(kind)
 
@@ -772,13 +797,17 @@ export function FeedbackView({
     )
 
   const dispute = async () => {
-    if (!result.attempt_id || !reason.trim()) return
+    if (!result.attempt_id || !reason.trim() || sendingDispute) return
+    setSendingDispute(true)
+    setDisputeError(null)
     try {
       const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
       setDisputeResult(r)
       setDisputing(false)
     } catch (e) {
-      islandError(e)
+      setDisputeError(e) // beside the button; what you wrote stays
+    } finally {
+      setSendingDispute(false)
     }
   }
 
@@ -973,12 +1002,14 @@ export function FeedbackView({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={3}
+            aria-label="Why you think the grade is wrong"
             placeholder="Why do you think the grade is wrong?"
             className="w-full rounded-lg border border-border bg-surface p-3 text-sm outline-none focus:border-accent"
           />
-          <Button size="sm" onClick={dispute} disabled={!reason.trim()}>
+          <Button size="sm" onClick={dispute} disabled={!reason.trim()} loading={sendingDispute}>
             Ask for a re-grade
           </Button>
+          {disputeError != null && <ErrorBox error={disputeError} />}
         </div>
       )}
 

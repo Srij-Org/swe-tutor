@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrainData, StatusData } from '../api'
 import { BootSequence, bootLines } from './BootSequence'
-import { BrainStage } from './BrainStage'
+import { BrainStage, bootsOn } from './BrainStage'
 import { BOOT_AT, bootTimes } from './framing'
 import { webglAvailable } from './stage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -54,6 +54,13 @@ describe('the boot', () => {
     expect(onSkip).toHaveBeenCalledTimes(1)
     expect(page).not.toHaveBeenCalled()
     window.removeEventListener('keydown', page)
+  })
+})
+
+describe('where the boot plays', () => {
+  it('plays only when the app opens onto Today; any other page opens straight in', () => {
+    expect(bootsOn('/')).toBe(true)
+    for (const path of ['/settings', '/plan', '/map', '/session/4', '/practice/library']) expect(bootsOn(path)).toBe(false)
   })
 })
 

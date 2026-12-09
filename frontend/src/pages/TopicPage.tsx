@@ -37,6 +37,7 @@ export function TopicPage() {
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const testOut = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/sessions/testout', { topic_id: id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
@@ -152,7 +153,7 @@ export function TopicPage() {
             </div>
           </div>
           {blocked.length > 0 && !isDrillTrack(t.track_id) && <InTheWay t={t} />}
-          {(study.error || goal.error) && <div className="mt-3"><ErrorBox error={study.error ?? goal.error} /></div>}
+          {(study.error || testOut.error || goal.error) && <div className="mt-3"><ErrorBox error={study.error ?? testOut.error ?? goal.error} /></div>}
           {complete && !CLOUD && <WhatsNext t={t} />}
 
           <Card className="mt-6">

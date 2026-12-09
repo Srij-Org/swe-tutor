@@ -1,6 +1,6 @@
 // The ember brain behind the Mac's pages (Layout). One canvas for the whole visit, so the brain stays
 // alive as you move between pages and only re-frames itself: forward beside Today's plan, a small dim
-// glyph in a corner elsewhere. It boots once each time the app opens (BootSequence). Each topic is a
+// glyph in a corner elsewhere. It boots once when the app opens onto Today (BootSequence). Each topic is a
 // disc whose heat is its depth times your recall (GET /brain), so what you're forgetting cools, ringed
 // by how deep you've gone.
 //
@@ -24,6 +24,13 @@ import { heatsOf, publishScene, useBrainClaim, useBrainDrawable, useLightTheme }
 let booted = false
 /** If the brain isn't ready this soon after opening, the app opens without a boot rather than wait. */
 const BOOT_WAIT_MS = 1500
+/** How long the boot takes, and when it ends regardless (a slow or throttled frame loop mustn't keep the
+ * page hidden). */
+const BOOT_MS = 1900
+const BOOT_CAP_MS = BOOT_MS + 600
+
+/** The boot plays only when the app opens onto Today: opening straight into another page goes straight in. */
+export const bootsOn = (path: string) => path === '/'
 
 /** Each callout's colour, from the heat ramp: what's hot, what's cooling, what's next (the accent). */
 const CALLOUT_TONE: Record<Callout['kind'], string> = { hot: 'var(--heat-4)', cooling: 'var(--heat-2)', next: 'var(--accent)' }
@@ -109,9 +116,14 @@ export function BrainStage() {
     scene.wake()
   }, [scene, location.pathname])
 
-  // The boot, once per opening: only with motion on and a brain ready in time.
+  // The boot, once per opening onto Today: only with motion on and a brain ready in time.
+  const openedOn = useRef(location.pathname)
   useEffect(() => {
     if (booted) return
+    if (!bootsOn(openedOn.current)) {
+      booted = true
+      return
+    }
     const late = window.setTimeout(() => (booted = true), BOOT_WAIT_MS)
     if (!scene) return () => window.clearTimeout(late)
     window.clearTimeout(late)
@@ -120,10 +132,13 @@ export function BrainStage() {
     setBooting(true)
     document.documentElement.setAttribute('data-booting', '')
     scene.setFraming(BOOT, false)
-    scene.boot(1900, () => {
+    const cap = window.setTimeout(() => scene.skipBoot(), BOOT_CAP_MS)
+    scene.boot(BOOT_MS, () => {
+      window.clearTimeout(cap)
       setBooting(false)
       document.documentElement.removeAttribute('data-booting')
     })
+    return () => window.clearTimeout(cap)
   }, [scene])
   useEffect(() => () => document.documentElement.removeAttribute('data-booting'), [])
   const skip = useCallback(() => scene?.skipBoot(), [scene])

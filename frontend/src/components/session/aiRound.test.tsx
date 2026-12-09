@@ -110,6 +110,7 @@ describe('an AI-allowed round', () => {
     fireEvent.change(screen.getByLabelText('Your explanation'), { target: { value: 'Retry transient errors only; checked the cap.' } })
     expect(sure.disabled).toBe(false)
     fireEvent.click(sure)
+    fireEvent.click(sure)
     expect(await screen.findByText('A strong answer')).toBeTruthy()
     expect(sent[0]).toMatchObject({
       response: { files: { 'client/fetch.py': 'def fetch(url, transport):\n    pass  # mine\n' }, text: 'Retry transient errors only; checked the cap.' },

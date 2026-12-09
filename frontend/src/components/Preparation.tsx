@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Loader2, Moon, PenLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { api, type PrepStatus } from '../api'
 import { ProgressBar, Skeleton, TypingDots } from './ui'
 
@@ -141,6 +142,11 @@ export function WaitingForStep({ sessionId, first }: { sessionId: number; first:
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             {p.last_error}
           </p>
+        )}
+        {p?.last_error && (
+          <Link to="/" className="text-sm text-muted underline hover:text-text">
+            Back to Today: the session waits for you there
+          </Link>
         )}
       </div>
     </div>

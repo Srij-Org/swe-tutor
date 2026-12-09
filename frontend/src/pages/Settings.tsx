@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type ClaudeCodeStatus, type SettingsData, type Stats, type StatusData } from '../api'
 import { PURPOSES } from '../labels'
-import { ARMED, Badge, Button, Card, LinkButton, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { island } from '../components/Island'
 import { clearDraft, readDraft, writeDraft } from '../drafts'
@@ -79,10 +79,11 @@ export function SettingsPage() {
     },
   })
   const reload = useMutation({
+    meta: { inline: true },
     mutationFn: () => api.post<{ api_key: boolean }>('/settings/reload-key'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['status'] }),
   })
-  const sync = useMutation({ mutationFn: () => api.post<{ topics: number; concepts: number }>('/vault/sync') })
+  const sync = useMutation({ mutationFn: () => api.post<{ topics: number; concepts: number }>('/vault/sync'), meta: { inline: true } })
   const open = useMutation({ mutationFn: () => api.post('/vault/open', {}), meta: { inline: true } })
 
   if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
@@ -136,9 +137,17 @@ export function SettingsPage() {
             <ApiKeyForm onSaved={() => setNewKey(false)} />
           </div>
         )}
-        <Button size="sm" className="mt-3" onClick={() => reload.mutate()} loading={reload.isPending}>
-          <RefreshCw className="h-4 w-4" /> Reload key from .env
-        </Button>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button size="sm" onClick={() => reload.mutate()} loading={reload.isPending}>
+            <RefreshCw className="h-4 w-4" /> Reload key from .env
+          </Button>
+          {reload.data && (
+            <span role="status" className={clsx('text-sm', reload.data.api_key ? 'text-good' : 'text-bad')}>
+              {reload.data.api_key ? 'Found a key in .env.' : 'No key in .env yet.'}
+            </span>
+          )}
+        </div>
+        {reload.error && <div className="mt-3"><ErrorBox error={reload.error} /></div>}
       </Card>
 
       {s?.mode !== 'cloud' && (
@@ -155,13 +164,16 @@ export function SettingsPage() {
         <SectionHeader icon={Wallet} title="Spending" subtitle="What Claude costs, and the most you'll spend on it each month." />
         <label className="mt-4 block border border-border p-4 text-sm">
           <span className="font-medium">Monthly budget (USD)</span>
-          <input
-            type="number"
+          <NumberField
+            label="Monthly budget (USD)"
             min={0}
             value={draft.monthly_budget_usd}
-            onChange={(e) => setDraft({ ...draft, monthly_budget_usd: Number(e.target.value) })}
+            onChange={(n) => setDraft({ ...draft, monthly_budget_usd: n })}
             className="field mt-1 w-full px-3 py-2"
           />
+          {draft.monthly_budget_usd === 0 && (
+            <span className="mt-1 block text-xs text-warn">At $0 the budget is already reached: Claude does only what a session can't go without.</span>
+          )}
           {s && draft.monthly_budget_usd > 0 && (
             <ProgressBar
               className="mt-3"
@@ -288,7 +300,7 @@ export function SettingsPage() {
             </span>
           )}
         </div>
-        {open.error && <div className="mt-3"><ErrorBox error={open.error} /></div>}
+        {(sync.error || open.error) && <div className="mt-3"><ErrorBox error={sync.error ?? open.error} /></div>}
       </Card>
 
       <Card className="mt-6">

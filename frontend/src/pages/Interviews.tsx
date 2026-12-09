@@ -162,7 +162,9 @@ function Ladder() {
     mutationFn: ({ kind, rung }: { kind: LadderKind; rung: number }) => api.put<{ ladder: LadderSummary }>(`/interviews/ladder/${kind}`, { rung }),
     onSuccess: (r) => qc.setQueryData(['interviews', 'ladder'], r),
   })
-  if (ladder.isLoading || ladder.error) return null // (the rest of the page still works)
+  if (ladder.isLoading) return null
+  // Said, not hidden: the rest of the page still works.
+  if (ladder.error) return <ErrorBox error={ladder.error} onRetry={() => ladder.refetch()} />
   const l = ladder.data!.ladder
   return (
     <section aria-label="Interview ladder" className="space-y-3">
@@ -271,7 +273,7 @@ function NewApplication({ onClose }: { onClose: () => void }) {
     },
   })
   return (
-    <Dialog label="Add an application" onClose={onClose} className="max-w-2xl p-6">
+    <Dialog label="Add an application" dirty={!!(company + role + jd).trim()} onClose={onClose} className="max-w-2xl p-6">
       <SectionHeader icon={Plus} title="Add an application" subtitle="A company and role; paste the job description if you have it." />
       <form
         className="mt-4 space-y-3"
@@ -327,6 +329,11 @@ function CV({ hasCv }: { hasCv: boolean }) {
         title="Your CV"
         subtitle={hasCv ? 'Used for questions about your own projects, and your starting level.' : 'Paste it once: every application uses it.'}
       />
+      {/* Not an empty box: saving it would replace the CV that's there. */}
+      {cv.error ? (
+        <div className="mt-4"><ErrorBox error={cv.error} onRetry={() => cv.refetch()} /></div>
+      ) : (
+      <>
       <textarea
         aria-label="CV"
         // Until the saved CV is here: anything typed sooner would be replaced when it arrives.
@@ -344,6 +351,8 @@ function CV({ hasCv }: { hasCv: boolean }) {
         </Button>
         <span className="text-xs text-faint">Kept on your computer's side of the app, never shown on the phone.</span>
       </div>
+      </>
+      )}
     </Card>
   )
 }
@@ -353,6 +362,7 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
   const [label, setLabel] = useState('')
   const confirm = useTwoStep()
   const save = useMutation({
+    meta: { inline: true },
     mutationFn: (next: Exclusion[]) => api.put<{ exclusions: Exclusion[] }>('/interviews/exclusions', { exclusions: next }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['interviews'] }),
   })
@@ -389,8 +399,8 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
         onSubmit={(ev) => {
           ev.preventDefault()
           if (!label.trim()) return
-          save.mutate([...exclusions, { label: label.trim(), topic_ids: [], unless: '' }])
-          setLabel('')
+          // Cleared once it's saved: a failed save leaves what you typed.
+          save.mutate([...exclusions, { label: label.trim(), topic_ids: [], unless: '' }], { onSuccess: () => setLabel('') })
         }}
       >
         <input aria-label="New exclusion" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add, e.g. Regex syntax" className="field flex-1 px-3 py-2 text-sm" />
@@ -398,6 +408,7 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
           Add
         </Button>
       </form>
+      {save.error && <ErrorBox error={save.error} />}
     </Card>
   )
 }

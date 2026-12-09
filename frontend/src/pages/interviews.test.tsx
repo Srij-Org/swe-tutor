@@ -187,6 +187,17 @@ describe('the Interviews page', () => {
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ company: 'Gamma', role: 'SWE', job_description: '' })
   })
 
+  it("says when the CV couldn't be loaded, rather than offering an empty box that would save over it", async () => {
+    const usual = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      /\/interviews\/cv$/.test(String(url)) && init?.method !== 'PUT' ? json({ detail: 'The database is busy.' }, 503) : usual(url, init),
+    )
+    show('/interviews/cv')
+    expect(await screen.findByText('The database is busy.')).toBeTruthy()
+    expect(screen.queryByLabelText('CV')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save CV' })).toBeNull()
+  })
+
   it('saves the CV and edits the exclusion list', async () => {
     show('/interviews/cv')
     const save = await screen.findByRole('button', { name: 'Save CV' })

@@ -40,7 +40,8 @@ export function useTutor(thread: string | null, openAtStart = false) {
         const past = h.map((m) => ({ role: m.role, content: m.content, id: m.id }))
         setMessages((now) => (now.length ? now : past))
       })
-      .catch(() => {})
+      // Said, so an empty panel isn't mistaken for a fresh start.
+      .catch((e) => !cancelled && setError(`Couldn't load the earlier conversation: ${errorText(e)}`))
     return () => {
       cancelled = true
       stream.current?.abort()
@@ -48,9 +49,12 @@ export function useTutor(thread: string | null, openAtStart = false) {
   }, [thread])
 
   /** Ask the tutor. False if it wasn't taken (a reply is still coming, or there's no thread): nothing
-   * was sent, so nothing should be charged or cleared for it. */
+   * was sent, so nothing should be charged or cleared for it. `onDone` hears whether a reply arrived. */
   const send = useCallback(
-    (message: string, opts: { draft?: string; hintLevel?: number; lessonId?: number; part?: number | null } = {}): boolean => {
+    (
+      message: string,
+      opts: { draft?: string; hintLevel?: number; lessonId?: number; part?: number | null; onDone?: (ok: boolean) => void } = {},
+    ): boolean => {
       if (!thread || busy) return false
       const ctl = new AbortController()
       stream.current = ctl
@@ -77,7 +81,9 @@ export function useTutor(thread: string | null, openAtStart = false) {
               const last = m[m.length - 1]
               return last?.role === 'assistant' ? [...m.slice(0, -1), { ...last, id: message_id }] : m
             })
+          opts.onDone?.(true)
         } catch (e) {
+          opts.onDone?.(ctl.signal.aborted)
           if (!ctl.signal.aborted) {
             setError(errorText(e))
             setMessages((m) => (m[m.length - 1]?.content === '' ? m.slice(0, -1) : m))

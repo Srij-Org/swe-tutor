@@ -530,8 +530,9 @@ in `api.ts`.
     reviews fall due and lights again after one; started but unmastered is kindling (0.12),
     unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
     lobe, so adding one barely moves the rest. One canvas lives for the whole visit (BrainStage in
-    Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once each time the
-    app opens (a checklist of the real systems, any key skips). three.js loads only where WebGL
+    Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once when the app
+    opens onto Today (a checklist of the real systems, any key skips; it ends by 2.5 s whatever the
+    frame rate, and opening onto another page goes straight in). three.js loads only where WebGL
     works, in either theme (the throwaway lab, `frontend/lab.html` on the dev server, draws it on the
     real curriculum with a made-up learner and no API calls): light added to the charcoal in Ember, colour laid on the paper in Ash
     (`BrainScene.look`: normal blending and an `ASH` shader define, so the marks read as rust and

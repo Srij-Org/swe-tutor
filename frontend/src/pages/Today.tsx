@@ -134,11 +134,13 @@ export function TodayPage() {
     onSuccess: () => today.refetch(),
   })
   const focus = useMutation({
+    meta: { inline: true },
     mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/focus', { topic_id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   // Already know it? Two harder questions at its target depth; both right skips its lessons.
   const testOut = useMutation({
+    meta: { inline: true },
     mutationFn: (topic_id: string) => api.post<{ session_id: number }>('/sessions/testout', { topic_id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
@@ -148,25 +150,29 @@ export function TodayPage() {
     onSuccess: () => today.refetch(),
   })
   const diagnose = useMutation({
+    meta: { inline: true },
     mutationFn: (track_id: string) => api.post<{ session_id: number }>('/sessions/diagnostic', { track_id }),
     onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   const open = today.data?.open_session
+  // One session starts at a time: while one is on its way, the other ways to start one wait.
+  const starting = start.isPending || focus.isPending || testOut.isPending || diagnose.isPending
+  const topicError = focus.error ?? testOut.error
   const resume = () => open && navigate(`/session/${open.id}`)
 
   // Enter starts today's session (or resumes the open one) when nothing else has the keyboard.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (e.key !== 'Enter' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       if (document.activeElement && document.activeElement !== document.body) return
-      if (!today.data?.onboarded || start.isPending) return
+      if (!today.data?.onboarded || starting) return
       e.preventDefault()
       if (open) navigate(`/session/${open.id}`)
       else if (today.data.api_key) start.mutate() // without a key there's nothing to start (the page says so)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, today.data?.onboarded, start, navigate])
+  }, [open, today.data?.onboarded, start, starting, navigate])
 
   if (today.isLoading) return <Loading shape="split" />
   if (today.error) return <PageError error={today.error} onRetry={() => today.refetch()} />
@@ -304,6 +310,7 @@ export function TodayPage() {
               <span className="eyebrow text-muted">ready to learn now</span>
             </div>
             {t.pace && <PaceLine pace={t.pace} resting={t.resting ?? []} wip={t.wip} />}
+            {topicError && <div className="mb-3"><ErrorBox error={topicError} /></div>}
             {t.frontier.length ? (
               <Frame className="!p-0">
                 <ul>
@@ -329,6 +336,7 @@ export function TodayPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => testOut.mutate(f.topic_id)}
+                          disabled={starting}
                           loading={testOut.isPending && testOut.variables === f.topic_id}
                           className="whitespace-nowrap"
                           title={`Already know it? Two harder L${f.target} questions: get both right to skip ahead`}
@@ -339,6 +347,7 @@ export function TodayPage() {
                           size="sm"
                           className="whitespace-nowrap"
                           onClick={() => focus.mutate(f.topic_id)}
+                          disabled={starting}
                           loading={focus.isPending && focus.variables === f.topic_id}
                           title="A session on just this topic"
                         >
@@ -486,12 +495,13 @@ export function TodayPage() {
           />
           <div className="mt-3 flex flex-wrap gap-2">
             {diagnosable.map((tr) => (
-              <Button key={tr.id} size="sm" onClick={() => diagnose.mutate(tr.id)} loading={diagnose.isPending && diagnose.variables === tr.id}>
+              <Button key={tr.id} size="sm" onClick={() => diagnose.mutate(tr.id)} disabled={starting} loading={diagnose.isPending && diagnose.variables === tr.id}>
                 {tr.name}
               </Button>
             ))}
             {diagnosable.length === 0 && <p className="text-sm text-muted">Nothing to diagnose right now.</p>}
           </div>
+          {diagnose.error && <div className="mt-3"><ErrorBox error={diagnose.error} /></div>}
         </Card>
       </section>
     </div>

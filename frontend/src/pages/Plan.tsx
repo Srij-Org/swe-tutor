@@ -9,7 +9,7 @@ import { Link } from 'react-router'
 import { api, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
-import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
 
 export function PlanPage() {
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
@@ -212,8 +212,8 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
             </label>
             <label className="flex items-center gap-2">
               Open topics at most
-              <input type="number" min={1} max={30} className="field w-16 px-2 py-1" value={draft.wip_limit}
-                onChange={(e) => setDraft({ ...draft, wip_limit: Math.max(1, Number(e.target.value) || 1) })} />
+              <NumberField label="Open topics at most" min={1} max={30} step={1} className="field w-16 px-2 py-1" value={draft.wip_limit}
+                onChange={(n) => setDraft({ ...draft, wip_limit: Math.round(n) })} />
             </label>
           </div>
           <p className="mt-1 text-xs text-muted">At the limit, sessions take started topics deeper instead of opening new ones. Studying more is never blocked: Keep going always has something next.</p>
@@ -240,6 +240,13 @@ export function OpenTopicsCard() {
     mutationFn: ({ id, on }: { id: string; on: boolean }) => api.put(`/topics/${id}/park`, { on }),
     onSuccess: () => qc.invalidateQueries(),
   })
+  if (list.error)
+    return (
+      <Card className="mt-6">
+        <SectionHeader icon={PauseCircle} title="Open topics" subtitle="Started and not finished." />
+        <div className="mt-3"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
+      </Card>
+    )
   if (!list.data?.open) return null
   const { open, parked, counted, limit } = list.data
   const resting = open.length - counted
