@@ -41,12 +41,35 @@ function open(path = '/session/1') {
 
 const step: Step = itemStep(item('mcq'))
 
+/** Opens the header's More menu (Not now, Bad question, shortcuts) and returns what it offers. */
+async function more() {
+  fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+  return within(screen.getByRole('menu')).queryAllByRole('menuitem').map((m) => m.textContent ?? '')
+}
+const closeMore = () => fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
 describe('the session header', () => {
-  it('counts the step you are on, as Today does', async () => {
+  it('says the time left, not a step count that moves as misses queue retries', async () => {
     routes.push([/\/current$/, () => step])
     open()
-    expect(await screen.findByText(/Step 4 of ~10/)).toBeTruthy() // 3 done: this is the 4th
-    expect(screen.getByText(/about 20 min left/)).toBeTruthy()
+    expect(await screen.findByText('About 20 min left')).toBeTruthy()
+    expect(screen.queryByText(/of ~10/)).toBeNull()
+  })
+
+  it('keeps Back and End in the header, and the rest in a menu that says what each does', async () => {
+    routes.push([/\/current$/, () => step])
+    open()
+    const offered = await more()
+    expect(offered).toHaveLength(3)
+    expect(offered[0]).toMatch(/^Not now.*waits for another time/)
+    expect(offered[1]).toMatch(/^Bad question/)
+    expect(offered[2]).toMatch(/^Keyboard shortcuts/)
+    expect(document.activeElement?.textContent).toMatch(/^Not now/) // the menu takes the keyboard
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toMatch(/^Bad question/)
+    closeMore()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More' }))
   })
 
   it('says which codebase topic a prerequisite step is on the way to', async () => {
@@ -66,26 +89,26 @@ describe('the session header', () => {
   it('offers skipping only until you answer', async () => {
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)])
     open()
-    await screen.findByText('Not now')
+    expect((await more()).some((t) => t.startsWith('Not now'))).toBe(true)
+    closeMore()
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
-    expect(screen.queryByText('Not now')).toBeNull()
+    expect((await more()).some((t) => t.startsWith('Not now'))).toBe(false)
   })
 
   it('holds skipping and going back while an answer is being marked', async () => {
     const mid: Step = { ...step, progress: { ...step.progress, past: 1 } }
     routes.push([/\/current$/, () => mid], [/\/answer$/, () => new Promise(() => {})])
     open()
-    await screen.findByText('Not now')
-    expect(screen.getByText('Back')).toBeTruthy()
+    expect(await screen.findByText('Back')).toBeTruthy()
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText(/Marking your answer/)
-    expect(screen.queryByText('Not now')).toBeNull()
-    expect(screen.queryByText('Bad question')).toBeNull()
+    const offered = await more()
+    expect(offered.some((t) => t.startsWith('Not now') || t.startsWith('Bad question'))).toBe(false)
     expect(screen.queryByText('Back')).toBeNull()
   })
 })
@@ -101,7 +124,7 @@ describe('the running count beside the progress bar', () => {
     routes.push([/\/current$/, () => ({ ...step, progress: { ...step.progress, tally: { right: 3, learned: 1 } } })],
       [/\/answer$/, () => result(1, { tally: { right: 4, learned: 2 } })])
     open()
-    await screen.findByText('Not now')
+    await screen.findByRole('button', { name: 'More' })
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
@@ -150,14 +173,14 @@ describe('what is left: the level countdown and the rest of the session', () => 
       [/\/answer$/, () => result(1, { progress: { done: 4, total: 11, minutes_left: 30, level: { level: 2, needed: 1, streak: 1, gate: null },
         outlook: [{ kind: 'retry', topic_id: 'sh-pipes', name: 'Pipes', level: 1, questions: 1, lesson: false, minutes: 3 }] } })])
     open()
-    await screen.findByText('Not now')
+    await screen.findByRole('button', { name: 'More' })
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
     expect(screen.getByText('1 more right answer')).toBeTruthy()
     expect(screen.getByText(/Next: Retry Pipes L1/)).toBeTruthy()
-    expect(screen.getByText(/Step 4 of ~10/)).toBeTruthy() // the step count moves on Continue
+    expect(screen.getByText('About 20 min left')).toBeTruthy() // the time left moves on Continue
     // P works with a button focused (Continue is, after answering): only typing keeps it.
     screen.getByRole('button', { name: /Continue/ }).focus()
     fireEvent.keyDown(document.activeElement!, { key: 'p' })
@@ -170,13 +193,13 @@ describe('Enter after an answer', () => {
     const moved = vi.fn(() => step)
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)], [/\/next$/, moved])
     open()
-    await screen.findByText('Not now')
+    await screen.findByRole('button', { name: 'More' })
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
     await screen.findByText('Correct')
-    // On another control (here the shortcuts button), Enter is that control's own.
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Keyboard shortcuts' }), { key: 'Enter' })
+    // On another control (here the More button), Enter is that control's own.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' })
     expect(moved).not.toHaveBeenCalled()
     // The answer's key handler is installed just after the verdict paints: press until it's there
     // (a person can't press that fast, but a test can, and once in a while got there first).
@@ -222,7 +245,8 @@ describe('going back a step', () => {
     expect(screen.getByText(/overwrites the file/)).toBeTruthy()
     expect(screen.getByText('Note it in your own words')).toBeTruthy()
     expect(screen.queryByText('Some of this was new to me')).toBeNull()
-    expect(screen.queryByText('Not now')).toBeNull()
+    expect((await more()).some((t) => t.startsWith('Not now'))).toBe(false)
+    closeMore()
 
     // Number keys belong to the hidden question: they mustn't answer it while you look back.
     fireEvent.keyDown(document.body, { key: '3' })
@@ -253,7 +277,7 @@ describe('going back a step', () => {
   it('offers no way back at the start of a session', async () => {
     routes.unshift([/\/current$/, () => step]) // no past steps yet
     open()
-    await screen.findByText('Not now')
+    await screen.findByRole('button', { name: 'More' })
     expect(screen.queryByText('Back')).toBeNull()
   })
 })
@@ -298,7 +322,7 @@ describe('when something fails', () => {
     routes.push([/\/current$/, () => step], [/\/tutor\/chat$/, () => new Promise<Response>(() => {})]) // a reply that never ends
     routes.push([/\/answer$/, (_url, init) => ((sent = JSON.parse(String(init?.body))), result(1))])
     open()
-    await screen.findByText('Not now')
+    await screen.findByRole('button', { name: 'More' })
     fireEvent.keyDown(document.body, { key: 'h' })
     fireEvent.keyDown(document.body, { key: 'h' })
     fireEvent.keyDown(document.body, { key: 'h' })
@@ -315,7 +339,7 @@ describe('while an answer is marked', () => {
     let finish!: (r: Response) => void
     routes.push([/\/current$/, () => step], [/\/answer$/, () => new Promise<Response>((r) => (finish = r))])
     open()
-    await screen.findByText('Not now')
+    await screen.findByRole('button', { name: 'More' })
     fireEvent.keyDown(document.body, { key: 'a' })
     fireEvent.keyDown(document.body, { key: '3' })
     fireEvent.keyDown(document.body, { key: '3' })
@@ -333,8 +357,9 @@ describe('half-written answers', () => {
     open()
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Not sure this question makes sense' } })
     expect(readDraft('s1:3:item7')).toEqual({ text: 'Not sure this question makes sense' })
+    await more()
     fireEvent.click(screen.getByText('Bad question'))
-    fireEvent.click(screen.getByText('Click again to remove it'))
+    fireEvent.click(screen.getByText('Press again to remove it'))
     expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
     expect(readDraft('s1:3:item7')).toBeUndefined()
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
@@ -349,7 +374,8 @@ describe('half-written answers', () => {
       [/\/skip$/, () => next],
     )
     open()
-    fireEvent.click(await screen.findByText('Not now'))
+    await more()
+    fireEvent.click(screen.getByText('Not now'))
     expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
     expect(kept).toBe(true)
   })
@@ -359,7 +385,8 @@ describe('half-written answers', () => {
     writeDraft('s1:3:item7', { text: 'half an answer' })
     routes.push([/\/current$/, () => itemStep(item('short'))], [/\/skip\?retire=false$/, () => next])
     open()
-    fireEvent.click(await screen.findByText('Not now'))
+    await more()
+    fireEvent.click(screen.getByText('Not now'))
     expect(await screen.findByText('What does 2>&1 do?')).toBeTruthy()
     expect(readDraft('s1:3:item7')).toBeUndefined()
     expect(readDraft(parkedKey(7))).toEqual({ text: 'half an answer' })
@@ -425,7 +452,7 @@ describe('the layout follows the step', () => {
     wide(true)
     routes.push([/\/current$/, () => itemStep(item('short'))])
     open()
-    await screen.findByText(/Step 4 of ~10/)
+    await screen.findByText('About 20 min left')
     expect(document.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('reading')
     expect(screen.getByRole('button', { name: /Tutor/ })).toBeTruthy() // closed: the button to open it shows
   })
@@ -434,7 +461,7 @@ describe('the layout follows the step', () => {
     wide(true)
     routes.push([/\/current$/, () => itemStep(item('design'))])
     open()
-    await screen.findByText(/Step 4 of ~10/)
+    await screen.findByText('About 20 min left')
     expect(document.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('workspace')
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Tutor$/ })).toBeNull()) // open beside the question
   })

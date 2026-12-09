@@ -15,7 +15,7 @@ import { CLOUD } from '../../mode'
 import { plural } from '../../text'
 
 import { Markdown } from '../Markdown'
-import { Button } from '../ui'
+import { Button, useWaitSeconds, waitingText } from '../ui'
 import { HelpChart, TraceStepper } from './HelpVisuals'
 import { hasAnswer, initialDraft, ItemInput, toResponse, type Draft } from './ItemInputs'
 
@@ -107,6 +107,7 @@ export function PartHelp({
       setShown(card.id)
     },
   })
+  const waited = useWaitSeconds(write.isPending)
 
   const show = (o: boolean) => {
     if (o) {
@@ -218,7 +219,12 @@ export function PartHelp({
           </div>
           {write.isPending && (
             <p className="flex items-center gap-2 text-sm text-muted">
-              <Loader2 className="h-4 w-4 animate-spin text-accent" /> Writing {helpLabel(write.variables?.kind ?? '').toLowerCase()}…
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />{' '}
+              {waitingText(waited, {
+                now: `Writing ${helpLabel(write.variables?.kind ?? '').toLowerCase()}…`,
+                slow: 'Still writing: a worked example or diagram takes a little while.',
+                long: 'Still writing. It can take a minute or two when Claude is busy; the lesson stays here.',
+              })}
             </p>
           )}
           {write.error != null && <p className="text-xs text-bad">{errorText(write.error)}</p>}

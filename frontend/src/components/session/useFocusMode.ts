@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { typing } from '../../focus'
 
 // After this long on a question without reaching for the header, what's around it fades.
 export const FOCUS_AFTER_MS = 3000
@@ -6,8 +7,9 @@ export const FOCUS_AFTER_MS = 3000
 const HEADER_ZONE_PX = 90
 
 /** Focus mode: true once you've been on a question (`eligible`) for a few quiet seconds. Moving
- * the pointer up to the header, or a key that belongs to it (? or ←), wakes it; typing and
- * answering don't. Off as soon as the question is answered or something else is on screen. */
+ * the pointer up to the header, or any key outside an answer box (Tab, Esc, ?, ←: someone who
+ * works by keyboard reaches for it this way), wakes it; typing the answer doesn't. Off as soon as
+ * the question is answered or something else is on screen. */
 export function useFocusMode(eligible: boolean) {
   const [focus, setFocus] = useState(false)
   useEffect(() => {
@@ -19,7 +21,7 @@ export function useFocusMode(eligible: boolean) {
       timer = window.setTimeout(() => setFocus(true), FOCUS_AFTER_MS)
     }
     const onMove = (e: PointerEvent) => e.clientY < HEADER_ZONE_PX && wake()
-    const onKey = (e: KeyboardEvent) => (e.key === '?' || e.key === 'ArrowLeft') && wake()
+    const onKey = (e: KeyboardEvent) => !typing(e.target) && wake()
     window.addEventListener('pointermove', onMove)
     window.addEventListener('keydown', onKey)
     return () => {

@@ -226,6 +226,32 @@ export function NumberField({
   )
 }
 
+/** Whole seconds since `active` turned on (0 while it's off): for saying more as a wait goes on. */
+export function useWaitSeconds(active: boolean): number {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    setSeconds(0)
+    if (!active) return
+    const start = Date.now()
+    const t = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => clearInterval(t)
+  }, [active])
+  return active ? seconds : 0
+}
+
+/** What a wait on Claude says as it goes on (NN/g's limits: past about 10 s people need to hear
+ * it's still working, and past a minute what happens to what they gave it). */
+export function waitingText(seconds: number, say: { now: string; slow: string; long: string }): string {
+  return seconds >= 60 ? say.long : seconds >= 10 ? say.slow : say.now
+}
+
+/** Marking an answer: what the wait says as it goes on. */
+export const MARKING = {
+  now: 'Marking your answer…',
+  slow: 'Still marking: longer answers take a little while.',
+  long: 'Still marking. Your answer is kept here: it can take a minute or two when Claude is busy.',
+}
+
 /** A quiet text button that copies `text` (code, a path, a file:lines reference), saying so briefly. */
 export function CopyText({ text, label = 'Copy', className }: { text: string; label?: string; className?: string }) {
   const [copied, copy] = useCopy(text)

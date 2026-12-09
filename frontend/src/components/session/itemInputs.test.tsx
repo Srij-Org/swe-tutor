@@ -73,3 +73,12 @@ describe('answer boxes', () => {
     expect(reasonKeys.className).toContain('opacity-40')
   })
 })
+
+describe('choices', () => {
+  it('are radios in a group, the picked one checked', () => {
+    render(<ItemInput item={item('mcq')} draft={{ choice: 1 }} setDraft={vi.fn()} disabled={false} topic={TOPIC} />)
+    const radios = screen.getAllByRole('radio')
+    expect(screen.getByRole('radiogroup', { name: 'Choices' })).toBeTruthy()
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(radios.map((_, i) => String(i === 1)))
+  })
+})

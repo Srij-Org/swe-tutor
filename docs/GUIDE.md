@@ -178,8 +178,16 @@ you were more sure than right.
   - Miss a lesson's question and the answer suggests one kind of help for that part (for example
     "Step through it"), which opens the lesson with that help.
   - Not on the phone.
-- **Not now** moves past a question and keeps it for another time, with anything you'd typed. **Bad question** removes one
-  that's broken or unclear (click twice). **Dispute** a mark you think is wrong, and it's checked again.
+- The bar at the top shows how far through you are, with about how many minutes are left. **Back** and **End** sit
+  beside it; the **⋯** menu holds the rest:
+  - **Not now** moves past a question and keeps it for another time, with anything you'd typed.
+  - **Bad question** removes one that's broken or unclear (choose it twice).
+  - **Keyboard shortcuts** lists every key.
+- **Dispute** a mark you think is wrong, and it's checked again.
+- Marking usually takes a few seconds. If it takes longer, the page says it's still marking, and your answer stays on
+  screen.
+- After a wrong or partly right answer, **Continue** (and `Enter`) wait a second and a half, so you read why before
+  moving on. A right answer moves on at once.
 
 ### Keyboard
 
@@ -489,8 +497,8 @@ sessions add a couple of them on Python topics you've learned, until they go bet
 **Taking it slower** in Progress (where **Back to the usual pace** un-flags one), and marked 🐢 in
 your Obsidian notes.
 
-**A question is wrong.** Use **Dispute** after it's marked. If it's broken, choose **Bad question**
-(click twice) to remove it.
+**A question is wrong.** Use **Dispute** after it's marked. If it's broken, choose **Bad question** in the **⋯** menu
+(twice) to remove it.
 
 **I missed a few days.** Nothing is lost. Reviews pile up a little; a 15-minute minimum day clears
 the most urgent ones first.

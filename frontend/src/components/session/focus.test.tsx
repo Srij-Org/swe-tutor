@@ -26,4 +26,21 @@ describe('focus mode', () => {
     rerender({ on: false }) // answered
     expect(result.current).toBe(false)
   })
+
+  it('wakes for the keyboard too: any key outside an answer box, but not typing the answer', () => {
+    vi.useFakeTimers()
+    const box = document.createElement('textarea')
+    document.body.appendChild(box)
+    const { result } = renderHook(() => useFocusMode(true))
+    act(() => vi.advanceTimersByTime(FOCUS_AFTER_MS))
+    act(() => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }))
+    })
+    expect(result.current).toBe(true) // typing the answer keeps the quiet
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(result.current).toBe(false)
+    box.remove()
+  })
 })
