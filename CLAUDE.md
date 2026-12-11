@@ -19,7 +19,8 @@ know well. Write prompts, code and tests for any learner, with no one person's b
 | `src/swe_tutor/runner/` | Runs Python/shell answers sandboxed, checks maths with sympy |
 | `src/swe_tutor/vault/` | Obsidian notes (`notes.py` templates, `writer.py` marker blocks) |
 | `src/swe_tutor/db/` | `models.py`, `settings_store.py` (defaults, incl. per-purpose models), `private.py`, `leases.py` |
-| `curriculum/` | Subjects (`subjects.py`, `check.py`, `misbeliefs.py`; others in `subjects/`), YAML tracks, concepts, projects (format: curriculum/README.md) |
+| `src/swe_tutor/curriculum/` | Curriculum code: `subjects.py`, `check.py`, `misbeliefs.py`, `loader.py`, `depth.py` |
+| `curriculum/` | Curriculum data: YAML tracks, concepts, projects; other subjects in `subjects/` (format: curriculum/README.md) |
 | `frontend/src/` | Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router 8: `pages/`, `components/`, `brain/`, `api.ts` |
 
 Stack: Python 3.13 with uv, SQLAlchemy 2 + Alembic, SQLite at `data/tutor.db` (gitignored; Postgres
@@ -28,7 +29,14 @@ for the phone). Frontend uses pnpm.
 ## Every task
 
 - Dev scripts and tests use temp `TUTOR_DATA_DIR` / `TUTOR_VAULT_DIR` paths, away from the real data
-  dir and the real vault (`~/Documents/Obsidian/SWE Brain`).
+  dir and the real vault (`~/Documents/Obsidian/SWE Brain`). `.env` may point `TUTOR_DATABASE_URL` at
+  the shared phone database (Supabase), so a dev server or script also sets `TUTOR_DATABASE_URL`,
+  `SUPABASE_SESSION_URL` and `ANTHROPIC_API_KEY` empty and `TUTOR_VAULT_GIT_DIR` to a temp path
+  (`make dev` does none of this). `.claude/launch.json` `api-check` (+ `frontend-check`,
+  `phone-check`) does it; replace its temp paths with your own. Tests need nothing: conftest's
+  autouse `offline` fixture does it for them.
+- `db.base.init_engine` migrates by default: pass `migrate=False` when reading or backing up a real
+  database (the Mac app is what migrates the shared one).
 - Claude calls go only through `llm/client.py` (per-purpose model routing, cost log, budget,
   server-side refusal fallbacks). Defaults: Sonnet 5.5 for routine work, Opus 5.5 for judgement.
   With `claude_backend: "subscription"` (Mac only) the same calls run Claude Code on the learner's
@@ -64,8 +72,15 @@ for the phone). Frontend uses pnpm.
 `make test` (pytest in parallel via pytest-xdist, then vitest; keep it fast and offline, and keep each
 test independent: no shared files, ports or state outside `tmp_path` and the conftest fixtures; `-n0`
 runs pytest in one process, for a debugger), `make check` (ruff + tsc + tests),
-`make build`, `make dev` (API :8765 with reload + Vite :5173). CI is local: `make check` on the Mac
-gates every pull request, which is merged as soon as it passes. GitHub Actions run only by hand
+`make build`, `make dev` (API :8765 with reload + Vite :5173). One test: `uv run pytest
+tests/test_x.py::test_name` or `pnpm -C frontend exec vitest run <file>`. `make test-live` (`-m live`)
+calls the real API and costs money; run it only when asked. Pytest fixtures (`tests/conftest.py`):
+`db`, `graph`, `fake_llm` (fakes `llm.structured` and question writing); use them, don't rebuild them.
+Ruff checks but `make check` doesn't enforce `ruff format`; keep diffs to the lines you change.
+
+The default branch is `initial-build` (no `main`); branch from it and open PRs against it.
+CI is local: run `make check`, then open the pull request and merge it as soon as it passes.
+GitHub Actions run only by hand
 (`.github/workflows/test.yml`, `installer.yml`), so pull requests spend no Actions minutes. Frontend tests sit beside the code
 (`frontend/src/**/*.test.ts(x)`, jsdom, fixtures in `src/test/`): pure logic, and components driven
 like a user (keys, clicks) against a faked `fetch`. A new page, step type or question kind gets one.
@@ -109,7 +124,9 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   (`notes.aliased(..., in_table=True)`).
 - **Open-book questions** (`llm/open_book.py`): `Item.data["open_book"]` holds a reference card that
   never contains the answer. Judged in `generate.store_items`; interview, codebase, drill and phone
-  questions are never judged, and `phone_fit` keeps open-book ones off the phone.
+  questions are never judged, and `phone_fit` keeps open-book ones off the phone. The `open-book` and
+  `grading-audit` skills (`.claude/skills/`) do this judging, and audit answer marking, in a Claude
+  Code session instead of with API credits.
 
 ## Phone (docs/PHONE.md)
 
@@ -120,6 +137,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Pages keep a fixed query count (`tests/test_query_budget.py`): on Postgres each query is a round trip.
 - Phone reviews are `review` steps with `phone: True` in `pocket` sessions; their questions pass
   `generate.phone_fit`.
+- Deploys are by hand (`vercel deploy --prod`). When a migration has landed, restart the Mac app
+  first so it migrates the shared database, then deploy.
 
 ## Interviews (docs/INTERVIEWS.md, `engine/interview.py`)
 
@@ -180,7 +199,7 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 
 - A `useMutation` whose error is drawn beside its button sets `meta: { inline: true }` (otherwise a
   failure raises an island message); page-level query errors use `PageError` with `onRetry`.
-- Overlays use `Dialog` (`ui.tsx`); shortcut handlers use `typing()`/`acting()` (`focus.ts`).
+- Overlays use `Dialog` (`components/ui.tsx`); shortcut handlers use `typing()`/`acting()` (`focus.ts`).
 - The guide (`/guide`, `guide/sections.ts`) and docs/GUIDE.md "How to use it well" say the same things
   (`tests/test_guide.py`); a learning feature worth explaining gets a section, and a `WhyLink` beside it.
 - Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a
