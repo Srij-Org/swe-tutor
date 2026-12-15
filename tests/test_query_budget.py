@@ -144,6 +144,19 @@ def test_pages_make_a_fixed_number_of_queries(client, tmp_path):
         assert big[path] <= small[path] + 2, f"{path} grows with history: {small[path]} -> {big[path]} queries"
 
 
+def test_an_open_custom_session_stays_within_the_budget(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.engine import custom
+
+    _seed(4)
+    with session_scope() as db:
+        custom.start(db, ["db-sql-basics"], [], 180)
+    for path in ("/api/pulse", "/api/today"):
+        r = client.get(path)
+        assert r.json()["open_session"]["goal"]["left"] > 2
+        assert int(r.headers["X-DB-Queries"]) <= BUDGETS[path], path
+
+
 # What the free Supabase plan meters is egress: every byte a query returns. Columns that hold an
 # answer, its feedback or a question's text are most of the database, and these are asked for all
 # the time (the menu every few minutes, the status bar), so they read only small columns. (A whole

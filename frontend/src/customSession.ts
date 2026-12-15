@@ -3,6 +3,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { api, type CustomChoice, type CustomStyle } from './api'
+import { plural } from './text'
 
 export const CUSTOM_MINUTES_KEY = 'tutor.customMinutes'
 export const CUSTOM_MIN = 10
@@ -25,6 +26,12 @@ export function duration(minutes: number): string {
   const h = Math.floor(rounded / 60)
   const m = rounded % 60
   return m ? `${h} h ${m} min` : `${h} h`
+}
+
+/** How far a custom session is, by its goal's levels: it queues only the next one or two, so its
+ * step count says nothing about the whole. */
+export function goalText(goal: { total: number; left: number }): string {
+  return `${goal.total - goal.left} of ${plural(goal.total, 'level')} learned`
 }
 
 /** Starting a custom session: POST /sessions/custom, then open it. */

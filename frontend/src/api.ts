@@ -387,7 +387,7 @@ export type LevelProgress =
 
 /** One stretch of what's left in a session (engine session.outlook). */
 export type OutlookBlock = {
-  kind: 'new' | 'practice' | 'review' | 'retry' | 'coding' | 'leetcode' | 'build' | 'other'
+  kind: 'new' | 'check' | 'practice' | 'review' | 'retry' | 'coding' | 'leetcode' | 'build' | 'other'
   topic_id: string | null
   name: string | null
   level: number | null

@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { ListOrdered, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { OutlookBlock } from '../../api'
+import { duration } from '../../customSession'
 import { typing } from '../../focus'
 import { plural } from '../../text'
 import { Badge, Button, Dialog } from '../ui'
@@ -13,6 +14,8 @@ export function blockText(b: OutlookBlock): string {
   switch (b.kind) {
     case 'new':
       return `New: ${b.name}${lvl} (${b.lesson ? `lesson + ${qs}` : qs})`
+    case 'check':
+      return `Quick check on ${b.name}`
     case 'practice':
       return `${plural(b.questions, 'more question')} on ${b.name}${lvl}`
     case 'review':
@@ -31,7 +34,7 @@ export function blockText(b: OutlookBlock): string {
 }
 
 /** The rest of the session in one quiet line ("Next: … · then …"); P or Plan shows all of it. */
-export function SessionOutlook({ outlook }: { outlook?: OutlookBlock[] }) {
+export function SessionOutlook({ outlook, custom }: { outlook?: OutlookBlock[]; custom?: boolean }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -71,7 +74,7 @@ export function SessionOutlook({ outlook }: { outlook?: OutlookBlock[] }) {
           <kbd aria-hidden className="ml-0.5 leading-tight">P</kbd>
         </button>
       )}
-      {open && <PlanDialog outlook={outlook} onClose={() => setOpen(false)} />}
+      {open && <PlanDialog outlook={outlook} custom={custom} onClose={() => setOpen(false)} />}
     </div>
   )
 }
@@ -83,6 +86,8 @@ export function blockParts(b: OutlookBlock): { kind: string; title: string; leve
   switch (b.kind) {
     case 'new':
       return named('New', b.lesson ? `lesson + ${qs}` : qs)
+    case 'check':
+      return named('Check', `${qs}: pass and its lessons are skipped`)
     case 'practice':
       return named('Practice', plural(b.questions, 'more question'))
     case 'review':
@@ -100,7 +105,7 @@ export function blockParts(b: OutlookBlock): { kind: string; title: string; leve
   }
 }
 
-function PlanDialog({ outlook, onClose }: { outlook: OutlookBlock[]; onClose: () => void }) {
+function PlanDialog({ outlook, custom, onClose }: { outlook: OutlookBlock[]; custom?: boolean; onClose: () => void }) {
   const minutes = outlook.reduce((m, b) => m + b.minutes, 0)
   const questions = outlook.reduce((n, b) => n + b.questions, 0)
   let elapsed = 0
@@ -112,7 +117,7 @@ function PlanDialog({ outlook, onClose }: { outlook: OutlookBlock[]; onClose: ()
             <ListOrdered className="h-4 w-4 text-accent" aria-hidden /> The rest of this session
           </h2>
           <p className="mt-1 text-xs text-muted tabular-nums">
-            {plural(outlook.length, 'stretch', 'stretches')} · {plural(questions, 'question')} · about {minutes} min after this step
+            {plural(outlook.length, 'stretch', 'stretches')} · {plural(questions, 'question')} · about {duration(minutes)} after this step
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close">
@@ -143,8 +148,8 @@ function PlanDialog({ outlook, onClose }: { outlook: OutlookBlock[]; onClose: ()
               </div>
               {b.minutes > 0 && (
                 <div className="shrink-0 pt-0.5 text-right tabular-nums">
-                  <p className="text-compact text-text">~{b.minutes} min</p>
-                  <p className="text-micro text-muted">{elapsed} min in</p>
+                  <p className="text-compact text-text">~{duration(b.minutes)}</p>
+                  <p className="text-micro text-muted">{duration(elapsed)} in</p>
                 </div>
               )}
             </li>
@@ -152,7 +157,10 @@ function PlanDialog({ outlook, onClose }: { outlook: OutlookBlock[]; onClose: ()
         })}
       </ol>
       <p className="border-t border-border px-5 py-3 text-xs text-muted">
-        It changes as you answer: a miss adds a retry, and a level you learn drops its remaining questions. Press P or Esc to close.
+        {custom
+          ? 'It changes as you answer: a check you pass skips its lessons, and the time saved can add more levels. The session runs until these are learned, or you end it.'
+          : 'It changes as you answer: a miss adds a retry, and a level you learn drops its remaining questions.'}{' '}
+        Press P or Esc to close.
       </p>
     </Dialog>
   )

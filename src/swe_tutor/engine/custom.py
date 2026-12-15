@@ -176,6 +176,33 @@ def _extend_goal(db: Session, graph: Graph, c: dict[str, Any], edges: dict[str, 
     c["need"] = {**whole.need, **c["need"]}
 
 
+def remaining(c: dict[str, Any], edges: dict[str, int]) -> list[dict[str, Any]]:
+    """The goal's levels neither learned nor dropped, in order."""
+    dropped = {(d["topic_id"], d["level"]) for d in c["dropped"]}
+    return [
+        g for g in c["goal"] if edges.get(g["topic_id"], 0) < g["level"] and (g["topic_id"], g["level"]) not in dropped
+    ]
+
+
+def ahead(s: StudySession, edges: dict[str, int]) -> list[dict[str, Any]]:
+    """The goal's levels still to come after what's queued (`refill` queues only the next one or
+    two), for showing the whole session. `check`: its topic is checked first, if it hasn't been."""
+    c = s.state["custom"]
+    current = s.state.get("current")
+    # A check is on a topic before any of its levels is queued: those are still to come.
+    queued = {(st.get("topic_id"), st.get("level")) for st in [*s.state.get("queue", []), *([current] if current else [])]
+              if st["type"] != "testout"}
+    seen = set(c["checked"])
+    out = []
+    for g in remaining(c, edges):
+        topic_id, level = g["topic_id"], g["level"]
+        if (topic_id, level) in queued or c["blocks"].get(f"{topic_id}:{level}", 0) >= BLOCKS_PER_LEVEL:
+            continue
+        out.append({"topic_id": topic_id, "level": level, "check": topic_id in c["need"] and topic_id not in seen})
+        seen.add(topic_id)
+    return out
+
+
 def refill(db: Session, graph: Graph, s: StudySession) -> None:
     """With the queue empty: queue the next goal levels you can start (up to QUEUE_BLOCKS, on
     different topics, alternating from the last). Nothing queued ends the session."""
@@ -189,11 +216,7 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
     pinned = (built["topic_id"], built["level"]) if built else None
     if not built:
         _extend_goal(db, graph, c, edges)
-    dropped = {(d["topic_id"], d["level"]) for d in c["dropped"]}
-    remaining = [
-        g for g in c["goal"] if edges.get(g["topic_id"], 0) < g["level"] and (g["topic_id"], g["level"]) not in dropped
-    ]
-    for g in remaining:
+    for g in remaining(c, edges):
         key = (g["topic_id"], g["level"])
         why = (
             "resting"
@@ -202,14 +225,13 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
             if c["blocks"].get(f"{key[0]}:{key[1]}", 0) >= BLOCKS_PER_LEVEL
             else None
         )
-        if why and key not in dropped:
+        if why:
             c["dropped"].append({"topic_id": key[0], "level": key[1], "why": why})
-            dropped.add(key)
-    remaining = [g for g in remaining if (g["topic_id"], g["level"]) not in dropped]
-    c["left"] = len(remaining)
+    left = remaining(c, edges)
+    c["left"] = len(left)
     ready = [
         g
-        for g in remaining
+        for g in left
         if g["level"] == edges.get(g["topic_id"], 0) + 1 and not missing_prereqs(graph, edges, g["topic_id"])
     ]
     chosen: list[dict[str, Any]] = []

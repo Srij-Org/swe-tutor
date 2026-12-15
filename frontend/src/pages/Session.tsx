@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, Ban, Bot, CheckCircle2, Coffee, Flag, Keyboard, MoreHorizontal, SkipForward, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { duration, goalText } from '../customSession'
 import { useTitle } from '../title'
 import { api, ApiError, type AnswerResult, type PastStep, type SessionSummary, type Step, type StepInfo } from '../api'
 import { InterviewStep } from '../components/session/InterviewStep'
@@ -449,7 +450,7 @@ export function SessionPage() {
         ? `> mock interview ${sessionId} · ${step.progress.mock.minutes} min · ready`
         : inDrill(step)
         ? `> interview drill ${sessionId} · open-ended · ready`
-        : `> session ${sessionId} · ${step.progress.total} steps${step.progress.minutes_left ? ` · ~${step.progress.minutes_left} min` : ''} · ready`
+        : `> session ${sessionId} · ${step.progress.goal ? plural(step.progress.goal.total, 'level') : `${step.progress.total} steps`}${step.progress.minutes_left ? ` · ~${duration(step.progress.minutes_left)}` : ''} · ready`
       : null
   const backLabel = step?.type === 'item' ? 'Back to current question' : step?.type === 'lesson' ? 'Back to the lesson' : 'Back to where you were'
 
@@ -516,8 +517,9 @@ export function SessionPage() {
               <>
                 <ProgressBar value={progress.goal.total ? (progress.goal.total - progress.goal.left) / progress.goal.total : 0} label="Goal progress" />
                 <p className="mt-1 text-xs text-muted">
-                  {progress.goal.total - progress.goal.left} of {plural(progress.goal.total, 'level')} learned · runs until they are, or you end it
+                  {goalText(progress.goal)}{progress.minutes_left > 0 && ` · about ${duration(progress.minutes_left)} left`}
                 </p>
+                {step?.type !== 'complete' && <SessionOutlook outlook={progress.outlook} custom />}
               </>
             ) : progress && (
               <>

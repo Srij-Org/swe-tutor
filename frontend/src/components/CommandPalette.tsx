@@ -6,6 +6,7 @@ import { ArrowLeftRight, CornerDownLeft, Crosshair, Play, Search } from 'lucide-
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Pulse } from '../api'
+import { goalText } from '../customSession'
 import { savedLength } from '../sessionLength'
 import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
@@ -88,7 +89,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
     const openSession = today.data?.open_session
     const all: Entry[] = [
       openSession
-        ? { id: 'resume', group: 'Actions', label: 'Resume your session', hint: `step ${openSession.done + 1} of ~${openSession.total}`, icon: Play, run: go(`/session/${openSession.id}`) }
+        ? { id: 'resume', group: 'Actions', label: 'Resume your session', hint: openSession.goal ? goalText(openSession.goal) : `step ${openSession.done + 1} of ~${openSession.total}`, icon: Play, run: go(`/session/${openSession.id}`) }
         : {
             id: 'start',
             group: 'Actions',

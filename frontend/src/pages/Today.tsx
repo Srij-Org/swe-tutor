@@ -10,6 +10,7 @@ import { soYouCan } from '../components/session/Catchup'
 import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
+import { duration, goalText } from '../customSession'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
 import { plural } from '../text'
 import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, LinkButton, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StreakFlame, Tip, useTwoStep } from '../components/ui'
@@ -236,10 +237,13 @@ export function TodayPage() {
                   <ArrowUpRight className="h-7 w-7 shrink-0 text-accent transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </button>
                 <p className="mt-2 text-sm text-muted">
-                  Your {t.open_session.kind} session: step {t.open_session.done + 1} of ~{t.open_session.total}
-                  {t.open_session.minutes_left > 0 && `, about ${t.open_session.minutes_left} min left`}.
+                  Your {t.open_session.kind} session:{' '}
+                  {t.open_session.goal ? goalText(t.open_session.goal) : `step ${t.open_session.done + 1} of ~${t.open_session.total}`}
+                  {t.open_session.minutes_left > 0 && `, about ${duration(t.open_session.minutes_left)} left`}.
                 </p>
-                <ProgressBar className="mt-3" value={t.open_session.total ? t.open_session.done / t.open_session.total : 0} label="Open session progress" />
+                <ProgressBar className="mt-3" value={t.open_session.goal
+                  ? (t.open_session.goal.total - t.open_session.goal.left) / t.open_session.goal.total
+                  : t.open_session.total ? t.open_session.done / t.open_session.total : 0} label="Open session progress" />
                 <div className="mt-5 flex flex-wrap items-center gap-2">
                   <LengthPicker minutes={minutes} onChoose={chooseLength} />
                   <Button

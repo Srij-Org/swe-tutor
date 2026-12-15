@@ -179,7 +179,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "interviews": interview.today_cards(db, applications),
         # Codebases you're studying, each with a Study button (engine/codebase.py).
         "codebases": [codebase.summary(db, graph, r, edges) for r in codebase.active(db)] if not cloud() else [],
-        "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
+        "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session, edges)}
         if open_session
         else None,
         "diagnosed_tracks": diagnosed,
@@ -250,7 +250,7 @@ def pulse(db: Session = Depends(get_db)) -> dict[str, Any]:
         "minutes_this_week": stats.minutes_this_week(db),
         "weekly_target_minutes": get_setting(db, "weekly_target_minutes"),
         "onboarded": bool(get_setting(db, "onboarded")),
-        "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session)}
+        "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session, edges)}
         if open_session
         else None,
         "ready": len(ready),  # topics you could start or take further now

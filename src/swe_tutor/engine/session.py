@@ -1917,7 +1917,9 @@ def minutes_left(s: StudySession) -> int:
     return round(sum(minutes(st) for st in left))
 
 
-def _progress(s: StudySession) -> dict[str, Any]:
+def _progress(s: StudySession, edges: dict[str, int] | None = None) -> dict[str, Any]:
+    """How far a session is. A custom one needs `edges` (mastery.topic_edges): only its next levels
+    are queued, so what's left comes from its goal."""
     if s.kind == "diagnostic":
         d = s.state["diagnostic"]
         return {
@@ -1930,9 +1932,12 @@ def _progress(s: StudySession) -> dict[str, Any]:
     remaining = len(s.state.get("queue", [])) + (1 if s.state.get("current") else 0)
     out = {"done": done, "total": done + remaining, "minutes_left": minutes_left(s), "past": len(_past(s)),
            "tally": tally(s)}
-    if s.kind == "custom":  # planned a block at a time: how many of its goal's levels are left
-        c = s.state["custom"]
-        out["goal"] = {"total": len(c["goal"]), "left": c.get("left", len(c["goal"]))}
+    if s.kind == "custom" and s.state["custom"]["goal"]:  # (a refresher of a built lesson has none)
+        from swe_tutor.engine import custom
+
+        c, edges = s.state["custom"], edges or {}
+        out["goal"] = {"total": len(c["goal"]), "left": len(custom.remaining(c, edges))}
+        out["minutes_left"] += round(sum(custom.level_minutes(g["level"], g["check"]) for g in custom.ahead(s, edges)))
     from swe_tutor.engine import mock
 
     if mock.running(s):
@@ -1971,7 +1976,7 @@ def level_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
 # The families a session's remaining steps are summed up in ("what's next").
 OUTLOOK_FAMILY = {
     "pretest": "new", "lesson": "new", "try_first": "new",
-    "practice": "practice", "check": "practice", "explain": "practice", "testout": "practice",
+    "practice": "practice", "check": "practice", "explain": "practice", "testout": "check",
     "review": "review", "recall": "review",
     "retest": "retry", "retry": "retry", "remediation": "retry",
     "coding": "coding", "leetcode": "leetcode", "build": "build",
@@ -1980,11 +1985,12 @@ QUESTION_TYPES = {"pretest", "try_first", "practice", "check", "review", "recall
                   "coding", "testout"}
 
 
-def outlook(db: Session, graph: Graph, s: StudySession) -> list[dict[str, Any]]:
+def outlook(db: Session, graph: Graph, s: StudySession, edges: dict[str, int] | None = None) -> list[dict[str, Any]]:
     """The rest of a session after the step on screen, summed up in blocks for the "what's next"
     line: a new topic (its lesson and questions), more questions on a level, a run of reviews, a
     retry, coding, a build. Practice on levels learned since the plan is left out (`current`
-    drops it). An estimate: answers change what comes next, so it's recomputed after each one."""
+    drops it). A custom session's goal carries on past its queue, so the levels after it follow
+    (`edges` given). An estimate: answers change what comes next, so it's recomputed after each one."""
     queue = list(s.state.get("queue", []))
     ids = {st["topic_id"] for st in queue if st.get("topic_id")}
     learned = {
@@ -2015,6 +2021,20 @@ def outlook(db: Session, graph: Graph, s: StudySession) -> list[dict[str, Any]]:
         last["questions"] += st["type"] in QUESTION_TYPES
         last["lesson"] = last["lesson"] or st["type"] == "lesson"
         last["minutes"] += _step_minutes(st)
+    if s.kind == "custom" and edges is not None:
+        from swe_tutor.engine import custom
+
+        for g in custom.ahead(s, edges):
+            if g["topic_id"] not in graph.topics:
+                continue
+            base = {"topic_id": g["topic_id"], "name": graph.topics[g["topic_id"]].name, "level": g["level"]}
+            if g["check"]:
+                blocks.append({**base, "kind": "check", "level": s.state["custom"]["need"][g["topic_id"]],
+                               "questions": TESTOUT_QUESTIONS, "lesson": False,
+                               "minutes": TESTOUT_QUESTIONS * STEP_MINUTES["practice"]})
+            # The question before a new topic's first lesson, then practice (custom.level_minutes).
+            blocks.append({**base, "kind": "new", "questions": 3 + (g["level"] == 1), "lesson": True,
+                           "minutes": custom.level_minutes(g["level"])})
     for b in blocks:
         b["minutes"] = round(b["minutes"])
     return blocks
@@ -2037,10 +2057,11 @@ def study_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
     on (`level`) and the rest of the session summed up (`outlook`)."""
     from swe_tutor.engine import mock
 
-    out = _progress(s)
+    edges = mastery.topic_edges(db) if s.kind == "custom" else None
+    out = _progress(s, edges)
     out["level"] = level_progress(db, graph, s, step)
     if s.kind not in ("diagnostic", "interview") and not mock.running(s):
-        out["outlook"] = outlook(db, graph, s)
+        out["outlook"] = outlook(db, graph, s, edges)
     return out
 
 
