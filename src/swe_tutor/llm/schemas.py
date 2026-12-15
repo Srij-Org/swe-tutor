@@ -362,6 +362,27 @@ class CodeReview(BaseModel):
         description="1-3 notes on the writing: commit messages, README, docstrings, comments and the build log")
 
 
+class SuggestedLesson(BaseModel):
+    """A lesson worth building after a code review: on an existing topic, or a new one."""
+
+    points: list[int] = Field(description="Numbers of the review points it comes from (at least one)")
+    already_suggested: int | None = Field(description="Id of a listed suggestion for the same gap; null if none")
+    title: str = Field(description="The skill, 2-8 plain words")
+    why: str = Field(description="1-2 sentences to the learner; never quotes their code, files or names")
+    covers: list[str] = Field(description="2-4 short lines: what the lesson would teach")
+    topic_id: str = Field(description="The existing topic that teaches it; '' if none does")
+    level: int = Field(description="The depth level, 1-5, that would fix the gap; 1 for a new topic")
+    new_track_id: str = Field(description="For a new topic: the track it belongs in; otherwise ''")
+    new_name: str = Field(description="For a new topic: its name; otherwise ''")
+    new_summary: str = Field(description="For a new topic: one sentence on what it covers; otherwise ''")
+    new_key_terms: list[str] = Field(description="For a new topic: 2-5 key terms; otherwise []")
+    new_prereq_ids: list[str] = Field(description="For a new topic: existing topics it builds on; otherwise []")
+
+
+class SuggestedLessons(BaseModel):
+    lessons: list[SuggestedLesson] = Field(description="0-3 suggestions, most useful first")
+
+
 class RequiredBy(BaseModel):
     id: str = Field(description="An existing topic (or another proposal) that builds on the new one")
     level: int = Field(description="The depth of the new topic it needs: 1 or 2")

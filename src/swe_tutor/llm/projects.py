@@ -1,6 +1,7 @@
 """Project proposals and milestone code reviews."""
 
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -157,7 +158,8 @@ def review_milestone(db: Session, graph: Graph, milestone: Milestone, repo_path:
         f"Commit messages, newest first:\n{commits or '(none: not a git repo, or no commits yet)'}\n\nCode:\n{code}"
     )
     review = llm.structured("code_review", prompts.CODE_REVIEWER, prompt, CodeReview)
-    milestone.review = review.model_dump()
+    # reviewed_at tells this review from the milestone's last one (llm/lesson_suggestions.py).
+    milestone.review = review.model_dump() | {"reviewed_at": datetime.now(UTC).isoformat()}
     milestone.notes = notes
     project.repo_path = repo_path
     if review.passed:

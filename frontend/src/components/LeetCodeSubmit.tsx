@@ -2,11 +2,12 @@ import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import type { LeetCodeProblem } from '../api'
 import { useDraft } from '../drafts'
+import { ReviewLessons } from './LessonSuggestions'
 import { Markdown } from './Markdown'
 import { Button, ErrorBox } from './ui'
 
 export type LeetCodeBody = { code: string; minutes: number | null; used_help: boolean }
-export type LeetCodeReview = { review: { score: number; feedback: string; verdict: string }; next_resolve: string }
+export type LeetCodeReview = { review: { score: number; feedback: string; verdict: string }; next_resolve: string; submission_id?: number }
 
 /** Paste a solution written on LeetCode and get it reviewed: on Practice → LeetCode and in a
  * session's LeetCode step. `post` sends it; `actions` sit beside "Get review" (Cancel, Not today);
@@ -83,6 +84,7 @@ export function LeetCodeResult({ result, children }: { result: LeetCodeReview; c
       <p className="text-sm text-muted">
         Re-solve from scratch around {new Date(result.next_resolve).toLocaleDateString()}.
       </p>
+      {result.submission_id != null && <ReviewLessons kind="leetcode" id={result.submission_id} fresh />}
       {children}
     </div>
   )

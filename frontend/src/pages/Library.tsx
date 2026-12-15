@@ -4,6 +4,7 @@ import { BookOpen, CalendarClock, Check, ChevronRight, Code2, ExternalLink, Hist
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, CORRECT_SCORE, isShortResource, PARTLY_SCORE, type LeetCodeLock, type LeetCodeProblem, type LeetCodeSubmission, type Resource } from '../api'
+import { ReviewLessons } from '../components/LessonSuggestions'
 import { LeetCodeSubmit, type LeetCodeReview } from '../components/LeetCodeSubmit'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
@@ -418,6 +419,7 @@ function PastReview({ sub, nth, open }: { sub: LeetCodeSubmission; nth: number; 
         {sub.review.feedback && <Markdown>{sub.review.feedback}</Markdown>}
         <ReviewList title="What it missed" items={missing} />
         <ReviewList title="Misconceptions" items={misconceptions} />
+        <ReviewLessons kind="leetcode" id={sub.id} checked={sub.review.lessons_checked} />
         {sub.code && (
           <div>
             <p className="text-sm font-medium">Your solution</p>

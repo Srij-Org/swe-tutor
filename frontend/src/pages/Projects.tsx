@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { Markdown } from '../components/Markdown'
+import { ReviewLessons } from '../components/LessonSuggestions'
 import { WriteItDown } from '../components/projects/WriteItDown'
 import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, PAGE, PageError, PageHeader, ProgressBar, Ring, SectionHeader, useTwoStep } from '../components/ui'
 
@@ -272,7 +273,7 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
   const [notes, setNotes] = useState(m.notes)
   const review = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post(`/milestones/${m.id}/review`, { repo_path: repo, notes }),
+    mutationFn: () => api.post<{ review: Milestone['review'] }>(`/milestones/${m.id}/review`, { repo_path: repo, notes }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
   const status = useMutation({
@@ -351,6 +352,15 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
                 </>
               )}
             </div>
+          )}
+          {r.summary && (
+            <ReviewLessons
+              kind="milestone"
+              id={m.id}
+              checked={r.lessons_checked}
+              fresh={!!r.reviewed_at && review.data?.review?.reviewed_at === r.reviewed_at}
+              version={r.reviewed_at}
+            />
           )}
           {m.notes && (m.status === 'done' || r.summary) && (
             <div className="text-sm">

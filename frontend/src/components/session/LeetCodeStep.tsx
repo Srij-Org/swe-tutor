@@ -53,7 +53,7 @@ export function LeetCodeStep({
         <ExternalLink className="h-4 w-4" aria-hidden /> Open {problem.title} on LeetCode
       </a>
       {step.review && step.next_resolve ? (
-        <LeetCodeResult result={{ review: step.review, next_resolve: step.next_resolve }}>{next}</LeetCodeResult>
+        <LeetCodeResult result={{ review: step.review, next_resolve: step.next_resolve, submission_id: step.submission_id }}>{next}</LeetCodeResult>
       ) : (
         <LeetCodeSubmit
           problem={problem}
@@ -61,7 +61,7 @@ export function LeetCodeStep({
             const after = await api.post<Step>(`/sessions/${sessionId}/leetcode`, body)
             const s = after.type === 'leetcode' ? after.step : null
             if (!s?.review || !s.next_resolve) throw new Error('The review did not come back: try again.')
-            return { review: s.review, next_resolve: s.next_resolve }
+            return { review: s.review, next_resolve: s.next_resolve, submission_id: s.submission_id }
           }}
           actions={
             <Button variant="ghost" onClick={onSkip}>

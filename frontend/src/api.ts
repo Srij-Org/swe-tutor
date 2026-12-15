@@ -542,6 +542,7 @@ export type StepInfo = {
   resolve?: boolean
   review?: { score: number; feedback: string; verdict: string }
   next_resolve?: string
+  submission_id?: number
   /** The coding block's stage. */
   stage?: 'predict' | 'modify' | 'make'
   /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
@@ -1002,7 +1003,7 @@ export type LeetCodeSubmission = {
   code: string
   minutes: number | null
   used_help: boolean
-  review: { score?: number; verdict?: string; feedback?: string; rubric_hits?: string[]; missing?: string[]; misconceptions?: string[] }
+  review: { score?: number; verdict?: string; feedback?: string; rubric_hits?: string[]; missing?: string[]; misconceptions?: string[]; lessons_checked?: boolean }
   submitted_at: string
 }
 
@@ -1074,9 +1075,28 @@ export type Milestone = {
     acceptance_met?: boolean[]
     passed?: boolean
     writing?: string[]
+    reviewed_at?: string
+    /** It's been read for lessons worth building. */
+    lessons_checked?: boolean
   }
   notes: string
   topics: { id: string; name: string }[]
+}
+
+/** A lesson worth building, found in a code review (GET /lesson-suggestions). `fit`: a topic to
+ * add, a level still to learn, or a refresher on one you've passed. */
+export type LessonSuggestion = {
+  id: number
+  title: string
+  covers: string[]
+  level: number
+  status: 'suggested' | 'built' | 'dismissed'
+  fit: 'new' | 'learn' | 'refresh'
+  topic: { id: string; name: string; edge: number } | null
+  new_topic: string | null
+  track: string
+  /** The reviews that showed it, oldest first. old: that milestone has been reviewed again since. */
+  sources: { kind: 'milestone' | 'leetcode'; id: number; title: string; why: string; points: number[]; old?: boolean }[]
 }
 
 export type Project = {

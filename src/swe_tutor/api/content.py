@@ -1,7 +1,7 @@
 """Knowledge map, topics, resources, LeetCode, projects and curriculum research."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
@@ -17,6 +17,7 @@ from swe_tutor.db.models import (
     Explanation,
     Item,
     LeetCodeProblem,
+    LessonSuggestion,
     Mastery,
     Milestone,
     Project,
@@ -27,7 +28,7 @@ from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import brain, hard, leetcode, mastery, progression, project_path, scheduler, slip
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
-from swe_tutor.llm import curriculum_research, projects, resources
+from swe_tutor.llm import curriculum_research, lesson_suggestions, projects, resources
 from swe_tutor.llm.schemas import TopicProposal
 from swe_tutor.vault import notes
 
@@ -437,6 +438,42 @@ def set_milestone_status(milestone_id: int, body: MilestoneStatus, db: Session =
     g = load_graph(db)
     notes.write_project_note(db, g, m.project)
     return _project(m.project, g)
+
+
+# ---------------------------------------------------------------- lessons worth building
+
+
+@router.get("/lesson-suggestions")
+def list_lesson_suggestions(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    return lesson_suggestions.as_dicts(db, load_graph(db))
+
+
+class SuggestFrom(BaseModel):
+    kind: Literal["milestone", "leetcode"]
+    id: int  # the milestone, or the LeetCode submission
+
+
+@router.post("/lesson-suggestions/check")
+def check_lesson_suggestions(body: SuggestFrom, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Suggest lessons from a review you've had. A review already read isn't read again."""
+    lesson_suggestions.check(db, body.kind, body.id)
+    return lesson_suggestions.as_dicts(db, load_graph(db))
+
+
+class SuggestionStatus(BaseModel):
+    status: Literal["suggested", "dismissed"]
+
+
+@router.post("/lesson-suggestions/{suggestion_id}/status")
+def set_lesson_suggestion_status(suggestion_id: int, body: SuggestionStatus,
+                                 db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Dismiss a suggestion, or bring a dismissed one back."""
+    row = db.get(LessonSuggestion, suggestion_id)
+    if row is None:
+        raise HTTPException(404, "Suggestion not found")
+    row.status = body.status
+    db.flush()
+    return lesson_suggestions.as_dicts(db, load_graph(db))
 
 
 # ---------------------------------------------------------------- curriculum research
