@@ -6,6 +6,7 @@ import { api, type LessonSuggestion } from '../api'
 import { useCurrentSubject } from '../subject'
 import { plural } from '../text'
 import { Badge, Button, Card, ErrorBox, SectionHeader } from './ui'
+import { WhyLink } from './WhyLink'
 
 const LIST = ['lesson-suggestions']
 const FIT = { new: 'New topic', learn: 'On your map', refresh: 'Refresher' }
@@ -75,12 +76,14 @@ export function LessonSuggestionsCard() {
   const list = useQuery({ queryKey: LIST, queryFn: () => api.get<LessonSuggestion[]>('/lesson-suggestions'), enabled: here })
   if (!here) return null
   const open = list.data?.filter((s) => s.status === 'suggested' || s.status === 'built') ?? []
+  const studied = list.data?.filter((s) => s.status === 'studied') ?? []
   return (
     <Card className="mt-6">
       <SectionHeader
         icon={GraduationCap}
         title="Lessons worth building"
         subtitle="Gaps your project and LeetCode reviews showed, and lessons you ask for. Nothing is written or added to your curriculum until you build one."
+        action={<WhyLink id="lessons-from-mistakes" />}
       />
       {list.error && <div className="mt-3"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>}
       <ul className="mt-2 divide-y divide-border text-sm">
@@ -88,6 +91,16 @@ export function LessonSuggestionsCard() {
           <Suggestion key={s.id} s={s} why={s.sources[s.sources.length - 1].why} from />
         ))}
       </ul>
+      {studied.length > 0 && (
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer font-medium">Studied ({studied.length})</summary>
+          <ul className="divide-y divide-border">
+            {studied.map((s) => (
+              <Suggestion key={s.id} s={s} why={s.sources[s.sources.length - 1].why} from />
+            ))}
+          </ul>
+        </details>
+      )}
       <AskForLesson />
     </Card>
   )
@@ -127,6 +140,30 @@ function AskForLesson() {
       {ask.isPending && <p role="status" className="text-muted">Finding where this fits in your curriculum…</p>}
       {ask.error && <ErrorBox error={ask.error} />}
     </form>
+  )
+}
+
+/** "Build on this": ask for the lessons that take a built one further. They join the suggestions on
+ * Plan, each to build or dismiss. */
+function BuildOn({ s }: { s: LessonSuggestion }) {
+  const qc = useQueryClient()
+  const extend = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<LessonSuggestion[]>(`/lesson-suggestions/${s.id}/extend`),
+    onSuccess: (list) => qc.setQueryData(LIST, list),
+  })
+  if (s.extended)
+    return (
+      <p className="mt-3 text-muted">
+        Lessons that build on this are on your <Link to="/plan" className="underline hover:text-accent">Plan</Link>.
+      </p>
+    )
+  return (
+    <div className="mt-3">
+      <Button size="sm" onClick={() => extend.mutate()} loading={extend.isPending} aria-label={`Build on ${s.title}`}>Build on this</Button>
+      {extend.isPending && <p role="status" className="mt-2 text-muted">Working out what comes next…</p>}
+      {extend.error && <ErrorBox error={extend.error} />}
+    </div>
   )
 }
 
@@ -228,8 +265,9 @@ function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?:
         ) : (
           <>{s.new_topic}, a new topic in {s.track}</>
         )}
-        {from && ` · from ${[...new Set(s.sources.map((x) => (x.kind === 'request' ? 'your request' : x.title)))].join(', ')}`}
+        {from && ` · from ${[...new Set(s.sources.map((x) => (x.kind === 'request' ? 'your request' : x.kind === 'follow_on' ? `your lesson “${x.title}”` : x.title)))].join(', ')}`}
       </p>
+      {s.status === 'suggested' && s.best_after.length > 0 && <p className="mt-2 text-muted">Best after: {s.best_after.join(', ')}. Build that first and this one links to it.</p>}
       {s.status === 'built' && s.checks_first > 0 && (
         <p className="mt-2 text-muted">
           Starts with a quick check on {plural(s.checks_first, 'topic')} it builds on, teaching only what you miss. You can stop and come back.
@@ -249,6 +287,7 @@ function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?:
           </Button>
         </div>
       ) : null}
+      {done && <BuildOn s={s} />}
       {(set.error ?? study.error) && <ErrorBox error={(set.error ?? study.error)!} />}
     </li>
   )

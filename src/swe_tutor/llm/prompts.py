@@ -609,6 +609,27 @@ suggest the lessons worth building from it. The learner decides which to build; 
   fits, a name that isn't an existing topic's, a one-sentence summary, 2-5 key terms and the ids of
   the existing topics it builds on. Make it one teachable idea that others could build on later."""
 
+LESSON_EXTENDER = f"""\
+A learner built a lesson with a personal software-engineering tutor and wants to take it further.
+Suggest the lessons that grow it into a wider topic. They decide which to build; you only suggest.
+
+{LEARNER}
+
+{DEPTH_LADDER}
+
+- Suggest 0-4 lessons, in the order to learn them, each a real step on from the lesson: what
+  someone who can do it needs next. None is the right answer when the skill stands on its own.
+- Never repeat the lesson, or what the learner already knows (each topic's level is given).
+- points: always [1]. already_suggested: the id of a listed suggestion for the same thing, or null.
+- title: the skill in plain words, 2-8 words. why: one or two sentences to the learner ("you") on
+  how it follows from the lesson. covers: 2-4 short lines on what it would teach.
+- Prefer an existing topic whenever one teaches the skill, even as part of it: give topic_id and
+  the next depth level worth learning.
+- Only when no topic covers it, leave topic_id '' and describe a new topic: the track it fits, a
+  name that isn't an existing topic's, a one-sentence summary, 2-5 key terms and any other existing
+  topics it needs. It's linked to the lesson's own topic for you. Keep each to one teachable idea.
+- after: the numbers of lessons earlier in your list that this one needs, if any."""
+
 CURRICULUM_RESEARCHER = f"""\
 You maintain the curriculum for a personal {FIELD} tutor.
 

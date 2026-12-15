@@ -12,7 +12,7 @@ from swe_tutor.engine import session as sess
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import generate, lesson_suggestions
 from swe_tutor.llm.client import LLMError
-from swe_tutor.llm.schemas import LessonContent, SuggestedLesson, SuggestedLessons
+from swe_tutor.llm.schemas import FollowOn, FollowOns, LessonContent, SuggestedLesson, SuggestedLessons
 
 TOPIC = "tool-test-design"
 
@@ -261,3 +261,87 @@ def test_a_gap_seen_again_after_its_lesson_is_suggested_afresh(db, monkeypatch):
     lesson_suggestions.ask(db, "tests")
     assert len(built.sources) == 2 and len(studied.sources) == 1
     assert [r["status"] for r in lesson_suggestions.as_dicts(db, load_graph(db))].count("suggested") == 1
+
+
+# ---------------------------------------------------------------- building on one
+
+
+def follow_on(after=(), **kw):
+    return FollowOn(**lesson(**kw).model_dump(), after=list(after))
+
+
+def new_one(name, after=(), **kw):
+    return follow_on(after, topic_id="", new_track_id="tooling", new_name=name, title=name, why=f"{name} comes next.", **kw)
+
+
+def further(monkeypatch, *found):
+    asked = []
+
+    def structured(purpose, system, prompt, output, **kw):
+        assert output is FollowOns
+        asked.append(prompt)
+        return FollowOns(lessons=list(found))
+
+    monkeypatch.setattr(lesson_suggestions.llm, "structured", structured)
+    return asked
+
+
+def prereqs(db, topic_id):
+    return {e.prereq_id: e.required_level for e in load_graph(db).prereqs.get(topic_id, [])}
+
+
+def test_building_on_a_lesson_only_suggests_and_is_done_once(db, monkeypatch):
+    parent, topics = suggestion(db, status="studied"), db.query(Topic).count()
+    asked = further(monkeypatch, new_one("Sharing fixtures"), new_one("Faking slow parts", after=[1]))
+    lesson_suggestions.extend(db, parent.id)
+    lesson_suggestions.extend(db, parent.id)
+    assert len(asked) == 1 and "The lesson to build on: Structuring tests" in asked[0]
+    assert db.query(Topic).count() == topics
+    rows = {r["title"]: r for r in lesson_suggestions.as_dicts(db, load_graph(db))}
+    assert rows["Structuring tests"]["extended"] and not rows["Sharing fixtures"]["extended"]
+    assert rows["Faking slow parts"]["status"] == "suggested"
+    assert rows["Faking slow parts"]["best_after"] == ["Sharing fixtures"]
+    assert rows["Faking slow parts"]["sources"][0]["kind"] == "follow_on"
+
+
+def test_follow_ons_are_linked_to_the_lesson_and_to_each_other_when_built(db, fake_llm, monkeypatch):
+    write = generate.llm.structured
+    parent = suggestion(db, status="studied", level=3)
+    further(monkeypatch, new_one("Sharing fixtures"), new_one("Faking slow parts", after=[1]))
+    lesson_suggestions.extend(db, parent.id)
+    monkeypatch.setattr(generate.llm, "structured", write)
+    first, second = db.query(LessonSuggestion).filter(LessonSuggestion.id != parent.id).order_by(LessonSuggestion.id)
+    for r in (first, second):
+        lesson_build.build(db, r.id, r.title, r.covers)
+    assert prereqs(db, first.topic_id) == {TOPIC: 2}
+    assert prereqs(db, second.topic_id) == {TOPIC: 2, first.topic_id: 1}
+    assert db.get(Topic, first.topic_id).added_from == "Builds on your lesson Structuring tests"
+
+
+def test_a_follow_on_built_before_its_earlier_step_still_links_to_the_lesson(db, fake_llm, monkeypatch):
+    write = generate.llm.structured
+    parent = suggestion(db, status="built")
+    further(monkeypatch, new_one("Sharing fixtures"), new_one("Faking slow parts", after=[1]))
+    lesson_suggestions.extend(db, parent.id)
+    monkeypatch.setattr(generate.llm, "structured", write)
+    second = db.query(LessonSuggestion).filter_by(title="Faking slow parts").one()
+    lesson_build.build(db, second.id, second.title, second.covers)
+    assert prereqs(db, second.topic_id) == {TOPIC: 1}
+
+
+def test_the_lesson_itself_and_what_you_know_are_not_further(db, monkeypatch):
+    parent = suggestion(db, status="studied", level=2)
+    mastery.infer_known(db, "tool-pytest", 1)
+    further(monkeypatch, follow_on(level=2), follow_on(topic_id="tool-pytest"), follow_on(level=3, title="Deeper"))
+    lesson_suggestions.extend(db, parent.id)
+    assert [(r.title, r.level) for r in db.query(LessonSuggestion).filter(LessonSuggestion.id != parent.id)] == [("Deeper", 3)]
+    assert len(parent.sources) == 1
+
+
+def test_nowhere_further_says_so_and_an_unbuilt_one_cant_be_built_on(db, monkeypatch):
+    asked = further(monkeypatch)
+    with pytest.raises(ValueError):
+        lesson_suggestions.extend(db, suggestion(db).id)
+    assert asked == []
+    with pytest.raises(ValueError, match="stands on its own"):
+        lesson_suggestions.extend(db, suggestion(db, status="built").id)

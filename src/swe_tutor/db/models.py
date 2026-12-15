@@ -254,10 +254,12 @@ class LessonSuggestion(Base):
     covers: Mapped[list[str]] = mapped_column(JSON, default=list)  # what the lesson would teach
     topic_id: Mapped[str | None] = mapped_column(String, nullable=True)  # the topic that teaches it; None: a new one
     level: Mapped[int] = mapped_column(Integer)
-    # With no topic_id, the topic it would add: {track_id, name, summary, key_terms, prereq_ids}.
+    # With no topic_id, the topic it would add: {track_id, name, summary, key_terms, prereq_ids}, and for
+    # a follow-on, the ids of the suggestions it grew from (builds_on) and comes after (after).
     proposal: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    # What showed the gap, oldest first: {kind: milestone|leetcode|request, id, title, why, points,
-    # old}. request: the learner asked for it in their own words. points: which of the review's points; old: that milestone has been reviewed again since.
+    # What showed the gap, oldest first: {kind: milestone|leetcode|request|follow_on, id, title, why,
+    # points, old}. request: the learner asked for it in their own words; follow_on: it takes the built
+    # lesson with that id further. points: which of the review's points; old: that milestone has been reviewed again since.
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     status: Mapped[str] = mapped_column(String, default="suggested")  # suggested | dismissed | built | studied
     lesson_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # once built (engine/lesson_build.py)

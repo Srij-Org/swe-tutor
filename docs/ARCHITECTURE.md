@@ -344,7 +344,10 @@ in `api.ts`.
     whole lesson around the gap (`generate.get_lesson(focus=...)`), on the next level or again on one
     already passed (a `refresher`). **Study** is a `custom` session with a fixed goal (`built` in its
     state): prerequisites checked first, the built lesson, then up to the suggested level; its end
-    screen links back to the code that showed the gap.
+    screen links back to the code that showed the gap. **Build on this** (`lesson_suggestions.extend`)
+    suggests up to four lessons that take a built one further, as rows with a `follow_on` source; a new
+    topic among them gets the lesson's topic, and any earlier follow-ons already built, as
+    prerequisites when it's built.
 
 13. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
     lesson ends with one short video on its topic, if one was found, and DSA lessons with an

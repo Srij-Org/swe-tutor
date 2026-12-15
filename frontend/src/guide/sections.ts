@@ -199,6 +199,13 @@ export const SECTIONS: GuideSection[] = [
     why: 'Most engineering work is reading and changing code someone else wrote. Questions on a real codebase practise exactly that.',
   },
   {
+    id: 'lessons-from-mistakes',
+    title: 'Lessons from your mistakes',
+    feature: 'projects',
+    how: 'After a project or LeetCode review, Lessons worth building suggests what to learn from it; on Plan you can also ask for a lesson in your own words. Build one when you want it, study it, then go back and fix the code that showed the gap. When it has stuck, Build on this suggests the lessons that take it further.',
+    why: 'A mistake in your own work shows exactly what you’re missing, and you have somewhere to use the lesson straight away. Choosing what to build keeps your plan yours, and growing one lesson into linked topics gives each new idea something to rest on.',
+  },
+  {
     id: 'projects',
     title: 'Projects',
     feature: 'projects',

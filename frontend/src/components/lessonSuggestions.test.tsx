@@ -11,7 +11,7 @@ import { LessonSuggestionsCard, ReviewLessons } from './LessonSuggestions'
 
 const suggestion = (extra: Partial<LessonSuggestion> = {}): LessonSuggestion => ({
   id: 1, title: 'Structuring tests', covers: ['One behaviour per test'], level: 2, status: 'suggested', fit: 'learn',
-  topic: { id: 'tool-test-design', name: 'Test design', edge: 1 }, new_topic: null, track: 'Tooling', checks_first: 0,
+  topic: { id: 'tool-test-design', name: 'Test design', edge: 1 }, new_topic: null, track: 'Tooling', checks_first: 0, extended: false, best_after: [],
   sources: [{ kind: 'milestone', id: 7, title: 'Tests', why: 'Your tests each check several things.', points: [1] }], ...extra,
 })
 
@@ -31,6 +31,7 @@ beforeEach(() => {
       if (fail) return new Response(JSON.stringify({ detail: 'Claude is busy' }), { status: 503 })
       if (url.endsWith('/study')) return new Response(JSON.stringify({ session_id: 12 }), { headers: { 'Content-Type': 'application/json' } })
       if (url.endsWith('/build')) list = list.map((s) => ({ ...s, title: body.title, status: 'built', checks_first: 2 }))
+      if (url.endsWith('/extend')) list = [...list.map((s) => ({ ...s, extended: true })), suggestion({ id: 20, title: 'Mocking', best_after: ['Fixtures'], sources: [{ kind: 'follow_on', id: 1, title: 'Structuring tests', why: 'The next step.', points: [1] }] })]
       if (url.endsWith('/ask')) list = [...list, suggestion({ id: 9, title: 'Fixtures', sources: [{ kind: 'request', id: 5, title: body.text, why: 'You asked.', points: [1] }] })]
       if (url.endsWith('/status')) list = list.map((s) => ({ ...s, status: body.status }))
     }
@@ -135,6 +136,19 @@ describe('on Plan', () => {
     expect(screen.getByText(/Naming tests well, a new topic in Tooling · from Tests, Two Sum/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Structuring tests' }))
     await waitFor(() => expect(screen.queryByText('Structuring tests')).toBeNull())
+  })
+
+  it('builds on a lesson you studied: what comes next joins the suggestions', async () => {
+    list = [suggestion({ status: 'studied' })]
+    show(<LessonSuggestionsCard />)
+    expect(await screen.findByText('Studied (1)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Build on Structuring tests', hidden: true }))
+    expect(await screen.findByText('Mocking')).toBeTruthy()
+    expect(screen.getByText(/from your lesson “Structuring tests”/)).toBeTruthy()
+    expect(screen.getByText(/Best after: Fixtures/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Build Mocking' })).toBeTruthy() // yours to approve
+    expect(posts.map((p) => p.url)).toEqual(['/api/lesson-suggestions/1/extend'])
+    expect(screen.queryByRole('button', { name: 'Build on Structuring tests', hidden: true })).toBeNull()
   })
 
   it('takes a lesson you ask for in your own words', async () => {

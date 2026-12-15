@@ -485,6 +485,13 @@ def build_lesson(suggestion_id: int, body: BuildLesson, db: Session = Depends(ge
     return lesson_suggestions.as_dicts(db, g)
 
 
+@router.post("/lesson-suggestions/{suggestion_id}/extend")
+def build_on_lesson(suggestion_id: int, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Build on this: suggest the lessons that take a built one further. None is built until you say so."""
+    lesson_suggestions.extend(db, suggestion_id)
+    return lesson_suggestions.as_dicts(db, load_graph(db))
+
+
 class SuggestionStatus(BaseModel):
     status: Literal["suggested", "dismissed"]
 
