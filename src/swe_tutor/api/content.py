@@ -561,8 +561,9 @@ def approve(body: ApproveBody, db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.get("/curriculum/added")
 def added_topics(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     settings = get_settings()
-    return [{**e, "removable": not curriculum_research.in_use(db, e["id"])}
-            for e in curriculum_research.added(settings.curriculum_dir, settings.added_topics_path)]
+    added = curriculum_research.added(settings.curriculum_dir, settings.added_topics_path)
+    used = curriculum_research.in_use(db, [e["id"] for e in added])
+    return [{**e, "removable": e["id"] not in used} for e in added]
 
 
 @router.delete("/curriculum/topics/{topic_id}")
