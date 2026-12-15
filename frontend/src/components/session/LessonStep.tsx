@@ -865,9 +865,12 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
 function CustomRecapView({ r }: { r: CustomRecap }) {
   return (
     <section className="mx-auto max-w-lg border border-border px-4 py-3 text-left text-sm">
-      <p className="font-medium">
-        {r.title}: {r.goal_done} of {plural(r.goal_total, 'level')} it set out to learn
-      </p>
+      {r.built && <BuiltLessonDone built={r.built} />}
+      {(!r.built || r.goal_total > 0) && (
+        <p className="font-medium">
+          {r.title}: {r.goal_done} of {plural(r.goal_total, 'level')} it set out to learn
+        </p>
+      )}
       <p className="mt-1 text-muted">
         {r.path_left
           ? `${plural(r.path_left, 'level')} left on the path (about ${duration(r.minutes_left)})${r.next ? `; next: ${r.next.name} L${r.next.level}` : ''}.`
@@ -880,6 +883,29 @@ function CustomRecapView({ r }: { r: CustomRecap }) {
         </p>
       )}
     </section>
+  )
+}
+
+/** A lesson you built, at the end of its session: back to the code that showed you needed it. */
+function BuiltLessonDone({ built }: { built: NonNullable<CustomRecap['built']> }) {
+  if (!built.studied)
+    return <p className="mb-2">You haven't finished “{built.title}” yet. It's waiting on your <Link to="/plan" className="text-accent underline">Plan</Link>.</p>
+  if (!built.back_to.length) return <p className="mb-2 font-medium">You've studied “{built.title}”.</p>
+  return (
+    <div className="mb-2">
+      <p className="font-medium">You've studied “{built.title}”. Now use it where the gap showed:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {built.back_to.map((b) => (
+          <li key={b.kind + b.title}>
+            {b.kind === 'milestone' ? (
+              <>Fix it in <Link to="/practice/projects" className="text-accent underline">{b.title}</Link>, then ask for another review.</>
+            ) : (
+              <>Solve <Link to="/practice/leetcode" className="text-accent underline">{b.title}</Link> again from scratch.</>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

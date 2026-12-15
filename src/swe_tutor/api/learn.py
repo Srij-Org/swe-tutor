@@ -123,6 +123,17 @@ def start_custom(body: StartCustom, bg: BackgroundTasks, db: Session = Depends(g
     return {"session_id": s.id, "goal": len(s.state["custom"]["goal"])}
 
 
+@router.post("/lesson-suggestions/{suggestion_id}/study")
+def study_built_lesson(suggestion_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """A session on a lesson you built: what it needs first, then the lesson (engine/lesson_build.py)."""
+    from swe_tutor.engine import lesson_build
+
+    s = lesson_build.study(db, suggestion_id)
+    db.commit()
+    bg.add_task(prepare.prepare_session, s.id)
+    return {"session_id": s.id}
+
+
 @router.get("/sessions/custom/picks")
 def custom_picks(db: Session = Depends(get_db)) -> dict[str, Any]:
     """Recent and saved picks in this subject, each with what's left of it."""

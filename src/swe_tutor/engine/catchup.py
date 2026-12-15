@@ -47,7 +47,7 @@ MAX_TOPICS = 4  # taught in one catch-up; the rest are still added and marked, j
 MAX_DEPTH = 2  # a catch-up inside a catch-up is fine; a third level is a sign to stop and ask
 PRACTICE_PER_TOPIC = 2
 MINUTES = {"lesson": 5, "check": 2, "practice": 3, "retry": 3}
-ADDITIONS_HEADER = ("# Topics added to your curriculum by catch-ups (\"New to me\"). Safe to edit by hand;\n"
+ADDITIONS_HEADER = ("# Topics added to your curriculum by catch-ups (\"New to me\") and lessons you build. Safe to edit by hand;\n"
                     "# delete an entry to remove the topic.\n")
 
 

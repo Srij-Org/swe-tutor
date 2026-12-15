@@ -1331,9 +1331,12 @@ def cached_lesson(db: Session, topic_id: str, level: int, any_format: bool = Fal
 
 
 def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int, notes: str = "",
-                   since: str | None = None) -> str:
+                   since: str | None = None, focus: str = "") -> str:
     """The prompt asking for a lesson (the system prompt is prompts.LESSON_WRITER). since: a
-    re-teach after the learner struggled with the level's earlier lesson and practice."""
+    re-teach after the learner struggled with the level's earlier lesson and practice. focus: the gap
+    it's built around (engine/lesson_build.py); by default, that of lessons built on this topic."""
+    from swe_tutor.engine import lesson_build
+
     topic = graph.topics[topic_id]
     misconceptions = []
     for a in db.scalars(
@@ -1351,6 +1354,7 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         + ((RETEACH_MINI if retaught(db, topic_id, level, since) else RETEACH) if since else "")
         + (SMALL_STEPS if hard.is_hard(db, topic_id, level) else "")
         + _theory_lesson_request(topic)
+        + (focus or lesson_build.focus(db, topic_id, level))
     )
 
 
@@ -1466,6 +1470,7 @@ def get_lesson(
     notes: str = "",
     regenerate: bool = False,
     since: str | None = None,
+    focus: str = "",
 ) -> Lesson:
     if not regenerate:
         cached = cached_lesson(db, topic_id, level, since=since)
@@ -1477,6 +1482,6 @@ def get_lesson(
             return cached  # a re-teach of a codebase topic is its own lesson again
         raise LLMError(f"This codebase has no lesson for {graph.topics[topic_id].name} L{level} yet: ask Claude Code "
                        "to top it up (its page says how).")
-    prompt = lesson_request(db, graph, edges, topic_id, level, notes, since=since)
+    prompt = lesson_request(db, graph, edges, topic_id, level, notes, since=since, focus=focus)
     content = llm.structured("lesson", prompts.LESSON_WRITER, prompt, LessonContent, topic=topic_id)
     return store_lesson(db, topic_id, level, style, content, llm._config("lesson")[0])

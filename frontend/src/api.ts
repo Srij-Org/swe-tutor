@@ -597,6 +597,8 @@ export type CustomRecap = {
   path_left: number
   minutes_left: number
   next: { topic_id: string; name: string; level: number } | null
+  /** A session on a lesson you built, and the code to go back to. */
+  built?: { title: string; studied: boolean; back_to: { kind: 'milestone' | 'leetcode'; title: string }[] }
 }
 
 export type CustomPreview = {
@@ -1090,13 +1092,15 @@ export type LessonSuggestion = {
   title: string
   covers: string[]
   level: number
-  status: 'suggested' | 'built' | 'dismissed'
+  status: 'suggested' | 'dismissed' | 'built' | 'studied'
   fit: 'new' | 'learn' | 'refresh'
   topic: { id: string; name: string; edge: number } | null
   new_topic: string | null
   track: string
-  /** The reviews that showed it, oldest first. old: that milestone has been reviewed again since. */
-  sources: { kind: 'milestone' | 'leetcode'; id: number; title: string; why: string; points: number[]; old?: boolean }[]
+  /** Built: how many topics its session checks before the lesson. */
+  checks_first: number
+  /** What showed it, oldest first (request: you asked for it). old: that milestone has been reviewed again since. */
+  sources: { kind: 'milestone' | 'leetcode' | 'request'; id: number; title: string; why: string; points: number[]; old?: boolean }[]
 }
 
 export type Project = {
