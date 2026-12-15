@@ -337,8 +337,14 @@ in `api.ts`.
     or LeetCode review, a second call matches its points (nits left out) to the curriculum and
     suggests up to three lessons, on an existing topic or a new one. It's separate so it never holds
     up the review, and reads each review once (`lessons_checked` in the review's JSON); a past review
-    has a Suggest lessons button. Suggestions only: nothing is written or added. The same gap in
-    another review adds to its row's `sources`; a dismissed one stays dismissed.
+    has a Suggest lessons button. The same gap in another review adds to its row's
+    `sources`; a dismissed one stays dismissed. The learner can also ask in their own words
+    (`lesson_suggestions.ask`). **Build** (`engine/lesson_build.py`) is theirs to press, after changing
+    the title or scope: it adds the topic if it's new (`data/added-topics.yaml`), then writes one
+    whole lesson around the gap (`generate.get_lesson(focus=...)`), on the next level or again on one
+    already passed (a `refresher`). **Study** is a `custom` session with a fixed goal (`built` in its
+    state): prerequisites checked first, the built lesson, then up to the suggested level; its end
+    screen links back to the code that showed the gap.
 
 13. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
     lesson ends with one short video on its topic, if one was found, and DSA lessons with an

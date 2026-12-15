@@ -185,7 +185,10 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
     c = state["custom"]
     edges = mastery.topic_edges(db)
     resting, reteach = pace.levels(db, edges, hard=set(hard.levels(db)))
-    _extend_goal(db, graph, c, edges)
+    built = c.get("built")  # a session on a built lesson (engine/lesson_build.py): its goal is fixed
+    pinned = (built["topic_id"], built["level"]) if built else None
+    if not built:
+        _extend_goal(db, graph, c, edges)
     dropped = {(d["topic_id"], d["level"]) for d in c["dropped"]}
     remaining = [
         g for g in c["goal"] if edges.get(g["topic_id"], 0) < g["level"] and (g["topic_id"], g["level"]) not in dropped
@@ -194,7 +197,7 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
         key = (g["topic_id"], g["level"])
         why = (
             "resting"
-            if key in resting
+            if key in resting and key != pinned  # you asked for this one
             else "stuck"
             if c["blocks"].get(f"{key[0]}:{key[1]}", 0) >= BLOCKS_PER_LEVEL
             else None
@@ -225,7 +228,12 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
             c["checked"].append(topic_id)
             steps += _check_steps(graph, topic_id, c["need"][topic_id])
             continue
-        block = study.topic_block(db, topic_id, level, studied, reteach.get((topic_id, level)))
+        if (topic_id, level) == pinned and f"{topic_id}:{level}" not in c["blocks"]:
+            # The lesson that was built, even if you've had another on this level.
+            block = study.topic_block(db, topic_id, level, studied - {pinned})
+            block = [{**st, "lesson_id": built["lesson_id"]} if st["type"] == "lesson" else st for st in block]
+        else:
+            block = study.topic_block(db, topic_id, level, studied, reteach.get((topic_id, level)))
         if kinds := style_kinds(graph, topic_id, level, c["style"]):
             block = [{**st, "kinds": kinds} if st["type"] == "practice" else st for st in block]
         c["blocks"][f"{topic_id}:{level}"] = c["blocks"].get(f"{topic_id}:{level}", 0) + 1

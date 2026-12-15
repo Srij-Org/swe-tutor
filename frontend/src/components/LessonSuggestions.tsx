@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { GraduationCap } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, type LessonSuggestion } from '../api'
+import { useCurrentSubject } from '../subject'
 import { plural } from '../text'
 import { Badge, Button, Card, ErrorBox, SectionHeader } from './ui'
 
@@ -11,8 +12,8 @@ const FIT = { new: 'New topic', learn: 'On your map', refresh: 'Refresher' }
 
 type Kind = 'milestone' | 'leetcode'
 
-/** Lessons worth building, under a review (llm/lesson_suggestions.py): only suggestions, nothing is
- * written. A review just back is read for them by itself (`fresh`); an older one when you ask. The
+/** Lessons worth building, under a review (llm/lesson_suggestions.py): only suggestions until you
+ * build one. A review just back is read for them by itself (`fresh`); an older one when you ask. The
  * server reads each review once, so asking again costs nothing. `version` tells a milestone's new
  * review from its last one. */
 export function ReviewLessons({ kind, id, checked, fresh, version = '' }: {
@@ -65,17 +66,21 @@ export function ReviewLessons({ kind, id, checked, fresh, version = '' }: {
   )
 }
 
-/** Plan: every suggestion still open, the gaps seen in most reviews first. Hidden with none. */
+/** Plan: the suggestions still open and the lessons you've built but not studied, the gaps seen in
+ * most reviews first, and a box to ask for a lesson yourself. Software engineering only, like the
+ * reviews they come from. */
 export function LessonSuggestionsCard() {
-  const list = useQuery({ queryKey: LIST, queryFn: () => api.get<LessonSuggestion[]>('/lesson-suggestions') })
-  const open = list.data?.filter((s) => s.status === 'suggested') ?? []
-  if (!list.error && open.length === 0) return null
+  const { subject } = useCurrentSubject()
+  const here = subject?.id === 'swe'
+  const list = useQuery({ queryKey: LIST, queryFn: () => api.get<LessonSuggestion[]>('/lesson-suggestions'), enabled: here })
+  if (!here) return null
+  const open = list.data?.filter((s) => s.status === 'suggested' || s.status === 'built') ?? []
   return (
     <Card className="mt-6">
       <SectionHeader
         icon={GraduationCap}
         title="Lessons worth building"
-        subtitle="Gaps your project and LeetCode reviews showed. They're only suggestions: nothing is added to your curriculum."
+        subtitle="Gaps your project and LeetCode reviews showed, and lessons you ask for. Nothing is written or added to your curriculum until you build one."
       />
       {list.error && <div className="mt-3"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>}
       <ul className="mt-2 divide-y divide-border text-sm">
@@ -83,16 +88,108 @@ export function LessonSuggestionsCard() {
           <Suggestion key={s.id} s={s} why={s.sources[s.sources.length - 1].why} from />
         ))}
       </ul>
+      <AskForLesson />
     </Card>
+  )
+}
+
+function AskForLesson() {
+  const qc = useQueryClient()
+  const [text, setText] = useState('')
+  const ask = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<LessonSuggestion[]>('/lesson-suggestions/ask', { text }),
+    onSuccess: (list) => {
+      qc.setQueryData(LIST, list)
+      setText('')
+    },
+  })
+  return (
+    <form
+      className="mt-4 space-y-2 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (text.trim() && !ask.isPending) ask.mutate()
+      }}
+    >
+      <label className="block font-medium" htmlFor="ask-lesson">Something else you want a lesson on</label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="ask-lesson"
+          value={text}
+          maxLength={500}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="How to structure tests"
+          className="field min-w-48 flex-1 px-3 py-2"
+        />
+        <Button type="submit" loading={ask.isPending} disabled={!text.trim()}>Suggest a lesson</Button>
+      </div>
+      {ask.isPending && <p role="status" className="text-muted">Finding where this fits in your curriculum…</p>}
+      {ask.error && <ErrorBox error={ask.error} />}
+    </form>
+  )
+}
+
+/** Change a suggestion's title and what it covers, then have its lesson written. */
+function BuildForm({ s, onClose }: { s: LessonSuggestion; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [title, setTitle] = useState(s.title)
+  const [covers, setCovers] = useState(s.covers.join('\n'))
+  const build = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<LessonSuggestion[]>(`/lesson-suggestions/${s.id}/build`, { title, covers: covers.split('\n') }),
+    onSuccess: (list) => {
+      qc.setQueryData(LIST, list)
+      if (s.fit === 'new') qc.invalidateQueries({ queryKey: ['graph'] }) // a topic joined the map
+      onClose()
+    },
+  })
+  return (
+    <form
+      className="mt-3 space-y-3 border border-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (title.trim() && !build.isPending) build.mutate()
+      }}
+    >
+      <label className="block">
+        <span className="font-medium">Title</span>
+        <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} className="field mt-1 w-full px-3 py-2" />
+      </label>
+      <label className="block">
+        <span className="font-medium">What it covers, one per line</span>
+        <textarea value={covers} rows={4} onChange={(e) => setCovers(e.target.value)} className="field mt-1 w-full p-3" />
+      </label>
+      <p className="text-muted">
+        {s.fit === 'new'
+          ? `Adds a new topic to ${s.track}, then writes its first lesson.`
+          : s.fit === 'refresh'
+            ? `Writes a new lesson on ${s.topic!.name} at level ${s.level}, as a refresher.`
+            : `Writes your next lesson on ${s.topic!.name} around this.`}
+      </p>
+      {build.error && <ErrorBox error={build.error} />}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" variant="primary" loading={build.isPending} disabled={!title.trim()}>Build this lesson</Button>
+        <Button size="sm" variant="ghost" type="button" onClick={onClose} disabled={build.isPending}>Cancel</Button>
+      </div>
+      {build.isPending && <p role="status" className="text-muted">Writing your lesson (a minute or two)…</p>}
+    </form>
   )
 }
 
 function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?: boolean }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
+  const [building, setBuilding] = useState(false)
   const set = useMutation({
     meta: { inline: true },
     mutationFn: (status: 'suggested' | 'dismissed') => api.post<LessonSuggestion[]>(`/lesson-suggestions/${s.id}/status`, { status }),
     onSuccess: (list) => qc.setQueryData(LIST, list),
+  })
+  const study = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<{ session_id: number }>(`/lesson-suggestions/${s.id}/study`),
+    onSuccess: (r) => navigate(`/session/${r.session_id}`),
   })
   if (s.status === 'dismissed')
     return (
@@ -104,21 +201,20 @@ function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?:
         {set.error && <ErrorBox error={set.error} />}
       </li>
     )
+  const done = s.status === 'built' || s.status === 'studied'
   return (
     <li className="py-3">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 font-medium">
-            {s.title} <Badge tone={s.fit === 'new' ? 'accent' : 'muted'}>{FIT[s.fit]}</Badge>
-            {s.sources.length > 1 && <Badge>Seen in {plural(s.sources.length, 'review')}</Badge>}
-          </p>
-          <p className="mt-1">{why}</p>
-        </div>
-        <Button size="sm" variant="ghost" onClick={() => set.mutate('dismissed')} loading={set.isPending} aria-label={`Dismiss ${s.title}`}>
-          Dismiss
-        </Button>
-      </div>
-      {s.covers.length > 0 && (
+      <p className="flex flex-wrap items-center gap-2 font-medium">
+        {s.title}{' '}
+        {done ? (
+          <Badge tone={s.status === 'studied' ? 'good' : 'accent'}>{s.status === 'studied' ? 'Studied' : 'Ready to study'}</Badge>
+        ) : (
+          <Badge tone={s.fit === 'new' ? 'accent' : 'muted'}>{FIT[s.fit]}</Badge>
+        )}
+        {s.sources.length > 1 && <Badge>Seen {s.sources.length} times</Badge>}
+      </p>
+      <p className="mt-1">{why}</p>
+      {s.covers.length > 0 && !building && (
         <ul className="mt-2 list-disc pl-5 text-muted">
           {s.covers.map((c) => <li key={c}>{c}</li>)}
         </ul>
@@ -132,9 +228,28 @@ function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?:
         ) : (
           <>{s.new_topic}, a new topic in {s.track}</>
         )}
-        {from && ` · from ${[...new Set(s.sources.map((x) => x.title))].join(', ')}`}
+        {from && ` · from ${[...new Set(s.sources.map((x) => (x.kind === 'request' ? 'your request' : x.title)))].join(', ')}`}
       </p>
-      {set.error && <ErrorBox error={set.error} />}
+      {s.status === 'built' && s.checks_first > 0 && (
+        <p className="mt-2 text-muted">
+          Starts with a quick check on {plural(s.checks_first, 'topic')} it builds on, teaching only what you miss. You can stop and come back.
+        </p>
+      )}
+      {building ? (
+        <BuildForm s={s} onClose={() => setBuilding(false)} />
+      ) : s.status === 'built' ? (
+        <Button className="mt-3" size="sm" variant="primary" onClick={() => study.mutate()} loading={study.isPending} aria-label={`Study ${s.title}`}>
+          Study it
+        </Button>
+      ) : s.status === 'suggested' ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setBuilding(true)} aria-label={`Build ${s.title}`}>Build…</Button>
+          <Button size="sm" variant="ghost" onClick={() => set.mutate('dismissed')} loading={set.isPending} aria-label={`Dismiss ${s.title}`}>
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
+      {(set.error ?? study.error) && <ErrorBox error={(set.error ?? study.error)!} />}
     </li>
   )
 }

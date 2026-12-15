@@ -45,6 +45,18 @@ describe('the end of a session', () => {
     expect(screen.getByRole('heading', { name: 'You practised 7 questions' })).toBeTruthy()
     expect(screen.getByText(/sweet spot/)).toBeTruthy()
   })
+  it('after a lesson you built, sends you back to the code that showed the gap', () => {
+    const custom = {
+      title: 'Test design', picks: { topics: ['t1'], tracks: [] }, minutes: 10, style: 'mixed' as const, goal_done: 0, goal_total: 0,
+      dropped: [], path_left: 0, minutes_left: 0, next: null,
+      built: { title: 'Structuring tests', studied: true, back_to: [{ kind: 'milestone' as const, title: 'API tests' }, { kind: 'leetcode' as const, title: 'Two Sum' }] },
+    }
+    wrap({ ...base, custom })
+    expect(screen.getByText(/You've studied “Structuring tests”/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'API tests' }).getAttribute('href')).toBe('/practice/projects')
+    expect(screen.getByRole('link', { name: 'Two Sum' }).getAttribute('href')).toBe('/practice/leetcode')
+    expect(screen.queryByText(/0 of 0/)).toBeNull()
+  })
   it('says when the next reviews fall due', async () => {
     wrap(base)
     expect(await screen.findByText('Due next: 3 reviews tomorrow.')).toBeTruthy()
