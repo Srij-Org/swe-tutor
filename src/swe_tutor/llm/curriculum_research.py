@@ -8,11 +8,12 @@ key terms, what each depth level means, a target depth and the core concepts it 
 It remembers the day and the research that added it, so the Map can show what's new.
 """
 
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
 import yaml
-from sqlalchemy import select
+from sqlalchemy import select, union
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.concepts import Concept
@@ -127,19 +128,24 @@ def added(curriculum_dir: Path, additions: Path | None = None) -> list[dict]:
     return sorted(entries, key=lambda e: e["added_on"] or "", reverse=True)
 
 
-def in_use(db: Session, topic_id: str) -> bool:
-    """Whether anything of yours refers to the topic: then it can't be removed (history is kept)."""
+def in_use(db: Session, topic_ids: Iterable[str]) -> set[str]:
+    """Which of these topics anything of yours refers to: those can't be removed (history is kept).
+    One query for them all: the Plan page asks about every added topic."""
     from swe_tutor.db import models
+
+    ids = list(topic_ids)
+    if not ids:
+        return set()
 
     users = [getattr(models, name) for name in ("Mastery", "ReviewUnit", "Item", "Lesson", "Explanation",
                                                  "Resource", "LearnerNote", "ProgressEvent", "ReviewLog", "Catchup",
                                                  "Clarification")]
-    return any(db.scalars(select(m.topic_id).where(m.topic_id == topic_id).limit(1)).first() for m in users)
+    return set(db.scalars(union(*(select(m.topic_id).where(m.topic_id.in_(ids)) for m in users))))
 
 
 def remove(db: Session, curriculum_dir: Path, topic_id: str, additions: Path | None = None) -> dict[str, int]:
     """Take an added topic out of the curriculum, with its links from the other added topics."""
-    if in_use(db, topic_id):
+    if in_use(db, [topic_id]):
         raise CurriculumError("You've started this topic (or questions and lessons were written for it), "
                               "so it stays: your history with it is kept.")
     files = sorted((curriculum_dir / "custom").glob("*.yaml")) + ([additions] if additions and additions.exists() else [])

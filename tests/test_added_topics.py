@@ -197,6 +197,22 @@ def test_the_map_topic_page_and_today_show_new_topics_and_goals(client, curricul
     assert client.delete("/api/curriculum/topics/ml-pytorch").status_code == 400
 
 
+def test_an_added_topic_with_anything_of_yours_on_it_cant_be_removed(client, curriculum):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import Lesson
+    from swe_tutor.engine import mastery
+
+    approve = {"focus": "speed", "topics": [_proposal(f"ml-{x}", ["ml-pytorch"]).model_dump() for x in "abc"]}
+    assert client.post("/api/curriculum/approve", json=approve).status_code == 200
+    with session_scope() as db:
+        mastery.infer_known(db, "ml-a", 1)
+        db.add(Lesson(topic_id="ml-b", level=1, style="worked", content={}))
+    removable = {t["id"]: t["removable"] for t in client.get("/api/curriculum/added").json()}
+    assert removable == {"ml-a": False, "ml-b": False, "ml-c": True}
+    assert client.delete("/api/curriculum/topics/ml-b").status_code == 400
+    assert client.delete("/api/curriculum/topics/ml-c").status_code == 200
+
+
 def test_the_founder_track_and_its_topics_get_their_new_ids_keeping_their_history(tmp_path):
     from alembic import command
 
