@@ -241,6 +241,29 @@ class Misconception(Base):
     fixed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
+class LessonSuggestion(Base):
+    """A lesson worth building, found in a project or LeetCode review (llm/lesson_suggestions.py).
+    Only a suggestion: nothing is written or added to the curriculum from here. The same gap seen in
+    a later review adds to `sources` rather than making a second row."""
+
+    __tablename__ = "lesson_suggestions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subject_id: Mapped[str] = mapped_column(String, default="swe", server_default="swe", index=True)
+    title: Mapped[str] = mapped_column(Text)
+    covers: Mapped[list[str]] = mapped_column(JSON, default=list)  # what the lesson would teach
+    topic_id: Mapped[str | None] = mapped_column(String, nullable=True)  # the topic that teaches it; None: a new one
+    level: Mapped[int] = mapped_column(Integer)
+    # With no topic_id, the topic it would add: {track_id, name, summary, key_terms, prereq_ids}.
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # The reviews that showed the gap, oldest first: {kind: milestone|leetcode, id, title, why, points,
+    # old}. points: which of the review's points; old: that milestone has been reviewed again since.
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String, default="suggested")  # suggested | built | dismissed
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class ProgressEvent(Base):
     """A level learned, confirmed by its first spaced review, or lost: the Progress tab's history.
     "forgotten": a level the diagnostic only inferred, given up (counted by nothing; it keeps the

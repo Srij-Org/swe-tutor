@@ -9,6 +9,7 @@ import { Link } from 'react-router'
 import { api, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
+import { LessonSuggestionsCard } from '../components/LessonSuggestions'
 import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
 import { plural } from '../text'
 
@@ -24,6 +25,7 @@ export function PlanPage() {
       <GoalsCard />
       {/* Compared with what the server holds, so it shows Saved once the save has landed. */}
       <DepthPlanCard plan={s.depth_plan ?? null} />
+      <LessonSuggestionsCard />
       <OpenTopicsCard />
       <ShelfCard shelved={s.shelved_tracks ?? []} />
       <StudyRhythmCard target={s.weekly_target_minutes} time={s.reminder_time ?? '19:00'} />

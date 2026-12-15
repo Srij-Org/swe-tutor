@@ -331,6 +331,12 @@ in `api.ts`.
     reach their levels and the one before is done. Today shows the active project's next
     milestone. Milestones are reviewed from your repo folder (`llm/projects.py`), which also
     credits the topics the code shows; Claude can still propose projects around your frontier.
+    **Lessons worth building** (`llm/lesson_suggestions.py`, `LessonSuggestion`): after a milestone
+    or LeetCode review, a second call matches its points (nits left out) to the curriculum and
+    suggests up to three lessons, on an existing topic or a new one. It's separate so it never holds
+    up the review, and reads each review once (`lessons_checked` in the review's JSON); a past review
+    has a Suggest lessons button. Suggestions only: nothing is written or added. The same gap in
+    another review adds to its row's `sources`; a dismissed one stays dismissed.
 
 13. **Resources**: the finder picks 3 per topic (a short video, a short article, one more). A
     lesson ends with one short video on its topic, if one was found, and DSA lessons with an

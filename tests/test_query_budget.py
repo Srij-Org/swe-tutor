@@ -28,6 +28,7 @@ BUDGETS = {
     # checks (engine/misconceptions.py); +1 fixed: load_graph reads the shelved tracks and parked topics.
     "/api/prepare/status": 36,
     "/api/leetcode": 8,  # mastery, problems, recommended, due, and load_graph (what opens locked sets)
+    "/api/lesson-suggestions": 8,  # load_graph, levels known, and the suggestions
     "/api/brain": 10,
     "/api/brain/history": 4,
     "/api/subjects": 5,  # subjects, settings (active, weights), topic counts, tracks

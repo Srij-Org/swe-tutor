@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
         "resources_extract": HAIKU,  # turning that search into a list (mechanical)
         "projects": OPUS,
         "code_review": OPUS,
+        "lesson_suggestions": OPUS,  # lessons worth building after a code review (llm/lesson_suggestions.py)
         "curriculum_research": OPUS,
         "subject_builder": OPUS,  # drafting a new subject's map (llm/subject_builder.py)
         "breakdown": SONNET,  # the ideas a question relies on ("New to me")

@@ -560,7 +560,8 @@ def submit_leetcode(db: Session, s: StudySession, code: str, minutes: int | None
         raise ValueError("This session isn't on a LeetCode problem")
     db.commit()  # never hold a write lock during a Claude call
     result = leetcode.submit_solution(db, step["slug"], code, minutes, used_help)
-    state["current"] = {**step, "review": result["review"], "next_resolve": result["next_resolve"]}
+    state["current"] = {**step, "review": result["review"], "next_resolve": result["next_resolve"],
+                        "submission_id": result["submission_id"]}
     _save(s, state)
     _stamp_leetcode(db)
     db.flush()

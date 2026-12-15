@@ -32,6 +32,7 @@ beforeEach(() => {
     if (url.endsWith('/settings')) return json(SETTINGS)
     if (url.endsWith('/goals')) return json({ own: [], automatic: [] })
     if (url.endsWith('/curriculum/added')) return json([])
+    if (url.endsWith('/lesson-suggestions')) return json([])
     if (url.endsWith('/open-topics')) return json(OPEN)
     return json({})
   }))
