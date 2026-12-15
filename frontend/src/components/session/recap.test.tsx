@@ -1,7 +1,7 @@
 // The end-of-session recap: what the time went on, when the next reviews fall due, and the vault
 // line only when the vault wrote.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../api'
@@ -70,6 +70,20 @@ describe('the end of a session', () => {
     wrap(base)
     await screen.findByText(/Due next/)
     expect(screen.queryByText(/vault has been updated/)).toBeNull()
+  })
+  it('carries on with a custom session for any length', async () => {
+    const picks = { topics: ['t1'], tracks: [] }
+    wrap({
+      ...base,
+      custom: { title: 'Hashing', picks, minutes: 45, style: 'quick', goal_done: 1, goal_total: 2, dropped: [], path_left: 3, minutes_left: 60, next: null },
+    })
+    const box = screen.getByRole('spinbutton', { name: 'Minutes for Hashing' })
+    expect((box as HTMLInputElement).value).toBe('45')
+    fireEvent.change(box, { target: { value: '70' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start Hashing' }))
+    const sent = () => vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/sessions/custom'))
+    await waitFor(() => expect(sent()).toBeTruthy())
+    expect(JSON.parse(String(sent()![1]!.body))).toEqual({ ...picks, minutes: 70, style: 'quick' })
   })
 })
 

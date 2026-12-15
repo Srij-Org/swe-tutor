@@ -12,6 +12,7 @@ import { api, type CustomChoice, type CustomPick, type CustomPreview, type Custo
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_MINUTES_KEY, duration, savedCustomMinutes, useStartCustom } from '../customSession'
 import { isDrillTrack, isRepoTrack } from '../brain/regions'
 import { score } from '../components/CommandPalette'
+import { CustomLength } from '../components/CustomLength'
 import { Badge, Button, Card, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
 import { WhyLink } from '../components/WhyLink'
 import { plural } from '../text'
@@ -85,30 +86,31 @@ export function StudyPage() {
         <Card className="mb-6 !p-0">
           <ul>
             {[...(saved.data?.saved ?? []), ...(saved.data?.recent ?? [])].map((p, i) => (
-              <li key={`${p.name ?? ''}:${i}`} className={clsx(ROW, 'flex items-center gap-3 border-t border-border px-4 py-3 first:border-t-0')}>
-                <div className="min-w-0 flex-1">
+              <li key={JSON.stringify([p.name, p.tracks, p.topics])} className={clsx(ROW, 'flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0')}>
+                <div className="min-w-48 flex-1">
                   <p className="truncate font-medium">
                     {p.name ? `${p.name}: ` : 'Continue: '}
                     {p.title}
                   </p>
                   <p className="font-mono text-xs text-muted">
-                    {p.levels_left ? `${plural(p.levels_left, 'level')} to go · about ${duration(p.minutes_left)}` : 'all learned'} · {p.minutes} min sessions
+                    {p.levels_left ? `${plural(p.levels_left, 'level')} to go · about ${duration(p.minutes_left)}` : 'all learned'}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant={i === 0 ? 'primary' : 'secondary'}
-                  disabled={!p.levels_left}
-                  loading={start.isPending && start.variables?.tracks === p.tracks && start.variables?.topics === p.topics}
-                  onClick={() => start.mutate({ topics: p.topics, tracks: p.tracks, minutes: p.minutes, style: p.style })}
-                >
-                  <Play className="h-4 w-4" /> {p.minutes} min
-                </Button>
-                {p.name && (
-                  <Button size="sm" variant="ghost" aria-label={`Forget ${p.name}`} onClick={() => forget.mutate(p.name!)}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
+                <div className="flex items-center gap-3">
+                  <CustomLength
+                    title={p.name ?? p.title}
+                    minutes={p.minutes}
+                    primary={i === 0}
+                    disabled={!p.levels_left}
+                    loading={start.isPending && start.variables?.tracks === p.tracks && start.variables?.topics === p.topics}
+                    onStart={(m) => start.mutate({ topics: p.topics, tracks: p.tracks, minutes: m, style: p.style })}
+                  />
+                  {p.name && (
+                    <Button size="sm" variant="ghost" aria-label={`Forget ${p.name}`} onClick={() => forget.mutate(p.name!)}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
