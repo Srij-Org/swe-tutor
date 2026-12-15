@@ -383,6 +383,16 @@ class SuggestedLessons(BaseModel):
     lessons: list[SuggestedLesson] = Field(description="0-3 suggestions, most useful first")
 
 
+class FollowOn(SuggestedLesson):
+    """A lesson that takes one the learner built further."""
+
+    after: list[int] = Field(description="Numbers (from 1) of the lessons earlier in this list it builds on; [] if none")
+
+
+class FollowOns(BaseModel):
+    lessons: list[FollowOn] = Field(description="0-4 lessons, in the order to learn them")
+
+
 class RequiredBy(BaseModel):
     id: str = Field(description="An existing topic (or another proposal) that builds on the new one")
     level: int = Field(description="The depth of the new topic it needs: 1 or 2")

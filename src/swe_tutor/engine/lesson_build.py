@@ -32,6 +32,14 @@ def _prefix(graph: Graph, track_id: str) -> str:
     return max(set(starts), key=starts.count) if starts else track_id
 
 
+def _because(source: dict[str, Any]) -> str:
+    if source.get("kind") == "request":
+        return "A lesson you asked for"
+    if source.get("kind") == "follow_on":
+        return f"Builds on your lesson {source['title']}"
+    return f"A lesson you built from a review of {source.get('title', 'your code')}"
+
+
 def _add_topic(db: Session, graph: Graph, row: LessonSuggestion, name: str) -> str:
     """The proposed topic, added to the curriculum: its id (an existing topic's, if one has the name)."""
     from swe_tutor.engine import catchup
@@ -45,12 +53,17 @@ def _add_topic(db: Session, graph: Graph, row: LessonSuggestion, name: str) -> s
     while topic_id in graph.topics:
         topic_id, n = f"{base}-{n}", n + 1
     came_from = row.sources[-1] if row.sources else {}
+    # What it grew out of ("Build on this"): the lessons it follows, as deep as each was taught (2 at
+    # most, so one long topic never holds up the next).
+    grew_from = [db.get(LessonSuggestion, i) for i in [*p.get("builds_on", []), *p.get("after", [])]]
+    links = {x: x for x in p.get("prereq_ids", []) if x in graph.topics}
+    links |= {r.topic_id: f"{r.topic_id}@{min(r.level, 2)}" for r in grew_from
+              if r is not None and r.status in ("built", "studied") and r.topic_id in graph.topics}
     added = catchup.add_topics(db, [{
         "track": p["track_id"], "id": topic_id, "name": name, "summary": p.get("summary", ""),
-        "concepts": p.get("key_terms", []), "prereqs": [x for x in p.get("prereq_ids", []) if x in graph.topics],
+        "concepts": p.get("key_terms", []), "prereqs": list(links.values()),
         "target_level": NEW_TOPIC_TARGET, "added": date.today().isoformat(),
-        "because": "A lesson you asked for" if came_from.get("kind") == "request"
-        else f"A lesson you built from a review of {came_from.get('title', 'your code')}"}])
+        "because": _because(came_from)}])
     if not added:
         raise ValueError("This topic doesn't fit the curriculum as proposed. Dismiss it, or ask for the lesson in your own words.")
     return topic_id
@@ -171,5 +184,5 @@ def finished(db: Session, s: StudySession) -> dict[str, Any] | None:
     if any(map(shows, s.state.get("history", []))) and not any(map(shows, left)):
         row.status = "studied"
     back = {(x["kind"], x["title"]): {"kind": x["kind"], "title": x["title"]}
-            for x in row.sources if x["kind"] != "request"}
+            for x in row.sources if x["kind"] in ("milestone", "leetcode")}
     return {"title": row.title, "studied": row.status == "studied", "back_to": list(back.values())}

@@ -1099,8 +1099,12 @@ export type LessonSuggestion = {
   track: string
   /** Built: how many topics its session checks before the lesson. */
   checks_first: number
-  /** What showed it, oldest first (request: you asked for it). old: that milestone has been reviewed again since. */
-  sources: { kind: 'milestone' | 'leetcode' | 'request'; id: number; title: string; why: string; points: number[]; old?: boolean }[]
+  /** Built on already: the lessons that take it further are suggestions too. */
+  extended: boolean
+  /** A follow-on's earlier steps that aren't built yet. */
+  best_after: string[]
+  /** What showed it, oldest first (request: you asked for it; follow_on: it takes a built one further). old: that milestone has been reviewed again since. */
+  sources: { kind: 'milestone' | 'leetcode' | 'request' | 'follow_on'; id: number; title: string; why: string; points: number[]; old?: boolean }[]
 }
 
 export type Project = {

@@ -361,6 +361,12 @@ Practice → Codebases teaches a real repository: why it’s built the way it is
 
 *Why it works:* Most engineering work is reading and changing code someone else wrote. Questions on a real codebase practise exactly that.
 
+### Lessons from your mistakes
+
+After a project or LeetCode review, Lessons worth building suggests what to learn from it; on Plan you can also ask for a lesson in your own words. Build one when you want it, study it, then go back and fix the code that showed the gap. When it has stuck, Build on this suggests the lessons that take it further. *(software engineering)*
+
+*Why it works:* A mistake in your own work shows exactly what you’re missing, and you have somewhere to use the lesson straight away. Choosing what to build keeps your plan yours, and growing one lesson into linked topics gives each new idea something to rest on.
+
 ### Projects
 
 Practice → Projects has builds that tie the tracks together. Each milestone is reviewed from the code in your own folder. *(software engineering)*
@@ -381,7 +387,7 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 | **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
 | **Practice → Library** | Videos and articles the tutor found for topics you're studying: **Quick** (15 minutes or less) or **Deep dives**, one switch apart, with what you've finished folded away. Mark one done and you get a few questions on it later |
 | **Practice → LeetCode** | The problems due to re-solve from scratch and what to try next, then every pattern as one row you open to see its problems (Easy ones open first, harder ones as you go deeper); a locked pattern lists the topics still to learn before it opens, each linked to its page, with how far along you are and a **Study these** button; **Past reviews** on a solved problem shows every solution you've pasted, with its score, review and code |
-| **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder, and **Lessons worth building** under the review suggests what to learn from it (LeetCode reviews have it too); the open ones are listed on Plan, where you can also ask for a lesson in your own words. **Build** lets you change the title and what it covers, then writes the lesson; **Study it** checks what it builds on first, then teaches it, and the end screen sends you back to the code that showed the gap. **Suggest lessons** does the same for a review you had before |
+| **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder, and **Lessons worth building** under the review suggests what to learn from it (LeetCode reviews have it too); the open ones are listed on Plan, where you can also ask for a lesson in your own words. **Build** lets you change the title and what it covers, then writes the lesson; **Study it** checks what it builds on first, then teaches it, and the end screen sends you back to the code that showed the gap. **Build on this** suggests follow-on lessons, each yours to build or dismiss. **Suggest lessons** does the same for a review you had before |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
 | **Plan** | What you're learning toward in this subject: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |

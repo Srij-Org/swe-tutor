@@ -891,7 +891,8 @@ function CustomRecapView({ r }: { r: CustomRecap }) {
 function BuiltLessonDone({ built }: { built: NonNullable<CustomRecap['built']> }) {
   if (!built.studied)
     return <p className="mb-2">You haven't finished “{built.title}” yet. It's waiting on your <Link to="/plan" className="text-accent underline">Plan</Link>.</p>
-  if (!built.back_to.length) return <p className="mb-2 font-medium">You've studied “{built.title}”.</p>
+  const further = <p className="mt-1">Want to take it further? Use Build on this, under Studied on your <Link to="/plan" className="text-accent underline">Plan</Link>.</p>
+  if (!built.back_to.length) return <div className="mb-2"><p className="font-medium">You've studied “{built.title}”.</p>{further}</div>
   return (
     <div className="mb-2">
       <p className="font-medium">You've studied “{built.title}”. Now use it where the gap showed:</p>
@@ -906,6 +907,7 @@ function BuiltLessonDone({ built }: { built: NonNullable<CustomRecap['built']> }
           </li>
         ))}
       </ul>
+      {further}
     </div>
   )
 }
