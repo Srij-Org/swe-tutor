@@ -22,6 +22,7 @@ import { PartHelp } from './LessonHelp'
 
 import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, ProgressBar, StreakFlame, useCountUp } from '../ui'
 import { duration, useStartCustom } from '../../customSession'
+import { CustomLength } from '../CustomLength'
 import { plural } from '../../text'
 
 /** A topic level first mastered during this session (tallied by the session page). */
@@ -940,6 +941,17 @@ function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: C
         <LinkButton to="/">Back to Today</LinkButton>
         <LinkButton to="/map">See your map</LinkButton>
       </div>
+      {custom && custom.path_left > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
+          Or any length on this:
+          <CustomLength
+            title={custom.title}
+            minutes={custom.minutes}
+            loading={again.isPending && ![15, 30].includes(again.variables.minutes)}
+            onStart={(minutes) => again.mutate({ ...custom.picks, minutes, style: custom.style })}
+          />
+        </div>
+      )}
       {failed && <ErrorBox error={failed} onRetry={again.error ? undefined : () => (same.error ? same : more).mutate()} />}
     </div>
   )

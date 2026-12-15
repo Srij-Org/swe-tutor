@@ -118,9 +118,21 @@ describe('Study something specific', () => {
     show()
     expect(await screen.findByText('Continue: Databases and data modelling')).toBeTruthy()
     expect(screen.getByText(/60 levels to go · about 18 h 20 min/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /45 min/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start Databases and data modelling' }))
     await waitFor(() => expect(started()).toHaveLength(1))
     expect(started()[0].body).toEqual({ topics: [], tracks: ['databases'], minutes: 45, style: 'quick' })
+  })
+
+  it('continues the same picks for a different length, each row with its own', async () => {
+    picks = { recent: [RECENT], saved: [{ ...RECENT, name: 'DB', minutes: 60 }] }
+    show()
+    const box = await screen.findByRole('spinbutton', { name: 'Minutes for Databases and data modelling' })
+    expect((box as HTMLInputElement).value).toBe('45')
+    fireEvent.change(box, { target: { value: '20' } })
+    expect((screen.getByRole('spinbutton', { name: 'Minutes for DB' }) as HTMLInputElement).value).toBe('60')
+    fireEvent.click(screen.getByRole('button', { name: 'Start Databases and data modelling' }))
+    await waitFor(() => expect(started()).toHaveLength(1))
+    expect(started()[0].body).toEqual({ topics: [], tracks: ['databases'], minutes: 20, style: 'quick' })
   })
 
   it('is accessible', async () => {

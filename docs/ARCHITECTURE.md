@@ -178,7 +178,9 @@ in `api.ts`.
      A level resting (`pace.levels`) or not learned after two blocks is dropped from the goal. Picks
      override shelved tracks and parked topics for that session only; `in_scope`, drill and repo
      rules still apply. Recent and saved picks are the shared `custom_picks` setting, listed per
-     subject; the end screen (`summary["custom"]`) offers another 15 or 30 minutes on the same picks.
+     subject; the end screen (`summary["custom"]`) offers another 15 or 30 minutes, or
+     any length, on the same picks. Each start chooses its own minutes: a pick's stored ones only
+     fill in the box (`components/CustomLength.tsx`).
    - **Disputes**: a won dispute also undoes what the miss set off (the failed review's rating and
      lapse, the re-ask, the re-tests: `rescore.undo_miss_effects`). Each review keeps the recall
      the schedule predicted (`feedback.predicted_recall`), to compare with what happened.

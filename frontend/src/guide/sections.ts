@@ -157,7 +157,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'study-specific',
     title: 'Study something specific',
-    how: 'When you want more on one area, open Study something specific: from Today, the end of a session, a topic’s page or ⌘K. Pick topics or whole tracks and how long. A prerequisite you might already know gets two harder questions first; pass them and its lessons are skipped. The session keeps going until what it set out to learn is learned, or you end it.',
+    how: 'When you want more on one area, open Study something specific: from Today, the end of a session, a topic’s page or ⌘K. Pick topics or whole tracks and how long. To carry on with earlier picks, start them from the top of that page, for as long as you like this time. A prerequisite you might already know gets two harder questions first; pass them and its lessons are skipped. The session keeps going until what it set out to learn is learned, or you end it.',
     why: 'An idea taught before what it builds on has nothing to attach to, which is where most confusion starts. Going through only what’s missing, and only as far as your topic needs, gets you to the part you wanted soonest while each new idea still rests on the last.',
   },
   {
