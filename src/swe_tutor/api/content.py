@@ -25,7 +25,7 @@ from swe_tutor.db.models import (
     ReviewUnit,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import brain, hard, leetcode, mastery, progression, project_path, scheduler, slip
+from swe_tutor.engine import brain, hard, leetcode, lesson_build, mastery, progression, project_path, scheduler, slip
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research, lesson_suggestions, projects, resources
@@ -460,6 +460,31 @@ def check_lesson_suggestions(body: SuggestFrom, db: Session = Depends(get_db)) -
     return lesson_suggestions.as_dicts(db, load_graph(db))
 
 
+class LessonRequest(BaseModel):
+    text: str
+
+
+@router.post("/lesson-suggestions/ask")
+def ask_for_lesson(body: LessonRequest, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """A lesson you want, in your own words: suggested like the rest, to build when you choose."""
+    lesson_suggestions.ask(db, body.text)
+    return lesson_suggestions.as_dicts(db, load_graph(db))
+
+
+class BuildLesson(BaseModel):
+    title: str
+    covers: list[str] = []
+
+
+@router.post("/lesson-suggestions/{suggestion_id}/build")
+def build_lesson(suggestion_id: int, body: BuildLesson, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Write a suggestion's lesson, as edited, adding its topic if it's a new one (engine/lesson_build.py)."""
+    row = lesson_build.build(db, suggestion_id, body.title, body.covers)
+    g = load_graph(db)
+    _write_notes(db, {row.topic_id} | {e.prereq_id for e in g.prereqs.get(row.topic_id, [])})
+    return lesson_suggestions.as_dicts(db, g)
+
+
 class SuggestionStatus(BaseModel):
     status: Literal["suggested", "dismissed"]
 
@@ -471,6 +496,8 @@ def set_lesson_suggestion_status(suggestion_id: int, body: SuggestionStatus,
     row = db.get(LessonSuggestion, suggestion_id)
     if row is None:
         raise HTTPException(404, "Suggestion not found")
+    if row.status not in ("suggested", "dismissed"):
+        raise ValueError("This lesson is already built.")
     row.status = body.status
     db.flush()
     return lesson_suggestions.as_dicts(db, load_graph(db))

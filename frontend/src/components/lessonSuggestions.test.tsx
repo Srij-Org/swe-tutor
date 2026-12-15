@@ -2,15 +2,16 @@
 // each can be dismissed and brought back. Plan lists the open ones.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LessonSuggestion } from '../api'
 import { expectAccessible } from '../test/axe'
+import { setCurrentSubject } from '../subjectStore'
 import { LessonSuggestionsCard, ReviewLessons } from './LessonSuggestions'
 
 const suggestion = (extra: Partial<LessonSuggestion> = {}): LessonSuggestion => ({
   id: 1, title: 'Structuring tests', covers: ['One behaviour per test'], level: 2, status: 'suggested', fit: 'learn',
-  topic: { id: 'tool-test-design', name: 'Test design', edge: 1 }, new_topic: null, track: 'Tooling',
+  topic: { id: 'tool-test-design', name: 'Test design', edge: 1 }, new_topic: null, track: 'Tooling', checks_first: 0,
   sources: [{ kind: 'milestone', id: 7, title: 'Tests', why: 'Your tests each check several things.', points: [1] }], ...extra,
 })
 
@@ -22,13 +23,18 @@ beforeEach(() => {
   list = [suggestion()]
   posts = []
   fail = false
+  setCurrentSubject('swe')
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      const body = JSON.parse(String(init.body))
+      const body = init.body ? JSON.parse(String(init.body)) : undefined
       posts.push({ url, body })
       if (fail) return new Response(JSON.stringify({ detail: 'Claude is busy' }), { status: 503 })
+      if (url.endsWith('/study')) return new Response(JSON.stringify({ session_id: 12 }), { headers: { 'Content-Type': 'application/json' } })
+      if (url.endsWith('/build')) list = list.map((s) => ({ ...s, title: body.title, status: 'built', checks_first: 2 }))
+      if (url.endsWith('/ask')) list = [...list, suggestion({ id: 9, title: 'Fixtures', sources: [{ kind: 'request', id: 5, title: body.text, why: 'You asked.', points: [1] }] })]
       if (url.endsWith('/status')) list = list.map((s) => ({ ...s, status: body.status }))
     }
+    if (url.endsWith('/subjects')) return new Response(JSON.stringify({ subjects: [{ id: 'swe', active: true }, { id: 'psy', active: true }] }), { headers: { 'Content-Type': 'application/json' } })
     return new Response(JSON.stringify(list), { headers: { 'Content-Type': 'application/json' } })
   }))
 })
@@ -36,7 +42,7 @@ beforeEach(() => {
 function show(ui: React.ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter><Routes><Route path="/" element={ui} /><Route path="/session/:id" element={<p>The session</p>} /></Routes></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -91,15 +97,61 @@ describe('under a review', () => {
   })
 })
 
+describe('building one', () => {
+  it('lets you change the title and what it covers, then study it', async () => {
+    show(<ReviewLessons kind="milestone" id={7} checked />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
+    expect(posts).toEqual([]) // nothing is written until you say so
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Structuring my tests' } })
+    fireEvent.change(screen.getByLabelText('What it covers, one per line'), { target: { value: 'Arrange, act, assert\nFixtures' } })
+    await expectAccessible()
+    fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
+    const study = await screen.findByRole('button', { name: 'Study Structuring my tests' })
+    expect(posts).toEqual([{ url: '/api/lesson-suggestions/1/build',
+      body: { title: 'Structuring my tests', covers: ['Arrange, act, assert', 'Fixtures'] } }])
+    expect(screen.getByText(/quick check on 2 topics/)).toBeTruthy()
+    fireEvent.click(study)
+    expect(await screen.findByText('The session')).toBeTruthy()
+  })
+
+  it('keeps what you typed when the build fails', async () => {
+    show(<ReviewLessons kind="milestone" id={7} checked />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } })
+    fail = true
+    fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
+    expect(await screen.findByText(/Claude is busy/)).toBeTruthy()
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Mine')
+  })
+})
+
 describe('on Plan', () => {
-  it('lists the open ones with where they came from, and leaves when the last is dismissed', async () => {
+  it('lists the open ones with where they came from, and drops one you dismiss', async () => {
     list = [suggestion({ fit: 'new', topic: null, new_topic: 'Naming tests well', sources: [...suggestion().sources,
       { kind: 'leetcode', id: 3, title: 'Two Sum', why: 'Seen again here.', points: [1] }] })]
     show(<LessonSuggestionsCard />)
-    expect(await screen.findByText('Seen in 2 reviews')).toBeTruthy()
+    expect(await screen.findByText('Seen 2 times')).toBeTruthy()
     expect(screen.getByText('Seen again here.')).toBeTruthy()
     expect(screen.getByText(/Naming tests well, a new topic in Tooling · from Tests, Two Sum/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Structuring tests' }))
-    await waitFor(() => expect(screen.queryByText('Lessons worth building')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Structuring tests')).toBeNull())
+  })
+
+  it('takes a lesson you ask for in your own words', async () => {
+    list = []
+    show(<LessonSuggestionsCard />)
+    fireEvent.change(await screen.findByLabelText('Something else you want a lesson on'), { target: { value: 'pytest fixtures' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest a lesson' }))
+    expect(await screen.findByText('Fixtures')).toBeTruthy()
+    expect(screen.getByText(/from your request/)).toBeTruthy()
+    expect(posts).toEqual([{ url: '/api/lesson-suggestions/ask', body: { text: 'pytest fixtures' } }])
+    await expectAccessible()
+  })
+
+  it('is only for software engineering', async () => {
+    setCurrentSubject('psy')
+    show(<LessonSuggestionsCard />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByText('Lessons worth building')).toBeNull()
   })
 })

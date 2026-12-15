@@ -1594,7 +1594,8 @@ def _settled(db: Session, step: dict[str, Any]) -> bool:
     """A lesson or practice for a level you've mastered since the session was planned: dropped.
     Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
     (chosen for a task type, at a level you've reached: engine/codebase_prep.py) and a lab's
-    (hands-on practice on levels you've learned is what a lab is for: `plan_lab`)."""
+    (hands-on practice on levels you've learned is what a lab is for: `plan_lab`), and a lesson you
+    built on a level you'd passed (engine/lesson_build.py)."""
     return _settled_type(step) and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
 
 
@@ -1851,7 +1852,7 @@ def _lay_out_lesson(s: StudySession, step: dict[str, Any], lesson) -> dict[str, 
     """Show a lesson part by part: part 1, a check on it, part 2, a check on it, and so on, then
     the block's practice. Each part is one small skill (Math Academy's knowledge points; small
     learner-paced segments are learned better than one long text: Mayer's segmenting principle)."""
-    keep = {k: step[k] for k in ("topic_id", "level", "style", "catchup", "interview") if k in step}
+    keep = {k: step[k] for k in ("topic_id", "level", "style", "catchup", "interview", "lesson_id", "refresher") if k in step}
     steps: list[dict[str, Any]] = []
     for i, part in enumerate(lesson.content["parts"]):
         if i:
@@ -2025,6 +2026,7 @@ def _settled_type(step: dict[str, Any]) -> bool:
         step["type"] in ("lesson", "try_first", "practice", "pretest", "check")
         and not step.get("catchup")
         and not step.get("lab")
+        and not step.get("refresher")
         and not (step.get("prep") and step.get("item_id"))
         and not step.get("interview")
     )
@@ -2817,6 +2819,10 @@ def end(db: Session, s: StudySession) -> StudySession:
             from swe_tutor.engine import custom
 
             summary["custom"] = custom.recap(db, graph, s)
+            from swe_tutor.engine import lesson_build
+
+            if (built := lesson_build.finished(db, s)) is not None:
+                summary["custom"]["built"] = built
     s.summary = summary
     db.flush()
     if not caps()["vault"]:

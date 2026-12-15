@@ -6,11 +6,14 @@ to MAX_LESSONS lessons: on the topic that already teaches the skill, or as a new
 of its own, after the review, so the review is never held up or lost by it, and a review from
 before this can be read too. A review with nothing to learn from makes no call.
 
-Suggestions are only kept (`LessonSuggestion`): no lesson is written and no topic added. The same
-gap in a later review is added to the suggestion already there, which stays dismissed if it was.
+The learner can also ask for a lesson in their own words (`ask`), matched the same way.
+
+Suggestions are only kept (`LessonSuggestion`): nothing is written or added until the learner builds
+one (engine/lesson_build.py). The same gap in a later review is added to the suggestion already there, which stays dismissed if it was.
 Each review is read once: `lessons_checked` in its JSON says so, and a new review starts without it.
 """
 
+import time
 from datetime import datetime
 from typing import Any
 
@@ -27,6 +30,7 @@ from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import SuggestedLesson, SuggestedLessons
 
 MAX_LESSONS = 3
+MAX_REQUEST = 500
 CLEAN_SCORE = 0.95  # a LeetCode solution this good has nothing to build a lesson from
 
 
@@ -72,7 +76,7 @@ def _request(graph: Graph, edges: dict[str, int], rows: list[LessonSuggestion], 
             outline.append(f"## {track.id}: {track.name}\n" + "\n".join(
                 f"- {t}: {graph.topics[t].name} (at L{edges.get(t, 0)})" for t in graph.track_topics(track.id)))
     known = "\n".join(f"- id {r.id} ({r.status}): {r.title}" + (f" [topic {r.topic_id}, L{r.level}]" if r.topic_id else "")
-                      for r in rows)
+                      for r in rows if r.status != "studied")
     return (f"{about}\n\nThe review's points:\n" + "\n".join(f"{n}. {p}" for n, p in enumerate(points, 1))
             + f"\n\nLessons already suggested:\n{known or '(none)'}"
             + "\n\nThe curriculum (track id: name, then topic ids, names and the learner's level):\n\n" + "\n\n".join(outline))
@@ -108,16 +112,36 @@ def check(db: Session, kind: str, source_id: int) -> None:
     for r in rows:  # a milestone's earlier review no longer stands; what it showed still counts
         if any(_is(s, kind, source_id) for s in r.sources):
             r.sources = [{**s, "old": True} if _is(s, kind, source_id) else s for s in r.sources]
-    graph, kept, now = load_graph(db, SWE_ID), 0, utcnow()  # one time for them all: their order is kept
-    for lesson in found:
-        numbers = [n for n in dict.fromkeys(lesson.points) if 1 <= n <= len(points)]
-        if numbers and _keep(db, graph, rows, lesson, {"kind": kind, "id": source_id, "title": title,
-                                                       "why": lesson.why.strip(), "points": numbers}, now):
-            kept += 1
-            if kept == MAX_LESSONS:
-                break
+    _keep_all(db, rows, found, len(points), {"kind": kind, "id": source_id, "title": title})
     row.review = {**row.review, "lessons_checked": True}
     db.flush()
+
+
+def ask(db: Session, text: str) -> None:
+    """Suggest lessons for what the learner asked for, in their words. ValueError when it's empty or
+    nothing in the curriculum could hold it."""
+    text = " ".join(text.split())[:MAX_REQUEST]
+    if not text:
+        raise ValueError("Say what you'd like a lesson on.")
+    request = _request(load_graph(db, SWE_ID), mastery.topic_edges(db), _rows(db),
+                       "Not a review this time: the learner is asking for a lesson. Suggest the one that answers them, "
+                       "or up to three if it's really several.", [f"(asked for) {text}"])
+    db.commit()  # never hold a write lock during a Claude call
+    found = llm.structured("lesson_suggestions", prompts.LESSON_SUGGESTER, request, SuggestedLessons, max_tokens=6000).lessons
+    source = {"kind": "request", "id": time.time_ns() // 1_000_000, "title": text if len(text) <= 80 else text[:79] + "…"}
+    if not _keep_all(db, _rows(db), found, 1, source):
+        raise ValueError("That didn't match anything to teach. Try naming the skill, such as \"how to structure tests\".")
+
+
+def _keep_all(db: Session, rows: list[LessonSuggestion], found: list[SuggestedLesson], points: int,
+              source: dict[str, Any]) -> int:
+    """Keep up to MAX_LESSONS of what Claude suggested from one source with this many points."""
+    graph, kept, now = load_graph(db, SWE_ID), 0, utcnow()  # one time for them all: their order is kept
+    for lesson in found:
+        numbers = [n for n in dict.fromkeys(lesson.points) if 1 <= n <= points]
+        if numbers and kept < MAX_LESSONS:
+            kept += _keep(db, graph, rows, lesson, {**source, "why": lesson.why.strip(), "points": numbers}, now)
+    return kept
 
 
 def _is(source: dict[str, Any], kind: str, source_id: int) -> bool:
@@ -138,7 +162,7 @@ def _keep(db: Session, graph: Graph, rows: list[LessonSuggestion], s: SuggestedL
     level = min(max(s.level, 1), mastery.MAX_LEVEL) if topic_id else 1
 
     def same(r: LessonSuggestion) -> bool:
-        if r.status == "built":
+        if r.status == "studied":
             return False  # seen again after its lesson: worth suggesting afresh
         if r.id == s.already_suggested:
             return True
@@ -152,6 +176,8 @@ def _keep(db: Session, graph: Graph, rows: list[LessonSuggestion], s: SuggestedL
         if not any(_is(x, source["kind"], source["id"]) and not x.get("old") for x in row.sources):
             row.sources = [x for x in row.sources if not _is(x, source["kind"], source["id"])] + [source]
             row.last_seen = now
+        if source["kind"] == "request" and row.status == "dismissed":
+            row.status = "suggested"  # you asked for it after all
         return True
     proposal = {} if topic_id else {
         "track_id": s.new_track_id, "name": name, "summary": s.new_summary.strip(),
@@ -172,6 +198,8 @@ def as_dicts(db: Session, graph: Graph) -> list[dict[str, Any]]:
     refresh (a level you've passed). One whose topic has since been removed is left out."""
     if graph.studying() not in (None, SWE_ID):
         return []
+    from swe_tutor.engine import lesson_build
+
     edges = mastery.topic_edges(db)
     out = []
     for r in sorted(_rows(db), key=lambda r: (-len(r.sources), -r.last_seen.timestamp(), r.id)):
@@ -186,5 +214,7 @@ def as_dicts(db: Session, graph: Graph) -> list[dict[str, Any]]:
             "topic": {"id": topic.id, "name": topic.name, "edge": edge} if topic else None,
             "new_topic": None if topic else r.proposal.get("name", ""),
             "track": track.name if track else "", "sources": r.sources,
+            # Built: how many topics its session checks first.
+            "checks_first": lesson_build.checks_first(db, graph, r, edges) if r.status == "built" else 0,
         })
     return out

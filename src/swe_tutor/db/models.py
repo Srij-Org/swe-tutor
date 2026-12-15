@@ -243,7 +243,7 @@ class Misconception(Base):
 
 class LessonSuggestion(Base):
     """A lesson worth building, found in a project or LeetCode review (llm/lesson_suggestions.py).
-    Only a suggestion: nothing is written or added to the curriculum from here. The same gap seen in
+    Only a suggestion until the learner builds it (engine/lesson_build.py). The same gap seen in
     a later review adds to `sources` rather than making a second row."""
 
     __tablename__ = "lesson_suggestions"
@@ -256,10 +256,11 @@ class LessonSuggestion(Base):
     level: Mapped[int] = mapped_column(Integer)
     # With no topic_id, the topic it would add: {track_id, name, summary, key_terms, prereq_ids}.
     proposal: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    # The reviews that showed the gap, oldest first: {kind: milestone|leetcode, id, title, why, points,
-    # old}. points: which of the review's points; old: that milestone has been reviewed again since.
+    # What showed the gap, oldest first: {kind: milestone|leetcode|request, id, title, why, points,
+    # old}. request: the learner asked for it in their own words. points: which of the review's points; old: that milestone has been reviewed again since.
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    status: Mapped[str] = mapped_column(String, default="suggested")  # suggested | built | dismissed
+    status: Mapped[str] = mapped_column(String, default="suggested")  # suggested | dismissed | built | studied
+    lesson_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # once built (engine/lesson_build.py)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
