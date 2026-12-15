@@ -175,6 +175,8 @@ in `api.ts`.
      (`custom._extend_goal`): blocks taught and checks asked count as spent, learned or not.
      It plans as it goes: when the queue empties, `current` calls `custom.refill`, which queues the
      next ready goal levels (two topics at a time). No reviews; retests and remediation as usual.
+     What's shown as left (levels, minutes, the plan) is the queue plus the goal's levels after it
+     (`custom.ahead`), never the queue alone.
      A level resting (`pace.levels`) or not learned after two blocks is dropped from the goal. Picks
      override shelved tracks and parked topics for that session only; `in_scope`, drill and repo
      rules still apply. Recent and saved picks are the shared `custom_picks` setting, listed per

@@ -160,6 +160,22 @@ describe('what is left: the level countdown and the rest of the session', () => 
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('in a custom session, counts its goal in levels and plans all of it', async () => {
+    const next = [
+      { kind: 'check', topic_id: 'sh-pipes', name: 'Pipes', level: 2, questions: 2, lesson: false, minutes: 8 },
+      { kind: 'new', topic_id: 'sh-pipes', name: 'Pipes', level: 1, questions: 4, lesson: true, minutes: 90 },
+    ] as const
+    routes.push([/\/current$/, () => ({ ...step, progress: { ...step.progress, done: 6, total: 10, minutes_left: 160, goal: { total: 10, left: 9 }, outlook: [...next] } })])
+    open()
+    expect(await screen.findByText('1 of 10 levels learned · about 2 h 40 min left')).toBeTruthy()
+    expect(screen.getByText(/Next: Quick check on Pipes · then New: Pipes L1/)).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'p' })
+    const plan = await screen.findByRole('dialog', { name: 'The rest of this session' })
+    expect(plan.textContent).toMatch(/about 1 h 40 min after this step/)
+    expect(plan.textContent).toMatch(/runs until these are learned, or you end it/)
+    await expectAccessible()
+  })
+
   it('leaves P alone while you type an answer', async () => {
     routes.push([/\/current$/, () => ({ ...withPlan, item: item('short') })])
     open()

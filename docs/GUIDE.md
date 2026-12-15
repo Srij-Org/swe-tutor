@@ -108,7 +108,8 @@ differently:
    a written answer, or has to be confirmed on a later day, the note says so. Under the progress bar, one line says
    what's next ("Next: 2 more questions on Pipes · then 5 reviews"). Press **P** (or click
    *Plan*) to see the rest of the session. Both update after every answer, so a miss shows its
-   retry and a level you learn drops its remaining questions.
+   retry and a level you learn drops its remaining questions. A session on something specific counts
+   the levels it set out to teach instead, and its plan lists all of them.
 6. Ideas that are easy to mix up (TCP and UDP, SQL and NoSQL, prompting, RAG and fine-tuning...)
    sometimes come up together as **Tell them apart**: a few short situations, each to match to the
    idea it calls for.

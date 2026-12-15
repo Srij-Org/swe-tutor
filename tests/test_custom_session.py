@@ -208,3 +208,59 @@ def test_starting_one_ends_the_open_session(db, graph, fake_llm):
     old = sess.start_daily(db)
     new = custom.start(db, ["py-running-code"], [], 30)
     assert old.ended_at is not None and new.ended_at is None
+
+
+# ---------------------------------------------------------------- what's left, as it's shown
+
+
+def _shown(db, graph, s):
+    return sess.study_progress(db, graph, s, s.state.get("current"))
+
+
+def test_progress_covers_the_whole_goal_not_just_what_is_queued(db, graph, fake_llm):
+    s = custom.start(db, ["db-sql-basics"], [], 180)
+    planned = custom.plan(db, graph, ["db-sql-basics"], [], 180)
+    sess.current(db, s)
+    shown = _shown(db, graph, s)
+    assert shown["goal"] == {"total": len(planned.goal), "left": len(planned.goal)}
+    assert shown["minutes_left"] == pytest.approx(planned.session_minutes, abs=3)
+    taught = [(b["topic_id"], b["level"]) for b in shown["outlook"] if b["kind"] == "new"]
+    assert taught == [(g["topic_id"], g["level"]) for g in planned.goal]  # in order, each once
+
+
+def test_a_prerequisites_check_comes_before_its_lessons_in_the_plan(db, graph, fake_llm):
+    s = custom.start(db, ["db-sql-basics"], [], 180)
+    sess.current(db, s)
+    blocks = [(b["kind"], b["topic_id"]) for b in _shown(db, graph, s)["outlook"]]
+    # Its second question is still queued: one check, not two.
+    assert blocks[0] == ("check", "py-running-code") and blocks.count(("check", "py-running-code")) == 1
+    assert blocks.index(("check", "py-values-types")) < blocks.index(("new", "py-values-types"))
+    assert ("check", "db-sql-basics") not in blocks  # the pick itself is taught, not checked
+
+
+def test_a_queued_level_is_not_planned_twice(db, graph, fake_llm):
+    s = custom.start(db, ["py-running-code"], [], 120)
+    sess.current(db, s)
+    levels = [b["level"] for b in _shown(db, graph, s)["outlook"]]
+    assert levels == [g["level"] for g in s.state["custom"]["goal"]]
+
+
+def test_a_level_counts_as_learned_at_once(db, graph, fake_llm):
+    s = custom.start(db, ["py-running-code"], [], 120)
+    sess.current(db, s)
+    before = _shown(db, graph, s)
+    mastery.infer_known(db, "py-running-code", 1)  # its block is still queued: nothing refilled yet
+    after = _shown(db, graph, s)
+    assert after["goal"]["left"] == before["goal"]["left"] - 1
+    assert not any(b["level"] == 1 for b in after["outlook"])
+
+
+def test_a_dropped_level_leaves_the_plan(db, graph, fake_llm):
+    s = custom.start(db, ["py-running-code", "math-vectors"], [], 180)
+    sess.current(db, s)
+    c = dict(s.state["custom"])
+    gone = c["goal"][-1]
+    s.state = {**s.state, "custom": {**c, "dropped": [{"topic_id": gone["topic_id"], "level": gone["level"], "why": "stuck"}]}}
+    shown = _shown(db, graph, s)
+    assert shown["goal"]["left"] == len(c["goal"]) - 1
+    assert (gone["topic_id"], gone["level"]) not in [(b["topic_id"], b["level"]) for b in shown["outlook"]]
