@@ -183,3 +183,123 @@ def test_ending_a_session_records_its_misconceptions(db, graph, matcher):
     assert [r.text for r in _rows(db)] == ["cp makes missing folders"]
     mc.record_pending(db, graph)  # read once
     assert len(_rows(db)) == 1
+
+
+# ---- what counts as a check passed, and as the idea coming back
+
+
+def _session(db):
+    s = StudySession(kind="daily", state={"queue": [], "history": []}, summary={})
+    db.add(s)
+    db.flush()
+    return s
+
+
+def _retest(db, of, score, session=None, wrong_ideas=()):
+    """A new question re-testing the answer `of`, and an answer to it."""
+    a = _miss(db, "tool-shell", 2, wrong_ideas, score=score)
+    a.item.data = {"retest_of": of.id}
+    a.context = "retest"
+    a.session_id = (session or _session(db)).id
+    db.flush()
+    return a
+
+
+def test_a_partly_right_check_passes_unless_it_shows_a_wrong_idea(db, graph, matcher):
+    row, _ = _due(db, graph)
+    mc.record_check(db, row.id, 0.73)
+    assert row.rights == 1  # left out a detail; the wrong idea wasn't there
+    mc.record_check(db, row.id, 0.73, showed_one=True)
+    assert row.rights == 0
+
+
+def test_a_partly_right_check_in_a_session_reads_the_marking(db, graph, matcher):
+    row, latest = _due(db, graph)
+    step = {"type": "retest", "topic_id": "tool-shell", "level": 2, "of": latest.id, "misconception": row.id}
+    for wrong_ideas, rights in (([], 1), (["still there"], 0)):
+        s = _session(db)
+        a = _retest(db, latest, 0.7, s, wrong_ideas)
+        sess.apply_learning(db, s, graph, step, a.item, a)
+        assert row.rights == rights
+
+
+def test_a_second_go_at_the_same_question_isnt_the_idea_coming_back(db, graph, matcher):
+    text = "grep needs quotes"
+    first = _miss(db, "tool-shell", 3, [text])
+    first.session_id = _session(db).id
+    again = Attempt(item_id=first.item_id, session_id=first.session_id, context="practice", response={}, score=0.5,
+                    feedback={"misconceptions": [text]})
+    db.add(again)
+    db.flush()
+    mc.record(db, graph, [first])
+    mc.record(db, graph, [again])
+    (row,) = _rows(db)
+    assert (row.count, row.due, row.last_attempt_id) == (1, None, again.id)
+    later = Attempt(item_id=first.item_id, session_id=_session(db).id, context="review", response={}, score=0.5,
+                    feedback={"misconceptions": [text]})
+    db.add(later)
+    db.flush()
+    mc.record(db, graph, [later])  # the same question in another session is
+    assert row.count == 2 and row.due is not None
+
+
+def test_a_check_answered_after_its_idea_stopped_being_tracked_changes_nothing(db, graph, matcher):
+    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["seen once"])])
+    (row,) = _rows(db)
+    mc.record_check(db, row.id, 0.2)
+    assert row.due is None
+
+
+def test_a_follow_up_on_the_same_idea_is_its_check(db, graph, matcher):
+    from swe_tutor.db.settings_store import set_setting
+
+    row, latest = _due(db, graph)
+    failed = _retest(db, latest, 0.3)  # a failed check, followed up the next day
+    for of in (latest, failed):
+        set_setting(db, "follow_ups", [{"attempt_id": of.id, "topic_id": "tool-shell", "level": 2, "reason": "mistake",
+                                        "due": (scheduler.now_utc() - timedelta(hours=1)).isoformat()}])
+        steps = [st for st in sess.plan_daily(db, graph, new_topics=0, consume_recall=False) if st["type"] == "retest"]
+        assert [(st["of"], st["reason"], st.get("misconception")) for st in steps] == [(of.id, "mistake", row.id)]
+
+
+# ---- correcting what was recorded under the old rules (engine/rescore.py version 8)
+
+
+def test_recount_drops_an_idea_only_seen_in_two_goes_at_one_question(db, graph, matcher):
+    row, latest = _due(db, graph)
+    first = db.get(Attempt, row.last_attempt_id - 1)
+    assert mc.recount(db) == (0, 0)  # two questions: it did come back
+    latest.item_id = first.item_id
+    db.flush()
+    assert mc.recount(db) == (1, 0)
+    assert (row.count, row.due, row.rights) == (1, None, 0)
+    assert mc.recount(db) == (0, 0)
+
+
+def test_recount_credits_right_answers_since_the_last_slip(db, graph, matcher):
+    row, latest = _due(db, graph)
+    latest.session_id = _session(db).id
+    _retest(db, latest, 1.0, db.get(StudySession, latest.session_id))  # the same session: not spaced
+    mc.recount(db)
+    assert row.rights == 0
+    failed = _retest(db, latest, 0.3)
+    _retest(db, failed, 1.0, db.get(StudySession, failed.session_id))  # put right in the session it was missed in
+    mc.recount(db)
+    assert row.rights == 0
+    _retest(db, failed, 0.95)
+    mc.recount(db)
+    assert row.rights == 1 and row.fixed_at is None
+    _retest(db, latest, 0.7)
+    assert mc.recount(db) == (0, 1)
+    assert row.fixed_at is not None and row.due is None
+
+
+def test_the_recount_runs_once_on_start_up(db, graph, matcher):
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import rescore
+
+    row, latest = _due(db, graph)
+    _retest(db, latest, 1.0)
+    set_setting(db, "rescore_version", 7)
+    rescore.run_once(db, None)
+    assert row.rights == 1 and get_setting(db, "rescore_version") == rescore.RESCORE_VERSION

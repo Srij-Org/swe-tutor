@@ -915,7 +915,9 @@ def plan_daily(
     follow_ups = [st for st in follow_up_steps(db, consume_recall) if graph.active(st["topic_id"])]
     steps: list[dict[str, Any]] = [st for st in waiting if graph.active(st["topic_id"])] + list(recalls) + follow_ups
     # Misconceptions you keep coming back to, re-tested on their own schedule (engine/misconceptions.py).
-    steps += misconceptions.check_steps(db, graph, {st["of"] for st in follow_ups if st.get("of")})
+    misconceptions.link_follow_ups(db, follow_ups)
+    steps += misconceptions.check_steps(db, graph, {st["of"] for st in follow_ups if st.get("of")},
+                                        {st["misconception"] for st in follow_ups if st.get("misconception")})
     steps += tracing_steps(db, graph, {(r["topic_id"], r["level"]) for r in reviews})
     review_chunks = [reviews[i : i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
@@ -2398,7 +2400,8 @@ def apply_learning(
     row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged,
                                 needs_produced=needs)
     if step.get("misconception"):
-        misconceptions.record_check(db, step["misconception"], attempt.score)
+        showed_one = bool((attempt.feedback or {}).get("misconceptions"))
+        misconceptions.record_check(db, step["misconception"], attempt.score, showed_one)
     for edge in graph.prereqs.get(topic_id, []):
         mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
     if item.repo_id is not None and step["type"] != "diagnostic":

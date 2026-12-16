@@ -40,6 +40,8 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
 7 (Dec 2026). Answers re-judged after version 6 ran (added to the same file) are applied the same
   way. Applying the file is safe to repeat: a point already "mostly" and a score already raised are
   left as they are, so only the new entries change anything.
+8 (Dec 2026). Recurring misconceptions are counted fairly (misconceptions.recount): two goes at one
+  question are one sighting, and right re-tests since an idea was last seen count towards fixing it.
 """
 
 import logging
@@ -70,7 +72,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 7
+RESCORE_VERSION = 8
 REJUDGED_FILE = "rejudged-points.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
@@ -426,5 +428,10 @@ def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) ->
         credited += [lv for lv in learned if lv not in credited]
         log.info("re-marked %d answers with points re-judged as mostly met: %d levels now learned: %s",
                  len(raised), len(learned), learned)
+    if done < 8:
+        from swe_tutor.engine import misconceptions
+
+        dropped, fixed = misconceptions.recount(db)
+        log.info("recurring misconceptions recounted: %d seen in one question only, %d already put right", dropped, fixed)
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited

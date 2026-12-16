@@ -133,7 +133,9 @@ in `api.ts`.
      Claude can't be asked, and nothing is stored twice). From its second sighting an idea gets checks
      (a re-test of the latest answer that showed it, `reason: "misconception"`, at most two a session)
      a day later, then three days after a right one; two right in a row count it fixed, a miss starts
-     again, and seen again after that it reopens. Codebase and interview answers are left out.
+     again, and seen again after that it reopens. A partly right check whose marking finds no wrong
+     idea is a right one (it left out a detail); two goes at one question in a session are one sighting;
+     and a follow-up on the same idea counts as its check (`link_follow_ups`). Codebase and interview answers are left out.
    - **Shelved tracks and parked topics** (`Graph.shelved`/`parked`, read by `load_graph` from the
      `shelved_tracks` and `parked_topics` settings; Plan → Shelved for now, Open topics): a shelved
      track is frozen, so `Graph.active` keeps it out of the frontier and every review path (daily,
