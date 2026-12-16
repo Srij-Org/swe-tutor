@@ -442,3 +442,41 @@ def test_answers_marked_wrong_by_a_faulty_key_are_put_right(db, graph):
     assert scheduler.Rating.Again not in ratings and unit.lapses == 0  # the review counts as passed
     assert s.state["queue"] == [] and s.state["requeued"] == []  # no re-ask, no re-test
     assert get_setting(db, "follow_ups") == []
+
+
+def test_output_questions_that_contradict_their_model_answer_are_retired_and_remarked(db, graph):
+    """The stored output came from running the code as a script, though the question asked about
+    importing it: the model answer says "A", the marking key "A, B"."""
+    from swe_tutor.db.settings_store import set_setting
+    from swe_tutor.engine import rescore
+
+    def question(expected, reference):
+        item = Item(topic_id="py-modules", level=1, kind="predict_output", prompt="Prints?",
+                    data={"expected_output": expected, "reference_answer": reference})
+        db.add(item)
+        db.flush()
+        return item
+
+    def answer(item, output, score, **kw):
+        a = Attempt(item_id=item.id, context="check", score=score, response={"output": output},
+                    feedback={"verdict": "incorrect", "expected_output": item.data["expected_output"]}, **kw)
+        db.add(a)
+        return a
+
+    bad = question("A\nB\n", "```text\nA\n```")
+    fine = [question("A\nB\n", "A\nB"), question("3\n", "The loop runs three times."), question("3\n", ""),
+            question("3\n", "3\n\nbecause the loop body runs three times")]
+    right, wrong, unknown = answer(bad, "A ", 0.25), answer(bad, "B", 0.25), answer(bad, "", 0.0, dont_know=True)
+    other = answer(fine[0], "A", 0.25)
+    db.add(Mastery(topic_id="py-modules", level=1, alpha=1.0, beta=4.0, direct_attempts=4, streak=0,
+                   inferred=False, lapsed=False))
+    db.flush()
+    set_setting(db, "rescore_version", 8)
+    rescore.run_once(db, None)
+
+    assert bad.retired and not any(i.retired for i in fine)
+    assert right.score == 1.0
+    assert right.feedback["verdict"] == "correct" and right.feedback["expected_output"] == "A"
+    assert (wrong.score, unknown.score, other.score) == (0.25, 0.0, 0.25)
+    assert mastery.mean(_row(db, "py-modules", 1)) > 0.2
+    assert rescore.fix_contradicting_outputs(db) == []  # nothing left to change

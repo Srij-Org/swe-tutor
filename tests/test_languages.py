@@ -89,8 +89,9 @@ def test_javascript_questions_are_checked_by_running_them(db):
     predict = _item(
         kind="predict_output",
         prompt="What does this print?\n```javascript\nconsole.log([1, 2] + [3])\n```",
-        expected_output="[1,2,3]",
+        expected_output="1,23",
     )
+    guess = predict.model_copy(update={"expected_output": "[1,2,3]"})
     code = _item(
         kind="code",
         prompt="Double each number.",
@@ -108,12 +109,12 @@ def test_javascript_questions_are_checked_by_running_them(db):
         "js-functions",
         2,
         ["predict_output", "code"],
-        ItemBatch(items=[predict, code, wrong]),
+        ItemBatch(items=[predict, guess, code, wrong]),
         "test",
         track_id="javascript",
     )
-    assert [r.kind for r in rows] == ["predict_output", "code"]  # the wrong reference is dropped
-    assert rows[0].data["expected_output"] == "1,23\n"  # Node's answer, not the writer's guess
+    assert [r.kind for r in rows] == ["predict_output", "code"]  # the wrong output and reference are dropped
+    assert rows[0].data["expected_output"] == "1,23\n"  # exactly as Node prints it
     assert all(r.data["language"] == "javascript" for r in rows)
     assert grade.grade(rows[1], {"code": "export const double = xs => xs.map(x => 2 * x)"}).score == 1.0
     assert grade.grade(rows[1], {"code": "export const double = xs => xs"}).score == 0.0

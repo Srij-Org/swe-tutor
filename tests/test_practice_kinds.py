@@ -216,11 +216,26 @@ def test_shell_runs_in_its_own_folder(tmp_path: Path):
 @needs_shell
 def test_shell_predict_output_is_checked_by_running_it():
     prompt = "What does this print?\n```bash\nfor i in 1 2 3; do echo $((i * 2)); done\n```"
-    # The real output is the answer, whatever was predicted when it was written.
-    g = generate.validate_item(_item(kind="predict_output", prompt=prompt, expected_output="1\n2\n3"))
-    assert g is not None and g.expected_output.split() == ["2", "4", "6"]
+    g = generate.validate_item(_item(kind="predict_output", prompt=prompt, expected_output="2\n4\n6"))
+    assert g is not None and g.expected_output == "2\n4\n6\n"
+    assert generate.validate_item(_item(kind="predict_output", prompt=prompt, expected_output="1\n2\n3")) is None
     broken = "```bash\nexit 3\n```"
     assert generate.validate_item(_item(kind="predict_output", prompt=broken, expected_output="")) is None
+
+
+def test_an_output_question_whose_code_prints_something_else_is_dropped():
+    """The block is run as a script, so a question about importing it (where the guarded line never
+    runs) got the wrong answer stored, and a right answer was marked wrong."""
+    code = '```python\nprint("A")\nif __name__ == "__main__":\n    print("B")\n```'
+
+    def check(prompt, predicted):
+        return generate.validate_item(_item(kind="predict_output", prompt=prompt, expected_output=predicted))
+
+    assert check(f"`a.py` contains:\n\n{code}\n\nAnother file runs `import a`. What does it print?", "A") is None
+    run = f"What does `python a.py` print?\n\n{code}"
+    assert check(run, "A\nB").expected_output == "A\nB\n"
+    assert check(run, "A \n\nB").expected_output == "A\nB\n"  # only whitespace differs
+    assert check(run, "").expected_output == "A\nB\n"  # nothing predicted: nothing to disagree with
 
 
 # ---------------------------------------------------------------- review_diff

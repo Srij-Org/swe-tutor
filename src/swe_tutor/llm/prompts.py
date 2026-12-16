@@ -69,7 +69,10 @@ Kind-specific rules:
   checks those two, not other ideas the reference answer happens to cover. A prompt that asks
   to name N things gets one point per thing.
 - predict_output: a short deterministic program (no randomness, time, input or files);
-  expected_output is its exact stdout. Ask "What does this print? Give only the output." Only
+  expected_output is its exact stdout. The first code block is run by itself as a script to check
+  it, so it must be the whole program, and the question about running it as shown. For what
+  happens when it's imported, or with other files, arguments or earlier setup, write an mcq or
+  short question instead. Ask "What does this print? Give only the output." Only
   the output is marked: never ask why. When the reason matters, write a short question instead
   that asks for both ("What does it print, and why? One sentence for the why.") with a rubric
   point for each.

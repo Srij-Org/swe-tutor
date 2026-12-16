@@ -460,7 +460,12 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
             result = run_code(code, language, timeout=5)
         if result.returncode != 0 or result.timed_out:
             return None
-        # The real output is the ground truth, whatever Claude predicted.
+        # The real output is the answer. A writer who expected another either asked about something
+        # else than running this block (importing it, say) or explains it wrongly: not kept.
+        if g.expected_output.strip() and g.expected_output.split() != result.stdout.split():
+            log.info("dropping output question: its code prints %r, its writer expected %r",
+                     result.stdout[:200], g.expected_output[:200])
+            return None
         g.expected_output = result.stdout
     elif g.kind == "parsons":
         if len(g.parsons_lines) < 3:
