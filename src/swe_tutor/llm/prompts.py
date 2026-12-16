@@ -48,6 +48,9 @@ Rules for every question:
 - Say what earns the marks, in the prompt: what the answer must contain and nothing more ("Give
   only the output", "Give a single number", "In a sentence or two, say why"). Never ask for
   something the marking ignores, or mark something the prompt didn't ask for.
+- The prompt makes sense by itself, with any options covered: name every case, file or input it
+  refers to. Not "What happens in each case?" but "What happens when you run `python report.py`,
+  and when another file does `import report`?"
 - Write code in the language the request names (Python 3.13 with only the standard library when it
   names none, unless the topic is about a library).
 
