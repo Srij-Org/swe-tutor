@@ -42,9 +42,15 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
   left as they are, so only the new entries change anything.
 8 (Dec 2026). Recurring misconceptions are counted fairly (misconceptions.recount): two goes at one
   question are one sighting, and right re-tests since an idea was last seen count towards fixing it.
+9 (Dec 2026). A "What does it print?" question's stored output came from running its code as a script,
+  even when it asked about something else (what importing the file prints), so a right answer was
+  marked wrong. Questions whose stored output and model answer are versions of each other with lines
+  missing are retired; past answers giving the model answer are marked right, and what the wrong
+  mark set off is undone, as in version 6. New ones like it are dropped (generate.validate_item).
 """
 
 import logging
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -72,7 +78,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 8
+RESCORE_VERSION = 9
 REJUDGED_FILE = "rejudged-points.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
@@ -167,6 +173,33 @@ def credit_explained_outputs(db: Session) -> list[Attempt]:
         if output_then_prose((a.response or {}).get("output", ""), a.item.data.get("expected_output", "")):
             a.score = 1.0
             a.feedback = {**(a.feedback or {}), "verdict": "correct"}
+            flag_modified(a, "feedback")
+            fixed.append(a)
+    db.flush()
+    return fixed
+
+
+def fix_contradicting_outputs(db: Session) -> list[Attempt]:
+    """"What does it print?" questions whose stored output and model answer differ only by missing
+    lines (a model answer in prose isn't a contradiction): the question is retired, and past answers
+    giving the model answer are marked right. Returns those answers."""
+    from swe_tutor.llm.grade import _lcs, _normalise_output, output_then_prose
+
+    fixed = []
+    for item in db.scalars(select(Item).where(Item.kind == "predict_output")):
+        stored = _normalise_output(item.data.get("expected_output") or "")
+        model = _normalise_output(re.sub(r"```\w*", "", item.data.get("reference_answer") or ""))
+        if not stored or not model or stored.split() == model.split() or output_then_prose(model, stored):
+            continue
+        a_lines, b_lines = stored.splitlines(), model.splitlines()
+        if _lcs(a_lines, b_lines) < min(len(a_lines), len(b_lines)):
+            continue
+        item.retired = True
+        for a in db.scalars(select(Attempt).where(Attempt.item_id == item.id, Attempt.discounted.is_(False))):
+            if a.dont_know or a.score >= 1.0 or _normalise_output((a.response or {}).get("output", "")) != model:
+                continue
+            a.score = 1.0
+            a.feedback = {**(a.feedback or {}), "verdict": "correct", "expected_output": model}
             flag_modified(a, "feedback")
             fixed.append(a)
     db.flush()
@@ -433,5 +466,11 @@ def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) ->
 
         dropped, fixed = misconceptions.recount(db)
         log.info("recurring misconceptions recounted: %d seen in one question only, %d already put right", dropped, fixed)
+    if done < 9:
+        remarked = fix_contradicting_outputs(db)
+        undo_miss_effects(db, remarked)
+        learned = raise_levels(db, load_graph(db), remarked)
+        credited += [lv for lv in learned if lv not in credited]
+        log.info("re-marked %d answers to output questions with a wrong stored output", len(remarked))
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited
