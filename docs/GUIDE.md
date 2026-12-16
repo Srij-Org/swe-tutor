@@ -503,7 +503,8 @@ doesn't use up a place either.
 
 **Mistakes that keep coming back.** When the same wrong idea shows up in a second answer (in any
 words), it gets its own check questions: the next day, then a few days later after a right one. Two
-right in a row and it counts as fixed; if it turns up again later, it's checked again.
+right in a row and it counts as fixed; if it turns up again later, it's checked again. A partly right
+answer passes the check too, as long as the wrong idea isn't in it.
 
 **Tracing practice.** If your recent "what does this print?" answers on Python are mostly wrong,
 sessions add a couple of them on Python topics you've learned, until they go better. You'll see them on the topic's page, under
