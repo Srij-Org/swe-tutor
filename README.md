@@ -62,8 +62,8 @@ Then, on the Welcome page, choose what to learn (or add a subject), write a few 
 grade is written with it in mind. Left empty, the tutor assumes no particular background.
 
 Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsidian/Personal Tutor Brain` (`SWE Brain` on installs from before the rename)
-(the tutor creates it on first start, in your Documents folder: on Windows, often inside OneDrive). The community plugins **Extended Graph** and **Iconic** and
-the **Minimal** theme are set up for you once you install them.
+(the tutor creates it on first start, in your Documents folder: on Windows, often inside OneDrive). The community plugins **Extended Graph**, **Iconic** and
+**Breadcrumbs** and the **Minimal** theme are set up for you once you install them.
 
 ## Daily use
 

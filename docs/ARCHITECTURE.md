@@ -1032,10 +1032,13 @@ icon's colours, aligned numbers and bars, full-width dashboard tables, centred d
 what they hold have no H1 (Obsidian already shows the file name); lessons, the dashboard and logs
 keep theirs and hide the file name. Topics with open mistakes are tagged `#needs-work`, the graph's
 *Needs work* view. The vault opens on the dashboard (`app.json` `openBehavior`, unless you chose
-another file). Two optional community add-ons are set up when installed, once per version and
+another file). Optional community add-ons are set up when installed, once per version and
 after your own settings: **Iconic** (`setup_iconic`): icon rules by folder and, for topics, by the
-`status` property, in the graph's colours; **Minimal Theme Settings** (`setup_minimal`): the
-active file in the accent colour (the Minimal theme itself is chosen in Obsidian).
+`status` property, in the status icons' colours; **Minimal Theme Settings** (`setup_minimal`): the
+active file in the accent colour (the Minimal theme itself is chosen in Obsidian); **Breadcrumbs**
+v4 (`setup_breadcrumbs`, once it has written its own settings): `prerequisites` and `track` as
+"up" fields, so each topic's trail runs from its track through what it builds on, and `leads to`
+implied from them (not `unlocks`, the count topic notes carry, which it would read as links).
 
 No community plugins are needed. Flashcard plugins (Spaced Repetition and the like) are left out
 on purpose: their reviews would run on a second schedule the tutor can't see, so they'd neither
