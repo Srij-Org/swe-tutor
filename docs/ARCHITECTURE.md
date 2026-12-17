@@ -1037,7 +1037,9 @@ Note types (`vault/notes.py`): the dashboard, topics, lessons, core concepts
 (`curriculum/concepts.yaml`, the cross-cutting ideas that connect topics in the graph), tracks,
 daily study logs, mistakes, resources and projects. Generic text (template level descriptions,
 empty sections) is left out. `status/*` tags and the status icons (🟢 🟡 🔴 ⚪) share the graph's
-colours. Study time counts activity, with gaps over 15 minutes counted as breaks
+colours. Study time is the time the session page was open and in use (`StudySession.active_seconds`,
+reported by `useStudyClock.ts`: it stops two minutes after your last key, click, scroll or mouse
+move); sessions from before it count activity, with gaps over 15 minutes counted as breaks
 (`stats.session_minutes`).
 
 ## Changing things

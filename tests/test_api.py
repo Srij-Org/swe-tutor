@@ -104,6 +104,21 @@ def test_daily_session_flow(client):
     assert any(c["count"] for c in stats["calibration"])
 
 
+def test_the_session_page_reports_its_active_time(client):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import StudySession
+
+    sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
+    assert client.post(f"/api/sessions/{sid}/active", json={"seconds": 60}).status_code == 200
+    client.post(f"/api/sessions/{sid}/active", json={"seconds": 45})
+    # A report covers a minute or so: a clock that jumped can't add an evening, nor take time away.
+    client.post(f"/api/sessions/{sid}/active", json={"seconds": 99_999})
+    client.post(f"/api/sessions/{sid}/active", json={"seconds": -30})
+    with session_scope() as db:
+        assert db.get(StudySession, sid).active_seconds == 60 + 45 + 300
+    assert client.post("/api/sessions/999999/active", json={"seconds": 5}).status_code == 404
+
+
 def test_diagnostic_from_scratch_marks_onboarded(client):
     r = client.post("/api/sessions/diagnostic", json={"track_id": "python", "from_scratch": True}).json()
     assert r["ended"] is True

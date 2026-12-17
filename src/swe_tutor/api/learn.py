@@ -373,6 +373,26 @@ def end_session(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_
     return {"summary": s.summary}
 
 
+# A report covers about a minute of study (the page sends one a minute and on leaving); more is a
+# clock that jumped or a page put to sleep, so it counts for no more than this.
+MAX_ACTIVE_REPORT = 300
+
+
+class ActiveTime(BaseModel):
+    seconds: int
+
+
+@router.post("/sessions/{session_id}/active")
+def session_active(session_id: int, body: ActiveTime, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Time the session page was open and in use since its last report: the session's study time."""
+    s = db.get(StudySession, session_id)  # no lock: an addition, and it never reads the state
+    if s is None:
+        raise HTTPException(404, "Session not found")
+    s.active_seconds = (s.active_seconds or 0) + min(max(body.seconds, 0), MAX_ACTIVE_REPORT)
+    db.commit()
+    return {"active_seconds": s.active_seconds}
+
+
 @router.get("/prepare/status")
 def prepare_status(session_id: int | None = None) -> dict[str, Any]:
     """How much of a session (or, without one, the session Start would create) is ready to serve."""

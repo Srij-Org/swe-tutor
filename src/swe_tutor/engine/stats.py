@@ -56,8 +56,12 @@ BREAK_AFTER = timedelta(minutes=15)
 
 
 def session_minutes(db: Session, s: StudySession, attempts: list[Attempt] | None = None) -> int:
-    """Active study time in a session: the time between its start, answers and end, with each
-    gap capped at BREAK_AFTER (a session left open overnight counts its study, not the night)."""
+    """Active study time in a session: the time its page reported you were there and in use
+    (`active_seconds`, so a tab left open doesn't count). Sessions without it (from before, or a
+    page that doesn't report) count the time between their start, answers and end, with each gap
+    capped at BREAK_AFTER (a session left open overnight counts its study, not the night)."""
+    if s.active_seconds is not None:
+        return round(s.active_seconds / 60)
     if attempts is None:
         attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id)))
     times = [scheduler._as_utc(s.started_at)] + [scheduler._as_utc(a.created_at) for a in attempts]
@@ -85,7 +89,8 @@ def _sessions_since(db: Session, since: datetime) -> list[StudySession]:
     stmt = select(StudySession).where(StudySession.started_at >= since)
     if sid := scope.current(db):
         stmt = stmt.where(StudySession.subject_id == sid)
-    return list(db.scalars(stmt.options(load_only(StudySession.id, StudySession.started_at, StudySession.ended_at))))
+    return list(db.scalars(stmt.options(load_only(StudySession.id, StudySession.started_at, StudySession.ended_at,
+                                                StudySession.active_seconds))))
 
 
 def minutes_on(db: Session, day: date) -> int:

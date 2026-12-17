@@ -54,7 +54,7 @@ CLOUD_ROUTES = [
     ("GET", r"/api/pocket/today"),
     ("POST", r"/api/sessions/pocket"),
     ("GET", r"/api/sessions/\d+/(current|past/\d+)"),
-    ("POST", r"/api/sessions/\d+/(answer|next|skip|end)"),
+    ("POST", r"/api/sessions/\d+/(answer|next|skip|end|active)"),
     ("POST", r"/api/attempts/\d+/(dispute|slip)"),
     ("GET", r"/api/(progress|stats|graph|brain|settings|progression)"),
     ("PUT", r"/api/settings"),

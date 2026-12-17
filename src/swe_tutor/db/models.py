@@ -377,6 +377,10 @@ class StudySession(Base):
     # The subject it was in (each subject is its own space, scope.py); None for one that spanned
     # several. Sessions from before subjects were all software engineering's.
     subject_id: Mapped[str | None] = mapped_column(String, nullable=True, server_default="swe")
+    # Seconds the session page was open, visible and in use (input in the last two minutes), as the
+    # page reports it: its study time. None for sessions from before, which keep the gap rule
+    # (engine/stats.py session_minutes).
+    active_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Lesson(Base):
