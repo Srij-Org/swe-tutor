@@ -493,7 +493,8 @@ def test_study_heatmap_is_a_calendar_lit_on_the_ember_ramp():
     assert fills.count("none") == len(cells) - 3  # days without study are outlined only (and January is too early)
     assert not any(f in fills for f in ("#ffff00", "#facc15"))  # never yellow
     labels = [x.text for x in root.findall(f"{ns}text")]
-    assert labels[:3] == ["Mon", "Wed", "Fri"] and "Jul" in labels and "Dec" not in labels  # no room at the end
+    # Months label their first week; June's last days are too few for a label beside July's.
+    assert labels == ["Mon", "Wed", "Fri", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     assert root.get("aria-label").endswith(": 205 min in all")  # January is outside the 26 weeks
     assert heatmap.colour(0) is None and heatmap.colour(29) == heatmap.colour(1) != heatmap.colour(30)
 
