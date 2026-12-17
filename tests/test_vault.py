@@ -390,7 +390,7 @@ def test_no_links_to_notes_that_dont_exist(db, graph, vault):
 
     names = {p.stem for p in vault.root.rglob("*.md")} | {p.relative_to(vault.root).with_suffix("").as_posix()
                                                          for p in vault.root.rglob("*.md")}
-    names |= {p.relative_to(vault.root).as_posix() for p in [*vault.root.rglob("*.base"), *vault.root.rglob("*.canvas")]}
+    names |= {p.relative_to(vault.root).as_posix() for ext in ("base", "canvas", "svg") for p in vault.root.rglob(f"*.{ext}")}
     for path in vault.root.rglob("*.md"):
         post = frontmatter.load(path)  # as Obsidian reads it (YAML unescaped)
         for link in re.findall(r"\[\[([^\]]+)\]\]", post.content + " " + str(post.metadata)):
@@ -474,6 +474,40 @@ def test_dashboard_is_an_overview(db, graph, vault):
         assert section in text
     assert f"![[{SE}/Study.base#Continue]]" in text.split("## ▶️ Continue")[1].split("##")[0]
     assert "> [!info]- How this vault works" in text
+
+
+def test_study_heatmap_is_a_calendar_lit_on_the_ember_ramp():
+    from datetime import date, timedelta
+    from xml.etree import ElementTree
+
+    from swe_tutor.vault import heatmap
+
+    today = date(2026, 12, 17)  # a Thursday
+    minutes = {today: 150, today - timedelta(days=1): 45, today - timedelta(days=3): 10, date(2026, 1, 1): 600}
+    root = ElementTree.fromstring(heatmap.svg(minutes, today))
+    ns = "{http://www.w3.org/2000/svg}"
+    cells = root.findall(f"{ns}rect")
+    assert len(cells) == 7 * (heatmap.WEEKS - 1) + 4  # whole weeks, then Monday to today
+    fills = [c.get("fill") for c in cells]
+    assert fills[-1] == "#ff8a2b" and fills[-2] == "#a3290f" and fills[-4] == "#7a2410"  # 2 h+, 45 min, 10 min
+    assert fills.count("none") == len(cells) - 3  # days without study are outlined only (and January is too early)
+    assert not any(f in fills for f in ("#ffff00", "#facc15"))  # never yellow
+    labels = [x.text for x in root.findall(f"{ns}text")]
+    assert labels[:3] == ["Mon", "Wed", "Fri"] and "Jul" in labels and "Dec" not in labels  # no room at the end
+    assert root.get("aria-label").endswith(": 205 min in all")  # January is outside the 26 weeks
+    assert heatmap.colour(0) is None and heatmap.colour(29) == heatmap.colour(1) != heatmap.colour(30)
+
+
+def test_dashboard_shows_the_study_heatmap(db, graph, vault):
+    from swe_tutor.db.models import StudySession
+
+    db.add(StudySession(kind="daily", state={"history": []}, active_seconds=50 * 60))  # today, in software engineering
+    db.flush()
+    notes.write_dashboard(db, graph, {}, vault)
+    text = vault.path(f"{SE}/00 Dashboard.md").read_text()
+    section = text.split("## 📅 Recent study")[1].split("##")[0]
+    assert f"![[{SE}/{notes.HEATMAP_REL}]]" in section and "_50 min in the last 26 weeks, on 1 day_" in section
+    assert 'fill="#a3290f"' in vault.path(f"{SE}/{notes.HEATMAP_REL}").read_text()
 
 
 def test_study_time_counts_activity_not_a_session_left_open(db):

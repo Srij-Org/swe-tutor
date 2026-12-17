@@ -413,7 +413,8 @@ Documents. Open it in [Obsidian](https://obsidian.md) (free) to browse it as a m
 **Home**, which links each subject's folder: every subject has its own topics, lessons, day logs,
 dashboard, mistakes and curriculum map, and **Open in Obsidian** opens the one you're in. Obsidian's
 graph opens on your first subject's knowledge map, lit like the brain from dim ash to bright orange
-as you learn; each subject has its own views, and *Everything* shows every note. Each topic note
+as you learn; each subject has its own views, and *Everything* shows every note. Each dashboard has a
+calendar of the last six months' study time. Each topic note
 has practice questions with folded answers, your mistakes, and a **My notes** section that is yours:
 the tutor never changes it, and reads it when writing your lessons. When a topic leaves the
 curriculum, its note goes to Obsidian's trash, unless you've written in it.
