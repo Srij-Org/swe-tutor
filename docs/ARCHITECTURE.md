@@ -975,11 +975,13 @@ Notes are written to be *used*, not just stored, following the learning research
 
 Seeing it as a whole: Obsidian's graph of over 200 topics, about 85 concepts and their ~1,000 links is a
 hairball when everything is shown at once. So `vault/obsidian.py` sets the graph up once (per
-`SETUP_VERSION`, merged with your own settings): it opens on a filtered *knowledge map*
-(topics around their track's hub, coloured by status; orphans, empty links, and the interview and
-codebase notes that link dozens of topics across tracks hidden), a
-*Personal Tutor* bookmark group switches between saved graph views (What I know, Concept web,
-Everything), and a CSS snippet makes link lines faint. With the Extended Graph community plugin
+`SETUP_VERSION`, merged with your own settings, and again when your subjects change): it opens on
+the first subject's filtered *knowledge map* (topics around their track's hub, coloured by mastery
+on the app's ember ramp, dim ash to bright orange, never yellow; orphans, empty links, and the
+interview and codebase notes that link dozens of topics across tracks hidden). Each subject has
+its own views, searched within its folder (`obsidian.views`: Knowledge map, What I know, Needs work,
+Concept web), and *Everything* spans them; the *Personal Tutor* bookmark group switches between
+them (`setup_subjects`, run with the Home note and on start), and a CSS snippet makes link lines faint. With the Extended Graph community plugin
 installed, those views become its states instead, and links are typed by the property they're in
 (`prerequisites`, `track`, `concepts`, `topic`), so the map shows only prerequisite and track
 links; node shapes mark tracks, concepts, lessons, logs, interviews and codebases (`obsidian.setup_extended_graph`). For a tidy overview, `Curriculum
@@ -1012,15 +1014,15 @@ folder named for it (`notes.subject_folder`) holding its `Topics/`, `Lessons/`, 
 follows its topic's track's `subject_id` (concepts carry the subject they're read from). The notes
 every subject has one of are written per subject by `notes._each_subject`: for the graph's subject,
 or each subject in turn when a graph spans several. `00 Home.md` at the root links the dashboards
-and is where Obsidian opens; the bookmarks have a group per subject (`obsidian.bookmark_subjects`).
+and is where Obsidian opens; the bookmarks have a group per subject (`obsidian.setup_subjects`).
 Names stay unique across subjects, so plain `[[links]]` resolve; per-subject notes are linked by
 path. `vault/layout.py` moves a vault from before (folders at the root) once: each note by the id in
 its frontmatter, links that named an old path pointed at the new one, with a vault commit after.
 
 **Looks** (`SETUP_VERSION` 3). A second snippet, `swe-tutor-notes.css`, styles notes by the
 `cssclasses` the tutor writes (`swe-topic`, `swe-status-*`, `swe-lesson`, `swe-dashboard`, ...;
-your own classes are kept beside them): a status stripe beside each topic's title in the graph's
-colours, aligned numbers and bars, full-width dashboard tables, centred diagrams. Notes named for
+your own classes are kept beside them): a status stripe beside each topic's title in its status
+icon's colours, aligned numbers and bars, full-width dashboard tables, centred diagrams. Notes named for
 what they hold have no H1 (Obsidian already shows the file name); lessons, the dashboard and logs
 keep theirs and hide the file name. Topics with open mistakes are tagged `#needs-work`, the graph's
 *Needs work* view. The vault opens on the dashboard (`app.json` `openBehavior`, unless you chose
@@ -1036,8 +1038,8 @@ count toward mastery nor stop the tutor scheduling the same review.
 Note types (`vault/notes.py`): the dashboard, topics, lessons, core concepts
 (`curriculum/concepts.yaml`, the cross-cutting ideas that connect topics in the graph), tracks,
 daily study logs, mistakes, resources and projects. Generic text (template level descriptions,
-empty sections) is left out. `status/*` tags and the status icons (🟢 🟡 🔴 ⚪) share the graph's
-colours. Study time is the time the session page was open and in use (`StudySession.active_seconds`,
+empty sections) is left out. The status stripes and icons (🟢 🟡 🔴 ⚪) keep traffic-light colours in
+notes; the graph shows the same statuses on the ember ramp. Study time is the time the session page was open and in use (`StudySession.active_seconds`,
 reported by `useStudyClock.ts`: it stops two minutes after your last key, click, scroll or mouse
 move); sessions from before it count activity, with gaps over 15 minutes counted as breaks
 (`stats.session_minutes`).

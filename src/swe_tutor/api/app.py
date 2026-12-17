@@ -109,6 +109,8 @@ def startup() -> None:
             # (mistakes, topic notes and the dashboard would still show the old marks): (re)write
             # every note in the background so the whole curriculum and concept graph appear in Obsidian.
             threading.Thread(target=_sync_vault, name="vault-sync", daemon=True).start()
+        else:
+            _setup_obsidian(vault)
     except OSError as e:
         from swe_tutor.vault.writer import record_error
 
@@ -144,6 +146,18 @@ def _fit_scheduler() -> None:
                 log.info("review scheduler fitted to your reviews")
     except Exception:
         log.exception("fitting the review scheduler failed; keeping its current parameters")
+
+
+def _setup_obsidian(vault) -> None:
+    """Graph views for the subjects you study, and plugins installed since (the full sync does this too)."""
+    from swe_tutor.engine.graph import load_graph
+    from swe_tutor.vault.notes import setup_obsidian
+
+    try:
+        with session_scope() as db:
+            setup_obsidian(db, load_graph(db).shown(), vault)
+    except Exception:
+        log.exception("setting up Obsidian's graph views failed")
 
 
 def _sync_vault() -> None:

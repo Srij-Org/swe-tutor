@@ -268,24 +268,28 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
     (cfg / "appearance.json").write_text(json.dumps({"enabledCssSnippets": ["mine"], "theme": "obsidian"}))
     (cfg / "app.json").write_text(json.dumps({"readableLineLength": True, "openBehavior": "file:00 Dashboard.md"}))
     assert obsidian.setup(root)
-    # A group for each subject, written as your subjects change (each has its own folder).
-    assert obsidian.bookmark_subjects(root, [(SE, "Software engineering"), ("Psychology", "Psychology")])
-    assert not obsidian.bookmark_subjects(root, [(SE, "Software engineering"), ("Psychology", "Psychology")])
+    # The views and a bookmark group for each subject, written as your subjects change (each has its own folder).
+    two = [(SE, "Software engineering"), ("Psychology", "Psychology")]
+    assert obsidian.setup_subjects(root, two)
+    assert not obsidian.setup_subjects(root, two)
 
-    graph = json.loads((cfg / "graph.json").read_text())
-    assert graph["showTags"] is False and graph["search"] == obsidian.NOT_THE_MAP and graph["hideUnresolved"]
+    graph = json.loads((cfg / "graph.json").read_text())  # opens on the first subject's map
+    assert graph["showTags"] is False and graph["search"] == f'path:"{SE}/" {obsidian.NOT_THE_MAP}' and graph["hideUnresolved"]
     queries = [g["query"] for g in graph["colorGroups"]]
     assert queries[0] == "path:Tracks" and queries[-1] == "path:Mine" and queries.count("tag:#status/done") == 1
 
     items = json.loads((cfg / "bookmarks.json").read_text())["items"]
     group, mine = items  # the old group replaced, not kept beside the new one
     assert group["title"] == "Personal Tutor" and mine["path"] == "My note.md"
-    graphs = [b for b in group["items"] if b["type"] == "graph"]
-    assert {b["title"] for b in graphs} == set(obsidian.VIEWS) and all("search" in b["options"] for b in graphs)
+    assert [b["title"] for b in group["items"] if b["type"] == "graph"] == [obsidian.EVERYTHING]
     assert [b["path"] for b in group["items"] if b["type"] == "file"] == ["00 Home.md"]
     subjects = [b for b in group["items"] if b["type"] == "group"]
     assert [b["title"] for b in subjects] == ["Software engineering", "Psychology"]
-    assert {b["path"] for b in subjects[1]["items"]} == {f"Psychology/{p}" for p, _ in obsidian.BOOKMARKED_NOTES}
+    assert {b["path"] for b in subjects[1]["items"] if b["type"] == "file"} == {
+        f"Psychology/{p}" for p, _ in obsidian.BOOKMARKED_NOTES}
+    psych_graphs = [b for b in subjects[1]["items"] if b["type"] == "graph"]  # each subject's views, in its folder
+    assert [b["title"] for b in psych_graphs] == list(obsidian.VIEWS)
+    assert all(b["options"]["search"].startswith('path:"Psychology/" ') for b in psych_graphs)
     assert json.loads((cfg / "daily-notes.json").read_text())["folder"] == f"{SE}/Sessions"
 
     appearance = json.loads((cfg / "appearance.json").read_text())
@@ -298,8 +302,30 @@ def test_obsidian_setup_merges_with_your_settings_once(vault):
 
     # Applied once: your later tweaks stay.
     (cfg / "graph.json").write_text(json.dumps({"search": "my filter"}))
-    assert not obsidian.setup(root)
+    assert not obsidian.setup(root) and not obsidian.setup_subjects(root, two)
     assert json.loads((cfg / "graph.json").read_text()) == {"search": "my filter"}
+
+
+def test_setup_obsidian_writes_the_views_for_the_subjects_shown(db, graph, vault):
+    import json
+
+    notes.setup_obsidian(db, graph, vault)  # on start, and with the Home note
+    options = json.loads(vault.path(".obsidian/graph.json").read_text())
+    assert options["search"].startswith(f'path:"{SE}/" ')
+
+
+def test_each_subject_has_its_own_graph_views():
+    from swe_tutor.vault import obsidian
+
+    one = obsidian.views([(SE, "Software engineering")])
+    assert [name for name, _, _ in one] == [*obsidian.VIEWS, obsidian.EVERYTHING]  # one subject: plain names
+    two = obsidian.views([(SE, "Software engineering"), ("Psychology", "Psychology")])
+    assert len(two) == 2 * len(obsidian.VIEWS) + 1 and two[-1][0] == obsidian.EVERYTHING
+    name, kind, options = two[len(obsidian.VIEWS) + 1]  # Psychology's "What I know"
+    assert name == "🧠 What I know · Psychology" and kind == "🧠 What I know"
+    # An OR is grouped, so the folder scopes both sides of it.
+    assert options["search"] == 'path:"Psychology/" (path:Tracks OR (path:Topics -tag:#status/not-started))'
+    assert "path:" not in two[-1][2]["search"]  # Everything spans the subjects
 
 
 def test_obsidian_setup_never_clobbers_unreadable_settings(tmp_path):
@@ -473,7 +499,8 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
                                     "rules": [{"source": "tag", "property": "", "value": "x", "logic": "is"}]}},
         "states": [{"id": "default-vault", "name": "Default state"}], "startingStateID": "default-vault",
         "maxNodes": 20}))
-    assert obsidian.setup_extended_graph(tmp_path)
+    subjects = [(SE, "Software engineering")]
+    assert obsidian.setup_extended_graph(tmp_path, subjects)
     data = json.loads((plugin / "data.json").read_text())
     graph = data["enableFeatures"]["graph"]
     assert graph["auto-enabled"] and graph["links"] and graph["shapes"] and graph["tags"] is False
@@ -481,14 +508,19 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
     assert data["shapeQueries"]["hexagon"]["rules"][0]["value"] == "Tracks/"
     assert data["shapeQueries"]["square"]["rules"][0]["value"] == "x"  # your own shape rule stays
     ids = [s["id"] for s in data["states"]]
-    assert ids[0] == "default-vault" and len(ids) == 1 + len(obsidian.VIEWS)
-    assert data["startingStateID"] == obsidian._state_id(obsidian.DEFAULT_VIEW) in ids
+    assert ids[0] == "default-vault" and len(ids) == 1 + len(obsidian.VIEWS) + 1  # the views, and Everything
+    assert data["startingStateID"] == obsidian._state_id("🗺️ Knowledge map") in ids
     knowledge_map = next(s for s in data["states"] if s["id"] == data["startingStateID"])
     assert set(knowledge_map["toggleTypes"]["link"]) == {"concepts", "topic", "none"}  # only structure links
-    assert knowledge_map["engineOptions"]["search"] == obsidian.NOT_THE_MAP
+    assert knowledge_map["engineOptions"]["search"] == f'path:"{SE}/" {obsidian.NOT_THE_MAP}'
     assert data["maxNodes"] == obsidian.MAX_NODES  # the default of 20 would switch the plugin off
     assert data["collapseState"] is False and data["collapseLegend"] is False  # the state menu shows
-    assert not obsidian.setup_extended_graph(tmp_path)  # once per version: your later tweaks stay
+    assert not obsidian.setup_extended_graph(tmp_path, subjects)  # once per version: your later tweaks stay
+    # A subject added: its views join, the old ones are replaced, yours stay.
+    assert obsidian.setup_extended_graph(tmp_path, [*subjects, ("Psychology", "Psychology")])
+    names = [s["name"] for s in json.loads((plugin / "data.json").read_text())["states"]]
+    assert names[0] == "Default state" and "🩹 Needs work · Psychology" in names and "🩹 Needs work" not in names
+    assert len(names) == 1 + 2 * len(obsidian.VIEWS) + 1
 
 
 def test_no_graph_bookmarks_when_extended_graph_has_states(tmp_path):
@@ -498,7 +530,7 @@ def test_no_graph_bookmarks_when_extended_graph_has_states(tmp_path):
 
     (tmp_path / ".obsidian" / "plugins" / "extended-graph").mkdir(parents=True)
     obsidian.setup(tmp_path)
-    obsidian.bookmark_subjects(tmp_path, [(SE, "Software engineering")])
+    obsidian.setup_subjects(tmp_path, [(SE, "Software engineering")])
     group = json.loads((tmp_path / ".obsidian" / "bookmarks.json").read_text())["items"][0]
     assert {b["type"] for b in group["items"]} == {"file", "group"}
 
@@ -625,7 +657,7 @@ def test_setup_points_daily_notes_at_sessions_and_keeps_your_settings(tmp_path):
     (tmp_path / "2026-10-04.md").write_text("")
     (tmp_path / "2026-10-05.md").write_text("I wrote this")
     obsidian.setup(tmp_path)
-    obsidian.bookmark_subjects(tmp_path, [(SE, "Software engineering"), ("Psychology", "Psychology")])
+    obsidian.setup_subjects(tmp_path, [(SE, "Software engineering"), ("Psychology", "Psychology")])
     daily = json.loads((cfg / "daily-notes.json").read_text())  # the first subject's study logs
     assert daily == {"template": "My template", "folder": f"{SE}/Sessions", "format": "YYYY-MM-DD"}
     types = json.loads((cfg / "types.json").read_text())["types"]
@@ -729,7 +761,7 @@ def test_topic_note_marks_a_level_taking_it_slower(db, graph, vault):
 def test_graph_views_section_interviews_and_codebases():
     from swe_tutor.vault import obsidian
 
-    everything = [g["query"] for g in obsidian.VIEWS["🕸️ Everything"]["colorGroups"]]
+    everything = [g["query"] for g in obsidian.EVERYTHING_VIEW["colorGroups"]]
     for folder in ("Interviews", "Codebases"):
         # Their notes link many topics: on the knowledge map they'd be grey hubs pulling tracks together.
         assert f"-path:{folder}" in obsidian.NOT_THE_MAP

@@ -245,7 +245,6 @@ class Vault:
         elif self.git_dir is None and not (self.root / ".git").exists():
             subprocess.run(["git", "init", "-q"], cwd=self.root, check=False)
         obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
-        obsidian.setup_extended_graph(self.root)  # if that plugin is installed (once per version)
         obsidian.setup_iconic(self.root)  # icons by note kind and status, if Iconic is installed
         obsidian.setup_minimal(self.root)  # the Minimal theme's settings, if it's installed
         from swe_tutor.vault import bases

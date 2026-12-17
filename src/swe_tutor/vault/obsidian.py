@@ -2,13 +2,14 @@
 
 The graph of a 200-topic curriculum is a hairball when every note is shown at once: concepts,
 lessons, logs and the dashboard all link across tracks. So the default graph is a filtered
-knowledge map (topics around their track's hub, coloured by status), and a bookmark group
-holds one-click views for the rest (Obsidian's graph bookmarks store a whole set of graph
-options). A CSS snippet makes link lines faint, so the nodes and their colours stand out.
+knowledge map (topics around their track's hub, coloured by mastery on the app's ember ramp),
+and a bookmark group holds one-click views for the rest (Obsidian's graph bookmarks store a
+whole set of graph options). Each subject has its own set of views, searched within its folder,
+and one view shows everything. A CSS snippet makes link lines faint, so the nodes stand out.
 
-All of this is written once per SETUP_VERSION, merged with what's there (your own colour
-groups, bookmarks and snippets are kept). After that it's yours: the tutor doesn't undo your
-tweaks until a new version of this setup ships.
+All of this is written once per SETUP_VERSION (the views also when your subjects change),
+merged with what's there (your own colour groups, bookmarks and snippets are kept). After that
+it's yours: the tutor doesn't undo your tweaks until a new version of this setup ships.
 
 With the Extended Graph community plugin installed, the views become its *states* instead of
 graph bookmarks, and links get types from the note property they're in (prerequisites,
@@ -25,8 +26,9 @@ from typing import Any
 # 3: a notes snippet (NOTES_CSS), the "Needs work" view, the vault opens on the dashboard.
 # 4: interview and codebase notes kept off the map, with colours of their own in "Everything".
 # 5: the bookmarks group is named Personal Tutor (it was SWE Tutor).
-# 6: a folder per subject: the vault opens on 00 Home; bookmarks are written by bookmark_subjects.
-SETUP_VERSION = 6
+# 6: a folder per subject: the vault opens on 00 Home; bookmarks are written by setup_subjects.
+# 7: views per subject (the default graph view is written by setup_subjects); the ember palette.
+SETUP_VERSION = 7
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 NOTES_SNIPPET = "swe-tutor-notes"
@@ -56,15 +58,16 @@ def _group(query: str, hex_colour: str) -> dict[str, Any]:
     return {"query": query, "color": {"a": 1, "rgb": _rgb(hex_colour)}}
 
 
-# The same colours as the status icons in the notes (🟢 🟡 🔴 ⚪); not-started is a dark slate
-# so the curriculum still ahead recedes and what you're learning stands out.
-TRACKS = _group("path:Tracks", "#3b82f6")
-CONCEPTS = _group("path:Concepts", "#06b6d4")
+# Mastery on the app's ember ramp (frontend/src/index.css --lvl-*), from dim ash for what's still
+# ahead to bright orange at target: it stops at orange, like the brain, never yellow. Tracks are
+# a warm stone and concepts a muted teal, so the hubs read as kinds of note, not as progress.
+TRACKS = _group("path:Tracks", "#b8a99c")
+CONCEPTS = _group("path:Concepts", "#5fa8a0")
 STATUS = [
-    _group("tag:#status/done", "#22c55e"),
-    _group("tag:#status/learning", "#f59e0b"),
-    _group("tag:#status/to-learn", "#f43f5e"),
-    _group("tag:#status/not-started", "#3f4b5e"),
+    _group("tag:#status/done", "#ff8a2b"),
+    _group("tag:#status/learning", "#d4421a"),
+    _group("tag:#status/to-learn", "#8c2f12"),
+    _group("tag:#status/not-started", "#4a3a33"),
 ]
 EXTRAS = [
     _group("path:Lessons", "#8b5cf6"),
@@ -76,7 +79,7 @@ EXTRAS = [
     _group('file:"00 Dashboard" OR file:Mistakes OR file:Resources', "#94a3b8"),
 ]
 # Topics with mistakes still open (the tutor tags them #needs-work).
-NEEDS_WORK = _group("tag:#needs-work", "#d946ef")
+NEEDS_WORK = _group("tag:#needs-work", "#f25f6b")  # the app's "bad" red
 # Colour-group queries the tutor has ever written, so a new setup replaces them without
 # touching groups you added yourself.
 TUTOR_QUERIES = {g["query"] for g in [TRACKS, CONCEPTS, NEEDS_WORK, *STATUS, *EXTRAS]} | {
@@ -111,6 +114,7 @@ BASE: dict[str, Any] = {
     "close": True,
 }
 
+# The views each subject has, searched within its folder (views()).
 VIEWS: dict[str, dict[str, Any]] = {
     "🗺️ Knowledge map": {**BASE, "search": NOT_THE_MAP, "colorGroups": [TRACKS, *STATUS]},
     "🧠 What I know": {
@@ -135,24 +139,46 @@ VIEWS: dict[str, dict[str, Any]] = {
         "colorGroups": [CONCEPTS, *STATUS],
         "linkDistance": 100,
     },
-    "🕸️ Everything": {
-        **BASE,
-        "showOrphans": True,
-        "colorGroups": [TRACKS, CONCEPTS, *STATUS, *EXTRAS],
-        "lineSizeMultiplier": 0.5,
-        "repelStrength": 12,
-        "linkDistance": 150,
-    },
 }
-DEFAULT_VIEW = "🗺️ Knowledge map"
+# Every note of every subject.
+EVERYTHING = "🕸️ Everything"
+EVERYTHING_VIEW: dict[str, Any] = {
+    **BASE,
+    "showOrphans": True,
+    "colorGroups": [TRACKS, CONCEPTS, *STATUS, *EXTRAS],
+    "lineSizeMultiplier": 0.5,
+    "repelStrength": 12,
+    "linkDistance": 150,
+}
+
+
+def _within(folder: str, search: str) -> str:
+    scope = f'path:"{folder}/"'
+    return f"{scope} ({search})" if " OR " in search else f"{scope} {search}"
+
+
+def subject_views(folder: str) -> dict[str, dict[str, Any]]:
+    """One subject's views (title → graph options), each searched within its folder."""
+    return {title: {**options, "search": _within(folder, options["search"])} for title, options in VIEWS.items()}
+
+
+def views(subjects: list[tuple[str, str]]) -> list[tuple[str, str, dict[str, Any]]]:
+    """Every graph view as (name, kind, options): each kind for each subject you study ((folder,
+    name)), named for its subject when there are several, then Everything. The first is the default."""
+    many = len(subjects) > 1
+    out = [(f"{kind} · {name}" if many else kind, kind, options)
+           for folder, name in subjects for kind, options in subject_views(folder).items()]
+    return [*out, (EVERYTHING, EVERYTHING, EVERYTHING_VIEW)]
+
 
 CSS = """/* Personal Tutor: a calmer graph view. Faint link lines let the coloured nodes stand out;
    hovering a note highlights its connections. Turn it off in Settings → Appearance →
    CSS snippets. */
 .graph-view.color-line { color: rgba(148, 163, 184, 0.16); }
 .theme-light .graph-view.color-line { color: rgba(71, 85, 105, 0.18); }
-.graph-view.color-line-highlight { color: rgb(167, 139, 250); }
-.graph-view.color-fill-highlight { color: rgb(196, 181, 253); }
+.graph-view.color-line-highlight { color: rgb(255, 122, 46); }
+.graph-view.color-fill-highlight { color: rgb(255, 154, 92); }
+.theme-light .graph-view.color-line-highlight, .theme-light .graph-view.color-fill-highlight { color: rgb(180, 68, 28); }
 .graph-view.color-fill { color: rgb(100, 116, 139); }
 .graph-view.color-fill-unresolved { color: rgba(100, 116, 139, 0.35); }
 .theme-dark .graph-view.color-text { color: rgb(226, 232, 240); }
@@ -165,7 +191,7 @@ NOTES_CSS = """/* Personal Tutor: tidier notes. Turn it off in Settings → Appe
 /* Lessons, the dashboard and study logs open with their own title: hide the file name above it. */
 .swe-lesson .inline-title, .swe-dashboard .inline-title, .swe-session .inline-title { display: none; }
 
-/* A topic's status as a stripe beside its title, in the graph's colours. */
+/* A topic's status as a stripe beside its title, in the colours of its status icon (🟢 🟡 🔴 ⚪). */
 .swe-status-done { --swe-status: #22c55e; }
 .swe-status-learning { --swe-status: #f59e0b; }
 .swe-status-to-learn { --swe-status: #f43f5e; }
@@ -227,14 +253,7 @@ def setup(root: Path) -> bool:
     except (OSError, ValueError):
         pass
     config = root / ".obsidian"
-
-    graph = _load(config / "graph.json")
-    if graph is not None:
-        yours = [g for g in graph.get("colorGroups", []) if isinstance(g, dict) and g.get("query") not in TUTOR_QUERIES]
-        default = VIEWS[DEFAULT_VIEW]
-        _save(config / "graph.json", {**graph, **default, "colorGroups": default["colorGroups"] + yours})
-
-    (root / BOOKMARKS_MARKER).unlink(missing_ok=True)  # the bookmarks are written again (bookmark_subjects)
+    (root / BOOKMARKS_MARKER).unlink(missing_ok=True)  # the views and bookmarks are written again (setup_subjects)
     types = _load(config / "types.json")
     if types is not None:
         known = types.get("types", {}) if isinstance(types.get("types"), dict) else {}
@@ -258,10 +277,11 @@ def setup(root: Path) -> bool:
     return True
 
 
-def bookmark_subjects(root: Path, subjects: list[tuple[str, str]]) -> bool:
-    """The Personal Tutor bookmark group: Home, a group for each subject you study ((folder, name)) with
-    its dashboard, study views, map and mistakes, and the graph views. Obsidian's daily note opens in
-    the first subject's Sessions. Rewritten when your subjects change. Returns True when written."""
+def setup_subjects(root: Path, subjects: list[tuple[str, str]]) -> bool:
+    """The graph's default view (the first subject's map) and the Personal Tutor bookmark group: Home,
+    a group for each subject you study ((folder, name)) with its dashboard, study views, map, mistakes
+    and graph views, then Everything. Obsidian's daily note opens in the first subject's Sessions.
+    Rewritten when your subjects change. Returns True when written."""
     marker = root / BOOKMARKS_MARKER
     key = json.dumps([SETUP_VERSION, subjects])
     try:
@@ -270,16 +290,24 @@ def bookmark_subjects(root: Path, subjects: list[tuple[str, str]]) -> bool:
     except OSError:
         pass
     config = root / ".obsidian"
+    graph = _load(config / "graph.json")
+    if graph is not None:
+        yours = [g for g in graph.get("colorGroups", []) if isinstance(g, dict) and g.get("query") not in TUTOR_QUERIES]
+        default = views(subjects)[0][2]
+        _save(config / "graph.json", {**graph, **default, "colorGroups": default["colorGroups"] + yours})
     bookmarks = _load(config / "bookmarks.json")
     if bookmarks is not None:
         now = int(time.time() * 1000)
         items = [b for b in bookmarks.get("items", []) if not (b.get("type") == "group" and b.get("title") in OLD_BOOKMARK_GROUPS)]
+        graphs = not (config / "plugins" / EXTENDED_GRAPH).is_dir()  # with Extended Graph, its states do this
         ours: list[dict[str, Any]] = [{"type": "file", "ctime": now, "path": "00 Home.md", "title": "Home"}]
         ours += [{"type": "group", "ctime": now, "title": name, "items": [
-            {"type": "file", "ctime": now, "path": f"{folder}/{path}", "title": title} for path, title in BOOKMARKED_NOTES]}
+            *({"type": "file", "ctime": now, "path": f"{folder}/{path}", "title": title} for path, title in BOOKMARKED_NOTES),
+            *({"type": "graph", "ctime": now, "title": title, "options": options}
+              for title, options in (subject_views(folder).items() if graphs else []))]}
             for folder, name in subjects]
-        if not (config / "plugins" / EXTENDED_GRAPH).is_dir():  # with Extended Graph, its states do this
-            ours += [{"type": "graph", "ctime": now, "title": title, "options": options} for title, options in VIEWS.items()]
+        if graphs:
+            ours.append({"type": "graph", "ctime": now, "title": EVERYTHING, "options": EVERYTHING_VIEW})
         _save(config / "bookmarks.json", {**bookmarks, "items": [{"type": "group", "ctime": now, "title": BOOKMARK_GROUP,
                                                                    "items": ours}, *items]})
     daily = _load(config / "daily-notes.json")
@@ -296,22 +324,23 @@ EXTENDED_GRAPH = "extended-graph"
 MAX_NODES = 1000
 # 2: the state menu and link legend start open (easy to miss). 3: the node limit fits the vault.
 # 4: the "Needs work" view. 5: shapes for interview and codebase notes.
-EXTENDED_VERSION = 5
+# 6: views per subject (the marker holds the subjects too); ember link colours.
+EXTENDED_VERSION = 6
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
 # `prerequisites`, `concepts` and `track`, lessons their `topic`. Links in the text are "none".
-LINK_COLOURS = {"prerequisites": "#cbd5e1", "track": "#3b82f6", "concepts": "#06b6d4", "topic": "#8b5cf6"}
+LINK_COLOURS = {"prerequisites": "#c98460", "track": "#b8a99c", "concepts": "#5fa8a0", "topic": "#8b5cf6"}
 LINK_TYPES = [*LINK_COLOURS, "none"]
-# The link types each view shows; the rest are switched off. In the map, prerequisites and
-# track membership are the structure; the same links repeated in the text ("none") and the
+# The link types each kind of view shows; the rest are switched off. In the map, prerequisites
+# and track membership are the structure; the same links repeated in the text ("none") and the
 # concept links would only tangle it.
 VIEW_LINKS = {
     "🗺️ Knowledge map": {"prerequisites", "track"},
     "🧠 What I know": {"prerequisites", "track"},
     "🩹 Needs work": {"prerequisites", "track"},
     "🧩 Concept web": {"concepts"},
-    "🕸️ Everything": set(LINK_TYPES),
+    EVERYTHING: set(LINK_TYPES),
 }
 
 
@@ -349,17 +378,19 @@ def _engine(options: dict[str, Any]) -> dict[str, Any]:
             **{k: options[k] for k in ENGINE_KEYS}}
 
 
-def setup_extended_graph(root: Path) -> bool:
-    """If Extended Graph is installed: the tutor's views as its states (the map opens by default),
-    typed and coloured links, node shapes per note kind, the open note highlighted, tidy labels.
-    Written once per EXTENDED_VERSION, merged with your own settings."""
+def setup_extended_graph(root: Path, subjects: list[tuple[str, str]]) -> bool:
+    """If Extended Graph is installed: the tutor's views for your subjects ((folder, name)) as its
+    states (the first subject's map opens by default), typed and coloured links, node shapes per
+    note kind, the open note highlighted, tidy labels. Written once per EXTENDED_VERSION and when
+    your subjects change, merged with your own settings."""
     config = root / ".obsidian"
     plugin = config / "plugins" / EXTENDED_GRAPH
     marker = root / EXTENDED_MARKER
+    key = json.dumps([EXTENDED_VERSION, subjects])
     try:
-        if int(marker.read_text(encoding="utf-8").strip()) >= EXTENDED_VERSION:
+        if marker.read_text(encoding="utf-8") == key:
             return False
-    except (OSError, ValueError):
+    except OSError:
         pass
     if not plugin.is_dir():
         return False
@@ -385,23 +416,24 @@ def setup_extended_graph(root: Path) -> bool:
                  # The plugin switches itself off above this many nodes; its default (20) is far below
                  # this vault's ~300 notes. Fine for this size on a modern machine.
                  "maxNodes": max(int(data.get("maxNodes") or 0), MAX_NODES),
-                 "currentNode": {"useColor": True, "color": "#a78bfa", "size": 170, "shape": "circle"}})
+                 "currentNode": {"useColor": True, "color": "#ff7a2e", "size": 170, "shape": "circle"}})
 
     states = [st for st in data.get("states", []) if not str(st.get("id", "")).startswith("swe-tutor-")]
-    for title, options in VIEWS.items():
+    all_views = views(subjects)
+    for title, kind, options in all_views:
         states.append({
             "id": _state_id(title), "name": title, "engineOptions": _engine(options),
-            "toggleTypes": {"tag": [], "link": [t for t in LINK_TYPES if t not in VIEW_LINKS[title]], "folder": []},
+            "toggleTypes": {"tag": [], "link": [t for t in LINK_TYPES if t not in VIEW_LINKS[kind]], "folder": []},
             "logicTypes": {"tag": "OR", "link": "OR", "folder": "OR"},
             "pinNodes": {}, "hiddenLegendRows": [], "collapsedLegendRows": [], "enableLayers": False,
             "currentLayerLevel": 0,
         })
     data["states"] = states
-    data["startingStateID"] = _state_id(DEFAULT_VIEW)
+    data["startingStateID"] = _state_id(all_views[0][0])
     # What the graph goes back to when you switch the plugin off: the map, not the old hairball.
-    data["backupGraphOptions"] = _engine(VIEWS[DEFAULT_VIEW])
+    data["backupGraphOptions"] = _engine(all_views[0][2])
     _save(plugin / "data.json", data)
-    marker.write_text(str(EXTENDED_VERSION), encoding="utf-8", newline="\n")
+    marker.write_text(key, encoding="utf-8", newline="\n")
     return True
 
 
