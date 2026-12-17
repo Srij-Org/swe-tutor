@@ -68,6 +68,7 @@ export function ItemStep({
   onContinue,
   onDraftChange,
   onLessonShown,
+  onHelpOpen,
   onMarking,
   onSlipped,
 }: {
@@ -83,6 +84,8 @@ export function ItemStep({
   onMarking?: (busy: boolean) => void
   /** The lesson reopened above this question (null once closed): the tutor can keep a reply in it. */
   onLessonShown?: (shown: { lessonId: number; level: number; parts: string[] } | null) => void
+  /** Help on a part of that lesson is open in its side sheet: the page makes room for it. */
+  onHelpOpen?: (open: boolean) => void
 }) {
   const { item } = data
   // Kept if you click away before submitting (another step, page or tab, a reload): drafts.ts.
@@ -375,6 +378,7 @@ export function ItemStep({
           newToMe={{ sessionId, onStart: onContinue, onOpenChange: setLessonCatchup }}
           onShown={onLessonShown}
           startHelp={startHelp}
+          onHelpOpen={onHelpOpen}
         />
       )}
 

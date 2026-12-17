@@ -167,8 +167,9 @@ you were more sure than right.
   it** with something it's easily confused with, **When it breaks** (edge cases and the common
   mistake), **Step through it** (watch the state change one step at a time, guessing the next step
   first) or **Chart it** (how something grows or compares). Select a bit of the part first to ask
-  about just that. The help appears beside the part on a wide screen, under it on a narrow one, and
-  ends with a quick question you can answer or skip (it doesn't count towards your progress).
+  about just that. The help opens in a side page: the right half of a wide window, with the lesson
+  moved over to the left half (its corner button spreads it over the whole window, for a big
+  diagram), or the whole of a narrow one. It ends with a quick question you can answer or skip (it doesn't count towards your progress).
   - **Still not clear** explains it again another way, telling it what you're stuck on. After two
     tries it suggests a catch-up instead.
   - **Ask the tutor about this** sends the help to the tutor with your question.
