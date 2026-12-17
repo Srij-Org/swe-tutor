@@ -1084,7 +1084,7 @@ VAULT_GUIDE = """- **This folder** is this subject's: each subject you study has
 - **Quick switcher** (⌘O) finds a topic by its key terms too ("p-value", "MLE").
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
 - **Curriculum map** (a canvas): every track as a box, each topic to the right of what it builds on. Redrawn after each session.
-- **Graph view**: opens on your knowledge map (topics around their track, 🔵 tracks, 🟢 at target, 🟡 learning, 🔴 to learn, dark = not started). Switch views (*What I know*, *Needs work*, *Concept web*, *Everything*) in the state menu at the top of the graph with Extended Graph, or the *Personal Tutor* bookmarks without it. Hover a note to light up its links.
+- **Graph view**: opens on your first subject's knowledge map: topics around their track (stone), coloured like the app's brain from dim ash (not started) through deep red (to learn) and red-orange (learning) to bright orange (at target). Each subject has its own views (*Knowledge map*, *What I know*, *Needs work*, *Concept web*), and *Everything* shows every note: switch in the state menu at the top of the graph with Extended Graph, or the *Personal Tutor* bookmarks without it. Hover a note to light up its links.
 - Tidier notes: Settings → Editor → *Properties in document* → *Hidden* hides each note's metadata."""
 
 
@@ -1704,9 +1704,18 @@ def write_home(db: Session, graph: Graph, vault: Vault | None = None) -> None:
         shown.append((folder, spec.name))
     vault.write_note(HOME_REL, {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
                      HOME_TEMPLATE, {"home": "\n".join(lines)})
+    setup_obsidian(db, graph, vault)
+
+
+def setup_obsidian(db: Session, graph: Graph, vault: Vault | None = None) -> None:
+    """Obsidian's graph views and bookmarks, and Extended Graph's states if it's installed, for the
+    subjects the graph shows. Each checks its own marker, so this is cheap when nothing changed."""
     from swe_tutor.vault import obsidian
 
-    obsidian.bookmark_subjects(vault.root, shown)
+    vault = vault or get_vault()
+    shown = [(subject_folder(sid), subjects.find(sid, db).name) for sid in graph_subjects(graph)]
+    obsidian.setup_subjects(vault.root, shown)
+    obsidian.setup_extended_graph(vault.root, shown)
 
 
 # ---------------------------------------------------------------- reading & syncing
