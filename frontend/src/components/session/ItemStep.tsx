@@ -636,6 +636,11 @@ export function ItemStep({
           onNewToMe={() => setNewToMe(true)}
           context={data.context}
           onSlipped={onSlipped}
+          onRegraded={(d) => {
+            // The answer on screen counts at its new mark (`reply`); an earlier one only shows it.
+            setResult(d.reply ?? { ...result, score: d.score, feedback: d.feedback })
+            if (d.reply) onAnswered(d.reply)
+          }}
         />
         </>
       )}
@@ -788,6 +793,10 @@ function Score({ value }: { value: number }) {
   return <span className="text-sm font-semibold tabular-nums opacity-80">{Math.round(shown)}%</span>
 }
 
+/** A disputed answer marked again (api/learn.py dispute). reply: the answer on screen, replayed at its
+ * new mark (what it now counts for); null for an earlier answer, whose mark is only corrected. */
+type Regraded = { score: number; previous: number; feedback: AnswerResult['feedback']; reply: AnswerResult | null }
+
 /** How an answer went: the verdict, feedback, explanation, your note and the note box. past: an
  * earlier answer you went back to, so nothing on it starts anything new (no "new to me" catch-up). */
 export function FeedbackView({
@@ -804,6 +813,7 @@ export function FeedbackView({
   language = 'python',
   context,
   onSlipped,
+  onRegraded,
 }: {
   result: AnswerResult
   kind: string
@@ -822,6 +832,8 @@ export function FeedbackView({
   context?: string
   /** Offers "Silly mistake" on a miss still on screen; called once it's erased, to move on. */
   onSlipped?: () => void
+  /** A disputed grade came back: the new mark, to show in place of this one. */
+  onRegraded?: (dispute: Regraded) => void
 }) {
   const f = result.feedback
   const score = result.score ?? 0
@@ -897,9 +909,10 @@ export function FeedbackView({
     setSendingDispute(true)
     setDisputeError(null)
     try {
-      const r = await api.post<{ score: number; previous: number }>(`/attempts/${result.attempt_id}/dispute`, { reason })
+      const r = await api.post<Regraded>(`/attempts/${result.attempt_id}/dispute`, { reason })
       setDisputeResult(r)
       setDisputing(false)
+      onRegraded?.(r)
     } catch (e) {
       setDisputeError(e) // beside the button; what you wrote stays
     } finally {

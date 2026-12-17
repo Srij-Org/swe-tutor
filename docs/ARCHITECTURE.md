@@ -185,9 +185,15 @@ in `api.ts`.
      subject; the end screen (`summary["custom"]`) offers another 15 or 30 minutes, or
      any length, on the same picks. Each start chooses its own minutes: a pick's stored ones only
      fill in the box (`components/CustomLength.tsx`).
-   - **Disputes**: a won dispute also undoes what the miss set off (the failed review's rating and
-     lapse, the re-ask, the re-tests: `rescore.undo_miss_effects`). Each review keeps the recall
-     the schedule predicted (`feedback.predicted_recall`), to compare with what happened.
+   - **Disputes** (`session.regrade`): the answer then counts as if marked so from the start. The
+     answer on screen is replayed: what its first mark set off is put back from the silly-mistake
+     snapshot (`slip.take`/`put_back`), then it's applied at the new mark (streak, lower levels,
+     written-answer gate, learned, review, re-tests, tally), and the page gets the new reply. An
+     earlier answer (moved on, or a step with no snapshot) can't be replayed: its own evidence is
+     swapped at the weight it counted for, its level's learned state and review follow, and a mark
+     raised out of a miss undoes what the miss set off (`rescore.undo_miss_effects`). Each review
+     keeps the recall the schedule predicted (`feedback.predicted_recall`), to compare with what
+     happened.
    - **Stale sessions** left open over 12 hours are ended on start-up and when a new daily
      session starts (`session.end_stale`), so their re-tests, study log and vault notes happen.
    - **Build tasks**: once you can write functions, every 5 levels learned add a small program
