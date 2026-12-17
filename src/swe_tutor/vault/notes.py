@@ -1084,7 +1084,7 @@ VAULT_GUIDE = """- **This folder** is this subject's: each subject you study has
 - **Quick switcher** (⌘O) finds a topic by its key terms too ("p-value", "MLE").
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
 - **Curriculum map** (a canvas): every track as a box, each topic to the right of what it builds on. Redrawn after each session.
-- **Graph view**: opens on your knowledge map (topics around their track, 🔵 tracks, 🟢 at target, 🟡 learning, 🔴 to learn, dark = not started). The *Personal Tutor* bookmarks switch views: *What I know*, *Concept web*, *Everything*. Hover a note to light up its links.
+- **Graph view**: opens on your knowledge map (topics around their track, 🔵 tracks, 🟢 at target, 🟡 learning, 🔴 to learn, dark = not started). Switch views (*What I know*, *Needs work*, *Concept web*, *Everything*) in the state menu at the top of the graph with Extended Graph, or the *Personal Tutor* bookmarks without it. Hover a note to light up its links.
 - Tidier notes: Settings → Editor → *Properties in document* → *Hidden* hides each note's metadata."""
 
 
@@ -1135,7 +1135,8 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     ]
 
     out += ["", f"🗺️ {aliased(f'{folder}/{CANVAS_REL}', 'Curriculum map')}: every track at a glance, coloured by progress. "
-            "For the graph, use the *Personal Tutor* bookmarks (left sidebar)."]
+            "For the graph's views, use the state menu at the top of the graph (Extended Graph), or the "
+            "*Personal Tutor* bookmarks (left sidebar) without it."]
 
     last = {tid: at for tid, at in _last_studied(db).items() if tid in statuses}
     current = sorted((tid for tid in last if statuses[tid][0] != "done"), key=lambda t: last[t], reverse=True)[:8]
@@ -1333,7 +1334,7 @@ def _session_section(db: Session, graph: Graph, s: StudySession) -> tuple[str, i
     lines.append("")
     if lessons:
         lines.append("- **Lessons:** " + ", ".join(
-            f"[[{lesson_name(graph.topics[h['topic_id']], h['level'])}]]" for h in lessons))
+            dict.fromkeys(f"[[{lesson_name(graph.topics[h['topic_id']], h['level'])}]]" for h in lessons)))
     per_topic: dict[str, list[Attempt]] = {}
     for a in attempts:
         per_topic.setdefault(a.item.topic_id, []).append(a)
