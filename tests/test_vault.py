@@ -565,6 +565,7 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
     # Iconic's icons in the node's colour, size from graph_size, arrows the way the curriculum runs.
     assert data["usePluginForIcon"] and data["usePluginForIconColor"] is False
     assert data["nodesSizeProperties"] == ["graph_size"] and data["invertArrows"]
+    assert data["arrowScale"] > 1 and data["opaqueArrowsButKeepFading"]  # thin links' heads are specks
     assert {c["type"] for c in data["interactiveSettings"]["link"]["colors"]} == {*obsidian.LINK_COLOURS, "mine"}
     assert data["shapeQueries"]["hexagon"]["rules"][0]["value"] == "Tracks/"
     assert data["shapeQueries"]["square"]["rules"][0]["value"] == "x"  # your own shape rule stays
@@ -803,6 +804,32 @@ def test_breadcrumbs_trails_run_through_prerequisites_once_it_has_settings(tmp_p
     # "unlocks" is a count on topic notes: a Breadcrumbs field of that name would read it as links.
     assert "unlocks" not in [f["label"] for f in data["edge_fields"]]
     assert not obsidian.setup_breadcrumbs(tmp_path)  # once per version
+
+
+def test_status_colours_stand_out_on_the_dark_graph():
+    from swe_tutor.vault import obsidian
+
+    def luminance(hex_colour):
+        rgb = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    background = luminance("#262626")  # Minimal's dark graph
+    for status, colour in obsidian.STATUS_COLOURS.items():
+        assert (luminance(colour) + 0.05) / (background + 0.05) >= 3, status
+
+
+def test_iconic_folder_rules_match_notes_inside_a_subject_folder():
+    from swe_tutor.vault import obsidian
+
+    def matches(cond, path):  # Iconic's path operators, case-insensitive
+        value, path = cond["value"].lower(), path.lower()
+        return {"contains": value in path, "startsWith": path.startswith(value)}[cond["operator"]]
+
+    for folder, note in (("Topics", "API design.md"), ("Lessons", "Loops (L1).md"), ("Tracks", "Maths for ML.md")):
+        conds = [r["conditions"][0] for r in obsidian.FILE_RULES if r["conditions"][0] == obsidian._in(folder)]
+        assert conds and all(matches(c, f"{SE}/{folder}/{note}") for c in conds)
+        assert not matches(obsidian._in(folder), f"{SE}/Concepts/{folder} and more.md")
 
 
 def test_notes_keep_your_cssclasses_and_show_their_title_once(vault, tmp_path):

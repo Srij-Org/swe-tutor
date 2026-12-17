@@ -31,7 +31,8 @@ from typing import Any
 # 6: a folder per subject: the vault opens on 00 Home; bookmarks are written by setup_subjects.
 # 7: views per subject (the default graph view is written by setup_subjects); the ember palette.
 # 8: arrows on the map's links; the unlocks and graph_size property types.
-SETUP_VERSION = 8
+# 9: status colours one step up the ramp and an ash grey for not started, readable on a dark graph.
+SETUP_VERSION = 9
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 NOTES_SNIPPET = "swe-tutor-notes"
@@ -65,13 +66,13 @@ def _group(query: str, hex_colour: str) -> dict[str, Any]:
 # Mastery on the app's ember ramp (frontend/src/index.css --lvl-*), from dim ash for what's still
 # ahead to bright orange at target: it stops at orange, like the brain, never yellow. Tracks are
 # a warm stone and concepts a muted teal, so the hubs read as kinds of note, not as progress.
+# Each stands out 3:1 or more on a dark graph (tested), so a subject you've not started still shows.
 TRACKS = _group("path:Tracks", "#b8a99c")
 CONCEPTS = _group("path:Concepts", "#5fa8a0")
+STATUS_COLOURS = {"at target": "#ff8a2b", "learning": "#f06a22", "to learn": "#d4421a", "not started": "#8a7b72"}
 STATUS = [
-    _group("tag:#status/done", "#ff8a2b"),
-    _group("tag:#status/learning", "#d4421a"),
-    _group("tag:#status/to-learn", "#8c2f12"),
-    _group("tag:#status/not-started", "#4a3a33"),
+    _group(f"tag:#status/{tag}", colour)
+    for tag, colour in zip(("done", "learning", "to-learn", "not-started"), STATUS_COLOURS.values(), strict=True)
 ]
 EXTRAS = [
     _group("path:Lessons", "#8b5cf6"),
@@ -335,7 +336,8 @@ MAX_NODES = 1000
 # 4: the "Needs work" view. 5: shapes for interview and codebase notes.
 # 6: views per subject (the marker holds the subjects too); ember link colours.
 # 7: Iconic's icons in the nodes, status and track legends, size by graph_size, arrows, the local graph.
-EXTENDED_VERSION = 7
+# 8: bigger, opaque arrowheads; the new status colours in the legend.
+EXTENDED_VERSION = 8
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
@@ -375,7 +377,6 @@ SHAPES = {
 }
 # Legends that filter the graph with a click: a topic's status, and its track's tag (track/...: every
 # other tag is left out of the legend). They filter only: the node colours already show status.
-STATUS_COLOURS = {"at target": "#ff8a2b", "learning": "#d4421a", "to learn": "#8c2f12", "not started": "#4a3a33"}
 TRACK_TAGS_ONLY = "^(?!#?track/)"
 # What Extended Graph switches on, in the graph and in each note's local graph.
 GRAPH_FEATURES = {"auto-enabled": True, "links": True, "shapes": True, "focus": True, "names": True, "icons": True,
@@ -460,7 +461,8 @@ def setup_extended_graph(root: Path, subjects: list[tuple[str, str]]) -> bool:
                  # Extended Graph's default) into topic and track notes.
                  "nodesSizeProperties": [GRAPH_SIZE],
                  # Links point from what a topic builds on to the topic: the way the curriculum runs.
-                 "invertArrows": True})
+                 # At the map's thin links the heads are specks: bigger, and opaque when zoomed in.
+                 "invertArrows": True, "arrowScale": 2.5, "opaqueArrowsButKeepFading": True})
 
     states = [st for st in data.get("states", []) if not str(st.get("id", "")).startswith("swe-tutor-")]
     all_views = views(subjects)
@@ -485,13 +487,14 @@ def setup_extended_graph(root: Path, subjects: list[tuple[str, str]]) -> bool:
 
 
 ICONIC = "iconic"
-# 2: interview and codebase notes.
-ICONIC_VERSION = 2
+# 2: interview and codebase notes. 3: folder rules match inside each subject's folder.
+ICONIC_VERSION = 3
 ICONIC_MARKER = ".swe-tutor-iconic-version"
 
 
 def _in(folder: str) -> dict[str, str]:
-    return {"source": "path", "operator": "startsWith", "value": f"{folder}/"}
+    # Notes sit in a subject's folder ("Software engineering/Topics/..."), so the folder is matched anywhere.
+    return {"source": "path", "operator": "contains", "value": f"/{folder}/"}
 
 
 def _named(name: str) -> dict[str, str]:
