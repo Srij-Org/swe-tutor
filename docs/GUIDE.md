@@ -185,7 +185,8 @@ you were more sure than right.
   - **Not now** moves past a question and keeps it for another time, with anything you'd typed.
   - **Bad question** removes one that's broken or unclear (choose it twice).
   - **Keyboard shortcuts** lists every key.
-- **Dispute** a mark you think is wrong, and it's checked again.
+- **Dispute** a mark you think is wrong, and it's checked again. The new mark counts as if it had been given in
+  the first place: a won dispute counts towards learning the level like any right answer.
 - Marking usually takes a few seconds. If it takes longer, the page says it's still marking, and your answer stays on
   screen. After a minute, **Try again** sends the same answer once more; it's still marked only once.
 - After a wrong or partly right answer, **Continue** (and `Enter`) wait a second and a half, so you read why before

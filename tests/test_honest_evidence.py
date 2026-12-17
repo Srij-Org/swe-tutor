@@ -3,6 +3,7 @@ miss that a dispute overturned, and what each review predicted."""
 
 from datetime import timedelta
 
+from fastapi import BackgroundTasks
 from fsrs import Rating
 
 from swe_tutor.db.models import Attempt, Item, ReviewLog, StudySession
@@ -77,7 +78,7 @@ def test_a_won_dispute_undoes_the_missed_review(db, graph, monkeypatch):
     monkeypatch.setattr(
         learn.grade, "regrade_disputed", lambda item, response, reason: Outcome(0.9, "claude", {"verdict": "correct"})
     )
-    learn.dispute(attempt.id, learn.Dispute(reason="I covered both points"), db)
+    learn.dispute(attempt.id, learn.Dispute(reason="I covered both points"), BackgroundTasks(), db)
     assert unit.lapses == 0
     log = (
         db.query(ReviewLog)

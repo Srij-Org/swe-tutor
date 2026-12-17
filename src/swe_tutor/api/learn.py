@@ -771,8 +771,10 @@ class Dispute(BaseModel):
 
 
 @router.post("/attempts/{attempt_id}/dispute")
-def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Ask Opus to re-grade a free-text answer, considering the learner's argument."""
+def dispute(attempt_id: int, body: Dispute, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Ask Opus to re-grade a free-text answer, considering the learner's argument. The answer then counts
+    at its new mark as if it had been marked so from the start (session.regrade). `reply`: the page's new
+    result for the answer on screen (None for an earlier one)."""
     attempt = db.get(Attempt, attempt_id)
     if attempt is None:
         raise HTTPException(404, "Attempt not found")
@@ -786,20 +788,12 @@ def dispute(attempt_id: int, body: Dispute, db: Session = Depends(get_db)) -> di
     attempt.score = outcome.score
     attempt.feedback = {**outcome.feedback, "regraded_from": old, "dispute": body.reason}
     if attempt.context == "lesson_help":  # a help card's check question: never counted, nothing to correct
-        return {"score": outcome.score, "previous": old, "feedback": attempt.feedback}
-    # Correct the mastery belief: undo the old evidence and apply the new.
-
-    row = mastery.get_or_create(db, attempt.item.topic_id, attempt.item.level)
-    w = mastery.DIRECT_WEIGHT
-    row.alpha = max(1.0, row.alpha - w * old + w * outcome.score)
-    row.beta = max(1.0, row.beta - w * (1 - old) + w * (1 - outcome.score))
-    if old < mastery.CORRECT_SCORE <= outcome.score:
-        # It wasn't a miss after all: undo what the miss set off (the failed review's rating and
-        # lapse, the re-ask and the planned re-tests), as a re-score does.
-        from swe_tutor.engine import rescore
-
-        rescore.undo_miss_effects(db, [attempt])
-    return {"score": outcome.score, "previous": old, "feedback": attempt.feedback}
+        return {"score": outcome.score, "previous": old, "feedback": attempt.feedback, "reply": None}
+    with _answer_lock(attempt.session_id or 0):  # not alongside an answer to the same session
+        reply = sess.regrade(db, attempt, old)
+        db.commit()
+    bg.add_task(_refresh_notes, attempt.item_id)  # its topic's Mistakes note
+    return {"score": outcome.score, "previous": old, "feedback": attempt.feedback, "reply": reply}
 
 
 @router.post("/attempts/{attempt_id}/slip")

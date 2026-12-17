@@ -2289,15 +2289,7 @@ def _submit(
     db.add(attempt)
     db.flush()
 
-    effects = apply_learning(db, s, graph, step, item, attempt, taught=taught)
-    state = _state(s)
-    state.setdefault("history", []).append({**step, "attempt_id": attempt.id, "score": outcome.score})
-    state["current"] = {**step, "answered": True, "attempt_id": attempt.id}
-    state.pop(slip.UNDO_KEY, None)
-    if undo is not None and slip.erasable(attempt):
-        state[slip.UNDO_KEY] = {**undo, "attempt_id": attempt.id}
-    _save(s, state)
-    db.flush()
+    effects = _apply_answer(db, s, graph, step, item, attempt, undo, taught=taught)
     if step["type"] == "retry" and step.get("catchup"):
         from swe_tutor.engine import catchup
 
@@ -2306,9 +2298,6 @@ def _submit(
         _update_notes(db, graph, item.topic_id)
     if step["type"] not in ("diagnostic", "pretest"):
         _queue_retest(s, step, attempt)
-    feedback = outcome.feedback
-    if unfamiliar:
-        feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
     if step["type"] == "pretest":
         # Held back: the lesson answers it, then it's asked again.
         return {
@@ -2320,11 +2309,37 @@ def _submit(
             "tutor_help": asked,
             **effects,
         }
+    return _reply(db, step, item, attempt, effects, asked, unfamiliar)
+
+
+def _apply_answer(db: Session, s: StudySession, graph: Graph, step: dict[str, Any], item: Item, attempt: Attempt,
+                  undo: dict[str, Any] | None, taught: bool = False) -> dict[str, Any]:
+    """A marked answer's effects: mastery and reviews (apply_learning), then the session's record of it
+    (history, the step answered, and what a silly mistake would put back: `undo`, from slip.take)."""
+    effects = apply_learning(db, s, graph, step, item, attempt, taught=taught)
+    state = _state(s)
+    state.setdefault("history", []).append({**step, "attempt_id": attempt.id, "score": attempt.score})
+    state["current"] = {**step, "answered": True, "attempt_id": attempt.id}
+    state.pop(slip.UNDO_KEY, None)
+    if undo is not None and slip.erasable(attempt):
+        state[slip.UNDO_KEY] = {**undo, "attempt_id": attempt.id}
+    _save(s, state)
+    db.flush()
+    return effects
+
+
+def _reply(db: Session, step: dict[str, Any], item: Item, attempt: Attempt, effects: dict[str, Any], asked: int,
+           unfamiliar: bool) -> dict[str, Any]:
+    """What the page shows after an answer (a pretest's is held back instead: _submit)."""
+    feedback = attempt.feedback or {}
+    if unfamiliar:
+        feedback = {k: v for k, v in feedback.items() if k not in REVEAL_KEYS}
+    confidence = attempt.confidence
     # Your own words, back right after you answer (not when the answer is held back for a catch-up).
     part = None if unfamiliar else _lesson_part(db, item, step)
     mine, why = (None, "") if unfamiliar else learner_notes.for_question(db, item, (part or {}).get("skill", ""))
     effects["your_note"] = {**learner_notes.as_dict(db, mine), "match": why} if mine else None
-    missed = outcome.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" and not unfamiliar
+    missed = attempt.score < mastery.CORRECT_SCORE and step["type"] != "diagnostic" and not unfamiliar
     effects["note_prompts"] = learner_notes.note_prompts(attempt) if missed else []
     # A lesson part's question missed: the one kind of help on that part most likely to help.
     lesson_check = step["type"] == "check" and not step.get("pretest") and part is not None
@@ -2333,12 +2348,82 @@ def _submit(
     return {
         "attempt_id": attempt.id,
         "item_id": item.id,
-        "score": outcome.score,
+        "score": attempt.score,
         "feedback": feedback,
-        "high_confidence_error": (confidence or 0) >= 3 and outcome.score < 0.5,
+        "high_confidence_error": (confidence or 0) >= 3 and attempt.score < 0.5,
         "tutor_help": asked,
         **effects,
     }
+
+
+def regrade(db: Session, attempt: Attempt, previous: float) -> dict[str, Any] | None:
+    """A disputed answer marked again (attempt.score and feedback hold the new mark), made to count as if
+    it had been marked so from the start.
+
+    The answer on screen is replayed exactly: what its first mark set off is put back, as a silly mistake
+    puts it back (the snapshot slip.take kept), then it's applied at the new mark. Returns the page's new
+    reply. An earlier answer can't be replayed (answers since have built on what it set off), so it's
+    corrected by its own evidence instead (_regrade_earlier); returns None."""
+    s = db.get(StudySession, attempt.session_id) if attempt.session_id else None
+    state = (s.state or {}) if s is not None else {}
+    snap = state.get(slip.UNDO_KEY)
+    if (s is None or snap is None or snap.get("attempt_id") != attempt.id
+            or (state.get("current") or {}).get("attempt_id") != attempt.id):
+        _regrade_earlier(db, attempt, previous)
+        return None
+    asked = (state.get("reply") or {}).get("tutor_help", 0)
+    slip.put_back(db, snap)
+    s.state = copy.deepcopy(snap["state"])
+    flag_modified(s, "state")
+    step = dict(s.state["current"])
+    graph = load_graph(db)
+    undo = {k: v for k, v in snap.items() if k != "attempt_id"}
+    effects = _apply_answer(db, s, graph, step, attempt.item, attempt, undo)
+    _queue_retest(s, step, attempt)
+    result = _reply(db, step, attempt.item, attempt, effects, asked, unfamiliar=False)
+    _count_answer(db, s, step.get("type"), result)
+    reply = {**result, "tally": tally(s), "progress": study_progress(db, graph, s, step)}
+    keep_reply(s, reply)  # coming back to the page shows the new mark
+    db.flush()
+    return reply
+
+
+def _regrade_earlier(db: Session, attempt: Attempt, previous: float) -> None:
+    """An earlier answer marked again: its evidence at its level is swapped for the new mark's, at the
+    weight it counted for (hints, a lesson's check...: mastery.attempt_evidence), and the level's learned
+    state, written-answer gate and review follow. A mark raised out of a miss also undoes what the miss
+    set off (rescore.undo_miss_effects). Its streak and the credit it lent other levels and topics stay
+    as they were: answers since have moved them."""
+    from swe_tutor.engine import rescore
+
+    item = attempt.item
+    topic_id, level = item.topic_id, item.level
+
+    def evidence(score: float) -> mastery.Evidence:
+        return mastery.attempt_evidence(score, confidence=attempt.confidence, hints_used=attempt.hints_used,
+                                        assisted=attempt.assisted, dont_know=attempt.dont_know,
+                                        context=attempt.context, kind=item.kind)
+
+    was, now = evidence(previous), evidence(attempt.score)
+    row = mastery.get_or_create(db, topic_id, level)
+    before = mastery.is_mastered(row)
+    row.alpha = max(1.0, row.alpha - was.weight * was.score + now.weight * now.score)
+    row.beta = max(1.0, row.beta - was.weight * (1 - was.score) + now.weight * (1 - now.score))
+    if now.produced:
+        for lv in range(1, level + 1):
+            mastery.get_or_create(db, topic_id, lv).produced = True
+    elif not before and not row.produced and level in _gates(db, load_graph(db), attempt.context, topic_id, level)[1]:
+        mastery.hold_below_line(row)  # still needs a written answer right
+    after = mastery.is_mastered(row)
+    if after != before and attempt.context != "diagnostic":
+        mastery.record_event(db, topic_id, level, "learned" if after else "lost")
+        if after:
+            scheduler.ensure_unit(db, topic_id, level)
+        else:
+            scheduler.drop_unit(db, topic_id, level)
+    if attempt.score > previous and attempt.score >= mastery.PARTLY_SCORE:
+        rescore.undo_miss_effects(db, [attempt])
+    db.flush()
 
 
 MAX_HINTS = 4

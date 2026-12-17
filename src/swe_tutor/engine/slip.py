@@ -153,6 +153,18 @@ def undo(db: Session, attempt_id: int) -> dict[str, Any]:
     ):
         raise ValueError("Only the answer on screen can be marked as a silly mistake.")
 
+    put_back(db, snap)
+    attempt.discounted = True
+    attempt.slip = True
+    s.state = {**copy.deepcopy(snap["state"]), "current": None}
+    flag_modified(s, "state")
+    db.flush()
+    return {"slips": count(db, attempt.item.topic_id)}
+
+
+def put_back(db: Session, snap: dict[str, Any]) -> None:
+    """The mastery rows, review units, logs and misconception check an answer changed, as they were just
+    before it was applied (`take`). The session's state is the caller's: `snap["state"]`."""
     for key, values in snap["mastery"].items():
         _put(db, Mastery, _key(key), values)
     for key, values in snap["units"].items():
@@ -170,13 +182,7 @@ def undo(db: Session, attempt_id: int) -> dict[str, Any]:
             m.rights = snap["misconception"]["rights"]
             m.due = _decode(snap["misconception"]["due"])
             m.fixed_at = _decode(snap["misconception"]["fixed_at"])
-
-    attempt.discounted = True
-    attempt.slip = True
-    s.state = {**copy.deepcopy(snap["state"]), "current": None}
-    flag_modified(s, "state")
     db.flush()
-    return {"slips": count(db, attempt.item.topic_id)}
 
 
 def count(db: Session, topic_id: str) -> int:
