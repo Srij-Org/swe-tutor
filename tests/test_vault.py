@@ -777,6 +777,33 @@ def test_iconic_and_minimal_are_set_up_once_if_installed(tmp_path):
     assert not obsidian.setup_iconic(tmp_path) and not obsidian.setup_minimal(tmp_path)  # once per version
 
 
+def test_breadcrumbs_trails_run_through_prerequisites_once_it_has_settings(tmp_path):
+    import json
+
+    from swe_tutor.vault import obsidian
+
+    plugin = tmp_path / ".obsidian" / "plugins" / "breadcrumbs"
+    plugin.mkdir(parents=True)
+    assert not obsidian.setup_breadcrumbs(tmp_path)  # not run yet: nothing to merge with, so it waits
+    (plugin / "data.json").write_text(json.dumps({  # as Breadcrumbs writes it, with a field of yours
+        "edge_fields": [{"label": "up"}, {"label": "down"}, {"label": "mine"}],
+        "edge_field_groups": [{"label": "ups", "fields": ["up"]}, {"label": "downs", "fields": ["down"]}],
+        "implied_relations": {"transitive": [{"name": "", "chain": [{"field": "up"}], "close_field": "down",
+                                              "close_reversed": True, "rounds": 1}]},
+        "views": {"page": {"trail": {"enabled": True, "field_group_labels": ["ups"]}}}}))
+    assert obsidian.setup_breadcrumbs(tmp_path)
+    data = json.loads((plugin / "data.json").read_text())
+    assert [f["label"] for f in data["edge_fields"]] == ["up", "down", "mine", "prerequisites", "track", "leads to"]
+    groups = {g["label"]: g["fields"] for g in data["edge_field_groups"]}
+    assert groups == {"ups": ["up", "prerequisites", "track"], "downs": ["down", "leads to"]}
+    closes = [(r["chain"][0]["field"], r["close_field"]) for r in data["implied_relations"]["transitive"]]
+    assert closes == [("up", "down"), ("prerequisites", "leads to"), ("leads to", "prerequisites")]
+    assert data["views"]["page"]["trail"] == {"enabled": True, "field_group_labels": ["ups"]}
+    # "unlocks" is a count on topic notes: a Breadcrumbs field of that name would read it as links.
+    assert "unlocks" not in [f["label"] for f in data["edge_fields"]]
+    assert not obsidian.setup_breadcrumbs(tmp_path)  # once per version
+
+
 def test_notes_keep_your_cssclasses_and_show_their_title_once(vault, tmp_path):
     import frontmatter
 

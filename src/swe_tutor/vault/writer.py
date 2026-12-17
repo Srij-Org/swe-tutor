@@ -247,6 +247,7 @@ class Vault:
         obsidian.setup(self.root)  # graph views, bookmarks and the graph CSS snippet (once per version)
         obsidian.setup_iconic(self.root)  # icons by note kind and status, if Iconic is installed
         obsidian.setup_minimal(self.root)  # the Minimal theme's settings, if it's installed
+        obsidian.setup_breadcrumbs(self.root)  # trails through prerequisites, if Breadcrumbs is installed
         from swe_tutor.vault import bases
 
         bases.write_bases(self)  # the Bases views shared by every subject (once per version)

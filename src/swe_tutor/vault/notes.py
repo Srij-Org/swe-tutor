@@ -1098,6 +1098,7 @@ VAULT_GUIDE = """- **This folder** is this subject's: each subject you study has
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
 - **Curriculum map** (a canvas): every track as a box, each topic to the right of what it builds on. Redrawn after each session.
 - **Graph view**: opens on your first subject's knowledge map: topics around their track (stone), coloured like the app's brain from dim ash (not started) through deep red (to learn) and red-orange (learning) to bright orange (at target). Each subject has its own views (*Knowledge map*, *What I know*, *Needs work*, *Concept web*), and *Everything* shows every note: switch in the state menu at the top of the graph with Extended Graph, or the *Personal Tutor* bookmarks without it. Hover a note to light up its links. With Extended Graph, each node shows its icon, a topic is bigger the more topics build on it, arrows run from what a topic builds on to the topic, and the legends filter by status and track with a click. For one note's neighbourhood, run *Open local graph* once and drag it into the right sidebar.
+- **Breadcrumbs** (optional community plugin): a trail at the top of each topic, from its track through what it builds on.
 - Tidier notes: Settings → Editor → *Properties in document* → *Hidden* hides each note's metadata."""
 
 

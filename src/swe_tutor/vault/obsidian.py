@@ -561,6 +561,57 @@ def setup_iconic(root: Path) -> bool:
     return True
 
 
+# ---------------------------------------------------------------- Breadcrumbs (community plugin)
+
+
+BREADCRUMBS = "breadcrumbs"
+BREADCRUMBS_VERSION = 1
+BREADCRUMBS_MARKER = ".swe-tutor-breadcrumbs-version"
+# A topic's trail runs up what it builds on to its track ("Track › builds on › this"), and what it
+# leads to is implied from the prerequisites of the topics after it. Breadcrumbs reads a frontmatter
+# property named like one of its fields as links, so the implied field isn't "unlocks" (a count).
+UP_FIELDS = ["prerequisites", "track"]
+LEADS_TO = "leads to"
+
+
+def setup_breadcrumbs(root: Path) -> bool:
+    """If Breadcrumbs (v4) is installed and has written its settings: the tutor's fields, merged with
+    yours, once per BREADCRUMBS_VERSION. Before its first run there's nothing to merge with, so this
+    waits (a partial settings file could replace its defaults)."""
+    plugin = root / ".obsidian" / "plugins" / BREADCRUMBS
+    marker = root / BREADCRUMBS_MARKER
+    try:
+        if int(marker.read_text(encoding="utf-8").strip()) >= BREADCRUMBS_VERSION:
+            return False
+    except (OSError, ValueError):
+        pass
+    if not plugin.is_dir():
+        return False
+    data = _load(plugin / "data.json")
+    if not data or not isinstance(data.get("edge_fields"), list) or not isinstance(data.get("edge_field_groups"), list):
+        return False
+    labels = {f.get("label") for f in data["edge_fields"]}
+    data["edge_fields"] += [{"label": label} for label in [*UP_FIELDS, LEADS_TO] if label not in labels]
+    groups = {g.get("label"): g for g in data["edge_field_groups"]}
+    for label, fields in (("ups", UP_FIELDS), ("downs", [LEADS_TO])):
+        group = groups.get(label)
+        if group is None:
+            group = {"label": label, "fields": []}
+            data["edge_field_groups"].append(group)
+        group["fields"] = [*group.get("fields", []), *(f for f in fields if f not in group.get("fields", []))]
+    rules = data.setdefault("implied_relations", {}).setdefault("transitive", [])
+    closes = {(tuple(s.get("field") for s in r.get("chain", [])), r.get("close_field")) for r in rules}
+    for field, close in (("prerequisites", LEADS_TO), (LEADS_TO, "prerequisites")):
+        if ((field,), close) not in closes:
+            rules.append({"name": "", "chain": [{"field": field}], "close_field": close, "close_reversed": True, "rounds": 1})
+    trail = data.setdefault("views", {}).setdefault("page", {}).setdefault("trail", {})
+    if "ups" not in trail.setdefault("field_group_labels", []):
+        trail["field_group_labels"].append("ups")
+    _save(plugin / "data.json", data)
+    marker.write_text(str(BREADCRUMBS_VERSION), encoding="utf-8", newline="\n")
+    return True
+
+
 # ---------------------------------------------------------------- Minimal theme settings (plugin)
 
 
