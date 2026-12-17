@@ -264,3 +264,28 @@ def test_a_dropped_level_leaves_the_plan(db, graph, fake_llm):
     shown = _shown(db, graph, s)
     assert shown["goal"]["left"] == len(c["goal"]) - 1
     assert (gone["topic_id"], gone["level"]) not in [(b["topic_id"], b["level"]) for b in shown["outlook"]]
+
+
+def test_topics_you_can_start_come_first_and_each_other_pick_follows_what_it_builds_on(db, graph):
+    plan = custom.plan(db, graph, ["db-sql-basics", "math-vectors"], [], 6000)
+    levels = [(e["topic_id"], e["level"]) for e in plan.path]
+    target = graph.topics["math-vectors"].target_level
+    # math-vectors needs nothing first; db-sql-basics needs py-running-code L3 and py-values-types L2.
+    assert levels[:target] == [("math-vectors", n) for n in range(1, target + 1)]
+    chain = levels.index(("py-running-code", 1))
+    assert chain == target and levels.index(("db-sql-basics", 1)) == chain + 5
+
+
+def test_a_hard_level_right_for_today_counts_as_done_and_opens_what_builds_on_it(db, graph, fake_llm):
+    s = custom.start(db, ["db-sql-basics"], [], 180)
+    goal = s.state["custom"]["goal"]
+    assert goal[0] == {"topic_id": "py-running-code", "level": 1, "check": True}
+    row = mastery.get_or_create(db, "py-running-code", 1)
+    row.alpha, row.beta, row.direct_attempts, row.provisional_since = 11.0, 1.0, 20, datetime.now(UTC)
+    db.flush()
+    s.state = {**s.state, "queue": [], "current": None}
+    nxt = sess.current(db, s)
+    assert (nxt["topic"]["id"], nxt["step"]["level"]) == ("py-running-code", 2)
+    assert not s.state["custom"]["dropped"]
+    shown = _shown(db, graph, s)["goal"]
+    assert shown["left"] == shown["total"] - 1  # (the time it saved went back into the goal)

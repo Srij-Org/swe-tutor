@@ -165,3 +165,39 @@ def test_un_flagging_is_kept_in_a_setting(db):
     from swe_tutor.db.settings_store import get_setting
 
     assert get_setting(db, "hard_dismissed") == ["tool-shell:3"]
+
+
+# ---------------------------------------------------------------- right for today: on to something else
+
+
+def _confirming(db, topic, level):
+    """A hard level crossed the line today: it waits for a right answer on a later day."""
+    row = _belief(db, topic, level, 11.0, 1.0, 20)
+    row.provisional_since = datetime.now(UTC)
+    db.flush()
+    return row
+
+
+def test_practice_stops_once_a_hard_level_is_right_for_today(db, graph):
+    step = {"type": "practice", "topic_id": "py-running-code", "level": 1}
+    s = StudySession(kind="daily", state={"queue": [dict(step), dict(step)], "history": []}, summary={})
+    db.add(s)
+    _belief(db, "py-running-code", 1, 6.0, 5.0, 14)
+    for _ in range(3):
+        _practise(db, graph, "py-running-code", 1, 1.0, s)
+    assert mastery.confirming_today(db.get(Mastery, ("py-running-code", 1)))
+    # Nothing more today can learn it: no more of its practice, and no prerequisite shored up.
+    assert not [st for st in s.state["queue"] if st["topic_id"] == "py-running-code"]
+    assert not [st for st in s.state["queue"] if st["type"] == "remediation"]
+    assert sess._settled(db, step)
+
+
+def test_the_daily_plan_leaves_out_a_hard_level_right_for_today(db, graph):
+    def offered():
+        return any(st["topic_id"] == "py-running-code" and st["level"] == 1 and st["type"] in sess.BLOCK_TYPES
+                   for st in sess.plan_daily(db, graph, consume_recall=False))
+
+    _belief(db, "py-running-code", 1, 6.0, 5.0, 14)
+    assert offered()
+    _confirming(db, "py-running-code", 1)
+    assert not offered()
