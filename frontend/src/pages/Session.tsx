@@ -29,6 +29,7 @@ import { CLOUD } from '../mode'
 import { acting, typing } from '../focus'
 import { clearDrafts, itemDraftKey, moveDraft, parkedKey, sessionScope, stepScope } from '../drafts'
 import { MockClock } from '../components/session/Mock'
+import { useStudyClock } from '../components/session/useStudyClock'
 import { plural } from '../text'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
@@ -241,6 +242,8 @@ export function SessionPage() {
   if (step && !loadedOnce) setLoadedOnce(true) // remembered across the gaps while the next step loads
   // A finished session has nothing left to answer: any drafts it left (drafts.ts) go.
   const complete = step?.type === 'complete'
+  // Study time: the time you're here and in use, not a tab left open (useStudyClock.ts).
+  const reportStudyTime = useStudyClock(sessionId, !complete)
   useEffect(() => {
     if (complete) clearDrafts(sessionScope(sessionId))
   }, [complete, sessionId])
@@ -391,6 +394,7 @@ export function SessionPage() {
     setAdvanceError(null)
     setFailed(null)
     try {
+      await reportStudyTime() // so the summary's minutes include the last one
       const r = await api.post<{ summary: SessionSummary }>(`/sessions/${sessionId}/end`)
       park()
       qc.setQueryData(key, { type: 'complete', summary: r.summary })
