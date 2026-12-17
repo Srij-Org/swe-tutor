@@ -740,6 +740,15 @@ def _aliases(topic: Topic) -> list[str]:
     return list(dict.fromkeys([*names, topic.id]))
 
 
+# Node radius in Extended Graph's graph (it reads graph_size; its default is 100): topics grow with how
+# many topics build on them, so the curriculum's backbone stands out; tracks are the biggest hubs.
+TRACK_GRAPH_SIZE = 200
+
+
+def topic_graph_size(unlocks: int) -> int:
+    return 90 + 20 * min(unlocks, 6)
+
+
 def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | None = None) -> None:
     vault = vault or get_vault()
     topic = graph.topics[topic_id]
@@ -889,6 +898,8 @@ def write_topic_note(db: Session, graph: Graph, topic_id: str, vault: Vault | No
         "next_review": f"{min(due).astimezone():%Y-%m-%d}" if due else None,
         "open_mistakes": sum(1 for m in mistakes if m.fixed_at is None),
         "right_recent": round(sum(a.score >= RIGHT for a in scored[:10]) / len(scored[:10]), 2) if scored else None,
+        "unlocks": len(unlocks),  # how many topics build on this one
+        "graph_size": topic_graph_size(len(unlocks)),
         "concepts": [concept_link(c) for c in core],
         "prerequisites": [link(p) for p in prereqs],
         "tags": ["swe-tutor", f"track/{track.id}", f"status/{status}"]
@@ -1062,7 +1073,8 @@ def write_track_note(db: Session, graph: Graph, track_id: str, edges: dict[str, 
     vault.adopt(track_rel(track), "tutor_track", (track.id, *FORMER_TRACK_IDS.get(track.id, ())))
     vault.write_note(
         track_rel(track),
-        {"tutor_track": track.id, "progress": f"{counts['done']}/{len(tids)}", "tags": ["swe-tutor", "track"],
+        {"tutor_track": track.id, "progress": f"{counts['done']}/{len(tids)}", "graph_size": TRACK_GRAPH_SIZE,
+         "tags": ["swe-tutor", "track"],
          "cssclasses": ["swe-track"], "updated": now_iso()},
         TRACK_TEMPLATE.replace("{title}", track.name),
         {"track": "\n".join(lines)},
@@ -1084,7 +1096,7 @@ VAULT_GUIDE = """- **This folder** is this subject's: each subject you study has
 - **Quick switcher** (⌘O) finds a topic by its key terms too ("p-value", "MLE").
 - *My notes* sections are yours: the tutor never changes them, and reads them when writing your lessons.
 - **Curriculum map** (a canvas): every track as a box, each topic to the right of what it builds on. Redrawn after each session.
-- **Graph view**: opens on your first subject's knowledge map: topics around their track (stone), coloured like the app's brain from dim ash (not started) through deep red (to learn) and red-orange (learning) to bright orange (at target). Each subject has its own views (*Knowledge map*, *What I know*, *Needs work*, *Concept web*), and *Everything* shows every note: switch in the state menu at the top of the graph with Extended Graph, or the *Personal Tutor* bookmarks without it. Hover a note to light up its links.
+- **Graph view**: opens on your first subject's knowledge map: topics around their track (stone), coloured like the app's brain from dim ash (not started) through deep red (to learn) and red-orange (learning) to bright orange (at target). Each subject has its own views (*Knowledge map*, *What I know*, *Needs work*, *Concept web*), and *Everything* shows every note: switch in the state menu at the top of the graph with Extended Graph, or the *Personal Tutor* bookmarks without it. Hover a note to light up its links. With Extended Graph, each node shows its icon, a topic is bigger the more topics build on it, arrows run from what a topic builds on to the topic, and the legends filter by status and track with a click. For one note's neighbourhood, run *Open local graph* once and drag it into the right sidebar.
 - Tidier notes: Settings → Editor → *Properties in document* → *Hidden* hides each note's metadata."""
 
 

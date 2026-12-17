@@ -244,6 +244,17 @@ def test_concept_notes_link_topics_across_tracks(db, graph, vault):
     assert "[[Caching]]" in topic["concepts"] and "[[Caching]]" in topic.content
 
 
+def test_topic_and_track_notes_size_their_graph_nodes(db, graph, vault):
+    notes.write_topic_note(db, graph, "py-functions", vault)
+    meta = frontmatter.load(vault.path(notes.topic_rel(graph.topics["py-functions"])))
+    unlocks = len(graph.dependents["py-functions"])
+    assert meta["unlocks"] == unlocks > 6  # many topics build on functions: one of the biggest nodes
+    assert meta["graph_size"] == notes.topic_graph_size(unlocks) == notes.topic_graph_size(6) > notes.topic_graph_size(0)
+    track = graph.topics["py-functions"].track_id
+    notes.write_track_note(db, graph, track, {}, vault)
+    assert frontmatter.load(vault.path(notes.track_rel(graph.tracks[track])))["graph_size"] == notes.TRACK_GRAPH_SIZE
+
+
 def test_concept_status_follows_topic_progress(db, graph, vault):
     from swe_tutor.engine import mastery
 
@@ -494,7 +505,8 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
     (plugin / "data.json").write_text(json.dumps({
         "enableFeatures": {"graph": {"auto-enabled": False, "links": False, "tags": False}},
         "interactiveSettings": {"link": {"colors": [{"type": "mine", "color": "#ff0000"}], "noneType": "none",
-                                         "enableByDefault": True}},
+                                         "enableByDefault": True},
+                                "tag": {"excludeRegex": {"regex": "^mine$", "flags": ""}, "showOnGraph": True}},
         "shapeQueries": {"square": {"combinationLogic": "AND", "index": 1,
                                     "rules": [{"source": "tag", "property": "", "value": "x", "logic": "is"}]}},
         "states": [{"id": "default-vault", "name": "Default state"}], "startingStateID": "default-vault",
@@ -503,7 +515,21 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
     assert obsidian.setup_extended_graph(tmp_path, subjects)
     data = json.loads((plugin / "data.json").read_text())
     graph = data["enableFeatures"]["graph"]
-    assert graph["auto-enabled"] and graph["links"] and graph["shapes"] and graph["tags"] is False
+    assert all(graph[f] for f in ("auto-enabled", "links", "shapes", "icons", "tags", "properties", "elements-stats", "arrows"))
+    assert all(data["enableFeatures"]["localgraph"][f] for f in ("links", "shapes", "icons", "arrows"))  # a note's own graph
+    # Legends filter by status and track without drawing arcs; your own tag filter stays.
+    tag, status = data["interactiveSettings"]["tag"], data["interactiveSettings"]["status"]
+    assert tag["excludeRegex"]["regex"] == "^mine$" and tag["showOnGraph"] is False
+    assert data["additionalProperties"]["status"]["graph"] and status["showOnGraph"] is False
+    assert {c["type"]: c["color"] for c in status["colors"]} == obsidian.STATUS_COLOURS
+    import re
+
+    track_only = re.compile(obsidian.TRACK_TAGS_ONLY)  # matched tags are left out of the legend
+    assert not track_only.search("track/python") and not track_only.search("#track/python")
+    assert all(track_only.search(t) for t in ("swe-tutor", "status/learning", "needs-work", "concept"))
+    # Iconic's icons in the node's colour, size from graph_size, arrows the way the curriculum runs.
+    assert data["usePluginForIcon"] and data["usePluginForIconColor"] is False
+    assert data["nodesSizeProperties"] == ["graph_size"] and data["invertArrows"]
     assert {c["type"] for c in data["interactiveSettings"]["link"]["colors"]} == {*obsidian.LINK_COLOURS, "mine"}
     assert data["shapeQueries"]["hexagon"]["rules"][0]["value"] == "Tracks/"
     assert data["shapeQueries"]["square"]["rules"][0]["value"] == "x"  # your own shape rule stays
@@ -513,6 +539,7 @@ def test_extended_graph_gets_the_views_as_states_merged_with_your_settings(tmp_p
     knowledge_map = next(s for s in data["states"] if s["id"] == data["startingStateID"])
     assert set(knowledge_map["toggleTypes"]["link"]) == {"concepts", "topic", "none"}  # only structure links
     assert knowledge_map["engineOptions"]["search"] == f'path:"{SE}/" {obsidian.NOT_THE_MAP}'
+    assert knowledge_map["engineOptions"]["showArrow"]
     assert data["maxNodes"] == obsidian.MAX_NODES  # the default of 20 would switch the plugin off
     assert data["collapseState"] is False and data["collapseLegend"] is False  # the state menu shows
     assert not obsidian.setup_extended_graph(tmp_path, subjects)  # once per version: your later tweaks stay
