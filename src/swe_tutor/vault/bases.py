@@ -19,8 +19,8 @@ import yaml
 
 from swe_tutor.vault.writer import Vault
 
-# 3: a Study and a Lessons view in each subject's folder.
-BASES_VERSION = 3
+# 3: a Study and a Lessons view in each subject's folder. 4: how many topics each one unlocks.
+BASES_VERSION = 4
 MARKER = ".swe-tutor-bases-version"
 
 
@@ -42,6 +42,7 @@ _TOPIC_PROPERTIES = {
     "next_review": {"displayName": "Next review"},
     "formula.review_in": {"displayName": "Review in (days)"},
     "open_mistakes": {"displayName": "To fix"},
+    "unlocks": {"displayName": "Unlocks"},
     "formula.right": {"displayName": "Right lately"},
 }
 
@@ -66,7 +67,7 @@ STUDY: dict[str, Any] = {
          "sort": _sort("open_mistakes", "DESC")},
         {"type": "table", "name": "By track", "filters": {"and": ['status != "not started"']},
          "groupBy": {"property": "track", "direction": "ASC"},
-         "order": ["file.name", "status", "formula.depth", "last_studied", "formula.right"],
+         "order": ["file.name", "status", "formula.depth", "unlocks", "last_studied", "formula.right"],
          "sort": _sort("file.name")},
         {"type": "kanban", "name": "Board", "filters": {"and": ['status != "not started"']},
          "groupBy": {"property": "status", "direction": "ASC"},
@@ -74,7 +75,7 @@ STUDY: dict[str, Any] = {
          "order": ["file.name", "formula.depth"]},
         # Embedded in each track note: `this` is the track note, which every topic in it links to.
         {"type": "table", "name": "This track", "filters": {"and": ["file.hasLink(this.file)"]},
-         "order": ["file.name", "status", "formula.depth", "last_studied", "formula.right", "open_mistakes"],
+         "order": ["file.name", "status", "formula.depth", "unlocks", "last_studied", "formula.right", "open_mistakes"],
          "sort": _sort("order")},
     ],
 }

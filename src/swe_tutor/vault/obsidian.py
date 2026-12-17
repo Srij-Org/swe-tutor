@@ -13,7 +13,9 @@ it's yours: the tutor doesn't undo your tweaks until a new version of this setup
 
 With the Extended Graph community plugin installed, the views become its *states* instead of
 graph bookmarks, and links get types from the note property they're in (prerequisites,
-concepts, track, topic), so each view shows only the links that matter to it. See
+concepts, track, topic), so each view shows only the links that matter to it. It also draws
+Iconic's icons in the nodes, sizes topics by how much builds on them, points prerequisite
+arrows the way the curriculum runs, and gives legends that filter by status and track. See
 setup_extended_graph.
 """
 
@@ -28,7 +30,8 @@ from typing import Any
 # 5: the bookmarks group is named Personal Tutor (it was SWE Tutor).
 # 6: a folder per subject: the vault opens on 00 Home; bookmarks are written by setup_subjects.
 # 7: views per subject (the default graph view is written by setup_subjects); the ember palette.
-SETUP_VERSION = 7
+# 8: arrows on the map's links; the unlocks and graph_size property types.
+SETUP_VERSION = 8
 VERSION_FILE = ".swe-tutor-graph-version"
 SNIPPET = "swe-tutor-graph"
 NOTES_SNIPPET = "swe-tutor-notes"
@@ -47,6 +50,7 @@ DAILY_FORMAT = "YYYY-MM-DD"
 # Property types, so dates show as dates and Bases can sort and compare them. Yours are kept.
 PROPERTY_TYPES = {"last_studied": "date", "next_review": "date", "created": "date", "date": "date",
                   "open_mistakes": "number", "right_recent": "number", "edge": "number", "target_level": "number", "order": "number",
+                  "unlocks": "number", "graph_size": "number",
                   "level": "number", "skills": "multitext", "aliases": "aliases"}
 
 
@@ -115,12 +119,15 @@ BASE: dict[str, Any] = {
 }
 
 # The views each subject has, searched within its folder (views()).
+# The map's views show which way prerequisites run (Extended Graph points them from what a topic
+# builds on to the topic).
 VIEWS: dict[str, dict[str, Any]] = {
-    "🗺️ Knowledge map": {**BASE, "search": NOT_THE_MAP, "colorGroups": [TRACKS, *STATUS]},
+    "🗺️ Knowledge map": {**BASE, "search": NOT_THE_MAP, "colorGroups": [TRACKS, *STATUS], "showArrow": True},
     "🧠 What I know": {
         **BASE,
         "search": "path:Tracks OR (path:Topics -tag:#status/not-started)",
         "colorGroups": [TRACKS, *STATUS],
+        "showArrow": True,
         "nodeSizeMultiplier": 1.4,
         "centerStrength": 0.6,
         "linkDistance": 90,
@@ -130,6 +137,7 @@ VIEWS: dict[str, dict[str, Any]] = {
         **BASE,
         "search": "path:Tracks OR tag:#needs-work",
         "colorGroups": [TRACKS, NEEDS_WORK, *STATUS],
+        "showArrow": True,
         "nodeSizeMultiplier": 1.5,
         "linkDistance": 90,
     },
@@ -321,11 +329,13 @@ def setup_subjects(root: Path, subjects: list[tuple[str, str]]) -> bool:
 
 
 EXTENDED_GRAPH = "extended-graph"
+GRAPH_SIZE = "graph_size"
 MAX_NODES = 1000
 # 2: the state menu and link legend start open (easy to miss). 3: the node limit fits the vault.
 # 4: the "Needs work" view. 5: shapes for interview and codebase notes.
 # 6: views per subject (the marker holds the subjects too); ember link colours.
-EXTENDED_VERSION = 6
+# 7: Iconic's icons in the nodes, status and track legends, size by graph_size, arrows, the local graph.
+EXTENDED_VERSION = 7
 EXTENDED_MARKER = ".swe-tutor-extended-graph-version"
 
 # Extended Graph types a link by the note property it's in: topic notes list their
@@ -363,6 +373,23 @@ SHAPES = {
     "octagon": [_path_has("Codebases")],
     "star8": [_file_is("00 Dashboard"), _file_is("Mistakes"), _file_is("Resources")],
 }
+# Legends that filter the graph with a click: a topic's status, and its track's tag (track/...: every
+# other tag is left out of the legend). They filter only: the node colours already show status.
+STATUS_COLOURS = {"at target": "#ff8a2b", "learning": "#d4421a", "to learn": "#8c2f12", "not started": "#4a3a33"}
+TRACK_TAGS_ONLY = "^(?!#?track/)"
+# What Extended Graph switches on, in the graph and in each note's local graph.
+GRAPH_FEATURES = {"auto-enabled": True, "links": True, "shapes": True, "focus": True, "names": True, "icons": True,
+                  "tags": True, "properties": True, "elements-stats": True, "arrows": True}
+LOCAL_FEATURES = {"auto-enabled": True, "links": True, "shapes": True, "focus": True, "names": True, "icons": True,
+                  "elements-stats": True, "arrows": True}
+
+
+def _legend(colours: dict[str, str] | None = None) -> dict[str, Any]:
+    return {"colormap": "rainbow", "colors": [{"type": t, "color": c} for t, c in (colours or {}).items()],
+            "unselected": [], "excludeRegex": {"regex": "", "flags": ""}, "noneType": "none", "showOnGraph": False,
+            "enableByDefault": True}
+
+
 # The core graph options a state stores.
 ENGINE_KEYS = ("colorGroups", "search", "hideUnresolved", "showAttachments", "showOrphans", "showTags",
                "lineSizeMultiplier", "nodeSizeMultiplier", "showArrow", "textFadeMultiplier", "centerStrength",
@@ -398,9 +425,19 @@ def setup_extended_graph(root: Path, subjects: list[tuple[str, str]]) -> bool:
     if data is None:
         return False
 
-    data.setdefault("enableFeatures", {}).setdefault("graph", {}).update(
-        {"auto-enabled": True, "links": True, "shapes": True, "focus": True, "names": True})
-    link = data.setdefault("interactiveSettings", {}).setdefault("link", {})
+    features = data.setdefault("enableFeatures", {})
+    features.setdefault("graph", {}).update(GRAPH_FEATURES)
+    features.setdefault("localgraph", {}).update(LOCAL_FEATURES)
+    interactive = data.setdefault("interactiveSettings", {})
+    tag = interactive.setdefault("tag", _legend())
+    if not tag.get("excludeRegex", {}).get("regex"):  # never replace a filter you set yourself
+        tag["excludeRegex"] = {"regex": TRACK_TAGS_ONLY, "flags": ""}
+    tag["showOnGraph"] = False
+    data.setdefault("additionalProperties", {})["status"] = {"graph": True, "localgraph": False}
+    status = interactive.setdefault("status", _legend())
+    yours = [c for c in status.get("colors", []) if c.get("type") not in STATUS_COLOURS]
+    status.update({"showOnGraph": False, "colors": [*_legend(STATUS_COLOURS)["colors"], *yours]})
+    link = interactive.setdefault("link", {})
     link.update({"enableByDefault": True, "showOnGraph": True, "noneType": link.get("noneType") or "none"})
     yours = [c for c in link.get("colors", []) if c.get("type") not in LINK_COLOURS]
     link["colors"] = [{"type": t, "color": c} for t, c in LINK_COLOURS.items()] + yours
@@ -416,7 +453,14 @@ def setup_extended_graph(root: Path, subjects: list[tuple[str, str]]) -> bool:
                  # The plugin switches itself off above this many nodes; its default (20) is far below
                  # this vault's ~300 notes. Fine for this size on a modern machine.
                  "maxNodes": max(int(data.get("maxNodes") or 0), MAX_NODES),
-                 "currentNode": {"useColor": True, "color": "#ff7a2e", "size": 170, "shape": "circle"}})
+                 "currentNode": {"useColor": True, "color": "#ff7a2e", "size": 170, "shape": "circle"},
+                 # Iconic's icon for each note, drawn in the node's colour (its status on the ember ramp).
+                 "usePluginForIcon": True, "usePluginForIconColor": False,
+                 # Topics sized by how much builds on them; the tutor writes graph_size (a radius; 100 is
+                 # Extended Graph's default) into topic and track notes.
+                 "nodesSizeProperties": [GRAPH_SIZE],
+                 # Links point from what a topic builds on to the topic: the way the curriculum runs.
+                 "invertArrows": True})
 
     states = [st for st in data.get("states", []) if not str(st.get("id", "")).startswith("swe-tutor-")]
     all_views = views(subjects)

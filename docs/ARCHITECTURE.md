@@ -984,7 +984,13 @@ Concept web), and *Everything* spans them; the *Personal Tutor* bookmark group s
 them (`setup_subjects`, run with the Home note and on start), and a CSS snippet makes link lines faint. With the Extended Graph community plugin
 installed, those views become its states instead, and links are typed by the property they're in
 (`prerequisites`, `track`, `concepts`, `topic`), so the map shows only prerequisite and track
-links; node shapes mark tracks, concepts, lessons, logs, interviews and codebases (`obsidian.setup_extended_graph`). For a tidy overview, `Curriculum
+links; node shapes mark tracks, concepts, lessons, logs, interviews and codebases (`obsidian.setup_extended_graph`).
+It also draws Iconic's icon in each node in the node's colour, sizes nodes by the `graph_size`
+property (topics by `unlocks`, how many topics build on them, `notes.topic_graph_size`; tracks
+biggest), points the map's arrows from prerequisite to topic, and adds legends that filter by
+`status` and by `track/*` tag with a click (they filter only: no arcs). Each note's local graph gets
+the same links, shapes, icons and arrows; you pin it to the sidebar yourself (the tutor never
+writes `workspace.json`). For a tidy overview, `Curriculum
 map.canvas` is a generated Obsidian canvas: one box per track, topics in columns by prerequisite
 depth, coloured by status.
 
@@ -1000,7 +1006,7 @@ questions, and may hold a small Mermaid diagram (rendered by Obsidian and by the
 *What this code does* callout under it.
 
 **Bases** (built into Obsidian, `vault/bases.py`): topic notes carry `last_studied`,
-`next_review`, `open_mistakes`, `right_recent`, `order` and `aliases`; lesson notes `track` and
+`next_review`, `open_mistakes`, `right_recent`, `order`, `unlocks` and `aliases`; lesson notes `track` and
 `skills`. `Study.base` has views *Continue*, *Due for review*, *Needs work*, *By track*, a
 *Board* and *This track* (embedded in each track note, where `this` is the track); the dashboard
 embeds *Continue*. `Lessons.base` lists lessons; `This topic.base` is for the right sidebar.

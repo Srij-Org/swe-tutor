@@ -31,7 +31,7 @@ from swe_tutor.vault import obsidian
 log = logging.getLogger(__name__)
 
 # Bump when note templates gain sections; existing notes are upgraded on their next write.
-VAULT_VERSION = 18  # 18: a folder per subject (vault/layout.py moves the notes)
+VAULT_VERSION = 19  # 18: a folder per subject (vault/layout.py moves the notes). 19: unlocks, graph_size
 
 BLOCK_RE = re.compile(r"<!-- tutor:start (?P<name>[\w-]+) -->\n?(?P<body>.*?)<!-- tutor:end (?P=name) -->", re.DOTALL)
 MY_NOTES_HEADING = "## My notes"
