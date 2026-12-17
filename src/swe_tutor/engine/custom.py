@@ -1,13 +1,16 @@
 """Custom sessions ("Study something specific"): you pick topics, or whole tracks, and a number of
 minutes. The session checks what they build on (a quick test-out, taught only if you miss it),
 teaches what's missing only as deep as your picks need, then takes the picks to their target depth
-and on to the deepest level.
+and on to the deepest level. Picks you can start come first; each other pick comes right after what
+it builds on, so a big pick (a whole track) doesn't spend hours on what only its last topic needs.
 
 The minutes set the session's goal: the levels, in order, that they're estimated to cover
 (`plan`). The session runs until those are learned, or you end it; time spent never stops it. It
 plans one block at a time (`refill`), since a level learned is what opens the next. No reviews:
 daily sessions do those. A level that rests after a struggle (engine/pace.py), or that two blocks
-in a row didn't get learned, is dropped from the goal and the session carries on with the rest.
+in a row didn't get learned, is dropped from the goal and the session carries on with the rest. A
+hard level right for today (mastery.confirming_today) counts as done here: only a later day can
+confirm it, so the session moves on, to what builds on it too (`topic_edges(today=True)`).
 
 An explicit pick wins over a shelved track or a parked topic for this session only: daily sessions
 still leave them out."""
@@ -73,16 +76,19 @@ def plan(
 ) -> Plan:
     """What studying the picks takes from where you are, and how much of it `minutes` covers.
 
-    Prerequisites first, each only to the depth a pick needs (`path_to`) and checked once before
-    it's taught. Then the picks to their target, then deeper, alternating between picks so two
-    ideas are spaced rather than one done in a block."""
+    Picks you can start first, to their target. Then the prerequisites of the first pick (in
+    curriculum order) that still waits on some, each only to the depth it needs (`path_to`) and
+    checked once before it's taught, so a pick follows what it builds on. Deeper levels come last.
+    Picks alternate so two ideas are spaced rather than one done in a block."""
     from swe_tutor.engine.session import FIT_SLACK
 
-    edges = mastery.topic_edges(db) if edges is None else edges
+    edges = mastery.topic_edges(db, today=True) if edges is None else edges
     chosen = picks(graph, topics, tracks)
     need: dict[str, int] = {}
+    need_by: dict[str, dict[str, int]] = {}
     for t in chosen:
-        for p, level in path_to(graph, edges, t).items():
+        need_by[t] = path_to(graph, edges, t)
+        for p, level in need_by[t].items():
             need[p] = max(need.get(p, 0), level)
     for t in chosen:
         need.pop(t, None)  # a pick goes all the way anyway
@@ -98,7 +104,14 @@ def plan(
         ready = [e for e in pending if e[1] == sim.get(e[0], 0) + 1 and not missing_prereqs(graph, sim, e[0])]
         if not ready:
             break  # the rest waits on something outside the picks' path (it can't: path_to has it all)
-        group = [e for e in ready if e[2]] or [e for e in ready if not e[3]] or ready
+        waiting = next((t for t in chosen if sim.get(t, 0) < graph.topics[t].target_level
+                        and missing_prereqs(graph, sim, t)), None)
+        group = (
+            [e for e in ready if not e[2] and not e[3]]
+            or [e for e in ready if e[2] and waiting and e[1] <= need_by[waiting].get(e[0], 0)]
+            or [e for e in ready if e[2]]
+            or ready
+        )
         group.sort(key=lambda e: (order[e[0]], e[1]))
         nxt = next((e for e in group if e[0] != last), group[0])
         topic_id, level, prereq, _ = nxt
@@ -210,7 +223,7 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
 
     state = study._state(s)
     c = state["custom"]
-    edges = mastery.topic_edges(db)
+    edges = mastery.topic_edges(db, today=True)
     resting, reteach = pace.levels(db, edges, hard=set(hard.levels(db)))
     built = c.get("built")  # a session on a built lesson (engine/lesson_build.py): its goal is fixed
     pinned = (built["topic_id"], built["level"]) if built else None
@@ -303,7 +316,7 @@ def forget_pick(db: Session, name: str) -> None:
 
 def saved_picks(db: Session, graph: Graph) -> dict[str, list[dict[str, Any]]]:
     """Your recent and saved picks in this subject, each with how much is left of it."""
-    edges = mastery.topic_edges(db)
+    edges = mastery.topic_edges(db, today=True)
 
     def row(p: dict[str, Any]) -> dict[str, Any] | None:
         tracks = [t for t in p.get("tracks", []) if t in graph.tracks and t not in graph.idle]
@@ -332,7 +345,7 @@ def saved_picks(db: Session, graph: Graph) -> dict[str, list[dict[str, Any]]]:
 def preview(db: Session, graph: Graph, topics: list[str], tracks: list[str], minutes: int) -> dict[str, Any]:
     """What a custom session would do, for the picker: the path in order, what this session's
     minutes cover, and how long the whole path takes."""
-    edges = mastery.topic_edges(db)
+    edges = mastery.topic_edges(db, today=True)
     p = plan(db, graph, topics, tracks, minutes, edges)
     in_session = len(p.goal)
     return {
@@ -421,7 +434,7 @@ def start(
 def recap(db: Session, graph: Graph, s: StudySession) -> dict[str, Any]:
     """For the end screen: how much of the goal was done, and what's left of the whole path."""
     c = s.state["custom"]
-    edges = mastery.topic_edges(db)
+    edges = mastery.topic_edges(db, today=True)
     whole = plan(db, graph, c["picks"]["topics"], c["picks"]["tracks"], c["minutes"], edges)
     nxt = whole.path[0] if whole.path else None
     return {

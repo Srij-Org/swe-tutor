@@ -132,6 +132,17 @@ def is_mastered(m: Mastery | None) -> bool:
     return above_line(m) and m.provisional_since is None
 
 
+def confirming_today(m: Mastery | None) -> bool:
+    """A hard level learned today, waiting for a right answer on a later day: nothing more today
+    can learn it, so sessions move on from it until then."""
+    return above_line(m) and m.provisional_since is not None and not _later_day(m.provisional_since)
+
+
+def settled(m: Mastery | None) -> bool:
+    """Done for today: learned, or learned today and waiting to be confirmed (`confirming_today`)."""
+    return is_mastered(m) or confirming_today(m)
+
+
 def status(m: Mastery | None) -> str:
     """unknown | learning | confirming (a hard level learned today, confirmed by a right answer on a
     later day) | mastered. Which levels are hard is engine/hard.py's to say."""
@@ -388,11 +399,12 @@ def mastery_map(db: Session) -> dict[tuple[str, int], Mastery]:
     return {(m.topic_id, m.level): m for m in db.scalars(select(Mastery))}
 
 
-def edge_level(levels: dict[int, Mastery | None]) -> int:
-    """Highest L such that 1..L are all mastered (0 if level 1 isn't)."""
+def edge_level(levels: dict[int, Mastery | None], today: bool = False) -> int:
+    """Highest L such that 1..L are all mastered (0 if level 1 isn't). today: a level waiting for a
+    later day to be confirmed counts too (`settled`), for planning what's next in a session."""
     edge = 0
     for level in range(1, MAX_LEVEL + 1):
-        if is_mastered(levels.get(level)):
+        if (settled if today else is_mastered)(levels.get(level)):
             edge = level
         else:
             break
@@ -414,9 +426,9 @@ def _by_topic(db: Session) -> dict[str, dict[int, Mastery]]:
     return by_topic
 
 
-def topic_edges(db: Session) -> dict[str, int]:
-    """Edge level for every topic that has any mastery rows (others are 0)."""
-    return {tid: edge_level(levels) for tid, levels in _by_topic(db).items()}
+def topic_edges(db: Session, today: bool = False) -> dict[str, int]:
+    """Edge level for every topic that has any mastery rows (others are 0); `edge_level`'s today."""
+    return {tid: edge_level(levels, today) for tid, levels in _by_topic(db).items()}
 
 
 def topic_edges_and_reach(db: Session) -> tuple[dict[str, int], dict[str, int]]:

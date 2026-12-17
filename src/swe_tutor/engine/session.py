@@ -902,7 +902,10 @@ def plan_daily(
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
     flagged = set(hard.levels(db))
     resting, reteach = pace.levels(db, edges, hard=flagged)
-    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
+    # So does a hard level right for today: only a later day can confirm it. (Only hard levels wait
+    # for one, and hard.levels has just loaded their rows: no more queries.)
+    confirming = {k for k in flagged if mastery.confirming_today(db.get(mastery.Mastery, k))}
+    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting and (f.topic_id, f.level) not in confirming]
     wip = open_topics(db, frontier)  # a level resting takes no place under the limit
     frontier = one_hard_level(frontier, flagged)
     picks = pick_topics(graph, frontier, new_topics, minutes, wip)
@@ -1597,8 +1600,9 @@ def _settled(db: Session, step: dict[str, Any]) -> bool:
     Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
     (chosen for a task type, at a level you've reached: engine/codebase_prep.py) and a lab's
     (hands-on practice on levels you've learned is what a lab is for: `plan_lab`), and a lesson you
-    built on a level you'd passed (engine/lesson_build.py)."""
-    return _settled_type(step) and mastery.is_mastered(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
+    built on a level you'd passed (engine/lesson_build.py). A hard level right for today, waiting
+    for a later day to be confirmed, is done for today too (mastery.settled)."""
+    return _settled_type(step) and mastery.settled(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
 
 
 def _ready_probe(db: Session, graph: Graph, s: StudySession, d: dict[str, Any]) -> str | None:
@@ -2059,7 +2063,7 @@ def study_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
     on (`level`) and the rest of the session summed up (`outlook`)."""
     from swe_tutor.engine import mock
 
-    edges = mastery.topic_edges(db) if s.kind == "custom" else None
+    edges = mastery.topic_edges(db, today=True) if s.kind == "custom" else None
     out = _progress(s, edges)
     out["level"] = level_progress(db, graph, s, step)
     if s.kind not in ("diagnostic", "interview") and not mock.running(s):
@@ -2477,7 +2481,9 @@ def apply_learning(
 
     if step["type"] in ("practice", "try_first"):
         missed = attempt.dont_know or attempt.score < mastery.PARTLY_SCORE
-        _after_practice(db, s, graph, topic_id, level, after, step.get("catchup"), missed=missed)
+        # A hard level right for today can't be learned until a later day: practising it more is waste.
+        done = after or mastery.confirming_today(row)
+        _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed)
     if step["type"] == "check":
         effects["pretest_skipped"] = _after_check(db, s, graph, step, attempt, after)
     if step["type"] == "build":
