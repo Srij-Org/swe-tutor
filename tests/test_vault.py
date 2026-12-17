@@ -222,6 +222,17 @@ def test_lesson_note_is_written_and_linked(db, graph, vault):
     assert "[[Loops (L2)|L2 Explain: How loops work]]" in topic_text
 
 
+def test_study_log_lists_each_lesson_once(db, graph):
+    from swe_tutor.db.models import StudySession
+
+    step = {"type": "lesson", "topic_id": "py-loops", "level": 1}  # a lesson studied part by part
+    s = StudySession(kind="daily", state={"history": [step, step, {**step, "level": 2}, step]})
+    db.add(s)
+    db.flush()
+    text = notes._session_section(db, graph, s)[0]
+    assert "- **Lessons:** [[Loops (L1)]], [[Loops (L2)]]\n" in text + "\n"
+
+
 def test_concept_notes_link_topics_across_tracks(db, graph, vault):
     n = notes.write_concept_notes(db, graph, None, vault)
     assert n >= 80
