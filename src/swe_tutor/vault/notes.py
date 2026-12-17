@@ -23,13 +23,13 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import frontmatter
 import yaml
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import Session, load_only, object_session
 
 from swe_tutor import scope
 from swe_tutor.config import get_settings
@@ -57,6 +57,7 @@ from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import code_notes
+from swe_tutor.vault import heatmap
 from swe_tutor.vault.writer import MY_NOTES_HEADING, MY_NOTES_PLACEHOLDER, Vault, now_iso, quote, safe_filename
 
 log = logging.getLogger(__name__)
@@ -1201,8 +1202,16 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
             f"{cstates['to-learn'] + cstates['not-started']} ahead, of {len(concepts)}"]
 
     days = _study_days(db, graph, limit=7)
+    today = datetime.now().astimezone().date()
+    minutes = _minutes_by_day(db, sid, today - timedelta(weeks=heatmap.WEEKS))
+    if days or minutes:
+        out += ["", "## 📅 Recent study"]
+    if minutes:  # a calendar of the last weeks, lit like the brain
+        vault.write_file(f"{folder}/{HEATMAP_REL}", heatmap.svg(minutes, today, duration))
+        out += [f"![[{folder}/{HEATMAP_REL}]]",
+                f"_{duration(sum(minutes.values()))} in the last {heatmap.WEEKS} weeks, on {len(minutes)} day{'' if len(minutes) == 1 else 's'}_"]
     if days:
-        out += ["", "## 📅 Recent study", "| Day | Time | Questions | Right |", "|---|:-:|:-:|:-:|"]
+        out += ["", "| Day | Time | Questions | Right |", "|---|:-:|:-:|:-:|"]
         for day, (minutes, n, n_right) in days.items():
             label = f"{day:%a} {day.day} {day:%b}"
             if vault.path(f"{folder}/Sessions/{day:%Y-%m-%d}.md").exists():  # today's: written when a session ends
@@ -1213,6 +1222,25 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     vault.write_note(f"{folder}/{DASHBOARD}.md", {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
                      DASHBOARD_TEMPLATE,
                      {"dashboard": "\n".join(out)})
+
+
+HEATMAP_REL = "Study heatmap.svg"
+
+
+def _minutes_by_day(db: Session, sid: str, since: date) -> dict[date, int]:
+    """{local date: active minutes} in the subject's sessions since then (days with study only),
+    with one query for the sessions and one for their answer times."""
+    start = datetime.combine(since, datetime.min.time()).astimezone()
+    sessions = list(db.scalars(select(StudySession).where(StudySession.started_at >= start, StudySession.subject_id == sid)
+                               .options(load_only(StudySession.id, StudySession.started_at, StudySession.ended_at,
+                                                  StudySession.active_seconds))))
+    days: dict[date, int] = {}
+    by_session = stats.minutes_by_session(db, sessions)
+    for s in sessions:
+        if by_session[s.id]:
+            day = scheduler._as_utc(s.started_at).astimezone().date()
+            days[day] = days.get(day, 0) + by_session[s.id]
+    return days
 
 
 def _study_days(db: Session, graph: Graph, limit: int) -> dict:
