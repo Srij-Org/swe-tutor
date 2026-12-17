@@ -1,5 +1,5 @@
 // "Help me get this" on a lesson part, as you use it: open the menu (click or H), pick a kind (or its
-// number), read the card beside the part, keep it, ask for it again when it's still not clear, and
+// number), read the card in the side sheet, keep it, ask for it again when it's still not clear, and
 // ask the tutor about it, against a faked server.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
@@ -95,12 +95,12 @@ function show() {
 const helpPanel = () => screen.getByRole('complementary', { name: 'Help with this part' })
 
 describe('help on a lesson part', () => {
-  it('opens with H, writes the kind you pick by its number, and shows the card beside the part', async () => {
+  it('opens with H, writes the kind you pick by its number, and shows the card in the side sheet', async () => {
     const { onWide } = show()
     await act(async () => {})
     fireEvent.keyDown(document.body, { key: 'h' })
     const panel = helpPanel()
-    expect(onWide).toHaveBeenLastCalledWith(true) // the page widens so the card sits beside the part
+    expect(onWide).toHaveBeenLastCalledWith(true) // the page moves the lesson over to make room for the sheet
     expect(within(panel).getByRole('button', { name: /Picture it/ })).toBeTruthy()
     fireEvent.keyDown(document.body, { key: '2' })
     expect(await within(panel).findByText('Another example', { selector: 'h3' })).toBeTruthy()
@@ -110,6 +110,21 @@ describe('help on a lesson part', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.queryByRole('complementary', { name: 'Help with this part' })).toBeNull()
     expect(onWide).toHaveBeenLastCalledWith(false)
+  })
+
+  it('spreads the sheet over the whole window and back, remembered for next time', async () => {
+    localStorage.removeItem('tutor.helpFull')
+    show()
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+    const whole = within(helpPanel()).getByRole('button', { name: 'Help on the whole window' })
+    expect(whole.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(whole)
+    expect(whole.getAttribute('aria-pressed')).toBe('true')
+    expect(localStorage.getItem('tutor.helpFull')).toBe('1')
+    fireEvent.click(within(helpPanel()).getByRole('button', { name: 'Close help' }))
+    fireEvent.click(screen.getByRole('button', { name: /Help me get this/ }))
+    expect(within(helpPanel()).getByRole('button', { name: 'Help on the whole window' }).getAttribute('aria-pressed')).toBe('true')
+    localStorage.removeItem('tutor.helpFull')
   })
 
   it('asks about the text you selected in the part', async () => {
@@ -260,11 +275,12 @@ describe('the nudge after a missed lesson question', () => {
       [/\/lessons\/tool-shell\/1$/, () => ({ lesson, lesson_id: 42 })],
     )
     const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: false, setOpen: vi.fn() } as unknown as TutorThread
+    const onHelpOpen = vi.fn()
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
           <ItemStep data={itemStep(item('mcq', { level: 1 }), 'check')} sessionId={1} tutor={tutor}
-            onAnswered={vi.fn()} onContinue={vi.fn()} onDraftChange={vi.fn()} />
+            onAnswered={vi.fn()} onContinue={vi.fn()} onDraftChange={vi.fn()} onHelpOpen={onHelpOpen} />
         </MemoryRouter>
       </QueryClientProvider>,
     )
@@ -276,5 +292,15 @@ describe('the nudge after a missed lesson question', () => {
     expect(await screen.findByRole('table', { name: 'Two writes' })).toBeTruthy() // the trace, on part 2
     expect(server.sent(/\/lessons\/42\/help/)).toEqual([{ part: 1, kind: 'trace', focus: '', unclear: '', previous_id: null }])
     expect(screen.getByRole('complementary', { name: 'Help with this part' })).toBeTruthy()
+    expect(onHelpOpen).toHaveBeenLastCalledWith(true) // the page moves the question over to make room for the sheet
+
+    // One part's sheet at a time: opening part 1's help closes part 2's.
+    fireEvent.click(screen.getAllByRole('button', { name: /Help me get this/ })[0])
+    expect(screen.getAllByRole('complementary', { name: 'Help with this part' })).toHaveLength(1)
+    expect(screen.queryByRole('table', { name: 'Two writes' })).toBeNull()
+    expect(onHelpOpen).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Close help' }))
+    expect(screen.queryByRole('complementary', { name: 'Help with this part' })).toBeNull()
+    expect(onHelpOpen).toHaveBeenLastCalledWith(false)
   })
 })

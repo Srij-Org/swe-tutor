@@ -5,7 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, PenLine, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, Maximize2, Minimize2, PenLine, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind } from '../../api'
 
@@ -25,6 +25,24 @@ import { StepPaused } from './paused'
 const keyOf = (topicId: string, level: number) => ['lesson-help', topicId, level]
 const MAX_ROUNDS = 2 // "Still not clear" rewrites of one card (lesson_help.MAX_ROUNDS)
 const MAX_FOCUS = 600
+// The sheet across the whole window rather than its right half, remembered in this browser.
+const FULL_KEY = 'tutor.helpFull'
+
+function fullSaved(): boolean {
+  try {
+    return localStorage.getItem(FULL_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveFull(on: boolean) {
+  try {
+    localStorage.setItem(FULL_KEY, on ? '1' : '0')
+  } catch {
+    // applies for this visit only
+  }
+}
 
 export function useLessonHelp(topicId: string, level: number) {
   return useQuery({
@@ -43,15 +61,15 @@ function selectedIn(root: HTMLElement | null): string {
   return sel.toString().trim().replace(/\s+/g, ' ').slice(0, MAX_FOCUS)
 }
 
-/** A lesson part (`children`) with its help: the button under it, and once open the help panel,
- * beside the part on a wide screen (`beside`) or under it. */
+/** A lesson part (`children`) with its help: the button under it, and once open the help sheet,
+ * fixed to the right of the window (half of a wide one, all of a narrow one; the page makes room). */
 export function PartHelp({
   lessonId,
   topicId,
   level,
   part,
   skill,
-  beside = true,
+  open: openProp,
   shortcut = false,
   onOpenChange,
   onAsk,
@@ -68,7 +86,8 @@ export function PartHelp({
   /** The part's index; null: a lesson written before lessons came in parts. */
   part: number | null
   skill: string
-  beside?: boolean
+  /** Whether its help is open, when the parent keeps one part's open at a time (else its own). */
+  open?: boolean
   /** H opens and closes it, and the number keys pick a kind (the lesson step, not a lesson reopened above a question). */
   shortcut?: boolean
   onOpenChange?: (open: boolean) => void
@@ -86,7 +105,9 @@ export function PartHelp({
 }) {
   const qc = useQueryClient()
   const cards = (useLessonHelp(topicId, level).data ?? []).filter((c) => c.part === skill)
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const open = openProp ?? ownOpen
+  const [full, setFull] = useState(fullSaved)
   const [focus, setFocus] = useState('')
   const [shown, setShown] = useState<number | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -114,7 +135,7 @@ export function PartHelp({
       const picked = selectedIn(root.current)
       if (picked) setFocus(picked)
     }
-    setOpen(o)
+    setOwnOpen(o)
     onOpenChange?.(o)
   }
   // The nudge after a missed question: open on this part with that kind of help, once.
@@ -155,7 +176,7 @@ export function PartHelp({
   if (CLOUD) return <>{children}</>
   const current = cards.find((c) => c.id === shown) ?? cards[cards.length - 1]
   return (
-    <div className={clsx(open && beside && 'lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6')}>
+    <div>
       <div ref={root} className="min-w-0 space-y-6">
         {children}
         {part !== null && cards.some((c) => c.rewrite_offer) && (
@@ -176,15 +197,31 @@ export function PartHelp({
       {open && (
         <aside
           aria-label="Help with this part"
-          className="mt-6 space-y-4 rounded-xl border border-accent/30 bg-surface p-4 shadow-card lg:sticky lg:top-4 lg:mt-0 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+          className={clsx(
+            'help-sheet fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l border-accent/30 bg-surface shadow-2xl',
+            !full && 'lg:w-1/2',
+          )}
         >
+          <div className={clsx('mx-auto space-y-4 p-6', full ? 'max-w-6xl' : 'max-w-4xl')}>
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold">Help with this part</h2>
             <button
               type="button"
+              aria-label="Help on the whole window"
+              aria-pressed={full}
+              onClick={() => {
+                setFull(!full)
+                saveFull(!full)
+              }}
+              className="ml-auto hidden rounded p-1 text-muted hover:text-accent lg:block"
+            >
+              {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               aria-label="Close help"
               onClick={() => show(false)}
-              className="ml-auto rounded p-1 text-muted hover:text-accent"
+              className="rounded p-1 text-muted hover:text-accent max-lg:ml-auto"
             >
               <X className="h-4 w-4" />
             </button>
@@ -199,7 +236,7 @@ export function PartHelp({
               className="mt-1 w-full rounded-md border border-border bg-surface p-2 text-sm outline-none focus:border-accent"
             />
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-4">
             {HELP_KINDS.map((k, i) => (
               <button
                 key={k.kind}
@@ -261,6 +298,7 @@ export function PartHelp({
             />
 
           )}
+          </div>
         </aside>
       )}
     </div>
@@ -316,7 +354,7 @@ function CardView({
     <article className="space-y-3 border-t border-border pt-3">
       <h3 className="font-semibold">{card.title}</h3>
       {card.focus && <p className="border-l-2 border-accent/40 pl-2 text-xs text-muted">On: {card.focus}</p>}
-      <Markdown className="prose-sm!">{card.body_md}</Markdown>
+      <Markdown>{card.body_md}</Markdown>
       {card.trace && card.trace.steps.length > 0 && <TraceStepper trace={card.trace} />}
       {card.chart && card.chart.series.length > 0 && <HelpChart chart={card.chart} />}
 

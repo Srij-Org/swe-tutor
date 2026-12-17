@@ -305,8 +305,10 @@ export function SessionPage() {
   // put away for reading (it slides over when you ask). An earlier step you look back at is read.
   const working = stepLayout(step)
   const layout = viewing !== null ? 'reading' : working
-  // A lesson part's help is open: the reading column widens so the card sits beside the part.
-  const [helpWide, setHelpWide] = useState(false)
+  // A lesson part's help is open in its side sheet (the right half of a wide window): the step moves
+  // into the left half, and a docked tutor slides over instead.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpSheet = helpOpen && viewing === null
 
   const stepId = step && step.type !== 'complete' ? (step.type === 'item' ? `item:${step.item.id}` : `${step.type}:${step.topic.id}`) : null
   useEffect(() => {
@@ -481,7 +483,7 @@ export function SessionPage() {
 
   return (
     <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
-    <div className={CLOUD ? 'page-backdrop min-h-dvh' : 'flex h-full'} data-focus={focus || undefined}>
+    <div className={CLOUD ? 'page-backdrop min-h-dvh' : clsx('flex h-full', helpSheet && 'lg:pr-[50vw]')} data-focus={focus || undefined}>
       <SessionLight />
       <div className="focus-vignette" aria-hidden />
       <div className={CLOUD ? 'vt-page' : 'page-backdrop vt-page flex min-w-0 flex-1 flex-col'}>
@@ -601,7 +603,7 @@ export function SessionPage() {
             ref={stepBox}
             tabIndex={-1}
             data-layout={layout}
-            className={clsx('outline-none', CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : clsx('reading', helpWide && viewing === null ? 'max-w-5xl' : 'max-w-[44rem]')))}
+            className={clsx('outline-none', CLOUD ? 'mx-auto max-w-xl px-4 pt-4 pb-8' : clsx('mx-auto px-6 py-8', layout === 'workspace' ? 'max-w-5xl' : 'reading max-w-[44rem]'))}
 
           >
             {step?.type !== 'complete' && (
@@ -689,6 +691,7 @@ export function SessionPage() {
                     onContinue={() => go('next')}
                     onDraftChange={(text, hintLevel) => setDraft({ text, hintLevel })}
                     onLessonShown={setReopened}
+                    onHelpOpen={setHelpOpen}
                     onMarking={setMarking}
                     onSlipped={() => go('next')}
                   />
@@ -699,7 +702,7 @@ export function SessionPage() {
                     data={step}
                     sessionId={sessionId}
                     onContinue={() => go('next')}
-                    onWide={setHelpWide}
+                    onWide={setHelpOpen}
                     onAsk={CLOUD ? undefined : (message) => tutor.send(message, { lessonId: step.lesson_id, part: step.step.part ?? null })}
                   />
                 )}
@@ -727,7 +730,7 @@ export function SessionPage() {
         <aside
           className={clsx(
             'focus-dim border-l border-border bg-surface',
-            layout === 'workspace'
+            layout === 'workspace' && !helpSheet
               ? 'w-96 shrink-0 max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl'
               : 'fixed inset-y-0 right-0 z-40 w-full max-w-md shadow-2xl xl:max-w-sm',
           )}

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
-import { useCallback, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type StatusData, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
@@ -43,7 +43,7 @@ export function LessonStep({
   onContinue: () => void
   /** Ask the tutor about this part (a help card's "Ask the tutor about this"). */
   onAsk?: (message: string) => void
-  /** Help is open beside the part: the page makes room for it. */
+  /** Help is open in its side sheet: the page makes room for it. */
   onWide?: (wide: boolean) => void
 }) {
 
@@ -265,6 +265,7 @@ export function LessonPanel({
   newToMe,
   onShown,
   startHelp,
+  onHelpOpen,
 }: {
   topic: TopicRef
   level: number
@@ -275,6 +276,8 @@ export function LessonPanel({
   newToMe?: { sessionId: number; onStart: () => void; onOpenChange: (open: boolean) => void }
   /** Told which lesson is open (null once closed), so the tutor can keep a reply under one of its parts. */
   onShown?: (shown: { lessonId: number; level: number; parts: string[] } | null) => void
+  /** A part's help sheet is open (one part's at a time): the page makes room for it. */
+  onHelpOpen?: (open: boolean) => void
 }) {
   const lesson = useQuery({
     queryKey: ['lesson', topic.id, level],
@@ -296,6 +299,17 @@ export function LessonPanel({
   }, [lessonId, level, skillKey, onShown])
   useEffect(() => () => onShown?.(null), [onShown])
   const kept = byPart(useClarifications(topic.id, level).data ?? [], skills)
+  // Which part's help sheet is open: opening another's closes it.
+  const [helpAt, setHelpAt] = useState<number | null>(null)
+  const partCount = skills.length
+  const helpFor = useMemo(
+    () => Array.from({ length: partCount }, (_, i) => (o: boolean) => setHelpAt((now) => (o ? i : now === i ? null : now))),
+    [partCount],
+  )
+  useEffect(() => {
+    onHelpOpen?.(helpAt !== null)
+  }, [helpAt, onHelpOpen])
+  useEffect(() => () => onHelpOpen?.(false), [onHelpOpen])
   const button = (p: number) =>
     newToMe && lessonId !== undefined && !CLOUD && (open === null || open === p) ? (
       <LessonNewToMe
@@ -336,7 +350,8 @@ export function LessonPanel({
                 level={level}
                 part={i}
                 skill={skills[i]}
-                beside={false}
+                open={helpAt === i}
+                onOpenChange={helpFor[i]}
                 start={startHelp?.part === i ? startHelp.kind : undefined}
                 onCatchUp={newToMe && !CLOUD ? () => setOpen(i) : undefined}
 
