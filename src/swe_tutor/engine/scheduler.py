@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from swe_tutor.curriculum.loader import is_drill_topic
 from swe_tutor.db.models import LessonHelp, ReviewLog, ReviewUnit
 from swe_tutor.engine.graph import Graph
-from swe_tutor.engine.mastery import CORRECT_SCORE, FORGOTTEN_BELOW
+from swe_tutor.engine.mastery import CORRECT_SCORE, FORGOTTEN_BELOW, RECOGNITION_KINDS
 
 
 # Day-based scheduling only: in-session relearning is handled by the session planner, which
@@ -62,13 +62,15 @@ def _as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
-def rating_for(score: float, *, confidence: int | None, hints_used: int, assisted: bool, slow: bool) -> Rating:
-    """Map a graded attempt to an FSRS rating."""
+def rating_for(score: float, *, confidence: int | None, hints_used: int, assisted: bool, slow: bool,
+               kind: str = "") -> Rating:
+    """Map a graded attempt to an FSRS rating. Recognising the answer is easier than recalling it, so a
+    right pick is at most Good: Easy would stretch the gap on what it can't show."""
     if assisted or score < FORGOTTEN_BELOW:
         return Rating.Again
     if score < CORRECT_SCORE or hints_used > 0 or (confidence is not None and confidence <= 2):
         return Rating.Hard
-    if confidence == 4 and not slow:
+    if confidence == 4 and not slow and kind not in RECOGNITION_KINDS:
         return Rating.Easy
     return Rating.Good
 
@@ -207,7 +209,7 @@ def drop_units_for_unlearned(db: Session) -> list[tuple[str, int]]:
 def backfill_produced(db: Session) -> int:
     """Once: mark the levels your history already shows a produced answer for (a right answer of a
     kind you produce, mastery.PRODUCED_KINDS, at that level or deeper). Levels learned without one
-    stay learned; their next review asks for one (session.prove_written). Returns how many marked."""
+    stay learned; their next review asks for one (session.review_formats). Returns how many marked."""
     from swe_tutor.db.models import Attempt, Item
     from swe_tutor.db.settings_store import get_setting, set_setting
     from swe_tutor.engine import mastery

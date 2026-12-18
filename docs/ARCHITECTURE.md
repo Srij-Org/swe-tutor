@@ -135,7 +135,7 @@ in `api.ts`.
      is learned only once one is answered right there or deeper (`Gate.written`); the
      last practice question before it would count is one (`session.practice_kinds`). Levels learned
      before the rule, or placed by the diagnostic, stay learned and their next review asks for one
-     (`session.prove_written`; marked once from history by `scheduler.backfill_produced`).
+     (`session.review_formats`; marked once from history by `scheduler.backfill_produced`).
    - **Tracing practice** (`session.tracing_steps`): while fewer than 70% of your latest 20 tracing
      answers on Python topics are right, sessions add two tracing reviews on learned Python levels.
    - **Recurring misconceptions** (`engine/misconceptions.py`, table `misconceptions`): after a session a
@@ -225,6 +225,12 @@ in `api.ts`.
      number, a shell task or a code review, as the track asks that level), since practice tests
      transfer better when they ask you to apply the idea (Pan & Rickard, 2018). The plan counts it
      as 5 minutes, the overnight stock-up writes for it too, and a miss comes back as a quick review.
+     **Which kind** (`session.review_formats`): what the level was learned without first (an applied
+     answer from L3, then a produced one); otherwise its first review asks for an answer you produce,
+     and then picked and produced take turns, by the kind it was last reviewed with. A right answer of
+     a `mastery.RECOGNITION_KINDS` kind is at most Good (`scheduler.rating_for`). A review goes to a key
+     concept not shown yet when a question on one is waiting (`prepare` writes them); it never waits for one.
+     Transfer, contrast, tracing and phone reviews keep their own kinds.
      **Contrast reviews** (`session.contrast_reviews`, `curriculum/contrasts.yaml`): when topics in a
      pair of easily confused ideas (TCP/UDP, SQL/NoSQL, prompting/RAG/fine-tuning...) have reviews due,
      every topic in the pair is learned, and the pair hasn't come up in 14 days, their reviews become

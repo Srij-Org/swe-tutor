@@ -75,7 +75,7 @@ def recently_collected(db: Session) -> dict[str, Any] | None:
 def stockup_steps(db: Session, graph: Graph, scope: str = "mac") -> list[dict[str, Any]]:
     """mac: the next sessions' likely steps, plus reviews that fall due within REVIEW_HORIZON. phone:
     phone-format reviews for what falls due within PHONE_HORIZON."""
-    from swe_tutor.engine.session import phone_step, plan_daily, review_step
+    from swe_tutor.engine.session import phone_step, plan_daily, review_formats, review_step
 
     if scope == "phone":
         from swe_tutor.db.models import ReviewUnit
@@ -91,11 +91,12 @@ def stockup_steps(db: Session, graph: Graph, scope: str = "mac") -> list[dict[st
 
     steps = plan_daily(db, graph, STOCKUP_NEW_TOPICS, consume_recall=False)
     seen = {(s["topic_id"], s["level"]) for s in steps if s["type"] == "review"}
+    extra = []
     for unit in scheduler.due_units(db, when=datetime.now(UTC) + REVIEW_HORIZON, limit=MAX_REQUESTS):
         if (unit.topic_id, unit.level) not in seen and graph.active(unit.topic_id):
             seen.add((unit.topic_id, unit.level))
-            steps.append(review_step(graph, unit))  # transfer reviews' questions too
-    return steps
+            extra.append(review_step(graph, unit))  # transfer reviews' questions too
+    return [*steps, *review_formats(db, graph, extra)]
 
 
 def build_requests(db: Session, graph: Graph, scope: str = "mac") -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:

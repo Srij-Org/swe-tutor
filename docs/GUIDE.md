@@ -117,7 +117,10 @@ differently:
 6. Ideas that are easy to mix up (TCP and UDP, SQL and NoSQL, prompting, RAG and fine-tuning...)
    sometimes come up together as **Tell them apart**: a few short situations, each to match to the
    idea it calls for.
-7. Every third review of something you've learned to apply (level 3 and up) asks you to use it:
+7. A level's first review asks for an answer you write or work out; after that, writing one and
+   picking one take turns. A right pick never counts as easy, so it can't push the next review far off.
+   Reviews of levels you learned before each key idea was asked for go to the ideas you haven't shown.
+   Every third review of something you've learned to apply (level 3 and up) asks you to use it:
    fix a small bug, change some code or work through a short scenario, instead of just recalling it.
 8. Before a new topic, you may get a quick review of something it builds on that you learned
    recently but haven't been tested on since.
@@ -250,7 +253,7 @@ A new topic often starts with a question you can’t answer yet. Have a go anywa
 
 ### Why things come back
 
-Reviews are quick questions on what you’ve learned, timed so each returns just as you’re about to forget it. A level counts as confirmed (✅) only after a review of it goes right on a later day.
+Reviews are quick questions on what you’ve learned, timed so each returns just as you’re about to forget it. The first asks you to write or work out the answer; then writing and picking take turns. A level counts as confirmed (✅) only after a review of it goes right on a later day.
 
 *Why it works:* Recalling something just as it starts to fade does the most for it, and each successful recall lets the next gap be longer. The scheduler (FSRS) learns those gaps from your own answers. (Cepeda et al. (2008), Psychological Science: the best gap grows with how long you want to remember)
 

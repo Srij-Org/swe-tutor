@@ -832,27 +832,52 @@ def keep_going_steps(db: Session, graph: Graph, minutes: int = KEEP_GOING_MINUTE
     soon = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now + EARLY_WITHIN).order_by(ReviewUnit.due))
             if graph.active(u.topic_id) and scheduler._as_utc(u.last_review) <= now - PULL_FORWARD_GAP]
     take = max(1, minutes // STEP_MINUTES["review"])
-    return prove_written(db, graph, [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]])
+    return review_formats(db, graph, [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]])
 
 
-# A learned level not yet shown with an answer you produce (mastery.PRODUCED_KINDS: levels learned
-# before that rule, or placed by the diagnostic) is reviewed with one, and a miss there counts like
-# any review's: it proves the level or starts to unlearn it.
-def prove_written(db: Session, graph: Graph, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """`steps` with each plain review of a level still to prove asking for a produced answer."""
+def review_formats(db: Session, graph: Graph, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`steps` with each plain review asking for the kind of answer its level is due. First what the level
+    was learned without (levels from before engine/gates.py, or placed by the diagnostic): an applied answer
+    from L3, or one you produce. Otherwise its first review is one you produce, as picking an option says
+    little about whether it will come back unprompted; then picking and producing take turns."""
     reviews = [st for st in steps if st["type"] == "review" and not st.get("kinds") and not st.get("phone")
                and st["topic_id"] in graph.topics]
     if not reviews:
         return steps
     beliefs = mastery.mastery_map(db)
+    last = _last_review_kinds(db, {st["topic_id"] for st in reviews})
     for st in reviews:
-        row = beliefs.get((st["topic_id"], st["level"]))
-        written = generate.written_kinds(graph, st["topic_id"], st["level"])
-        if row is not None and not row.produced and written:
-            topic = graph.topics[st["topic_id"]]
-            quick = generate.kinds_for_step(topic.track_id, "review", st["level"], lab=topic.lab)
-            st.update(kinds=[k for k in quick if k in written] or written, prove=True)
+        key = (st["topic_id"], st["level"])
+        row = beliefs.get(key)
+        topic = graph.topics[st["topic_id"]]
+        written = generate.written_kinds(graph, *key)
+        quick = generate.kinds_for_step(topic.track_id, "review", st["level"], lab=topic.lab)
+        produce = [k for k in quick if k in written] or written
+        if row is not None and gates.gate(graph, *key).applied and not row.applied:
+            offered = [k for k in generate.kinds_for(topic.track_id, st["level"], lab=topic.lab) if k in mastery.APPLIED_KINDS]
+            kinds = [k for k in TRANSFER_KINDS if k in offered] or offered
+            if not row.produced:
+                kinds = [k for k in kinds if k in written] or kinds
+            st.update(kinds=kinds, transfer=True)
+        elif not written:
+            continue
+        elif row is not None and not row.produced:
+            st.update(kinds=produce, prove=True)
+        elif last.get(key) is None or last[key] in mastery.RECOGNITION_KINDS:
+            st["kinds"] = produce
+        elif picked := [k for k in quick if k in mastery.RECOGNITION_KINDS]:
+            st["kinds"] = picked
     return steps
+
+
+def _last_review_kinds(db: Session, topics: set[str]) -> dict[tuple[str, int], str]:
+    """The question kind each level of these topics was last reviewed with."""
+    latest = (select(func.max(Attempt.id)).join(Item).where(Item.topic_id.in_(sorted(topics)), Attempt.context == "review",
+                                                            Attempt.discounted.is_(False))
+              .group_by(Item.topic_id, Item.level))
+    rows = db.execute(select(Item.topic_id, Item.level, Item.kind).join(Attempt, Attempt.item_id == Item.id)
+                      .where(Attempt.id.in_(latest)))
+    return {(t, level): kind for t, level, kind in rows}
 
 
 def practice_kinds(db: Session, graph: Graph, step: dict[str, Any]) -> list[str] | None:
@@ -1014,7 +1039,7 @@ def plan_daily(
         steps.append(problem)
     build = build_step(db, graph)
     steps += [build] if build else []
-    steps = prove_written(db, graph, steps)
+    steps = review_formats(db, graph, steps)
     return fit_to_minutes(steps, minutes) if minutes else steps
 
 
@@ -1512,6 +1537,7 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
         phone=bool(step.get("phone")),
         after_miss=bool(step.get("after_miss")),
         concepts=gates.to_show(db, graph, [step]).get((step["topic_id"], step["level"])),
+        wait_for_concept=step["type"] == "practice",  # a review is asked with what's waiting
     )
 
 
@@ -2601,6 +2627,7 @@ def apply_learning(
                 hints_used=attempt.hints_used,
                 assisted=attempt.assisted,
                 slow=_slow(item, attempt.duration_ms),
+                kind=item.kind,
             )
             scheduler.review(db, unit, rating)
             effects["next_review"] = scheduler._as_utc(unit.due).isoformat()

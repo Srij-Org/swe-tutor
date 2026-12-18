@@ -113,7 +113,7 @@ def test_a_learned_level_not_yet_produced_is_reviewed_with_a_produced_answer(db,
         if st["type"] == "review"
     }
     assert steps["net-dns"]["kinds"] == ["short"] and steps["net-dns"]["prove"]
-    assert "kinds" not in steps["py-loops"]
+    assert "prove" not in steps["py-loops"]
 
 
 # ---------------------------------------------------------------- tracing practice

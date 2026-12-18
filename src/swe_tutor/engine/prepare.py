@@ -425,7 +425,7 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
                                      Need("items", step["topic_id"], step["level"], pos, kinds, 1, purpose,
                                           phone=phone))
             need.want += 1
-            if step["type"] == "practice":
+            if gates.aimed(step):
                 need.concepts = tuple(to_show.get((step["topic_id"], step["level"]), ()))
     missing = []
     bank = generate.load_bank(db, {(n.topic_id, n.level) for n in wanted.values() if n.kind == "items"})
