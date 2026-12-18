@@ -10,7 +10,7 @@ from swe_tutor.config import get_settings
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch, request):
+def client(tmp_path, monkeypatch, request, no_concepts):
     monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("TUTOR_VAULT_DIR", str(tmp_path / "SWE Brain"))
     monkeypatch.setenv("TUTOR_FRONTEND_DIST", str(tmp_path / "no-dist"))

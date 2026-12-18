@@ -100,7 +100,7 @@ def _practise(db, graph, topic, level, score, s):
     return sess.apply_learning(db, s, graph, {"type": "practice", "topic_id": topic, "level": level}, item, attempt)
 
 
-def test_a_session_answer_on_a_hard_level_waits_a_day_then_reviews_early(db, graph):
+def test_a_session_answer_on_a_hard_level_waits_a_day_then_reviews_early(db, graph, no_concepts):
     s = StudySession(kind="daily", state={"queue": [], "history": []}, summary={})
     db.add(s)
     _belief(db, "py-running-code", 1, 6.0, 5.0, 14)
@@ -178,7 +178,7 @@ def _confirming(db, topic, level):
     return row
 
 
-def test_practice_stops_once_a_hard_level_is_right_for_today(db, graph):
+def test_practice_stops_once_a_hard_level_is_right_for_today(db, graph, no_concepts):
     step = {"type": "practice", "topic_id": "py-running-code", "level": 1}
     s = StudySession(kind="daily", state={"queue": [dict(step), dict(step)], "history": []}, summary={})
     db.add(s)

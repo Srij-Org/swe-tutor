@@ -268,9 +268,9 @@ Got one wrong only because you misread the question or slipped on a key, though 
 
 ### Levels 1 to 5
 
-Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; you get 3 right in a row to learn a level.
+Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea.
 
-*Why it works:* Knowing a definition and being able to use the idea are different skills, and practice on one transfers only partly to the other. Climbing the levels makes sure you practise each. (Agarwal (2019), Journal of Educational Psychology: higher-order questions transfer to higher-order tests)
+*Why it works:* Knowing a definition and being able to use the idea are different skills, and practice on one transfers only partly to the other. Climbing the levels makes sure you practise each, and a few right answers on one corner of a topic can’t stand for the whole. (Agarwal (2019), Journal of Educational Psychology: higher-order questions transfer to higher-order tests)
 
 ### Ask for a hint, not the answer
 
@@ -498,6 +498,13 @@ A level that still hasn't settled after 12 answers, or that you keep forgetting 
 **taken slower**: it's re-taught the day after any bad day, its lessons come in smaller steps, it
 only counts as learned once you get it right again on a later day, and its first review comes
 sooner. A session works on at most one of these.
+
+**A level needs every key idea.** A topic's page lists its key ideas. Each has to be right at least
+once at a level, in a lesson's checks, practice, re-tests or reviews, before the level counts as
+learned. Practice goes to the ones you haven't shown yet, and the count beside a question says how
+many are left. At least one right answer has to come outside the lesson, and from level 3 one has to
+use the idea (a scenario, some code, a calculation) rather than describe it. Levels you'd already
+learned stay learned.
 
 **A level needs one answer you wrote.** Picking an option or putting lines in order can be right
 from recognition, so where a level offers written, traced, worked-out or coding questions, one of

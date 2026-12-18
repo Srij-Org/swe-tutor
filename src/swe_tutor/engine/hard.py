@@ -61,7 +61,8 @@ def _eligible(topic_id: str) -> bool:
 def _check(m: Mastery | None, lapses: int, dismissed: set[str]) -> Hard | None:
     if m is None or not _eligible(m.topic_id) or mastery.is_mastered(m) or _key(m.topic_id, m.level) in dismissed:
         return None
-    if m.direct_attempts >= HARD_ANSWERS or lapses >= HARD_LAPSES:
+    # A first right answer on each key concept is getting through the level, not failing to settle.
+    if (m.direct_attempts >= HARD_ANSWERS and m.direct_attempts - mastery.concepts_right(m) >= HARD_ANSWERS) or lapses >= HARD_LAPSES:
         return Hard(m.topic_id, m.level, m.direct_attempts, lapses)
     return None
 

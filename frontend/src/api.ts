@@ -379,11 +379,15 @@ export type Progress = {
 export type SessionTally = { right: number; learned: number }
 
 /** About how many more right answers a level needs to be learned (engine mastery.right_to_learn):
- * clean ones; shaky, slow or hinted answers count for less. `gate` is what else it needs: a
- * written answer right, or (a hard level) a right answer on a later day. */
+ * clean ones; shaky, slow or hinted answers count for less. `gate` is what else it needs
+ * (engine/gates.py): a right answer on each of `concepts_left` key ideas, one that applies the idea,
+ * a written one, one outside the lesson, or (a hard level) one on a later day. */
 export type LevelProgress =
   | { level: number; learned: true }
-  | { level: number; learned?: undefined; needed: number; streak: number; gate: 'written' | 'later_day' | null }
+  | { level: number; learned?: undefined; needed: number; streak: number; concepts_left?: number; gate: LevelNeed | 'concepts' | 'later_day' | null }
+
+/** What a level needs a right answer of, besides its key concepts (engine mastery.Gate). */
+export type LevelNeed = 'applied' | 'written' | 'practice'
 
 /** One stretch of what's left in a session (engine session.outlook). */
 export type OutlookBlock = {
@@ -1018,6 +1022,8 @@ export type TopicDetail = {
   track_id: string
   track: string
   key_concepts: string[]
+  /** The level being learned next: the key concepts right so far, and what else it needs (null: its own rules). */
+  next_level: { level: number; shown: string[]; needs: LevelNeed[] } | null
   target: number
   edge: number
   levels: {

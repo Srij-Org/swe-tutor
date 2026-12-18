@@ -226,7 +226,7 @@ def _apply(db, s, graph, topic, level):
     sess.apply_learning(db, s, graph, {"type": "practice", "topic_id": topic, "level": level}, item, attempt)
 
 
-def test_an_interview_session_cant_learn_a_level_whose_prerequisites_arent_met(db, graph):
+def test_an_interview_session_cant_learn_a_level_whose_prerequisites_arent_met(db, graph, no_concepts):
     interview = StudySession(kind="interview", state={"queue": [], "history": []}, summary={})
     daily = StudySession(kind="daily", state={"queue": [], "history": []}, summary={})
     db.add_all([interview, daily])

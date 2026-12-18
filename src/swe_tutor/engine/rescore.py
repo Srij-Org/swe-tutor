@@ -77,7 +77,7 @@ from swe_tutor.db.models import (
     StudySession,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import mastery, scheduler
+from swe_tutor.engine import gates, mastery, scheduler
 from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
@@ -319,9 +319,9 @@ def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tup
     if not touched:
         return []
     for a in attempts:
-        if a.score >= mastery.CORRECT_SCORE and a.item.kind in mastery.PRODUCED_KINDS:
-            for lv in range(1, a.item.level + 1):
-                mastery.get_or_create(db, a.item.topic_id, lv).produced = True
+        mastery.show(db, a.item.topic_id, a.item.level, mastery.attempt_evidence(
+            a.score, confidence=a.confidence, hints_used=a.hints_used, assisted=a.assisted, dont_know=a.dont_know,
+            context=a.context, kind=a.item.kind, concept=gates.concept_of(graph, a.item)))
     replayed = replay_all(db, graph)
     learned = []
     for topic_id, level in touched:
@@ -332,6 +332,8 @@ def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tup
         was = mastery.is_mastered(row)
         row.alpha, row.beta = values["alpha"], values["beta"]
         row.streak = max(row.streak or 0, values["streak"])
+        if not was and gates.gate(graph, topic_id, level).missing(row):
+            mastery.hold_below_line(row)
         if mastery.is_mastered(row) and not was:
             scheduler.ensure_unit(db, topic_id, level)
             mastery.record_event(db, topic_id, level, "learned")
@@ -428,6 +430,8 @@ def adopt_replay(db: Session, graph: Graph) -> tuple[list[tuple[str, int]], list
         was = mastery.is_mastered(row)
         for name, value in values.items():
             setattr(row, name, value)
+        if not was and gates.gate(graph, topic_id, level).missing(row):
+            mastery.hold_below_line(row)
         now = mastery.is_mastered(row)
         if now:
             scheduler.ensure_unit(db, topic_id, level)

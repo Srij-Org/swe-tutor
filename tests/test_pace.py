@@ -235,7 +235,7 @@ def test_a_new_topic_comes_before_the_coding_block(db, graph, monkeypatch):
     assert types.index("lesson") < types.index("coding")
 
 
-def test_the_rescore_gives_back_a_level_coding_misses_took(db):
+def test_the_rescore_gives_back_a_level_coding_misses_took(db, no_gates):
     from swe_tutor.db.settings_store import set_setting
     from swe_tutor.engine import rescore
 
@@ -274,7 +274,7 @@ def _two_point_answer(db, topic, level, when, met=("yes", "partly"), score=0.75)
     return a
 
 
-def test_points_rejudged_as_mostly_raise_past_answers_and_their_level(db, tmp_path):
+def test_points_rejudged_as_mostly_raise_past_answers_and_their_level(db, tmp_path, no_concepts):
     import json
 
     from swe_tutor.db.settings_store import set_setting

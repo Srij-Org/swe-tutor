@@ -92,6 +92,7 @@ def take(db: Session, s: StudySession, graph: Graph, step: dict[str, Any], item:
         return None
     topics = _topics(graph, item)
     levels = [(t, lv) for t in topics for lv in range(1, mastery.MAX_LEVEL + 1)]
+    mastery.with_concepts(db, topics)  # read once here, not row by row below
     misconception = db.get(Misconception, step["misconception"]) if step.get("misconception") else None
     return {
         "state": copy.deepcopy({k: v for k, v in (s.state or {}).items() if k != UNDO_KEY}),

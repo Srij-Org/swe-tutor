@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
 import { kindLabel } from '../labels'
-import { api, CORRECT_SCORE, PARTLY_SCORE, type LearnerNote, type TopicDetail } from '../api'
+import { api, CORRECT_SCORE, PARTLY_SCORE, type LearnerNote, type LevelNeed, type TopicDetail } from '../api'
 import { Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
@@ -22,6 +22,20 @@ function when(iso: string) {
   if (days <= 0) return 'due now'
   if (days === 1) return 'tomorrow'
   return `in ${days} days`
+}
+
+const NEED_TEXT: Record<LevelNeed, string> = {
+  applied: 'one that uses the idea',
+  written: 'one you write or work out',
+  practice: 'one outside the lesson',
+}
+
+/** What the next level still asks for: "To learn L2: 3 of 5 key ideas right so far. Also one you write or work out." */
+export function nextLevelText(next: NonNullable<TopicDetail['next_level']>, ideas: number): string {
+  const also = next.needs.map((n) => NEED_TEXT[n])
+  const needs = also.length > 1 ? `${also.slice(0, -1).join(', ')} and ${also.at(-1)}` : also[0]
+  const done = ideas > 0 ? `${next.shown.length} of ${plural(ideas, 'key idea')} right so far.` : ''
+  return [`To learn L${next.level}:`, done, needs && `${ideas > 0 ? 'Also needs' : 'needs'} a right answer: ${needs}.`].filter(Boolean).join(' ')
 }
 
 export function TopicPage() {
@@ -224,10 +238,14 @@ export function TopicPage() {
             {t.key_concepts.length > 0 && (
               <div className="mt-5 flex flex-wrap gap-1.5">
                 {t.key_concepts.map((c) => (
-                  <Badge key={c}>{c}</Badge>
+                  <Badge key={c} tone={t.next_level?.shown.includes(c) ? 'good' : undefined}>
+                    {c}
+                    {t.next_level?.shown.includes(c) && <span aria-label="shown"> ✓</span>}
+                  </Badge>
                 ))}
               </div>
             )}
+            {t.next_level && <p className="mt-2 text-micro text-muted">{nextLevelText(t.next_level, t.key_concepts.length)}</p>}
           </Card>
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">

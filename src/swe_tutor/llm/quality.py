@@ -11,7 +11,8 @@ concepts you've shown can be counted. One whose writer left it out is sorted by 
 (`tag_concepts`).
 
 Questions from before this wait in the bank: `check_bank` goes through the unused ones a few at a time
-in the background (the Mac app, api/app.py). It never changes a question you've been asked.
+in the background (the Mac app, api/app.py). It never changes a question you've been asked, beyond
+naming its concept.
 """
 
 import logging
@@ -185,16 +186,21 @@ def tag(items: list[Item], topic: Topic) -> None:
 EVERY_S = 300
 RUBRICS_AT_ONCE = 6
 TAGS_AT_ONCE = 12
+TAG_REQUESTS = 4  # one topic's questions each
 OPEN_SESSION_DAYS = 7  # a session left open longer isn't coming back to the questions it held
 
 _done: set[str] = set()  # what's been gone through since the app started: new questions are checked as written
 
 
-def _unused(*where) -> list:
-    """Bank questions never asked: not answered, not served, and not a codebase's or an interview drill's."""
-    return [Item.retired.is_(False), Item.application_id.is_(None), Item.repo_id.is_(None), Item.times_used == 0,
-            Item.topic_id.not_like(f"{DRILL_TOPIC_PREFIX}%"),
-            ~select(Attempt.id).where(Attempt.item_id == Item.id).exists(), *where]
+def _ours() -> list:
+    """The learning bank: not a codebase's questions or an interview drill's, which have their own rules."""
+    return [Item.application_id.is_(None), Item.repo_id.is_(None), Item.topic_id.not_like(f"{DRILL_TOPIC_PREFIX}%")]
+
+
+def _unused() -> list:
+    """Bank questions never asked: not answered and not served."""
+    return [*_ours(), Item.retired.is_(False), Item.times_used == 0,
+            ~select(Attempt.id).where(Attempt.item_id == Item.id).exists()]
 
 
 def _held(db: Session) -> set[int]:
@@ -207,7 +213,7 @@ def _held(db: Session) -> set[int]:
 
 
 def _next(db: Session, held: set[int], *where, limit: int) -> list[int]:
-    q = select(Item.id).join(Topic, Topic.id == Item.topic_id).where(*_unused(*where))
+    q = select(Item.id).where(*_unused(), *where)
     if held:
         q = q.where(Item.id.not_in(held))
     return list(db.scalars(q.order_by(Item.topic_id, Item.id).limit(limit)))
@@ -238,7 +244,12 @@ def check_bank() -> int:
 
     if not CHECK or _done >= {"rubrics", "concepts"} or meter.saving() or client.budget_status()["exceeded"]:
         return 0
-    return _check_rubrics() + _tag_bank()
+    n = _check_rubrics()
+    for _ in range(TAG_REQUESTS):
+        if not (tagged := _tag_bank()):
+            break
+        n += tagged
+    return n
 
 
 def _check_rubrics() -> int:
@@ -278,23 +289,35 @@ def _check_rubrics() -> int:
 
 
 def _tag_bank() -> int:
+    """Tag the next few questions without a concept, one topic's at a time. Answered ones too, and first:
+    only the tag is added, and the concepts you got right then count (gates.credit_tagged)."""
     from swe_tutor.db.base import session_scope
+    from swe_tutor.engine import gates
 
     concept = Item.data["key_concept"].as_string()
+    answered = select(Attempt.id).where(Attempt.item_id == Item.id, Attempt.discounted.is_(False)).exists()
     with session_scope() as db:
-        ids = _next(db, _held(db), Item.data["concept_checked"].as_string().is_(None), concept.is_(None) | (concept == ""),
-                    limit=TAGS_AT_ONCE)
-        rows = list(db.scalars(select(Item).where(Item.id.in_(ids)).order_by(Item.topic_id, Item.id))) if ids else []
-        rows = [it for it in rows if it.topic_id == rows[0].topic_id]  # one topic's list of concepts at a time
-        topic = db.get(Topic, rows[0].topic_id) if rows else None
-        concepts = list(topic.key_concepts or []) if topic is not None else []
+        first = db.execute(select(Item.topic_id, answered).where(
+            *_ours(), Item.retired.is_(False) | answered, Item.data["concept_checked"].as_string().is_(None),
+            concept.is_(None) | (concept == "")).order_by(answered.desc(), Item.topic_id).limit(1)).first()
+        if first is None:
+            _done.add("concepts")
+            return 0
+        topic = db.get(Topic, first.topic_id)
+        rows = db.scalars(select(Item).where(
+            *_ours(), Item.topic_id == topic.id, Item.retired.is_(False) | answered,
+            Item.data["concept_checked"].as_string().is_(None), concept.is_(None) | (concept == ""))
+            .order_by(answered.desc(), Item.id).limit(TAGS_AT_ONCE))
+        concepts = list(topic.key_concepts or [])
         todo = [Item(id=it.id, topic_id=it.topic_id, level=it.level, kind=it.kind, prompt=it.prompt, data=dict(it.data or {}))
                 for it in rows]
-    if not todo:
-        _done.add("concepts")
-        return 0
     found = sort_by_concept(todo, todo[0].topic_id, concepts) if concepts else [""] * len(todo)
     if found is None:
         return 0
-    return _apply([(it.id, it.prompt, lambda item, c=c: _set(item, key_concept=c, concept_checked=True))
-                   for it, c in zip(todo, found, strict=True)])
+    with session_scope() as db:
+        named = dict(zip((it.id for it in todo), found, strict=True))
+        for item in db.scalars(select(Item).where(Item.id.in_(named))):
+            _set(item, key_concept=named[item.id], concept_checked=True)
+        db.flush()
+        gates.credit_tagged(db, [i for i, c in named.items() if c])
+    return len(todo)

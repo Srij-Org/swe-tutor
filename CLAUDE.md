@@ -51,6 +51,9 @@ for the phone). Frontend uses pnpm.
   the header yourself; queries that bypass the graph filter by `graph.studying()`/`in_scope`, or
   `subject_id` on sessions and LLM calls. A setting each subject has its own of goes in
   `settings_store.PER_SUBJECT` (read and written through `get_setting`/`set_setting` as usual).
+- What a level needs besides right answers (practice, written, applied, every key concept) is
+  `engine/gates.py`; anything that adds mastery evidence passes `gates=`/`needs=`, and
+  `Mastery.covered` is deferred (read it through `mastery.with_concepts`).
 - Topic targets are read from `Topic.target_level` (the graph), never from the YAML: the learner's
   depth plan (`curriculum/depth.py`, applied in `loader.sync_to_db`) rewrites them.
 - No daily session is empty: `session.start_daily` falls back to `keep_going_steps`. Code that

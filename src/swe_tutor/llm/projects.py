@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.models import Milestone, Project
-from swe_tutor.engine import mastery
+from swe_tutor.engine import gates, mastery
 from swe_tutor.engine.frontier import compute_frontier
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
@@ -166,7 +166,10 @@ def review_milestone(db: Session, graph: Graph, milestone: Milestone, repo_path:
         milestone.status = "done"
     for ev in review.topic_evidence:
         if ev.topic_id in graph.topics and 1 <= ev.level <= 5:
-            mastery.record_direct(db, ev.topic_id, ev.level, mastery.Evidence(max(0.0, min(1.0, ev.score)), 1.5))
+            score = max(0.0, min(1.0, ev.score))
+            right = score >= mastery.CORRECT_SCORE  # built for real: practised, and applied
+            mastery.record_direct(db, ev.topic_id, ev.level, mastery.Evidence(score, 1.5, practised=right, applied=right),
+                                  gates=gates.up_to(graph, ev.topic_id, ev.level))
     if all(m.status == "done" for m in project.milestones):
         project.status = "done"
     db.flush()
