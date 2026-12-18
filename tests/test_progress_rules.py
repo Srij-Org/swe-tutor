@@ -477,6 +477,51 @@ def test_output_questions_that_contradict_their_model_answer_are_retired_and_rem
     assert bad.retired and not any(i.retired for i in fine)
     assert right.score == 1.0
     assert right.feedback["verdict"] == "correct" and right.feedback["expected_output"] == "A"
-    assert (wrong.score, unknown.score, other.score) == (0.25, 0.0, 0.25)
+    assert (wrong.score, unknown.score, other.score) == (0.5, 0.0, 0.5)  # half the lines (version 10)
     assert mastery.mean(_row(db, "py-modules", 1)) > 0.2
     assert rescore.fix_contradicting_outputs(db) == []  # nothing left to change
+
+
+def test_past_output_answers_are_marked_again_value_by_value(db, graph):
+    """1 for 1.0 scored nothing and set off a miss: marked again, it's partly right and the miss is
+    undone. A wrong value stays a miss, and nothing is ever marked down."""
+    from swe_tutor.db.models import ReviewLog
+    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.engine import rescore, scheduler
+
+    item = Item(topic_id="py-loops", level=1, kind="predict_output", prompt="Prints?", data={"expected_output": "1.0\n"})
+    pair = Item(topic_id="py-loops", level=1, kind="predict_output", prompt="Prints?", data={"expected_output": "a\nb\n"})
+    db.add_all([item, pair])
+    db.flush()
+
+    def answer(output, score, of=item, **kw):
+        a = Attempt(item_id=of.id, score=score, response={"output": output}, confidence=3,
+                    feedback={"verdict": "incorrect"}, **{"context": "practice", **kw})
+        db.add(a)
+        db.flush()
+        return a
+
+    then = datetime.now(UTC) - timedelta(days=3)
+    unit = scheduler.ensure_unit(db, "py-loops", 1, when=then)
+    slip = answer("1", 0.0, context="review")
+    scheduler.review(db, unit, scheduler.Rating.Again, when=slip.created_at)
+    trailing, share = answer("a \nb", 0.5, of=pair), answer("a\nc", 0.25, of=pair)
+    wrong, kind = answer("2", 0.0), answer("2", 0.7)
+    unknown, erased = answer("", 0.0, dont_know=True), answer("1", 0.0, discounted=True)
+    set_setting(db, "follow_ups", [{"attempt_id": a.id, "topic_id": "py-loops", "level": 1, "reason": "mistake",
+                                    "due": "2026-01-01T00:00:00+00:00"} for a in (slip, share)])
+    db.add(Mastery(topic_id="py-loops", level=1, alpha=1.0, beta=9.0, direct_attempts=4, streak=0,
+                   inferred=False, lapsed=False))
+    db.flush()
+    set_setting(db, "rescore_version", 9)
+    rescore.run_once(db, None)
+
+    assert slip.score == 0.75 and slip.feedback["verdict"] == "partially_correct" and slip.feedback["output_note"]
+    assert trailing.score == 1.0 and (share.score, share.feedback["verdict"]) == (0.5, "incorrect")
+    assert (wrong.score, kind.score, unknown.score, erased.score) == (0.0, 0.7, 0.0, 0.0)
+    rating = db.scalar(select(ReviewLog.rating).where(ReviewLog.topic_id == "py-loops", ReviewLog.implicit.is_(False))
+                       .order_by(ReviewLog.id.desc()))
+    assert rating == scheduler.Rating.Hard and unit.lapses == 0  # the review counts as remembered
+    assert [e["attempt_id"] for e in get_setting(db, "follow_ups")] == [share.id]  # a miss keeps its re-test
+    assert mastery.mean(_row(db, "py-loops", 1)) > 0.1
+    assert rescore.remark_outputs(db) == []  # nothing left to change

@@ -47,6 +47,10 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
   marked wrong. Questions whose stored output and model answer are versions of each other with lines
   missing are retired; past answers giving the model answer are marked right, and what the wrong
   mark set off is undone, as in version 6. New ones like it are dropped (generate.validate_item).
+10 (Dec 2026). "What does it print?" answers are compared value by value (runner/outputs.py): a
+  difference in layout only is right, 1 for 1.0 or a missing comma partly right, where either could
+  score nothing. Past answers are marked again from what was typed (only ever up); what the miss set
+  off is undone for those no longer a miss, and levels take the replayed belief where it's higher.
 """
 
 import logging
@@ -78,7 +82,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 9
+RESCORE_VERSION = 10
 REJUDGED_FILE = "rejudged-points.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
@@ -204,6 +208,29 @@ def fix_contradicting_outputs(db: Session) -> list[Attempt]:
             fixed.append(a)
     db.flush()
     return fixed
+
+
+def remark_outputs(db: Session) -> list[Attempt]:
+    """Past "What does it print?" answers marked again under today's rules (grade.mark_output), only
+    ever up. Returns the answers raised."""
+    from swe_tutor.llm.grade import _verdict, mark_output
+
+    raised = []
+    for a in db.scalars(select(Attempt).join(Item).where(Item.kind == "predict_output", Attempt.score < 1.0,
+                                                         Attempt.dont_know.is_(False), Attempt.discounted.is_(False))):
+        given = (a.response or {}).get("output") or ""
+        if not given.strip():
+            continue
+        match = mark_output(given, a.item.data.get("expected_output") or "")
+        if match.score <= a.score:
+            continue
+        a.score = match.score
+        a.feedback = {**(a.feedback or {}), "verdict": _verdict(match.score),
+                      **({"output_note": match.note} if match.note else {})}
+        flag_modified(a, "feedback")
+        raised.append(a)
+    db.flush()
+    return raised
 
 
 def undo_miss_effects(db: Session, attempts: list[Attempt]) -> None:
@@ -472,5 +499,14 @@ def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) ->
         learned = raise_levels(db, load_graph(db), remarked)
         credited += [lv for lv in learned if lv not in credited]
         log.info("re-marked %d answers to output questions with a wrong stored output", len(remarked))
+    if done < 10:
+        before = {a_id: score for a_id, score in db.execute(
+            select(Attempt.id, Attempt.score).join(Item).where(Item.kind == "predict_output"))}
+        raised = remark_outputs(db)
+        undo_miss_effects(db, [a for a in raised if before[a.id] < mastery.PARTLY_SCORE <= a.score])
+        learned = raise_levels(db, load_graph(db), raised)
+        credited += [lv for lv in learned if lv not in credited]
+        log.info("re-marked %d output answers value by value (%d no longer a miss): %d levels now learned: %s",
+                 len(raised), sum(a.score >= mastery.PARTLY_SCORE for a in raised), len(learned), learned)
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited

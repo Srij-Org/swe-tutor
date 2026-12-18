@@ -142,6 +142,18 @@ describe('typing an answer', () => {
     show(item('predict_output'))
     expect(screen.getByText(/Only the output is marked/)).toBeTruthy()
   })
+
+  it('says why an output with the right values is only partly right', async () => {
+    answer = result(0.75, {
+      feedback: { verdict: 'partially_correct', expected_output: '1.0\n', output_note: 'Right values, with a small slip.' },
+    })
+    show(item('predict_output'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '1' } })
+    key('3')
+    key('3')
+    expect(await screen.findByText('Right values, with a small slip.')).toBeTruthy()
+    expect(screen.getByText('Actual output')).toBeTruthy()
+  })
 })
 
 describe('a slow marking', () => {

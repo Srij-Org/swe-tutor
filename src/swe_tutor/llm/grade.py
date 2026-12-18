@@ -15,7 +15,7 @@ from swe_tutor.engine.mastery import CORRECT_SCORE, PARTLY_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
-from swe_tutor.runner import numeric, shell_runner, sql_runner
+from swe_tutor.runner import numeric, outputs, shell_runner, sql_runner
 from swe_tutor.runner.code_runner import TestResult, run_code, run_tests
 
 AUTO_KINDS = {
@@ -200,22 +200,26 @@ def output_then_prose(answer: str, expected: str) -> bool:
     return bool(sep) and head == _normalise_output(expected) and len(tail.split()) >= EXPLANATION_WORDS
 
 
+def mark_output(answer: str, expected: str) -> outputs.Match:
+    """How close an answer is to the real output (runner/outputs.py), without any explanation after it."""
+    match = outputs.compare(expected, answer)
+    head, _, tail = _normalise_output(answer).partition("\n\n")
+    if match.kind == "wrong" and len(tail.split()) >= EXPLANATION_WORDS:
+        output_only = outputs.compare(expected, head)
+        if output_only.kind != "wrong":
+            return output_only
+    return match
+
+
 def grade_predict_output(item: Item, response: dict) -> Outcome:
-    expected = _normalise_output(item.data["expected_output"])
-    given = _normalise_output(response.get("output", ""))
-    if given == expected or output_then_prose(given, expected):
-        score = 1.0
-    elif given.split() == expected.split():
-        score = 0.9  # right values, whitespace differs
-    else:
-        exp_lines, giv_lines = expected.splitlines(), given.splitlines()
-        score = 0.5 * _lcs(exp_lines, giv_lines) / max(1, len(exp_lines))
+    match = mark_output(response.get("output", ""), item.data["expected_output"])
     return Outcome(
-        round(score, 3),
+        match.score,
         "auto",
         {
-            "verdict": _verdict(score),
+            "verdict": _verdict(match.score),
             "expected_output": item.data["expected_output"],
+            **({"output_note": match.note} if match.note else {}),
             **_reveal(item),
         },
     )

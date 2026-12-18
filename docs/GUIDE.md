@@ -29,6 +29,10 @@ question, because answering from memory is what makes things stick.
   right. Getting a related question right moves a review's date, but never confirms it for you.
   An answer is *partly right* (amber) from 0.6 up to 0.8: it doesn't break your run of right
   answers, but doesn't add to it either.
+- **Predict the output** tells a slip from a real mistake. If only the layout differs (`[1,2]` for
+  `[1, 2]`) it's right, at 0.9. If the values are right but a type, comma or space differs (`1` for
+  `1.0`) it's partly right, at 0.75. A wrong value, or a missing or extra line, is a miss: the mark is
+  the share of lines you got right, up to 0.55.
 - **Written answers** are marked point by point: each point is met (✓, 1), *mostly* met (outlined
   ✓, 0.85: the idea is there, only a detail is missing, and its note says what), partly met (½,
   0.5: a real gap) or missed (✗). The mark is their average, and 0.8 or more is right, so one
