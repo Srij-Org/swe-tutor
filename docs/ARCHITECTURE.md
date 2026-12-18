@@ -340,7 +340,7 @@ in `api.ts`.
 
 9. **Notes in your own words** (`engine/notes.py`, table `learner_notes`). After a miss, the
    feedback offers to note what you missed, prompted by the rubric points you missed (else the
-   explanation's key idea). Claude checks each note for accuracy in the background (purpose
+   explanation's key idea); after a right answer, **Add a note** offers it unprompted. Claude checks each note for accuracy in the background (purpose
    `note_check`), since a wrong point in your own words sticks too. Notes show on the topic page
    by level, at the top of that topic's lessons (lower levels too), and right after you answer a
    question on that topic and level (`notes.for_question`: the note written on that question, else
