@@ -163,7 +163,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'obsidian',
     title: 'Your notes in Obsidian',
-    how: 'Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.',
+    how: 'Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons. You can also add a note under any answer, right or wrong: it goes there too.',
     why: 'Putting an idea in your own words makes you work out what it means, and what you write there steers the lessons the tutor writes for you next.',
   },
   {

@@ -337,7 +337,7 @@ When you want more on one area, open Study something specific: from Today, the e
 
 ### Your notes in Obsidian
 
-Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons.
+Everything you learn is written as linked notes in a folder you can open in Obsidian, with a folder of its own for each subject. Each topic note has a My notes section the tutor never changes, and reads when writing your lessons. You can also add a note under any answer, right or wrong: it goes there too.
 
 *Why it works:* Putting an idea in your own words makes you work out what it means, and what you write there steers the lessons the tutor writes for you next.
 

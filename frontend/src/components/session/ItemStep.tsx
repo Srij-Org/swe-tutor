@@ -1103,8 +1103,9 @@ export function FeedbackView({
           <NoteCard note={result.your_note} topic={topic} />
         </section>
       )}
-      {verdict !== 'correct' && !diagnostic && result.attempt_id && !CLOUD && (
-        <NoteComposer topic={topic} level={level} attemptId={result.attempt_id} prompts={result.note_prompts ?? []} />
+      {!diagnostic && result.attempt_id && !CLOUD && (
+        <NoteComposer topic={topic} level={level} attemptId={result.attempt_id} prompts={result.note_prompts ?? []}
+          {...(verdict === 'correct' && { title: 'Add a note', tip: 'Something worth remembering, in your own words' })} />
       )}
 
       {disputeResult && (

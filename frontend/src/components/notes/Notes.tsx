@@ -124,6 +124,7 @@ export function NoteComposer({
   part = '',
   prompts = [],
   title = 'Note it in your own words',
+  tip = 'Write what you missed in your own words, to look back on',
   showSaved = true,
   onSaved,
 }: {
@@ -133,6 +134,7 @@ export function NoteComposer({
   part?: string
   prompts?: string[]
   title?: string
+  tip?: string
   /** Show the saved note here (false where a list of notes shows it already). */
   showSaved?: boolean
   onSaved?: (note: LearnerNote) => void
@@ -156,7 +158,7 @@ export function NoteComposer({
     )
   if (!open)
     return (
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} tip="Write what you missed in your own words, to look back on">
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} tip={tip}>
         <NotebookPen className="h-4 w-4" /> {title}
       </Button>
     )
