@@ -639,6 +639,8 @@ export type Feedback = {
   /** Delegate: the code the agent wrote from your spec. */
   agent_code?: string
   expected_output?: string
+  /** Predict the output: why an answer with the right values isn't full marks. */
+  output_note?: string
   correct_lines?: string[]
   /** Locate: the places that count as right. */
   accepted?: string[]

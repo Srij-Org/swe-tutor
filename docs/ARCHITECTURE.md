@@ -939,6 +939,10 @@ right. A misconception is a wrong belief the answer states or relies on; somethi
 missing point, never a misconception, and every rubric point is something the question asks for
 (one point per item when it asks to name several). The first grading audit (2026-11) found the
 marking fair on 37 of 41 answers, and these two rules behind most of the unfair four.
+"Predict the output" answers are compared value by value (`runner/outputs.py`), the worst line
+setting the mark: layout only (spacing, quote style, a set's order) 0.9; a slip (1 for 1.0, a
+bracket, a comma, a space in text) 0.75, partly right; a wrong value the share of lines right, at
+most 0.55, so it stays a miss and is re-tested. Spaces inside quotes are part of the value.
 
 The review scheduler (FSRS) logs every review (`review_logs`). With the optional optimizer
 installed (`uv sync --extra ml`, PyTorch; `fit` is the same extra) and 512 reviews it can learn from (each a day or more

@@ -1019,6 +1019,7 @@ export function FeedbackView({
       {f.debug && <ChangeResult run={f.debug} diff={f.diff} />}
       {f.expected_output !== undefined && kind !== 'sql' && (
         <div>
+          {f.output_note && <p className="mb-2 text-sm">{f.output_note}</p>}
           <p className="mb-1 text-sm font-medium text-muted">{kind === 'numeric' ? 'The answer' : 'Actual output'}</p>
           <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.expected_output || '(nothing)'}</pre>
         </div>
