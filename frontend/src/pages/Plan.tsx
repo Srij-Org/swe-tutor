@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import { Archive, CalendarClock, FlaskConical, Layers, PauseCircle, Target, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { api, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
+import { api, MAX_DEEP_TRACKS, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
 import { LessonSuggestionsCard } from '../components/LessonSuggestions'
@@ -197,6 +197,8 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
   const toggle = (id: string) =>
     setDraft((d) => ({ ...d, deep_tracks: d.deep_tracks.includes(id) ? d.deep_tracks.filter((x) => x !== id) : [...d.deep_tracks, id] }))
   const tracks = (graph.data?.tracks ?? []).filter((t) => !isRepoTrack(t.id) && t.id !== 'interviewing')
+  const chosen = draft.deep_tracks.length
+  const tooMany = on && chosen > MAX_DEEP_TRACKS
   return (
     <Card className="mt-6">
       <SectionHeader
@@ -213,11 +215,17 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
           <p className="text-xs text-muted">Taken to level {draft.deep_level} (analyse{draft.deep_level === 5 ? ', then design' : ''}) and put first. The rest stop at level {draft.breadth_level}, or deeper where a topic built on them needs it.</p>
           <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Deep areas">
             {tracks.map((t) => (
-              <Chip key={t.id} active={draft.deep_tracks.includes(t.id)} onClick={() => toggle(t.id)}>
+              <Chip key={t.id} active={draft.deep_tracks.includes(t.id)} onClick={() => toggle(t.id)}
+                disabled={chosen >= MAX_DEEP_TRACKS && !draft.deep_tracks.includes(t.id)}>
                 {t.name}
               </Chip>
             ))}
           </div>
+          <p className={clsx('mt-2 text-xs', tooMany ? 'text-warn' : 'text-muted')}>
+            {tooMany
+              ? `${chosen} chosen: pick up to ${MAX_DEEP_TRACKS} to go deep in now. Nothing you've learned is lost, and you can swap them later.`
+              : `${chosen} of up to ${MAX_DEEP_TRACKS} chosen. Swap them whenever you like.`}
+          </p>
           <div className="mt-4 flex flex-wrap gap-6 text-sm">
             <label className="flex items-center gap-2">
               Deep to level
@@ -232,11 +240,11 @@ export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
                 onChange={(n) => setDraft({ ...draft, wip_limit: Math.round(n) })} />
             </label>
           </div>
-          <p className="mt-1 text-xs text-muted">At the limit, sessions take started topics deeper instead of opening new ones. Studying more is never blocked: Keep going, at the end of a session, always has something next.</p>
+          <p className="mt-1 text-xs text-muted">At the limit, sessions finish started topics instead, ones toward your goals first, and open one new topic a week. Studying more is never blocked: Keep going, at the end of a session, always has something next.</p>
         </>
       )}
       <div className="mt-4 flex items-center gap-3">
-        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
+        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed || tooMany}>
           Save depth plan
         </Button>
         {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}

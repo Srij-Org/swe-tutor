@@ -895,14 +895,15 @@ export function Segmented<T extends string | number | boolean | null>({
 }
 
 /** A filter pill. */
-export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+export function Chip({ active, onClick, disabled, children }: { active: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={active}
       className={clsx(
-        'border px-3 py-1 font-mono text-xs transition-colors duration-150',
+        'border px-3 py-1 font-mono text-xs transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50',
         active ? 'border-accent bg-accent-soft text-text' : 'border-border-strong text-muted hover:border-muted hover:text-text',
       )}
     >

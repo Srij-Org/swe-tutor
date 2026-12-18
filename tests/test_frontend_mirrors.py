@@ -34,6 +34,12 @@ def test_the_screen_and_the_engine_share_one_meaning_of_right_and_partly_right()
     assert _ts_number(api, "PARTLY_SCORE") == mastery.PARTLY_SCORE == mastery.FORGOTTEN_BELOW
 
 
+def test_the_plan_page_offers_as_many_deep_areas_as_the_plan_allows():
+    from swe_tutor.curriculum import depth
+
+    assert _ts_number(FRONTEND / "api.ts", "MAX_DEEP_TRACKS") == depth.MAX_DEEP_TRACKS
+
+
 def test_every_question_kind_has_a_name_on_screen():
     """Without one, a question shows its raw code ("planted bug", "two tier")."""
     assert KINDS - _ts_record_keys(FRONTEND / "labels.ts", "KIND_LABEL") == set()

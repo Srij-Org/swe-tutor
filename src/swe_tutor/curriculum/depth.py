@@ -19,6 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 KEYS = {"deep_tracks", "deep_level", "breadth_level", "deep_weight", "wip_limit"}
+# Deep in everything is deep in nothing: each deep track is dozens of extra levels. A plan saved with
+# more before this cap still applies until it's next changed.
+MAX_DEEP_TRACKS = 4
 
 
 def validate(plan: Any, known_tracks: set[str]) -> dict[str, Any] | None:
@@ -29,6 +32,8 @@ def validate(plan: Any, known_tracks: set[str]) -> dict[str, Any] | None:
         raise ValueError(f"A depth plan has exactly these keys: {', '.join(sorted(KEYS))}")
     if not isinstance(plan["deep_tracks"], list) or any(t not in known_tracks for t in plan["deep_tracks"]):
         raise ValueError("Deep tracks must be track ids from the curriculum")
+    if len(set(plan["deep_tracks"])) > MAX_DEEP_TRACKS:
+        raise ValueError(f"Pick at most {MAX_DEEP_TRACKS} deep tracks: the others still reach their own level")
     for key, low, high in (("deep_level", 3, 5), ("breadth_level", 1, 5)):
         if not (isinstance(plan[key], int) and low <= plan[key] <= high):
             raise ValueError(f"{key} must be a level from {low} to {high}")

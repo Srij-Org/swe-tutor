@@ -37,6 +37,8 @@ function wrap(ui: React.ReactNode, at = '/') {
   )
 }
 
+const isOff = (el: HTMLElement) => (el as HTMLButtonElement).disabled
+
 describe('the depth plan in Plan', () => {
   it('saves the deep areas and the open-topic limit', async () => {
     wrap(<DepthPlanCard plan={null} />)
@@ -48,6 +50,19 @@ describe('the depth plan in Plan', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
     const put = calls.find((c) => c.method === 'PUT')!
     expect(put.body).toEqual({ settings: { depth_plan: { deep_tracks: ['ai-eng'], deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 6 } } })
+  })
+
+  it('holds deep areas to four: more chosen before must come down first', async () => {
+    const five = ['python', 'b', 'c', 'd', 'e']
+    wrap(<DepthPlanCard plan={{ deep_tracks: five, deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 8 }} />)
+    const ai = await screen.findByRole('button', { name: 'AI and LLM engineering' })
+    expect(isOff(ai)).toBe(true)
+    screen.getByText(/5 chosen: pick up to 4/)
+    fireEvent.change(screen.getByLabelText('Open topics at most'), { target: { value: '6' } })
+    expect(isOff(screen.getByRole('button', { name: 'Save depth plan' }))).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Python' }))
+    expect(isOff(screen.getByRole('button', { name: 'Save depth plan' }))).toBe(false)
+    expect(isOff(ai)).toBe(true) // four are chosen: one goes out before another comes in
   })
 
   it('turns it off again', async () => {

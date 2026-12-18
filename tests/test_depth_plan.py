@@ -53,7 +53,7 @@ def test_a_breadth_topic_never_drops_below_what_a_topic_built_on_it_needs():
 
 
 def test_a_plan_must_name_real_tracks_and_sensible_levels():
-    known = {"ai-eng", "python"}
+    known = {"ai-eng", "python", "t1", "t2", "t3", "t4", "t5"}
     assert depth.validate(PLAN, known) == PLAN
     assert depth.validate(None, known) is None
     for bad in (
@@ -61,12 +61,22 @@ def test_a_plan_must_name_real_tracks_and_sensible_levels():
         {**PLAN, "deep_level": 6},
         {**PLAN, "breadth_level": 0},
         {**PLAN, "wip_limit": 0},
+        {**PLAN, "deep_tracks": ["t1", "t2", "t3", "t4", "t5"]},  # more than MAX_DEEP_TRACKS
     ):
         try:
             depth.validate(bad, known)
         except ValueError:
             continue
         raise AssertionError(f"accepted {bad}")
+
+
+def test_a_saved_plan_with_more_deep_tracks_than_allowed_still_applies(db):
+    from swe_tutor.curriculum.loader import is_repo_track
+
+    many = [t.id for t in db.query(Track).filter(Track.subject_id == "swe") if t.id != "interviewing"
+            and not is_repo_track(t.id)][: depth.MAX_DEEP_TRACKS + 2]
+    _with_plan(db, {**PLAN, "deep_tracks": many})  # chosen before the cap: kept until you change it
+    assert all(db.get(Topic, t.id).target_level >= 4 for t in db.query(Topic).filter(Topic.track_id == many[-1]))
 
 
 # ---------------------------------------------------------------- pause new topics while many are open
@@ -84,9 +94,9 @@ def test_new_topics_pause_while_too_many_are_open(graph):
     assert [p.topic_id for p in picks] == ["tool-shell", "net-http"]
     # Below the limit, new topics come in as before.
     assert "py-loops" in [p.topic_id for p in sess.pick_topics(graph, frontier, 3, None, wip=(1, 2))]
-    # A goal's topics still open.
+    # A goal's topics wait too: applications alone can set dozens of goals (tests/test_daily_order.py).
     frontier[0] = _entry("py-loops", False, goal=True)
-    assert "py-loops" in [p.topic_id for p in sess.pick_topics(graph, frontier, 3, None, wip=(2, 2))]
+    assert "py-loops" not in [p.topic_id for p in sess.pick_topics(graph, frontier, 3, None, wip=(2, 2))]
 
 
 def test_the_pause_never_leaves_a_session_with_nothing_new_to_learn(graph):

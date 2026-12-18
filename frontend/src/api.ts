@@ -1134,6 +1134,9 @@ export type Stats = {
   streak: number
 }
 
+/** How many tracks a depth plan may take deep (curriculum/depth.py). */
+export const MAX_DEEP_TRACKS = 4
+
 export type DepthPlan = { deep_tracks: string[]; deep_level: number; breadth_level: number; deep_weight: number; wip_limit: number }
 
 export type SettingsData = {
