@@ -4,9 +4,9 @@ import type { BrainData } from '../api'
 import type { Heat } from './scene'
 import { heatsOf } from './stage'
 
-/** "forgotten": a level the diagnostic only inferred, given up. Inferred levels have no event of their
- * own, so they count as held from the start until then. */
-export type BrainEvent = { topic: string; level: number; kind: 'learned' | 'confirmed' | 'unconfirmed' | 'lost' | 'forgotten'; day: string }
+/** "inferred": a level the diagnostic found you knew (not one learned that week); "forgotten": one only
+ * inferred, given up. One given up with no "inferred" event (older ones) was held from the start until then. */
+export type BrainEvent = { topic: string; level: number; kind: 'learned' | 'inferred' | 'confirmed' | 'unconfirmed' | 'lost' | 'forgotten'; day: string }
 export type BrainHistory = { today: string; events: BrainEvent[] }
 
 /** engine/brain.py's heat: depth (from a floor) times recall. */
@@ -20,7 +20,7 @@ export function edgesOn(topics: { id: string; edge: number }[], events: BrainEve
   const held = new Map(topics.map((t) => [t.id, new Set(Array.from({ length: t.edge }, (_, i) => i + 1))]))
   for (let i = events.length - 1; i >= 0 && events[i].day > day; i--) {
     const e = events[i]
-    if (e.kind === 'learned') held.get(e.topic)?.delete(e.level)
+    if (e.kind === 'learned' || e.kind === 'inferred') held.get(e.topic)?.delete(e.level)
     else if (e.kind === 'lost' || e.kind === 'forgotten') held.get(e.topic)?.add(e.level)
   }
   const out = new Map<string, number>()

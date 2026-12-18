@@ -269,15 +269,15 @@ class LessonSuggestion(Base):
 
 class ProgressEvent(Base):
     """A level learned, confirmed by its first spaced review, or lost: the Progress tab's history.
-    "forgotten": a level the diagnostic only inferred, given up (counted by nothing; it keeps the
-    brain's replay right)."""
+    "inferred": a level the diagnostic found you knew; "forgotten": one only inferred, given up.
+    engine/history.py works out the levels held from these and keeps them true."""
 
     __tablename__ = "progress_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     topic_id: Mapped[str] = mapped_column(String, index=True)
     level: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String)  # learned | confirmed | unconfirmed | lost | forgotten
+    kind: Mapped[str] = mapped_column(String)  # learned | inferred | confirmed | unconfirmed | lost | forgotten
     estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # backfilled
     at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 

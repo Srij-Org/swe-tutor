@@ -319,9 +319,10 @@ in `api.ts`.
    the vault topic note lists them (*My fix notes*).
 
 10. **Progress** (`stats.progress`, `GET /api/progress`, the Progress tab). Levels learned and
-    confirmed over time (from `progress_events`, written when a level is learned, lost or first
-    confirmed by a spaced review; history before the table existed is estimated by replaying your
-    answers), right-first-time per week, study minutes per day over 12 weeks, best topics and the
+    confirmed over time (from `progress_events`, written by `mastery.py` wherever a belief crosses
+    the line, by an answer or by credit, and when a spaced review first confirms a level;
+    `engine/history.py` turns them into the levels held, so confirmed is always part of learned, and
+    at each start on the Mac `history.reconcile` adds, as estimated, whatever they miss), right-first-time per week, study minutes per day over 12 weeks, best topics and the
     ones needing work (with Practise and Relearn buttons), depth per track, milestones and the
     typical minutes per answer for each kind of question (slow formats stand out). Everything
     compares you with your own past: the progress principle (Amabile & Kramer, 2011), goal

@@ -1354,8 +1354,6 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
         for edge in graph.prereqs.get(e["topic_id"], []):
             mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
         after = mastery.is_mastered(row)
-        if after != before:
-            mastery.record_event(db, e["topic_id"], e["level"], "learned" if after else "lost")
         if after:
             for lvl in range(1, e["level"] + 1):
                 if mastery.is_mastered(db.get(mastery.Mastery, (e["topic_id"], lvl))):
