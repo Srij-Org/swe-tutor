@@ -41,7 +41,7 @@ The easy way, with nothing installed: on a Mac (or Linux), run `bash "Install Pe
 ([scripts/install.ps1](scripts/install.ps1)). Each downloads pinned, checksummed copies of uv (and
 so Python) and Node.js with pnpm into `.tools/` (or uses yours, if you have them; the versions are in
 [scripts/tools.lock](scripts/tools.lock)), installs everything, builds the frontend, adds the
-launcher (below) and opens the app. Run it again to update. Windows also needs
+launcher (below) and opens the app. To update later, see [Getting updates](#getting-updates). Windows also needs
 [Git for Windows](https://git-scm.com/download/win), which the installer offers to install: its Git
 Bash runs the shell questions.
 
@@ -81,6 +81,47 @@ installer adds *Personal Tutor* to the Start menu and Desktop instead ([scripts/
 it starts the tutor if it isn't running and opens it; Settings → Quit stops it.
 
 Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md).
+
+## Getting updates
+
+Your copy doesn't update itself. New versions go straight onto this repository's `initial-build`
+branch, and the [list of changes](https://github.com/Srij-Org/swe-tutor/commits/initial-build) shows
+what's new. Update whenever you like: you can skip versions and go straight to the latest.
+
+Your progress (`data/`), your API key (`.env`) and your Obsidian notes aren't part of the download,
+so updating keeps them.
+
+**If you downloaded the ZIP**, follow
+[Updating to a new version](START-HERE.md#updating-to-a-new-version) in START-HERE.md: download it
+again, copy it over your `swe-tutor` folder and run the installer again.
+
+**If you used `git clone`:**
+
+1. Quit Personal Tutor (**Settings → Quit**).
+2. In a terminal, go to your `swe-tutor` folder and get the latest version:
+
+   ```bash
+   git pull --ff-only origin initial-build
+   ```
+
+3. Run the installer again. It installs anything new and rebuilds the app, then opens it. On a Mac
+   or Linux:
+
+   ```bash
+   bash "Install Personal Tutor.command"
+   ```
+
+   On Windows, double-click `Install Personal Tutor.cmd`. (If you set it up with `make setup`, run
+   `make setup` and then `make run` instead.)
+
+Don't skip step 3: `git pull` alone leaves you with the old screens and packages. The first start
+after an update can take a few minutes while it gets your data ready.
+
+- **`git pull` says your local changes would be overwritten:** you, or the app when you approved
+  curriculum research, changed a file that the update changes too. Run `git stash`, then step 2
+  again, then `git stash pop` to put your changes back.
+- **You use the phone version:** update and open the app on your computer first, so it updates the
+  shared database, then run `vercel deploy --prod` ([docs/PHONE.md](docs/PHONE.md)).
 
 ## How it teaches
 
