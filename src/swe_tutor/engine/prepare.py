@@ -37,7 +37,7 @@ from swe_tutor.db import leases
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, Lesson, Resource, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import diagnostic, gates, languages, mastery
+from swe_tutor.engine import diagnostic, gates, languages, lesson_help, mastery
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import code_notes, generate
 from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, RateLimited, SubscriptionUnavailable
@@ -306,6 +306,10 @@ def retest_key(attempt_id: int) -> tuple:
     return ("retest", attempt_id)
 
 
+def reteach_key(attempt_id: int) -> tuple:
+    return ("reteach_card", attempt_id)
+
+
 def build_key(topics: list[str]) -> tuple:
     return ("build", *topics)
 
@@ -323,6 +327,8 @@ def step_key(graph: Graph, step: dict[str, Any]) -> tuple:
         return resource_key(step["resource_id"])
     if step["type"] == "retest":
         return retest_key(step["of"])
+    if step["type"] == "reteach_card":
+        return reteach_key(step["of"])
     if step["type"] == "build":
         return build_key(step["topics"])
     if step["type"] == "lesson":
@@ -348,7 +354,7 @@ class Need:
     purpose: str = "generate_items"
     style: str = "worked"
     resource_id: int | None = None
-    attempt_id: int | None = None  # retest: the answer to re-test
+    attempt_id: int | None = None  # retest: the answer to re-test; reteach_card: the second miss
     topics: tuple[str, ...] = ()  # build: the topics it combines
     phone: bool = False  # items: questions that fit a phone (generate.phone_fit)
     since: str | None = None  # lesson: a re-teach, written after this time
@@ -364,6 +370,8 @@ class Need:
             return resource_key(self.resource_id)
         if self.kind == "retest":
             return retest_key(self.attempt_id)
+        if self.kind == "reteach_card":
+            return reteach_key(self.attempt_id)
         if self.kind == "build":
             return build_key(list(self.topics))
         if self.kind == "lesson":
@@ -410,6 +418,9 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
         elif step["type"] == "retest" and not step.get("item_id"):
             need = Need("retest", step["topic_id"], step["level"], pos, attempt_id=step["of"])
             wanted.setdefault(need.key, need)
+        elif step["type"] == "reteach_card":
+            need = Need("reteach_card", step["topic_id"], step["level"], pos, attempt_id=step["of"])
+            wanted.setdefault(need.key, need)
         elif step["type"] == "build" and not step.get("item_id"):
             need = Need("build", step["topic_id"], step["level"], pos, topics=tuple(step["topics"]))
             wanted.setdefault(need.key, need)
@@ -440,6 +451,9 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
                 missing.append(need)
         elif need.kind == "retest":
             if not generate.retest_item_ids(db, need.attempt_id, exclude):
+                missing.append(need)
+        elif need.kind == "reteach_card":
+            if lesson_help.reteach_card(db, need.topic_id, need.level, need.attempt_id) is None:
                 missing.append(need)
         elif need.kind == "build":
             if not generate.build_items(db, list(need.topics), exclude):
@@ -482,6 +496,9 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             out.append(generate.has_lesson(db, step["topic_id"], step["level"], since=step.get("reteach")))
         elif step["type"] == "retest" and not step.get("item_id"):
             out.append(bool(generate.retest_item_ids(db, step["of"], exclude)))
+        elif step["type"] == "reteach_card":
+            out.append(is_repo_track(graph.topics[step["topic_id"]].track_id)  # its own lesson, shown again
+                       or lesson_help.reteach_card(db, step["topic_id"], step["level"], step["of"]) is not None)
         elif step["type"] == "build" and not step.get("item_id"):
             out.append(bool(generate.build_items(db, step["topics"], exclude)))
         elif step["type"] == "interview" and not step.get("item_id"):
@@ -621,6 +638,14 @@ def _write_retest(attempt_id: int, exclude: frozenset[int] = frozenset()) -> Non
             generate.write_retest(db, graph, attempt)
 
 
+def _write_reteach(attempt_id: int) -> None:
+    with session_scope() as db:
+        attempt = db.get(Attempt, attempt_id)
+        graph = load_graph(db)
+        if attempt is not None and attempt.item.topic_id in graph.topics:
+            lesson_help.reteach(db, graph, mastery.topic_edges(db), attempt)
+
+
 def _write_build(topics: tuple[str, ...], primary: str, exclude: frozenset[int] = frozenset()) -> None:
     with session_scope() as db:
         graph = load_graph(db)
@@ -656,6 +681,8 @@ def enqueue(missing: list[Need], exclude: set[int], priority: Callable[[Need], f
             fn = partial(_write_code_notes, need.lesson_id)
         elif need.kind == "retest":
             fn = partial(_write_retest, need.attempt_id, frozenset(exclude))
+        elif need.kind == "reteach_card":
+            fn = partial(_write_reteach, need.attempt_id)
         elif need.kind == "build":
             fn = partial(_write_build, need.topics, need.topic_id, frozenset(exclude))
         elif need.kind == "interview":

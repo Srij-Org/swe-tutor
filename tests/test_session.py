@@ -522,7 +522,8 @@ def test_failed_review_is_retested_once(db, graph, fake_llm):
     sess.advance(db, s)
     _answer_right(db, s, right=False)  # its re-test, missed too (wrong by its own key)
     second = {"attempt_id": s.state["history"][-1]["attempt_id"]}
-    assert s.state["queue"] == []  # asked twice: enough for one session
+    # Asked twice: enough for one session. It's explained again instead (tests/test_reteach.py).
+    assert [st["type"] for st in s.state["queue"]] == ["reteach_card"]
     sess.end(db, s)
     from swe_tutor.db.settings_store import get_setting
 

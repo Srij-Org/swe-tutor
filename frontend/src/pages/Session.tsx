@@ -16,6 +16,7 @@ import { BootLine } from '../components/session/BootLine'
 import { useFocusMode } from '../components/session/useFocusMode'
 import { SessionLight, signal } from '../components/SessionLight'
 import { CompleteView, ExplainStep, LessonStep, type MasteredLevel } from '../components/session/LessonStep'
+import { ReteachStep } from '../components/session/LessonHelp'
 import { LeetCodeStep } from '../components/session/LeetCodeStep'
 import { ShortcutsOverlay } from '../components/session/ShortcutsOverlay'
 import { SessionOutlook } from '../components/session/SessionOutlook'
@@ -437,7 +438,9 @@ export function SessionPage() {
           ? `explain:${step.topic.id}`
           : step?.type === 'leetcode'
             ? `leetcode:${step.problem.slug}`
-            : 'complete'
+            : step?.type === 'reteach_card'
+              ? `reteach:${step.step.of}`
+              : 'complete'
 
   const canSkip = step?.type === 'item' && !step.step.answered && !answered && !marking && !loading && viewing === null
   // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
@@ -709,6 +712,9 @@ export function SessionPage() {
                 {step.type === 'explain' && (
 
                   <ExplainStep key={step.topic.id} data={step} sessionId={sessionId} onContinue={() => go('next')} />
+                )}
+                {step.type === 'reteach_card' && (
+                  <ReteachStep key={step.step.of} data={step} sessionId={sessionId} onContinue={() => go('next')} />
                 )}
                 {step.type === 'leetcode' && (
                   <LeetCodeStep

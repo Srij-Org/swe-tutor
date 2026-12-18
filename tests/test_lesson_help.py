@@ -391,3 +391,23 @@ def test_codebase_lessons_are_not_rewritten_in_the_app(db, written):
         lesson_help.rewrite_part(db, graph, {}, _lesson(db), 0)
     with pytest.raises(ValueError, match="part"):
         lesson_help.rewrite_part(db, load_graph(db), {}, _lesson(db), 3)
+
+
+def test_nothing_is_held_unsaved_while_claude_checks_the_question(db, written, monkeypatch):
+    """Checking a question can call Claude, whose cost is logged in another session: with the card already
+    sent to the database, SQLite is locked and the whole card fails."""
+    from sqlalchemy import event
+
+    from swe_tutor.llm import generate
+
+    lesson, sent = _lesson(db), []
+    db.commit()
+    event.listen(db.get_bind(), "before_cursor_execute", lambda _c, _cur, sql, *_a: sent.append(sql))
+    real = generate.validate_item
+
+    def checking(*a, **kw):
+        assert not any(sql.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) for sql in sent)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(generate, "validate_item", checking)
+    assert _write(db, lesson).item_id is not None

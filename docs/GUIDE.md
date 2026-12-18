@@ -259,7 +259,7 @@ Reviews are quick questions on what you’ve learned, timed so each returns just
 
 ### Misses come back until right
 
-Get a question wrong and a fresh question on the same idea comes back at the end of the session, then again next time. Nothing to do: just answer it again.
+Get a question wrong and a fresh question on the same idea comes back at the end of the session, then again next time. Miss that one too and you get a short card that explains the idea another way, with a new worked example; it’s asked again from the next day.
 
 *Why it works:* Recalling an idea correctly once, then again in later sessions, gave students in an introductory psychology course far better memory weeks after the exam than studying it the usual way. (Rawson, Dunlosky & Sciartelli (2013), Educational Psychology Review)
 

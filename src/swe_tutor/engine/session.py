@@ -373,6 +373,7 @@ def recall_steps(db: Session, edges: dict[str, int], consume: bool = True) -> li
 RETEST_CONTEXTS = ("practice", "check", "review", "recall", "remediation", "retest", "coding")
 MAX_RETESTS = 4  # in one session
 MAX_FOLLOW_UPS = 5  # carried to the next session
+MAX_CARDS = 2  # re-teach cards in one session; the others wait for the next
 # One idea at most twice in a session as a review or re-test: more is massed practice, which
 # spacing beats, and it's what makes a session feel like it's going round in circles.
 MAX_ASKS = 2
@@ -380,7 +381,11 @@ ASKED_TYPES = ("review", "retest")
 
 
 def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> None:
-    """After a miss: re-test the idea at the end of this session (one per topic and level)."""
+    """After a miss: re-test the idea at the end of this session (one per topic and level). Missed at
+    its re-test too, it's explained again on a short card instead (lesson_help.reteach) and re-tested
+    from the next day: re-tests of re-tests went right about half the time, however many there were."""
+    if (attempt.feedback or {}).get("second_miss"):  # marked again (a dispute): worked out afresh below
+        attempt.feedback = {k: v for k, v in attempt.feedback.items() if k != "second_miss"}
     if step["type"] not in RETEST_CONTEXTS or attempt.feedback.get("unfamiliar"):
         return
     if attempt.score >= mastery.CORRECT_SCORE and not attempt.dont_know:
@@ -392,6 +397,14 @@ def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> No
     state = _state(s)
     queue = list(state.get("queue", []))
     key = (step["topic_id"], step["level"])
+    if step["type"] == "retest" and step.get("reason") == "mistake" and not step.get("taught"):
+        attempt.feedback = {**(attempt.feedback or {}), "second_miss": True}
+        queue = [st for st in queue if not (st["type"] == "retest" and (st["topic_id"], st["level"]) == key)]
+        if sum(st.get("type") == "reteach_card" for st in [*state.get("history", []), *queue]) < MAX_CARDS:
+            queue.append({"type": "reteach_card", "topic_id": key[0], "level": key[1], "of": attempt.id})
+        state["queue"] = queue
+        _save(s, state)
+        return
     if _asks(state, key) >= MAX_ASKS:
         return
     queued = next((st for st in queue if st["type"] == "retest" and (st["topic_id"], st["level"]) == key), None)
@@ -413,10 +426,12 @@ def _asks(state: dict[str, Any], key: tuple[str, int]) -> int:
     )
 
 
-def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
+def _keep_follow_ups(db: Session, attempts: list[Attempt], cards: list[dict[str, Any]] | None = None) -> None:
     """At the end of a session: what to re-test next session (the latest miss per topic and
     level, else an unsure right answer), newest first. A miss put right later in the session
-    (e.g. its review's second chance) needs no re-test; a partly right answer isn't a miss."""
+    (e.g. its review's second chance) needs no re-test; a partly right answer isn't a miss.
+    cards: the re-teach cards read in it. An idea missed twice running is re-tested once its card has
+    been read, and otherwise gets its card first."""
     from swe_tutor.db.settings_store import get_setting, set_setting
 
     chosen: dict[tuple[str, int], dict[str, Any]] = {}
@@ -434,6 +449,16 @@ def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
                 "level": key[1],
                 "reason": "mistake" if missed else "unsure",
             }
+            if missed and a.feedback.get("second_miss"):
+                chosen[key]["card"] = True
+    for st in cards or []:
+        key = (st["topic_id"], st["level"])
+        entry = chosen.get(key)
+        if entry is None and st["of"] not in {a.id for a in attempts}:  # for a miss in an earlier session
+            entry = chosen[key] = {"attempt_id": st["of"], "topic_id": key[0], "level": key[1], "reason": "mistake"}
+        if entry is not None and entry["attempt_id"] == st["of"]:
+            entry.pop("card", None)
+            entry["taught"] = True  # the count of misses starts again
     if not chosen:
         return
     tomorrow = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
@@ -450,7 +475,8 @@ def _return_unreached(db: Session, s: StudySession) -> None:
 
     cur = s.state.get("current") or {}
     left = ([] if cur.get("answered") else [cur]) + list(s.state.get("queue", []))
-    left = [st for st in left if st.get("type") == "retest" and st.get("of") and st.get("reason") in ("mistake", "unsure")]
+    left = [st for st in left if st.get("type") == "reteach_card"
+            or (st.get("type") == "retest" and st.get("of") and st.get("reason") in ("mistake", "unsure"))]
     if not left:
         return
     own = set(db.scalars(select(Attempt.id).where(Attempt.session_id == s.id)))
@@ -461,12 +487,14 @@ def _return_unreached(db: Session, s: StudySession) -> None:
         key = (st["topic_id"], st["level"])
         if st["of"] not in own and key not in have:
             have.add(key)
-            entries.append({"attempt_id": st["of"], "topic_id": key[0], "level": key[1], "reason": st["reason"], "due": now})
+            extra = {"card": True} if st["type"] == "reteach_card" else {"taught": True} if st.get("taught") else {}
+            entries.append({"attempt_id": st["of"], "topic_id": key[0], "level": key[1],
+                            "reason": st.get("reason", "mistake"), "due": now, **extra})
     set_setting(db, "follow_ups", entries)
 
 
 def follow_up_steps(db: Session, consume: bool = True) -> list[dict[str, Any]]:
-    """Re-tests due now. consume=False previews them."""
+    """Re-tests due now, and re-teach cards not read yet. consume=False previews them."""
     from swe_tutor.db.settings_store import get_setting, set_setting
 
     entries = get_setting(db, "follow_ups") or []
@@ -475,7 +503,9 @@ def follow_up_steps(db: Session, consume: bool = True) -> list[dict[str, Any]]:
     if consume and due:
         set_setting(db, "follow_ups", [e for e in entries if e not in due])
     return [
-        {"type": "retest", "topic_id": e["topic_id"], "level": e["level"], "of": e["attempt_id"], "reason": e["reason"]}
+        {"type": "reteach_card", "topic_id": e["topic_id"], "level": e["level"], "of": e["attempt_id"]} if e.get("card") else
+        {"type": "retest", "topic_id": e["topic_id"], "level": e["level"], "of": e["attempt_id"], "reason": e["reason"],
+         **({"taught": True} if e.get("taught") else {})}
         for e in due
     ]
 
@@ -622,6 +652,7 @@ STEP_MINUTES = {
     "review": 2,
     "recall": 2,
     "retest": 2,
+    "reteach_card": 2,
     "retry": 3,
     "pretest": 2,
     "lesson": 6,
@@ -677,7 +708,7 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
 
     def kind(unit: list[int]) -> str:
         first = steps[unit[0]]
-        if first["type"] in ("recall", "retest") and not first.get("catchup"):
+        if first["type"] in ("recall", "retest", "reteach_card") and not first.get("catchup"):
             return "must"
         return {"review": "review", "coding": "coding", "leetcode": "leetcode"}.get(first["type"], "block")
 
@@ -1691,6 +1722,22 @@ def _settled(db: Session, step: dict[str, Any]) -> bool:
     return _settled_type(step) and mastery.settled(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
 
 
+def _reteach_card(db: Session, graph: Graph, step: dict[str, Any]) -> dict[str, Any] | None:
+    """What a re-teach step shows: its card, written now if the preparation worker hasn't yet."""
+    from swe_tutor.engine import lesson_help
+
+    attempt = db.get(Attempt, step["of"])
+    if attempt is None:
+        return None
+    if is_repo_track(graph.topics[step["topic_id"]].track_id):
+        return lesson_help.taught_before(db, step["topic_id"], step["level"], attempt.item.data.get("skill") or "")
+    if lesson_help.reteach_card(db, step["topic_id"], step["level"], step["of"]) is None:
+        db.commit()  # never hold a write lock while a worker or Claude writes it
+        prepare.wait_for(prepare.step_key(graph, step))
+    card = lesson_help.reteach(db, graph, mastery.topic_edges(db), attempt)
+    return lesson_help.as_dicts(db, [card])[0]
+
+
 def _ready_probe(db: Session, graph: Graph, s: StudySession, d: dict[str, Any]) -> str | None:
     """The best topic to probe next, or a near-best one whose question is already written."""
     options = diagnostic.acceptable(graph, d)
@@ -1829,6 +1876,12 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         _, reach = mastery.topic_edges_and_reach(db)
         return {"type": "leetcode", "step": step, "topic": topic, "problem": leetcode.as_dict(problem, reach),
                 "progress": progress}
+
+    if step["type"] == "reteach_card":
+        card = _reteach_card(db, graph, step)
+        if card is None:  # nothing to show again (a codebase topic with no lesson): just the re-test, from tomorrow
+            return advance(db, s)
+        return {"type": "reteach_card", "step": step, "topic": topic, "card": card, "progress": progress}
 
     if step["type"] == "explain":
         if not step.get("answered") and explained(db, step["topic_id"]):
@@ -2070,7 +2123,7 @@ OUTLOOK_FAMILY = {
     "pretest": "new", "lesson": "new", "try_first": "new",
     "practice": "practice", "check": "practice", "explain": "practice", "testout": "check",
     "review": "review", "recall": "review",
-    "retest": "retry", "retry": "retry", "remediation": "retry",
+    "retest": "retry", "reteach_card": "retry", "retry": "retry", "remediation": "retry",
     "coding": "coding", "leetcode": "leetcode", "build": "build",
 }
 QUESTION_TYPES = {"pretest", "try_first", "practice", "check", "review", "recall", "retest", "retry", "remediation",
@@ -2932,7 +2985,7 @@ def reveal_solution(db: Session, s: StudySession) -> dict[str, Any]:
 def advance(db: Session, s: StudySession) -> dict[str, Any]:
     state = _state(s)
     step = state.get("current")
-    if step and step["type"] in ("lesson", "leetcode"):
+    if step and step["type"] in ("lesson", "leetcode", "reteach_card"):
         state.setdefault("history", []).append({**step})
     state["current"] = None
     state.pop(slip.UNDO_KEY, None)  # moved on: the answer can't be erased now
@@ -3015,7 +3068,7 @@ def end(db: Session, s: StudySession) -> StudySession:
     else:
         summary.update(_levels_moved(db, s))
         if first:
-            _keep_follow_ups(db, attempts)
+            _keep_follow_ups(db, attempts, [h for h in s.state.get("history", []) if h.get("type") == "reteach_card"])
             _return_unreached(db, s)
             misconceptions.record_later()  # the wrong ideas it showed, merged with ones you've shown before
         from swe_tutor.engine import mock

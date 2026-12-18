@@ -11,6 +11,7 @@ import { fakeServer } from '../../test/fakeServer'
 import { item, itemStep, result, TOPIC } from '../../test/fixtures'
 import { ItemStep } from './ItemStep'
 import type { TutorThread } from '../Tutor'
+import { ReteachStep } from './LessonHelp'
 import { LessonStep } from './LessonStep'
 
 const lesson: Lesson = {
@@ -302,5 +303,32 @@ describe('the nudge after a missed lesson question', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close help' }))
     expect(screen.queryByRole('complementary', { name: 'Help with this part' })).toBeNull()
     expect(onHelpOpen).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('a re-teach card', () => {
+  it('explains the idea again with a quick check, and moves on with Continue or Enter', async () => {
+    const onContinue = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ReteachStep
+            data={{
+              type: 'reteach_card', step: { type: 'reteach_card', topic_id: TOPIC.id, level: 1, of: 7 }, topic: TOPIC,
+              card: card({ title: 'It empties first', check: mcq }), progress: { done: 1, total: 6, minutes_left: 10 },
+            }}
+            sessionId={4}
+            onContinue={onContinue}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByRole('heading', { name: /Another way to see it/ })).toBeTruthy()
+    expect(screen.getByText('It empties first')).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Quick check' })).toBeTruthy()
+    await expectAccessible()
+    fireEvent.click(screen.getByRole('button', { name: /Continue/ }))
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onContinue).toHaveBeenCalledTimes(2)
   })
 })

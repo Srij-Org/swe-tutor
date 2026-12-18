@@ -7,16 +7,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, Maximize2, Minimize2, PenLine, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind } from '../../api'
+import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind, type Step } from '../../api'
 
-import { typing } from '../../focus'
+import { acting, typing } from '../../focus'
 import { HELP_KINDS, helpLabel } from '../../labels'
 import { CLOUD } from '../../mode'
 import { plural } from '../../text'
 
 import { Markdown } from '../Markdown'
 import { Button, useWaitSeconds, waitingText } from '../ui'
+import { WhyLink } from '../WhyLink'
 import { HelpChart, TraceStepper } from './HelpVisuals'
+import { CONTEXT_LABEL } from './labels'
 import { hasAnswer, initialDraft, ItemInput, toResponse, type Draft } from './ItemInputs'
 
 
@@ -317,6 +319,57 @@ export function askMessage(card: HelpCard, skill: string, question: string) {
   )
 }
 
+function CardBody({ card }: { card: HelpCard }) {
+  return (
+    <>
+      <h3 className="font-semibold">{card.title}</h3>
+      {card.focus && <p className="border-l-2 border-accent/40 pl-2 text-xs text-muted">On: {card.focus}</p>}
+      <Markdown>{card.body_md}</Markdown>
+      {card.trace && card.trace.steps.length > 0 && <TraceStepper trace={card.trace} />}
+      {card.chart && card.chart.series.length > 0 && <HelpChart chart={card.chart} />}
+    </>
+  )
+}
+
+/** A session's re-teach card: an idea missed twice running, explained again with a quick check on it.
+ * The check counts for nothing: the idea is re-tested from tomorrow. */
+export function ReteachStep({ data, sessionId, onContinue }: {
+  data: Extract<Step, { type: 'reteach_card' }>
+  sessionId: number
+  onContinue: () => void
+}) {
+  const { card } = data
+  const paused = useContext(StepPaused)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (paused || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey || acting(e.target)) return
+      e.preventDefault()
+      onContinue()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [paused, onContinue])
+  return (
+    <section aria-labelledby="reteach-title" className="space-y-4">
+      <div>
+        <h2 id="reteach-title" className="flex items-center gap-2 text-lg font-semibold">
+          {CONTEXT_LABEL.reteach_card} <WhyLink id="retests" />
+        </h2>
+        <p className="text-sm text-muted">
+          This idea has gone wrong twice running, so here it is another way. About 2 minutes; it's asked again from tomorrow.
+        </p>
+      </div>
+      <article className="space-y-3">
+        <CardBody card={card} />
+        {card.fits && card.check && <CheckQuestion card={card} item={card.check} sessionId={sessionId} />}
+      </article>
+      <Button variant="primary" onClick={onContinue}>
+        Continue <kbd>↵</kbd>
+      </Button>
+    </section>
+  )
+}
+
 function CardView({
   card,
   writing,
@@ -352,11 +405,7 @@ function CardView({
 
   return (
     <article className="space-y-3 border-t border-border pt-3">
-      <h3 className="font-semibold">{card.title}</h3>
-      {card.focus && <p className="border-l-2 border-accent/40 pl-2 text-xs text-muted">On: {card.focus}</p>}
-      <Markdown>{card.body_md}</Markdown>
-      {card.trace && card.trace.steps.length > 0 && <TraceStepper trace={card.trace} />}
-      {card.chart && card.chart.series.length > 0 && <HelpChart chart={card.chart} />}
+      <CardBody card={card} />
 
       {!card.fits && better && (
         <Button size="sm" disabled={writing} onClick={() => onWrite(better.kind)}>

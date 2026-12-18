@@ -105,6 +105,13 @@ in `api.ts`.
      phone, a requeued review), and a miss put right later in the session isn't carried over.
      After a practice miss the next practice question puts the right difficulty before a new
      concept (`after_miss`, `generate.select_item`).
+   - **Re-teach cards**: a re-test of a miss missed too is the idea's second miss running
+     (`feedback.second_miss`). Re-tests of re-tests went right only about half the time, so it's
+     explained afresh on a short card (`reteach_card` steps, `lesson_help.reteach`: the gap both
+     answers show, a new worked example, a check that counts for nothing; stored as a `LessonHelp`
+     with `content.reteach_of`), at most `MAX_CARDS` a session, the rest waiting for the next. The re-test
+     comes from the day after the card, and the count starts again (`taught`). A codebase topic shows
+     its own lesson part again: nothing is written for it.
    - **Resting a struggling level** (`engine/pace.py`): a level not learned yet that was missed
      (below partly right) on two days in a week, in practice, re-tests or reviews, rests for two
      days, then comes back with a new lesson that teaches it another way. Later returns get a
