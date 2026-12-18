@@ -73,7 +73,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'retests',
     title: 'Misses come back until right',
     start: true,
-    how: 'Get a question wrong and a fresh question on the same idea comes back at the end of the session, then again next time. Nothing to do: just answer it again.',
+    how: 'Get a question wrong and a fresh question on the same idea comes back at the end of the session, then again next time. Miss that one too and you get a short card that explains the idea another way, with a new worked example; it’s asked again from the next day.',
     why: 'Recalling an idea correctly once, then again in later sessions, gave students in an introductory psychology course far better memory weeks after the exam than studying it the usual way.',
     source: 'Rawson, Dunlosky & Sciartelli (2013), Educational Psychology Review',
   },

@@ -10,6 +10,7 @@ export const CONTEXT_LABEL: Record<string, string> = {
   check: 'Quick check',
   pretest: 'Before the lesson',
   retest: 'Back to an idea',
+  reteach_card: 'Another way to see it',
   build: 'Build',
   coding: 'Coding',
   testout: 'Test out',

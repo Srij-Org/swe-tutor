@@ -1175,6 +1175,26 @@ def retest_items(db: Session, attempt_id: int, exclude: set[int] | None = None) 
     return list(db.scalars(select(Item).where(Item.id.in_(ids)).order_by(Item.id))) if ids else []
 
 
+def _missed(attempt: Attempt) -> bool:
+    from swe_tutor.engine import mastery
+
+    return attempt.score < mastery.CORRECT_SCORE or bool(attempt.dont_know)
+
+
+def missed_text(attempt: Attempt) -> str:
+    """A question and the answer you gave it, for Claude to write what comes next."""
+    item = attempt.item
+    f = attempt.feedback or {}
+    return (
+        f"The learner answered this question {'wrongly' if _missed(attempt) else 'right, but said they were unsure'}.\n"
+        f"Question:\n{item.prompt}\n"
+        + (f"Options: {' | '.join(item.data.get('choices', []))}\n" if item.kind in ("mcq", "two_tier") else "")
+        + f"Their answer:\n{'(they said they did not know)' if attempt.dont_know else answer_text(item, attempt.response)[:2000]}\n"
+        + (f"Misconceptions spotted: {'; '.join(f['misconceptions'])}\n" if f.get("misconceptions") else "")
+        + (f"Feedback they were given: {f['feedback']}\n" if f.get("feedback") else "")
+    )
+
+
 def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, list[str]]:
     """The prompt for a question on the same idea as one you missed (or got right unsure)."""
     item = attempt.item
@@ -1182,18 +1202,9 @@ def retest_request(db: Session, graph: Graph, attempt: Attempt) -> tuple[str, li
     kinds = quick_kinds([item.kind] + [k for k in kinds_for(topic.track_id, item.level, lab=topic.lab) if k != item.kind])
     from swe_tutor.engine import mastery
 
-    missed = attempt.score < mastery.CORRECT_SCORE or attempt.dont_know
-    f = attempt.feedback or {}
-    situation = (
-        f"The learner answered this question {'wrongly' if missed else 'right, but said they were unsure'}.\n"
-        f"Question:\n{item.prompt}\n"
-        + (f"Options: {' | '.join(item.data.get('choices', []))}\n" if item.kind in ("mcq", "two_tier") else "")
-        + f"Their answer:\n{'(they said they did not know)' if attempt.dont_know else answer_text(item, attempt.response)[:2000]}\n"
-        + (f"Misconceptions spotted: {'; '.join(f['misconceptions'])}\n" if f.get("misconceptions") else "")
-        + (f"Feedback they were given: {f['feedback']}\n" if f.get("feedback") else "")
-    )
+    missed = _missed(attempt)
     return (
-        f"{_topic_context(graph, topic, item.level, mastery.topic_edges(db))}\n\n{situation}"
+        f"{_topic_context(graph, topic, item.level, mastery.topic_edges(db))}\n\n{missed_text(attempt)}"
         f"{learner_notes.for_claude(db, item.topic_id, item.level)}\n"
         f"Write 1 new question that tests the same idea"
         f"{', and specifically whether they can now produce the answer' if attempt.dont_know else ', and specifically whether that misconception is now fixed' if missed else ''}, in a different "
@@ -1377,9 +1388,10 @@ def resource_items(db: Session, graph: Graph, resource: Resource, n: int = 4) ->
     prompt = resource_request(db, graph, resource, n)
     batch = llm.structured("generate_items", prompts.RESOURCE_QUIZ_WRITER, prompt, ItemBatch, topic=resource.topic_id)
     model = llm._config("generate_items")[0]
-    rows = []
+    language = languages.in_db(db, resource.topic_id) or "python"  # (read in the loop, it would save the rows so far
+    rows = []  # and hold the database while the next question is checked)
     for g in batch.items:
-        if g.kind not in RESOURCE_KINDS or validate_item(g, language=languages.in_db(db, resource.topic_id) or "python") is None:
+        if g.kind not in RESOURCE_KINDS or validate_item(g, language=language) is None:
             continue
         # Recognising a fact is recall (L1); explaining an idea in your own words is L2.
         row = _to_row(resource.topic_id, 1 if g.kind == "mcq" else 2, g, model)

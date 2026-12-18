@@ -12,6 +12,9 @@ question), since extra explanation can feel like understanding without being it.
 A card is keyed like a Clarification (topic, level, the part's skill), so a rewritten lesson keeps
 it. It lasts KEEP_DAYS unless kept. "Still not clear" rewrites it from another angle up to
 MAX_ROUNDS times; after that a catch-up is the better tool.
+
+The same writer makes a session's re-teach cards (`reteach`): after two misses in a row on one idea,
+asking it again doesn't close the gap, so it's explained afresh and re-tested on a later day.
 """
 
 import re
@@ -150,8 +153,6 @@ def write(
 ) -> LessonHelp:
     """Write one card of help on a lesson part, with its check question, and keep it for KEEP_DAYS.
     previous: the card that was still not clear (same part and kind); this one takes another angle."""
-    from swe_tutor.llm.generate import _to_row, check_kinds, validate_item
-
     if kind not in KINDS:
         raise ValueError(f"Unknown kind of help: {kind}")
     skill = _skill(lesson, part)
@@ -173,35 +174,100 @@ def write(
     db.commit()  # never hold a write lock during a Claude call
     card = llm.structured(purpose(kind), prompts.LESSON_HELPER, prompt, HelpCard, max_tokens=6000, topic=lesson.topic_id)
 
+    return _store(db, graph, card, lesson.topic_id, lesson.level, skill, kind, focus=focus,
+                  round=previous.round + 1 if previous is not None else 0)
+
+
+def _store(db: Session, graph: Graph, card: HelpCard, topic_id: str, level: int, part: str, kind: str,
+           focus: str = "", round: int = 0, **extra: Any) -> LessonHelp:
+    """Keep a card and its check question. extra: kept in its content beside the card."""
+    from swe_tutor.llm.generate import _to_row, check_kinds, validate_item
+
+    g, topic = card.check, graph.topics[topic_id]
+    language = languages.in_db(db, topic_id) or "python"
+    # Checked before the card is saved: the check can call Claude, and a write held open over it locks the
+    # database its cost is logged to.
+    asks = card.fits and g is not None and g.kind in check_kinds(topic.track_id, level)
+    valid = validate_item(g, language=language) if asks else None
     now = _now()
     row = LessonHelp(
-        topic_id=lesson.topic_id,
-        level=lesson.level,
-        part=skill,
+        topic_id=topic_id,
+        level=level,
+        part=part,
         kind=kind,
         focus=focus,
-        content=_tidy(kind, card),
-        round=previous.round + 1 if previous is not None else 0,
+        content={**_tidy(kind, card), **extra},
+        round=round,
         expires_at=now + timedelta(days=KEEP_DAYS),
         created_at=now,
         updated_at=now,
     )
     db.add(row)
     db.flush()
-    g = card.check
-    topic = graph.topics[lesson.topic_id]
-    if card.fits and g is not None and g.kind in check_kinds(topic.track_id, lesson.level):
-        language = languages.in_db(db, lesson.topic_id) or "python"
-        valid = validate_item(g, language=language)
-        if valid is not None:
-            item = _to_row(lesson.topic_id, lesson.level, valid, llm._config(purpose(kind))[0], language)
-            item.data = {**item.data, "lesson_help": row.id, "skill": skill}
-            quality.normalise([item], topic)  # still blank: the background check tags it
-            db.add(item)
-            db.flush()
-            row.item_id = item.id
+    if valid is not None:
+        item = _to_row(topic_id, level, valid, llm._config(purpose(kind))[0], language)
+        item.data = {**item.data, "lesson_help": row.id, "skill": part}
+        quality.normalise([item], topic)  # still blank: the background check tags it
+        db.add(item)
+        db.flush()
+        row.item_id = item.id
     db.flush()
     return row
+
+
+def reteach_card(db: Session, topic_id: str, level: int, attempt_id: int) -> LessonHelp | None:
+    """The re-teach card written after this miss, if there is one."""
+    return db.scalar(
+        select(LessonHelp)
+        .where(LessonHelp.topic_id == topic_id, LessonHelp.level == level,
+               LessonHelp.content["reteach_of"].as_integer() == attempt_id)
+        .order_by(LessonHelp.id.desc()).limit(1)
+    )
+
+
+def reteach(db: Session, graph: Graph, edges: dict[str, int], attempt: Attempt) -> LessonHelp:
+    """The card for an idea missed twice running: written from both answers, on the lesson part the
+    question came from when there is one. `attempt` is the second miss."""
+    from swe_tutor.llm.generate import _topic_context, cached_lesson, check_kinds, missed_text, part_text
+
+    item = attempt.item
+    if (card := reteach_card(db, item.topic_id, item.level, attempt.id)) is not None:
+        return card
+    first = db.get(Attempt, of) if (of := (item.data or {}).get("retest_of")) else None
+    skill = (first.item if first is not None else item).data.get("skill") or ""
+    lesson = cached_lesson(db, item.topic_id, item.level, any_format=True)
+    parts = (lesson.content.get("parts") or []) if lesson is not None else []
+    at = next((i for i, p in enumerate(parts) if skill and p.get("skill") == skill), None)
+    taught = part_text(lesson.content, at) if lesson is not None and (at is not None or not parts) else ""
+    topic = graph.topics[item.topic_id]
+    prompt = (
+        f"{_topic_context(graph, topic, item.level, edges)}\n\n"
+        + (f"The lesson part (depth L{item.level}):\n{taught}\n\n" if taught else "")
+        + "The learner has now missed this idea twice running:\n\n"
+        + "\n".join(missed_text(a) for a in (first, attempt) if a is not None)
+        + f"\n{prompts.RETEACH_CARD}\n"
+        f"Allowed kinds for the check question: {', '.join(check_kinds(topic.track_id, item.level))}."
+    )
+    topic_id, level, attempt_id = item.topic_id, item.level, attempt.id
+    db.commit()  # never hold a write lock during a Claude call
+    written = llm.structured(purpose("example"), prompts.LESSON_HELPER, prompt, HelpCard, max_tokens=6000, topic=topic_id)
+    return _store(db, graph, written, topic_id, level, skill if at is not None else "", "example", reteach_of=attempt_id)
+
+
+def taught_before(db: Session, topic_id: str, level: int, skill: str) -> dict[str, Any] | None:
+    """A codebase topic's re-teach card: its own lesson again (nothing is written for a codebase), at
+    the part the question came from when there is one."""
+    from swe_tutor.llm.generate import cached_lesson, part_text
+
+    lesson = cached_lesson(db, topic_id, level, any_format=True)
+    if lesson is None:
+        return None
+    parts = lesson.content.get("parts") or []
+    at = next((i for i, p in enumerate(parts) if p.get("skill") == skill), 0) if parts else None
+    title = parts[at].get("skill", "") if at is not None else lesson.content.get("title", "")
+    return {"id": 0, "topic_id": topic_id, "level": level, "part": title, "kind": "example", "focus": "", "round": 0,
+            "item_id": None, "kept": False, "fits": True, "better_kind": "", "title": title, "trace": None, "chart": None,
+            "body_md": part_text(lesson.content, at), "check": None, "checked": None}
 
 
 def for_lesson(db: Session, topic_id: str, level: int) -> list[LessonHelp]:
@@ -310,7 +376,9 @@ def requests_by_part(db: Session, topic_id: str, level: int) -> dict[str, int]:
     }
     counts: dict[str, int] = {}
     for part, created in db.execute(
-        select(LessonHelp.part, LessonHelp.created_at).where(LessonHelp.topic_id == topic_id, LessonHelp.level == level)
+        select(LessonHelp.part, LessonHelp.created_at).where(
+            LessonHelp.topic_id == topic_id, LessonHelp.level == level,
+            LessonHelp.content["reteach_of"].as_integer().is_(None))  # (those come by themselves)
     ):
         start = since.get(part)
         if start is None or _aware(created) > start:

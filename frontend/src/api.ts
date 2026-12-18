@@ -479,6 +479,8 @@ export type Step =
       leetcode?: LeetCodeProblem | null
     }
   | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
+  /** An idea missed twice running, explained again (engine/lesson_help.py reteach); re-tested from tomorrow. */
+  | { type: 'reteach_card'; step: StepInfo; topic: TopicRef; card: HelpCard; progress: Progress }
   /** A LeetCode problem in a daily session (engine/session.py leetcode_step): solved there, pasted back. */
   | { type: 'leetcode'; step: StepInfo; topic: TopicRef; problem: LeetCodeProblem; progress: Progress }
   | {
@@ -549,6 +551,8 @@ export type StepInfo = {
   submission_id?: number
   /** The coding block's stage. */
   stage?: 'predict' | 'modify' | 'make'
+  /** A re-test or re-teach card: the answer it's about. */
+  of?: number
   /** Why a re-test: a question you missed, or one you got right but weren't sure of. */
   reason?: 'mistake' | 'unsure'  /** A test-out question's number (1 or 2). */
   n?: number

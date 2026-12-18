@@ -470,6 +470,16 @@ Rules for every card:
 
 {ITEM_RULES}"""
 
+# A re-teach card (lesson_help.reteach), written by the lesson helper: sent in the request.
+RETEACH_CARD = (
+    "Kind of help wanted: a re-teach card, which always fits. Being asked again hasn't closed the gap, so explain "
+    "the idea afresh; it's read in about two minutes. body_md: first one or two sentences naming the belief "
+    "or gap their answers show and why it doesn't hold, speaking to the learner without scolding; then a new worked "
+    "example in a different setting from both questions, in short numbered steps that turn on exactly that point; "
+    "then one line to remember. Don't repeat the lesson's example, and don't give away an answer to a "
+    "question word for word. No trace or chart."
+)
+
 # What each kind of lesson help asks for: sent in the request, so LESSON_HELPER stays one cached prefix.
 HELP_KINDS = {
     "picture": "Picture it: one small mermaid diagram of the structure or flow in the part (what connects to "
