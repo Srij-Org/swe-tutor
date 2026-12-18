@@ -183,6 +183,17 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
 
 ## Updating to a new version
 
+**Have you added topics with Curriculum research (on the Plan page)?** Step 3 below replaces the file
+they're kept in, so keep a copy. If you've never used Curriculum research, skip this.
+
+- **Before you start:** open your `swe-tutor` folder (in Finder on a Mac, File Explorer on Windows),
+  then `curriculum`, then `custom`. Copy `added-topics.yaml` (Windows may show it as just
+  `added-topics`) and paste it on your Desktop: **⌘ C** then **⌘ V** on a Mac, **Ctrl C** then
+  **Ctrl V** on Windows.
+- **After step 3, before you run the installer:** copy it from your Desktop back into that `custom`
+  folder. When asked, click **Replace** on a Mac, or **Replace the file in the destination** on
+  Windows. (If the new version came with extra topics in that file, you won't see those.)
+
 1. Quit Personal Tutor (**Settings → Quit**).
 2. Download the new version (step 1) and open its folder.
 3. Select everything in it (**⌘ A** on a Mac, **Ctrl A** on Windows) and drag it all into your

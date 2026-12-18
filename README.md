@@ -98,7 +98,8 @@ again, copy it over your `swe-tutor` folder and run the installer again.
 **If you used `git clone`:**
 
 1. Quit Personal Tutor (**Settings → Quit**).
-2. In a terminal, go to your `swe-tutor` folder and get the latest version:
+2. Open a terminal in your `swe-tutor` folder (on Windows, open the folder in File Explorer, type
+   `powershell` in the address bar and press **Enter**) and get the latest version:
 
    ```bash
    git pull --ff-only origin initial-build
@@ -111,8 +112,9 @@ again, copy it over your `swe-tutor` folder and run the installer again.
    bash "Install Personal Tutor.command"
    ```
 
-   On Windows, double-click `Install Personal Tutor.cmd`. (If you set it up with `make setup`, run
-   `make setup` and then `make run` instead.)
+   On Windows, double-click `Install Personal Tutor.cmd`. (If you set it up with your own uv and
+   pnpm, run `make setup` and then `make run` instead; on Windows, the commands under `setup:` in the
+   [Makefile](Makefile), then `uv run tutor`.)
 
 Don't skip step 3: `git pull` alone leaves you with the old screens and packages. The first start
 after an update can take a few minutes while it gets your data ready.
