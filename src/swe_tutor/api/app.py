@@ -145,6 +145,10 @@ def startup() -> None:
         # Notes for what changed on the phone: now, then every 10 minutes.
         prepare.preparer.every(600, ("vault-catch-up",), catchup_sync.run_now)
         if not cloud():
+            from swe_tutor.llm import quality
+
+            # Unused questions from before their rubrics were checked and concepts filled in, a few at a time.
+            prepare.preparer.every(quality.EVERY_S, ("check-bank",), quality.check_bank)
             from swe_tutor.engine import own_questions
 
             # Your own interview questions that were being prepared when the app last stopped.

@@ -397,7 +397,7 @@ def build_item(graph: Graph, app_id: int | None, q: dict[str, Any], file: str, r
         report.errors.append(Problem(file, where, f"doesn't fit the question format: {e.errors()[0]['msg']}"))
         return None
     if linkout is None and not ai and (run_code or kind not in ("code", "modify", "fix")):
-        checked = generate.validate_item(g, offline=offline)
+        checked = generate.validate_item(g, offline=offline, rubric=False)
         if checked is None:
             report.errors.append(Problem(file, where, f"failed the {kind} checks: {CHECKS.get(kind, CHECKS['short'])}"))
             return None

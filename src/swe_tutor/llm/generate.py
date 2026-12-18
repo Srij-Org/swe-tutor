@@ -22,7 +22,7 @@ from swe_tutor.db.models import Attempt, Item, Lesson, Resource, Topic
 from swe_tutor.engine import hard, languages
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.graph import Graph
-from swe_tutor.llm import code_notes, open_book, prompt_runner, prompts
+from swe_tutor.llm import code_notes, open_book, prompt_runner, prompts, quality
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import Breakdown, GeneratedItem, ItemBatch, KeyCheck, LessonContent
 from swe_tutor.runner import code_runner, node_runner, numeric, shell_runner, sql_runner
@@ -399,11 +399,13 @@ def exploit_problem(before: code_runner.TestResult) -> str:
 
 
 def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False,
-                  language: str = "python") -> GeneratedItem | None:
+                  language: str = "python", rubric: bool = True) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't. offline: no model
     calls (questions written outside the app, engine/interview_import.py): multiple-choice keys
     aren't answered blind again, and a delegate task's agent isn't run; code is still run.
-    exploit: a security lab fix or debug question, whose tests must show the attack (`exploit_problem`)."""
+    exploit: a security lab fix or debug question, whose tests must show the attack (`exploit_problem`).
+    rubric: check that a written question asks for every point it marks (llm/quality.py); interview
+    questions don't, leaving things unsaid on purpose."""
     if not g.prompt.strip():
         return None
     if g.kind == "mcq":
@@ -556,6 +558,8 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
     elif g.kind in ("short", "scenario", "design", "critique", "argue"):
         if not g.rubric:
             return None
+        if rubric and not offline:
+            return quality.fair_item(g)
     elif g.kind == "contrast":
         labels, cases = g.choices, g.contrast_cases
         if not 2 <= len(labels) <= 3 or not 3 <= len(cases) <= 5:
@@ -594,6 +598,8 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str, language: s
         "concepts": [{**c.model_dump(), "phrase": usable_phrase(c.phrase, g.prompt)} for c in g.concepts],
         "key_concept": g.key_concept.strip(),
     }
+    if g._rubric_checked:
+        data["rubric_checked"] = True
     if language != "python":  # Python is the default: older questions don't say
         data["language"] = language
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,
@@ -840,9 +846,10 @@ def _contrast_request(topic_id: str, kinds: list[str]) -> str:
 
 
 def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch: ItemBatch, model: str,
-                phone: bool = False, track_id: str = "") -> list[Item]:
+                phone: bool = False, track_id: str = "", retest_of: Item | None = None) -> list[Item]:
     """Validate Claude's questions and add the good ones to the bank. Phone questions are tagged
-    (data.format) and kept only if they really fit a phone."""
+    (data.format) and kept only if they really fit a phone. retest_of: the question these re-test,
+    whose key concept they share."""
     rows = []
     topic = db.get(Topic, topic_id)
     security = topic is not None and topic.lab == "security"
@@ -861,6 +868,10 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
                     continue
             db.add(row)
             rows.append(row)
+    if topic is not None and retest_of is not None:
+        quality.inherit(rows, topic, retest_of)
+    if topic is not None:
+        quality.tag(rows, topic)
     open_book.tag(rows, track_id)
     db.flush()
     return rows
@@ -1181,7 +1192,8 @@ def select_retest(db: Session, graph: Graph, attempt_id: int, exclude: set[int])
 def write_retest(db: Session, graph: Graph, attempt: Attempt) -> list[Item]:
     prompt, kinds = retest_request(db, graph, attempt)
     batch = llm.structured("generate_items", prompts.ITEM_WRITER, prompt, ItemBatch, topic=attempt.item.topic_id)
-    rows = store_items(db, attempt.item.topic_id, attempt.item.level, kinds, batch, llm._config("generate_items")[0])
+    rows = store_items(db, attempt.item.topic_id, attempt.item.level, kinds, batch, llm._config("generate_items")[0],
+                       retest_of=attempt.item)
     for row in rows:
         row.data = {**row.data, "retest_of": attempt.id}
     db.flush()
@@ -1347,6 +1359,7 @@ def resource_items(db: Session, graph: Graph, resource: Resource, n: int = 4) ->
         row.resource_id = resource.id
         db.add(row)
         rows.append(row)
+    quality.tag(rows, graph.topics[resource.topic_id])
     db.flush()
     return rows
 
@@ -1449,8 +1462,22 @@ def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: s
         + learner_notes.for_claude(db, topic_id, level)
         + ((RETEACH_MINI if retaught(db, topic_id, level, since) else RETEACH) if since else "")
         + (SMALL_STEPS if hard.is_hard(db, topic_id, level) else "")
+        + _concepts_lesson_request(topic)
         + _theory_lesson_request(topic)
         + (focus or lesson_build.focus(db, topic_id, level))
+    )
+
+
+def _concepts_lesson_request(topic: Topic) -> str:
+    """Which of the topic's key concepts each part's questions test: a level is learned only once
+    every one has been answered right, and the lesson's questions count."""
+    if not topic.key_concepts:
+        return ""
+    return (
+        "\n\nThe topic's key concepts are below. Between them the parts should teach as many as fit this level and "
+        "the parts' length, without adding parts to fit more in. Both questions of a part test the same one: set "
+        "key_concept on every question to it, copied exactly (never blank unless the question tests none of them).\n"
+        + "\n".join(f"- {c}" for c in topic.key_concepts)
     )
 
 
@@ -1535,15 +1562,15 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
     # The questions' checks call Claude, whose calls are logged in their own session: all of them
     # before the first write, or the lesson's open write would lock that log out (SQLite).
     allowed = check_kinds(topic.track_id, level)
-    checked = [[v for g in part.questions if g.kind in allowed and (v := validate_item(g, language=language))]
-               for part in content.parts]
+    checked = [[_to_row(topic_id, level, v, model, language) for g in part.questions
+                if g.kind in allowed and (v := validate_item(g, language=language))] for part in content.parts]
+    quality.tag([row for rows in checked for row in rows], topic)
     lesson = Lesson(topic_id=topic_id, level=level, style=style, content=data)
     db.add(lesson)
     db.flush()
-    for i, (part, raw, valid_items) in enumerate(zip(content.parts, data["parts"], checked, strict=True)):
+    for i, (part, raw, rows) in enumerate(zip(content.parts, data["parts"], checked, strict=True)):
         ids = []
-        for valid in valid_items:
-            row = _to_row(topic_id, level, valid, model, language)
+        for row in rows:
             row.data = {**row.data, "lesson_id": lesson.id, "part": i, "skill": part.skill}
             db.add(row)
             db.flush()

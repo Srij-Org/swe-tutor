@@ -6,7 +6,7 @@ empty strings, empty lists or -1, as documented per field.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 ItemKind = Literal["mcq", "short", "predict_output", "parsons", "code", "modify", "fix", "shell", "numeric",
                    "scenario", "review_diff", "design", "two_tier", "prompt", "delegate",
@@ -101,6 +101,8 @@ class GeneratedItem(BaseModel):
     )
     key_concept: str = Field(default="", description="The one key concept from the topic's list that this question "
                              "tests, copied exactly; '' if none fits")
+    # Set by the app, never by the writer: its rubric was checked against its prompt (llm/quality.py).
+    _rubric_checked: bool = PrivateAttr(default=False)
 
 
 class ItemBatch(BaseModel):
@@ -126,6 +128,27 @@ class OpenBookVerdicts(BaseModel):
 class KeyCheck(BaseModel):
     answer: str = Field(description="The letter of the correct option, or 'none' if no option is correct")
     reason: str = Field(default="", description="For a which-and-why question: the letter of the correct reason, else ''")
+
+
+class RubricCheck(BaseModel):
+    unasked: list[int] = Field(description="The numbers of the points the question never asks for; [] when it's fair")
+    why: str = Field(default="", description="One line: what the question should have asked for; '' when it's fair")
+
+
+class RubricRepair(BaseModel):
+    unasked: list[int] = Field(description="The numbers of the points the question never asks for; [] when it's fair")
+    why: str = Field(default="", description="One line: what the question should have asked for; '' when it's fair")
+    prompt: str = Field(default="", description="The whole question, reworded to be fair; '' when it already is")
+    rubric: list[str] = Field(default_factory=list, description="Its points after the repair; [] when it's already fair")
+
+
+class ConceptTag(BaseModel):
+    index: int = Field(description="The question's number, as given")
+    key_concept: str = Field(description="The one listed concept it tests, copied exactly; '' if none of them")
+
+
+class ConceptTags(BaseModel):
+    tags: list[ConceptTag]
 
 
 class NumericSolution(BaseModel):

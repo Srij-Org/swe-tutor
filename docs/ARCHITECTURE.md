@@ -410,6 +410,17 @@ in `api.ts`.
     boxes turn off autocorrect and inline predictions (`ui.AS_TYPED`), which rewrote `>> ` in
     Chrome on macOS.
 
+    **Fair to mark, and tagged** (`llm/quality.py`): each new short, scenario or critique question is
+    checked for rubric points its prompt never asks for (`check_rubric`, Haiku; a point it finds goes to
+    `check_rubric_confirm`, Sonnet, which decides and repairs the question). A repair is checked once
+    more and dropped if it still fails; a question whose check couldn't run is kept without
+    `data["rubric_checked"]`. Interview and codebase questions aren't checked. `key_concept` is put in
+    the topic's own words, a re-test takes its missed question's, and one left blank is worked out
+    (`tag_concepts`), so the concepts you've shown can be counted. `quality.check_bank` goes through the
+    bank's older unused questions a few at a time in the Mac app (it waits in saver mode or over
+    budget), never touching one you've been asked or an open session holds; a repaired question
+    keeps its old wording in `data["before_repair"]`.
+
     **Open-book questions** (`llm/open_book.py`): questions are answered from memory by default,
     but one that leans on a fact engineers always look up (a flag, a signature, a constant) while
     still testing how it's applied is asked with a short reference card beside it. New questions

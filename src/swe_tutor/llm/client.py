@@ -71,6 +71,9 @@ EFFORT: dict[str, str] = {
     # Answer keys are checked carefully: a wrong key teaches the wrong thing.
     "check_key": "medium",
     "check_key_confirm": "medium",
+    "check_rubric": "low",
+    "check_rubric_confirm": "medium",
+    "tag_concepts": "low",
     "open_book": "low",
     "run_learner_prompt": "low",
     "delegate_impl": "low",
@@ -95,7 +98,7 @@ EFFORT: dict[str, str] = {
 # generating practice) keeps working so a session is never cut off halfway; the UI warns.
 NON_ESSENTIAL = {"misconception_match", "resources", "resources_extract", "projects", "code_review", "lesson_suggestions", "curriculum_research", "subject_builder", "interview_research",
                  "interview_structure", "interview_own", "open_book", "codebase_topup",
-                 "code_notes"}
+                 "code_notes", "check_rubric", "check_rubric_confirm"}
 
 
 class LLMError(Exception):

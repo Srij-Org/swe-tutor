@@ -299,6 +299,48 @@ question carefully, as an expert tutor would: trace any code or shell commands s
 option in `answer`, or 'none' if no option is correct; for a which-and-why question, also the
 letter of the correct reason in `reason`."""
 
+_FAIR = """\
+A question is fair when a careful learner, reading only the question, would know that each point
+was wanted. For each point, decide whether the question asks for that kind of thing:
+- Fair: the point is (part of) the answer to something the question asks. Not knowing the answer
+  isn't unfair: "what's wrong with this study?" asks for every problem in it, and "which would you
+  choose, and why?" asks for the choice and its main reason.
+- Not asked for: a separate idea the question gives no sign of wanting, such as a cost, an
+  exception, a comparison, an example or a second mechanism it never mentions; a "why" when it only
+  asks what or which; more things than the number it asks for; a limit of one sentence that can't
+  hold the points.
+- When in doubt, the point is fair."""
+
+RUBRIC_CHECKER = f"""\
+You check written practice questions for a personal study app before the learner sees them. You get
+a question and the points its answer is marked on.
+
+{_FAIR}
+
+Give the numbers of the points that aren't asked for in `unasked` ([] for none), and in `why` one
+line on what the question should have asked for."""
+
+RUBRIC_REPAIRER = f"""\
+You check written practice questions for a personal study app before the learner sees them, and
+repair the unfair ones. You get a question, the points its answer is marked on and its model
+answer. Another checker thought some points weren't asked for; decide for yourself.
+
+{_FAIR}
+
+If every point is asked for, give `unasked` as [] and leave the rest empty. Otherwise give the
+numbers of the points that aren't, one line on why, and a repaired question:
+- When the point is worth testing, reword the question so it asks for it, changing as little as you
+  can ("..., and what does it cost?"). When it's an extra, drop the point instead.
+- Never give away or hint at the answer: ask for the kind of thing wanted, not the thing itself.
+- Keep every code block, number and fact of the question exactly as it is.
+- `prompt` is the whole question and `rubric` all the points that are left, in order."""
+
+CONCEPT_TAGGER = """\
+You sort practice questions for a personal study app by the one idea each tests. You get a topic's
+key concepts and some of its questions with their answers. For each question, by its number, give
+the one concept from the list that answering it depends on most, copied exactly as listed; ''
+only when it tests none of them."""
+
 SOLVER = """\
 You check maths practice questions for a personal study app. Solve the problem carefully,
 checking each step, and give only the final value in `answer` (a number or expression: 120,
