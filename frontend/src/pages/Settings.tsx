@@ -14,6 +14,7 @@ import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { SpendCharts } from './Stats'
 import { SubjectsCard } from '../components/SubjectsCard'
+import { EgressCard } from '../components/EgressCard'
 import { ThisSubjectCard } from '../components/ThisSubjectCard'
 
 
@@ -302,6 +303,8 @@ export function SettingsPage() {
         </div>
         {(sync.error || open.error) && <div className="mt-3"><ErrorBox error={sync.error ?? open.error} /></div>}
       </Card>
+
+      {s?.egress && s.mode !== 'cloud' && <EgressCard egress={s.egress} />}
 
       <Card className="mt-6">
         <SectionHeader icon={Palette} title="Appearance" subtitle="How the app looks and sounds in this browser. Applies at once." />

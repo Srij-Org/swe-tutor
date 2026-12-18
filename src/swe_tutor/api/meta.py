@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.curriculum.subjects import ACCENTS, SUBJECT_WEIGHTS, SWE_ID
 from swe_tutor.curriculum.subjects import features as subject_features
+from swe_tutor.db import meter
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Subject, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
@@ -74,6 +75,8 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         "mode": s.mode,
         "capabilities": caps(),
         "vault_sync": catchup_sync.waiting(db),
+        # The shared database's free reading allowance this month (db/meter.py); None on this computer's own file.
+        "egress": meter.usage(db),
         # Shell questions need a bash (Git Bash on Windows): Settings says why they're off without one.
         "shell": not cloud() and shell_runner.available(),
         # Pages only some subjects use (interviews, codebases, ...): the ones the subjects you study have.
@@ -288,7 +291,7 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             raise ValueError(f"Unknown setting '{key}'")
         if cloud() and key not in CLOUD_SETTINGS:
             raise MacOnly(f"Changing '{key}'")
-        if key in ("subject_settings", "last_subject"):
+        if key in ("subject_settings", "last_subject", meter.KEY):
             raise ValueError(f"'{key}' is kept by the app: change a subject's own settings while in it")
         if key == "subject_budget_usd" and value is not None and not (
             isinstance(value, int | float) and not isinstance(value, bool) and 0 < value <= 10_000
@@ -409,6 +412,20 @@ def save_api_key(body: ApiKey) -> dict[str, bool]:
     # The key now in .env applies at once, even if this server was started with ANTHROPIC_API_KEY set.
     get_settings().anthropic_api_key = key
     return {"api_key": True, "checked": checked}
+
+
+class EgressReading(BaseModel):
+    used_gb: float = Field(ge=0, le=1000)
+    cycle_day: int = Field(ge=1, le=28)
+
+
+@router.post("/settings/egress", dependencies=[Depends(json_only)])
+def record_egress(body: EgressReading, db: Session = Depends(get_db)) -> dict[str, Any] | None:
+    """What Supabase's Usage page says this billing month has used: the meter counts on from it."""
+    if not meter.metered(db):
+        raise ValueError("Your data is a file on this computer: nothing is metered")
+    meter.record_reading(db, round(body.used_gb * 10**9), body.cycle_day)
+    return meter.usage(db)
 
 
 class Quit(BaseModel):

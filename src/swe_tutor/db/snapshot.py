@@ -14,6 +14,7 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
+from swe_tutor.db import meter
 from swe_tutor.db.base import database_url, get_engine
 from swe_tutor.db.copy import copy_all
 from swe_tutor.db.migrate import migrate
@@ -97,6 +98,8 @@ def snapshot_if_due() -> Path | None:
     newest = max(folder.glob("tutor-*.db"), key=lambda p: p.stat().st_mtime, default=None) if folder.exists() else None
     if newest is not None and datetime.now().timestamp() - newest.stat().st_mtime < EVERY.total_seconds():
         return None
+    if meter.saving():
+        return None  # it reads the whole database: after the billing month resets (db/meter.py)
     path = export_sqlite(engine, folder / f"tutor-{date.today():%Y%m%d}.db")
     prune(folder, date.today())
     log.info("backed up the shared database to %s", path)

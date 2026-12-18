@@ -110,10 +110,19 @@ def _conflicts(db: Session) -> list[str]:
     return conflicts.scan(root, real)
 
 
+_caught_up = False
+
+
 def run_now() -> dict[str, int]:
-    """For the timer: its own database session; never fails the caller (the vault is a projection)."""
+    """For the timer: its own database session; never fails the caller (the vault is a projection).
+    In saver mode (db/meter.py), only once each time the app opens."""
+    from swe_tutor.db import meter
     from swe_tutor.db.base import session_scope
 
+    global _caught_up
+    if _caught_up and meter.saving():
+        return {}
+    _caught_up = True
     try:
         with session_scope() as db:
             return run(db)

@@ -11,6 +11,7 @@ import { Rail } from './Rail'
 import { SubjectSwitcher } from './SubjectSwitcher'
 import { SubjectKeeper } from '../subject'
 import { warnings } from './warnings'
+import { pollEvery } from './egress'
 import { typing } from '../focus'
 import { useBaseTitle } from '../title'
 import { modKey } from '../platform'
@@ -21,12 +22,12 @@ import { BrainStage } from '../brain/BrainStage'
 let warned = false
 
 export function Layout() {
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: 60_000 })
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: (q) => pollEvery('status', q.state.data) })
   // Not /today: that starts writing the session's questions ahead (paid), which only Today should.
   // Every 5 minutes (and on coming back to the window): each call reads the shared database, which
-  // the free plan meters as egress.
+  // the free plan meters as egress (less often in saver mode: egress.ts).
   // Kept fresh here for ⌘K and the brain, which read it from the cache.
-  useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: 300_000 })
+  useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse'), refetchInterval: pollEvery('pulse', status.data) })
   const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()

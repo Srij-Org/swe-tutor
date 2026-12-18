@@ -141,6 +141,7 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   list or check existence: `stats.light_answers`, `generate.latest_lesson_id`), or skips when nothing
   changed. `tests/test_egress_budget.py` replays a day and fails if it reads too much: fix the read
   rather than raise its budget, and check big changes with `scripts/egress_profile.py`.
+  `db/meter.py` counts the month; a background read that can wait checks `meter.saving()` first.
 - Scripts and agents read a backup in `data/backups/`, not the shared database
   (`snapshot.reading_source`; `--live` only when asked).
 - Rows kept in process (`graph._curriculum`, `generate._bank_text`) are forgotten by ORM flushes: change
