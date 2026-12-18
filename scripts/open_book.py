@@ -21,8 +21,10 @@ wrote it), and writes the ids for --undo. --export writes the questions a dry ru
 data/backups/open-book-questions-<time>.json, as report rows for a Claude Code session to fill in;
 --summarise checks a filled-in report's cards and writes its summary (.md).
 
-It works on the app's own database (TUTOR_DATABASE_URL from .env, else data/tutor.db), or on
---database PATH_OR_URL, and never migrates it. The database address is never printed.
+--apply and --undo work on the app's own database (TUTOR_DATABASE_URL from .env, else data/tutor.db).
+The rest only read, so while the data is on the shared database they read its latest backup in
+data/backups, to spare Supabase's monthly egress (--live: the shared one). --database PATH_OR_URL
+uses another. It never migrates. The database address is never printed.
 """
 
 import argparse
@@ -34,7 +36,7 @@ from pathlib import Path
 
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import get_engine, init_engine, session_scope
-from swe_tutor.db.snapshot import backups_dir, export_sqlite
+from swe_tutor.db.snapshot import backups_dir, export_sqlite, reading_source
 from swe_tutor.llm import open_book
 
 
@@ -67,6 +69,7 @@ def summary(report: list[dict]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--database", help="a SQLite file or database URL (default: the app's own)")
+    parser.add_argument("--live", action="store_true", help="read the shared database, not its latest backup")
     parser.add_argument("--limit", type=int, help="judge only the first N questions (a sample)")
     parser.add_argument("--topic", help="judge only this topic's questions")
     parser.add_argument("--spread", type=int, metavar="N", help="a sample of N spread across tracks and levels")
@@ -80,7 +83,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    target = args.database or get_settings().db_url
+    if args.database or args.apply or args.undo:
+        target = args.database or get_settings().db_url
+    else:
+        target, said = reading_source(args.live)
+        print(f"Reading {said}.")
     init_engine(target, migrate=False)
     shared = "://" in str(target) and not str(target).startswith("sqlite")
     where = "your shared database" if shared and not args.database else str(target) if not shared else "that database"

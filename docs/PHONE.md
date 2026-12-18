@@ -53,14 +53,23 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
   it starts, and every 10 minutes, the Mac rewrites the notes for whatever changed on the phone
   (`vault/catchup_sync.py`). If iCloud keeps two copies of a note (you edited it on the phone
   while the Mac rewrote it), Settings lists the copy; nothing is ever deleted for you.
-- **Egress.** Supabase's free plan meters every byte the database sends back (5.5 GB a month), and
-  the Mac reads the same database too. So the calls made over and over read only small columns:
-  the menu's `/api/pulse` (every 5 minutes while the app is in view), `/api/status`, the tick and
-  the Mac's catch-up (`tests/test_query_budget.py` checks the first two never fetch answers or
-  question text). Supabase's Usage page shows the month so far.
+- **Egress.** Supabase's free plan meters every byte the database sends back (5 GB a month), and
+  the Mac reads the same database too. Going over never costs money on the free plan, but Supabase
+  restricts the project until the next month (the phone and the Mac stop reaching your data), and
+  it allows only one month's grace. So:
+  - What's asked over and over reads only small columns, or nothing when nothing changed: the
+    menu's `/api/pulse`, `/api/status`, the preparation poll, the tick, and the Mac's catch-up
+    (which redoes only what the phone changed).
+  - What doesn't change is read once and kept in the app: the curriculum's topics
+    (`engine/graph.py`), the question bank's wording (`llm/generate.load_bank`), past study days.
+  - During a session the topic note is rewritten after each answer; Mistakes and the dashboard every
+    five minutes and when the session ends.
+  - `tests/test_egress_budget.py` replays a day (`db/egress.py`) and fails when it reads too much.
+    `uv run python scripts/egress_profile.py` shows where a day's bytes go, on a copy of your
+    latest backup. Supabase's Usage page shows the month so far.
 - **Backups.** Supabase's free tier has none to download, so the Mac snapshots the database
-  daily into `data/backups/tutor-YYYYMMDD.db` (two weeks, plus six month-starts). Any snapshot
-  is a database the Mac can run on.
+  every three days into `data/backups/tutor-YYYYMMDD.db` (two weeks, plus six month-starts; not
+  daily, as each copy reads the whole database). Any snapshot is a database the Mac can run on.
 
 ## Setting it up
 

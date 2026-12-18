@@ -2,11 +2,13 @@
 
 Only the Mac writes the Obsidian vault; the phone's deployment changes the shared database. So
 the Mac, when it starts and every ten minutes while it runs, rewrites the notes for whatever
-changed since it last looked: topics with new answers, reviews, levels learned or notes, their
-tracks and concepts, the mistakes list, the dashboard, and the study log of each session that
-ended. A watermark (setting vault_sync) remembers how far it got; ids come from the database's
-own counters, so the two machines' clocks don't matter. Notes that come out the same aren't
-rewritten (writer._unstamped), so this is cheap when nothing changed.
+changed on the phone since it last looked: topics answered in phone sessions or with notes edited,
+their tracks and concepts, the mistakes list, the dashboard, and the study log of each phone
+session that ended. The Mac's own answers and sessions aren't redone: it wrote their notes as they
+happened, and redoing them reads megabytes from the shared database (Supabase meters it). A
+watermark (setting vault_sync) remembers how far it got; ids come from the database's own counters,
+so the two machines' clocks don't matter. Notes that come out the same aren't rewritten
+(writer._unstamped), so this is cheap when nothing changed.
 """
 
 import logging
@@ -20,6 +22,9 @@ from swe_tutor.db.models import Attempt, Item, LearnerNote, ProgressEvent, Revie
 from swe_tutor.db.settings_store import get_setting, set_setting
 
 log = logging.getLogger(__name__)
+
+# The phone's sessions: only it makes them (api/pocket.py).
+PHONE = "pocket"
 
 # Times (note edits, session ends) are re-checked this far back, for clocks a little apart.
 OVERLAP = timedelta(minutes=5)
@@ -51,12 +56,21 @@ def run(db: Session) -> dict[str, int]:
         set_setting(db, "vault_sync", current)  # first run: the vault already shows everything up to now
         return {}
 
+    # Reviews and levels learned come with an answer, so a phone answer brings its topic.
     topics = set(db.scalars(select(Item.topic_id).join(Attempt, Attempt.item_id == Item.id)
-                            .where(Attempt.id > mark["attempt_id"])))
-    topics |= set(db.scalars(select(ReviewLog.topic_id).where(ReviewLog.id > mark["review_log_id"])))
-    topics |= set(db.scalars(select(ProgressEvent.topic_id).where(ProgressEvent.id > mark["progress_event_id"])))
-    topics |= set(db.scalars(select(LearnerNote.topic_id).where(LearnerNote.updated_at >= _since(mark, "at"))))
-    ended = list(db.scalars(select(StudySession).where(StudySession.ended_at >= _since(mark, "at"))))
+                            .join(StudySession, StudySession.id == Attempt.session_id)
+                            .where(Attempt.id > mark["attempt_id"], StudySession.kind == PHONE)))
+    # Times are re-checked OVERLAP back, so what the last run already did is skipped by id.
+    edited = {(i, str(at)): t for i, t, at in db.execute(select(LearnerNote.id, LearnerNote.topic_id, LearnerNote.updated_at)
+                                                       .where(LearnerNote.updated_at >= _since(mark, "at")))}
+    current["notes"] = sorted(f"{i}@{at}" for i, at in edited)
+    done = set(mark.get("notes", []))
+    topics |= {t for (i, at), t in edited.items() if f"{i}@{at}" not in done}
+    ended_ids = list(db.scalars(select(StudySession.id).where(StudySession.ended_at >= _since(mark, "at"),
+                                                              StudySession.kind == PHONE)))
+    current["sessions"] = ended_ids
+    new_ids = [i for i in ended_ids if i not in set(mark.get("sessions", []))]
+    ended = list(db.scalars(select(StudySession).where(StudySession.id.in_(new_ids)))) if new_ids else []
     if not topics and not ended:
         set_setting(db, "vault_sync", current)
         return {"topics": 0, "sessions": 0}

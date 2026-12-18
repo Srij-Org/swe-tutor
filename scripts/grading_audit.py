@@ -9,8 +9,10 @@ The Claude Code session fills in its own judgement of each; --summarise compares
 stored marking and simulates candidate scoring rules (llm/grading_audit.py), writing a summary
 (.md) beside the report.
 
-It reads the app's own database (TUTOR_DATABASE_URL from .env, else data/tutor.db), or --database
-PATH_OR_URL, never migrates it and never writes it. The database address is never printed.
+It reads the app's own database, or while that's the shared one (TUTOR_DATABASE_URL in .env) its
+latest backup in data/backups, to spare Supabase's monthly egress: --live reads the shared one, and
+--database PATH_OR_URL any other. It never migrates and never writes it. The database address is
+never printed.
 """
 
 import argparse
@@ -19,22 +21,24 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from swe_tutor.config import get_settings
 from swe_tutor.db.base import init_engine, session_scope
-from swe_tutor.db.snapshot import backups_dir
+from swe_tutor.db.snapshot import backups_dir, reading_source
 from swe_tutor.llm import grading_audit
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--database", help="a SQLite file or database URL (default: the app's own)")
+    parser.add_argument("--live", action="store_true", help="read the shared database, not its latest backup")
     parser.add_argument("--last", type=int, default=40, help="how many recent answers to export (default 40)")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--export", action="store_true", help="write the answers to re-judge")
     action.add_argument("--summarise", type=Path, metavar="REPORT", help="summarise a filled-in report")
     args = parser.parse_args()
 
-    init_engine(args.database or get_settings().db_url, migrate=False)
+    source, said = (args.database, "that database") if args.database else reading_source(args.live)
+    init_engine(source, migrate=False)
+    print(f"Reading {said}.")
     folder = backups_dir()
     with session_scope() as db:
         if args.export:

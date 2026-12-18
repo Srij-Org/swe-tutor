@@ -1681,7 +1681,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
     if (
         step["type"] == "lesson"
         and is_repo_track(graph.topics[step["topic_id"]].track_id)
-        and generate.cached_lesson(db, step["topic_id"], step["level"]) is None
+        and not generate.has_lesson(db, step["topic_id"], step["level"])
     ):
         # Codebase lessons come only from its bank (engine/codebase.py stock shows the gap).
         state = _state(s)
@@ -1833,7 +1833,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
     # While practising, the lesson for this level can be reopened (not in reviews: those test recall).
     has_lesson = (
         step["type"] in ("practice", "remediation")
-        and generate.cached_lesson(db, item.topic_id, item.level) is not None
+        and generate.has_lesson(db, item.topic_id, item.level)
     )
     has_notes = step["type"] in ("practice", "remediation") and bool(
         learner_notes.notes_for(db, item.topic_id, item.level)

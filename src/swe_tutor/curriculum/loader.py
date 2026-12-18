@@ -489,6 +489,10 @@ def sync_to_db(db: Session, tracks: list[TrackSpec]) -> dict[str, int]:
     db.flush()
 
     db.execute(delete(Prerequisite))  # rebuilt below; first, so a removed topic has no links left
+    db.info["curriculum_changed"] = True  # a bulk delete passes no flush: the graph's kept rows go too
+    from swe_tutor.engine.graph import forget_curriculum
+
+    forget_curriculum()
     _drop_unused_removed_topics(db, {t.id for track in tracks for t in track.topics})
     # A track that was removed or renamed, once none of its topics are left.
     for row in db.scalars(select(Track).where(Track.id.not_in([t.id for t in tracks]))):
