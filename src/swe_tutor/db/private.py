@@ -28,7 +28,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import event, select
+from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session, attributes
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -392,7 +392,14 @@ def _after_flush(session: Session, _ctx) -> None:
 
 def _fill(obj: Any, *_args) -> None:
     guard = _GUARDS.get(type(obj))
-    found = guard.loaded_ref(obj) if guard else None
+    if guard is None:
+        return
+    # A row read with only some columns (load_only): reading its marker here would load it, row by
+    # row. Its content is filled in when the marker loads (that's a refresh, which comes here too).
+    marker = getattr(guard, "marker_field", "") or getattr(guard, "text_field", "")
+    if marker and marker in inspect(obj).unloaded:
+        return
+    found = guard.loaded_ref(obj)
     if not found:
         return
     store = store_for(found[0])
@@ -401,6 +408,11 @@ def _fill(obj: Any, *_args) -> None:
         return  # not on this machine: the placeholder stays
     for field, value in content.items():
         set_committed_value(obj, field, value)
+
+
+def fill(obj: Any) -> None:
+    """Put a private row's content back, for a row whose fields were set from a plain query."""
+    _fill(obj)
 
 
 _installed = False

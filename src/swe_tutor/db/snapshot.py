@@ -1,8 +1,9 @@
 """Daily backups of the shared database, as SQLite files the Mac app can start from.
 
 Supabase's free tier keeps no backups you can download, so while the data lives there the Mac
-copies it into data/backups/tutor-YYYYMMDD.db once a day (keeping two weeks of days and six
-months of month-starts). To roll back: stop the app, copy a snapshot to data/tutor.db and remove
+copies it into data/backups/tutor-YYYYMMDD.db every three days (keeping two weeks of them and six
+months of month-starts). Each copy reads the whole database, which Supabase's free plan meters as
+egress, so not daily. To roll back: stop the app, copy a snapshot to data/tutor.db and remove
 TUTOR_DATABASE_URL from .env.
 """
 
@@ -21,7 +22,7 @@ log = logging.getLogger(__name__)
 
 KEEP_DAYS = 14
 KEEP_MONTHS = 6
-EVERY = timedelta(hours=20)  # once a day, whenever the app happens to be running
+EVERY = timedelta(days=3) - timedelta(hours=4)  # every three days, whenever the app happens to be running
 
 
 def export_sqlite(engine: Engine, path: Path) -> Path:
@@ -51,6 +52,23 @@ def _day(path: Path) -> date | None:
         return datetime.strptime(path.stem.removeprefix("tutor-"), "%Y%m%d").date()
     except ValueError:
         return None
+
+
+def newest() -> Path | None:
+    """The latest backup, if there is one."""
+    folder = backups_dir()
+    return max((p for p in folder.glob("tutor-*.db") if _day(p)), key=_day, default=None) if folder.exists() else None
+
+
+def reading_source(live: bool = False) -> tuple[Path | str, str]:
+    """(database, what to say about it) for a script that only reads: the latest backup when the
+    data is on the shared database, as reading that whole database spends Supabase's free egress."""
+    from swe_tutor.config import get_settings
+
+    url = get_settings().db_url
+    if live or database_url(url).startswith("sqlite") or (backup := newest()) is None:
+        return url, "the app's own database"
+    return backup, f"the backup of {_day(backup):%d %B %Y} (--live reads the live database instead)"
 
 
 def prune(folder: Path, today: date) -> list[Path]:

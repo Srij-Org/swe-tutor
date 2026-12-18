@@ -46,6 +46,10 @@ def engine_options(url: str, serverless: bool = False) -> dict[str, Any]:
     if make_url(url).get_backend_name() == "sqlite":
         # A generous busy timeout: concurrent requests (e.g. background question preparation) wait for each other.
         kwargs: dict[str, Any] = {"connect_args": {"check_same_thread": False, "timeout": 30}}
+        from swe_tutor.db import metrics
+
+        if metrics.count_sqlite_bytes():
+            kwargs["connect_args"]["factory"] = metrics.CountingConnection
         if url == "sqlite://":
             from sqlalchemy.pool import StaticPool
 
@@ -75,6 +79,11 @@ def init_engine(target: Path | str, migrate: bool = True, serverless: bool = Fal
     from swe_tutor.db import metrics
 
     metrics.watch(_engine)
+    from swe_tutor.engine.graph import forget_curriculum
+    from swe_tutor.llm.generate import forget_bank_text
+
+    forget_curriculum()  # the graph's kept rows, and the questions' kept wording, were another database's
+    forget_bank_text()
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 
     from swe_tutor.db import models  # noqa: F401  (registers tables)

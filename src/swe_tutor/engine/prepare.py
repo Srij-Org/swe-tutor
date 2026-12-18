@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -89,6 +89,7 @@ class Preparer:
         self._paused_until = 0.0
         self._blocked_until = 0.0
         self.last_error: str | None = None
+        self.finished = 0  # jobs run so far: what's ready changes only when one finishes
 
     # ------------------------------------------------------------ queue
 
@@ -149,9 +150,12 @@ class Preparer:
     # ------------------------------------------------------------ running jobs
 
     def _run(self, job: Job) -> None:
+        from swe_tutor.db import metrics
+
         retry = False
         try:
-            job.fn()
+            with metrics.source(f"job:{job.key[0]}"):
+                job.fn()
             self.last_error = None
         except RateLimited as e:
             log.info("rate limited while preparing %s; pausing", job.key)
@@ -171,6 +175,7 @@ class Preparer:
             log.exception("preparing %s failed", job.key)
         finally:
             with self._cv:
+                self.finished += 1
                 ev = self._running.pop(job.key, None)
             if ev is not None:
                 ev.set()
@@ -248,6 +253,8 @@ class Preparer:
             self._running.clear()
             self._paused_until = self._blocked_until = 0.0
         self.last_error = None
+        _STATUS_CACHE.clear()
+        _code_explained.clear()  # (lesson ids are another database's)
 
     def unblock(self) -> None:
         """Try again now (e.g. after the API key or credits were fixed)."""
@@ -383,11 +390,11 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
         if step["topic_id"] not in graph.topics:
             continue
         if step["type"] == "lesson":
-            stored = generate.cached_lesson(db, step["topic_id"], step["level"], since=step.get("reteach"))
-            if (stored is not None and stored.id not in _code_notes_gave_up
-                    and code_notes.lesson_unexplained(stored.content)):  # from before code notes
-                wanted.setdefault(code_notes_key(stored.id), Need("code_notes", step["topic_id"], step["level"], pos,
-                                                                   lesson_id=stored.id))
+            lesson_id = generate.latest_lesson_id(db, step["topic_id"], step["level"], since=step.get("reteach"))
+            if lesson_id is not None and lesson_id not in _code_notes_gave_up and not _explained(db, lesson_id):
+                # from before code notes
+                wanted.setdefault(code_notes_key(lesson_id), Need("code_notes", step["topic_id"], step["level"], pos,
+                                                                  lesson_id=lesson_id))
         if is_repo_track(graph.topics[step["topic_id"]].track_id):
             continue  # a codebase's questions and lessons all come from its bank, never written here
         if step.get("resource_id") and not step.get("item_id"):
@@ -425,7 +432,7 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
             if len(generate.unseen_resource_items(db, need.resource_id, exclude)) < need.want:
                 missing.append(need)
         elif need.kind == "lesson":
-            if generate.cached_lesson(db, need.topic_id, need.level, since=need.since) is None:
+            if not generate.has_lesson(db, need.topic_id, need.level, since=need.since):
                 missing.append(need)
         elif need.kind == "retest":
             if not generate.retest_item_ids(db, need.attempt_id, exclude):
@@ -458,7 +465,7 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             out.append(stock[key] > 0)
             stock[key] -= 1
         elif step["type"] == "lesson":
-            out.append(generate.cached_lesson(db, step["topic_id"], step["level"], since=step.get("reteach")) is not None)
+            out.append(generate.has_lesson(db, step["topic_id"], step["level"], since=step.get("reteach")))
         elif step["type"] == "retest" and not step.get("item_id"):
             out.append(bool(generate.retest_item_ids(db, step["of"], exclude)))
         elif step["type"] == "build" and not step.get("item_id"):
@@ -511,7 +518,7 @@ def _write_lesson(need: Need) -> None:
     from swe_tutor.vault.notes import read_my_notes
 
     with session_scope() as db:
-        if generate.cached_lesson(db, need.topic_id, need.level, since=need.since) is not None:
+        if generate.has_lesson(db, need.topic_id, need.level, since=need.since):
             return
         graph = load_graph(db)
         notes = read_my_notes(graph.topics[need.topic_id])
@@ -520,6 +527,24 @@ def _write_lesson(need: Need) -> None:
 
 
 _code_notes_gave_up: set[int] = set()  # lessons whose code notes came back not matching their code
+# Lessons found fully explained: reading each again after every step, just to ask, was megabytes a
+# session from the shared database. Editing a lesson (the ORM) asks again.
+_code_explained: set[int] = set()
+
+
+def _explained(db: Session, lesson_id: int) -> bool:
+    if lesson_id in _code_explained:
+        return True
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None or code_notes.lesson_unexplained(lesson.content):
+        return False
+    _code_explained.add(lesson_id)
+    return True
+
+
+@event.listens_for(Session, "before_flush")
+def _lessons_edited(session: Session, _ctx, _instances) -> None:
+    _code_explained.difference_update(o.id for o in (*session.dirty, *session.deleted) if isinstance(o, Lesson))
 
 
 def _write_code_notes(lesson_id: int) -> None:
@@ -734,25 +759,50 @@ def prepare_planned() -> int:
     return _run_in_cloud(queued)
 
 
+# The page asks status every few seconds while a session is being prepared, and working it out reads
+# the session's questions (about a megabyte from the shared database). It's the same answer until a
+# preparation job finishes or something new is written or answered, so it's kept that long (and at
+# most STATUS_FRESH_S, as which reviews are due moves with the clock).
+STATUS_FRESH_S = 120
+_STATUS_CACHE: dict[tuple, tuple[float, dict[str, Any]]] = {}
+
+
 def status(session_id: int | None = None) -> dict[str, Any]:
     """How prepared the given session (or, without one, the planned session) is."""
-    from swe_tutor.engine.session import session_item_ids
-    from swe_tutor.llm import batch
+    from sqlalchemy import func
+
+    from swe_tutor.db.models import Item
 
     out = preparer.status()
     with session_scope() as db:
-        graph = load_graph(db)
-        s = db.get(StudySession, session_id) if session_id is not None else None
-        if s is not None and s.ended_at is None:
-            steps, exclude = session_steps(graph, s), session_item_ids(s)
-            out["kind"] = s.kind
-        else:
-            steps, exclude = planned_steps(db, graph), set()
-            out["kind"] = "planned"
-        ready = readiness(db, graph, steps, exclude)
-        out.update(ready_steps=sum(ready), total_steps=len(steps), next_ready=bool(ready) and ready[0],
-                   overnight=batch.recently_collected(db), batch_pending=batch.pending(db))
+        newest = db.execute(select(*(select(func.max(m.id)).scalar_subquery() for m in (Item, Lesson, Attempt)))).one()
+        key = (session_id, scope.requested(), preparer.finished, *newest)
+        hit = _STATUS_CACHE.get(key)
+        if hit is None or time.monotonic() - hit[0] > STATUS_FRESH_S:
+            hit = (time.monotonic(), _status_of(db, session_id))
+            _STATUS_CACHE.clear()  # only the latest is asked again
+            _STATUS_CACHE[key] = hit
+        out.update(hit[1])
     out["preparing"] = out["queued"] + out["running"] > 0
+    return out
+
+
+def _status_of(db: Session, session_id: int | None) -> dict[str, Any]:
+    from swe_tutor.engine.session import session_item_ids
+    from swe_tutor.llm import batch
+
+    out: dict[str, Any] = {}
+    graph = load_graph(db)
+    s = db.get(StudySession, session_id) if session_id is not None else None
+    if s is not None and s.ended_at is None:
+        steps, exclude = session_steps(graph, s), session_item_ids(s)
+        out["kind"] = s.kind
+    else:
+        steps, exclude = planned_steps(db, graph), set()
+        out["kind"] = "planned"
+    ready = readiness(db, graph, steps, exclude)
+    out.update(ready_steps=sum(ready), total_steps=len(steps), next_ready=bool(ready) and ready[0],
+               overnight=batch.recently_collected(db), batch_pending=batch.pending(db))
     return out
 
 

@@ -144,6 +144,27 @@ def test_snapshots_keep_two_weeks_and_six_month_starts(tmp_path):
     assert len(months) <= 6 and len(kept) == len(recent) + len(months)
 
 
+def test_scripts_that_only_read_use_the_latest_backup_of_a_shared_database(tmp_path, monkeypatch):
+    from swe_tutor.config import get_settings
+    from swe_tutor.db.snapshot import reading_source
+
+    backups = tmp_path / "backups"
+    monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    assert reading_source()[0] == get_settings().db_url  # a local file costs nothing to read
+    shared = "postgresql://someone@example.com/db"
+    monkeypatch.setenv("TUTOR_DATABASE_URL", shared)
+    get_settings.cache_clear()
+    assert reading_source()[0] == shared  # nothing else to read
+    backups.mkdir()
+    for name in ("tutor-20261201.db", "tutor-20261217.db", "tutor-20261217.db.partial", "pre-open-book-1.db"):
+        (backups / name).write_text("x")
+    source, said = reading_source()
+    assert source == backups / "tutor-20261217.db" and "17 December 2026" in said
+    assert reading_source(live=True)[0] == shared
+    get_settings.cache_clear()
+
+
 def test_json_lookups_are_portable(db):
     """Re-tests and build tasks are found through JSON fields, written without SQLite's json_extract."""
     from swe_tutor.db.models import Item

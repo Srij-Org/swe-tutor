@@ -1,16 +1,20 @@
 """Generating questions and lessons, with mechanical validation of what Claude produces."""
 
+import copy
 import json
 import logging
 import random
 import re
+import threading
+import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import func, select, tuple_
-from sqlalchemy.orm import Session
-from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy import and_, event, func, inspect, or_, select, tuple_
+from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm.attributes import flag_modified, set_committed_value
 
 from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
@@ -903,6 +907,64 @@ def similarity(a: set[str], b: set[str]) -> float:
 Bank = dict[tuple[str, int], tuple[list[Item], set[int]]]
 
 
+# A session's preparation looks at every question of every step still ahead, after every step, and
+# picking among them reads their wording and data: megabytes a session from the shared database
+# (Supabase meters it). A question's wording doesn't change once written, so it's read once and kept
+# here (as stored: a private codebase's placeholder is filled in each time). An edit through the ORM
+# forgets that question; BANK_TEXT_FRESH_S passing forgets them all (for edits from elsewhere).
+BANK_TEXT_FRESH_S = 3600
+_bank_text: dict[int, tuple[str, Any]] = {}
+_bank_text_since = [time.monotonic()]
+_bank_text_lock = threading.Lock()
+
+
+def forget_bank_text(ids: list[int] | None = None) -> None:
+    with _bank_text_lock:
+        if ids is None:
+            _bank_text.clear()
+            _bank_text_since[0] = time.monotonic()
+        for i in ids or []:
+            _bank_text.pop(i, None)
+
+
+def _with_text(db: Session, items: list[Item]) -> None:
+    """Fill in the questions' prompt and data (deferred in their query): kept, or read once."""
+    from swe_tutor.db import private
+
+    if time.monotonic() - _bank_text_since[0] > BANK_TEXT_FRESH_S:
+        forget_bank_text()
+    todo = [i for i in items if {"prompt", "data"} & inspect(i).unloaded]
+    with _bank_text_lock:
+        missing = [i.id for i in todo if i.id not in _bank_text]
+    if missing:
+        rows = {i: (p, d) for i, p, d in db.execute(select(Item.id, Item.prompt, Item.data).where(Item.id.in_(missing)))}
+        with _bank_text_lock:
+            _bank_text.update(rows)
+    with _bank_text_lock:
+        text = {i.id: _bank_text.get(i.id) for i in todo}
+    for item in todo:
+        if text[item.id] is None:
+            continue  # gone since: its own load reads it
+        prompt, data = text[item.id]
+        set_committed_value(item, "prompt", prompt)
+        set_committed_value(item, "data", copy.deepcopy(data))  # its own: an edit never reaches the kept one
+        private.fill(item)
+
+
+@event.listens_for(Session, "before_flush")
+def _forget_edited(session: Session, _ctx, _instances) -> None:
+    edited = [o.id for o in (*session.dirty, *session.deleted) if isinstance(o, Item) and o.id is not None]
+    if edited:
+        forget_bank_text(edited)
+        session.info.setdefault("edited_items", []).extend(edited)
+
+
+@event.listens_for(Session, "after_commit")
+def _forget_committed(session: Session) -> None:
+    if edited := session.info.pop("edited_items", None):
+        forget_bank_text(edited)  # another request may have kept the old wording before the commit
+
+
 def load_bank(db: Session, pairs: set[tuple[str, int]]) -> Bank:
     """The live questions for many (topic, level)s and which of them you've answered, in two
     queries (not two per level: on the shared database each query is a round trip)."""
@@ -911,7 +973,9 @@ def load_bank(db: Session, pairs: set[tuple[str, int]]) -> Bank:
         return bank
     # Interview questions belong to their application's drills (engine/interview.py), not the bank.
     items = list(db.scalars(select(Item).where(tuple_(Item.topic_id, Item.level).in_(list(pairs)),
-                                               Item.retired.is_(False), Item.application_id.is_(None))))
+                                               Item.retired.is_(False), Item.application_id.is_(None))
+                            .options(defer(Item.prompt), defer(Item.data))))
+    _with_text(db, items)
     for i in items:
         bank[(i.topic_id, i.level)][0].append(i)
     by_id = {i.id: i for i in items}
@@ -1129,11 +1193,16 @@ def write_retest(db: Session, graph: Graph, attempt: Attempt) -> list[Item]:
 
 def build_items(db: Session, topics: list[str], exclude: set[int] | None = None) -> list[Item]:
     """Build tasks written for this set of topics that you haven't answered yet."""
-    rows = [i for i in db.scalars(select(Item).where(Item.kind == "code", Item.retired.is_(False),
-                                                    Item.data["build_topics"].as_string().is_not(None)))
-            if i.data.get("build_topics") == topics]
-    answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_([r.id for r in rows]))))
-    return [r for r in rows if r.id not in answered and r.id not in (exclude or set())]
+    # Which tasks are for these topics, from that one field (each task's text is kilobytes, and this
+    # is asked after every step); then the tasks themselves.
+    ids = [i for i, for_topics in db.execute(select(Item.id, Item.data["build_topics"]).where(
+        Item.kind == "code", Item.retired.is_(False), Item.data["build_topics"].as_string().is_not(None)))
+        if for_topics == topics]
+    if not ids:
+        return []
+    answered = set(db.scalars(select(Attempt.item_id).where(Attempt.item_id.in_(ids))))
+    left = [i for i in ids if i not in answered and i not in (exclude or set())]
+    return list(db.scalars(select(Item).where(Item.id.in_(left)).order_by(Item.id))) if left else []
 
 
 def build_request(db: Session, graph: Graph, topics: list[str]) -> str:
@@ -1333,6 +1402,28 @@ def cached_lesson(db: Session, topic_id: str, level: int, any_format: bool = Fal
         if any_format or lesson.content.get("parts"):
             return lesson
     return None
+
+
+def latest_lesson_id(db: Session, topic_id: str, level: int, since: str | None = None) -> int | None:
+    """The id of the lesson cached_lesson would find, without reading it (a lesson is tens of
+    kilobytes, and this is asked of every step after every step)."""
+    parts, private = Lesson.content["parts"].as_string(), Lesson.content["private"].as_string()
+    q = select(Lesson.id, private).where(Lesson.topic_id == topic_id, Lesson.level == level,
+                                         or_(and_(parts.is_not(None), parts != "[]"), private.is_not(None)))
+    if since:
+        q = q.where(Lesson.created_at > datetime.fromisoformat(since))
+    found = db.execute(q.order_by(Lesson.created_at.desc()).limit(1)).first()
+    if found is None:
+        return None
+    if found[1] is not None:  # a private codebase's: its content, on this Mac only, says which
+        lesson = cached_lesson(db, topic_id, level, since=since)
+        return lesson.id if lesson is not None else None
+    return found[0]
+
+
+def has_lesson(db: Session, topic_id: str, level: int, since: str | None = None) -> bool:
+    """Whether cached_lesson would find one, without reading it."""
+    return latest_lesson_id(db, topic_id, level, since=since) is not None
 
 
 def lesson_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int, notes: str = "",

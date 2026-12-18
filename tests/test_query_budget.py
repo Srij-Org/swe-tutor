@@ -26,7 +26,8 @@ BUDGETS = {
     # lapse counts, the un-flagged setting: engine/hard.py); +2 fixed: recent tracing answers and the
     # beliefs of planned reviews (session.tracing_steps, prove_written); +1 fixed: due misconception
     # checks (engine/misconceptions.py); +1 fixed: load_graph reads the shelved tracks and parked topics.
-    "/api/prepare/status": 36,
+    # +1 fixed: the newest question, lesson and answer, to reuse the last answer when nothing changed.
+    "/api/prepare/status": 37,
     "/api/leetcode": 8,  # mastery, problems, recommended, due, and load_graph (what opens locked sets)
     "/api/lesson-suggestions": 8,  # load_graph, levels known, and the suggestions
     "/api/curriculum/added": 2,  # which added topics are in use, in one query however many there are

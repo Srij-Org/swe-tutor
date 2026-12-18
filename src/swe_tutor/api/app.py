@@ -124,7 +124,7 @@ def startup() -> None:
         prepare.preparer.every(600, ("collect-batches",), batch.collect_batches)
         from swe_tutor.db.snapshot import snapshot_if_due
 
-        # The shared database's daily backup, as a SQLite file on this Mac (checked hourly).
+        # The shared database's backup every three days, as a SQLite file on this Mac (checked hourly).
         prepare.preparer.every(3600, ("snapshot",), snapshot_if_due)
         from swe_tutor.vault import catchup_sync
 
@@ -161,10 +161,11 @@ def _setup_obsidian(vault) -> None:
 
 
 def _sync_vault() -> None:
+    from swe_tutor.db import metrics
     from swe_tutor.vault.notes import sync_all
 
     try:
-        with session_scope() as db:
+        with metrics.source("startup:vault-sync"), session_scope() as db:
             counts = sync_all(db)
         log.info("vault synced: %s", counts)
     except Exception:
@@ -179,7 +180,10 @@ async def lifespan(_app: FastAPI):
         cloud_app.startup()
         yield
         return
-    startup()
+    from swe_tutor.db import metrics
+
+    with metrics.source("startup"):
+        startup()
     yield
     prepare.preparer.stop()
 
@@ -195,11 +199,12 @@ def create_app() -> FastAPI:
     async def query_cost(request: Request, call_next):
         from swe_tutor.db import metrics
 
-        with metrics.counting() as cost:
+        with metrics.counting() as cost, metrics.source(metrics.route_label(request.method, request.url.path)):
             response = await call_next(request)
         if request.url.path.startswith("/api/"):
             response.headers["X-DB-Queries"] = str(cost.queries)
             response.headers["X-DB-Ms"] = f"{cost.ms:.0f}"
+            response.headers["X-DB-Bytes"] = str(cost.bytes)
             if cost.queries > SLOW_PAGE_QUERIES:
                 log.info("%s %s: %d queries, %.0f ms in the database", request.method, request.url.path,
                          cost.queries, cost.ms)

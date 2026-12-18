@@ -135,6 +135,17 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 (`capabilities.CLOUD_ROUTES`); it never runs code, writes the vault or migrates. So:
 - Portable SQL only: JSON fields through `Item.data["key"].as_...()`, booleans bound, ordering explicit.
 - Pages keep a fixed query count (`tests/test_query_budget.py`): on Postgres each query is a round trip.
+- **Every byte read is metered** (Supabase free plan: 5 GB a month, docs/PHONE.md "Egress"; it was
+  exceeded in Nov and Dec 2026). Anything on a timer, at start-up, on every page or after every answer
+  reads only the columns it needs (never whole `Attempt`/`Item`/`Lesson`/`StudySession` rows to count,
+  list or check existence: `stats.light_answers`, `generate.latest_lesson_id`), or skips when nothing
+  changed. `tests/test_egress_budget.py` replays a day and fails if it reads too much: fix the read
+  rather than raise its budget, and check big changes with `scripts/egress_profile.py`.
+- Scripts and agents read a backup in `data/backups/`, not the shared database
+  (`snapshot.reading_source`; `--live` only when asked).
+- Rows kept in process (`graph._curriculum`, `generate._bank_text`) are forgotten by ORM flushes: change
+  topics, tracks, prerequisites and questions through the ORM, or call their `forget_...` after a bulk
+  statement.
 - Phone reviews are `review` steps with `phone: True` in `pocket` sessions; their questions pass
   `generate.phone_fit`.
 - Deploys are by hand (`vercel deploy --prod`). When a migration has landed, restart the Mac app

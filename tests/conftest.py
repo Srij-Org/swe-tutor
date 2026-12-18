@@ -41,6 +41,9 @@ def offline(request, monkeypatch, tmp_path):
     get_settings.cache_clear()
     llm.reset()
     preparer.reset()
+    from swe_tutor.vault import notes
+
+    notes._summaries_written.clear()  # each test's answers rewrite Mistakes and the dashboard afresh
     yield
     from swe_tutor.db import private
 

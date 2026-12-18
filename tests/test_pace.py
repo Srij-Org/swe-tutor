@@ -3,6 +3,7 @@ that won't settle rests and comes back with a new lesson, coding answers can't u
 and questions move to concepts not yet asked."""
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from swe_tutor.db.models import Attempt, Item, Lesson, ProgressEvent, StudySession
 from swe_tutor.engine import mastery, pace
@@ -334,3 +335,25 @@ def test_answers_added_to_the_rejudged_file_later_are_applied_and_earlier_ones_l
     rescore.run_once(db, None, rejudged=judged)
     assert later.score == 0.925 and later.feedback["verdict"] == "correct"
     assert done.score == 0.925 and [p["met"] for p in done.feedback["points"]] == ["yes", "mostly"]
+
+
+def test_has_lesson_agrees_with_cached_lesson_without_reading_lessons(db, monkeypatch):
+    since = (NOW - timedelta(days=4)).isoformat()
+
+    def agree(topic, level, since=None):
+        return generate.has_lesson(db, topic, level, since) == (generate.cached_lesson(db, topic, level, since=since) is not None)
+
+    db.add_all([
+        Lesson(topic_id="tool-shell", level=1, style="worked", content={"text": "before lessons came in parts"}),
+        Lesson(topic_id="tool-shell", level=2, style="worked", content={"parts": []}),
+        Lesson(topic_id="tool-shell", level=3, style="worked", content={"parts": [{}]}, created_at=NOW - timedelta(days=5)),
+    ])
+    db.flush()
+    for level in (1, 2, 3, 4):
+        assert agree("tool-shell", level) and agree("tool-shell", level, since)
+    assert generate.has_lesson(db, "tool-shell", 3) and not generate.has_lesson(db, "tool-shell", 3, since)
+    # A private codebase's lesson is a placeholder in the shared database: its content decides.
+    db.add(Lesson(topic_id="py-loops", level=1, style="worked", content={"private": "secret", "ref": "lesson-1"}))
+    db.flush()
+    monkeypatch.setattr(generate, "cached_lesson", lambda db, t, lvl, **kw: SimpleNamespace(id=7) if t == "py-loops" else None)
+    assert generate.has_lesson(db, "py-loops", 1)

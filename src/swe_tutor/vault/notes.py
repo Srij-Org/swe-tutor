@@ -24,12 +24,13 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import frontmatter
 import yaml
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, load_only, object_session
+from sqlalchemy.orm import Session, load_only, object_session, selectinload
 
 from swe_tutor import scope
 from swe_tutor.config import get_settings
@@ -568,33 +569,58 @@ def _topic_qa(chat: list[ChatMessage]) -> str:
 
 @dataclass
 class Mistake:
-    attempt: Attempt
+    attempt: Attempt  # from find_mistakes, only its light columns: see with_content
     fixed_at: datetime | None  # when that topic's level was next answered right
+    misconceptions: list[str] | None = None  # None: read them from the answer's feedback
+
+    @property
+    def beliefs(self) -> list[str]:
+        if self.misconceptions is not None:
+            return self.misconceptions
+        return self.attempt.feedback.get("misconceptions", [])
+
+
+# What find_mistakes reads of every answer: never its text or the question's. They're read only for
+# the few mistakes a note shows (with_content), as every answer's would be megabytes from the shared
+# database on each refresh (Supabase meters it: docs/PHONE.md "Egress").
+_MISTAKE_COLUMNS = (Attempt.id, Attempt.item_id, Attempt.created_at, Attempt.score, Attempt.dont_know,
+                    Attempt.context, Attempt.confidence, Attempt.discounted)
 
 
 def find_mistakes(db: Session, topic_id: str | None = None) -> list[Mistake]:
     """Wrong and partly right answers, newest first. "Don't know" in a diagnostic isn't a mistake:
-    it only says the topic is still ahead."""
+    it only says the topic is still ahead. Their answers carry only light columns (the rest loads
+    when read; with_content loads it for a list in one query)."""
     # Interview answers are kept in their application's note (Interviews/), with the exchange.
-    stmt = (select(Attempt).join(Item).where(Attempt.discounted.is_(False), Item.application_id.is_(None))
-            .order_by(Attempt.created_at))
+    stmt = (select(Attempt, Attempt.feedback["unfamiliar"].as_boolean(), Attempt.feedback["misconceptions"])
+            .join(Item).where(Attempt.discounted.is_(False), Item.application_id.is_(None))
+            .options(load_only(*_MISTAKE_COLUMNS), selectinload(Attempt.item).load_only(Item.id, Item.topic_id, Item.level))
+            .order_by(Attempt.created_at, Attempt.id))
     if topic_id is not None:
         stmt = stmt.where(Item.topic_id == topic_id)
-    attempts = list(db.scalars(stmt))
+    rows = list(db.execute(stmt))
     hidden = private_topics(db)  # a private codebase's answers stay in the app
-    attempts = [a for a in attempts if a.item.topic_id not in hidden] if hidden else attempts
+    rows = [r for r in rows if r[0].item.topic_id not in hidden] if hidden else rows
     rights: dict[tuple[str, int], list[datetime]] = {}
-    for a in attempts:
+    for a, _, _ in rows:
         if a.score >= RIGHT:
             rights.setdefault((a.item.topic_id, a.item.level), []).append(a.created_at)
     out = []
-    for a in attempts:
-        if (a.score >= RIGHT or (a.dont_know and a.context == "diagnostic") or a.feedback.get("unfamiliar")
-                or a.context == "pretest"):
+    for a, unfamiliar, beliefs in rows:
+        if a.score >= RIGHT or (a.dont_know and a.context == "diagnostic") or unfamiliar or a.context == "pretest":
             continue  # a diagnostic "don't know", "New to me" or a question before the lesson: a gap, not a mistake
         later = [t for t in rights.get((a.item.topic_id, a.item.level), []) if t > a.created_at]
-        out.append(Mistake(a, min(later) if later else None))
+        out.append(Mistake(a, min(later) if later else None, list(beliefs or [])))
     return out[::-1]
+
+
+def with_content(db: Session, mistakes: list[Mistake]) -> list[Mistake]:
+    """Load the answers' and questions' text for these mistakes (the ones a note shows), in one query."""
+    ids = [m.attempt.id for m in mistakes]
+    if ids:
+        list(db.scalars(select(Attempt).where(Attempt.id.in_(ids)).options(selectinload(Attempt.item))
+                        .execution_options(populate_existing=True)))
+    return mistakes
 
 
 def current_misconceptions(mistakes: list[Mistake]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
@@ -611,10 +637,8 @@ def current_misconceptions(mistakes: list[Mistake]) -> tuple[list[tuple[str, str
                 seen.append(words)
         return kept
 
-    still = [(mc, m.attempt.item.topic_id) for m in mistakes if m.fixed_at is None
-             for mc in m.attempt.feedback.get("misconceptions", [])]
-    fixed = [(mc, m.attempt.item.topic_id) for m in mistakes if m.fixed_at is not None
-             for mc in m.attempt.feedback.get("misconceptions", [])]
+    still = [(mc, m.attempt.item.topic_id) for m in mistakes if m.fixed_at is None for mc in m.beliefs]
+    fixed = [(mc, m.attempt.item.topic_id) for m in mistakes if m.fixed_at is not None for mc in m.beliefs]
     seen: list[set[str]] = []
     still = merged(still, seen)
     return still, merged(fixed, seen)  # a belief still showing elsewhere isn't put right
@@ -665,6 +689,10 @@ def write_mistakes_note(db: Session, graph: Graph, vault: Vault | None = None) -
         for m in sorted(open_, key=lambda m: (m.attempt.confidence or 0) < 3):
             by_topic.setdefault(m.attempt.item.topic_id, []).append(m)
         shown = 0
+        listed: list[Mistake] = []
+        for ms in by_topic.values():
+            listed += ms[:MISTAKES_SHOWN - len(listed)]
+        with_content(db, listed)
         for topic_id, ms in by_topic.items():
             if shown >= MISTAKES_SHOWN:
                 break
@@ -1124,11 +1152,12 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     statuses = topic_statuses(db, graph)
     week_ago = now - timedelta(days=7)
     mine = select(Item.id).where(Item.topic_id.in_(list(graph.topics)))
-    week = list(db.scalars(select(Attempt).where(Attempt.created_at >= week_ago, Attempt.discounted.is_(False),
-                                                 Attempt.item_id.in_(mine))))
+    week = list(db.scalars(select(Attempt.score).where(Attempt.created_at >= week_ago, Attempt.discounted.is_(False),
+                                                       Attempt.item_id.in_(mine))))
     week_minutes = sum(stats.minutes_by_session(db, list(db.scalars(
-        select(StudySession).where(StudySession.started_at >= week_ago, StudySession.subject_id == sid)))).values())
-    right = sum(a.score >= RIGHT for a in week)
+        select(StudySession).where(StudySession.started_at >= week_ago, StudySession.subject_id == sid)
+        .options(load_only(*_SESSION_TIMES))))).values())
+    right = sum(score >= RIGHT for score in week)
     due = [u for u in db.scalars(select(ReviewUnit).where(ReviewUnit.due <= now).order_by(ReviewUnit.due))
            if u.topic_id in graph.topics]
     streak = stats.streak(db)
@@ -1178,7 +1207,7 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
     open_mistakes = [m for m in find_mistakes(db) if m.fixed_at is None and m.attempt.item.topic_id in graph.topics]
     if open_mistakes:
         out += ["", "## ❌ Mistakes to revisit"]
-        for m in open_mistakes[:5]:
+        for m in with_content(db, open_mistakes[:5]):
             item = m.attempt.item
             sure = " ⚠️" if (m.attempt.confidence or 0) >= 3 else ""
             out.append(f"- {link(graph.topics[item.topic_id])} L{item.level}{sure}: “{gist(item.prompt)}”")
@@ -1227,6 +1256,9 @@ def write_dashboard(db: Session, graph: Graph, edges: dict[str, int], vault: Vau
 
 HEATMAP_REL = "Study heatmap.svg"
 
+# A session's times, without its saved state (large: every step it held).
+_SESSION_TIMES = (StudySession.id, StudySession.started_at, StudySession.ended_at, StudySession.active_seconds)
+
 
 def _minutes_by_day(db: Session, sid: str, since: date) -> dict[date, int]:
     """{local date: active minutes} in the subject's sessions since then (days with study only),
@@ -1249,8 +1281,16 @@ def _study_days(db: Session, graph: Graph, limit: int) -> dict:
     graph's topics (a day's log has only its subject's sessions)."""
     days: dict = {}
     mine = select(Item.id).where(Item.topic_id.in_(list(graph.topics)))
-    for s in db.scalars(select(StudySession).order_by(StudySession.started_at.desc()).limit(60)):
-        attempts = list(db.scalars(select(Attempt).where(Attempt.session_id == s.id, Attempt.item_id.in_(mine))))
+    # Times and scores only, in two queries: a session's saved state is read (one by one) only for
+    # sessions without answers, to see whether they had a lesson.
+    sessions = list(db.scalars(select(StudySession).order_by(StudySession.started_at.desc()).limit(60)
+                               .options(load_only(*_SESSION_TIMES))))
+    answers: dict[int, list] = {}
+    for session_id, at, score in db.execute(select(Attempt.session_id, Attempt.created_at, Attempt.score).where(
+            Attempt.session_id.in_([s.id for s in sessions]), Attempt.item_id.in_(mine))):
+        answers.setdefault(session_id, []).append(SimpleNamespace(created_at=at, score=score))
+    for s in sessions:
+        attempts = answers.get(s.id, [])
         if not attempts and not any(h.get("type") == "lesson" and h.get("topic_id") in graph.topics
                                     for h in s.state.get("history", [])):
             continue  # nothing studied, so no log note to link to
@@ -1421,7 +1461,10 @@ def write_session_log(db: Session, graph: Graph, session: StudySession, vault: V
     vault = vault or get_vault()
     day = scheduler._as_utc(session.started_at).astimezone().date()
     sections = []
-    for s in db.scalars(select(StudySession).order_by(StudySession.started_at)):
+    # That day's sessions (a day either side in the query, for time zones; the exact day below).
+    start = datetime.combine(day, datetime.min.time()).astimezone().astimezone(UTC)
+    near = StudySession.started_at.between(start - timedelta(days=1), start + timedelta(days=2))
+    for s in db.scalars(select(StudySession).where(near).order_by(StudySession.started_at)):
         if scheduler._as_utc(s.started_at).astimezone().date() == day:
             part = _session_section(db, graph, s)
             if part:
@@ -1441,7 +1484,7 @@ def write_session_log(db: Session, graph: Graph, session: StudySession, vault: V
 @_each_subject
 def write_all_session_logs(db: Session, graph: Graph, vault: Vault | None = None) -> int:
     seen = set()
-    for s in db.scalars(select(StudySession).order_by(StudySession.started_at)):
+    for s in db.scalars(select(StudySession).order_by(StudySession.started_at).options(load_only(*_SESSION_TIMES))):
         day = scheduler._as_utc(s.started_at).astimezone().date()
         if day not in seen:
             seen.add(day)
@@ -1771,10 +1814,23 @@ def read_my_notes(topic: Topic, vault: Vault | None = None) -> str:
         return ""
 
 
+# Mistakes and the dashboard read much of your history (megabytes from the shared database, which
+# Supabase meters), so during a session they're rewritten at most this often; the session's end
+# rewrites them anyway.
+SUMMARY_NOTES_EVERY = timedelta(minutes=5)
+_summaries_written: dict[str | None, datetime] = {}
+
+
 def refresh_after_answer(db: Session, graph: Graph, topic_id: str, vault: Vault | None = None) -> None:
-    """Keep the notes you'd look at during a session current: the topic, Mistakes, the dashboard."""
+    """Keep the notes you'd look at during a session current: the topic after every answer;
+    Mistakes and the dashboard every few minutes."""
     vault = vault or get_vault()
     write_topic_note(db, graph, topic_id, vault)
+    now = datetime.now(UTC)
+    last = _summaries_written.get(graph.studying())
+    if last is not None and now - last < SUMMARY_NOTES_EVERY:
+        return
+    _summaries_written[graph.studying()] = now
     write_mistakes_note(db, graph, vault)
     write_dashboard(db, graph, mastery_mod.topic_edges(db), vault)
 

@@ -50,12 +50,13 @@ def test_conflict_copies_are_listed_never_deleted(db, graph, vault):
     assert copy.exists()
 
 
-def _answer(db, topic, level=1):
+def _answer(db, topic, level=1, session=None):
     item = Item(topic_id=topic, level=level, kind="mcq", prompt=f"q {topic}", model="t",
                 data={"choices": ["a", "b"], "answer_index": 0})
     db.add(item)
     db.flush()
-    db.add(Attempt(item_id=item.id, context="review", score=1.0, response={"choice": 0}, feedback={}))
+    db.add(Attempt(item_id=item.id, context="review", score=1.0, response={"choice": 0}, feedback={},
+                   session_id=session.id if session else None))
     db.flush()
 
 
@@ -65,15 +66,20 @@ def test_the_mac_rewrites_only_what_changed_elsewhere(db, graph, vault, monkeypa
     real = notes.write_topic_note
     monkeypatch.setattr(notes, "write_topic_note", lambda db, graph, t, v=None: written.append(t) or real(db, graph, t, v))
     assert catchup_sync.run(db) == {"topics": 0, "sessions": 0}
-    _answer(db, "net-internet-basics")  # on the phone
     s = StudySession(kind="pocket", state={"queue": [], "history": []})
-    db.add(s)
+    mac = StudySession(kind="daily", state={"queue": [], "history": []})
+    db.add_all([s, mac])
     db.flush()
+    _answer(db, "net-internet-basics", session=s)  # on the phone
+    _answer(db, "py-loops", session=mac)  # on the Mac, which wrote its notes as you answered
     s.ended_at = s.started_at + timedelta(minutes=5)
+    mac.ended_at = mac.started_at + timedelta(minutes=5)
     db.flush()
     assert catchup_sync.run(db) == {"topics": 1, "sessions": 1}
     assert written == ["net-internet-basics"]
     assert vault.path(notes.topic_rel(graph.topics["net-internet-basics"])).exists()
+    # Ten minutes on, the same session (still inside the clocks' overlap) isn't written again.
+    assert catchup_sync.run(db) == {"topics": 0, "sessions": 0}
     assert catchup_sync.waiting(db)["answers_waiting"] == 0
     _answer(db, "py-loops")
     assert catchup_sync.waiting(db)["answers_waiting"] == 1
