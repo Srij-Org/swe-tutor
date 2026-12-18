@@ -81,10 +81,10 @@ def test_history_lists_levels_by_day_oldest_first(db):
 
 
 def test_a_guessed_level_given_up_is_recorded_so_the_replay_keeps_it_until_then(db):
-    mastery.infer_known(db, "py-loops", 2)  # the diagnostic's guess: no event of its own
+    mastery.infer_known(db, "py-loops", 2)  # the diagnostic's guess
     assert mastery.topic_edges(db)["py-loops"] == 2
     mastery.forget_inferred(db, "py-loops", 2)  # your answers say L2 was wrong
     db.flush()
     assert mastery.topic_edges(db)["py-loops"] == 1
     mine = [(e["level"], e["kind"]) for e in brain.history(db)["events"] if e["topic"] == "py-loops"]
-    assert mine == [(2, "forgotten")]
+    assert mine == [(1, "inferred"), (2, "inferred"), (2, "forgotten")]

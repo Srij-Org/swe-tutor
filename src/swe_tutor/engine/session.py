@@ -1272,11 +1272,8 @@ def _after_testout(db: Session, s: StudySession, graph: Graph, step: dict, attem
     if len(answered) < TESTOUT_QUESTIONS:
         return {"passed": None, "level": level, "remaining": TESTOUT_QUESTIONS - len(answered)}
     for lvl in range(1, level + 1):
-        before = mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl)))
-        mastery.infer_known(db, topic_id, lvl)
+        mastery.infer_known(db, topic_id, lvl, learned_as="learned")
         scheduler.ensure_unit(db, topic_id, lvl)
-        if not before:
-            mastery.record_event(db, topic_id, lvl, "learned")
     state["queue"] = queue
     _save(s, state)
     return {"passed": True, "level": level}
@@ -2487,7 +2484,7 @@ def apply_learning(
     hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
     flagged, needs = _gates(db, graph, step["type"], topic_id, level)
     row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged,
-                                needs_produced=needs)
+                                needs_produced=needs, learned_as="inferred" if step["type"] == "diagnostic" else "learned")
     if step.get("misconception"):
         showed_one = bool((attempt.feedback or {}).get("misconceptions"))
         misconceptions.record_check(db, step["misconception"], attempt.score, showed_one)
@@ -2498,8 +2495,6 @@ def apply_learning(
 
         codebase.concept_evidence(db, graph, item, attempt, ev)  # the curriculum topics it shows, at full weight
     after = mastery.is_mastered(row)
-    if after != before and attempt.context != "diagnostic":
-        mastery.record_event(db, topic_id, level, "learned" if after else "lost")
     effects: dict[str, Any] = {
         "mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": after},
         "newly_mastered": after and not before,

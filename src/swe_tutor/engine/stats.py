@@ -343,17 +343,17 @@ def time_by_kind(attempts: list[Attempt], days: int = 30) -> list[dict]:
 
 def progress(db: Session, graph: Graph) -> dict:
     from swe_tutor.db.models import LearnerNote, ProgressEvent
+    from swe_tutor.engine.history import Held
 
     today = datetime.now().astimezone().date()
     week_start = _monday(today)
     attempts = light_answers(db, subject=False)
     scored = _scored(attempts)
 
-    # Growth: levels learned (net of any lost) and confirmed by a spaced review (net of those
-    # confirmed by implicit credit alone before that stopped counting: scheduler.reconcile_confirmed), per day.
-    events = list(db.scalars(select(ProgressEvent).order_by(ProgressEvent.at)))
+    # Growth: the levels held at the end of each day, and those of them a spaced review has confirmed.
+    events = list(db.scalars(select(ProgressEvent).order_by(ProgressEvent.at, ProgressEvent.id)))
     start = min([_local_day(e.at) for e in events] + [_local_day(a.created_at) for a in attempts[:1]] + [today])
-    learned = confirmed = 0
+    held = Held()
     by_day: dict[date, list[ProgressEvent]] = defaultdict(list)
     for e in events:
         by_day[_local_day(e.at)].append(e)
@@ -361,9 +361,8 @@ def progress(db: Session, graph: Graph) -> dict:
     d = start
     while d <= today:
         for e in by_day.get(d, []):
-            learned += {"learned": 1, "lost": -1}.get(e.kind, 0)
-            confirmed += {"confirmed": 1, "unconfirmed": -1}.get(e.kind, 0)
-        growth.append({"day": d.isoformat(), "learned": max(0, learned), "confirmed": confirmed})
+            held.apply(e)
+        growth.append({"day": d.isoformat(), "learned": len(held.learned), "confirmed": len(held.confirmed)})
         d += timedelta(days=1)
     estimated = [e for e in events if e.estimated]
 

@@ -96,6 +96,15 @@ def startup() -> None:
                          len(unconfirmed), unconfirmed)
     except Exception:
         log.exception("reconciling confirmed levels failed; nothing was changed")
+    if not cloud():  # a full scan, so on the Mac only (like the levels lost, above)
+        try:
+            from swe_tutor.engine import history
+
+            with session_scope() as db:
+                if missing := history.reconcile(db):
+                    log.info("%d changes to levels were missing from their history, now recorded: %s", len(missing), missing)
+        except Exception:
+            log.exception("reconciling the history of levels failed; nothing was changed")
     log.info("curriculum loaded: %s", counts)
     threading.Thread(target=_fit_scheduler, name="fit-fsrs", daemon=True).start()
     if added:

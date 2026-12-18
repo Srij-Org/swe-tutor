@@ -365,7 +365,7 @@ function GrowthChart({ p }: { p: ProgressData }) {
           <>
             Every topic level you've learned, and how many have held up at a spaced review. The gap is what reviews still
             have to confirm.
-            {p.estimated_until && ` Before ${shortDay(p.estimated_until)}, worked out from your past answers.`}
+            {p.estimated_until && ` Some dates up to ${shortDay(p.estimated_until)} are worked out from your past answers.`}
           </>
         }
       />

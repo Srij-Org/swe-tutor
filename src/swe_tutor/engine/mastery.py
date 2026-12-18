@@ -233,7 +233,8 @@ def _hold_at_threshold(row: Mastery) -> None:
 
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
-                  confirm_next_day: bool = False, needs_produced: frozenset[int] | set[int] = frozenset()) -> Mastery:
+                  confirm_next_day: bool = False, needs_produced: frozenset[int] | set[int] = frozenset(),
+                  learned_as: str = "learned") -> Mastery:
     """Record a directly observed attempt at (topic, level).
 
     Success also lends partial credit to lower levels of the same topic (the depth ladder is
@@ -249,7 +250,11 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
 
     needs_produced: levels (up to this one) that offer a kind you produce, so they aren't learned
     until one is answered right (PRODUCED_KINDS); without it they stop just short of the line.
+
+    Every level this moves over the line is recorded (record_event), the one answered and those below;
+    learned_as: "inferred" in the diagnostic, which finds what you knew already.
     """
+    before = {lv: is_mastered(db.get(Mastery, (topic_id, lv))) for lv in range(1, level + 1)}
     held = {lv for lv in range(1, level + 1) if not is_mastered(db.get(Mastery, (topic_id, lv)))} if hold else set()
     held |= {lv for lv in needs_produced if lv <= level and not is_mastered(db.get(Mastery, (topic_id, lv)))}
     row = get_or_create(db, topic_id, level)
@@ -297,6 +302,9 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
         row.provisional_since = None  # slipped back: crossing the line again starts the wait again
     elif confirm_next_day and not was_mastered and not confirmed_today and row.provisional_since is None:
         row.provisional_since = datetime.now(UTC)
+    for lv, was in before.items():
+        if is_mastered(db.get(Mastery, (topic_id, lv))) != was:
+            record_event(db, topic_id, lv, "lost" if was else learned_as)
     db.flush()
     return row
 
@@ -332,11 +340,15 @@ def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, e
     row = db.get(Mastery, (prereq_id, level))
     if row is None:
         return  # never credit units the learner hasn't started
+    was = is_mastered(row)
     _add(row, Evidence(ev.score, ev.weight * PREREQ_SHARE * edge_weight))
+    if is_mastered(row) and not was:
+        record_event(db, prereq_id, level, "learned")
 
 
-def infer_known(db: Session, topic_id: str, up_to_level: int) -> None:
-    """Mark levels 1..up_to_level as provisionally mastered (diagnostic inference)."""
+def infer_known(db: Session, topic_id: str, up_to_level: int, learned_as: str = "inferred") -> None:
+    """Mark levels 1..up_to_level as provisionally mastered (diagnostic inference; `learned_as`
+    "learned" when a test-out shows it)."""
     for level in range(1, up_to_level + 1):
         row = get_or_create(db, topic_id, level)
         if row.alpha < INFERRED_ALPHA and not is_mastered(row):
@@ -345,6 +357,8 @@ def infer_known(db: Session, topic_id: str, up_to_level: int) -> None:
             if row.direct_attempts == 0:
                 row.inferred = True
             row.updated_at = datetime.now(UTC)
+            if is_mastered(row):
+                record_event(db, topic_id, level, learned_as)
     db.flush()
 
 
@@ -371,8 +385,8 @@ def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
     """Levels the diagnostic only inferred go back to uninformed, and their review units are
     dropped (there's nothing to review yet). Levels learned by answering are untouched.
 
-    A level that counted as held is recorded as "forgotten": not a level learned or lost (nothing
-    counts it), but it lets the brain's replay show it held up to now (brain.history)."""
+    A level that counted as held is recorded as "forgotten": not lost (you never learned it here), but
+    held up to now (engine/history.py, brain.history)."""
     from swe_tutor.db.models import ReviewUnit
 
     for row in db.scalars(select(Mastery).where(Mastery.topic_id == topic_id, Mastery.level >= from_level)):
@@ -389,7 +403,8 @@ def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
 
 def record_event(db: Session, topic_id: str, level: int, kind: str) -> None:
     """History for the Progress tab and the brain's replay: a level learned, confirmed by its first
-    spaced review, lost, or (inferred by the diagnostic, then given up) forgotten."""
+    spaced review, lost, inferred by the diagnostic, or (inferred, then given up) forgotten. Whatever
+    moves a belief over the line records it, so the history ends at the levels held (history.reconcile)."""
     from swe_tutor.db.models import ProgressEvent
 
     db.add(ProgressEvent(topic_id=topic_id, level=level, kind=kind, at=datetime.now(UTC)))
