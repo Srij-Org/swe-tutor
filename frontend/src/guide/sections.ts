@@ -65,7 +65,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'spacing',
     title: 'Why things come back',
     start: true,
-    how: 'Reviews are quick questions on what you’ve learned, timed so each returns just as you’re about to forget it. A level counts as confirmed (✅) only after a review of it goes right on a later day.',
+    how: 'Reviews are quick questions on what you’ve learned, timed so each returns just as you’re about to forget it. The first asks you to write or work out the answer; then writing and picking take turns. A level counts as confirmed (✅) only after a review of it goes right on a later day.',
     why: 'Recalling something just as it starts to fade does the most for it, and each successful recall lets the next gap be longer. The scheduler (FSRS) learns those gaps from your own answers.',
     source: 'Cepeda et al. (2008), Psychological Science: the best gap grows with how long you want to remember',
   },

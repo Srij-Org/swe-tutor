@@ -56,6 +56,8 @@ STREAK_TO_MASTER = 3
 # only once one is answered right (Gate.written).
 PRODUCED_KINDS = frozenset({"short", "predict_output", "code", "scenario", "design", "explain", "shell", "numeric",
                             "debug", "prompt", "sql", "review_diff", "critique", "argue"})
+# Kinds answered by picking, matching or ordering what's on screen.
+RECOGNITION_KINDS = frozenset({"mcq", "two_tier", "parsons", "contrast", "locate", "trace"})
 # Kinds that use an idea on a case rather than say or recognise it. A level from APPLIED_FROM up
 # ("apply") that offers one is learned only once one is answered right (Gate.applied).
 APPLIED_KINDS = frozenset({"scenario", "design", "code", "modify", "fix", "debug", "shell", "sql", "numeric",

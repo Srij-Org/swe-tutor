@@ -255,7 +255,8 @@ def undo_miss_effects(db: Session, attempts: list[Attempt]) -> None:
                 if entry.rating == int(scheduler.Rating.Again):
                     unit.lapses = max(0, unit.lapses - 1)  # that miss wasn't one
                 entry.rating = int(scheduler.rating_for(a.score, confidence=a.confidence, hints_used=a.hints_used,
-                                                        assisted=a.assisted, slow=_slow(a.item, a.duration_ms)))
+                                                        assisted=a.assisted, slow=_slow(a.item, a.duration_ms),
+                                                        kind=a.item.kind))
                 scheduler.replay(db, unit)
         s = db.get(StudySession, a.session_id) if a.session_id else None
         if s is not None and s.ended_at is None:

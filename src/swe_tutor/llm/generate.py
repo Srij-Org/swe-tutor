@@ -1073,13 +1073,14 @@ def select_item(
     phone: bool = False,
     after_miss: bool = False,
     concepts: list[str] | None = None,
+    wait_for_concept: bool = True,
 ) -> Item | None:
     """Reuse an unseen (or least recently used) bank item; generate more when needed. Among
     unseen items: one on the key concept you've been asked least, then the closest to
     `difficulty` (1-3, if given), then the most typical kind. after_miss: the last answer here was
     a miss, so getting the difficulty right comes before moving to a new concept. concepts: the key
     concepts the level still needs right (gates.py): a question on one of them, written now if there's
-    none waiting, before any other. phone:
+    none waiting, before any other (wait_for_concept=False: only if one is waiting). phone:
     only questions that fit a phone. Otherwise questions written for the phone come last, so the
     Mac doesn't use up the phone's stock."""
     exclude = exclude or set()
@@ -1106,7 +1107,7 @@ def select_item(
         return not wanted or (c.data or {}).get("key_concept") in wanted
 
     unseen.sort(key=lambda c: (not on_wanted(c), *rank(c)))
-    if unseen and (on_wanted(unseen[0]) or not generate):
+    if unseen and (on_wanted(unseen[0]) or not generate or not wait_for_concept):
         return _mark_used(unseen[0])
     if generate:
         # A diagnostic shows one question per topic: write 2 (one spare), not 3.

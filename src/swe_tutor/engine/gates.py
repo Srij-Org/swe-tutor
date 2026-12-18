@@ -49,17 +49,23 @@ def up_to(graph: Graph, topic_id: str, level: int) -> dict[int, mastery.Gate]:
     return {lv: gate(graph, topic_id, lv) for lv in range(1, level + 1)}
 
 
+def aimed(step: dict) -> bool:
+    """Whether a step's question should be on a concept still to show: not one already chosen, one that
+    tells ideas apart, a tracing drill or a phone review (only what's in its stock)."""
+    return step["type"] in ("practice", "review") and not any(
+        step.get(k) for k in ("item_id", "resource_id", "contrast", "drill", "phone"))
+
+
 def to_show(db: Session, graph: Graph, steps: list[dict]) -> dict[tuple[str, int], list[str]]:
-    """The key concepts still to show at each level these steps practise (levels with none left out),
-    in one query: what their questions should be on."""
-    wanted = {(st["topic_id"], st["level"]) for st in steps
-              if st["type"] == "practice" and not st.get("item_id") and not st.get("resource_id")}
+    """The key concepts still to show at each level these steps practise or review (levels with none left
+    out), in one query: what their questions should be on. A review of a level learned before it needed
+    them all fills its gaps."""
+    wanted = {(st["topic_id"], st["level"]) for st in steps if aimed(st)}
     wants = {key: g for key in wanted if (g := gate(graph, *key)).concepts}
     if not wants:
         return {}
     rows = mastery.with_concepts(db, sorted({t for t, _ in wants}))
-    return {key: left for key, g in wants.items()
-            if not mastery.is_mastered(rows.get(key)) and (left := g.concepts_left(rows.get(key)))}
+    return {key: left for key, g in wants.items() if (left := g.concepts_left(rows.get(key)))}
 
 
 def concept_of(graph: Graph, item: Item) -> str:

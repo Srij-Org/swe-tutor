@@ -126,7 +126,8 @@ def test_keep_going_reviews_early_when_nothing_is_left_to_learn(db, monkeypatch)
     monkeypatch.setattr(sess, "plan_daily", lambda *a, **k: [])
     monkeypatch.setattr(sess, "_deepen_candidates", lambda *a, **k: [])
     s = sess.start_daily(db, minutes=15, more=True)
-    assert s.state["queue"] == [{"type": "review", "topic_id": "py-loops", "level": 1}]
+    [step] = s.state["queue"]
+    assert (step["type"], step["topic_id"], step["level"]) == ("review", "py-loops", 1)
 
 
 def test_keep_going_skips_the_coding_block_already_done_today(db, graph, monkeypatch):
