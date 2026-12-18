@@ -72,6 +72,13 @@ def take() -> dict[str, int]:
     return out
 
 
+def put_back(read: dict[str, int]) -> None:
+    """Return what `take` gave, when it couldn't be stored."""
+    with _tally_lock:
+        for label, n in read.items():
+            _tally[label] = _tally.get(label, 0) + n
+
+
 @contextmanager
 def source(label: str) -> Iterator[None]:
     """Put the bytes read inside the block down to `label` (a route, a background job)."""

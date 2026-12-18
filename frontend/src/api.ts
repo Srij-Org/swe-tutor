@@ -1204,6 +1204,26 @@ export type BrainData = {
   summary: { lit: number; total: number; cooling: number }
 }
 
+/** The shared database's free reading allowance this billing month (db/meter.py), estimated. */
+export type Egress = {
+  used_bytes: number
+  quota_bytes: number
+  share: number
+  /** From 80%: background reads that can wait, do. */
+  saver: boolean
+  /** From 95%. */
+  urgent: boolean
+  exceeded: boolean
+  computer: number
+  phone: number
+  since: string
+  /** Supabase's own figure, typed in Settings at `read_at`; counted on from there. */
+  reading_bytes: number
+  read_at: string | null
+  cycle_day: number
+  resets_on: string
+}
+
 export type StatusData = {
   api_key: boolean
   /** Claude can be asked: an API key, or your Claude subscription chosen in Settings. */
@@ -1224,6 +1244,8 @@ export type StatusData = {
   capabilities?: Record<string, boolean>
   /** When the Mac last wrote the vault for changes made elsewhere (vault/catchup_sync.py). */
   vault_sync?: VaultSync
+  /** null: your data is a file on this computer, so nothing is metered. */
+  egress?: Egress | null
   /** Pages only some subjects use (interviews, codebases, projects, leetcode, labs) that the
    * subjects you study have: the nav shows only those. */
   features?: string[]

@@ -145,6 +145,8 @@ DEFAULTS: dict[str, Any] = {
     "auth_epoch": 0,
     # What the phone's last scheduled tick planned from; an unchanged tick skips planning (api/cloud.py).
     "cloud_tick_mark": {},
+    # What's been read from the shared database this billing month, which starts on `day` (db/meter.py).
+    "egress_meter": {"day": 2},
     # How far the Mac has written the vault for changes made elsewhere (vault/catchup_sync.py).
     "vault_sync": {},
     # Topics you've chosen to work toward: the daily plan takes the path to them first (engine/frontier.py).

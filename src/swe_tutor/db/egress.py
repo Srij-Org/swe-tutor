@@ -16,8 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from swe_tutor.db import metrics
-
-QUOTA_BYTES = 5 * 10**9  # Supabase free plan: 5 GB of (uncached) egress a month
+from swe_tutor.db.meter import QUOTA_BYTES
 
 # How long the Mac app runs in a day, and how long its window is in view (the page polls only then).
 OPEN_HOURS = 12

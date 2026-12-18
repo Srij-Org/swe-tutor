@@ -76,7 +76,7 @@ def init_engine(target: Path | str, migrate: bool = True, serverless: bool = Fal
     _engine = create_engine(url, **engine_options(url, serverless))
     if _engine.dialect.name == "sqlite":
         event.listen(_engine, "connect", _enable_sqlite_pragmas)
-    from swe_tutor.db import metrics
+    from swe_tutor.db import meter, metrics
 
     metrics.watch(_engine)
     from swe_tutor.engine.graph import forget_curriculum
@@ -84,6 +84,7 @@ def init_engine(target: Path | str, migrate: bool = True, serverless: bool = Fal
 
     forget_curriculum()  # the graph's kept rows, and the questions' kept wording, were another database's
     forget_bank_text()
+    meter.forget()
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
 
     from swe_tutor.db import models  # noqa: F401  (registers tables)

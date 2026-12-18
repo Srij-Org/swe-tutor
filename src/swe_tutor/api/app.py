@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from swe_tutor.api import codebases, content, interviews, learn, meta, pocket, subjects
 from swe_tutor.capabilities import MacOnly, cloud
@@ -126,6 +127,10 @@ def startup() -> None:
 
         # The shared database's backup every three days, as a SQLite file on this Mac (checked hourly).
         prepare.preparer.every(3600, ("snapshot",), snapshot_if_due)
+        from swe_tutor.db import meter
+
+        # What was read from the shared database, added to the billing month's count.
+        prepare.preparer.every(meter.FLUSH_EVERY_S, ("egress-meter",), meter.flush)
         from swe_tutor.vault import catchup_sync
 
         # Notes for what changed on the phone: now, then every 10 minutes.
@@ -180,12 +185,16 @@ async def lifespan(_app: FastAPI):
         cloud_app.startup()
         yield
         return
-    from swe_tutor.db import metrics
+    from swe_tutor.db import meter, metrics
 
     with metrics.source("startup"):
         startup()
     yield
     prepare.preparer.stop()
+    try:
+        meter.flush()
+    except Exception:
+        log.exception("couldn't store how much was read from the shared database")
 
 
 # Requests making more queries than this are logged (each is a round trip on the shared Postgres).
@@ -201,6 +210,10 @@ def create_app() -> FastAPI:
 
         with metrics.counting() as cost, metrics.source(metrics.route_label(request.method, request.url.path)):
             response = await call_next(request)
+        if cloud():
+            from swe_tutor.db import meter
+
+            await run_in_threadpool(meter.flush_phone)
         if request.url.path.startswith("/api/"):
             response.headers["X-DB-Queries"] = str(cost.queries)
             response.headers["X-DB-Ms"] = f"{cost.ms:.0f}"

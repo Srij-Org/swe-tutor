@@ -8,6 +8,7 @@ import { Ambience } from '../Ambience'
 import { canMorph } from '../../transitions'
 import { SubjectKeeper } from '../../subject'
 import { SubjectSwitcher } from '../SubjectSwitcher'
+import { day, pollEvery } from '../egress'
 
 /** The phone's tabs: four, so each is a wide target (at least 44pt) on a 393pt-wide screen. */
 export const PHONE_TABS: { to: string; label: string; icon: typeof Home }[] = [
@@ -20,10 +21,11 @@ export const PHONE_TABS: { to: string; label: string; icon: typeof Home }[] = [
 /** The phone's app shell: the page scrolls the document itself (so tapping the status bar goes to
  * the top), with the tab bar pinned above the home indicator. */
 export function PhoneLayout() {
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: 120_000 })
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: (q) => pollEvery('phone-status', q.state.data) })
   const location = useLocation()
   useBaseTitle(PHONE_TABS.find((t) => (t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to)))?.label)
   const budget = status.data?.budget
+  const egress = status.data?.egress
   return (
     <div className="page-backdrop min-h-dvh">
       <Ambience />
@@ -36,6 +38,12 @@ export function PhoneLayout() {
         {budget?.exceeded && (
           <p className="mt-2 rounded-lg bg-bad-soft p-3 text-sm text-bad">
             This month's budget is used up (${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)}). Raise it on your computer.
+          </p>
+        )}
+        {egress?.exceeded && (
+          <p className="mt-2 rounded-lg bg-warn-soft p-3 text-sm text-warn">
+            The shared database's free allowance is used up. Supabase may block it until {day(egress.resets_on)};
+            if it does, answers can't be saved.
           </p>
         )}
         <div key={location.pathname} className={canMorph() ? undefined : 'animate-page-in'}>

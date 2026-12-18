@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData } from '../../api'
 import { AppearanceToggles } from '../../components/AppearanceToggles'
 import { ARMED, Button, ErrorBox, useTwoStep } from '../../components/ui'
+import { day, gb } from '../../components/egress'
 import { useCurrentSubject } from '../../subject'
 
 function ago(iso: string) {
@@ -50,6 +51,7 @@ export function MorePage() {
 
   const sync = status.data?.vault_sync
   const budget = status.data?.budget
+  const egress = status.data?.egress
   const weekly = target ?? settings.data?.settings.weekly_target_minutes ?? 420
   return (
     <div className="space-y-5 py-4">
@@ -122,6 +124,12 @@ export function MorePage() {
       {budget && (
         <p className="border border-border bg-bg/85 p-4 text-sm text-muted">
           ${budget.spent.toFixed(2)} of ${budget.budget.toFixed(0)} spent on Claude this month. The budget is set on your computer.
+        </p>
+      )}
+
+      {egress && (
+        <p className="border border-border bg-bg/85 p-4 text-sm text-muted">
+          About {gb(egress.used_bytes)} of the shared database's free {gb(egress.quota_bytes)} used this month. Resets on {day(egress.resets_on)}.
         </p>
       )}
 

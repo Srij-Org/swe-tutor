@@ -66,7 +66,13 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
     five minutes and when the session ends.
   - `tests/test_egress_budget.py` replays a day (`db/egress.py`) and fails when it reads too much.
     `uv run python scripts/egress_profile.py` shows where a day's bytes go, on a copy of your
-    latest backup. Supabase's Usage page shows the month so far.
+    latest backup.
+  - The app keeps its own count (`db/meter.py`, the `egress_meter` setting): the Mac adds what it read
+    every ten minutes, the phone after its requests. Settings → Shared database shows it. It's an
+    estimate, so copy the figure from Supabase's Usage page there now and then, and it counts on from it.
+  - **Saver mode** starts by itself at 80% until the billing month resets: backups wait, the Mac
+    writes notes for phone changes only when it opens, and pages ask for status and pulse less often.
+    Studying never stops. From 95% the app also suggests quitting it between sessions.
 - **Backups.** Supabase's free tier has none to download, so the Mac snapshots the database
   every three days into `data/backups/tutor-YYYYMMDD.db` (two weeks, plus six month-starts; not
   daily, as each copy reads the whole database). Any snapshot is a database the Mac can run on.
