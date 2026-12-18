@@ -18,7 +18,7 @@ keep their reviews, and nothing on the way to a focus topic is held back.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import key_terms, ladder
+from swe_tutor.engine import gates, key_terms, ladder
 from swe_tutor.engine.frontier import path_to
 from swe_tutor.engine.graph import Graph
 
@@ -1342,17 +1342,19 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
         ev = mastery.attempt_evidence(e["score"], confidence=attempt.confidence, hints_used=attempt.hints_used,
                                       assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice",
                                       kind=item.kind)
+        needs = gates.up_to(graph, e["topic_id"], e["level"])
         if e.get("technique") or e.get("full"):
             pass  # what the ladder teaches, and what an AI round is about: counted in full
         elif (not e["primary"] and not step.get("repo")) or paired or guided:
             # (A codebase's own exchange counts on the concepts it shows at full weight, as its other
             # questions do: engine/codebase.py concept_evidence.)
-            ev = mastery.Evidence(ev.score, ev.weight * 0.5, can_unlearn=False)
+            ev = replace(ev, weight=ev.weight * 0.5, can_unlearn=False)
         before = mastery.is_mastered(db.get(mastery.Mastery, (e["topic_id"], e["level"])))
         hold = holds_interview_credit(graph, edges, e["topic_id"])
-        row = mastery.record_direct(db, e["topic_id"], e["level"], ev, hold=hold)
+        row = mastery.record_direct(db, e["topic_id"], e["level"], ev, hold=hold, gates=needs)
         for edge in graph.prereqs.get(e["topic_id"], []):
-            mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
+            mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight,
+                                        gates.gate(graph, edge.prereq_id, edge.required_level))
         after = mastery.is_mastered(row)
         if after:
             for lvl in range(1, e["level"] + 1):

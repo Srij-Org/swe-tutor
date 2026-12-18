@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isNew, type TopicDetail } from '../api'
 import { AddedTopics } from './Plan'
-import { TopicPage } from './TopicPage'
+import { nextLevelText, TopicPage } from './TopicPage'
 
 type Handler = (url: string, init?: RequestInit) => unknown
 let routes: [RegExp, Handler][]
@@ -75,7 +75,7 @@ describe('added topics in Plan', () => {
 
 const detail = (extra: Partial<TopicDetail> = {}): TopicDetail => ({
   id: 'sys-roofline', name: 'The roofline model', summary: 'Memory- or compute-bound?', track_id: 'systems',
-  track: 'Computer systems', key_concepts: [], target: 3, edge: 0,
+  track: 'Computer systems', key_concepts: [], next_level: null, target: 3, edge: 0,
   levels: [1, 2, 3, 4, 5].map((level) => ({ level, description: `L${level}`, p: null, status: 'not started', hard_reason: null, inferred: false,
     next_review: null, confirmed: false })),
   prereqs: [{ id: 'sys-gpus', name: 'GPUs and accelerators', required: 2, edge: 0 }],
@@ -128,5 +128,15 @@ describe('an interview technique topic', () => {
     expect(screen.queryByRole('button', { name: /Test out/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Make it a goal/ })).toBeNull()
     expect(screen.queryByText(/in the way/)).toBeNull() // its prerequisites are taught in drills too
+  })
+})
+
+describe('what the next level still needs', () => {
+  it('counts the key ideas shown and names what else is missing', () => {
+    expect(nextLevelText({ level: 2, shown: ['a', 'b'], needs: [] }, 5)).toBe('To learn L2: 2 of 5 key ideas right so far.')
+    expect(nextLevelText({ level: 3, shown: [], needs: ['applied', 'written'] }, 1)).toBe(
+      'To learn L3: 0 of 1 key idea right so far. Also needs a right answer: one that uses the idea and one you write or work out.',
+    )
+    expect(nextLevelText({ level: 1, shown: [], needs: ['practice'] }, 0)).toBe('To learn L1: needs a right answer: one outside the lesson.')
   })
 })

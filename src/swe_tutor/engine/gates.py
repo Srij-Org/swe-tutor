@@ -1,0 +1,109 @@
+"""What each level needs besides right answers, before it counts as learned (mastery.Gate).
+
+Right answers alone can mislead: a lesson's own checks come seconds after the worked example, and
+three questions can all be on the same idea. On this app's record, levels learned on checks alone were
+remembered about half the time at their first written review, against five in six of those with practice
+behind them, and two key concepts in five had never been asked about. So a level is learned only with:
+
+- a right practice answer: any right answer outside a lesson's checks and try-first;
+- a right answer you produce, where the level offers one (mastery.PRODUCED_KINDS);
+- from L3 up, a right answer that applies the idea, where the level offers one (mastery.APPLIED_KINDS);
+- every key concept of the topic right at least once, in checks, practice, re-tests or reviews.
+
+A right answer at a deeper level shows all of this for the levels below. Levels found in a diagnostic
+or a test-out are placed, not learned here, so they don't wait for it; nor do interview drills and codebase
+topics, which follow their own rules. Levels learned before these rules stay learned.
+"""
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, undefer
+
+from swe_tutor.curriculum.loader import REPO_TRACK_PREFIX, is_drill_track
+from swe_tutor.db.models import Attempt, Item, Mastery, Topic
+from swe_tutor.engine import mastery
+from swe_tutor.engine.graph import Graph
+from swe_tutor.llm import generate, quality
+from swe_tutor.llm.generate import kinds_for
+
+# Contexts that say nothing about a level (asked before the lesson, or beside it).
+NO_EVIDENCE = ("pretest", "lesson_help")
+
+
+def concepts(topic: Topic) -> tuple[str, ...]:
+    """The key concepts a level of this topic asks for."""
+    return tuple(topic.key_concepts or ())
+
+
+def gate(graph: Graph, topic_id: str, level: int) -> mastery.Gate:
+    topic = graph.topics.get(topic_id)
+    if topic is None or is_drill_track(topic.track_id) or topic.track_id.startswith(REPO_TRACK_PREFIX):
+        return mastery.NO_GATE
+    applied = level >= mastery.APPLIED_FROM and any(
+        k in mastery.APPLIED_KINDS for k in kinds_for(topic.track_id, level, lab=topic.lab))
+    return mastery.Gate(practice=True, written=bool(generate.written_kinds(graph, topic_id, level)), applied=applied,
+                        concepts=concepts(topic))
+
+
+def up_to(graph: Graph, topic_id: str, level: int) -> dict[int, mastery.Gate]:
+    """The gates of levels 1..level, for mastery.record_direct."""
+    return {lv: gate(graph, topic_id, lv) for lv in range(1, level + 1)}
+
+
+def to_show(db: Session, graph: Graph, steps: list[dict]) -> dict[tuple[str, int], list[str]]:
+    """The key concepts still to show at each level these steps practise (levels with none left out),
+    in one query: what their questions should be on."""
+    wanted = {(st["topic_id"], st["level"]) for st in steps
+              if st["type"] == "practice" and not st.get("item_id") and not st.get("resource_id")}
+    wants = {key: g for key in wanted if (g := gate(graph, *key)).concepts}
+    if not wants:
+        return {}
+    rows = mastery.with_concepts(db, sorted({t for t, _ in wants}))
+    return {key: left for key, g in wants.items()
+            if not mastery.is_mastered(rows.get(key)) and (left := g.concepts_left(rows.get(key)))}
+
+
+def concept_of(graph: Graph, item: Item) -> str:
+    """The key concept a question tests, in its topic's own words ('' if it names none)."""
+    topic = graph.topics.get(item.topic_id)
+    return quality.match((item.data or {}).get("key_concept") or "", topic.key_concepts or []) if topic else ""
+
+
+def _evidence(score, confidence, hints, assisted, dont_know, context, kind, concept) -> mastery.Evidence:
+    return mastery.attempt_evidence(score, confidence=confidence, hints_used=hints, assisted=assisted,
+                                    dont_know=dont_know, context=context, kind=kind, concept=concept)
+
+
+def _shown(db: Session, *where) -> list[tuple[str, int, mastery.Evidence]]:
+    """What past right answers show: (topic, level, evidence), reading only the columns it takes."""
+    rows = db.execute(
+        select(Item.topic_id, Item.level, Topic.key_concepts, Item.data["key_concept"].as_string(), Attempt.score,
+               Attempt.confidence, Attempt.hints_used, Attempt.assisted, Attempt.dont_know, Attempt.context, Item.kind)
+        .join(Item, Item.id == Attempt.item_id).join(Topic, Topic.id == Item.topic_id)
+        .where(Attempt.score >= mastery.CORRECT_SCORE, Attempt.discounted.is_(False),
+               Attempt.context.not_in(NO_EVIDENCE), *where)
+        .order_by(Attempt.id))
+    return [(t, lv, _evidence(*rest, quality.match(named or "", known or []))) for t, lv, known, named, *rest in rows]
+
+
+def credit_tagged(db: Session, item_ids: list[int]) -> None:
+    """Answered questions whose key concept has just been worked out: the right answers count for it."""
+    for topic_id, level, ev in _shown(db, Item.id.in_(item_ids)):
+        mastery.show(db, topic_id, level, ev)
+
+
+def backfill(db: Session) -> int:
+    """Once: what your history already shows at each level (practised, applied, concepts). No level
+    is learned or lost by it. Returns how many levels had something to show."""
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    if get_setting(db, "gates_backfilled"):
+        return 0
+    have = {(m.topic_id, m.level): m for m in db.scalars(select(Mastery).options(undefer(Mastery.covered)))}
+    touched = set()
+    for topic_id, level, ev in _shown(db):
+        if (topic_id, level) in have:
+            mastery.show(db, topic_id, level, ev)
+            touched.add((topic_id, level))
+    set_setting(db, "gates_backfilled", True)
+    db.flush()
+    return len(touched)

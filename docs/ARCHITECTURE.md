@@ -118,9 +118,21 @@ in `api.ts`.
      (`session.one_hard_level`). It stops being hard once learned. The Topic page, Progress
      ("Taking it slower", with un-flag: the `hard_dismissed` setting) and the vault topic note (🐢)
      say why. Interview drill and codebase topics are never hard.
+   - **What a level needs besides right answers** (`engine/gates.py`, `mastery.Gate`): a right answer
+     outside a lesson's checks and try-first (`Mastery.practised`), one you produce (below), from L3 one
+     that applies the idea where the level offers such a kind (`Mastery.applied`,
+     `mastery.APPLIED_KINDS`), and every key concept right once (`Mastery.covered`; from a question's
+     `key_concept`). A level missing something is held just under the line whatever moves it
+     (`record_direct(gates=)`, `credit_prerequisite(needs=)`, re-marks); a deeper right answer shows it for
+     the levels below. Practice asks about concepts still to show (`gates.to_show`, `select_item(concepts=)`)
+     and `prepare` writes ahead for them; one no valid question comes out on after `WRITE_TRIES` is waived.
+     A first right answer on a concept isn't counted in `MAX_PRACTICE_PER_LEVEL`, `pace.DAILY_CAP` or
+     `hard.HARD_ANSWERS`. Diagnostics and test-outs place you without it; drills and codebases keep their own
+     rules; levels learned before stay learned (`gates.backfill` read what history shows, once).
+     `covered` is a deferred column: read it through `mastery.with_concepts`.
    - **A produced answer** (`mastery.PRODUCED_KINDS`, `Mastery.produced`): a level whose kinds include
      one you produce (written, traced, worked out or run, not picked or arranged: `generate.written_kinds`)
-     is learned only once one is answered right there or deeper (`record_direct(needs_produced=)`); the
+     is learned only once one is answered right there or deeper (`Gate.written`); the
      last practice question before it would count is one (`session.practice_kinds`). Levels learned
      before the rule, or placed by the diagnostic, stay learned and their next review asks for one
      (`session.prove_written`; marked once from history by `scheduler.backfill_produced`).

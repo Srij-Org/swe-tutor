@@ -4,13 +4,19 @@ import { plural } from '../../text'
 import { Tip } from '../ui'
 
 const RULE =
-  'A level is learned after about this many more right answers: three in a row always does it, and fewer when your answers on it have mostly been right. Unsure or hinted answers count for less, so it may take one more.'
+  'A level is learned after about this many more right answers: three in a row always does it, and fewer when your answers on it have mostly been right. It also needs a right answer on each of the topic’s key ideas, one outside the lesson and, from level 3, one that uses the idea. Unsure or hinted answers count for less, so it may take one more.'
 
 /** What's left on the level a question is on, in a few muted words: "L2 ●●○ 1 more right". */
 export function countdownText(p: LevelProgress): string {
   if (p.learned) return `L${p.level} learned`
   if (p.needed === 0) return `L${p.level} · confirm it on a later day`
   const more = `${plural(p.needed, 'more right answer')}`
+  if (p.gate === 'concepts') {
+    const left = p.concepts_left ?? 0
+    return left >= p.needed ? `${plural(left, 'more idea')} to get right` : `${more}, ${plural(left, 'idea')} still to show`
+  }
+  if (p.gate === 'applied') return `${more} · one of them using the idea`
+  if (p.gate === 'practice') return `${more} · one of them in practice`
   if (p.gate === 'written') return `${more} · one of them written`
   if (p.gate === 'later_day') return `${more}, then confirm on a later day`
   return more

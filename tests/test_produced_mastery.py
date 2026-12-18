@@ -14,7 +14,8 @@ W = mastery.DIRECT_WEIGHT
 
 def _right(db, topic, level, kind, n=1, needs=frozenset()):
     for _ in range(n):
-        mastery.record_direct(db, topic, level, mastery.attempt_evidence(1.0, kind=kind), needs_produced=needs)
+        mastery.record_direct(db, topic, level, mastery.attempt_evidence(1.0, kind=kind),
+                              gates={lv: mastery.Gate(written=True) for lv in needs})
     return db.get(Mastery, (topic, level))
 
 
@@ -63,7 +64,7 @@ def _practice(db, graph, s, topic, level, kind, score=1.0):
     return sess.apply_learning(db, s, graph, {"type": "practice", "topic_id": topic, "level": level}, item, attempt)
 
 
-def test_a_session_learns_a_level_only_after_a_produced_answer(db, graph):
+def test_a_session_learns_a_level_only_after_a_produced_answer(db, graph, no_concepts):
     s = StudySession(kind="daily", state={"queue": [], "history": []}, summary={})
     db.add(s)
     for _ in range(3):

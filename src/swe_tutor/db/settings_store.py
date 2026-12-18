@@ -121,6 +121,8 @@ DEFAULTS: dict[str, Any] = {
     "hard_dismissed": [],
     # Set once the produced-answer marks were read from history (scheduler.backfill_produced).
     "produced_backfilled": False,
+    # Set once what past answers show at each level was read from history (gates.backfill).
+    "gates_backfilled": False,
     # The last answer whose misconceptions were read (engine/misconceptions.py); None: none yet.
     "misconceptions_through": None,
     # Tracks frozen for now (no lessons, no reviews) and open topics set aside (engine/graph.py).

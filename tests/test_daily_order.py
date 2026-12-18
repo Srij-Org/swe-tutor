@@ -40,7 +40,7 @@ def _due(db, topic, days_since, overdue=1.0):
 # ---------------------------------------------------------------- the first review of a learned level
 
 
-def test_an_ordinary_level_gets_the_schedules_own_first_review(db, graph):
+def test_an_ordinary_level_gets_the_schedules_own_first_review(db, graph, no_concepts):
     s = StudySession(kind="daily", state={"queue": [], "history": []}, summary={})
     db.add(s)
     for _ in range(3):

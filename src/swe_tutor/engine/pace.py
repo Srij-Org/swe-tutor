@@ -29,7 +29,9 @@ STRUGGLE_CONTEXTS = (*PRACTICE_CONTEXTS, "retest", "review")
 STRUGGLE_DAYS = 2
 REST = timedelta(days=2)
 LOOKBACK = timedelta(days=7)  # struggles older than this are forgotten
-DAILY_CAP = 8  # answers on one level in a day before it rests until tomorrow
+# Answers on one level in a day before it rests until tomorrow, not counting a first right answer on
+# each key concept (session.apply_learning marks those `new_concept`).
+DAILY_CAP = 8
 
 
 @dataclass(frozen=True)
@@ -54,21 +56,22 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
     now = now or datetime.now(UTC)
     day = _day_start(now)
     rows = db.execute(
-        select(Item.topic_id, Item.level, Attempt.created_at, Attempt.context, Attempt.score)
+        select(Item.topic_id, Item.level, Attempt.created_at, Attempt.context, Attempt.score,
+               Attempt.feedback["new_concept"].as_string())
         .join(Item, Item.id == Attempt.item_id)
         .where(Attempt.context.in_(STRUGGLE_CONTEXTS), Attempt.created_at >= now - LOOKBACK,
                Attempt.discounted.is_(False))  # a silly mistake erased (engine/slip.py) isn't a struggle
         .order_by(Attempt.created_at)
     ).all()
     seen: dict[tuple[str, int], tuple[set, datetime | None, int]] = {}
-    for topic_id, level, at, context, score in rows:
+    for topic_id, level, at, context, score, new_concept in rows:
         if level <= edges.get(topic_id, 0):
             continue
         at = scheduler._as_utc(at)
         days, last, today = seen.get((topic_id, level), (set(), None, 0))
         if score < mastery.PARTLY_SCORE:
             days, last = days | {at.astimezone().date()}, at
-        seen[(topic_id, level)] = (days, last, today + (at >= day and context in PRACTICE_CONTEXTS))
+        seen[(topic_id, level)] = (days, last, today + (at >= day and context in PRACTICE_CONTEXTS and not new_concept))
     resting: dict[tuple[str, int], Rest] = {}
     reteach: dict[tuple[str, int], str] = {}
     for key, (days, last, today) in seen.items():

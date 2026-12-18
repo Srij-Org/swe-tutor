@@ -661,8 +661,9 @@ def _topic_context(graph: Graph, topic: Topic, level: int, edges: dict[str, int]
 
 
 def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str, level: int,
-                 kinds: list[str], n: int, phone: bool = False) -> str:
-    """The prompt asking for `n` new questions (the system prompt is prompts.ITEM_WRITER)."""
+                 kinds: list[str], n: int, phone: bool = False, concepts: list[str] | None = None) -> str:
+    """The prompt asking for `n` new questions (the system prompt is prompts.ITEM_WRITER). concepts:
+    the key concepts they're needed on (the level waits for a right answer on each)."""
     topic = graph.topics[topic_id]
     existing = db.scalars(
         select(Item.prompt).where(Item.topic_id == topic_id, Item.level == level, Item.application_id.is_(None))
@@ -679,6 +680,9 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
             "several times is the same question again.\n"
             + "\n".join(f"- {c}: {asked.get(c, 0)}" for c in sorted(topic.key_concepts, key=lambda c: asked.get(c, 0)))
         )
+    if concepts:
+        coverage += ("\n\nThe learner still has to show these, so write one question on each first, with key_concept "
+                     "set to it: " + ", ".join(concepts[:n]) + ".")
     return (
         f"{_topic_context(graph, topic, level, edges)}\n\n"
         f"Write {n} questions. Allowed kinds, in order of preference: {', '.join(kinds)}. "
@@ -887,11 +891,19 @@ def generate_items(
     n: int = 3,
     purpose: str = "generate_items",
     phone: bool = False,
+    concepts: list[str] | None = None,
 ) -> list[Item]:
-    prompt = item_request(db, graph, edges, topic_id, level, kinds, n, phone=phone)
+    """Write and store `n` questions, first on `concepts` (key concepts the level still needs). One no
+    valid question comes out on is noted: after a few tries it stops holding the level back."""
+    prompt = item_request(db, graph, edges, topic_id, level, kinds, n, phone=phone, concepts=concepts)
     batch = llm.structured(purpose, prompts.ITEM_WRITER, prompt, ItemBatch, topic=topic_id)
-    return store_items(db, topic_id, level, kinds, batch, llm._config(purpose)[0], phone=phone,
+    rows = store_items(db, topic_id, level, kinds, batch, llm._config(purpose)[0], phone=phone,
                        track_id=graph.topics[topic_id].track_id)
+    from swe_tutor.engine import mastery
+
+    for concept in set((concepts or [])[:n]) - {r.data.get("key_concept") for r in rows}:
+        mastery.not_written(db, topic_id, level, concept)
+    return rows
 
 
 # Existing questions shown to the writer, so it doesn't reuse their situations.
@@ -1060,11 +1072,14 @@ def select_item(
     difficulty: int | None = None,
     phone: bool = False,
     after_miss: bool = False,
+    concepts: list[str] | None = None,
 ) -> Item | None:
     """Reuse an unseen (or least recently used) bank item; generate more when needed. Among
     unseen items: one on the key concept you've been asked least, then the closest to
     `difficulty` (1-3, if given), then the most typical kind. after_miss: the last answer here was
-    a miss, so getting the difficulty right comes before moving to a new concept. phone:
+    a miss, so getting the difficulty right comes before moving to a new concept. concepts: the key
+    concepts the level still needs right (gates.py): a question on one of them, written now if there's
+    none waiting, before any other. phone:
     only questions that fit a phone. Otherwise questions written for the phone come last, so the
     Mac doesn't use up the phone's stock."""
     exclude = exclude or set()
@@ -1085,15 +1100,26 @@ def select_item(
             return saved_for_phone, abs(c.difficulty - difficulty), concept_rank(c) + 0.1 * kind
         return saved_for_phone + concept_rank(c), fit, 0
 
-    unseen.sort(key=rank)
-    if unseen:
+    wanted = set(concepts or [])
+
+    def on_wanted(c: Item) -> bool:
+        return not wanted or (c.data or {}).get("key_concept") in wanted
+
+    unseen.sort(key=lambda c: (not on_wanted(c), *rank(c)))
+    if unseen and (on_wanted(unseen[0]) or not generate):
         return _mark_used(unseen[0])
     if generate:
         # A diagnostic shows one question per topic: write 2 (one spare), not 3.
         n = 2 if purpose == "generate_diagnostic" else 3
-        new = generate_items(db, graph, edges, topic_id, level, kinds, n=n, purpose=purpose, phone=phone)
-        if new:
-            new.sort(key=rank)
+        try:
+            new = generate_items(db, graph, edges, topic_id, level, kinds, n=n, purpose=purpose, phone=phone,
+                                 concepts=concepts)
+        except LLMError:
+            if not unseen:
+                raise
+            new = []  # Claude can't write one on what's still needed: another question waiting will do
+        if new := [*new, *unseen]:
+            new.sort(key=lambda c: (not on_wanted(c), *rank(c)))
             return _mark_used(new[0])
     candidates = [
         i for i in db.scalars(

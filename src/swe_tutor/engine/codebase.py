@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import IMPORTED_TRACK, is_repo_track, repo_track_id
 from swe_tutor.db.models import Attempt, Item, Repo, StudySession, Topic
-from swe_tutor.engine import mastery
+from swe_tutor.engine import gates, mastery
 from swe_tutor.engine.graph import Graph
 
 MODES = ("breakdown", "concepts", "mastery", "navigate", "review", "history", "authorship", "defend", "critique")
@@ -204,8 +204,9 @@ def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev
         if topic_id not in graph.topics or is_repo_topic(graph, topic_id) or attempt.dont_know:
             continue
         level = max(1, min(level, graph.topics[topic_id].target_level))
-        mastery.record_direct(db, topic_id, level, mastery.Evidence(sum(values) / len(values), ev.weight,
-                                                                    ev.can_unlearn))
+        score = sum(values) / len(values)
+        mastery.record_direct(db, topic_id, level, mastery.Evidence(
+            score, ev.weight, ev.can_unlearn, practised=score >= mastery.CORRECT_SCORE), gates=gates.up_to(graph, topic_id, level))
         credited.append(topic_id)
     return credited
 

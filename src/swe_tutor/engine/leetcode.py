@@ -17,9 +17,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import LeetCodeProblem, LeetCodeSubmission
-from swe_tutor.engine import mastery, scheduler
+from swe_tutor.engine import gates, mastery, scheduler
 from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
-from swe_tutor.engine.graph import Graph
+from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import GradeResult
@@ -164,7 +164,7 @@ def submit_solution(db: Session, slug: str, code: str, minutes: int | None, used
     db.add(sub)
     if p.topic_id:
         ev = mastery.attempt_evidence(score, hints_used=1 if used_help else 0, context="practice", kind="code")
-        mastery.record_direct(db, p.topic_id, 3, ev)
+        mastery.record_direct(db, p.topic_id, 3, ev, gates=gates.up_to(load_graph(db), p.topic_id, 3))
     db.flush()
     return {"review": p.review, "next_resolve": card.due.isoformat(), "submission_id": sub.id}
 

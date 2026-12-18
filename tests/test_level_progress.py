@@ -27,7 +27,7 @@ def _row(alpha=1.0, beta=1.0, streak=0, produced=False, provisional_since=None):
 
 
 def test_a_fresh_level_needs_two_right_answers_not_three():
-    assert right_to_learn(None, 1) == {"level": 1, "needed": 2, "streak": 0, "gate": None}
+    assert right_to_learn(None, 1) == {"level": 1, "needed": 2, "streak": 0, "concepts_left": 0, "gate": None}
     assert right_to_learn(_row(), 2)["needed"] == 2
 
 
@@ -42,7 +42,7 @@ def test_a_miss_raises_the_count():
 
 def test_two_in_a_row_need_one_more_even_with_a_weak_belief():
     weak = _row(alpha=5.0, beta=7.0, streak=2)
-    assert right_to_learn(weak, 2) == {"level": 2, "needed": 1, "streak": 2, "gate": None}
+    assert right_to_learn(weak, 2) == {"level": 2, "needed": 1, "streak": 2, "concepts_left": 0, "gate": None}
 
 
 def test_a_learned_level_says_so():
@@ -50,8 +50,8 @@ def test_a_learned_level_says_so():
 
 
 def test_gates_say_what_else_is_needed():
-    assert right_to_learn(_row(), 2, needs_produced=True)["gate"] == "written"
-    assert right_to_learn(_row(produced=True), 2, needs_produced=True)["gate"] is None
+    assert right_to_learn(_row(), 2, needs=mastery.Gate(written=True))["gate"] == "written"
+    assert right_to_learn(_row(produced=True), 2, needs=mastery.Gate(written=True))["gate"] is None
     assert right_to_learn(_row(), 2, hard=True)["gate"] == "later_day"
 
 

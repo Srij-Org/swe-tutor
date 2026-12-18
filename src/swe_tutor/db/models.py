@@ -140,6 +140,13 @@ class Mastery(Base):
     # A right answer you produced (written, traced, worked out or run: mastery.PRODUCED_KINDS) at
     # this level or deeper. A level that asks for one isn't learned on picked answers alone.
     produced: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # The rest of what a level asks for besides right answers (mastery.Gate), shown at this level or
+    # deeper: a right answer outside a lesson, one that applies the idea, and the topic's key concepts:
+    # {concept: "right" | "waived" | how many times writing a question on it failed}. The concepts are
+    # only read when asked for: every page reads every belief, and they'd double what that costs.
+    practised: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    applied: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    covered: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}", deferred=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 

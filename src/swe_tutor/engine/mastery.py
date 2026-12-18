@@ -16,13 +16,17 @@ The learner's *edge* on a topic is the highest level L such that levels 1..L are
 mastered; the next level up is where learning should happen.
 """
 
+import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from swe_tutor.db.models import Mastery
+
+log = logging.getLogger(__name__)
 
 MASTERY_THRESHOLD = 0.8
 MIN_EVIDENCE = 2.0
@@ -49,15 +53,50 @@ STREAK_TO_MASTER = 3
 # two_tier, contrast) or arranging and editing given code (parsons, modify, fix) can be right more
 # from recognition: on this learner's record they were right 84-100% of the time against 44-60% for
 # short answers and traces on the same levels. A level that offers one of these kinds is learned
-# only once one is answered right (record_direct `needs_produced`).
+# only once one is answered right (Gate.written).
 PRODUCED_KINDS = frozenset({"short", "predict_output", "code", "scenario", "design", "explain", "shell", "numeric",
                             "debug", "prompt", "sql", "review_diff", "critique", "argue"})
+# Kinds that use an idea on a case rather than say or recognise it. A level from APPLIED_FROM up
+# ("apply") that offers one is learned only once one is answered right (Gate.applied).
+APPLIED_KINDS = frozenset({"scenario", "design", "code", "modify", "fix", "debug", "shell", "sql", "numeric",
+                           "review_diff", "prompt", "delegate", "critique", "argue"})
+APPLIED_FROM = 3
+# A concept no valid question could be written on, this many times over, stops holding its level back.
+WRITE_TRIES = 2
 # Each level's belief holds at most this much evidence (pseudo-answers; an answer weighs
 # DIRECT_WEIGHT, so about the last 6 answers). Past it, both counts shrink in proportion: the
 # mean is kept, but recent answers move it. You learn: misses from before something clicked
 # shouldn't outvote what you can do now (knowledge tracing and Elo-style learner models assume
 # the same; Pelánek, 2016).
 EVIDENCE_CAP = 12.0
+
+
+@dataclass(frozen=True)
+class Gate:
+    """What a level needs besides a belief over the line (engine/gates.py says which apply): a right
+    answer outside a lesson, one you produce, one that applies the idea, and a right answer on every key
+    concept. Each is shown at the level or deeper (Mastery.practised, produced, applied, covered)."""
+
+    practice: bool = False
+    written: bool = False
+    applied: bool = False
+    concepts: tuple[str, ...] = ()
+
+    def concepts_left(self, row: Mastery | None) -> list[str]:
+        covered = (row.covered or {}) if row is not None and self.concepts else {}
+        return [c for c in self.concepts if covered.get(c) not in ("right", "waived")]
+
+    def missing(self, row: Mastery | None) -> list[str]:
+        """What's still to show, as the countdown names it."""
+        return [name for name, wanted, shown in (
+            ("concepts", bool(self.concepts_left(row)), False),
+            ("applied", self.applied, row is not None and row.applied),
+            ("written", self.written, row is not None and row.produced),
+            ("practice", self.practice, row is not None and row.practised),
+        ) if wanted and not shown]
+
+
+NO_GATE = Gate()
 
 
 @dataclass(frozen=True)
@@ -69,6 +108,9 @@ class Evidence:
     # teaching, so they neither build nor break the run of right answers that practice counts.
     streak: bool = True
     produced: bool = False  # a right answer of a kind you produce (PRODUCED_KINDS)
+    practised: bool = False  # a right answer outside a lesson (not its checks or try-first)
+    applied: bool = False  # a right answer of a kind that applies the idea (APPLIED_KINDS)
+    concept: str = ""  # the topic's key concept a right answer was on
 
 
 def attempt_evidence(
@@ -80,6 +122,7 @@ def attempt_evidence(
     dont_know: bool = False,
     context: str = "practice",
     kind: str | None = None,
+    concept: str = "",
 ) -> Evidence:
     """Turn a graded attempt into evidence for the mastery update.
 
@@ -112,7 +155,9 @@ def attempt_evidence(
         w *= 0.7
     if lesson or coding:
         w *= 0.5
-    return Evidence(s, w, can_unlearn=not coding, streak=not lesson, produced=kind in PRODUCED_KINDS and s >= CORRECT_SCORE)
+    right = s >= CORRECT_SCORE
+    return Evidence(s, w, can_unlearn=not coding, streak=not lesson, produced=right and kind in PRODUCED_KINDS,
+                    practised=right and not lesson, applied=right and kind in APPLIED_KINDS, concept=concept if right else "")
 
 
 def mean(m: Mastery) -> float:
@@ -126,6 +171,11 @@ def evidence(m: Mastery) -> float:
 def above_line(m: Mastery | None) -> bool:
     """The belief alone says learned (a provisional hard level can be above the line, not learned)."""
     return m is not None and mean(m) >= MASTERY_THRESHOLD and evidence(m) >= MIN_EVIDENCE
+
+
+def at_line(m: Mastery | None) -> bool:
+    """Over the line, or held just under it until it shows what it still needs (hold_below_line)."""
+    return m is not None and mean(m) >= MASTERY_THRESHOLD - 1e-3 and evidence(m) >= MIN_EVIDENCE
 
 
 def is_mastered(m: Mastery | None) -> bool:
@@ -155,7 +205,7 @@ def status(m: Mastery | None) -> str:
     return "learning"
 
 
-def right_to_learn(row: Mastery | None, level: int, *, needs_produced: bool = False, hard: bool = False) -> dict:
+def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, hard: bool = False) -> dict:
     """About how many more right answers a level needs before it counts as learned, for the
     countdown shown while you study.
 
@@ -164,9 +214,9 @@ def right_to_learn(row: Mastery | None, level: int, *, needs_produced: bool = Fa
     less (low confidence, hints, a lesson's checks), so it's an estimate, recounted from the
     real belief after every answer.
 
-    gate: what else the level needs. "written": a right answer of a kind you produce
-    (PRODUCED_KINDS) before it's learned. "later_day": a hard level is only confirmed by a right
-    answer on a later day.
+    gate: what else the level needs (Gate.missing): "concepts" (`concepts_left` key concepts still to
+    be right on, at least one answer each), "applied", "written" or "practice" (a right answer of that
+    sort), else "later_day": a hard level is only confirmed by a right answer on a later day.
     """
     if is_mastered(row):
         return {"level": level, "learned": True}
@@ -186,12 +236,9 @@ def right_to_learn(row: Mastery | None, level: int, *, needs_produced: bool = Fa
             break
         if alpha / (alpha + beta) >= MASTERY_THRESHOLD and alpha + beta - 2.0 >= MIN_EVIDENCE:
             break
-    gate = None
-    if needs_produced and not (row is not None and row.produced):
-        gate = "written"
-    elif hard:
-        gate = "later_day"
-    return {"level": level, "needed": needed, "streak": streak, "gate": gate}
+    missing, left = needs.missing(row), len(needs.concepts_left(row))
+    return {"level": level, "needed": max(needed, left), "streak": streak, "concepts_left": left,
+            "gate": missing[0] if missing else "later_day" if hard else None}
 
 
 def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
@@ -233,7 +280,7 @@ def _hold_at_threshold(row: Mastery) -> None:
 
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
-                  confirm_next_day: bool = False, needs_produced: frozenset[int] | set[int] = frozenset(),
+                  confirm_next_day: bool = False, gates: Mapping[int, Gate] | None = None,
                   learned_as: str = "learned") -> Mastery:
     """Record a directly observed attempt at (topic, level).
 
@@ -248,15 +295,18 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     answered right on a later day: right in a session is performance, a day later is learning.
     Any right answer on a later day confirms a provisional level, whoever asks it.
 
-    needs_produced: levels (up to this one) that offer a kind you produce, so they aren't learned
-    until one is answered right (PRODUCED_KINDS); without it they stop just short of the line.
+    gates: what the levels up to this one need besides right answers (gates.up_to); a level still
+    missing something stops just short of the line. One already over it (learned, or waiting to be
+    confirmed) was let through when it crossed, and isn't asked again.
 
     Every level this moves over the line is recorded (record_event), the one answered and those below;
     learned_as: "inferred" in the diagnostic, which finds what you knew already.
     """
+    gates = gates or {}
+    with_concepts(db, [topic_id])
     before = {lv: is_mastered(db.get(Mastery, (topic_id, lv))) for lv in range(1, level + 1)}
-    held = {lv for lv in range(1, level + 1) if not is_mastered(db.get(Mastery, (topic_id, lv)))} if hold else set()
-    held |= {lv for lv in needs_produced if lv <= level and not is_mastered(db.get(Mastery, (topic_id, lv)))}
+    held = {lv for lv, learned in before.items() if not learned} if hold else set()
+    gated = {lv for lv in gates if lv <= level and not above_line(db.get(Mastery, (topic_id, lv)))}
     row = get_or_create(db, topic_id, level)
     was_mastered = is_mastered(row)
     confirmed_today = False
@@ -291,12 +341,10 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
         for lower in range(1, level):
             lr = get_or_create(db, topic_id, lower)
             _add(lr, Evidence(1.0, ev.weight * LOWER_LEVEL_SHARE))
-    if ev.produced:
-        for lv in range(1, level + 1):
-            get_or_create(db, topic_id, lv).produced = True
-    for lv in held:
+    show(db, topic_id, level, ev)
+    for lv in held | gated:
         r = db.get(Mastery, (topic_id, lv))
-        if hold or (r is not None and not r.produced):
+        if lv in held or gates[lv].missing(r):
             hold_below_line(r)
     if not above_line(row):
         row.provisional_since = None  # slipped back: crossing the line again starts the wait again
@@ -307,6 +355,44 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
             record_event(db, topic_id, lv, "lost" if was else learned_as)
     db.flush()
     return row
+
+
+def with_concepts(db: Session, topic_ids: list[str]) -> dict[tuple[str, int], Mastery]:
+    """These topics' beliefs with the concepts shown on each read too (Mastery.covered), in one query."""
+    return {(m.topic_id, m.level): m for m in db.scalars(
+        select(Mastery).where(Mastery.topic_id.in_(topic_ids)).options(undefer(Mastery.covered)))}
+
+
+def show(db: Session, topic_id: str, level: int, ev: Evidence) -> None:
+    """Note what a right answer shows, at its level and those below (the depth ladder is cumulative)."""
+    if not (ev.produced or ev.practised or ev.applied or ev.concept):
+        return
+    for lv in range(1, level + 1):
+        row = get_or_create(db, topic_id, lv)
+        row.produced = row.produced or ev.produced
+        row.practised = row.practised or ev.practised
+        row.applied = row.applied or ev.applied
+        if ev.concept and (row.covered or {}).get(ev.concept) != "right":
+            row.covered = {**(row.covered or {}), ev.concept: "right"}
+
+
+def concepts_right(row: Mastery) -> int:
+    """How many key concepts have been answered right here."""
+    return sum(v == "right" for v in (row.covered or {}).values())
+
+
+def not_written(db: Session, topic_id: str, level: int, concept: str) -> None:
+    """A question on this concept was asked for and none came out valid. WRITE_TRIES times: it's
+    waived, so a level never waits for a question that can't be written."""
+    row = get_or_create(db, topic_id, level)
+    covered = dict(row.covered or {})
+    if covered.get(concept) in ("right", "waived"):
+        return
+    tries = int(covered.get(concept) or 0) + 1
+    if tries >= WRITE_TRIES:
+        log.warning("no valid question on %r at %s L%d after %d tries: it no longer holds the level back",
+                    concept, topic_id, level, tries)
+    row.covered = {**covered, concept: "waived" if tries >= WRITE_TRIES else tries}
 
 
 def _later_day(since: datetime) -> bool:
@@ -333,15 +419,19 @@ def forget_early_misses(row: Mastery) -> None:
     row.updated_at = datetime.now(UTC)
 
 
-def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, edge_weight: float) -> None:
-    """Implicit credit: working on an advanced topic partially exercises its prerequisites."""
+def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, edge_weight: float,
+                        needs: Gate = NO_GATE) -> None:
+    """Implicit credit: working on an advanced topic partially exercises its prerequisites. It never
+    shows what the level itself `needs`, so it can't be what learns it while something's missing."""
     if ev.score < CORRECT_SCORE:
         return
     row = db.get(Mastery, (prereq_id, level))
     if row is None:
         return  # never credit units the learner hasn't started
-    was = is_mastered(row)
+    was, was_above = is_mastered(row), above_line(row)
     _add(row, Evidence(ev.score, ev.weight * PREREQ_SHARE * edge_weight))
+    if not was_above and above_line(row) and needs.missing(row):
+        hold_below_line(row)
     if is_mastered(row) and not was:
         record_event(db, prereq_id, level, "learned")
 
@@ -394,6 +484,7 @@ def forget_inferred(db: Session, topic_id: str, from_level: int = 1) -> None:
             if is_mastered(row):
                 record_event(db, topic_id, row.level, "forgotten")
             row.alpha, row.beta, row.inferred, row.streak, row.lapsed = 1.0, 1.0, False, 0, False
+            row.practised, row.applied, row.covered = False, False, {}
             row.updated_at = datetime.now(UTC)
             unit = db.get(ReviewUnit, (topic_id, row.level))
             if unit is not None:

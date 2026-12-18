@@ -51,6 +51,7 @@ from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import (
     diagnostic,
     difficulty,
+    gates,
     hard,
     leetcode,
     lesson_help,
@@ -856,19 +857,23 @@ def prove_written(db: Session, graph: Graph, steps: list[dict[str, Any]]) -> lis
 
 def practice_kinds(db: Session, graph: Graph, step: dict[str, Any]) -> list[str] | None:
     """The kinds a practice question must be when the next right answer could learn the level but
-    nothing produced has been answered right there yet (the last question before a level counts
-    is one you produce: mastery.PRODUCED_KINDS); None for the step's usual mix."""
+    nothing produced, or (from L3) applied, has been answered right there yet: the last questions before
+    a level counts are the ones it still needs (gates.py); None for the step's usual mix."""
     row = db.get(mastery.Mastery, (step["topic_id"], step["level"]))
-    if row is None or row.produced:
+    if row is None:
         return None
-    near = mastery.above_line(row) or (row.streak or 0) >= mastery.STREAK_TO_MASTER - 1
-    if not near:
-        return None
-    written = generate.written_kinds(graph, step["topic_id"], step["level"])
-    if not written:
-        return None
+    near = mastery.at_line(row) or (row.streak or 0) >= mastery.STREAK_TO_MASTER - 1
+    missing = gates.gate(graph, step["topic_id"], step["level"]).missing(row) if near else []
+    topic = graph.topics[step["topic_id"]]
     usual = _step_kinds(graph, step)
-    return [k for k in usual if k in written] or written
+    offered = [*usual, *(k for k in generate.kinds_for(topic.track_id, step["level"], lab=topic.lab) if k not in usual)]
+    wanted = offered
+    for name, kinds in (("applied", mastery.APPLIED_KINDS), ("written", mastery.PRODUCED_KINDS)):
+        if name in missing:
+            wanted = [k for k in wanted if k in kinds] or wanted
+    if wanted == offered:
+        return None
+    return [k for k in wanted if k in usual] or wanted
 
 
 # Tracing practice: when your recent code tracing (predict_output) on Python topics is going
@@ -1506,6 +1511,7 @@ def _resolve_item(db: Session, graph: Graph, step: dict[str, Any], exclude: set[
         difficulty=target_difficulty(db, step),
         phone=bool(step.get("phone")),
         after_miss=bool(step.get("after_miss")),
+        concepts=gates.to_show(db, graph, [step]).get((step["topic_id"], step["level"])),
     )
 
 
@@ -2030,7 +2036,7 @@ def level_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
     topic_id, level = step["topic_id"], step["level"]
     flagged, needs = _gates(db, graph, step["type"], topic_id, level)
     return mastery.right_to_learn(db.get(mastery.Mastery, (topic_id, level)), level,
-                                  needs_produced=level in needs, hard=flagged)
+                                  needs=needs.get(level, mastery.NO_GATE), hard=flagged)
 
 
 # The families a session's remaining steps are summed up in ("what's next").
@@ -2456,18 +2462,19 @@ def _regrade_earlier(db: Session, attempt: Attempt, previous: float) -> None:
     def evidence(score: float) -> mastery.Evidence:
         return mastery.attempt_evidence(score, confidence=attempt.confidence, hints_used=attempt.hints_used,
                                         assisted=attempt.assisted, dont_know=attempt.dont_know,
-                                        context=attempt.context, kind=item.kind)
+                                        context=attempt.context, kind=item.kind, concept=gates.concept_of(graph, item))
 
+    graph = load_graph(db)
     was, now = evidence(previous), evidence(attempt.score)
+    mastery.with_concepts(db, [topic_id])
     row = mastery.get_or_create(db, topic_id, level)
     before = mastery.is_mastered(row)
     row.alpha = max(1.0, row.alpha - was.weight * was.score + now.weight * now.score)
     row.beta = max(1.0, row.beta - was.weight * (1 - was.score) + now.weight * (1 - now.score))
-    if now.produced:
-        for lv in range(1, level + 1):
-            mastery.get_or_create(db, topic_id, lv).produced = True
-    elif not before and not row.produced and level in _gates(db, load_graph(db), attempt.context, topic_id, level)[1]:
-        mastery.hold_below_line(row)  # still needs a written answer right
+    mastery.show(db, topic_id, level, now)
+    needs = _gates(db, graph, attempt.context, topic_id, level)[1].get(level)
+    if not before and needs is not None and needs.missing(row):
+        mastery.hold_below_line(row)  # still needs a written answer right, or a concept
     after = mastery.is_mastered(row)
     if after != before and attempt.context != "diagnostic":
         mastery.record_event(db, topic_id, level, "learned" if after else "lost")
@@ -2508,16 +2515,14 @@ REVEAL_KEYS = (
 )
 
 
-def _gates(db: Session, graph: Graph, step_type: str, topic_id: str, level: int) -> tuple[bool, frozenset[int]]:
+def _gates(db: Session, graph: Graph, step_type: str, topic_id: str, level: int) -> tuple[bool, dict[int, mastery.Gate]]:
     """What a level needs besides right answers (mastery.record_direct): whether it's hard
-    (confirmed on a later day) and which levels up to it need a written answer right. Shared by
-    the answer and the countdown shown before it (`level_progress`), so they never disagree."""
+    (confirmed on a later day), and what it and the levels below still have to show (gates.py;
+    nothing in a diagnostic, which places you). Shared by the answer and the countdown shown
+    before it (`level_progress`), so they never disagree."""
     if step_type == "diagnostic":
-        return False, frozenset()
-    flagged = hard.is_hard(db, topic_id, level) is not None
-    needs = frozenset() if topic_id not in graph.topics else frozenset(
-        lv for lv in range(1, level + 1) if generate.written_kinds(graph, topic_id, lv))
-    return flagged, needs
+        return False, {}
+    return hard.is_hard(db, topic_id, level) is not None, gates.up_to(graph, topic_id, level)
 
 
 def apply_learning(
@@ -2537,16 +2542,22 @@ def apply_learning(
         dont_know=attempt.dont_know,
         context=attempt.context,
         kind=item.kind,
+        concept=gates.concept_of(graph, item),
     )
     hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
     flagged, needs = _gates(db, graph, step["type"], topic_id, level)
+    gate = needs.get(level, mastery.NO_GATE)
+    new_concept = ev.concept in gate.concepts_left(mastery.with_concepts(db, [topic_id]).get((topic_id, level)))
+    if new_concept:  # progress through the level: it doesn't count toward its caps (pace.py, _after_practice)
+        attempt.feedback = {**(attempt.feedback or {}), "new_concept": True}
     row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged,
-                                needs_produced=needs, learned_as="inferred" if step["type"] == "diagnostic" else "learned")
+                                gates=needs, learned_as="inferred" if step["type"] == "diagnostic" else "learned")
     if step.get("misconception"):
         showed_one = bool((attempt.feedback or {}).get("misconceptions"))
         misconceptions.record_check(db, step["misconception"], attempt.score, showed_one)
     for edge in graph.prereqs.get(topic_id, []):
-        mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
+        mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight,
+                                    gates.gate(graph, edge.prereq_id, edge.required_level))
     if item.repo_id is not None and step["type"] != "diagnostic":
         from swe_tutor.engine import codebase
 
@@ -2620,7 +2631,8 @@ def apply_learning(
         missed = attempt.dont_know or attempt.score < mastery.PARTLY_SCORE
         # A hard level right for today can't be learned until a later day: practising it more is waste.
         done = after or mastery.confirming_today(row)
-        _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed)
+        _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed,
+                        new_concept=new_concept)
     if step["type"] == "check":
         effects["pretest_skipped"] = _after_check(db, s, graph, step, attempt, after)
     if step["type"] == "build":
@@ -2703,15 +2715,17 @@ def _after_practice(
     mastered_now: bool,
     catchup_id: int | None = None,
     missed: bool = False,
+    new_concept: bool = False,
 ) -> None:
     """After a practice answer: more practice until the level is learned (an easier question after
-    a miss), up to MAX_PRACTICE_PER_LEVEL, then the weakest prerequisite."""
+    a miss), up to MAX_PRACTICE_PER_LEVEL (a first right answer on a key concept isn't counted), then
+    the weakest prerequisite."""
     tag = {"catchup": catchup_id} if catchup_id else {}
     state = _state(s)
     queue = list(state.get("queue", []))
     key = f"{topic_id}:{level}"
     counts = dict(state.get("practice_counts", {}))
-    counts[key] = counts.get(key, 0) + 1
+    counts[key] = counts.get(key, 0) + (not new_concept)
     state["practice_counts"] = counts
     same = [st for st in queue if st["type"] == "practice" and st["topic_id"] == topic_id and st["level"] == level]
 
@@ -2758,7 +2772,7 @@ def _after_build(db: Session, graph: Graph, step: dict, attempt: Attempt) -> Non
         edges = mastery.topic_edges(db)
         for t in step["topics"]:
             if t != step["topic_id"] and edges.get(t):
-                mastery.credit_prerequisite(db, t, edges[t], ev, 1.0)
+                mastery.credit_prerequisite(db, t, edges[t], ev, 1.0, gates.gate(graph, t, edges[t]))
                 scheduler.knock_out_prerequisites(db, graph, t, level=edges[t] + 1)
     set_setting(db, "learned_at_last_build", len(learned_levels(db, graph)))
 
@@ -2843,7 +2857,8 @@ def _submit_explanation(
     feedback = result.model_dump()
     db.add(Explanation(topic_id=topic.id, level=level, text=text, score=result.score, feedback=feedback))
     # A good explanation is evidence of understanding at the level it was asked for.
-    row = mastery.record_direct(db, topic.id, level, mastery.Evidence(result.score, 1.0))
+    row = mastery.record_direct(db, topic.id, level, mastery.Evidence(result.score, 1.0),
+                                gates=gates.up_to(graph, topic.id, level))
     state = _state(s)
     state.setdefault("history", []).append({**step, "score": result.score})
     state["current"] = {**step, "answered": True}

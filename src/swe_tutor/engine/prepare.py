@@ -37,7 +37,7 @@ from swe_tutor.db import leases
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, Lesson, Resource, StudySession, Topic
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import diagnostic, languages, mastery
+from swe_tutor.engine import diagnostic, gates, languages, mastery
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import code_notes, generate
 from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, RateLimited, SubscriptionUnavailable
@@ -354,6 +354,7 @@ class Need:
     since: str | None = None  # lesson: a re-teach, written after this time
     step: dict[str, Any] | None = None  # interview: the slot to write for
     lesson_id: int | None = None  # code_notes: the stored lesson
+    concepts: tuple[str, ...] = ()  # items: key concepts the level still needs, a question on each
 
     @property
     def key(self) -> tuple:
@@ -386,6 +387,7 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
     one spare (so a skipped or extra practice question never waits).
     """
     wanted: dict[tuple, Need] = {}
+    to_show = gates.to_show(db, graph, steps)
     for pos, step in enumerate(steps):
         if step["topic_id"] not in graph.topics:
             continue
@@ -423,6 +425,8 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
                                      Need("items", step["topic_id"], step["level"], pos, kinds, 1, purpose,
                                           phone=phone))
             need.want += 1
+            if step["type"] == "practice":
+                need.concepts = tuple(to_show.get((step["topic_id"], step["level"]), ()))
     missing = []
     bank = generate.load_bank(db, {(n.topic_id, n.level) for n in wanted.values() if n.kind == "items"})
     for need in wanted.values():
@@ -445,10 +449,18 @@ def needs(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[i
 
             if len(interview.unseen_for_slot(db, need.step or {}, exclude)) < need.want:
                 missing.append(need)
-        elif len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude, bank, phone=need.phone,
-                                       track_id=graph.topics[need.topic_id].track_id)) < need.want:
+        elif _short(need, generate.unseen_items(db, need.topic_id, need.level, need.kinds, exclude, bank, phone=need.phone,
+                                                track_id=graph.topics[need.topic_id].track_id))[0]:
             missing.append(need)
     return sorted(missing, key=lambda n: n.position)
+
+
+def _short(need: Need, unseen: list) -> tuple[int, list[str]]:
+    """How many more questions a need takes, and the key concepts among them: one waiting for each
+    concept its steps will ask about (`want` counts a spare), and `want` in all."""
+    have = {(i.data or {}).get("key_concept") for i in unseen}
+    lacking = [c for c in need.concepts[: max(1, need.want - 1)] if c not in have]
+    return max(need.want - len(unseen), len(lacking)), lacking
 
 
 def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: set[int]) -> list[bool]:
@@ -457,6 +469,8 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
     out = []
     bank = generate.load_bank(db, {(st["topic_id"], st["level"]) for st in steps if st["type"] in ITEM_STEPS
                                    and not st.get("item_id") and not st.get("resource_id")})
+    to_show = gates.to_show(db, graph, steps)
+    concepts: dict[tuple, list[int]] = {}  # practice at a level: [concepts still to ask about, how many have a question]
     for step in steps:
         if step.get("resource_id") and not step.get("item_id"):
             key = resource_key(step["resource_id"])
@@ -483,10 +497,17 @@ def readiness(db: Session, graph: Graph, steps: list[dict[str, Any]], exclude: s
             phone = bool(step.get("phone"))
             key = items_key(step["topic_id"], step["level"], kinds, phone)
             if key not in stock:
-                stock[key] = len(generate.unseen_items(db, step["topic_id"], step["level"], kinds, exclude, bank,
-                                                       phone=phone,
-                                                       track_id=graph.topics[step["topic_id"]].track_id))
-            out.append(stock[key] > 0)
+                unseen = generate.unseen_items(db, step["topic_id"], step["level"], kinds, exclude, bank, phone=phone,
+                                               track_id=graph.topics[step["topic_id"]].track_id)
+                stock[key] = len(unseen)
+                left = to_show.get((step["topic_id"], step["level"]), [])
+                concepts[key] = [len(left), len(set(left) & {(i.data or {}).get("key_concept") for i in unseen})]
+            ask, waiting = concepts[key]
+            # A practice question is on a concept still to show while there are any (select_item).
+            on_concept = step["type"] == "practice" and ask > 0
+            out.append(stock[key] > 0 and (waiting > 0 or not on_concept))
+            if on_concept:
+                concepts[key] = [ask - 1, waiting - 1]
             stock[key] -= 1
         else:
             out.append(True)  # explanations, and steps whose question is already chosen
@@ -502,15 +523,14 @@ def _write_items(need: Need, exclude: frozenset[int]) -> None:
         edges = mastery.topic_edges(db)
         track_id = graph.topics[need.topic_id].track_id
         for _ in range(2):  # a second call only when validation dropped too many questions
-            have = len(generate.unseen_items(db, need.topic_id, need.level, need.kinds, set(exclude), phone=need.phone,
-                                             track_id=track_id))
-            missing = need.want - have
+            missing, concepts = _short(need, generate.unseen_items(db, need.topic_id, need.level, need.kinds, set(exclude),
+                                                                   phone=need.phone, track_id=track_id))
             if missing <= 0:
                 return
             n = max(MIN_BATCH, min(MAX_BATCH, missing))
             db.commit()  # don't hold a database connection open through the Claude call
             generate.generate_items(db, graph, edges, need.topic_id, need.level, need.kinds, n=n, purpose=need.purpose,
-                                    phone=need.phone)
+                                    phone=need.phone, concepts=concepts)
             db.commit()  # visible to requests straight away
 
 

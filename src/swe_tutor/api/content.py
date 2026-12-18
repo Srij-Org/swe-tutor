@@ -25,9 +25,20 @@ from swe_tutor.db.models import (
     ReviewUnit,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import brain, hard, leetcode, lesson_build, mastery, progression, project_path, scheduler, slip
+from swe_tutor.engine import (
+    brain,
+    gates,
+    hard,
+    leetcode,
+    lesson_build,
+    mastery,
+    progression,
+    project_path,
+    scheduler,
+    slip,
+)
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs, path_order, path_to
-from swe_tutor.engine.graph import load_graph
+from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import curriculum_research, lesson_suggestions, projects, resources
 from swe_tutor.llm.schemas import TopicProposal
 from swe_tutor.vault import notes
@@ -70,6 +81,19 @@ def brain_history(db: Session = Depends(get_db)) -> dict[str, Any]:
     return brain.history(db)
 
 
+def _next_level(db: Session, g: Graph, topic_id: str, edge: int) -> dict[str, Any] | None:
+    """What the level above the learned ones still has to show (engine/gates.py): its key concepts right so
+    far, and what else it needs. None at the top, or where a topic follows its own rules."""
+    level = edge + 1
+    needs = gates.gate(g, topic_id, level)
+    if level > mastery.MAX_LEVEL or needs == mastery.NO_GATE:
+        return None
+    row = mastery.with_concepts(db, [topic_id]).get((topic_id, level))
+    left = needs.concepts_left(row)
+    return {"level": level, "shown": [c for c in needs.concepts if c not in left],
+            "needs": [m for m in needs.missing(row) if m != "concepts"]}
+
+
 @router.get("/topics/{topic_id}")
 def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     g = load_graph(db)
@@ -90,7 +114,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
                              .order_by(Explanation.created_at.desc())).first()
     return {
         "id": t.id, "name": t.name, "summary": t.summary, "track_id": t.track_id, "track": g.tracks[t.track_id].name,
-        "key_concepts": t.key_concepts, "target": t.target_level, "edge": edges.get(topic_id, 0),
+        "key_concepts": t.key_concepts, "next_level": _next_level(db, g, topic_id, edges.get(topic_id, 0)), "target": t.target_level, "edge": edges.get(topic_id, 0),
         "levels": [{
             "level": lvl, "description": t.levels.get(str(lvl), ""),
             "p": round(mastery.mean(levels[lvl]), 3) if lvl in levels else None,

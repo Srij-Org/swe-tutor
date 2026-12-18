@@ -193,7 +193,7 @@ def test_a_missed_test_out_leads_into_the_normal_block(db, graph, fake_llm):
     assert {st["type"] for st in queue} >= {"lesson", "practice"}
 
 
-def test_rescoring_history_credits_what_it_earns(db, graph):
+def test_rescoring_history_credits_what_it_earns(db, graph, no_gates):
     from swe_tutor.engine import rescore
 
     item = Item(topic_id="py-loops", level=1, kind="short", prompt="Q", data={})
@@ -216,7 +216,7 @@ def test_rescoring_history_credits_what_it_earns(db, graph):
     assert rescore.run_once(db, None) == []  # once
 
 
-def test_the_whole_record_is_replayed_both_ways(db, graph):
+def test_the_whole_record_is_replayed_both_ways(db, graph, no_gates):
     """What a diagnostic inferred is replayed, so a slip after it is forgiven again once the
     answer that pushed it under no longer counts; a level the record doesn't earn is no longer
     learned (and says so on the Progress tab)."""
@@ -294,7 +294,7 @@ def test_the_whole_record_is_replayed_both_ways(db, graph):
     assert kinds[("math-derivatives", 2)] == "learned" and kinds[("py-loops", 1)] == "lost"
 
 
-def test_maths_essays_are_discounted_retired_and_never_count(db, graph):
+def test_maths_essays_are_discounted_retired_and_never_count(db, graph, no_gates):
     from swe_tutor.db.settings_store import get_setting, set_setting
     from swe_tutor.engine import rescore, stats
     from swe_tutor.vault import notes

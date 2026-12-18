@@ -14,7 +14,7 @@ from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
 from swe_tutor.db.base import init_engine, session_scope
-from swe_tutor.engine import leetcode, prepare, scheduler
+from swe_tutor.engine import gates, leetcode, prepare, scheduler
 from swe_tutor.llm.client import BudgetExceeded, LLMError, NoAPIKey, NoCredits, Refused
 from swe_tutor.scope import SubjectScope
 
@@ -35,6 +35,7 @@ def startup() -> None:
         with session_scope() as db:
             scheduler.drop_units_for_unlearned(db)
             scheduler.backfill_produced(db)  # once: which learned levels have a produced answer
+            gates.backfill(db)  # once: which have a practice answer, an applied one, each key concept
         try:
             from swe_tutor.engine import method_import
             from swe_tutor.engine.graph import load_graph

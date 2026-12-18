@@ -72,7 +72,25 @@ def graph(db: Session) -> Graph:
 
 
 @pytest.fixture
-def fake_llm(monkeypatch, tmp_path):
+def no_concepts(monkeypatch):
+    """For questions that name no key concept and apply nothing: levels don't ask for either here
+    (tests/test_gates.py has those rules on). A right practice answer is still needed."""
+    from swe_tutor.engine import gates, mastery
+
+    monkeypatch.setattr(gates, "concepts", lambda _topic: ())
+    monkeypatch.setattr(mastery, "APPLIED_FROM", mastery.MAX_LEVEL + 1)
+
+
+@pytest.fixture
+def no_gates(monkeypatch):
+    """Right answers alone learn a level: for replays of records from before gates (engine/gates.py)."""
+    from swe_tutor.engine import gates, mastery
+
+    monkeypatch.setattr(gates, "gate", lambda *_a: mastery.NO_GATE)
+
+
+@pytest.fixture
+def fake_llm(monkeypatch, tmp_path, no_concepts):
     """Items are MCQs whose correct answer is choice 0; lessons and explanation grades are canned.
 
     Returns a list recording each Claude call: ("items", topic_id, level, n) or ("lesson",).
