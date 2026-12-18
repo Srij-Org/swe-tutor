@@ -56,6 +56,9 @@ export const PURPOSES: [string, string][] = [
 
   ['check_key', 'Checking answer keys (answering new questions blind)'],
   ['check_key_confirm', 'Confirming a key the first check disagreed with'],
+  ['check_rubric', 'Checking that written questions ask for everything they mark'],
+  ['check_rubric_confirm', 'Confirming and rewording a question that marks something it never asked for'],
+  ['tag_concepts', 'Working out which key concept a question tests'],
   ['open_book', 'Choosing open-book questions and writing their reference cards'],
   ['run_learner_prompt', 'Running your prompts (prompt problems)'],
   ['delegate_impl', 'The agent that implements your specs'],

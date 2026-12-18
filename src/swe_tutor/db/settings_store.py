@@ -36,6 +36,11 @@ DEFAULTS: dict[str, Any] = {
         # disagrees with the key, a stronger one before the question is dropped (llm/generate.py).
         "check_key": HAIKU,
         "check_key_confirm": SONNET,
+        # Whether a written question asks for everything it marks: a fast model, and when it finds a point
+        # that isn't asked for, a stronger one that decides and repairs the question (llm/quality.py).
+        "check_rubric": HAIKU,
+        "check_rubric_confirm": SONNET,
+        "tag_concepts": HAIKU,  # the key concept a question tests, when its writer left it out (llm/quality.py)
         # Which questions are asked open-book, with a reference card beside them (llm/open_book.py).
         "open_book": SONNET,
         # Prompt problems run your prompt as written, on a fast cheap model: what you'd use for

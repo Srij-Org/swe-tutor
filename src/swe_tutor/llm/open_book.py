@@ -73,6 +73,13 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9_]+", _norm(text))
 
 
+def shared_run(answer: str, text: str) -> bool:
+    """Whether the text repeats a long run of the answer's words."""
+    words, mine = _words(answer), _words(text)
+    runs = {" ".join(words[k : k + SHARED_WORDS]) for k in range(len(words) - SHARED_WORDS + 1)}
+    return any(" ".join(mine[k : k + SHARED_WORDS]) in runs for k in range(len(mine) - SHARED_WORDS + 1))
+
+
 def leaks(item: Item, card: str) -> str:
     """Why a card gives the answer away, or '' if it doesn't: the right option's text, the
     expected output or numeric answer, or a long run of the model answer's words."""
@@ -89,12 +96,8 @@ def leaks(item: Item, card: str) -> str:
         and re.search(rf"(?<![\w.]){re.escape(expected)}(?![\w.])", text)
     ):
         return "the expected answer"
-    answer = _words(d.get("reference_answer") or "")
-    if len(answer) >= SHARED_WORDS:
-        runs = {" ".join(answer[k : k + SHARED_WORDS]) for k in range(len(answer) - SHARED_WORDS + 1)}
-        mine = _words(card)
-        if any(" ".join(mine[k : k + SHARED_WORDS]) in runs for k in range(len(mine) - SHARED_WORDS + 1)):
-            return "the model answer"
+    if shared_run(d.get("reference_answer") or "", card):
+        return "the model answer"
     return ""
 
 

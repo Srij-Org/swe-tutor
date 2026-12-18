@@ -26,7 +26,7 @@ from swe_tutor.db.models import Attempt, Clarification, Item, Lesson, LessonHelp
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import languages
 from swe_tutor.engine.graph import Graph
-from swe_tutor.llm import prompts
+from swe_tutor.llm import prompts, quality
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import HelpCard, PartRewrite
 
@@ -196,6 +196,7 @@ def write(
         if valid is not None:
             item = _to_row(lesson.topic_id, lesson.level, valid, llm._config(purpose(kind))[0], language)
             item.data = {**item.data, "lesson_help": row.id, "skill": skill}
+            quality.normalise([item], topic)  # still blank: the background check tags it
             db.add(item)
             db.flush()
             row.item_id = item.id
