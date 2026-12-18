@@ -316,7 +316,7 @@ The Map shows every topic in the subject you’re in and what it needs. Regions 
 
 ### The depth plan and open topics
 
-In Plan, pick the areas to know deeply; everything else stops at level 3. New topics wait while too many are half-finished, and your sessions finish those first. Park a topic to set it aside.
+In Plan, pick up to four areas to know deeply; everything else stops at level 3. While too many topics are half-finished, your sessions finish those first (ones toward your goals, then the nearest done) and open just one new topic a week. Park a topic to set it aside.
 
 *Why it works:* Starting many things and finishing few spreads your memory thin: every half-learned topic needs reviews. Finishing before starting more keeps the load you’re carrying small.
 

@@ -27,7 +27,7 @@ import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -74,6 +74,11 @@ MAX_PRACTICE_PER_LEVEL = 6
 REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
+# A daily session opens with this many of its due reviews, the likeliest to be forgotten: sessions
+# are often stopped early, so what's most worth doing comes first.
+LEAD_REVIEWS = 4
+# Over the depth plan's open-topic limit, one new topic still opens this often.
+NEW_TOPIC_EVERY = timedelta(days=7)
 # A new topic first reviews up to this many of its learned-but-unconfirmed prerequisites, ones not
 # reviewed in the last PULL_FORWARD_GAP: retrieve what you're about to build on (unlocks stay fast).
 PULL_FORWARD_MAX = 2
@@ -178,18 +183,34 @@ def _save(s: StudySession, state: dict[str, Any]) -> None:
 # ---------------------------------------------------------------- planning
 
 
-def _in_progress_topics(db: Session) -> set[str]:
-    """Topics you've begun learning: answered a lesson's or practice questions on. Not a diagnostic
+def _topic_starts(db: Session) -> dict[str, datetime]:
+    """When you began each topic you've begun learning: answered a lesson's or practice questions on. Not a diagnostic
     or test-out miss, a review or the coding block: counted as started, a topic loses its place for
     new topics, and one diagnostic miss once marked every topic on the frontier started."""
-    return set(
-        db.scalars(
-            select(Item.topic_id)
-            .join(Attempt, Attempt.item_id == Item.id)
-            .where(Attempt.context.in_(pace.LEARNING_CONTEXTS))
-            .distinct()
-        )
+    rows = db.execute(
+        select(Item.topic_id, func.min(Attempt.created_at))
+        .join(Attempt, Attempt.item_id == Item.id)
+        .where(Attempt.context.in_(pace.LEARNING_CONTEXTS))
+        .group_by(Item.topic_id)
     )
+    return {topic_id: scheduler._as_utc(at) for topic_id, at in rows}
+
+
+def _in_progress_topics(db: Session) -> set[str]:
+    return set(_topic_starts(db))
+
+
+def new_topic_due(db: Session, graph: Graph, starts: dict[str, datetime]) -> bool:
+    """Whether no topic of the subject you're in was started in the last NEW_TOPIC_EVERY (a
+    codebase's own topics, started only in its sessions, don't count)."""
+    since = scheduler.now_utc() - NEW_TOPIC_EVERY
+    return not any(at >= since and t in graph.topics and graph.in_scope(t) and not is_repo_track(graph.topics[t].track_id)
+                   for t, at in starts.items())
+
+
+def levels_left(graph: Graph, f: Any) -> int:
+    """How many levels a frontier topic still has to learn, to its target."""
+    return graph.topics[f.topic_id].target_level - f.level + 1
 
 
 def choose_style(db: Session, topic_id: str, level: int) -> str:
@@ -418,6 +439,29 @@ def _keep_follow_ups(db: Session, attempts: list[Attempt]) -> None:
     new = sorted(chosen.values(), key=lambda e: -e["attempt_id"])[:MAX_FOLLOW_UPS]
     keep = [e for e in get_setting(db, "follow_ups") or [] if (e["topic_id"], e["level"]) not in chosen]
     set_setting(db, "follow_ups", keep + [{**e, "due": tomorrow.astimezone(UTC).isoformat()} for e in new])
+
+
+def _return_unreached(db: Session, s: StudySession) -> None:
+    """Re-tests a session was planned with but ended before asking go back on the list, due now
+    (planning took them off it). Not ones for its own misses, which _keep_follow_ups carries over,
+    nor misconception checks, which keep their own schedule; a newer entry for the level wins."""
+    from swe_tutor.db.settings_store import get_setting, set_setting
+
+    cur = s.state.get("current") or {}
+    left = ([] if cur.get("answered") else [cur]) + list(s.state.get("queue", []))
+    left = [st for st in left if st.get("type") == "retest" and st.get("of") and st.get("reason") in ("mistake", "unsure")]
+    if not left:
+        return
+    own = set(db.scalars(select(Attempt.id).where(Attempt.session_id == s.id)))
+    entries = list(get_setting(db, "follow_ups") or [])
+    have = {(e["topic_id"], e["level"]) for e in entries}
+    now = datetime.now(UTC).isoformat()
+    for st in left:
+        key = (st["topic_id"], st["level"])
+        if st["of"] not in own and key not in have:
+            have.add(key)
+            entries.append({"attempt_id": st["of"], "topic_id": key[0], "level": key[1], "reason": st["reason"], "due": now})
+    set_setting(db, "follow_ups", entries)
 
 
 def follow_up_steps(db: Session, consume: bool = True) -> list[dict[str, Any]]:
@@ -698,27 +742,29 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
 
 
 def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None,
-                wip: tuple[int, int] | None = None) -> list:
+                wip: tuple[int, int] | None = None, open_one: bool = False) -> list:
     """The topics a session teaches: at least one you haven't started (two in a 45-minute or
     full session), first so they come early, then started ones to take further. Without a
     reserved place, topics you've started fill every slot and the frontier stops moving.
 
-    `wip`: (topics open, the depth plan's limit). At the limit new topics wait, except ones toward
-    a goal, and the started ones go deeper instead: the learner's T-shape choice, overriding the
-    reserved place. Never so that nothing is left: if every open topic is resting, one new opens."""
+    `wip`: (topics open, the depth plan's limit). At the limit new topics wait, ones toward a goal
+    too (applications alone can set dozens of goals), and the started ones are finished instead:
+    those toward a goal first, then the nearest their target. `open_one`: one new topic opens
+    anyway (new_topic_due: none has this week). Never so that nothing is left: if every open topic
+    is resting, one new opens."""
     fresh = [f for f in frontier if not f.in_progress]
     started = [f for f in frontier if f.in_progress]
-    paused = wip is not None and wip[0] >= wip[1]
-    held = fresh
-    if paused:
-        fresh = [f for f in fresh if f.toward_goal]
+    if wip is not None and wip[0] >= wip[1]:
+        started.sort(key=lambda f: (not f.toward_goal, levels_left(graph, f)))  # ties keep the frontier's order
+        new = pick_spaced(graph, sorted(fresh, key=lambda f: not f.toward_goal), 1)
+        picks = new if open_one and n > 1 else []
+        picks = picks + pick_spaced(graph, started, n - len(picks))
+        return picks or (new if n else [])
     want_new = min(n, 2 if minutes is None or minutes >= 45 else 1)
     picks = pick_spaced(graph, fresh, want_new)
     picks += pick_spaced(graph, started, n - len(picks))
-    if len(picks) < n and not paused:  # not enough started ones: more new ones instead
+    if len(picks) < n:  # not enough started ones: more new ones instead
         picks += [f for f in pick_spaced(graph, fresh, n) if f not in picks][: n - len(picks)]
-    if not picks and paused:
-        picks = pick_spaced(graph, held, 1)
     return picks
 
 
@@ -879,6 +925,9 @@ def plan_daily(
     coding: bool = True,
 ) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
+    It's ordered so a session stopped early has done the most useful part: what's waiting to
+    unblock a question, the reviews most at risk, the topic nearest its target and the coding block,
+    then re-tests and the other reviews in turn with the other topics.
     minutes: trim it to about that long (fit_to_minutes); None is the full session. coding=False
     leaves out the coding block (a "Keep going" session: it's done once a day)."""
     from swe_tutor.engine import interview
@@ -887,16 +936,20 @@ def plan_daily(
     recalls = [r for r in recall_steps(db, edges, consume_recall) if graph.in_scope(r["topic_id"])]
     # Another subject's reviews are left out in the query, so they never crowd this one's out.
     due = scheduler.due_units(db, limit=REVIEW_CAP + 50, topics=graph.scope_topics())
-    reviews = contrast_reviews(db, graph, [review_step(graph, u) for u in scheduler.interleave(
-        [u for u in due if graph.active(u.topic_id)][:REVIEW_CAP], graph)])
+    now = scheduler.now_utc()
+    # The likeliest forgotten are asked first, and are the ones kept when more are due than fit.
+    at_risk = sorted((u for u in due if graph.active(u.topic_id)), key=lambda u: scheduler.retrievability(u, now))[:REVIEW_CAP]
+    ordered = at_risk[:LEAD_REVIEWS] + scheduler.interleave(at_risk[LEAD_REVIEWS:], graph)
+    reviews = contrast_reviews(db, graph, [review_step(graph, u) for u in ordered])
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
     # A codebase's own topics are started only in its sessions (engine/codebase.py); their reviews
     # come up here like any other.
+    starts = _topic_starts(db)
     frontier = [
         f
-        for f in compute_frontier(graph, edges, _in_progress_topics(db), goals=steer.goals)
+        for f in compute_frontier(graph, edges, set(starts), goals=steer.goals)
         if (f.in_progress or f.topic_id not in steer.held_back) and not is_repo_track(f.track_id)
     ]
     # A level resting after a struggle gives its place to another topic (engine/pace.py).
@@ -908,30 +961,34 @@ def plan_daily(
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting and (f.topic_id, f.level) not in confirming]
     wip = open_topics(db, frontier)  # a level resting takes no place under the limit
     frontier = one_hard_level(frontier, flagged)
-    picks = pick_topics(graph, frontier, new_topics, minutes, wip)
-    # Alternate chunks of reviews with new-topic blocks, so new learning is interleaved with
-    # retrieval of older material rather than done in one block.
+    picks = pick_topics(graph, frontier, new_topics, minutes, wip, open_one=new_topic_due(db, graph, starts))
+    # The started topic nearest its target comes first; the rest keep their order.
+    picks.sort(key=lambda f: (not f.in_progress, levels_left(graph, f) if f.in_progress else 0))
     # A catch-up left over from a diagnostic or an unfinished session comes first: it unblocks a question.
     from swe_tutor.engine import catchup
 
     _, waiting = catchup.pending_steps(db)
     follow_ups = [st for st in follow_up_steps(db, consume_recall) if graph.active(st["topic_id"])]
-    steps: list[dict[str, Any]] = [st for st in waiting if graph.active(st["topic_id"])] + list(recalls) + follow_ups
+    steps: list[dict[str, Any]] = [st for st in waiting if graph.active(st["topic_id"])] + list(recalls)
+    later = list(follow_ups)  # quick questions for after the first topic and the coding block
     # Misconceptions you keep coming back to, re-tested on their own schedule (engine/misconceptions.py).
     misconceptions.link_follow_ups(db, follow_ups)
-    steps += misconceptions.check_steps(db, graph, {st["of"] for st in follow_ups if st.get("of")},
+    later += misconceptions.check_steps(db, graph, {st["of"] for st in follow_ups if st.get("of")},
                                         {st["misconception"] for st in follow_ups if st.get("misconception")})
-    steps += tracing_steps(db, graph, {(r["topic_id"], r["level"]) for r in reviews})
-    review_chunks = [reviews[i : i + REVIEW_CHUNK] for i in range(0, len(reviews), REVIEW_CHUNK)]
+    later += tracing_steps(db, graph, {(r["topic_id"], r["level"]) for r in reviews})
+    steps += reviews[:LEAD_REVIEWS]
+    later += reviews[LEAD_REVIEWS:]
+    # Alternated with the other topics, so new learning is interleaved with retrieval of older
+    # material rather than done in one block.
+    chunks = [later[i : i + REVIEW_CHUNK] for i in range(0, len(later), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
     coding_steps = coding_block(db, graph) if coding else []
-    now = scheduler.now_utc()
     planned = {(r["topic_id"], r["level"]) for r in reviews}
     units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))} if any(
         not p.in_progress for p in picks) else {}
-    for i in range(max(len(review_chunks), len(picks), 1)):
-        if i < len(review_chunks):
-            steps += review_chunks[i]
+    for i in range(max(len(chunks) + 1, len(picks))):
+        if 0 < i <= len(chunks):
+            steps += chunks[i - 1]
         if i < len(picks):
             pick = picks[i]
             block = topic_block(db, pick.topic_id, pick.level, studied, reteach.get((pick.topic_id, pick.level)))
@@ -942,8 +999,8 @@ def plan_daily(
             else:
                 steps += block
         if i == 0:
-            # Early, so reviews never crowd it out; after the first topic, so a session you stop
-            # early has still taught something new.
+            # After the first topic, so a session you stop early has still moved one on; before the
+            # rest, so reviews never crowd it out.
             steps += coding_steps
     problem = leetcode_step(db, graph, [st["topic_id"] for st in steps], reach) if coding and (
         minutes is None or minutes >= LEETCODE_MIN_MINUTES) else None
@@ -2577,7 +2634,7 @@ def apply_learning(
         for lvl in range(1, level + 1):
             if mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl))):
                 scheduler.ensure_unit(db, topic_id, lvl)
-        if flagged is not None and not before:  # a hard level just learned: its first review comes early
+        if flagged and not before:  # a hard level just learned: its first review comes early
             unit = db.get(ReviewUnit, (topic_id, level))
             if unit is not None:
                 unit.due = min(scheduler._as_utc(unit.due), scheduler.now_utc() + hard.FIRST_REVIEW)
@@ -2917,6 +2974,7 @@ def end(db: Session, s: StudySession) -> StudySession:
         summary.update(_levels_moved(db, s))
         if first:
             _keep_follow_ups(db, attempts)
+            _return_unreached(db, s)
             misconceptions.record_later()  # the wrong ideas it showed, merged with ones you've shown before
         from swe_tutor.engine import mock
 

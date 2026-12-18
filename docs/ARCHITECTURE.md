@@ -148,11 +148,17 @@ in `api.ts`.
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for
      everything that needs them lose their priority boost (`frontier.compute_frontier`). With a
      depth plan, new topics wait while its `wip_limit` topics are open (started, below target),
-     except ones toward a goal (the `goals` setting, set from a topic's page, listed with the
-     ones codebases and applications add by `GET /api/goals` in Plan → Your goals), and
-     sessions take the open ones deeper: the learner's T-shape
-     choice over the reserved place (never with nothing to learn: if every open topic rests, one
-     new one opens).
+     ones toward a goal too (the `goals` setting, set from a topic's page, listed with the
+     ones codebases and applications add by `GET /api/goals` in Plan → Your goals): sessions
+     finish the open ones, those toward a goal first and then the nearest their target. One new
+     topic still opens when none has in a week (`session.new_topic_due`), and one whenever every
+     open topic rests. A plan names at most `depth.MAX_DEEP_TRACKS` deep tracks (one saved with
+     more before the cap applies until it's changed).
+   - **The order** (`session.plan_daily`): sessions are often stopped early, so the most useful part
+     comes first: catch-ups and recall, `LEAD_REVIEWS` due reviews with the lowest predicted recall,
+     the started topic nearest its target, the coding block, then re-tests and the other reviews
+     in turn with the other topics. Re-tests a session didn't reach go back on the list
+     (`session._return_unreached`).
    - **Prerequisites first** (`session.prerequisite_reviews`): a new topic's block is preceded by
      reviews of up to two of its prerequisite levels that are learned but not yet confirmed by a
      review of their own (and not reviewed in the last 20 hours). Unlocks stay fast; what you're
