@@ -1108,8 +1108,8 @@ def select_item(
     def on_wanted(c: Item) -> bool:
         return not wanted or (c.data or {}).get("key_concept") in wanted
 
-    unseen.sort(key=lambda c: (not on_wanted(c), *rank(c)))
-    if unseen and (on_wanted(unseen[0]) or not generate or not wait_for_concept):
+    unseen.sort(key=lambda c: (quality.too_long(c), not on_wanted(c), *rank(c)))
+    if unseen and (not generate or (not quality.too_long(unseen[0]) and (on_wanted(unseen[0]) or not wait_for_concept))):
         return _mark_used(unseen[0])
     if generate:
         # A diagnostic shows one question per topic: write 2 (one spare), not 3.
@@ -1122,7 +1122,7 @@ def select_item(
                 raise
             new = []  # Claude can't write one on what's still needed: another question waiting will do
         if new := [*new, *unseen]:
-            new.sort(key=lambda c: (not on_wanted(c), *rank(c)))
+            new.sort(key=lambda c: (quality.too_long(c), not on_wanted(c), *rank(c)))
             return _mark_used(new[0])
     candidates = [
         i for i in db.scalars(
@@ -1132,8 +1132,8 @@ def select_item(
         if i.kind in kinds and i.id not in exclude and (not phone or phone_fit(i, track_id))
     ]
     if candidates:
-        def last_used(c: Item) -> datetime:
-            return c.last_used_at or datetime.min.replace(tzinfo=UTC)
+        def last_used(c: Item) -> tuple[bool, datetime]:
+            return quality.too_long(c), c.last_used_at or datetime.min.replace(tzinfo=UTC)
         return _mark_used(min(candidates, key=last_used))
     return None
 
@@ -1226,7 +1226,7 @@ def select_retest(db: Session, graph: Graph, attempt_id: int, exclude: set[int])
     found = retest_items(db, attempt_id, exclude)
     if not found and attempt is not None:
         found = [i for i in write_retest(db, graph, attempt) if i.id not in exclude]
-    return _mark_used(found[0]) if found else None
+    return _mark_used(min(found, key=quality.too_long)) if found else None
 
 
 def write_retest(db: Session, graph: Graph, attempt: Attempt) -> list[Item]:
