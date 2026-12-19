@@ -90,7 +90,7 @@ export function InterviewStep({
   data: ItemStepData
   sessionId: number
   tutor: TutorThread
-  onAnswered: (result: AnswerResult) => void
+  onAnswered: (result: AnswerResult, response?: Record<string, unknown>) => void
   onContinue: () => void
   onDraftChange: (text: string, hintLevel: number) => void
   /** "Break it down" served other steps in this one's place (the page shows them). */
@@ -107,14 +107,20 @@ export function InterviewStep({
   const start = (): Answer =>
     (data.step.held_answer as Answer | undefined) ??
     (ai ? { files: ai.files } : CODE.includes(kind) && !plan ? { code: item.starter_code ?? '' } : {})
+  const [marked, setResult] = useState<AnswerResult | null>(null)
+  // Answered before you left and came back: the same marks again, with your answer in the box.
+  const before = marked ? null : data.answer
+  const result = marked ?? before?.result ?? null
+  const kept = !data.step.answered || !!marked
   // Each turn of the exchange is kept if you click away before sending it (drafts.ts): the answer,
   // until it's sent (a follow-up already asked means it was), then each follow-up's reply.
-  const [answer, setAnswer, clearAnswer] = useDraft<Answer>(
-    data.step.answered || info.follow_ups.length > 0 ? null : itemDraftKey(sessionId, data),
+  const [typed, setAnswer, clearAnswer] = useDraft<Answer>(
+    !kept || info.follow_ups.length > 0 ? null : itemDraftKey(sessionId, data),
     start,
   )
+  const given = before?.response as Answer | undefined
+  const answer: Answer = given ? { ...start(), ...given, ...(ai && { files: { ...ai.files, ...given.files } }) } : typed
   const [followUps, setFollowUps] = useState(info.follow_ups)
-  const [result, setResult] = useState<AnswerResult | null>(null)
   const turn = followUps.length > 0 && !result && !data.step.answered ? followUps[followUps.length - 1].n : undefined
   const [followText, setFollowText, clearFollowText] = useDraft<string>(
     turn === undefined ? null : itemDraftKey(sessionId, data, turn),
@@ -167,7 +173,7 @@ export function InterviewStep({
         setFollowUps((f) => [...f, { n: r.followup!.n, text: r.followup!.question }])
       } else {
         setResult(r)
-        onAnswered(r)
+        onAnswered(r, dontKnow || !followUps.length ? response : ai ? aiRoundResponse(aiItem, answer) : toResponse(kind, answer, plan))
         signalAnswer(r.score, dontKnow ? null : conf)
       }
     } catch (e) {

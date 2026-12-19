@@ -67,6 +67,16 @@ export function hasAnswer(item: ItemPayload, d: Draft): boolean {
   }
 }
 
+/** An answer you gave, back in its answer box (the reverse of toResponse). */
+export function answeredDraft(item: ItemPayload, r: Record<string, unknown>): Draft {
+  const start = initialDraft(item)
+  const draft = { ...start, ...r } as Draft
+  if (r.files) draft.files = { ...(item.files ?? {}), ...(r.files as Record<string, string>) } // only changed files are sent
+  if (item.kind === 'debug') draft.text = r.root_cause as string | undefined
+  if (item.kind === 'change') draft.answered = (r.follow_ups as Draft['answered']) ?? []
+  return draft
+}
+
 /** The response body the API expects for this kind. */
 export function toResponse(item: ItemPayload, d: Draft): Record<string, unknown> {
   switch (item.kind) {
