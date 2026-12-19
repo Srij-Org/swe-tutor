@@ -517,3 +517,52 @@ describe('an interview drill', () => {
     expect(await screen.findByRole('button', { name: /Tutor/ })).toBeTruthy()
   })
 })
+
+describe('leaving while an answer is still showing its marks', () => {
+  const question = itemStep(item('mcq'))
+  const marked: Step = {
+    ...question,
+    step: { ...question.step, answered: true },
+    answer: { response: { choice: 1 }, result: result(1) },
+  }
+  const shownMarked = () => {
+    expect(screen.getByText('Correct')).toBeTruthy()
+    expect(screen.getByText(/overwrites the file/)).toBeTruthy()
+    expect(screen.queryByText(/How sure are you/)).toBeNull()
+    expect(screen.getByRole('button', { name: /Continue/ })).toBeTruthy()
+  }
+
+  it('comes back to your answer and its marks, not a blank question', async () => {
+    routes.push([/\/current$/, () => marked])
+    open()
+    await screen.findByText('What happens?')
+    shownMarked()
+    expect(screen.getByText('It overwrites').closest('button')!.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('shows them at once, before the server has answered, and when it was left while being marked', async () => {
+    let arrive: (v: unknown) => void = () => {}
+    let asked = 0
+    routes.push([/\/current$/, () => (asked++ ? new Promise(() => {}) : question)], [/\/answer$/, () => new Promise((ok) => (arrive = ok))])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page = () => render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/session/1']}>
+          <Routes><Route path="/session/:id" element={<SessionPage />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const first = page()
+    await screen.findByText('What happens?')
+    fireEvent.keyDown(document.body, { key: 'b' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await waitFor(() => expect(screen.getByText(/Marking/)).toBeTruthy())
+    first.unmount()
+    page() // back before the mark is in: it appears here when it arrives
+    expect(screen.queryByText('Correct')).toBeNull()
+    arrive(result(1))
+    await screen.findByText('Correct')
+    shownMarked()
+  })
+})

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AnswerResult, InterviewInfo, ItemPayload, LadderInfo, StepInfo } from '../../api'
+import type { AnswerResult, InterviewInfo, ItemPayload, LadderInfo, Step, StepInfo } from '../../api'
 import { item, itemStep, result } from '../../test/fixtures'
 import type { TutorThread } from '../Tutor'
 import { InterviewStep, provenanceLabel } from './InterviewStep'
@@ -55,7 +55,7 @@ const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
   max_follow_ups: 1, stage: null, stage_name: null, linkout: null, strictness: 1, resolve: false, ladder: null, ...extra,
 })
 
-function show(it: ItemPayload, i: InterviewInfo, step: Partial<StepInfo> = {}) {
+function show(it: ItemPayload, i: InterviewInfo, step: Partial<StepInfo> = {}, answer: Extract<Step, { type: 'item' }>['answer'] = null) {
   const onAnswered = vi.fn()
   const onContinue = vi.fn()
   const onReplaced = vi.fn()
@@ -63,7 +63,7 @@ function show(it: ItemPayload, i: InterviewInfo, step: Partial<StepInfo> = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <InterviewStep data={{ ...data, step: { ...data.step, ...step }, interview: i }} sessionId={1} tutor={tutor} onAnswered={onAnswered}
+        <InterviewStep data={{ ...data, step: { ...data.step, ...step }, interview: i, answer }} sessionId={1} tutor={tutor} onAnswered={onAnswered}
           onContinue={onContinue} onDraftChange={vi.fn()} onReplaced={onReplaced} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -72,6 +72,14 @@ function show(it: ItemPayload, i: InterviewInfo, step: Partial<StepInfo> = {}) {
 }
 
 describe('an explain-style question', () => {
+  it('left with its marks showing, comes back with your answer and the marks', () => {
+    show(item('short', { prompt: 'Why does an index help?' }), info(), { answered: true },
+      { response: { text: 'A sorted B-tree, no scan.' }, result: result(1) })
+    expect(screen.getByDisplayValue('A sorted B-tree, no scan.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Next question/ })).toBeTruthy()
+    expect(screen.queryByText(/its marks are in your history/)).toBeNull()
+  })
+
   it('asks a follow-up, then marks the whole exchange with the model answer', async () => {
     replies = [
       { ...result(0), score: null, feedback: {}, followup: { n: 0, number: 1, max: 1, question: 'When would Postgres ignore it?' } },

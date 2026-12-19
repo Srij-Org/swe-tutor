@@ -1967,6 +1967,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
             "has_lesson": False,
             "has_notes": False,
             "build_topics": [],
+            "answer": given_answer(db, s),
             "interview": interview.payload(db, s, step, item),
         }
     # While practising, the lesson for this level can be reopened (not in reviews: those test recall).
@@ -1990,6 +1991,7 @@ def current(db: Session, s: StudySession) -> dict[str, Any]:
         "has_lesson": has_lesson,
         "has_notes": has_notes,
         "build_topics": [graph.topics[t].name for t in step.get("topics", []) if t in graph.topics],
+        "answer": given_answer(db, s),
     }
 
 
@@ -2328,6 +2330,19 @@ def kept_reply(s: StudySession) -> dict[str, Any] | None:
     mark back rather than being marked a second time."""
     step = (s.state or {}).get("current") or {}
     return s.state.get("reply") if step.get("answered") and step.get("replied") else None
+
+
+def given_answer(db: Session, s: StudySession) -> dict[str, Any] | None:
+    """Your answer to the question you're on and the marks it got, once it's answered: leaving while
+    they're on screen and coming back shows them again, not a blank question."""
+    reply = kept_reply(s)
+    attempt = db.get(Attempt, reply["attempt_id"]) if reply and reply.get("attempt_id") else None
+    if attempt is None:
+        return None
+    response = attempt.response or {}
+    if "exchange" in response:  # an interview's: your main answer (follow-ups come with the marks)
+        response = next((t.get("response") or {} for t in response["exchange"] if t.get("by") == "learner"), {})
+    return {"response": {} if attempt.dont_know else response, "result": reply}
 
 
 def keep_reply(s: StudySession, reply: dict[str, Any]) -> None:

@@ -27,7 +27,7 @@ import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { isBlank, itemDraftKey, parkedKey, useDraft } from '../../drafts'
 import { ChangeResult } from './ChangeTaskInput'
 import { HeldAnswer } from './Mock'
-import { draftText, expectedSql, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, SqlTable, TestList, toResponse, type Draft } from './ItemInputs'
+import { answeredDraft, draftText, expectedSql, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, SqlTable, TestList, toResponse, type Draft } from './ItemInputs'
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
@@ -75,7 +75,8 @@ export function ItemStep({
   data: ItemStepData
   sessionId: number
   tutor: TutorThread
-  onAnswered: (result: AnswerResult) => void
+  /** The marks are in; `response` is what was sent (none when a disputed answer is marked again). */
+  onAnswered: (result: AnswerResult, response?: Record<string, unknown>) => void
   onContinue: () => void
   /** "Silly mistake": the answer was erased; the page moves on to the next step. */
   onSlipped?: () => void
@@ -88,20 +89,25 @@ export function ItemStep({
   onHelpOpen?: (open: boolean) => void
 }) {
   const { item } = data
+  const [marked, setResult] = useState<AnswerResult | null>(null)
+  // Answered before you left and came back: the same marks again, with your answer in the box.
+  const before = marked ? null : data.answer
+  const result = marked ?? before?.result ?? null
+  const kept = !data.step.answered || !!marked
   // Kept if you click away before submitting (another step, page or tab, a reload): drafts.ts.
-  const [draft, setDraftState, clearKept] = useDraft<Draft>(
-    data.step.answered ? null : itemDraftKey(sessionId, data),
+  const [typed, setDraftState, clearKept] = useDraft<Draft>(
+    !kept ? null : itemDraftKey(sessionId, data),
     () => initialDraft(item),
     parkedKey(item.id),
   )
+  const draft = before ? answeredDraft(item, before.response) : typed
   // A restored draft: the tutor sees it as context, like one typed now.
   useEffect(() => {
     if (!isBlank(draft, initialDraft(item))) onDraftChange(draftText(item, draft), 0)
   }, [])
   // Hints taken are kept with the draft: leaving and coming back (a reload) doesn't wipe them.
-  const [hints, setHints, clearHints] = useDraft<number>(data.step.answered ? null : `${itemDraftKey(sessionId, data)}:hints`, () => 0)
+  const [hints, setHints, clearHints] = useDraft<number>(!kept ? null : `${itemDraftKey(sessionId, data)}:hints`, () => 0)
   const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
-  const [result, setResult] = useState<AnswerResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [held, setHeld] = useState(false)
   useEffect(() => {
@@ -146,7 +152,7 @@ export function ItemStep({
     setMyNotes(await api.post<LearnerNote[]>(`/sessions/${sessionId}/notes-opened`))
   }
   // "New to me": pick the unfamiliar ideas, then a catch-up plan.
-  const [newToMe, setNewToMe] = useState(false)
+  const [newToMe, setNewToMe] = useState(() => !!data.answer?.result.feedback.unfamiliar)
   const [concepts, setConcepts] = useState<Concept[]>([])
   const [unknown, setUnknown] = useState<Set<string>>(new Set())
   const [plan, setPlan] = useState<CatchupPlan | null>(null)
@@ -220,7 +226,7 @@ export function ItemStep({
       clearKept()
       clearHints()
       if (unfamiliar) setNewToMe(true)
-      onAnswered(r)
+      onAnswered(r, s.body.response as Record<string, unknown>)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
     } catch (e) {
       if (ctl.signal.aborted) return // given up for a send again: that one carries on

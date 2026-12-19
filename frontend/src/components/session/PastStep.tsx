@@ -7,7 +7,7 @@ import { CLOUD } from '../../mode'
 import { Markdown } from '../Markdown'
 import { NoteComposer } from '../notes/Notes'
 import { Badge, Button, LEVEL_NAMES } from '../ui'
-import { initialDraft, ItemInput, type Draft } from './ItemInputs'
+import { answeredDraft, ItemInput } from './ItemInputs'
 import { FeedbackView } from './ItemStep'
 import { CONTEXT_LABEL } from './labels'
 import { LessonBody, PartView } from './LessonStep'
@@ -92,7 +92,7 @@ export function PastStepView({ data, backLabel, onCurrent }: { data: PastStep; b
   }
 
   const { item, result } = data
-  const draft = { ...initialDraft(item), ...data.response } as Draft
+  const draft = answeredDraft(item, data.response)
   const full: AnswerResult = { ...result, mastery: null, newly_mastered: false, knocked_out: [] }
   return (
     <div className="space-y-5">

@@ -411,9 +411,15 @@ export function SessionPage() {
     }
   }
 
-  const onAnswered = (r: AnswerResult) => {
+  const onAnswered = (r: AnswerResult, response?: Record<string, unknown>) => {
     setAnswered(true)
     qc.invalidateQueries({ queryKey: ['status'] })
+    // Kept with the step, so leaving now and coming back shows these marks, not a blank question.
+    qc.setQueryData<Step>(key, (s) =>
+      s?.type === 'item' && s.item.id === r.item_id
+        ? { ...s, step: { ...s.step, answered: true }, answer: { response: response ?? s.answer?.response ?? {}, result: r } }
+        : s,
+    )
     const tally = r.tally
     // The countdown and what's next, recounted after this answer (not the step count: that moves on Continue).
     const after = r.progress ? { level: r.progress.level, outlook: r.progress.outlook } : {}

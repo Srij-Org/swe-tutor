@@ -500,6 +500,8 @@ export type Step =
       build_topics?: string[]
       /** Practice only: you have notes on this topic you can open (counts like a hint). */
       has_notes?: boolean
+      /** Already answered (you left with its marks on screen): what you answered, and the marks. */
+      answer?: { response: Record<string, unknown>; result: AnswerResult } | null
       /** An interview drill's question: its round, where it comes from, its format and the exchange so far. */
       interview?: InterviewInfo
     }
@@ -633,6 +635,8 @@ export type PromptCaseResult = { input: string; expected: string; output: string
 export type ChangeRun = { ran: boolean; passed: boolean; returncode: number | null; timed_out: boolean; output: string; error: string; diff: string }
 
 export type Feedback = {
+  /** "New to me": the answer is held back until you've learned the new ideas. */
+  unfamiliar?: boolean
   verdict?: string
   feedback?: string
   explanation?: string
