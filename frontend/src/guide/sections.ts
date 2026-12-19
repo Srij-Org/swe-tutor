@@ -95,7 +95,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'hints',
     title: 'Ask for a hint, not the answer',
     start: true,
-    how: 'Stuck? Press H. The tutor guides you a step at a time and never gives the answer away. On a lesson part, Help me get this offers a picture, another example or another way of saying it.',
+    how: 'Stuck? Press H. The tutor guides you a step at a time and never gives the answer away. With a hint, a right answer still counts as right, just for a little less. Asking what the question or a word in it means is free. On a lesson part, Help me get this offers a picture, another example or another way of saying it.',
     why: 'Working an answer out with a nudge sticks better than reading it, as long as you aren’t left stuck for long. Step-by-step hints keep the effort with you without letting you flounder.',
     source: 'Bjork & Bjork (2011), “desirable difficulties”',
   },

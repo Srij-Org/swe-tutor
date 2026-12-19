@@ -60,7 +60,7 @@ def test_success_credits_lower_levels(db):
 def test_evidence_modifiers():
     assert attempt_evidence(1.0, dont_know=True).score == 0.0
     assert attempt_evidence(1.0, assisted=True).score <= 0.3
-    assert attempt_evidence(1.0, hints_used=2).score < 1.0
+    assert attempt_evidence(1.0, hints_used=2).weight < attempt_evidence(1.0).weight
     assert attempt_evidence(1.0, confidence=1).weight < attempt_evidence(1.0, confidence=3).weight
     assert attempt_evidence(1.0, context="try_first").weight < attempt_evidence(1.0).weight
 

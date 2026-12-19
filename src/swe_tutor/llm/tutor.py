@@ -5,6 +5,7 @@ or "general". The hint ladder and the "full solution allowed" rule are enforced 
 them as context on every turn; the system prompt tells Claude never to exceed them.
 """
 
+import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -14,7 +15,10 @@ from sqlalchemy.orm import Session
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, ChatMessage, Item, Lesson, Topic
 from swe_tutor.llm import prompts
-from swe_tutor.llm.client import llm
+from swe_tutor.llm.client import LLMError, llm
+from swe_tutor.llm.schemas import HelpAsked
+
+log = logging.getLogger(__name__)
 
 HISTORY_TURNS = 20
 MAX_HINT_LEVEL = 4
@@ -132,6 +136,20 @@ def chat(thread: str, message: str, draft: str = "", hint_level: int = 0, lesson
                 if saved is not None:
                     saved["message_id"] = row.id
             _save_to_vault(thread)
+
+
+def help_asked(item: Item, asked: list[str]) -> int:
+    """How many of your messages about a question asked for help with its answer, rather than what it or
+    a word in it means (a question that isn't clear shouldn't cost you). One, if it can't be judged."""
+    if not asked:
+        return 0
+    text = f"Question:\n{item.prompt}\n\nTheir messages:\n" + "\n".join(f"{n}. {m}" for n, m in enumerate(asked, 1))
+    try:
+        got = llm.structured("tutor_help_kind", prompts.HELP_SORTER, text, HelpAsked, max_tokens=1000, topic=item.topic_id)
+    except LLMError as e:
+        log.warning("couldn't tell what %d tutor messages asked for (%s): counted as one hint", len(asked), e)
+        return 1
+    return len({n for n in got.help if 1 <= n <= len(asked)})
 
 
 def _topic_for_thread(db: Session, thread: str) -> str | None:

@@ -40,6 +40,7 @@ DEFAULTS: dict[str, Any] = {
         # that isn't asked for, a stronger one that decides and repairs the question (llm/quality.py).
         "check_rubric": HAIKU,
         "check_rubric_confirm": SONNET,
+        "tutor_help_kind": HAIKU,  # was the tutor asked for help, or what the question means? (llm/tutor.py help_asked)
         "tag_concepts": HAIKU,  # the key concept a question tests, when its writer left it out (llm/quality.py)
         # Which questions are asked open-book, with a reference card beside them (llm/open_book.py).
         "open_book": SONNET,

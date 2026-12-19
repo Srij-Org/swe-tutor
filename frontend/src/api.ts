@@ -709,6 +709,10 @@ export type AnswerResult = {
   score: number | null
   feedback: Feedback
   high_confidence_error?: boolean
+  /** Hints it took before answering (the Hint button, opened notes, help from the tutor; asking what something means is free). */
+  tutor_help?: number
+  /** So many hints that a right answer doesn't show what its level still needs to see. */
+  led?: boolean
   mastery: { level: number; p: number; mastered: boolean } | null
   newly_mastered: boolean
   knocked_out: [string, number][]

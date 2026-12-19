@@ -129,7 +129,7 @@ def _past_answer(db, score, *, hints_used=0, context="review"):
 
 
 def test_an_earlier_answer_is_corrected_by_what_it_counted_for(db, graph, monkeypatch):
-    # Two hints: an answer is credited 60% of its mark, so that's all the regrade can give.
+    # Two hints: a right answer counts for 60% of its weight, so that's all the regrade can give.
     attempt, (alpha, beta) = _past_answer(db, 0.3, hints_used=2)
 
     _dispute(db, monkeypatch, attempt.id, 0.9)

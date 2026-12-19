@@ -82,7 +82,7 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 10
+RESCORE_VERSION = 11
 REJUDGED_FILE = "rejudged-points.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
@@ -313,6 +313,34 @@ def apply_rejudged_points(db: Session, path: Path) -> list[Attempt]:
     return raised
 
 
+def count_help_again(db: Session) -> list[Attempt]:
+    """Right answers that help before answering used to turn into misses (each hint cut the score by 20%,
+    and asking what a word meant was a hint): their hints counted as they are now, only ever down. Returns them."""
+    from swe_tutor.db.models import ChatMessage
+    from swe_tutor.llm import tutor
+
+    lost = [a for a in db.scalars(select(Attempt).where(
+                Attempt.hints_used > 0, Attempt.score >= mastery.CORRECT_SCORE, Attempt.assisted.is_(False),
+                Attempt.dont_know.is_(False), Attempt.discounted.is_(False),
+                Attempt.context.not_in(("interview", "diagnostic", *gates.NO_EVIDENCE))))
+            if a.score * max(0.3, 1 - 0.2 * a.hints_used) < mastery.CORRECT_SCORE]
+    counted = {}  # all asked before any row changes: a changed one would lock SQLite while Claude answers
+    for a in lost:
+        at = scheduler._as_utc(a.created_at)
+        before = [scheduler._as_utc(t) for t in db.scalars(select(Attempt.created_at).where(
+            Attempt.item_id == a.item_id, Attempt.id < a.id))]
+        asked = [text for text, sent in db.execute(
+            select(ChatMessage.content, ChatMessage.created_at).where(
+                ChatMessage.thread == f"item:{a.item_id}", ChatMessage.role == "user").order_by(ChatMessage.id))
+                 if max(before, default=datetime.min.replace(tzinfo=at.tzinfo)) < scheduler._as_utc(sent) < at]
+        other = max(0, a.hints_used - len(asked))  # notes opened
+        counted[a.id] = min(a.hints_used, tutor.help_asked(a.item, asked) + other)
+    for a in lost:
+        a.hints_used = counted[a.id]
+    db.flush()
+    return lost
+
+
 def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tuple[str, int]]:
     """The levels these answers are filed under (and those below) take the replayed belief where
     it's higher, never lower. Returns the levels now learned."""
@@ -513,5 +541,12 @@ def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) ->
         credited += [lv for lv in learned if lv not in credited]
         log.info("re-marked %d output answers value by value (%d no longer a miss): %d levels now learned: %s",
                  len(raised), sum(a.score >= mastery.PARTLY_SCORE for a in raised), len(learned), learned)
+    if done < 11:
+        db.commit()  # Claude is asked what the messages were for: nothing is held locked meanwhile
+        helped = count_help_again(db)
+        learned = raise_levels(db, load_graph(db), helped)
+        credited += [lv for lv in learned if lv not in credited]
+        log.info("counted %d right answers again that help had turned into misses: %d levels now learned: %s",
+                 len(helped), len(learned), learned)
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited

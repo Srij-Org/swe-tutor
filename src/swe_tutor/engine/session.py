@@ -66,7 +66,7 @@ from swe_tutor.engine import (
 from swe_tutor.engine import notes as learner_notes
 from swe_tutor.engine.frontier import compute_frontier, holds_interview_credit, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
-from swe_tutor.llm import generate, grade, open_book, prompts
+from swe_tutor.llm import generate, grade, open_book, prompts, tutor
 from swe_tutor.llm.client import llm
 from swe_tutor.llm.schemas import GradeResult
 from swe_tutor.runner import code_runner
@@ -2417,11 +2417,13 @@ def _submit(
     # evidence that you knew it (unguarded AI help during practice lowers later performance:
     # Bastani et al., 2025). In a diagnostic, which infers whole chains of topics from one answer,
     # it counts as "I don't know".
-    asked = tutor_questions(db, item.id, step.get("served_at")) + (1 if step.get("notes_opened") else 0)
-    hints_used = min(MAX_HINTS, max(hints_used, asked))
-    taught = bool(asked) and step["type"] == "diagnostic"
+    # Asking what the question means costs nothing (llm/tutor.py help_asked).
+    messages, notes = tutor_messages(db, item.id, step.get("served_at")), bool(step.get("notes_opened"))
+    taught = bool(messages or notes) and step["type"] == "diagnostic"
     undo = slip.take(db, s, graph, step, item)  # what this answer can change, if it turns out a misread
     db.commit()
+    asked = len(messages) if taught or dont_know else tutor.help_asked(item, messages)
+    hints_used = min(MAX_HINTS, max(hints_used, asked) + notes)
     outcome = grade.grade(item, response, dont_know=dont_know)
     if unfamiliar:
         outcome.feedback["unfamiliar"] = True
@@ -2460,10 +2462,10 @@ def _submit(
             "score": None,
             "feedback": {"verdict": "pretest"},
             "high_confidence_error": False,
-            "tutor_help": asked,
+            "tutor_help": hints_used,
             **effects,
         }
-    return _reply(db, step, item, attempt, effects, asked, unfamiliar)
+    return _reply(db, step, item, attempt, effects, hints_used, unfamiliar)
 
 
 def _apply_answer(db: Session, s: StudySession, graph: Graph, step: dict[str, Any], item: Item, attempt: Attempt,
@@ -2506,6 +2508,7 @@ def _reply(db: Session, step: dict[str, Any], item: Item, attempt: Attempt, effe
         "feedback": feedback,
         "high_confidence_error": (confidence or 0) >= 3 and attempt.score < 0.5,
         "tutor_help": asked,
+        "led": asked >= mastery.HINTS_TOO_MANY,  # right, but doesn't show what the level needs to see
         **effects,
     }
 
@@ -2584,14 +2587,18 @@ def _regrade_earlier(db: Session, attempt: Attempt, previous: float) -> None:
 MAX_HINTS = 4
 
 
-def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
-    """Messages you sent the tutor about this question since it was put in front of you."""
+def tutor_messages(db: Session, item_id: int, served_at: str | None) -> list[str]:
+    """What you asked the tutor about this question since it was put in front of you."""
     from swe_tutor.db.models import ChatMessage
 
-    q = select(ChatMessage.id).where(ChatMessage.thread == f"item:{item_id}", ChatMessage.role == "user")
+    q = select(ChatMessage.content).where(ChatMessage.thread == f"item:{item_id}", ChatMessage.role == "user")
     if served_at:
         q = q.where(ChatMessage.created_at >= datetime.fromisoformat(served_at))
-    return len(db.scalars(q).all())
+    return list(db.scalars(q.order_by(ChatMessage.id)))
+
+
+def tutor_questions(db: Session, item_id: int, served_at: str | None) -> int:
+    return len(tutor_messages(db, item_id, served_at))
 
 
 # What answering shows that "New to me" holds back until the retry.
