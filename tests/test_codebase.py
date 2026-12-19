@@ -560,18 +560,18 @@ class Marker:
         self.asked = False
 
     def __call__(self, purpose, system, prompt, output, **_kw):
-        from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice, PointJudgement
+        from swe_tutor.llm.schemas import AnswerGrade, FollowUpChoice
 
         self.calls.append(purpose)
         if output is FollowUpChoice:
             choice, self.asked = (-1 if self.asked else 0), True
             return FollowUpChoice(choice=choice)
-        if output is AnswerGrade:
+        if issubclass(output, AnswerGrade):  # an interview's, or a study question's (StudyGrade)
             marker = "Points (numbered):\n" if "Points (numbered):\n" in prompt else "Rubric (key points):\n"
             section = prompt.split(marker, 1)[1].split("\n\n", 1)[0]
             n = sum(1 for line in section.splitlines() if line[:1].isdigit())
-            return AnswerGrade(points=[PointJudgement(met="yes", note="n") for _ in range(n)], misconceptions=[],
-                               feedback="Good.")
+            return output.model_validate({"points": [{"asked_for": "it", "met": "yes", "note": "n"}] * n,
+                                          "misconceptions": [], "feedback": "Good."})
         raise AssertionError(f"unexpected call {purpose} {output}")
 
 

@@ -14,7 +14,7 @@ from swe_tutor.engine import languages
 from swe_tutor.engine.mastery import CORRECT_SCORE, PARTLY_SCORE
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
-from swe_tutor.llm.schemas import AnswerGrade, NumericSolution, RubricGrade, RubricPoint
+from swe_tutor.llm.schemas import NumericSolution, RubricGrade, RubricPoint, StudyGrade
 from swe_tutor.runner import numeric, outputs, shell_runner, sql_runner
 from swe_tutor.runner.code_runner import TestResult, run_code, run_tests
 
@@ -671,20 +671,22 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
         f"Learner's answer:\n{answer}"
     )
     purpose = "grade_deep" if deep else "grade"
-    lean = llm.structured(purpose, prompts.GRADER, prompt, AnswerGrade, max_tokens=4000, topic=item.topic_id)
+    lean = llm.structured(purpose, prompts.GRADER, prompt, StudyGrade, max_tokens=4000, topic=item.topic_id)
     if rubric and len(lean.points) != len(rubric):
         # Judgements can't be matched to points: grade again the long way, points named.
         log.warning("item %s: %d judgements for %d rubric points; regrading", item.id, len(lean.points), len(rubric))
         result = llm.structured(purpose, prompts.GRADER, prompt, RubricGrade, max_tokens=4000, topic=item.topic_id)
     else:
-        points = [RubricPoint(point=r, met=p.met, note=p.note) for r, p in zip(rubric, lean.points, strict=False)]
+        points = [RubricPoint(point=r, met=p.met, note=p.note, asked=not _unasked(p)) for r, p in zip(rubric, lean.points, strict=False)]
+        if not any(p.asked for p in points):  # nothing left to mark: it can't have asked for nothing
+            points = [p.model_copy(update={"asked": True}) for p in points]
         result = RubricGrade(
             score=lean.score,
             verdict="incorrect",
             feedback=lean.feedback,
             points=points,
             rubric_hits=[p.point for p in points if is_met(p.met)],
-            missing=[p.point for p in points if not is_met(p.met)],
+            missing=[p.point for p in points if not is_met(p.met) and p.asked],
             misconceptions=lean.misconceptions,
         )
     score = rubric_score(result)
@@ -717,6 +719,11 @@ def is_met(met: str) -> bool:
 MISCONCEPTION_CAP = 0.7
 
 
+def _unasked(p) -> bool:
+    """A point the marker found the question never asks for (schemas.AskedPoint)."""
+    return getattr(p, "asked_for", "").strip(" .'\"").lower() == "none"
+
+
 def is_optional(point: str) -> bool:
     """Rubric points the writer marked optional ("Optionally mentions...") are extras, not requirements."""
     return point.strip().lower().startswith(("optional", "(optional", "bonus"))
@@ -726,7 +733,7 @@ def rubric_score(result: RubricGrade) -> float:
     """The score from the rubric points judged one by one: checklist-style judgements agree with
     human graders better than one overall number (AI graders agree with people only moderately,
     least on holistic and higher-order judgements). Without points, Claude's own score."""
-    required = [p for p in result.points if not is_optional(p.point)]
+    required = [p for p in result.points if p.asked and not is_optional(p.point)]
     if not required:
         score = result.score
     else:

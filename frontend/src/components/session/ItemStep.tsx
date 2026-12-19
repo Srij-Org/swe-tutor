@@ -475,9 +475,10 @@ export function ItemStep({
         </p>
       )}
 
-      {!result && markedFor(item.kind) && (
+      {!result && (!!item.marked_on?.length || markedFor(item.kind)) && (
         <p className="flex items-start gap-1.5 text-xs text-muted">
-          <Target className="mt-px h-3.5 w-3.5 shrink-0" /> {markedFor(item.kind)}
+          <Target className="mt-px h-3.5 w-3.5 shrink-0" />
+          {item.marked_on?.length ? `Marked on: ${item.marked_on.join(' · ')}` : markedFor(item.kind)}
         </p>
       )}
 
@@ -1002,18 +1003,20 @@ export function FeedbackView({
               <span
                 className={clsx(
                   'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                  p.met === 'yes' && 'bg-good-soft text-good',
+                  p.asked === false && 'bg-surface-2 text-muted',
+                  p.asked !== false && p.met === 'yes' && 'bg-good-soft text-good',
                   // Counts as met; the outline says a detail is still worth adding (see its note).
-                  p.met === 'mostly' && 'border border-good/40 text-good',
-                  p.met === 'partly' && 'bg-warn-soft text-warn',
-                  p.met === 'no' && 'bg-bad-soft text-bad',
+                  p.asked !== false && p.met === 'mostly' && 'border border-good/40 text-good',
+                  p.asked !== false && p.met === 'partly' && 'bg-warn-soft text-warn',
+                  p.asked !== false && p.met === 'no' && 'bg-bad-soft text-bad',
                 )}
-                aria-label={POINT_MARK[p.met].label}
+                aria-label={p.asked === false ? 'Not marked' : POINT_MARK[p.met].label}
               >
-                {POINT_MARK[p.met].glyph}
+                {p.asked === false ? '+' : POINT_MARK[p.met].glyph}
               </span>
               <span>
                 <Markdown className="prose-sm! inline [&_p]:inline [&_p]:my-0">{p.point}</Markdown>
+                {p.asked === false && <span className="text-muted"> · The question didn’t ask for this, so it isn’t marked.</span>}
                 {p.note && <span className="text-muted"> · {p.note}</span>}
               </span>
             </li>

@@ -1,10 +1,14 @@
 """Whether a question is fair to mark and which key concept it tests.
 
-**Fair**: every point a written question is marked on is something it asks for (the writer is told
-so, prompts.ITEM_RULES, but doesn't always manage it: "what does X do?" marked on X's cost too). A fast
+**Fair**: every point a written question is marked on is one idea it asks for, and an open question's
+points take any sound answer (the writer is told so, prompts.ITEM_RULES, but doesn't always manage it:
+"how would you find it?" marked on undoing it too). Case questions have at most MOST points. A fast
 model checks each new one (`check_rubric`); when it finds a point that isn't asked for, a stronger
 one decides and repairs the question (`check_rubric_confirm`). A repair is checked once more, and a
 question still unfair is dropped. If a check can't run, the question is kept, unmarked.
+
+**Marked on**: the same check names, for a case question from L3 up, what each point marks, in the
+question's own words. You see it under the question before answering (session.item_payload).
 
 **Tagged**: a question's `key_concept` is one of its topic's, in the topic's own words, so the
 concepts you've shown can be counted. One whose writer left it out is sorted by a fast model
@@ -18,10 +22,10 @@ naming its concept.
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import DRILL_TOPIC_PREFIX
@@ -34,23 +38,53 @@ log = logging.getLogger(__name__)
 
 CHECK = True  # tests switch it off (conftest): their questions have nothing to judge
 KINDS = ("short", "scenario", "critique")  # written, and marked point by point on what was asked
+CASES = ("scenario", "critique")  # long answers about a case
+LABELLED = (*CASES, "design", "argue")  # say what they're marked on, from LABELLED_FROM up
+LABELLED_FROM = 3
+RULES = "2"  # the rules a question was checked under (Item.data["rubric_checked"]); older ones are checked again
+MAX_LABEL = 90  # characters
 MAX_GROWTH = 400  # a repair changes as little as it can: no more characters than this added
 
 
 @dataclass(frozen=True)
 class Written:
-    """A written question as the checks read it. checked: its rubric was judged against its prompt."""
+    """A written question as the checks read it. checked: its rubric was judged against its prompt;
+    marked_on: what each point marks, for the learner ([] when it isn't shown)."""
 
     kind: str
     prompt: str
     rubric: list[str]
     reference: str = ""
     checked: bool = False
+    level: int = 0
+    marked_on: list[str] = field(default_factory=list)
+
+    @property
+    def most(self) -> int | None:
+        """The most points it may have (None: no limit)."""
+        return None if self.kind not in CASES else 3 if self.level <= 3 else 4
+
+    @property
+    def too_many(self) -> bool:
+        return self.most is not None and len(self.rubric) > self.most
+
+    @property
+    def labelled(self) -> bool:
+        return self.kind in LABELLED and self.level >= LABELLED_FROM
 
 
 def _describe(w: Written) -> str:
     points = "\n".join(f"{i}. {p}" for i, p in enumerate(w.rubric, 1))
-    return f"Question:\n{w.prompt}\n\nPoints it's marked on:\n{points}"
+    limit = f"\n\nAt most {w.most} points{f': it has {len(w.rubric)}' if w.too_many else ''}." if w.most else ""
+    return f"Question:\n{w.prompt}\n\nPoints it's marked on:\n{points}{limit}"
+
+
+def _labels(given: list[str], w: Written) -> list[str]:
+    """What each point marks, if every one can be shown: one each, short, and not a piece of the answer."""
+    labels = [" ".join(x.split()).strip(" .") for x in given]
+    if not w.labelled or len(labels) != len(w.rubric) or any(not x or len(x) > MAX_LABEL for x in labels):
+        return []
+    return [] if any(open_book.shared_run(w.reference, x) for x in labels) else labels
 
 
 def _flagged(got: RubricCheck | RubricRepair, w: Written) -> bool:
@@ -64,6 +98,8 @@ def _repair_problem(w: Written, prompt: str, rubric: list[str]) -> str:
     """Why a repaired question can't be used ('' when it can)."""
     if not prompt or not rubric:
         return "nothing left to ask or mark"
+    if replace(w, rubric=rubric).too_many:
+        return "it still has too many points"
     if len(prompt) > len(w.prompt) + MAX_GROWTH:
         return "it grew too long"
     if any(block not in prompt for block in _FENCED.findall(w.prompt)):
@@ -85,17 +121,21 @@ def fair(w: Written, topic: str | None = None) -> Written | None:
         return llm.structured("check_rubric_confirm", prompts.RUBRIC_REPAIRER, text, RubricRepair, max_tokens=5000, topic=topic)
 
     try:
-        if not _flagged(check(w), w):
-            return replace(w, checked=True)
+        # A case question goes straight to the stronger model: the fast one passed most of the unfair ones.
+        first = None if w.kind in CASES else check(w)
+        if first and (w.kind not in KINDS or not _flagged(first, w)):
+            return replace(w, checked=True, marked_on=_labels(first.marked_on, w))
         got = confirm(w)
-        if not _flagged(got, w):
-            return replace(w, checked=True)
-        prompt, rubric = got.prompt.strip(), [p.strip() for p in got.rubric if p.strip()]
+        if not _flagged(got, w) and not w.too_many:
+            return replace(w, checked=True, marked_on=_labels(got.marked_on, w))
+        prompt = got.prompt.strip() or ("" if _flagged(got, w) else w.prompt)  # only too many points: it may stand
+        rubric = [p.strip() for p in got.rubric if p.strip()]
         if problem := _repair_problem(w, prompt, rubric):
             log.info("dropping %s question: it marks what it never asks for (%s), and its repair won't do: %s",
                      w.kind, got.why, problem)
             return None
         repaired = replace(w, prompt=prompt, rubric=rubric, checked=True)
+        repaired = replace(repaired, marked_on=_labels(got.marked_on, repaired))
         if _flagged(check(repaired), repaired) and _flagged(confirm(repaired), repaired):
             log.info("dropping %s question: still marks what it never asks for (%s)", w.kind, got.why)
             return None
@@ -106,15 +146,16 @@ def fair(w: Written, topic: str | None = None) -> Written | None:
         return w
 
 
-def fair_item(g: GeneratedItem) -> GeneratedItem | None:
+def fair_item(g: GeneratedItem, level: int = 0) -> GeneratedItem | None:
     """`fair` for a question just written (generate.validate_item)."""
-    if not CHECK or g.kind not in KINDS:
+    w = Written(g.kind, g.prompt, g.rubric, g.reference_answer, level=level)
+    if not CHECK or not (g.kind in KINDS or w.labelled):
         return g
-    got = fair(Written(g.kind, g.prompt, g.rubric, g.reference_answer))
+    got = fair(w)
     if got is None:
         return None
     g.prompt, g.rubric = got.prompt, got.rubric
-    g._rubric_checked = got.checked
+    g._rubric_checked, g._marked_on = got.checked, got.marked_on
     return g
 
 
@@ -212,11 +253,11 @@ def _held(db: Session) -> set[int]:
             for i in session_item_ids(s)}
 
 
-def _next(db: Session, held: set[int], *where, limit: int) -> list[int]:
+def _next(db: Session, held: set[int], *where, limit: int, first: tuple = ()) -> list[int]:
     q = select(Item.id).where(*_unused(), *where)
     if held:
         q = q.where(Item.id.not_in(held))
-    return list(db.scalars(q.order_by(Item.topic_id, Item.id).limit(limit)))
+    return list(db.scalars(q.order_by(*first, Item.topic_id, Item.id).limit(limit)))
 
 
 def _apply(changes: list[tuple[int, str, Callable[[Item], None]]]) -> int:
@@ -257,10 +298,12 @@ def _check_rubrics() -> int:
     from swe_tutor.llm.generate import phone_fit, usable_phrase
 
     with session_scope() as db:
-        ids = _next(db, _held(db), Item.kind.in_(KINDS), Item.data["rubric_checked"].as_string().is_(None),
-                    limit=RUBRICS_AT_ONCE)
+        under = Item.data["rubric_checked"].as_string()
+        ids = _next(db, _held(db), Item.kind.in_(KINDS) | (Item.kind.in_(LABELLED) & (Item.level >= LABELLED_FROM)),
+                    under.is_(None) | (under != RULES), limit=RUBRICS_AT_ONCE,
+                    first=(case((Item.kind.in_(LABELLED), 0), else_=1),))  # case questions ask the most: first
         todo = [(it.id, it.topic_id, Written(it.kind, it.prompt, list((it.data or {}).get("rubric") or []),
-                                             (it.data or {}).get("reference_answer") or ""))
+                                             (it.data or {}).get("reference_answer") or "", level=it.level))
                 for it in db.scalars(select(Item).where(Item.id.in_(ids)))] if ids else []
     if not todo:
         _done.add("rubrics")
@@ -272,17 +315,18 @@ def _check_rubrics() -> int:
 
         def change(item: Item, was=was, now=now) -> None:
             if now is None:
-                _set(item, rubric_checked=True)
+                _set(item, rubric_checked=RULES)
                 item.retired = True
                 return
             if (now.prompt, now.rubric) != (was.prompt, was.rubric):
                 ideas = [{**c, "phrase": usable_phrase(c.get("phrase") or "", now.prompt)} for c in item.data.get("concepts") or []]
-                _set(item, rubric=now.rubric, concepts=ideas, before_repair={"prompt": was.prompt, "rubric": was.rubric})
+                _set(item, rubric=now.rubric, concepts=ideas,
+                     before_repair=item.data.get("before_repair") or {"prompt": was.prompt, "rubric": was.rubric})
                 item.prompt = now.prompt
                 if item.data.get("format") == "phone" and not phone_fit(Item(kind=item.kind, prompt=item.prompt, data={
                         **item.data, "format": None}), ""):
                     item.retired = True
-            _set(item, rubric_checked=True)
+            _set(item, rubric_checked=RULES, marked_on=now.marked_on)
 
         changes.append((item_id, was.prompt, change))
     return _apply(changes)

@@ -71,6 +71,13 @@ Kind-specific rules:
 - Every rubric point is something the prompt asks for: if it asks for two things, the rubric
   checks those two, not other ideas the reference answer happens to cover. A prompt that asks
   to name N things gets one point per thing.
+- One idea per rubric point, in one short sentence. "Commits each step, on a branch, so a bad one
+  can be found and undone" is three demands, and an answer with two of them can't be marked: keep
+  the one the prompt asks for. No library's or product's particular details unless the prompt gives
+  them or asks for them.
+- When several answers would be sound ("what could go wrong?", "what would you check?"), the point
+  accepts any of them ("names a real risk of the one-line request and why it would happen"), never
+  the one or two you had in mind.
 - predict_output: a short deterministic program (no randomness, time, input or files);
   expected_output is its exact stdout. The first code block is run by itself as a script to check
   it, so it must be the whole program, and the question about running it as shown. For what
@@ -160,7 +167,8 @@ Kind-specific rules:
   ([[1, 2], [3, 4]]) outside code: in code questions, ```python blocks and backticks it's code.
   expected_output for numeric questions stays plain text (3/4, sqrt(2)/2): it's parsed.
 - scenario: a realistic situation needing analysis or a decision (tradeoffs, estimates,
-  debugging reasoning); rubric of 3-5 key points.
+  debugging reasoning). Rubric of 2-3 points at L3, 3-4 from L4, never more. The prompt asks for each
+  one outright: a learner who answers every part of it has addressed every point.
 - design: a short piece of engineering writing, as done on a real team. Either a one-page design
   doc for a task with real constraints (context, proposal, one alternative and why not, risks
   and how you'd know it works), or a post-mortem from an incident timeline given in the prompt
@@ -305,11 +313,26 @@ was wanted. For each point, decide whether the question asks for that kind of th
 - Fair: the point is (part of) the answer to something the question asks. Not knowing the answer
   isn't unfair: "what's wrong with this study?" asks for every problem in it, and "which would you
   choose, and why?" asks for the choice and its main reason.
+- Judge every part of a point: "commits each step, and can undo a bad one" isn't fair when the
+  question only asks how to find the bad step.
 - Not asked for: a separate idea the question gives no sign of wanting, such as a cost, an
   exception, a comparison, an example or a second mechanism it never mentions; a "why" when it only
   asks what or which; more things than the number it asks for; a limit of one sentence that can't
   hold the points.
-- When in doubt, the point is fair."""
+- Too narrow: the question is open ("what could go wrong?", "what would you check?") and the point
+  accepts only one or two of the sound answers. Test it: think of another true, well-explained answer
+  to that part of the question; if it would miss the point, the point is too narrow. Widened, it reads
+  "names a real risk and why it would happen, e.g. ...".
+- Bundled: one point holding separate demands, where an answer could meet one and miss another.
+  Two halves of one idea (a choice and its reason) are one demand.
+- A point that says a little more than the question needs, as detail on an idea it does ask for, is
+  fair. Examples in a point (in brackets, or after "such as" or "e.g.") only illustrate it."""
+
+_MARKED_ON = """\
+`marked_on`: for each point, in order, two to seven words the learner sees under the question, naming the
+part of the question it marks in the question's own words ("what that costs you", "when you'd run
+the eval"). Never the answer, or a word of it that the question doesn't use: for a point "names N+1
+queries as the cause", say "the cause of the slowness"."""
 
 RUBRIC_CHECKER = f"""\
 You check written practice questions for a personal study app before the learner sees them. You get
@@ -317,23 +340,32 @@ a question and the points its answer is marked on.
 
 {_FAIR}
 
-Give the numbers of the points that aren't asked for in `unasked` ([] for none), and in `why` one
-line on what the question should have asked for."""
+Give the numbers of the points that aren't fair in `unasked` ([] for none), and in `why` one line on
+what's wrong with them. {_MARKED_ON}"""
 
 RUBRIC_REPAIRER = f"""\
 You check written practice questions for a personal study app before the learner sees them, and
 repair the unfair ones. You get a question, the points its answer is marked on and its model
-answer. Another checker thought some points weren't asked for; decide for yourself.
+answer. Another checker thought some points weren't fair, or there are more than the limit given;
+decide for yourself.
 
 {_FAIR}
 
-If every point is asked for, give `unasked` as [] and leave the rest empty. Otherwise give the
-numbers of the points that aren't, one line on why, and a repaired question:
-- When the point is worth testing, reword the question so it asks for it, changing as little as you
+If every point is fair and they're within the limit, give `unasked` as [] and leave `prompt` and
+`rubric` empty (still give `marked_on`). Otherwise give the numbers of the points that aren't, one line on why, and a repaired
+question:
+- Cut a point down to what the question asks for, or widen it to accept any sound answer. Split a
+  bundled one only if there's room within the limit; otherwise keep its main demand.
+- Never leave a part of the question unmarked: a learner who spends time on it should earn marks for
+  it. Over the limit, join points that answer the same part of the question, or cut that part from
+  the question too.
+- When the missing part is worth testing, reword the question so it asks for it, changing as little as you
   can ("..., and what does it cost?"). When it's an extra, drop the point instead.
 - Never give away or hint at the answer: ask for the kind of thing wanted, not the thing itself.
 - Keep every code block, number and fact of the question exactly as it is.
-- `prompt` is the whole question and `rubric` all the points that are left, in order."""
+- `prompt` is the whole question and `rubric` all the points that are left, in order, one idea each.
+
+{_MARKED_ON}"""
 
 CONCEPT_TAGGER = """\
 You sort practice questions for a personal study app by the one idea each tests. You get a topic's
@@ -365,6 +397,20 @@ Grade against the rubric and reference answer:
   in words; never require a particular term unless the point is about that term. A rubric point
   marked optional doesn't count either way. Examples in a point (in brackets, or after "such as"
   or "e.g.") illustrate it: the answer needs the idea, not every example.
+- Mark only what the question asks. Some points demand more than it does. For each point, first read
+  the question again and write in `asked_for` the part of the point it asks for, in a few words;
+  then judge `met` on that part alone, as if the rest of the point weren't there:
+  - Asked how to find the bad step, a point "finds the bad step and undoes it" is asked_for "finding
+    it": an answer that finds it is "yes", with undoing it left for the feedback as an extra.
+  - Asked an open question ("what could go wrong?", "what would you check?"), asked_for is any sound
+    answer ("real risks of the one-line request"): two real, explained risks are "yes", even when
+    none of them is the one the point or the reference answer names. Put that one in the feedback.
+  - A detail the question gives no sign of wanting (why a step the answer takes is needed when it
+    only asks what to do, a library's particular defaults, "on a branch") isn't asked for, so leaving it
+    out is never "mostly" or "partly".
+  - 'none' when the question asks for no part of it: the app then leaves the point out of the marks.
+    What a careful learner would see is needed to answer what it does ask is asked for.
+  The learner needn't repeat what the question already says, unless the task is to pass it on.
 - Be strict about concepts and lenient about wording, spelling and formatting. Maths may be
   written as LaTeX between $ signs (e.g. $\\sum_{{i=1}}^{{n}} x_i$): read it as the maths it denotes.
 - score: only when there is no rubric. 1.0 fully correct; 0.8-0.9 correct with only a minor

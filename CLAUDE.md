@@ -126,7 +126,7 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
   keeping the learner's text (`writer.rebuild`). Aliased links inside tables escape the pipe
   (`notes.aliased(..., in_table=True)`).
 - **Question quality** (`llm/quality.py`): new written questions are checked for points they never
-  ask for, and `key_concept` is always one of the topic's own (`quality.match`) or blank; older unused
+  ask for (one idea a point; bump `quality.RULES` when the rules change, so the bank is checked again), and `key_concept` is always one of the topic's own (`quality.match`) or blank; older unused
   questions are gone through in the background (`check_bank`). Tests have it off (`quality.CHECK`).
 - **Open-book questions** (`llm/open_book.py`): `Item.data["open_book"]` holds a reference card that
   never contains the answer. Judged in `generate.store_items`; interview, codebase, drill and phone

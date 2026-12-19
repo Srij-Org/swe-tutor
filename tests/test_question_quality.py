@@ -5,6 +5,7 @@ import pytest
 
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Attempt, Item, StudySession
+from swe_tutor.engine import session
 from swe_tutor.llm import generate, quality
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import ConceptTag, ConceptTags, GeneratedItem, ItemBatch, RubricCheck, RubricRepair
@@ -54,7 +55,7 @@ def test_a_fair_question_is_kept_as_it_is_after_one_fast_check(db, claude):
     replies["check_rubric"] = [FAIR]
     kept = generate.validate_item(_short())
     assert kept.prompt.startswith("In a sentence, what") and asked == ["check_rubric"]
-    assert generate._to_row(TOPIC, 1, kept, "m").data["rubric_checked"] is True
+    assert generate._to_row(TOPIC, 1, kept, "m").data["rubric_checked"] == quality.RULES
 
 
 def test_the_stronger_model_can_overrule_the_fast_one(db, claude):
@@ -245,3 +246,101 @@ def test_a_bank_question_with_no_points_listed_is_left_as_it_is(db, claude):
     item = _bank(data={"rubric": []})
     quality.check_bank()
     assert _get(item)[2] is False and asked == []
+
+
+# ---------------------------------------------------------------- case questions
+
+THREE = ["commits each step", "runs the eval after each", "says what it costs"]
+LABELS = ["how you'd set it up", "when you'd run the eval", "what that costs you"]
+
+
+def _case(rubric=THREE, **kw):
+    return _short("A step broke the eval. How would you set this up, when would you run the eval, and what does it cost?",
+                  rubric, **{"kind": "scenario", "reference_answer": "Commit after each step and run the eval there.", **kw})
+
+
+def test_a_case_question_says_what_it_is_marked_on(db, claude):
+    replies, _ = claude
+    replies["check_rubric_confirm"] = [RubricRepair(unasked=[], marked_on=LABELS)]
+    row = generate._to_row(TOPIC, 3, generate.validate_item(_case(), level=3), "m")
+    row.id = 1
+    payload = session.item_payload(row)
+    assert payload["marked_on"] == LABELS and "rubric" not in payload
+
+
+@pytest.mark.parametrize("labels", [
+    LABELS[:2],  # not one for each point
+    [*LABELS[:2], ""],
+    [*LABELS[:2], "commit after each step and run the eval there"],  # the answer
+    [*LABELS[:2], "x" * 200],
+])
+def test_labels_that_cant_be_shown_are_left_out(db, claude, labels):
+    replies, _ = claude
+    replies["check_rubric_confirm"] = [RubricRepair(unasked=[], marked_on=labels)]
+    assert "marked_on" not in generate._to_row(TOPIC, 3, generate.validate_item(_case(), level=3), "m").data
+
+
+def test_recall_questions_dont_say_what_they_are_marked_on(db, claude):
+    replies, _ = claude
+    replies["check_rubric"] = [RubricCheck(unasked=[], marked_on=["a", "b"])]
+    replies["check_rubric_confirm"] = [RubricRepair(unasked=[], marked_on=["a", "b"])]
+    assert generate.validate_item(_short(), level=3)._marked_on == []
+    assert generate.validate_item(_case(["a", "b"]), level=2)._marked_on == []
+
+
+def test_a_case_with_too_many_points_is_cut_down_or_dropped(db, claude):
+    replies, asked = claude
+    four = [*THREE, "undoes the bad step"]
+    replies.update(check_rubric=[FAIR],
+                   check_rubric_confirm=[RubricRepair(unasked=[], rubric=THREE, marked_on=LABELS)])
+    kept = generate.validate_item(_case(four), level=3)
+    assert kept.rubric == THREE and kept.prompt == _case().prompt and kept._marked_on == LABELS
+    asked.clear()
+    assert generate.validate_item(_case(four), level=4).rubric == four and asked == ["check_rubric_confirm"]  # four are fine at L4
+    replies["check_rubric_confirm"] = [RubricRepair(unasked=[1], prompt="Shorter?", rubric=four)]
+    assert generate.validate_item(_case(four), level=3) is None
+
+
+def test_a_design_question_is_only_labelled(db, claude):
+    replies, asked = claude
+    replies["check_rubric"] = [RubricCheck(unasked=[1], marked_on=LABELS)]
+    kept = generate.validate_item(_case(kind="design"), level=5)
+    assert kept._marked_on == LABELS and asked == ["check_rubric"]
+
+
+def test_the_bank_is_gone_through_again_under_new_rules_case_questions_first(db, claude, monkeypatch):
+    db.commit()
+    replies, _ = claude
+    replies.update(check_rubric=[FAIR], check_rubric_confirm=[RubricRepair(unasked=[], marked_on=LABELS[:2])])
+    recall = _bank(data={"rubric_checked": True})
+    case = _bank(kind="scenario", level=3, data={"rubric_checked": True})
+    monkeypatch.setattr(quality, "RUBRICS_AT_ONCE", 1)
+    quality.check_bank()
+    assert _get(case)[1]["marked_on"] == LABELS[:2] and _get(recall)[1]["rubric_checked"] is True
+    quality.check_bank()
+    assert _get(recall)[1]["rubric_checked"] == quality.RULES
+
+
+# ---------------------------------------------------------------- marking
+
+
+def _marked(monkeypatch, *points):
+    from swe_tutor.llm import grade
+    from swe_tutor.llm.schemas import AskedPoint, StudyGrade
+
+    got = StudyGrade(points=[AskedPoint(asked_for=a, met=m, note="n") for a, m in points], misconceptions=[], feedback="f")
+    monkeypatch.setattr(llm, "structured", lambda *_a, **_kw: got)
+    item = Item(topic_id=TOPIC, level=4, kind="scenario", prompt="How would you find it?",
+                data={"rubric": [f"point {n}" for n in range(len(points))]})
+    return grade.grade_with_claude(item, {"text": "commit each step"}, deep=True)
+
+
+def test_a_point_the_question_never_asked_for_is_left_out_of_the_marks(monkeypatch):
+    out = _marked(monkeypatch, ("finding it", "yes"), ("None.", "no"))
+    assert out.score == 1.0 and out.feedback["missing"] == []
+    assert [p["asked"] for p in out.feedback["points"]] == [True, False]
+
+
+def test_an_answer_is_never_marked_on_nothing(monkeypatch):
+    out = _marked(monkeypatch, ("none", "no"), ("none", "partly"))
+    assert out.score == 0.25 and all(p["asked"] for p in out.feedback["points"])

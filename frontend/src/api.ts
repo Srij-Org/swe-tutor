@@ -296,6 +296,8 @@ export type ItemPayload = {
   prompt: string
   level: number
   difficulty: number
+  /** Case questions from level 3: what each marking point is on, in the question's words (never the answer). */
+  marked_on?: string[]
   choices?: string[]
   /** Which-and-why questions: the reasons to choose from, after the answer. */
   reasons?: string[]
@@ -693,6 +695,8 @@ export type Feedback = {
 export type InterviewPointMark = {
   point: string
   met: 'yes' | 'mostly' | 'partly' | 'no'
+  /** False: the marker found the question never asked for this, so it isn't marked. */
+  asked?: boolean
   note: string
   dimension?: string
   tier?: number

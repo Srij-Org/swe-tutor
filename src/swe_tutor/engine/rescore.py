@@ -296,7 +296,7 @@ def apply_rejudged_points(db: Session, path: Path) -> list[Attempt]:
         for i in entry.get("points", []):
             if 0 <= i < len(points) and points[i].get("met") == "partly":
                 points[i]["met"] = "mostly"
-        required = [p for p in points if not is_optional(p.get("point", ""))]
+        required = [p for p in points if p.get("asked", True) and not is_optional(p.get("point", ""))]
         if not required:
             continue
         score = sum(POINT_CREDIT.get(p.get("met"), 0.0) for p in required) / len(required)
@@ -306,7 +306,7 @@ def apply_rejudged_points(db: Session, path: Path) -> list[Attempt]:
             a.score = round(score, 3)
             met = [p["point"] for p in points if p.get("met") in ("yes", "mostly")]
             a.feedback = {**a.feedback, "points": points, "verdict": _verdict(a.score), "rubric_hits": met,
-                          "missing": [p["point"] for p in points if p["point"] not in met]}
+                          "missing": [p["point"] for p in points if p["point"] not in met and p.get("asked", True)]}
             flag_modified(a, "feedback")
             raised.append(a)
     db.flush()
