@@ -399,13 +399,13 @@ def exploit_problem(before: code_runner.TestResult) -> str:
 
 
 def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False,
-                  language: str = "python", rubric: bool = True) -> GeneratedItem | None:
+                  language: str = "python", rubric: bool = True, level: int = 0) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't. offline: no model
     calls (questions written outside the app, engine/interview_import.py): multiple-choice keys
     aren't answered blind again, and a delegate task's agent isn't run; code is still run.
     exploit: a security lab fix or debug question, whose tests must show the attack (`exploit_problem`).
     rubric: check that a written question asks for every point it marks (llm/quality.py); interview
-    questions don't, leaving things unsaid on purpose."""
+    questions don't, leaving things unsaid on purpose. level: the depth it's for."""
     if not g.prompt.strip():
         return None
     if g.kind == "mcq":
@@ -559,7 +559,7 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
         if not g.rubric:
             return None
         if rubric and not offline:
-            return quality.fair_item(g)
+            return quality.fair_item(g, level)
     elif g.kind == "contrast":
         labels, cases = g.choices, g.contrast_cases
         if not 2 <= len(labels) <= 3 or not 3 <= len(cases) <= 5:
@@ -599,7 +599,9 @@ def _to_row(topic_id: str, level: int, g: GeneratedItem, model: str, language: s
         "key_concept": g.key_concept.strip(),
     }
     if g._rubric_checked:
-        data["rubric_checked"] = True
+        data["rubric_checked"] = quality.RULES
+    if g._marked_on:
+        data["marked_on"] = g._marked_on
     if language != "python":  # Python is the default: older questions don't say
         data["language"] = language
     return Item(topic_id=topic_id, level=level, kind=g.kind, prompt=g.prompt, data=data,
@@ -861,7 +863,7 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
     for g in batch.items:
         if g.kind not in kinds:
             continue
-        valid = validate_item(g, exploit=security, language=language)
+        valid = validate_item(g, exploit=security, language=language, level=level)
         if valid is not None:
             row = _to_row(topic_id, level, valid, model, language)
             if phone:
@@ -1602,7 +1604,7 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
     # before the first write, or the lesson's open write would lock that log out (SQLite).
     allowed = check_kinds(topic.track_id, level)
     checked = [[_to_row(topic_id, level, v, model, language) for g in part.questions
-                if g.kind in allowed and (v := validate_item(g, language=language))] for part in content.parts]
+                if g.kind in allowed and (v := validate_item(g, language=language, level=level))] for part in content.parts]
     quality.tag([row for rows in checked for row in rows], topic)
     lesson = Lesson(topic_id=topic_id, level=level, style=style, content=data)
     db.add(lesson)

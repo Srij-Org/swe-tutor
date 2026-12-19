@@ -25,7 +25,7 @@ VERDICTS = ("fair", "too_strict", "too_lenient")
 
 
 def _required(points: list[dict]) -> list[str]:
-    return [p["met"] for p in points if not is_optional(p.get("point", ""))]
+    return [p["met"] for p in points if p.get("asked", True) and not is_optional(p.get("point", ""))]
 
 
 def _capped(score: float, misconception: bool) -> float:

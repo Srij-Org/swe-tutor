@@ -1499,6 +1499,8 @@ def item_payload(item: Item) -> dict[str, Any]:
         p["choices"] = item.data.get("choices", [])
     if item.kind == "two_tier":
         p["reasons"] = item.data.get("reasons", [])
+    if item.data.get("marked_on"):  # what each point marks, in the question's words; never the points
+        p["marked_on"] = item.data["marked_on"]
     if item.kind == "contrast":  # the labels to choose from, and the situations without their answers
         p["choices"] = item.data.get("choices", [])
         p["cases"] = [c["text"] for c in item.data.get("contrast_cases", [])]

@@ -87,7 +87,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'levels',
     title: 'Levels 1 to 5',
     start: true,
-    how: 'Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea.',
+    how: 'Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea. Long case questions say what they’re marked on, and only what the question asks for is marked.',
     why: 'Knowing a definition and being able to use the idea are different skills, and practice on one transfers only partly to the other. Climbing the levels makes sure you practise each, and a few right answers on one corner of a topic can’t stand for the whole.',
     source: 'Agarwal (2019), Journal of Educational Psychology: higher-order questions transfer to higher-order tests',
   },

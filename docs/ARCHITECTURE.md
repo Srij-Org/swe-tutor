@@ -439,13 +439,18 @@ in `api.ts`.
     Chrome on macOS.
 
     **Fair to mark, and tagged** (`llm/quality.py`): each new short, scenario or critique question is
-    checked for rubric points its prompt never asks for (`check_rubric`, Haiku; a point it finds goes to
-    `check_rubric_confirm`, Sonnet, which decides and repairs the question). A repair is checked once
+    checked for rubric points that aren't fair: never asked for (in whole or part), several demands in one, or
+    one fixed answer to an open question (`check_rubric`, Haiku; a point it finds goes to
+    `check_rubric_confirm`, Sonnet, which decides and repairs the question). Case questions (scenario,
+    critique) go straight to Sonnet, since Haiku passed most of the unfair ones, and have at most 3 points at
+    L3, 4 from L4. The check also names what each point marks (`data["marked_on"]`, case, design and
+    argue questions from L3), shown under the question before you answer. A repair is checked once
     more and dropped if it still fails; a question whose check couldn't run is kept without
     `data["rubric_checked"]`. Interview and codebase questions aren't checked. `key_concept` is put in
     the topic's own words, a re-test takes its missed question's, and one left blank is worked out
     (`tag_concepts`), so the concepts you've shown can be counted. `quality.check_bank` goes through the
-    bank's older unused questions a few at a time in the Mac app (it waits in saver mode or over
+    bank's older unused questions (and those checked under older rules, `quality.RULES`), case questions
+    first, a few at a time in the Mac app (it waits in saver mode or over
     budget), never touching one you've been asked or an open session holds; a repaired question
     keeps its old wording in `data["before_repair"]`.
 
@@ -984,7 +989,9 @@ from those (`grade.rubric_score`); an answer that also states a misconception ca
 right. A misconception is a wrong belief the answer states or relies on; something left out is a
 missing point, never a misconception, and every rubric point is something the question asks for
 (one point per item when it asks to name several). The first grading audit (2026-11) found the
-marking fair on 37 of 41 answers, and these two rules behind most of the unfair four.
+marking fair on 37 of 41 answers, and these two rules behind most of the unfair four. The marker first
+writes down what part of each point the question asks for (`schemas.AskedPoint`) and judges only that; a
+point it doesn't ask for at all isn't marked. (Told only to ignore unasked demands, it still marked them down.)
 "Predict the output" answers are compared value by value (`runner/outputs.py`), the worst line
 setting the mark: layout only (spacing, quote style, a set's order) 0.9; a slip (1 for 1.0, a
 bracket, a comma, a space in text) 0.75, partly right; a wrong value the share of lines right, at

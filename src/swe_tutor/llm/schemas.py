@@ -103,6 +103,8 @@ class GeneratedItem(BaseModel):
                              "tests, copied exactly; '' if none fits")
     # Set by the app, never by the writer: its rubric was checked against its prompt (llm/quality.py).
     _rubric_checked: bool = PrivateAttr(default=False)
+    # What each of its points marks, shown under a case question before you answer (llm/quality.py).
+    _marked_on: list[str] = PrivateAttr(default_factory=list)
 
 
 class ItemBatch(BaseModel):
@@ -131,15 +133,19 @@ class KeyCheck(BaseModel):
 
 
 class RubricCheck(BaseModel):
-    unasked: list[int] = Field(description="The numbers of the points the question never asks for; [] when it's fair")
-    why: str = Field(default="", description="One line: what the question should have asked for; '' when it's fair")
+    unasked: list[int] = Field(description="The numbers of the points that aren't fair; [] when they all are")
+    why: str = Field(default="", description="One line: what's wrong with them; '' when they're fair")
+    marked_on: list[str] = Field(default_factory=list, description="One short phrase per point, in order: the part of "
+                                 "the question it marks, never the answer")
 
 
 class RubricRepair(BaseModel):
-    unasked: list[int] = Field(description="The numbers of the points the question never asks for; [] when it's fair")
-    why: str = Field(default="", description="One line: what the question should have asked for; '' when it's fair")
+    unasked: list[int] = Field(description="The numbers of the points that aren't fair; [] when they all are")
+    why: str = Field(default="", description="One line: what's wrong with them; '' when they're fair")
     prompt: str = Field(default="", description="The whole question, reworded to be fair; '' when it already is")
     rubric: list[str] = Field(default_factory=list, description="Its points after the repair; [] when it's already fair")
+    marked_on: list[str] = Field(default_factory=list, description="One short phrase per point left, in order: the part "
+                                 "of the question it marks, never the answer. Always given")
 
 
 class HelpAsked(BaseModel):
@@ -173,6 +179,8 @@ class RubricPoint(BaseModel):
     point: str = Field(description="The rubric point, copied as given")
     met: Literal["yes", "mostly", "partly", "no"]
     note: str = Field(description="One short line: what in the answer meets it, or what's missing or wrong")
+    # Set by the app (grade.grade_with_claude): False for a point the question never asked for, which isn't marked.
+    asked: bool = Field(default=True, description="Leave as true")
 
 
 class RubricGrade(GradeResult):
@@ -206,6 +214,19 @@ class AnswerGrade(BaseModel):
     misconceptions: list[str] = Field(description="Specific wrong beliefs revealed by the answer; [] if none")
     feedback: str = Field(description="Markdown feedback addressed to the learner (second person)")
     score: float = Field(default=0.0, description="Only when there is no rubric: 0.0 to 1.0")
+
+
+class AskedPoint(BaseModel):
+    """A point of a study question's answer: what the question asks of it is settled before it's judged
+    (told only to ignore unasked demands, the marker still marked them down: 2026-12-19)."""
+
+    asked_for: str = Field(description="First: the part of this point the question asks for, in a few words; 'none' if no part")
+    met: Literal["yes", "mostly", "partly", "no"] = Field(description="Judged on asked_for alone")
+    note: str = Field(description="One short line: what in the answer meets asked_for, or what of it is missing or wrong")
+
+
+class StudyGrade(AnswerGrade):
+    points: list[AskedPoint] = Field(description="One judgement per numbered rubric point, in the same order")
 
 
 class MisconceptionMatch(BaseModel):

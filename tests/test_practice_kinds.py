@@ -466,17 +466,17 @@ def _written(rubric=RUBRIC) -> Item:
 
 
 def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
-    from swe_tutor.llm.schemas import AnswerGrade, PointJudgement
+    from swe_tutor.llm.schemas import AskedPoint, StudyGrade
 
     asked = []
 
     def judge(purpose, system, prompt, output, **k):
         asked.append((purpose, prompt, output))
-        return AnswerGrade(
+        return StudyGrade(
             points=[
-                PointJudgement(met="yes", note="named"),
-                PointJudgement(met="partly", note="vague"),
-                PointJudgement(met="no", note="missing"),
+                AskedPoint(asked_for="it", met="yes", note="named"),
+                AskedPoint(asked_for="it", met="partly", note="vague"),
+                AskedPoint(asked_for="it", met="no", note="missing"),
             ],
             misconceptions=[],
             feedback="Close.",
@@ -491,21 +491,21 @@ def test_written_answers_are_graded_from_numbered_judgements(monkeypatch):
     assert out.feedback["rubric_hits"] == RUBRIC[:1] and out.feedback["missing"] == RUBRIC[1:]
     purpose, prompt, output = asked[0]
     assert (
-        purpose == "grade" and output is AnswerGrade and "1. Names git diff --staged" in prompt and "3. Says" in prompt
+        purpose == "grade" and output is StudyGrade and "1. Names git diff --staged" in prompt and "3. Says" in prompt
     )
 
 
 def test_a_detail_missing_from_a_point_is_still_right(monkeypatch):
-    from swe_tutor.llm.schemas import AnswerGrade, PointJudgement
+    from swe_tutor.llm.schemas import AskedPoint, StudyGrade
 
     monkeypatch.setattr(
         grade.llm,
         "structured",
-        lambda *a, **k: AnswerGrade(
+        lambda *a, **k: StudyGrade(
             points=[
-                PointJudgement(met="yes", note=""),
-                PointJudgement(met="mostly", note="didn't name the index"),
-                PointJudgement(met="yes", note=""),
+                AskedPoint(asked_for="it", met="yes", note=""),
+                AskedPoint(asked_for="it", met="mostly", note="didn't name the index"),
+                AskedPoint(asked_for="it", met="yes", note=""),
             ],
             misconceptions=[],
             feedback="Right.",
@@ -526,14 +526,14 @@ def test_the_grader_is_told_what_mostly_and_partly_mean():
 
 
 def test_judgements_that_dont_match_the_rubric_are_graded_again_in_full(monkeypatch):
-    from swe_tutor.llm.schemas import AnswerGrade, PointJudgement, RubricGrade, RubricPoint
+    from swe_tutor.llm.schemas import AskedPoint, RubricGrade, RubricPoint, StudyGrade
 
     calls = []
 
     def judge(purpose, system, prompt, output, **k):
         calls.append(output)
-        if output is AnswerGrade:  # two judgements for three points
-            return AnswerGrade(points=[PointJudgement(met="yes", note="")] * 2, misconceptions=[], feedback="")
+        if output is StudyGrade:  # two judgements for three points
+            return StudyGrade(points=[AskedPoint(asked_for="it", met="yes", note="")] * 2, misconceptions=[], feedback="")
         return RubricGrade(
             score=0,
             verdict="correct",
@@ -546,14 +546,14 @@ def test_judgements_that_dont_match_the_rubric_are_graded_again_in_full(monkeypa
 
     monkeypatch.setattr(grade.llm, "structured", judge)
     out = grade.grade(_written(), {"text": "an answer"})
-    assert calls == [AnswerGrade, RubricGrade] and out.score == 1.0
+    assert calls == [StudyGrade, RubricGrade] and out.score == 1.0
 
 
 def test_a_rubric_less_answer_uses_the_graders_score(monkeypatch):
-    from swe_tutor.llm.schemas import AnswerGrade
+    from swe_tutor.llm.schemas import StudyGrade
 
     monkeypatch.setattr(
-        grade.llm, "structured", lambda *a, **k: AnswerGrade(points=[], misconceptions=[], feedback="", score=0.9)
+        grade.llm, "structured", lambda *a, **k: StudyGrade(points=[], misconceptions=[], feedback="", score=0.9)
     )
     assert grade.grade(_written(rubric=[]), {"text": "an answer"}).score == 0.9
 
