@@ -466,7 +466,7 @@ def _ask_tutor(db, item_id):
     db.flush()
 
 
-def test_asking_the_tutor_before_answering_counts_as_a_hint(db, graph, fake_llm):
+def test_asking_the_tutor_before_answering_counts_as_a_hint(db, graph, fake_llm, monkeypatch):
     from swe_tutor.db.models import Attempt
 
     s = sess.start_focus(db, "py-running-code")
@@ -475,6 +475,7 @@ def test_asking_the_tutor_before_answering_counts_as_a_hint(db, graph, fake_llm)
     sess.advance(db, s)  # past the lesson
     step = sess.current(db, s)
     _ask_tutor(db, step["item"]["id"])
+    monkeypatch.setattr(sess.tutor, "help_asked", lambda _item, asked: len(asked))  # not just what it means
     result = sess.submit(db, s, {"choice": 0}, 3, 20_000)
     assert result["tutor_help"] == 1
     assert db.get(Attempt, result["attempt_id"]).hints_used == 1

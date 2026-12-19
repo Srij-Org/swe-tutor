@@ -760,7 +760,7 @@ export function SessionPage() {
                 ? undefined
                 : step.context === 'diagnostic'
                   ? "The diagnostic finds what you already know, so asking about this question counts it as \"I don't know\"."
-                  : 'Asking before you answer counts like a hint: a little less credit for this answer.'
+                  : 'Asking what the question or a word means is free. Help with the answer counts as a hint: a right answer then counts for a little less.'
             }
           />
         </aside>

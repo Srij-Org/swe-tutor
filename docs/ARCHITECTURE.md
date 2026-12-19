@@ -277,7 +277,10 @@ in `api.ts`.
    - **Relearn** (Progress, *Needs work*): the topic's lesson again from the lowest level missed
      in the last 30 days, then practice; levels the diagnostic only inferred from there up go
      back to unknown (`session.start_relearn`, `mastery.forget_inferred`).
-   Asking the tutor before answering counts like a hint; in a diagnostic, as "I don't know". The
+   Help from the tutor before answering counts like a hint; asking what the question or a word in it
+   means is free (`llm/tutor.py help_asked` sorts the messages); in a diagnostic, any question counts
+   as "I don't know". A hint lowers the weight of a right answer, never its score, and from three hints
+   it no longer meets a level's needs (`mastery.attempt_evidence`). The
    tutor sees the question's reference answer as hidden context, to steer one step at a time and
    never reveal it before you answer (a tutor with the worked solution: Kestin et al., 2025).
 6. **Preparation** (`engine/prepare.py`): a pool of worker threads (Settings: *generation

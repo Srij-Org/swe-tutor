@@ -73,6 +73,7 @@ EFFORT: dict[str, str] = {
     "check_key_confirm": "medium",
     "check_rubric": "low",
     "check_rubric_confirm": "medium",
+    "tutor_help_kind": "low",
     "tag_concepts": "low",
     "open_book": "low",
     "run_learner_prompt": "low",

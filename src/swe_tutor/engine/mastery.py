@@ -63,6 +63,8 @@ RECOGNITION_KINDS = frozenset({"mcq", "two_tier", "parsons", "contrast", "locate
 APPLIED_KINDS = frozenset({"scenario", "design", "code", "modify", "fix", "debug", "shell", "sql", "numeric",
                            "review_diff", "prompt", "delegate", "critique", "argue"})
 APPLIED_FROM = 3
+# This many hints on a right answer, and it doesn't show the idea on its own (attempt_evidence).
+HINTS_TOO_MANY = 3
 # A concept no valid question could be written on, this many times over, stops holding its level back.
 WRITE_TRIES = 2
 # Each level's belief holds at most this much evidence (pseudo-answers; an answer weighs
@@ -131,7 +133,9 @@ def attempt_evidence(
     - "I don't know" is a clear, honest signal: score 0 at slightly reduced weight (always less
       than a wrong answer in the same place, so try-first and checks halve it too).
     - Seeing the full solution (assisted) caps the score: the learner didn't produce it.
-    - Hints reduce the score credited (each hint takes 20%, down to 30%).
+    - A right answer that took hints counts for less (each takes 20% of its weight, down to 30%), but it's
+      still right: cutting its score instead turned an 84% answer into a miss. From HINTS_TOO_MANY hints it
+      no longer shows what a level needs to see (Gate): you were led most of the way. Hints never soften a miss.
     - A correct answer given with the lowest confidence may be a guess: less weight.
     - How long an answer took doesn't change it: a slow right answer counts as much as a quick one.
       (Speed only decides whether a review can be rated Easy: scheduler.rating_for.)
@@ -151,13 +155,13 @@ def attempt_evidence(
     w = DIRECT_WEIGHT
     if assisted:
         s = min(s, 0.3)
-    elif hints_used:
-        s *= max(0.3, 1 - 0.2 * hints_used)
+    elif hints_used and s >= CORRECT_SCORE:
+        w *= max(0.3, 1 - 0.2 * hints_used)
     if s >= CORRECT_SCORE and confidence == 1:
         w *= 0.7
     if lesson or coding:
         w *= 0.5
-    right = s >= CORRECT_SCORE
+    right = s >= CORRECT_SCORE and hints_used < HINTS_TOO_MANY
     return Evidence(s, w, can_unlearn=not coding, streak=not lesson, produced=right and kind in PRODUCED_KINDS,
                     practised=right and not lesson, applied=right and kind in APPLIED_KINDS, concept=concept if right else "")
 

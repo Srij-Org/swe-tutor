@@ -142,6 +142,11 @@ class RubricRepair(BaseModel):
     rubric: list[str] = Field(default_factory=list, description="Its points after the repair; [] when it's already fair")
 
 
+class HelpAsked(BaseModel):
+    help: list[int] = Field(description="The numbers of the messages that ask for help with the answer; [] when they "
+                                        "only ask what something means")
+
+
 class ConceptTag(BaseModel):
     index: int = Field(description="The question's number, as given")
     key_concept: str = Field(description="The one listed concept it tests, copied exactly; '' if none of them")

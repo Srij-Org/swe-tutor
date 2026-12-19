@@ -595,7 +595,7 @@ export function ItemStep({
                   {twoStep.armed === 'reveal' ? 'Click again to show it' : 'Show solution'}
                 </Button>
               )}
-              {hints > 0 && <span className="text-xs text-muted">Hints reduce the credit for this answer a little.</span>}
+              {hints > 0 && <span className="text-xs text-muted">A right answer counts for a little less with a hint.</span>}
             </div>
           )}
         </div>
@@ -984,6 +984,13 @@ export function FeedbackView({
             stuck. <WhyLink id="confidence" />
           </span>
         </div>
+      )}
+
+      {!!result.tutor_help && (score ?? 0) >= CORRECT_SCORE && (
+        <p className="text-sm text-muted">
+          Right, and counted for a little less: it took {plural(result.tutor_help, 'hint')}.
+          {result.led && ' That’s too many for it to show this level’s ideas on its own, so another question will check them.'}
+        </p>
       )}
 
       {f.feedback && <Markdown>{f.feedback}</Markdown>}
