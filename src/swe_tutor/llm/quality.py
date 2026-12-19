@@ -238,19 +238,32 @@ def _ours() -> list:
     return [Item.application_id.is_(None), Item.repo_id.is_(None), Item.topic_id.not_like(f"{DRILL_TOPIC_PREFIX}%")]
 
 
+def too_long(item: Item) -> bool:
+    """A case question with more points than it may have, still waiting to be checked: generate picks any other first."""
+    return item.kind in CASES and item.repo_id is None and item.application_id is None and Written(
+        item.kind, item.prompt, list((item.data or {}).get("rubric") or []), level=item.level).too_many
+
+
 def _unused() -> list:
-    """Bank questions never asked: not answered and not served."""
-    return [*_ours(), Item.retired.is_(False), Item.times_used == 0,
+    """Bank questions you've never answered. One picked for a session that ended first counts: it comes back."""
+    return [*_ours(), Item.retired.is_(False),
             ~select(Attempt.id).where(Attempt.item_id == Item.id).exists()]
 
 
-def _held(db: Session) -> set[int]:
-    """Questions an open session has on screen or set aside (a lesson's checks aren't marked as used)."""
-    from swe_tutor.engine.session import session_item_ids
-
+def _open_states(db: Session) -> list[dict]:
     since = datetime.now(UTC) - timedelta(days=OPEN_SESSION_DAYS)
-    return {i for s in db.scalars(select(StudySession).where(StudySession.ended_at.is_(None), StudySession.started_at > since))
-            for i in session_item_ids(s)}
+    return list(db.scalars(select(StudySession.state).where(StudySession.ended_at.is_(None), StudySession.started_at > since)))
+
+
+def _held(db: Session) -> set[int]:
+    """Questions on screen in an open session. One waiting in its queue can change: it's read when it's shown."""
+    return {i for state in _open_states(db) if (i := ((state or {}).get("current") or {}).get("item_id"))}
+
+
+def _coming_up(db: Session) -> set[str]:
+    """Topics your open sessions still have to ask about."""
+    return {t for state in _open_states(db) for st in [(state or {}).get("current") or {}, *((state or {}).get("queue") or [])]
+            if (t := st.get("topic_id"))}
 
 
 def _next(db: Session, held: set[int], *where, limit: int, first: tuple = ()) -> list[int]:
@@ -299,13 +312,17 @@ def _check_rubrics() -> int:
 
     with session_scope() as db:
         under = Item.data["rubric_checked"].as_string()
-        ids = _next(db, _held(db), Item.kind.in_(KINDS) | (Item.kind.in_(LABELLED) & (Item.level >= LABELLED_FROM)),
-                    under.is_(None) | (under != RULES), limit=RUBRICS_AT_ONCE,
-                    first=(case((Item.kind.in_(LABELLED), 0), else_=1),))  # case questions ask the most: first
+        waiting = (Item.kind.in_(KINDS) | (Item.kind.in_(LABELLED) & (Item.level >= LABELLED_FROM)),
+                   under.is_(None) | (under != RULES))
+        # Case questions ask the most: first, and of each the ones your session is about to ask.
+        ids = _next(db, _held(db), *waiting, limit=RUBRICS_AT_ONCE,
+                    first=(case((Item.kind.in_(LABELLED), 0), else_=1),
+                           case((Item.topic_id.in_(_coming_up(db)), 0), else_=1)))
+        left = bool(ids) or bool(_next(db, set(), *waiting, limit=1))  # one on screen waits its turn
         todo = [(it.id, it.topic_id, Written(it.kind, it.prompt, list((it.data or {}).get("rubric") or []),
                                              (it.data or {}).get("reference_answer") or "", level=it.level))
                 for it in db.scalars(select(Item).where(Item.id.in_(ids)))] if ids else []
-    if not todo:
+    if not left:
         _done.add("rubrics")
     changes = []
     for item_id, topic_id, was in todo:

@@ -1,6 +1,8 @@
 """Whether a written question asks for everything it marks, and which key concept each question
 tests (llm/quality.py): for new questions, and for the ones waiting unused in the bank."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from swe_tutor.db.base import session_scope
@@ -181,15 +183,63 @@ def test_an_unused_question_that_cant_be_repaired_is_retired(db, claude):
     assert _get(item)[2] is True
 
 
-def test_questions_already_asked_or_waiting_in_an_open_session_or_drills_are_left_alone(db, claude):
+def test_questions_answered_or_on_screen_or_drills_are_left_alone(db, claude):
     db.commit()
     _, asked = claude
-    answered, used, showing = _bank(), _bank(times_used=1), _bank()
+    answered, showing = _bank(), _bank()
     _bank(topic_id="iv-design-high-level")  # interview drills have their own rules
     with session_scope() as s:
         s.add(Attempt(item_id=answered, context="practice", response={"text": "x"}, score=1.0, confidence=3, feedback={}))
         s.add(StudySession(kind="daily", state={"current": {"type": "check", "item_id": showing}, "queue": []}))
-    assert used and quality.check_bank() == 0 and asked == []
+    assert quality.check_bank() == 0 and asked == []
+
+
+def test_a_question_picked_before_but_never_answered_is_still_checked(db, claude):
+    """Picked for a session that ended first, it was skipped for good and came back with 5 points (2026-12-19)."""
+    db.commit()
+    replies, _ = claude
+    picked, queued = _bank(times_used=1), _bank()
+    with session_scope() as s:
+        s.add(StudySession(kind="daily", state={"current": None, "queue": [{"type": "check", "item_id": queued}]}))
+    replies.update(check_rubric=[FAIR, FAIR])
+    assert quality.check_bank() == 2
+    assert {_get(i)[1]["rubric_checked"] for i in (picked, queued)} == {quality.RULES}
+
+
+def test_one_left_on_screen_is_checked_once_its_session_ends(db, claude):
+    db.commit()
+    replies, asked = claude
+    showing = _bank()
+    with session_scope() as s:
+        s.add(StudySession(id=77, kind="daily", state={"current": {"type": "practice", "item_id": showing}, "queue": []}))
+    assert quality.check_bank() == 0 and asked == []
+    with session_scope() as s:
+        s.get(StudySession, 77).ended_at = datetime.now(UTC)
+    replies["check_rubric"] = [FAIR]
+    assert quality.check_bank() == 1
+
+
+def test_what_your_session_has_coming_up_is_checked_first(db, graph, claude, monkeypatch):
+    db.commit()
+    replies, _ = claude
+    _bank()
+    other = next(t for t in sorted(graph.topics) if t > TOPIC and not t.startswith("iv-"))
+    coming = _bank(topic_id=other)
+    with session_scope() as s:
+        s.add(StudySession(kind="daily", state={"current": None, "queue": [{"type": "practice", "topic_id": other, "level": 1}]}))
+    monkeypatch.setattr(quality, "RUBRICS_AT_ONCE", 1)
+    replies["check_rubric"] = [FAIR]
+    quality.check_bank()
+    assert _get(coming)[1].get("rubric_checked") == quality.RULES
+
+
+def test_a_case_with_too_many_points_is_asked_only_if_theres_nothing_else(db, graph, claude):
+    db.commit()
+    long = _bank(kind="scenario", level=4, data={"rubric": ["a", "b", "c", "d", "e"]})
+    pick = lambda **kw: generate.select_item(db, graph, {}, TOPIC, 4, ["scenario"], generate=False, **kw).id  # noqa: E731
+    assert pick() == long
+    fine = _bank(kind="scenario", level=4, prompt="Another case", data={"rubric": ["a", "b", "c", "d"]})
+    assert pick() == fine
 
 
 def test_a_question_answered_while_claude_was_checking_it_is_not_changed(db, claude, monkeypatch):
