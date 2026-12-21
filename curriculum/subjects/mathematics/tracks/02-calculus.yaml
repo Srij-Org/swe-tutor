@@ -1,0 +1,79 @@
+id: mth-calculus
+name: Single-variable calculus
+description: >
+  Limits, derivatives, integrals and series of functions of one variable, done properly: why the rules
+  work as well as how to use them.
+order: 2
+weight: 1.1
+diagnostic_level: 3
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-limits
+    name: Limits of functions
+    summary: What a function approaches near a point or at infinity, one-sided limits, limit laws and the squeeze theorem.
+    concepts: [limit, one-sided limit, limit laws, squeeze theorem, limit at infinity]
+  - id: mth-continuity
+    name: Continuity and its theorems
+    summary: Continuous functions, kinds of discontinuity, and what the intermediate and extreme value theorems promise.
+    prereqs: [mth-limits]
+    concepts: [continuity at a point, removable discontinuity, intermediate value theorem, extreme value theorem]
+  - id: mth-derivative
+    name: The derivative as a limit
+    summary: The derivative as a rate of change and a slope, from its definition, and why differentiable functions are continuous.
+    prereqs: [mth-limits]
+    concepts: [difference quotient, tangent line, differentiability, derivative from the definition]
+  - id: mth-differentiation
+    name: Differentiation techniques
+    summary: Product, quotient and chain rules, implicit and logarithmic differentiation, and inverse functions.
+    prereqs: [mth-derivative]
+    concepts: [product rule, quotient rule, chain rule for one variable, implicit differentiation, derivative of an inverse]
+  - id: mth-mean-value
+    name: Mean value theorem and curve shape
+    summary: What the mean value theorem says, and how first and second derivatives control a graph's shape.
+    prereqs: [mth-continuity, mth-differentiation]
+    target_level: 4
+    concepts: [Rolle's theorem, mean value theorem, increasing and decreasing, concavity, inflection point]
+  - id: mth-optimisation-1d
+    name: Maxima, minima and related rates
+    summary: Finding greatest and least values, on closed intervals and open ones, and rates linked by an equation.
+    prereqs: [mth-mean-value@1]
+    concepts: [critical point, local and global extrema, closed interval method, related rates]
+  - id: mth-lhopital
+    name: Indeterminate forms and L'Hôpital's rule
+    summary: Which limits are indeterminate, when L'Hôpital's rule applies, and how to compare rates of growth.
+    prereqs: [mth-differentiation, mth-limits]
+    concepts: [indeterminate form, L'Hôpital's rule, conditions of the rule, growth rates]
+  - id: mth-integral
+    name: The definite integral
+    summary: Area and accumulation as a limit of Riemann sums, and the properties of the integral.
+    prereqs: [mth-limits, mth-continuity@1]
+    concepts: [Riemann sum, signed area, integrability, linearity of the integral, average value]
+  - id: mth-ftc
+    name: The fundamental theorem of calculus
+    summary: How differentiation and integration undo each other, in both parts of the theorem.
+    prereqs: [mth-integral, mth-derivative]
+    target_level: 4
+    concepts: [antiderivative, accumulation function, evaluation theorem, variable limit of integration]
+  - id: mth-integration-techniques
+    name: Integration techniques
+    summary: Substitution, integration by parts, partial fractions and trigonometric integrals, and choosing between them.
+    prereqs: [mth-ftc, mth-differentiation]
+    concepts: [substitution, integration by parts, partial fractions, trigonometric substitution]
+  - id: mth-improper-integrals
+    name: Improper integrals
+    summary: Integrals over infinite ranges or up to a point where the function blows up, and testing whether they converge.
+    prereqs: [mth-integration-techniques, mth-limits]
+    concepts: [infinite interval, unbounded integrand, convergence, comparison test for integrals, p-integral]
+  - id: mth-series
+    name: Infinite series and convergence tests
+    summary: Partial sums, geometric series, and the comparison, ratio, root, integral and alternating tests.
+    prereqs: [mth-limits, mth-improper-integrals@1]
+    target_level: 4
+    concepts: [partial sum, divergence test, comparison test, ratio test, absolute and conditional convergence]
+  - id: mth-taylor
+    name: Taylor and power series
+    summary: Approximating functions by polynomials, the error made, and where a power series converges.
+    prereqs: [mth-series, mth-differentiation]
+    concepts: [Taylor polynomial, remainder term, radius of convergence, Maclaurin series]

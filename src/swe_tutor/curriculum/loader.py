@@ -336,6 +336,21 @@ def _subject_tracks(folder: Path, subject: SubjectSpec) -> list[TrackSpec]:
     return tracks
 
 
+def _make_way(tracks: list[TrackSpec], own: list[TrackSpec]) -> None:
+    """Rename a ready-made subject's topics whose names one of the learner's own already has (names
+    are unique: each is a note). Theirs were checked against ours when written, so a clash means an
+    update brought ours later, and it's ours that moves."""
+    taken = {t.name.lower() for track in own for t in track.topics}
+    for track in tracks:
+        if track.subject is None or track.subject_id == subjects.SWE_ID or not track.subject.builtin:
+            continue
+        for t in track.topics:
+            if t.name.lower() in taken:
+                name = f"{t.name} ({track.subject.name})"
+                t.levels = {k: v.replace(t.name, name) for k, v in t.levels.items()}
+                t.name = name
+
+
 def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
                 additions: Path | None = None) -> list[TrackSpec]:
     """The curriculum: every subject's track files, custom topics, and the learner's additions file
@@ -363,6 +378,7 @@ def read_tracks(curriculum_dir: Path, extra_custom: list[dict] | None = None,
         # A subject the learner added that doesn't fit is left out with a warning, never stopping the app.
         try:
             own = _subject_tracks(folder, subject)
+            _make_way(tracks, own)
             validate(tracks + own)
         except (CurriculumError, yaml.YAMLError, KeyError, TypeError, ValueError) as e:
             log.warning("subject %s left out of the curriculum: %s", subject.id, e)

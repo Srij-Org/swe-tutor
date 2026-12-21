@@ -1,0 +1,57 @@
+id: mth-algebra
+name: Abstract algebra
+description: Groups, rings and fields - the structures behind symmetry, arithmetic and polynomials.
+order: 7
+weight: 0.8
+diagnostic_level: 2
+practice: proofs
+default_target_level: 4
+default_required_level: 2
+topics:
+  - id: mth-groups
+    name: Groups and symmetry
+    summary: The group axioms, symmetries, integers under addition, matrix groups, and simple consequences of the axioms.
+    prereqs: [mth-functions, mth-direct-proof]
+    concepts: [group axioms, identity and inverses, abelian group, dihedral group, order of a group]
+  - id: mth-subgroups
+    name: Subgroups and cyclic groups
+    summary: Testing for a subgroup, the order of an element, and the structure of cyclic groups.
+    prereqs: [mth-groups]
+    concepts: [subgroup test, order of an element, generator, cyclic group]
+  - id: mth-permutations
+    name: Permutation groups
+    summary: Cycle notation, products of transpositions, and even and odd permutations.
+    prereqs: [mth-groups]
+    target_level: 3
+    concepts: [cycle notation, transposition, sign of a permutation, symmetric and alternating groups]
+  - id: mth-lagrange
+    name: Cosets and Lagrange's theorem
+    summary: How a subgroup divides a group into equal pieces, and what that forces.
+    prereqs: [mth-subgroups, mth-relations]
+    concepts: [coset, Lagrange's theorem, index of a subgroup, converse fails]
+  - id: mth-quotient-groups
+    name: Homomorphisms and quotient groups
+    summary: Maps that respect the operation, normal subgroups, and the first isomorphism theorem.
+    prereqs: [mth-lagrange]
+    concepts: [homomorphism, kernel of a homomorphism, normal subgroup, quotient group, first isomorphism theorem]
+  - id: mth-group-actions
+    name: Group actions and counting orbits
+    summary: Groups acting on sets, the orbit-stabiliser theorem, and counting up to symmetry.
+    prereqs: [mth-lagrange, mth-permutations@1]
+    concepts: [group action, orbit, stabiliser, orbit-stabiliser theorem, Burnside's lemma]
+  - id: mth-rings
+    name: Rings and ideals
+    summary: Rings, integral domains, ideals and quotient rings, with the integers as the guide.
+    prereqs: [mth-quotient-groups]
+    concepts: [ring axioms, zero divisor, integral domain, ideal, quotient ring]
+  - id: mth-polynomial-rings
+    name: Polynomials and irreducibility
+    summary: Dividing polynomials, roots and factors, and telling when a polynomial can't be factorised.
+    prereqs: [mth-rings@1, mth-divisibility]
+    concepts: [division algorithm for polynomials, root and factor, irreducible polynomial, Eisenstein's criterion]
+  - id: mth-fields
+    name: Fields and field extensions
+    summary: Building larger fields by adding roots, their degree, and finite fields.
+    prereqs: [mth-polynomial-rings, mth-rings, mth-basis-dimension]
+    target_level: 3
+    concepts: [field, field extension, degree of an extension, minimal polynomial, finite field]

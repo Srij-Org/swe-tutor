@@ -28,6 +28,7 @@ def test_the_psychology_pack_is_complete_and_valid():
     assert contrasts.problems(contrasts.read(CURRICULUM), all_topics) == []
     found = misbeliefs.read(CURRICULUM)
     assert misbeliefs.problems(found, all_topics) == []
+    found = [m for m in found if m.id.startswith("psym-")]
     assert len(found) >= 30 and all(set(m.topics) <= topics for m in found)
 
 

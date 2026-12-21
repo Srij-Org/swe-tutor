@@ -91,11 +91,12 @@ def test_the_client_fills_in_the_subject_of_the_topic_a_call_is_about(db):
 # ---------------------------------------------------------------- curriculum
 
 
-def test_the_curriculum_folder_is_software_engineering_and_psychology_ships_beside_it(db):
+def test_the_curriculum_folder_is_software_engineering_and_the_others_ship_beside_it(db):
     by_subject = {t.id: t.subject_id for t in read_tracks(CURRICULUM)}
-    assert {s for t, s in by_subject.items() if not t.startswith("psy-")} == {subjects.SWE_ID}
+    assert {s for t, s in by_subject.items() if not t.startswith(("psy-", "mth-"))} == {subjects.SWE_ID}
+    assert {s for t, s in by_subject.items() if t.startswith("mth-")} == {"mathematics"}
     assert {s for t, s in by_subject.items() if t.startswith("psy-")} == {"psychology"}
-    assert {t.subject_id for t in db.scalars(select(Track))} == {subjects.SWE_ID, "psychology"}
+    assert {t.subject_id for t in db.scalars(select(Track))} == {subjects.SWE_ID, "psychology", "mathematics"}
     assert not any(t.startswith("psy-") for t in load_graph(db).shown().tracks)  # not studied: not shown
     row = db.get(Subject, subjects.SWE_ID)
     assert row.name == "Software engineering" and row.style == "hands-on" and row.builtin
@@ -145,6 +146,23 @@ def test_a_subject_the_learner_added_is_synced_and_a_broken_one_left_out(db, cap
     row = db.get(Subject, "psych")
     assert row.style == "theory" and not row.builtin and row.data["name"] == "Psychology"
     assert db.get(Track, "psych-memory").subject_id == "psych"
+
+
+def test_a_new_ready_made_subject_never_pushes_out_one_the_learner_made(db):
+    """An app update can bring a subject the learner had already drafted: theirs, with their progress, stays."""
+    tracks = {"id": "mine", "name": "Mine", "topics": [{"id": "mine-one", "name": "Mathematical induction"}]}
+    write_subject(data_dir() / "subjects" / "sums", sid="sums", tracks=tracks)  # a topic of the same name
+    by_id = {t.id: t for t in read_tracks(CURRICULUM, additions=data_dir() / "added-topics.yaml")}
+    assert "mine" in by_id
+    names = {t.id: t.name for tr in by_id.values() for t in tr.topics}
+    assert names["mine-one"] == "Mathematical induction"
+    assert names["mth-induction"] == "Mathematical induction (Mathematics)"
+
+    write_subject(data_dir() / "subjects" / "mathematics", sid="mathematics")  # the same subject
+    by_id = {t.id: t for t in read_tracks(CURRICULUM, additions=data_dir() / "added-topics.yaml")}
+    assert "mathematics-memory" in by_id and "mth-proof" not in by_id
+    assert not by_id["mathematics-memory"].subject.builtin
+    assert subjects.find("mathematics").data["style"] == "theory"
 
 
 def test_subject_files_are_checked(tmp_path):
@@ -237,6 +255,7 @@ def test_pages_hear_which_features_and_starts_your_subjects_have(client):
     listed = {s["id"]: s for s in client.get("/api/subjects").json()["subjects"]}
     assert [t["id"] for t in listed["psychology"]["starts"]] == ["psy-methods", "psy-learning", "psy-social"]
     assert listed["psychology"]["features"] == [] and listed["swe"]["accent"] == "orange"
+    assert listed["mathematics"]["accent"] == "magenta"  # its own, so it takes no colour from the others
     assert listed["psychology"]["accent"] == "violet" and not listed["psychology"]["onboarded"]
     assert client.put("/api/settings", json={"settings": {"active_subjects": ["psychology"]}}).status_code == 200
     assert client.get("/api/status").json()["features"] == []  # no interviews, codebases, ... without swe

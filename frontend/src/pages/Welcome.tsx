@@ -25,6 +25,9 @@ const METHOD = [
 const START_NOTES: Record<string, { recommended: Start; note: string }> = {
   maths: { recommended: 'diagnose', note: 'Studied maths before? A short diagnostic finds your level. New to it? Start from scratch.' },
   python: { recommended: 'scratch', note: 'New to programming? Start from the beginning; it moves fast when things are easy.' },
+  'mth-proof': { recommended: 'scratch', note: 'Rarely taught before university, and everything else leans on it. Start here if you want to follow why as well as how.' },
+  'mth-calculus': { recommended: 'diagnose', note: 'You’ll know some of this from A-level. A short diagnostic skips what you already have.' },
+  'mth-linear': { recommended: 'scratch', note: 'New to vectors and matrices as more than arithmetic? Start from the beginning.' },
   tooling: { recommended: 'scratch', note: 'Terminal, Git, testing. Learned alongside Python.' },
 }
 const GENERAL_NOTE = 'Know some of it already? A short diagnostic finds your level. New to it? Start from the beginning.'

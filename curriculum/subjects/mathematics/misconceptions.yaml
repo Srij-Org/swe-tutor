@@ -1,0 +1,213 @@
+# Wrong beliefs people commonly bring to university maths (curriculum/misbeliefs.py). Lessons open by
+# refuting the ones on their topic; question writers use them for distractors and two_tier reasons.
+misconceptions:
+  - id: mthm-converse
+    topics: [mth-statements]
+    belief: If "A implies B" is true, then B implies A as well.
+    why: Being divisible by 4 implies being even, yet 6 is even and not divisible by 4.
+    correct: The converse is a separate claim that needs its own proof; only the contrapositive comes free.
+  - id: mthm-false-hypothesis
+    topics: [mth-statements]
+    belief: An implication with a false first half is false, or meaningless.
+    why: '"If n is divisible by 4 then n is even" has to hold for every n, including n = 3, where the first half is false.'
+    correct: An implication fails only when the first half is true and the second false.
+  - id: mthm-quantifier-swap
+    topics: [mth-quantifiers, mth-epsilon-delta]
+    belief: '"For every x there is a y" means the same as "there is a y for every x".'
+    why: Every integer has a larger integer, but no single integer is larger than all of them.
+    correct: What is chosen second may depend on what came first, so the order of quantifiers changes the claim.
+  - id: mthm-negate-all
+    topics: [mth-quantifiers]
+    belief: The negation of "all are" is "none are".
+    why: '"All primes are odd" is false because of the prime 2 alone, and "no primes are odd" is false too.'
+    correct: The negation of "all are" is "at least one isn't".
+  - id: mthm-examples-prove
+    topics: [mth-direct-proof]
+    belief: Checking lots of examples proves a general statement.
+    why: n² + n + 41 is prime for n = 0 to 39 and fails at n = 40, where it equals 41².
+    correct: Examples suggest a claim or refute it; proving "for all" needs an argument that covers every case.
+  - id: mthm-induction-circular
+    topics: [mth-induction]
+    belief: Induction assumes what it's trying to prove.
+    why: The inductive step assumes the claim for one k and shows it for k + 1, which is an implication, not the claim itself.
+    correct: The base case starts the chain and the step passes it on; both are needed, and together they reach every n.
+  - id: mthm-inverse-preimage
+    topics: [mth-functions]
+    belief: Writing f⁻¹(B) only makes sense when f has an inverse.
+    why: For f(x) = x², the preimage of {4} is {−2, 2}, though f has no inverse on the reals.
+    correct: The preimage of a set always exists; an inverse function needs f to be a bijection.
+  - id: mthm-infinities-equal
+    topics: [mth-cardinality]
+    belief: All infinite sets are the same size.
+    why: Cantor's diagonal argument builds a real number missing from any list of them, while the rationals can be listed.
+    correct: Infinite sets can differ in size; the reals are uncountable and the rationals countable.
+  - id: mthm-limit-value
+    topics: [mth-limits]
+    belief: The limit of f at a is f(a).
+    why: (x² − 1)/(x − 1) has no value at 1, yet its limit there is 2.
+    correct: A limit is about values near a, never at a; they agree exactly when f is continuous at a.
+  - id: mthm-limit-never-reached
+    topics: [mth-limits, mth-sequences]
+    belief: A limit is something you get closer to but never reach.
+    why: A constant sequence equals its limit at every term, and sin(x)/x-type functions can cross their limit again and again.
+    correct: Having limit L means getting and staying as close to L as you like; reaching L is allowed.
+  - id: mthm-continuous-differentiable
+    topics: [mth-derivative, mth-continuity]
+    belief: A continuous function must have a derivative.
+    why: The function |x| is continuous at 0 and has slope −1 on one side and 1 on the other.
+    correct: Differentiable implies continuous, but not the other way round.
+  - id: mthm-zero-derivative-extremum
+    topics: [mth-optimisation-1d]
+    belief: Where the derivative is zero there is a maximum or a minimum.
+    why: x³ has derivative 0 at 0 but keeps increasing through it.
+    correct: A zero derivative gives a candidate; the sign of the derivative on either side decides.
+  - id: mthm-lhopital-always
+    topics: [mth-lhopital]
+    belief: L'Hôpital's rule works for the limit of any fraction.
+    why: For (x + 1)/(x + 2) at 0 it would give 1, but the limit is 1/2.
+    correct: Use it only for 0/0 or ∞/∞ forms, and only when the limit of the new fraction exists (or is infinite).
+  - id: mthm-integral-area
+    topics: [mth-integral]
+    belief: A definite integral is the area between the curve and the axis.
+    why: The integral of sin x from 0 to 2π is 0, though the curve encloses an area of 4.
+    correct: The integral counts area below the axis as negative; it's a signed area.
+  - id: mthm-ftc-blowup
+    topics: [mth-improper-integrals, mth-ftc]
+    belief: You can always find a definite integral by putting the limits into an antiderivative.
+    why: Doing that with 1/x² from −1 to 1 gives −2 for a function that is always positive; the integral diverges at 0.
+    correct: Check the function is bounded and integrable on the whole interval first; otherwise split it and take limits.
+  - id: mthm-terms-to-zero
+    topics: [mth-series]
+    belief: If the terms of a series tend to zero, the series converges.
+    why: The terms 1/n tend to zero, but grouping them shows the harmonic series grows past any bound.
+    correct: Terms tending to zero is necessary, not sufficient; use a convergence test.
+  - id: mthm-taylor-everywhere
+    topics: [mth-taylor]
+    belief: A smooth function equals its Taylor series wherever the series converges.
+    why: The function exp(−1/x²), set to 0 at 0, has every derivative 0 there, so its Taylor series at 0 is 0 while the function isn't.
+    correct: The two are equal only where the remainder tends to zero.
+  - id: mthm-matrix-cancel
+    topics: [mth-matrix-algebra]
+    belief: Matrices follow number rules, so AB = 0 means A or B is zero and AB = AC means B = C.
+    why: The square of the matrix with a single 1 in its top right corner is the zero matrix, though the matrix isn't zero.
+    correct: You can cancel a matrix only when it's invertible, and the order of products matters.
+  - id: mthm-pairwise-independence
+    topics: [mth-basis-dimension]
+    belief: Vectors are linearly independent if no two of them are multiples of each other.
+    why: (1,0), (0,1) and (1,1) are pairwise non-parallel, but the third is the sum of the first two.
+    correct: Independence means no vector is a combination of all the others together.
+  - id: mthm-det-additive
+    topics: [mth-determinants]
+    belief: det(A + B) = det A + det B, and det(cA) = c det A.
+    why: For the 2×2 identity I, det(I + I) = 4, not 2.
+    correct: Determinants multiply rather than add, and det(cA) = cⁿ det A for an n×n matrix.
+  - id: mthm-diagonalise-all
+    topics: [mth-diagonalisation]
+    belief: A matrix is diagonalisable exactly when it's invertible.
+    why: The zero matrix is diagonal but not invertible, and the matrix with rows (1,1) and (0,1) is invertible but not diagonalisable.
+    correct: Diagonalising needs enough independent eigenvectors; inverting needs 0 not to be an eigenvalue. Neither gives the other.
+  - id: mthm-paths-limit
+    topics: [mth-differentiability]
+    belief: If a function tends to the same value along every straight line to a point, the limit exists.
+    why: x²y/(x⁴ + y²) tends to 0 along every line to the origin but equals 1/2 along the parabola y = x².
+    correct: The limit has to be the same along every path, so lines can disprove a limit but not prove one.
+  - id: mthm-jacobian-forgotten
+    topics: [mth-change-variables]
+    belief: To change variables in a double integral, just rewrite the function and the limits.
+    why: Integrating 1 over the unit disc in polar coordinates without the factor r gives 2π, not the area π.
+    correct: Multiply by the absolute value of the Jacobian determinant, which measures how area is stretched.
+  - id: mthm-ode-always-unique
+    topics: [mth-existence-uniqueness]
+    belief: A differential equation with an initial condition always has exactly one solution.
+    why: y′ = 3y^(2/3) with y(0) = 0 is solved by both y = 0 and y = x³.
+    correct: Uniqueness needs a condition on the equation, such as being Lipschitz in y near the starting point.
+  - id: mthm-constant-late
+    topics: [mth-first-order]
+    belief: The constant of integration can be added at the very end.
+    why: Solving y′ = y gives y = Ceˣ; adding the constant last gives eˣ + C, which isn't a solution unless C = 0.
+    correct: Put the constant in when you integrate, then carry it through the algebra.
+  - id: mthm-sup-in-set
+    topics: [mth-completeness]
+    belief: A bounded set of real numbers has a largest element.
+    why: The open interval (0, 1) is bounded, but every number in it has a larger one also in it.
+    correct: A non-empty bounded set has a supremum, which may lie outside the set.
+  - id: mthm-recurring-nines
+    topics: [mth-completeness, mth-sequences]
+    belief: 0.999... is slightly less than 1.
+    why: Any number below 1 is overtaken by 0.99...9 with enough nines, so no gap is left between 0.999... and 1.
+    correct: A recurring decimal names the limit of its finite parts, and that limit is exactly 1.
+  - id: mthm-steps-get-small
+    topics: [mth-cauchy]
+    belief: If consecutive terms of a sequence get closer and closer, the sequence converges.
+    why: The steps of √n shrink to zero, yet √n grows without bound.
+    correct: The Cauchy condition needs all later terms to be close to each other, not just neighbours.
+  - id: mthm-limit-continuous
+    topics: [mth-uniform-convergence]
+    belief: A limit of continuous functions is continuous.
+    why: On [0, 1], xⁿ tends to 0 for x below 1 and to 1 at x = 1, which is a jump.
+    correct: Uniform convergence preserves continuity; pointwise convergence may not.
+  - id: mthm-not-open-closed
+    topics: [mth-metric-spaces]
+    belief: A set that isn't open must be closed.
+    why: The interval [0, 1) in the reals is neither, and the whole space is both.
+    correct: Closed means the complement is open; the two words aren't opposites.
+  - id: mthm-groups-commute
+    topics: [mth-groups]
+    belief: In any group, ab = ba.
+    why: Turning a triangle and then flipping it lands differently from flipping it and then turning.
+    correct: Only abelian groups commute; the axioms ask for associativity, an identity and inverses.
+  - id: mthm-lagrange-converse
+    topics: [mth-lagrange]
+    belief: If d divides the order of a group, the group has a subgroup of order d.
+    why: The alternating group A₄ has 12 elements but no subgroup of order 6.
+    correct: Lagrange's theorem limits which orders are possible; it doesn't promise that they occur.
+  - id: mthm-no-roots-irreducible
+    topics: [mth-polynomial-rings]
+    belief: A polynomial with no roots in a field can't be factorised over it.
+    why: x⁴ + 4 has no real roots but equals (x² + 2x + 2)(x² − 2x + 2).
+    correct: No roots means no linear factors, which settles irreducibility only for degrees 2 and 3.
+  - id: mthm-divide-mod
+    topics: [mth-congruences]
+    belief: You can cancel a common factor from both sides of a congruence.
+    why: 2·1 and 2·4 are congruent modulo 6, but 1 and 4 aren't.
+    correct: Cancelling is safe only when the factor shares no factor with the modulus.
+  - id: mthm-prosecutor
+    topics: [mth-conditional]
+    belief: The chance of A given B is the same as the chance of B given A.
+    why: If 1 in 1,000 people has a disease and a test is 99% accurate both ways, only about 9% of those who test positive have it.
+    correct: The two are linked by Bayes' theorem, and the base rate can make them very different.
+  - id: mthm-gamblers
+    topics: [mth-limit-theorems, mth-conditional]
+    belief: After a run of heads, tails is due, because things even out.
+    why: Tosses are independent, so the next one is still 50-50; early runs are swamped by later tosses, not cancelled.
+    correct: The law of large numbers is about the proportion over many trials, not a correction for past results.
+  - id: mthm-density-probability
+    topics: [mth-continuous-rvs]
+    belief: The value of a density at x is the probability of x, so it can't be more than 1.
+    why: The uniform density on [0, 1/2] is 2 everywhere, and every single point has probability 0.
+    correct: Probabilities are areas under the density; only the total area has to be 1.
+  - id: mthm-expect-product
+    topics: [mth-joint]
+    belief: The expected value of a product is always the product of the expected values.
+    why: If X is ±1 with equal chance and Y = X, the product is always 1 but both expectations are 0.
+    correct: It holds when the variables are uncorrelated; sums need no such condition.
+  - id: mthm-clt-data-normal
+    topics: [mth-limit-theorems, mth-sampling-distributions]
+    belief: With a large sample, the data become normally distributed.
+    why: A large sample of incomes is just as skewed as the incomes it came from.
+    correct: It's the distribution of the sample mean that becomes close to normal, not the data.
+  - id: mthm-confidence-95
+    topics: [mth-confidence-intervals]
+    belief: There's a 95% chance that the true value lies in this particular 95% confidence interval.
+    why: Once worked out, the interval either contains the fixed true value or doesn't; the 95% describes the method.
+    correct: Over many samples, about 95% of the intervals built this way would contain the true value.
+  - id: mthm-unbiased-best
+    topics: [mth-estimators]
+    belief: An unbiased estimator is always better than a biased one.
+    why: For normal data, dividing the squared deviations by n + 1 is biased but has a smaller mean squared error than the unbiased n − 1.
+    correct: Accuracy depends on both bias and variance, so a little bias can be worth a large drop in variance.
+  - id: mthm-accept-null
+    topics: [mth-testing]
+    belief: A large p-value shows the null hypothesis is true.
+    why: A small sample can miss a real effect, giving a large p-value whether or not the null holds.
+    correct: Not rejecting the null means the data don't rule it out; power says how much that tells you.

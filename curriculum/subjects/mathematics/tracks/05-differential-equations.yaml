@@ -1,0 +1,46 @@
+id: mth-odes
+name: Differential equations
+description: Equations for unknown functions - solving them, knowing when a solution exists, and reading behaviour without one.
+order: 5
+weight: 0.9
+diagnostic_level: 2
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-first-order
+    name: First-order differential equations
+    summary: Separable and linear equations, integrating factors, and using an initial condition.
+    prereqs: [mth-integration-techniques]
+    concepts: [separable equation, integrating factor, initial value problem, general and particular solution]
+  - id: mth-existence-uniqueness
+    name: Existence and uniqueness of solutions
+    summary: When an initial value problem has exactly one solution, and examples where it has several or stops existing.
+    prereqs: [mth-first-order, mth-differentiability@1]
+    target_level: 4
+    concepts: [Picard's theorem, Lipschitz condition, non-uniqueness, blow-up in finite time]
+  - id: mth-modelling
+    name: Modelling with differential equations
+    summary: Turning a situation into an equation - growth and decay, mixing, cooling, the logistic model - and checking the answer.
+    prereqs: [mth-first-order]
+    concepts: [rate in minus rate out, exponential growth and decay, logistic equation, equilibrium solution]
+  - id: mth-second-order
+    name: Second-order linear equations
+    summary: Constant coefficients, the characteristic equation, undetermined coefficients, oscillation and resonance.
+    prereqs: [mth-first-order, mth-basis-dimension@1]
+    concepts: [characteristic equation, superposition, complementary function, particular integral, damping and resonance]
+  - id: mth-ode-systems
+    name: Systems and phase portraits
+    summary: Linear systems solved with eigenvalues, and reading stability from a phase portrait, near equilibria of nonlinear systems too.
+    prereqs: [mth-second-order, mth-diagonalisation]
+    concepts: [matrix exponential, phase portrait, stable and unstable equilibrium, linearisation, saddle and spiral]
+  - id: mth-laplace
+    name: The Laplace transform
+    summary: Turning differential equations into algebra, with step and impulse inputs.
+    prereqs: [mth-second-order, mth-improper-integrals]
+    concepts: [transform of a derivative, inverse transform, Heaviside step function, convolution]
+  - id: mth-fourier-pdes
+    name: Fourier series and the heat equation
+    summary: Writing functions as sums of sines and cosines, and separating variables in the heat and wave equations.
+    prereqs: [mth-second-order, mth-inner-products@1, mth-series]
+    concepts: [Fourier coefficients, orthogonality of sines and cosines, separation of variables, boundary conditions]

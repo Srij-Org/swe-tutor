@@ -283,7 +283,8 @@ def read_subject(folder: Path, root: bool = False) -> SubjectSpec:
 def subject_dirs(curriculum_dir: Path, data_dir: Path | None = None) -> list[tuple[SubjectSpec, Path, bool]]:
     """Every subject's folder: (subject, folder, built in). The curriculum's own subjects first (the
     root, then curriculum/subjects/*), then the learner's (data/subjects/*). A learner's subject
-    folder that can't be read is skipped, so one bad draft never stops the app."""
+    folder that can't be read is skipped, so one bad draft never stops the app, and one with a
+    ready-made subject's id replaces it: they had theirs before an update brought ours."""
     out: list[tuple[SubjectSpec, Path, bool]] = [(read_subject(curriculum_dir, root=True), curriculum_dir, True)]
     for folder in sorted((curriculum_dir / SUBJECTS_DIR).glob(f"*/{SUBJECT_FILE}")):
         out.append((read_subject(folder.parent), folder.parent, True))
@@ -293,6 +294,8 @@ def subject_dirs(curriculum_dir: Path, data_dir: Path | None = None) -> list[tup
                 out.append((replace(read_subject(folder.parent), builtin=False), folder.parent, False))
             except (SubjectError, yaml.YAMLError, TypeError, ValueError):
                 continue
+    theirs = {spec.id for spec, _, builtin in out if not builtin}
+    out = [x for x in out if not (x[2] and x[0].id != SWE_ID and x[0].id in theirs)]
     seen: set[str] = set()
     for spec, folder, _ in out:
         if spec.id in seen:

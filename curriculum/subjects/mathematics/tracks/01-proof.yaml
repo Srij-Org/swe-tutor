@@ -1,0 +1,57 @@
+id: mth-proof
+name: Proof and mathematical language
+description: >
+  How mathematics is written and argued: statements, quantifiers, sets, functions and the main ways to
+  prove something. Every later track leans on it.
+order: 1
+weight: 1.1
+diagnostic_level: 2
+practice: proofs
+default_target_level: 4
+default_required_level: 2
+topics:
+  - id: mth-statements
+    name: Statements and implication
+    summary: Statements, and, or, not, implication, converse and contrapositive, and when two statements are equivalent.
+    concepts: [implication, converse, contrapositive, logical equivalence, vacuous truth]
+  - id: mth-quantifiers
+    name: Quantifiers and negation
+    summary: '"For all" and "there exists", why their order matters, and how to negate a quantified statement.'
+    prereqs: [mth-statements@1]
+    concepts: [universal quantifier, existential quantifier, order of quantifiers, negation, counterexample]
+  - id: mth-sets
+    name: Set notation and operations
+    summary: Membership, subsets, unions, intersections, complements, products and power sets, and proving two sets equal.
+    prereqs: [mth-statements@1]
+    target_level: 3
+    concepts: [element and subset, union and intersection, complement, Cartesian product, power set, double inclusion]
+  - id: mth-direct-proof
+    name: Direct proof and cases
+    summary: Working from definitions to a conclusion, and splitting an argument into cases that cover everything.
+    prereqs: [mth-statements@2, mth-quantifiers@1]
+    concepts: [using a definition, direct proof, proof by cases, without loss of generality]
+  - id: mth-indirect-proof
+    name: Contrapositive and contradiction
+    summary: Proving a statement by proving its contrapositive, or by showing its negation is impossible.
+    prereqs: [mth-direct-proof@2, mth-quantifiers@2]
+    concepts: [proof by contrapositive, proof by contradiction, irrationality of root 2, choosing a method]
+  - id: mth-induction
+    name: Mathematical induction
+    summary: Ordinary and strong induction, what each step does, and where an induction can fail.
+    prereqs: [mth-direct-proof@2]
+    concepts: [base case, inductive hypothesis, inductive step, strong induction, well-ordering]
+  - id: mth-functions
+    name: Injections, surjections and bijections
+    summary: Functions with their domains and codomains, one-to-one and onto, inverses, images and preimages.
+    prereqs: [mth-sets@2, mth-quantifiers@2]
+    concepts: [domain and codomain, injective, surjective, inverse function, image and preimage]
+  - id: mth-relations
+    name: Equivalence relations and partitions
+    summary: Reflexive, symmetric and transitive relations, and how an equivalence relation splits a set into classes.
+    prereqs: [mth-sets@2, mth-direct-proof@1]
+    concepts: [reflexive, symmetric, transitive, equivalence class, partition, well-defined]
+  - id: mth-cardinality
+    name: Countable and uncountable sets
+    summary: Comparing infinite sets by bijections, why the rationals are countable and the reals are not.
+    prereqs: [mth-functions@2, mth-indirect-proof@2]
+    concepts: [equal cardinality, countable set, diagonal argument, Cantor's theorem]
