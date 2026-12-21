@@ -6,13 +6,15 @@ research says works:
 
 - it finds the edge of what you know with a short quiz, then teaches the next thing you're ready for;
 - almost everything is a question, and each idea comes back just before you'd forget it;
-- in hands-on subjects, code, shell commands and maths answers are checked by actually running them;
+- in software engineering, code and shell commands are checked by actually running them;
+- in problem-solving subjects like maths, you solve problems, find the flaw in an argument and write proofs;
 - in theory subjects, lessons start from the wrong ideas people bring, label how strong each finding's
   evidence is, and questions ask you to apply ideas to new cases and judge studies;
 - it writes everything you learn into an [Obsidian](https://obsidian.md) notes folder you can browse.
 
-Two subjects come with it: **software engineering** (to become a better, well-rounded engineer, with
-an interest in applied AI and ML systems) and **psychology**. Study either or both, or **add your own**:
+It starts blank: nothing is switched on until you choose it. Three subjects are ready-made:
+**mathematics** (university level), **psychology** and **software engineering** (to become a better,
+well-rounded engineer, with an interest in applied AI and ML systems). Study any of them, or **add your own**:
 say what you want to learn and Claude drafts a map of it for you to trim and add
 ([docs/SUBJECTS.md](docs/SUBJECTS.md)). Each subject is its own space, with its own sessions, pages,
 settings and notes folder; switch between them at the top of the app. Personal Tutor was called SWE Tutor until it taught any subject.

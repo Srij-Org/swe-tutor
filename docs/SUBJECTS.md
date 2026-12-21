@@ -1,6 +1,7 @@
 # Your subjects
 
-Personal Tutor can teach any subject. Two come with it, and you can add your own. This page is for
+Personal Tutor can teach any subject. It starts with none switched on: three are ready-made, and you
+can add your own. This page is for
 learners first; the last part is for anyone writing or checking a subject's files.
 
 ## What a subject is
@@ -12,20 +13,24 @@ also lists the **big ideas** that cut across its topics, **look-alikes** that pe
 side by side), and the **wrong beliefs** people commonly bring to it (lessons open by clearing them
 up).
 
-Subjects come in two styles:
+Subjects come in three styles:
 
-- **Hands-on**: answers can be run or calculated and checked (software engineering: code, shell
-  commands, maths).
+- **Hands-on**: answers can be run and checked (software engineering: code, shell commands).
+- **Problems**: worked out on paper (maths, physics). Questions ask for a number, an expression or your
+  reasoning; at deeper levels you find the flaw in an argument, then write a whole proof. No code.
 - **Theory**: nothing to run (psychology, history, most subjects you'd add). Questions apply ideas
   to new cases, judge studies and argue from evidence, and lessons say how strong each finding is.
   Why it's taught this way: [research/theory-learning.md](research/theory-learning.md).
 
-## The subjects that come with it
+## The ready-made subjects
+
+All of them are off until you choose them.
 
 | Subject | Style | What's in it |
 |---|---|---|
+| **Mathematics** | problems | About 85 topics in 10 tracks at university level, from proof, calculus and linear algebra to analysis, abstract algebra, probability and statistics. It assumes A-level maths or similar: for school maths, add your own subject and say what you know. |
 | **Software engineering** | hands-on | Over 200 topics from maths and Python to systems, databases, distributed systems and AI engineering, plus Interviews, Codebases, Projects, LeetCode and Labs. Its goal: a better, well-rounded engineer. |
-| **Psychology** | theory | About 70 topics in 11 tracks, from research methods and statistics through memory, development, social psychology and mental health, following the APA's guidelines for an undergraduate major. Off until you choose it. |
+| **Psychology** | theory | About 70 topics in 11 tracks, from research methods and statistics through memory, development, social psychology and mental health, following the APA's guidelines for an undergraduate major. |
 
 ## Each subject is its own space
 
@@ -105,7 +110,7 @@ data/subjects/<id>/
 ```
 
 Built-in subjects live in `curriculum/` (software engineering) and `curriculum/subjects/<id>/`
-(psychology); yours live in `data/subjects/`, your own data, never in the app's files. The format of
+(mathematics, psychology); yours live in `data/subjects/`, your own data, never in the app's files. The format of
 each file is in [curriculum/README.md](../curriculum/README.md#subjects).
 
 Check a subject before adding it:
@@ -117,6 +122,9 @@ uv run python -m swe_tutor.curriculum.check data/subjects/<id>
 It checks that ids and names are unique beside every other subject (names become Obsidian notes),
 that every prerequisite exists and there are no loops, that every topic has a big idea, and that
 look-alikes, misconceptions and starting tracks point at real topics.
+
+If an update brings a ready-made subject with the same id as one you made, yours stays and the
+ready-made one is left out. Where only a topic's name matches, the ready-made topic is renamed.
 
 What makes a good subject:
 

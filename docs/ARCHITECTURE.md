@@ -846,6 +846,17 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
   working, and software engineering's filled text is byte-identical to the wording before subjects
   (`tests/test_subjects.py`). Interview, LeetCode, project, codebase and code-review prompts stay
   software engineering's own.
+- **Nothing is on until chosen.** `active_subjects` defaults to `[]` (a migration gave installs already
+  in use `["swe"]`). `subjects.features(db)` / `useFeatures()` decide which pages, cards and endpoints a
+  subject has, and `engine/switch_on.py` loads LeetCode and interview content and writes the vault notes
+  only for subjects that are on. `tests/test_fresh_install.py` scans every other ready-made subject for
+  software engineering's words.
+- **Problems subjects** (`style: problems`, `subjects.problem_tracks()`: maths, physics) use
+  `generate.PROBLEM_KINDS` or `PROOF_KINDS` (`practice: proofs`), never code, with their rules
+  (`PROBLEMS_..._RULES`) in the request. `subjects.is_maths(track)` decides notation, the maths keyboard
+  and the phone's rules, and reaches the frontend as `topic.maths`.
+- **A learner's own subject wins** over a ready-made one an update brings later: `subject_dirs` leaves
+  ours out when the id matches, and `loader._make_way` renames our topics where a name does.
 - **Theory subjects** (`style: theory`, `subjects.theory_tracks()`) have nothing to run. Their
   questions use `generate.THEORY_KINDS` (apply-to-a-case from L1, `critique` at L4, `argue` at L5;
   `numeric` too where a track says `practice: numbers`), and their rules (`THEORY_ITEM_RULES`,

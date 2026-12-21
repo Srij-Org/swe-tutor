@@ -9,14 +9,14 @@ Personal Tutor teaches the way good tutors do: it works out what you already kno
 thing you're ready for, and brings each idea back just before you'd forget it. Almost everything is a
 question, because answering from memory is what makes things stick.
 
-- **Subjects** are what you're learning: software engineering and psychology come with the app, and
-  you can add your own (see [Your subjects](#your-subjects)).
+- **Subjects** are what you're learning: mathematics, psychology and software engineering are
+  ready-made, none is on until you choose it, and you can add your own (see [Your subjects](#your-subjects)).
 - **Topics** are single things to learn ("Loops", "Classical conditioning"). Software engineering
-  has over 200, psychology about 70.
+  has over 200, mathematics about 85, psychology about 70.
 - **Tracks** group a subject's topics into areas: Maths, Python, Databases in software engineering;
   Research methods, Memory, Social psychology in psychology; and so on.
 - **Levels** are how deep you know a topic, from 1 to 5:
-  1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design with it.
+  1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design, argue or prove with it.
   Each topic has a *target* level, the depth worth reaching.
 - **Prerequisites**: some topics need others first. A topic opens once the topics it needs are deep
   enough. The set of topics you can start right now is your **frontier**.
@@ -71,6 +71,14 @@ In **Settings → Your subjects** (also on the Welcome page):
 Pages and tabs only one subject uses appear only while you're in it: Interviews, and Practice's
 LeetCode, Projects, Codebases and Labs belong to software engineering.
 
+**Problem-solving subjects** (mathematics, physics) are worked out on paper, with no code:
+
+- Early questions ask for a number or an expression, checked by its value (3/4 and 0.75 are both
+  right), or what a definition's conditions are for. The answer box has a maths keyboard.
+- At level 3 you solve problems choosing the method yourself. At level 4 you're shown an argument with
+  one real flaw: say where it first goes wrong and why. At level 5 you write the whole proof. Any
+  correct route earns full marks.
+
 **Theory subjects** (psychology, and most you'll add) have nothing to run, so they're taught a little
 differently:
 
@@ -87,7 +95,7 @@ differently:
 
 ## A daily session
 
-1. On **Today**, pick a length: 15 minutes (a *minimum day*: your reviews and one coding question),
+1. On **Today**, pick a length: 15 minutes (a *minimum day*: your reviews, and one coding question in software engineering),
    30, 45, or the full plan. A weekly target in Plan keeps it steady rather than daily.
 2. The session mixes reviews, one or two new topics, and (in software engineering) a short coding block. Every other day or
    so, a 45-minute or full session also has a **LeetCode problem** on a pattern you're learning (or

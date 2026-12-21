@@ -54,6 +54,9 @@ for the phone). Frontend uses pnpm.
 - What a level needs besides right answers (practice, written, applied, every key concept) is
   `engine/gates.py`; anything that adds mastery evidence passes `gates=`/`needs=`, and
   `Mastery.covered` is deferred (read it through `mastery.with_concepts`).
+- **Nothing is on until the learner chooses it** (`active_subjects` starts `[]`), and a subject shows only
+  its own things. Anything only some subjects use asks `subjects.features(db)` / `useFeatures()`, never
+  `subject == 'swe'`; conftest switches SWE on for tests, and `tests/test_fresh_install.py` starts blank.
 - Topic targets are read from `Topic.target_level` (the graph), never from the YAML: the learner's
   depth plan (`curriculum/depth.py`, applied in `loader.sync_to_db`) rewrites them.
 - No daily session is empty: `session.start_daily` falls back to `keep_going_steps`. Code that
@@ -96,12 +99,15 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
 - **Subjects** (`curriculum/subjects.py`, curriculum/README.md "Subjects"): software engineering is
   the subject `swe` (the `curriculum/` folder itself); others are folders in `curriculum/subjects/`
   or the learner's `data/subjects/`. Generic prompts say `{FIELD}`/`{EXPLAIN}`/`{DEPTH_LADDER}`
-  where the subject's wording goes; pass `topic=` to `llm.structured/text/stream` on any call about a
+  (and `{{contexts}}`, `{{sources}}`... from `SubjectSpec.words`) where the subject's wording goes; pass `topic=` to `llm.structured/text/stream` on any call about a
   topic so its subject fills them (SWE's filled text must stay byte-identical, `tests/test_subjects.py`).
   Interview, LeetCode, project, codebase and code-review prompts stay software engineering's. Only
   `active_subjects` reach sessions (`Graph.idle`), and only the request's subject among them (`scope.py`); SWE-only steps check that its tracks aren't idle.
   Pages, the dashboard and the vault list `graph.shown()` (idle subjects left out); keep idle tracks in
-  the full graph. Theory subjects (`subjects.theory_tracks()`, no queries) get their own kinds
+  the full graph. Problems subjects (maths, physics: `subjects.problem_tracks()`) get `PROBLEM_KINDS`/`PROOF_KINDS` and
+  no code; maths notation goes by `subjects.is_maths(track)`, never a track id. A learner's own subject
+  wins over a ready-made one with its id or a topic's name.
+  Theory subjects (`subjects.theory_tracks()`, no queries) get their own kinds
   (`generate.THEORY_KINDS`, incl. `critique`/`argue`) and rules in the request, never the system prompt;
   `misconceptions.yaml` feeds them (`curriculum/misbeliefs.py`). Topic names are unique across subjects.
   New subjects: Claude drafts them (`llm/subject_builder.py`, `api/subjects.py`, drafts in
