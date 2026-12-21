@@ -8,13 +8,13 @@ import { Card, PAGE_NARROW, PageHeader, Segmented } from '../components/ui'
 import { markGuideSeen, SECTIONS, type GuideSection } from '../guide/sections'
 import { useCurrentSubject } from '../subject'
 
-/** The sections for the subject you're in: theory-only ones in a theory subject, feature ones where it
+/** The sections for the subject you're in: ones for a style (theory, problems) in a subject of that style, feature ones where it
  * has that feature (all of them until the server says). */
 export function useGuideSections(): GuideSection[] {
   const shows = useFeatures()
   const { subject, active } = useCurrentSubject()
-  const theory = subject ? subject.style === 'theory' : !active.length || active.some((s) => s.style === 'theory')
-  return SECTIONS.filter((s) => shows(s) && (!s.theory || theory))
+  const styled = (style: string) => (subject ? subject.style === style : !active.length || active.some((s) => s.style === style))
+  return SECTIONS.filter((s) => shows(s) && (!s.style || styled(s.style)))
 }
 
 export function GuidePage() {

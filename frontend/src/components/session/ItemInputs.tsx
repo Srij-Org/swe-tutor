@@ -150,8 +150,21 @@ const MARKED: Record<string, string> = {
   change: "Marked on your plan and your change, point by point. The repo's tests and hidden checks run on it: failing them means it isn't right yet.",
 }
 
-export function markedFor(kind: string): string | undefined {
-  return MARKED[kind]
+/** The same in a maths topic, where judging and building an argument means a proof. */
+const MARKED_MATHS: Record<string, string> = {
+  scenario: 'Marked on your method, the key step and the conclusion. Any correct route earns full marks.',
+  critique: 'Marked on whether you find where the argument first goes wrong, and say why.',
+  argue: 'Marked on a sound strategy and each essential step justified. Any correct proof earns full marks.',
+}
+
+export function markedFor(kind: string, maths = false): string | undefined {
+  return (maths ? MARKED_MATHS[kind] : undefined) ?? MARKED[kind]
+}
+
+const MATHS_PLACEHOLDER: Record<string, string> = {
+  scenario: 'Your method, step by step, and the answer…',
+  critique: 'Is the argument right? The first step that fails, and why…',
+  argue: 'What you’re assuming → each step and its reason → the conclusion…',
 }
 
 /** A list of options to pick one of; after answering, the right one is green and a wrong pick red. */
@@ -242,7 +255,7 @@ export function ItemInput({
   correctCases?: number[]
   caseWhy?: string[]
   /** For the maths symbols most used in this topic. */
-  topic?: { id: string; track_id: string }
+  topic?: { id: string; track_id: string; maths?: boolean }
   /** Two-tier: the letter keys pick the reason (an answer is picked), not the answer. */
   pickingReason?: boolean
   /** Two-tier: an answer was clicked again, to change it. */
@@ -401,7 +414,9 @@ export function ItemInput({
             topic={topic}
             rows={item.kind === 'design' || item.kind === 'argue' ? 14 : item.kind === 'scenario' || item.kind === 'critique' ? 9 : 5}
             placeholder={
-              item.kind === 'design'
+              topic?.maths && item.kind in MATHS_PLACEHOLDER
+                ? MATHS_PLACEHOLDER[item.kind]
+                : item.kind === 'design'
                 ? 'Requirements → high-level design → data model → tradeoffs → failure modes…'
                 : item.kind === 'argue'
                   ? 'Your position → the best evidence for it → the strongest objection, answered → what we still don’t know…'

@@ -87,6 +87,10 @@ def check_subject(folder: Path, curriculum_dir: Path, data_dir: Path | None = No
                 for p in t.prereqs
                 if p.prereq_id not in own_topics and p.prereq_id not in other_ids
             ]
+    for path in sorted((folder / "tracks").glob("*.yaml")):
+        practice = str((yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("practice") or "")
+        if practice not in subjects.PRACTICES:
+            out.append(f"{path.name}: practice must be one of {', '.join(p for p in subjects.PRACTICES if p)}")
     if not out:
         try:
             validate(others + own)

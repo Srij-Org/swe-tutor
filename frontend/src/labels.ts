@@ -10,8 +10,8 @@ export const KIND_LABEL: Record<string, string> = {
   // Codebase questions
   locate: 'Find it in the code', trace: 'Trace the flow', impact: 'What a change breaks',
   planted_bug: 'Find the planted bug', change: 'Change the real code',
-  // Theory subjects
-  critique: 'Judge the study', argue: 'Argue a position',
+  // Theory subjects (a study's claim, a position) and problems ones (a flawed proof, a whole one)
+  critique: 'Judge the argument', argue: 'Build an argument',
 }
 
 /** The kinds of help on a lesson part, in menu order (their number keys): engine/lesson_help.py. */

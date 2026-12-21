@@ -31,8 +31,8 @@ IMPORTED_TRACK = "imported-track.yaml"
 DRILL_TRACKS = frozenset({"interviewing"})
 DRILL_TOPIC_PREFIX = "iv-"
 
-# The generic level wording of a hands-on subject (a theory subject's is subjects.THEORY_LEVELS).
-GENERIC_LEVELS = subjects.HANDS_ON_LEVELS
+# The level wording of a track with no subject of its own: software engineering's.
+GENERIC_LEVELS = subjects.SWE_LEVELS
 
 
 class CurriculumError(ValueError):
@@ -105,8 +105,8 @@ def _parse_topic(t: dict, track_id: str, order_index: int, default_target: int, 
     for lvl, template in (subject.levels if subject is not None else GENERIC_LEVELS).items():
         levels.setdefault(str(lvl), template.format(name=t["name"]))
     language = str(t["language"]) if t.get("language") else None
-    if language is None and track_language is None and subject is not None and subject.theory:
-        language = "none"  # a theory subject's topics have no code unless a track or topic says so
+    if language is None and track_language is None and subject is not None and not subject.runs_code:
+        language = "none"  # no code in a theory or problems subject unless a track or topic says so
     return TopicSpec(
         id=t["id"],
         track_id=track_id,

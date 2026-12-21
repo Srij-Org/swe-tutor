@@ -311,6 +311,12 @@ At deeper levels you’re shown a study and its headline claim, and asked whethe
 
 *Why it works:* Judging evidence is the heart of a theory subject: what was measured, on whom, and whether the result really shows what’s claimed. Writing it in your own words is also where understanding shows. (APA Guidelines for the Undergraduate Psychology Major 3.0 (2023), Goal 2)
 
+### Finding the flaw, and proving it
+
+Work problems on paper first, then type the answer: a number, an expression or your reasoning. At level 4 you’re shown an argument with one real flaw and asked where it first goes wrong. At level 5 you write the whole proof. Any correct route earns full marks. *(problem-solving subjects, such as maths)*
+
+*Why it works:* Following a proof and building one are different skills, and most people read a proof as fine when it isn’t. Hunting for the flaw teaches you to check each step and each condition, which is what your own proofs need. (Selden & Selden (2003), Journal for Research in Mathematics Education: undergraduates checking proofs)
+
 ### The Map and the brain
 
 The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it.

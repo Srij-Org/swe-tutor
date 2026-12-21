@@ -121,7 +121,8 @@ def judge(items: list[Item]) -> list[OpenBookVerdict | None]:
     text = "\n\n".join(describe(n, it) for n, it in enumerate(items, 1))
     try:
         got = llm.structured(
-            "open_book", prompts.OPEN_BOOK_JUDGE, text, OpenBookVerdicts, max_tokens=1500 + 600 * len(items)
+            "open_book", prompts.OPEN_BOOK_JUDGE, text, OpenBookVerdicts, max_tokens=1500 + 600 * len(items),
+            topic=items[0].topic_id,
         )
     except LLMError as e:
         log.warning("couldn't judge which questions are open-book (%s); they stay closed-book", e)

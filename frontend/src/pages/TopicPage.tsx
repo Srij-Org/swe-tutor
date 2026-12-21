@@ -85,7 +85,7 @@ export function TopicPage() {
   const complete = t.edge >= t.target
 
   return (
-    <MathsNotation.Provider value={t.track_id === 'maths'}>
+    <MathsNotation.Provider value={!!t.maths}>
     <div className={CLOUD ? '' : 'flex h-full'}>
       <div className={CLOUD ? '' : 'min-w-0 flex-1 overflow-y-auto'}>
         <div className={CLOUD ? 'py-4' : PAGE_NARROW}>

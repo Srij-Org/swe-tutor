@@ -172,8 +172,8 @@ const BY_TRACK: Record<string, MathSymbol[]> = {
 }
 
 /** Whether answers on this topic use maths notation (it has its own symbols, or its track does). */
-export function usesMaths(topic?: { id: string; track_id: string }): boolean {
-  return !!topic && (topic.id in BY_TOPIC || topic.track_id in BY_TRACK)
+export function usesMaths(topic?: { id: string; track_id: string; maths?: boolean }): boolean {
+  return !!topic && (!!topic.maths || topic.id in BY_TOPIC || topic.track_id in BY_TRACK)
 }
 
 /** The quick symbols for a topic: its own set, else its track's, else the common ones. */

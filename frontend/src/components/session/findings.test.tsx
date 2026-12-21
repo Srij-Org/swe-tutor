@@ -25,7 +25,7 @@ describe('Findings', () => {
   })
 
   it('names the theory question kinds plainly', () => {
-    expect(kindLabel('critique')).toBe('Judge the study')
-    expect(kindLabel('argue')).toBe('Argue a position')
+    expect(kindLabel('critique')).toBe('Judge the argument')
+    expect(kindLabel('argue')).toBe('Build an argument')
   })
 })

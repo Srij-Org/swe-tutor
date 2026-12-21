@@ -351,7 +351,7 @@ export function ItemStep({
         )}
         <span className="text-sm text-muted">{data.topic.name}</span>
         <LevelCountdown progress={data.progress.level} />
-        <WhyLink id={whyFor(item.kind, data.context)} />
+        <WhyLink id={whyFor(item.kind, data.context, data.topic.maths)} />
         {data.has_lesson && !CLOUD && (
           <Tip text="Reopen the lesson for this level" focusable={false} className="ml-auto">
             <button
@@ -475,10 +475,10 @@ export function ItemStep({
         </p>
       )}
 
-      {!result && (!!item.marked_on?.length || markedFor(item.kind)) && (
+      {!result && (!!item.marked_on?.length || markedFor(item.kind, data.topic.maths)) && (
         <p className="flex items-start gap-1.5 text-xs text-muted">
           <Target className="mt-px h-3.5 w-3.5 shrink-0" />
-          {item.marked_on?.length ? `Marked on: ${item.marked_on.join(' · ')}` : markedFor(item.kind)}
+          {item.marked_on?.length ? `Marked on: ${item.marked_on.join(' · ')}` : markedFor(item.kind, data.topic.maths)}
         </p>
       )}
 

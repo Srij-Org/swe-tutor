@@ -35,7 +35,7 @@ CODE_TRACKS = {"python", "dsa", "javascript"}
 # an agent (both are Python), and no code kinds at all where that language can't run.
 OTHER_LANGUAGE_TRACKS = {"javascript": node_runner.available}
 SHELL_TRACKS = {"tooling"}  # done in a sandboxed shell, not described
-MATHS_TRACKS = {"maths"}  # quick numeric answers; numpy at L3
+MATHS_TRACKS = subjects.SWE_MATHS_TRACKS  # quick numeric answers; numpy at L3
 # Engineering tracks where reading a diff and estimating numbers are part of the job.
 AGENT_TRACKS = {"agentic"}  # prompt problems and delegating to an agent, by doing
 REVIEW_TRACKS = {"backend", "databases", "infra", "distributed", "data-eng", "mlops", "ai-eng", "security",
@@ -86,10 +86,32 @@ def _theory_kinds(level: int, diagnostic: bool, numbers: bool) -> list[str]:
     return [kinds[0], "numeric", *kinds[1:]] if numbers and level <= 4 else kinds
 
 
+# Problems subjects (maths, physics): understanding is shown by working things out and by argument,
+# never code. A track that mostly calculates has numbers and expressions first; one that mostly
+# proves (`practice: proofs`) has written reasoning first. Judging a flawed argument (critique) comes
+# before writing a whole one (argue): both are how proof is learned, and checking someone else's
+# proof is a skill of its own (Selden & Selden, 2003).
+PROBLEM_KINDS = {1: ["mcq", "numeric", "two_tier"], 2: ["numeric", "two_tier", "short", "mcq"],
+                 3: ["numeric", "scenario", "two_tier"], 4: ["critique", "scenario", "numeric"],
+                 5: ["argue", "critique", "scenario"]}
+PROOF_KINDS = {1: ["mcq", "short", "two_tier"], 2: ["two_tier", "short", "numeric", "mcq"],
+               3: ["scenario", "two_tier", "numeric"], 4: ["critique", "scenario", "two_tier"],
+               5: ["argue", "critique", "scenario"]}
+
+
+def _problem_kinds(level: int, diagnostic: bool, proofs: bool) -> list[str]:
+    if diagnostic:
+        return ["mcq", "two_tier", "numeric"] if proofs else ["mcq", "numeric", "two_tier"]
+    kinds = PROOF_KINDS if proofs else PROBLEM_KINDS
+    return list(kinds.get(level, kinds[5]))
+
+
 def _kinds_for(track_id: str, level: int, diagnostic: bool, lab: str | None) -> list[str]:
-    theory = subjects.theory_tracks().get(track_id)
-    if theory is not None:
-        return _theory_kinds(level, diagnostic, theory.get("practice") == "numbers")
+    paper = subjects.paper_tracks().get(track_id)
+    if paper is not None and paper["style"] == "problems":
+        return _problem_kinds(level, diagnostic, paper["practice"] == "proofs")
+    if paper is not None:
+        return _theory_kinds(level, diagnostic, paper["practice"] == "numbers")
     code = track_id in CODE_TRACKS
     if diagnostic:
         # Quick, auto-graded kinds keep the diagnostic fast and cheap.
@@ -208,7 +230,7 @@ PHONE_KINDS = ("mcq", "two_tier", "short")
 # A concept question is good evidence of recall and understanding, weak evidence of applying a
 # skill. So hands-on tracks (code, the shell, maths) are reviewed on the phone up to L2 only, and
 # the rest up to L4; deeper reviews wait for the Mac.
-PHONE_SHALLOW_TRACKS = CODE_TRACKS | SHELL_TRACKS | MATHS_TRACKS | {"codebase", "ml"}
+PHONE_SHALLOW_TRACKS = CODE_TRACKS | SHELL_TRACKS | {"codebase", "ml"}
 PHONE_MAX_RUBRIC = 2
 PHONE_RULES = """These questions are answered on a phone, away from a computer:
 - Ask about ideas: what something is, why it's used, when to choose it, how two things differ, what goes wrong.
@@ -228,16 +250,16 @@ def phone_eligible(track_id: str, level: int) -> bool:
         return False  # codebases you study stay on the Mac (their code may be private)
     if is_drill_track(track_id):
         return False  # interview technique is taught only in drills, which stay on the Mac
-    return level <= (2 if track_id in PHONE_SHALLOW_TRACKS else 4)
+    return level <= 2 or (level <= 4 and track_id not in PHONE_SHALLOW_TRACKS and not subjects.is_maths(track_id))
 
 
 def phone_kinds(track_id: str, level: int) -> list[str]:
     """The kinds a phone review of (track, level) is asked in: the review's own phone-friendly
     kinds first. Maths is never prose (kinds_for), so it stays multiple choice."""
     kinds = [k for k in kinds_for_step(track_id, "review", level) if k in PHONE_KINDS]
-    extra = ["mcq", "two_tier"] if track_id in MATHS_TRACKS else ["mcq", "short"]
+    extra = ["mcq", "two_tier"] if subjects.is_maths(track_id) else ["mcq", "short"]
     kinds += [k for k in extra if k not in kinds]
-    return [k for k in kinds if k != "short"] if track_id in MATHS_TRACKS else kinds
+    return [k for k in kinds if k != "short"] if subjects.is_maths(track_id) else kinds
 
 
 def phone_fit(item: Item, track_id: str) -> bool:
@@ -251,7 +273,7 @@ def phone_fit(item: Item, track_id: str) -> bool:
         return False  # its reference card goes beside it, and there's no room on a phone
     if d.get("format") == "phone":
         return True
-    if track_id in MATHS_TRACKS:
+    if subjects.is_maths(track_id):
         return False
     texts = [item.prompt, *(d.get("choices") or []), *(d.get("reasons") or [])]
     if any(_CODE_BLOCK.search(t or "") for t in texts):
@@ -699,6 +721,7 @@ def item_request(db: Session, graph: Graph, edges: dict[str, int], topic_id: str
         + _contrast_request(topic_id, kinds)
         + _lab_request(topic, kinds)
         + _theory_request(topic, kinds, level)
+        + _problems_request(topic, kinds)
     )
 
 
@@ -732,10 +755,58 @@ ARGUE_RULES = """- argue: state a contested claim in the field and ask for a sho
   known; clear writing a reader could follow. Any defensible position earns full marks."""
 
 
-def _theory_request(topic: Topic, kinds: list[str], level: int) -> str:
-    """A theory subject's rules for its questions, and its misconceptions on this topic."""
+PROBLEMS_ITEM_RULES = """This subject is learned by solving problems and building arguments, on paper. There is no code
+in it: anything above about code, engineering or numpy doesn't apply here.
+- Written answers are fine: short, scenario, critique and argue ask for reasoning in words and maths. mcq and
+  two_tier test a definition's exact conditions, which result applies, or what goes wrong when a condition is
+  dropped, never which formula looks familiar.
+- Work every problem through yourself before writing it down, checking each step and every condition a result
+  needs. Choose numbers that come out cleanly. State all assumptions (the domain, that a function is
+  differentiable, that a matrix is square); never rely on the learner guessing one.
+- State the conventions the answer depends on when textbooks differ (whether 0 is a natural number, which
+  Fourier or inner-product convention).
+- mcq distractors and two_tier reasons come from the misconceptions listed below when there are any, and from
+  real slips (a lost sign, a forgotten condition, a swapped quantifier)."""
+PROBLEMS_NUMERIC_RULES = """- numeric: one number or one expression, which the app checks by its value. Never ask for a set, an
+  interval, a list, a vector, a matrix, an equation, true or false, or a value with a unit: ask for one entry,
+  the number of solutions, the larger root, the dimension or the coefficient instead. For an expression say which
+  variables to use. An antiderivative has a constant, so ask for a definite integral or fix the constant.
+  expected_output is plain text a computer algebra system reads: 3/4, sqrt(2)/2, 2*x*exp(x^2)."""
+PROBLEMS_SCENARIO_RULES = """- scenario: a problem to solve with the method shown, or a short claim to prove in 3-8 lines. Don't
+  name the method when choosing it is part of the skill. Rubric of 2-3 points: the right method or idea and why it
+  applies, the key step, the conclusion. Any correct route earns full marks, and the points are worded so it can."""
+PROBLEMS_CRITIQUE_RULES = """- critique: give a claim with a short argument for it (4-8 numbered lines) that contains exactly one
+  real error: a condition not checked, a division by something that may be zero, the converse used, a swapped
+  quantifier, limits exchanged without reason, a case missed. Ask whether the argument is right, where it first
+  goes wrong and why. The claim itself may be true or false: ask which, and the rubric covers it. Never hint that
+  there's an error in a particular line. Rubric of 2-3 points. reference_answer: about 100 words."""
+PROBLEMS_ARGUE_RULES = """- argue: state one result to prove (or a claim to prove or disprove) that a careful student can settle in
+  about 15 minutes from what the topic gives them, and say what may be assumed. Rubric of 3-5 points: a sound
+  strategy, each essential step justified, the conditions used where they're needed, a clear conclusion. Any
+  correct proof earns full marks, so no point names one route. reference_answer: a complete proof."""
+
+
+def _wrong_ideas(topic: Topic) -> list[str]:
     from swe_tutor.curriculum import misbeliefs
 
+    wrong = misbeliefs.for_topic(topic.id)
+    if not wrong:
+        return []
+    return ["Misconceptions people hold about this topic (use them for distractors and reasons):\n"
+            + "\n".join(f"- {m.belief} (in fact: {m.correct})" for m in wrong)]
+
+
+def _problems_request(topic: Topic, kinds: list[str]) -> str:
+    """A problems subject's rules for its questions, and its misconceptions on this topic."""
+    if topic.track_id not in subjects.problem_tracks():
+        return ""
+    rules = {"numeric": PROBLEMS_NUMERIC_RULES, "scenario": PROBLEMS_SCENARIO_RULES,
+             "critique": PROBLEMS_CRITIQUE_RULES, "argue": PROBLEMS_ARGUE_RULES}
+    return "\n\n" + "\n".join([PROBLEMS_ITEM_RULES, *(r for k, r in rules.items() if k in kinds), *_wrong_ideas(topic)])
+
+
+def _theory_request(topic: Topic, kinds: list[str], level: int) -> str:
+    """A theory subject's rules for its questions, and its misconceptions on this topic."""
     track_id = topic.track_id
     if track_id not in subjects.theory_tracks():
         return ""
@@ -746,10 +817,7 @@ def _theory_request(topic: Topic, kinds: list[str], level: int) -> str:
         parts.append(CRITIQUE_RULES)
     if "argue" in kinds:
         parts.append(ARGUE_RULES)
-    wrong = misbeliefs.for_topic(topic.id)
-    if wrong:
-        parts.append("Misconceptions people hold about this topic (use them for distractors and reasons):\n"
-                     + "\n".join(f"- {m.belief} (in fact: {m.correct})" for m in wrong))
+    parts += _wrong_ideas(topic)
     return "\n\n" + "\n".join(parts)
 
 
@@ -869,7 +937,7 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
             if phone:
                 row.data = {**row.data, "format": "phone"}
                 untagged = Item(kind=row.kind, prompt=row.prompt, data={**row.data, "format": None})
-                if not phone_fit(untagged, "" if track_id in MATHS_TRACKS else track_id):
+                if not phone_fit(untagged, "" if subjects.is_maths(track_id) else track_id):
                     log.info("dropped a phone question that doesn't fit a phone: %s", row.prompt[:80])
                     continue
             db.add(row)
@@ -1534,14 +1602,34 @@ THEORY_LESSON_RULES = """This is a theory subject: there is nothing to run, so l
   when unsure of details, cite the review or textbook consensus instead."""
 
 
+PROBLEMS_LESSON_RULES = """This subject is learned by solving problems and building arguments, on paper. There is no code in it.
+- When misconceptions are listed below, open the part they belong to by stating the most common one as its
+  holders would put it, saying plainly that it's wrong and showing it fail on a small example, then giving the
+  correct idea.
+- Motivate a definition before stating it: the question it answers, an example that fits it and one that just
+  misses. Then state it exactly, with every condition.
+- For a result, say what it's for, state it exactly, then give the idea of why it's true before any formal
+  steps. Show what breaks when a condition is dropped.
+- Worked examples are complete solutions, one step per line, each with its reason. Check every line of
+  arithmetic and algebra, and check the answer at the end as a careful student would (substitute it back, try a
+  special case, look at the size or sign).
+- Pictures help: describe a graph or diagram in words when it makes the idea clearer.
+- A part's numeric check has one number or expression as its answer, never a set, vector, matrix or equation.
+- findings stays empty: it's for studies."""
+
+
 def _theory_lesson_request(topic: Topic) -> str:
     from swe_tutor.curriculum import misbeliefs
 
-    if topic.track_id not in subjects.theory_tracks():
+    if topic.track_id in subjects.problem_tracks():
+        rules = PROBLEMS_LESSON_RULES
+    elif topic.track_id in subjects.theory_tracks():
+        rules = THEORY_LESSON_RULES
+    else:
         return ""
     wrong = misbeliefs.for_topic(topic.id)
     listed = "".join(f"\n- {m.belief} Why it's wrong: {m.why} Instead: {m.correct}" for m in wrong)
-    return f"\n\n{THEORY_LESSON_RULES}" + (f"\n\nCommon misconceptions about this topic:{listed}" if listed else "")
+    return f"\n\n{rules}" + (f"\n\nCommon misconceptions about this topic:{listed}" if listed else "")
 
 
 def retaught(db: Session, topic_id: str, level: int, since: str) -> bool:

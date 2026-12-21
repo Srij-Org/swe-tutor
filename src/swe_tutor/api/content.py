@@ -115,6 +115,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
                              .order_by(Explanation.created_at.desc())).first()
     return {
         "id": t.id, "name": t.name, "summary": t.summary, "track_id": t.track_id, "track": g.tracks[t.track_id].name,
+        "maths": subjects.is_maths(t.track_id),
         "key_concepts": t.key_concepts, "next_level": _next_level(db, g, topic_id, edges.get(topic_id, 0)), "target": t.target_level, "edge": edges.get(topic_id, 0),
         "levels": [{
             "level": lvl, "description": t.levels.get(str(lvl), ""),

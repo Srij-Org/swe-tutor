@@ -18,7 +18,7 @@ from swe_tutor.llm.client import LLM
 
 CURRICULUM = PROJECT_ROOT / "curriculum"
 # The prompts that serve every subject, and the ones only software engineering uses.
-GENERIC = ("ITEM_WRITER", "GRADER", "LESSON_WRITER", "TUTOR", "LESSON_HELPER", "CLARIFIER", "CATCHUP_PLANNER")
+GENERIC = ("EXPLAIN_GRADER", "RESOURCE_FINDER", "CURRICULUM_RESEARCHER", "ITEM_WRITER", "GRADER", "LESSON_WRITER", "TUTOR", "LESSON_HELPER", "CLARIFIER", "CATCHUP_PLANNER")
 SWE_ONLY = ("INTERVIEWER", "INTERVIEW_WRITER", "LEETCODE_REVIEWER", "PROJECT_PLANNER", "CODE_REVIEWER")
 
 
@@ -65,7 +65,7 @@ def test_a_theory_subject_gets_its_own_wording_everywhere_but_software_only_prom
     for name in GENERIC:
         filled = prompts.with_learner(getattr(prompts, name), "", psych)
         assert "software-engineering" not in filled and "{{field}}" not in filled, name
-        assert "psychology" in filled
+        assert "psychology" in filled and "engineer" not in filled.replace("engineering writing", "").replace("engineering estimates", ""), name
     lesson = prompts.with_learner(prompts.LESSON_WRITER, "", psych)
     assert "L4 Analyse - weigh the evidence" in lesson and "write/trace code" not in lesson
     assert "I want to understand psychology well." in prompts.with_learner(prompts.LEARNER, "", psych)

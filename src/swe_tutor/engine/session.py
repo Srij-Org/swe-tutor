@@ -1473,6 +1473,7 @@ def _topic_payload(graph: Graph, topic_id: str) -> dict[str, Any]:
         "track_id": t.track_id,
         "track": graph.tracks[t.track_id].name,
         "summary": t.summary,
+        "maths": subjects.is_maths(t.track_id),
     }
 
 
@@ -2284,14 +2285,10 @@ def past_step(db: Session, s: StudySession, index: int) -> dict[str, Any] | None
 
 def explain_prompt(graph: Graph, topic_id: str, level: int) -> str:
     t = graph.topics[topic_id]
-    depth = {
-        2: "how it works and why",
-        3: "how you'd use it, with a concrete example",
-        4: "the tradeoffs and how it behaves at scale",
-        5: "how you'd design with it under real constraints",
-    }
+    subject = subjects.find(graph.tracks[t.track_id].subject_id)
+    who = "a junior engineer" if subject.id == subjects.SWE_ID else "someone"
     return (
-        f"Explain **{t.name}** to a junior engineer who hasn't met it before. Cover {depth.get(level, 'the core idea')}, "
+        f"Explain **{t.name}** to {who} who hasn't met it before. Cover {subject.explain_depth(level)}, "
         f"and include one concrete example. Aim for 100-250 words, in your own words."
     )
 
