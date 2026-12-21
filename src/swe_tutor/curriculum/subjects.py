@@ -6,8 +6,9 @@ folder itself (its `subject.yaml` is optional); other built-in subjects live in
 `curriculum/subjects/<id>/`, and the ones the learner adds live in their data folder,
 `data/subjects/<id>/`.
 
-A subject's style says how it's practised: `hands-on` (code that runs, maths that's checked) or
-`theory` (ideas applied to cases and weighed against evidence, nothing to run). Its wording fills
+A subject's style says how it's practised: `hands-on` (doing it, as code that runs), `problems`
+(worked problems and proofs: maths, physics) or `theory` (ideas applied to cases and weighed against
+evidence). Nothing runs in the last two. Its wording fills
 the placeholders in the system prompts (`fills`), so each subject gets one stable prompt prefix and
 the software-engineering subject's prompts read exactly as they always have. No model calls here.
 """
@@ -22,17 +23,36 @@ import yaml
 SWE_ID = "swe"
 SUBJECT_FILE = "subject.yaml"
 SUBJECTS_DIR = "subjects"
-STYLES = ("hands-on", "theory")
+STYLES = ("hands-on", "problems", "theory")
 # Pages and step types only a subject that lists them uses.
 FEATURES = ("interviews", "codebases", "projects", "leetcode", "labs")
+# How a track of a theory or problems subject is practised (`practice:` in its file): mostly by
+# working things out, mostly by argument and proof, or (nothing said) as its style usually is.
+PRACTICES = ("", "numbers", "proofs")
+SWE_MATHS_TRACKS = frozenset({"maths"})  # software engineering's own: numbers, and numpy at L3
 
 # What each level means for a topic (its `levels`, unless the track or topic words them itself).
-HANDS_ON_LEVELS = {
+# Software engineering words them for code (SWE_BASE); the styles are for any subject.
+SWE_LEVELS = {
     1: "Recall: define the key terms and facts about {name}.",
     2: "Explain: explain how {name} works and why, in your own words.",
     3: "Apply: use {name} to solve a concrete problem, or write/trace code with it.",
     4: "Analyse: compare tradeoffs and explain how {name} behaves at scale and under failure.",
     5: "Design: design a solution using {name} under real constraints and justify the choices.",
+}
+HANDS_ON_LEVELS = {
+    1: "Recall: define the key terms and facts about {name}.",
+    2: "Explain: explain how {name} works and why, in your own words.",
+    3: "Apply: use {name} to do a concrete task.",
+    4: "Analyse: compare ways of doing {name} and explain what goes wrong and why.",
+    5: "Design: plan a piece of work using {name} under real constraints and justify the choices.",
+}
+PROBLEMS_LEVELS = {
+    1: "Recall: state the definitions, results and notation of {name}.",
+    2: "Explain: say why the results of {name} hold and what each condition is for.",
+    3: "Apply: solve a problem with {name}, choosing the method yourself.",
+    4: "Analyse: compare methods for {name}, find where an argument breaks, and say why.",
+    5: "Prove: build a full, rigorous argument about {name}.",
 }
 THEORY_LEVELS = {
     1: "Recall: define the key terms, findings and names behind {name}.",
@@ -41,15 +61,29 @@ THEORY_LEVELS = {
     4: "Analyse: weigh the evidence for {name}: how it was studied, its limits and rival explanations.",
     5: "Evaluate: argue a position on {name} from the evidence and answer the strongest objection.",
 }
-LEVEL_TEMPLATES = {"hands-on": HANDS_ON_LEVELS, "theory": THEORY_LEVELS}
+LEVEL_TEMPLATES = {"hands-on": HANDS_ON_LEVELS, "problems": PROBLEMS_LEVELS, "theory": THEORY_LEVELS}
 
 # The depth ladder the writers and graders are given, one line per level.
-HANDS_ON_LADDER = (
+SWE_LADDER = (
     "Recall - define key terms and facts.",
     "Explain - explain how it works and why, in your own words.",
     "Apply - use it to solve a concrete problem or write/trace code.",
     "Analyse - compare tradeoffs; reason about behaviour at scale and under failure.",
     "Design - design a solution under real constraints and justify the choices.",
+)
+HANDS_ON_LADDER = (
+    "Recall - define key terms and facts.",
+    "Explain - explain how it works and why, in your own words.",
+    "Apply - use it to do a concrete task.",
+    "Analyse - compare ways of doing it; explain what goes wrong and why.",
+    "Design - plan a piece of work under real constraints and justify the choices.",
+)
+PROBLEMS_LADDER = (
+    "Recall - state definitions, results and notation.",
+    "Explain - say why a result holds and what each condition is for.",
+    "Apply - solve a problem, choosing the method.",
+    "Analyse - compare methods, find where an argument breaks, and say why.",
+    "Prove - build a full, rigorous argument.",
 )
 THEORY_LADDER = (
     "Recall - define key terms and findings, and who showed them.",
@@ -58,7 +92,43 @@ THEORY_LADDER = (
     "Analyse - weigh the evidence: how it was studied, its limits, rival explanations.",
     "Evaluate - argue a position from the evidence and answer the strongest objection.",
 )
-LADDERS = {"hands-on": HANDS_ON_LADDER, "theory": THEORY_LADDER}
+LADDERS = {"hands-on": HANDS_ON_LADDER, "problems": PROBLEMS_LADDER, "theory": THEORY_LADDER}
+
+# The rest of a subject's wording in the prompts that serve every subject (`fills`). Line breaks are
+# part of software engineering's: its prompts read exactly as they always have.
+SWE_WORDS = {
+    "deep_question": "a tradeoff or a scale/failure scenario, ideally with concrete numbers",
+    "contexts": "realistic engineering contexts where natural",
+    "newcomer": "a junior\nengineer",
+    "newcomers": "junior engineer",
+    "sources": "well-known\n  educators and engineering blogs, university courses, respected books",
+    "aim": "a better, well-rounded software engineer",
+    "worth_knowing": "commands and syntax an engineer uses every day without thinking",
+    "experts": "working engineers",
+    "expected": (
+        "what good software engineers are expected to know today in the area\n"
+        "you're asked about (engineering blogs, documentation, well-known roadmaps, job postings)"
+    ),
+    "depth_needed": "the depth a well-rounded engineer needs",
+}
+DEEP_QUESTIONS = {
+    "hands-on": "a comparison of approaches or something going wrong",
+    "problems": "comparing methods, or finding where an argument or a condition fails",
+    "theory": "weighing evidence, a limit or a rival explanation",
+}
+# What a level's own explanation should cover (engine/session.explain_prompt).
+SWE_EXPLAIN_DEPTH = {
+    2: "how it works and why",
+    3: "how you'd use it, with a concrete example",
+    4: "the tradeoffs and how it behaves at scale",
+    5: "how you'd design with it under real constraints",
+}
+EXPLAIN_DEPTH = {
+    "hands-on": {**SWE_EXPLAIN_DEPTH, 4: "how the ways of doing it compare and what goes wrong", 5: "how you'd plan real work with it"},
+    "problems": {2: "why it holds", 3: "how you'd use it to solve a problem", 4: "where it breaks down and why", 5: "how it's proved"},
+    "theory": {2: "what it says and why", 3: "how it explains a concrete case", 4: "the evidence for it and its limits",
+               5: "where you stand on it and why"},
+}
 
 # The software-engineering subject, as the prompts have always described it. Its subject.yaml (if
 # any) is laid over this.
@@ -74,6 +144,8 @@ SWE_BASE: dict[str, Any] = {
         "when they genuinely help; never assume prior programming experience unless the learner's profile\n"
         "shows mastery of the prerequisite topics."
     ),
+    "ladder": list(SWE_LADDER),
+    "levels": SWE_LEVELS,
     "features": list(FEATURES),
     "starts": ["maths", "python", "tooling"],
     "order": 0,
@@ -104,6 +176,38 @@ class SubjectSpec:
     @property
     def theory(self) -> bool:
         return self.style == "theory"
+
+    @property
+    def runs_code(self) -> bool:
+        """Whether its topics may have code in them, without a track or topic saying so."""
+        return self.style == "hands-on"
+
+    @property
+    def words(self) -> dict[str, str]:
+        """Its wording for the placeholders besides its field, explanations and ladder."""
+        if self.id == SWE_ID:
+            return SWE_WORDS
+        sources = " ".join(str(self.data.get("resources") or "").split()).rstrip(".")
+        sources = sources or "well-known educators, university courses, respected books"
+        return {
+            "deep_question": DEEP_QUESTIONS[self.style],
+            "contexts": f"realistic situations from {self.name} and everyday life where natural",
+            "newcomer": "someone new to\nit",
+            "newcomers": "newcomer",
+            "sources": sources,
+            "aim": f"a lasting understanding of {self.name}",
+            "worth_knowing": "terms and methods the field uses all the time",
+            "experts": "people who work in the field",
+            "expected": (
+                "what a good university course and respected textbooks cover today in the\n"
+                f"area you're asked about ({sources})"
+            ),
+            "depth_needed": "the depth a good grounding needs",
+        }
+
+    def explain_depth(self, level: int) -> str:
+        depths = SWE_EXPLAIN_DEPTH if self.id == SWE_ID else EXPLAIN_DEPTH[self.style]
+        return depths.get(level, "the core idea")
 
     def has(self, feature: str) -> bool:
         return feature in self.features
@@ -224,7 +328,8 @@ def fills(spec: SubjectSpec) -> dict[str, str]:
     ladder = "Depth ladder used throughout the curriculum:\n" + "\n".join(
         f"L{i} {line}" for i, line in enumerate(spec.ladder, start=1)
     )
-    return {"{{field}}": spec.field, "{{explain}}": spec.explain, "{{depth_ladder}}": ladder}
+    words = {f"{{{{{key}}}}}": text for key, text in spec.words.items()}
+    return {"{{field}}": spec.field, "{{explain}}": spec.explain, "{{depth_ladder}}": ladder, **words}
 
 
 def of_topic(db: Any, topic_id: str | None) -> str:
@@ -244,19 +349,19 @@ def active(db: Any) -> list[str]:
 
 
 @lru_cache(maxsize=8)
-def _theory_tracks(files: tuple[tuple[str, float], ...]) -> dict[str, dict[str, Any]]:
+def _styled_tracks(files: tuple[tuple[str, float, str], ...]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
-    for path, _ in files:
+    for path, _, style in files:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         if data.get("id"):
-            out[str(data["id"])] = {"practice": str(data.get("practice", "") or "")}
+            out[str(data["id"])] = {"style": style, "practice": str(data.get("practice", "") or "")}
     return out
 
 
-def theory_tracks() -> dict[str, dict[str, Any]]:
-    """The tracks of theory subjects, by id, with how each is practised (`practice: numbers` for a
-    track with calculations, such as statistics). Read from the subject files, so question kinds
-    can be chosen from a track id alone with no query; re-read when a file changes."""
+def paper_tracks() -> dict[str, dict[str, Any]]:
+    """The tracks of theory and problems subjects, by id, with their subject's style and how each is
+    practised (PRACTICES). Read from the subject files, so question kinds can be chosen from a
+    track id alone with no query; re-read when a file changes."""
     from swe_tutor.config import get_settings
 
     settings = get_settings()
@@ -264,9 +369,23 @@ def theory_tracks() -> dict[str, dict[str, Any]]:
         found = subject_dirs(settings.curriculum_dir, settings.data_dir)
     except SubjectError:
         return {}
-    files = tuple((str(f), f.stat().st_mtime) for spec, folder, _ in found if spec.theory
+    files = tuple((str(f), f.stat().st_mtime, spec.style) for spec, folder, _ in found if not spec.runs_code
                   for f in sorted((folder / "tracks").glob("*.yaml")))
-    return _theory_tracks(files)
+    return _styled_tracks(files)
+
+
+def theory_tracks() -> dict[str, dict[str, Any]]:
+    return {t: v for t, v in paper_tracks().items() if v["style"] == "theory"}
+
+
+def problem_tracks() -> dict[str, dict[str, Any]]:
+    return {t: v for t, v in paper_tracks().items() if v["style"] == "problems"}
+
+
+def is_maths(track_id: str) -> bool:
+    """Whether a track is written in maths: its notation is shown as maths, its answers get the maths
+    keyboard, and on the phone it's only ever multiple choice."""
+    return track_id in SWE_MATHS_TRACKS or track_id in problem_tracks()
 
 
 # A subject's share of your time when you study several (the `subject_weights` setting).

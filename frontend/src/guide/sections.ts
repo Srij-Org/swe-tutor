@@ -10,8 +10,8 @@ export type GuideSection = {
   start?: boolean
   /** Only while an active subject has this (Interviews, Codebases, Projects). */
   feature?: Feature
-  /** Only while you study a theory subject (one with no code to run, such as psychology). */
-  theory?: boolean
+  /** Only while you study a subject of this style: theory (such as psychology) or problems (such as maths). */
+  style?: 'theory' | 'problems'
   /** How to use it: short and practical. */
   how: string
   /** Why it works, in plain words. */
@@ -123,7 +123,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'evidence',
     title: 'How strong the evidence is',
-    theory: true,
+    style: 'theory',
     how: 'Lessons in theory subjects end with What the evidence says: each finding is labelled Well established, Mixed evidence, Contested or Didn’t replicate.',
     why: 'Findings differ a lot in how well they hold up, and some famous ones failed when repeated. Knowing how sure the field is matters as much as knowing what it claims.',
     source: 'Open Science Collaboration (2015), Science: repeating 100 psychology studies',
@@ -131,10 +131,18 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'judging-studies',
     title: 'Judging a study, and arguing a case',
-    theory: true,
+    style: 'theory',
     how: 'At deeper levels you’re shown a study and its headline claim, and asked whether the claim follows. At level 5 you argue a position from the evidence in a short answer. Any position you defend well earns full marks.',
     why: 'Judging evidence is the heart of a theory subject: what was measured, on whom, and whether the result really shows what’s claimed. Writing it in your own words is also where understanding shows.',
     source: 'APA Guidelines for the Undergraduate Psychology Major 3.0 (2023), Goal 2',
+  },
+  {
+    id: 'proofs',
+    title: 'Finding the flaw, and proving it',
+    style: 'problems',
+    how: 'Work problems on paper first, then type the answer: a number, an expression or your reasoning. At level 4 you’re shown an argument with one real flaw and asked where it first goes wrong. At level 5 you write the whole proof. Any correct route earns full marks.',
+    why: 'Following a proof and building one are different skills, and most people read a proof as fine when it isn’t. Hunting for the flaw teaches you to check each step and each condition, which is what your own proofs need.',
+    source: 'Selden & Selden (2003), Journal for Research in Mathematics Education: undergraduates checking proofs',
   },
   {
     id: 'map',

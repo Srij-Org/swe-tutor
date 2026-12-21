@@ -258,7 +258,11 @@ export type Today = {
 export type Pace = { new_topics: number; levels: number; new_recently: boolean }
 export type Resting = { topic_id: string; name: string; level: number; until: string; reason: 'struggle' | 'today' }
 
-export type TopicRef = { id: string; name: string; track_id: string; track: string; summary: string }
+export type TopicRef = {
+  id: string; name: string; track_id: string; track: string; summary: string
+  /** Its track is written in maths (subjects.is_maths): notation, the maths keyboard, and proof wording. */
+  maths?: boolean
+}
 
 export type ItemPayload = {
   id: number
@@ -1035,7 +1039,7 @@ export type TopicDetail = {
   id: string
   name: string
   summary: string
-  track_id: string
+  track_id: string; maths?: boolean
   track: string
   key_concepts: string[]
   /** The level being learned next: the key concepts right so far, and what else it needs (null: its own rules). */
@@ -1290,7 +1294,7 @@ export type SubjectInfo = {
   id: string
   name: string
   description: string
-  style: 'theory' | 'hands-on'
+  style: 'theory' | 'problems' | 'hands-on'
   builtin: boolean
   active: boolean
   topics: number

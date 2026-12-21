@@ -23,8 +23,8 @@ export function WhyLink({ id }: { id: string | undefined }) {
 }
 
 /** Which guide section explains a question step, if any: by its kind first, then why it's asked. */
-export function whyFor(kind: string, context: string): string | undefined {
+export function whyFor(kind: string, context: string, maths = false): string | undefined {
   if (kind === 'contrast') return 'lookalikes'
-  if (kind === 'critique' || kind === 'argue') return 'judging-studies'
+  if (kind === 'critique' || kind === 'argue') return maths ? 'proofs' : 'judging-studies'
   return ({ pretest: 'pretest', retest: 'retests', retry: 'retests', review: 'spacing', try_first: 'try-first' } as Record<string, string>)[context]
 }

@@ -606,7 +606,9 @@ class DraftTrack(BaseModel):
     id: str = Field(description="Lowercase, starting with the subject's prefix and a hyphen")
     name: str
     description: str = Field(description="One or two sentences")
-    practice: Literal["", "numbers"] = Field(description="'numbers' when the track's topics involve calculating, else ''")
+    practice: Literal["", "numbers", "proofs"] = Field(
+        description="'numbers' when the track's topics involve calculating, 'proofs' when they're mostly learned by "
+                    "building arguments (pure maths), else ''")
     topics: list[DraftTopic]
 
 
@@ -636,9 +638,10 @@ class DraftMisconception(BaseModel):
 class SubjectDraft(BaseModel):
     name: str = Field(description="The subject's name, e.g. 'Astronomy'")
     description: str = Field(description="One sentence for the learner")
-    style: Literal["theory", "hands-on"] = Field(
-        description="'theory' when understanding is shown by explaining and applying ideas; 'hands-on' only "
-                    "when answers can be run or calculated and checked (code, maths)")
+    style: Literal["theory", "problems", "hands-on"] = Field(
+        description="'theory' when understanding is shown by explaining and applying ideas; 'problems' when it's "
+                    "shown by working problems and proofs on paper (maths, physics, much of chemistry, "
+                    "economics with models); 'hands-on' only for writing code that runs")
     field: str = Field(description="The adjective in 'a personal <field> tutor', lowercase, e.g. 'astronomy'")
     goal: str = Field(description="The learner's goal in one first-person sentence")
     prefix: str = Field(description="2-4 lowercase letters that start every id in the subject, e.g. 'ast'")

@@ -36,7 +36,7 @@ from swe_tutor import scope
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.concepts import Concept, concepts_by_topic, read_concepts
-from swe_tutor.curriculum.subjects import LEVEL_TEMPLATES, SWE_ID
+from swe_tutor.curriculum.subjects import LEVEL_TEMPLATES, SWE_ID, SWE_LEVELS
 from swe_tutor.db.models import (
     Attempt,
     Catchup,
@@ -291,7 +291,7 @@ def _level_text(topic: Topic, level: int) -> str:
     """What a level means for this topic, without the 'Recall: ' style prefix; "" when the
     curriculum only has the generic wording (which says nothing about this topic)."""
     text = topic.levels.get(str(level), "").strip()
-    if any(level in t and text == t[level].format(name=topic.name) for t in LEVEL_TEMPLATES.values()):
+    if any(level in t and text == t[level].format(name=topic.name) for t in (SWE_LEVELS, *LEVEL_TEMPLATES.values())):
         return ""
     name = LEVEL_NAMES.get(level, "")
     return text[len(name) + 1:].strip() if text.lower().startswith(name.lower() + ":") else text
@@ -362,7 +362,7 @@ def latex_matrices(text: str) -> str:
 def _maths(item: Item) -> bool:
     db = object_session(item)
     topic = db.get(Topic, item.topic_id) if db is not None else None
-    return topic is not None and topic.track_id == "maths"
+    return topic is not None and subjects.is_maths(topic.track_id)
 
 
 def _question_md(item: Item) -> str:
@@ -1014,7 +1014,7 @@ def write_lesson_note(db: Session, graph: Graph, lesson: Lesson, vault: Vault | 
          "tags": ["swe-tutor", "lesson", f"track/{topic.track_id}"], "cssclasses": ["swe-lesson"],
          "created": f"{lesson.created_at.astimezone():%Y-%m-%d}"},
         LESSON_TEMPLATE.replace("{title}", c.get("title") or f"{topic.name} (L{level})"),
-        {"lesson": latex_matrices("\n".join(parts)) if topic.track_id == "maths" else "\n".join(parts)},
+        {"lesson": latex_matrices("\n".join(parts)) if subjects.is_maths(topic.track_id) else "\n".join(parts)},
     )
 
 

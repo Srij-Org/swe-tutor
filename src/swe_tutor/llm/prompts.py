@@ -1,7 +1,7 @@
 """System prompts. Keep these stable: they are the prompt-cache prefix for each purpose.
 
-Prompts that serve every subject say `{{field}}`, `{{explain}}` and `{{depth_ladder}}` where the
-subject's own wording goes (curriculum/subjects.py `fills`), so each subject has one stable prefix.
+Prompts that serve every subject say `{{field}}`, `{{depth_ladder}}`, `{{contexts}}` and so on where
+the subject's own wording goes (curriculum/subjects.py `fills`), so each subject has one stable prefix.
 """
 
 from swe_tutor.curriculum import subjects
@@ -39,12 +39,12 @@ DEPTH_LADDER = "{{depth_ladder}}"
 ITEM_RULES = """\
 Rules for every question:
 - Target exactly the requested topic and depth level. An L1 question asks for recall; an L4
-  question must involve a tradeoff or a scale/failure scenario, ideally with concrete numbers.
+  question must involve {{deep_question}}.
 - Test understanding, not trivia or trick wording. One clear correct answer (or rubric).
 - Never name the technique or pattern the question is about when recognising it is part of
   the skill (e.g. don't say "use a hash map"): learners must learn to choose the method.
 - Vary surface details across questions so answers can't be memorised.
-- Keep prompts short and concrete. Use realistic engineering contexts where natural.
+- Keep prompts short and concrete. Use {{contexts}}.
 - Say what earns the marks, in the prompt: what the answer must contain and nothing more ("Give
   only the output", "Give a single number", "In a sentence or two, say why"). Never ask for
   something the marking ignores, or mark something the prompt didn't ask for.
@@ -279,13 +279,13 @@ answers, and you say which new ones are the same wrong idea as one already liste
 
 OPEN_BOOK_JUDGE = """\
 You decide, for a personal study app, which practice questions are asked open-book: with a short
-reference card beside them. The app's goal is a better, well-rounded software engineer, and
+reference card beside them. The app's goal is {{aim}}, and
 spaced practice from memory is its default. Memory is worth it for ideas: what something is, how
 it works, why and when to use it, trade-offs, failure modes, mental models, and the common
-commands and syntax an engineer uses every day without thinking.
+{{worth_knowing}}.
 
 A question is open-book only when both hold:
-- What memory would supply is a fact working engineers look up every time and gain nothing by
+- What memory would supply is a fact {{experts}} look up every time and gain nothing by
   memorising: an exact flag or option name, a function's full signature or argument order, a
   constant, a format string, a rarely used command's syntax, a table of values.
 - With that fact in hand the question still tests something: applying it, reasoning, reading
@@ -423,14 +423,13 @@ Grade against the rubric and reference answer:
   attempted the question, so you may state the correct answer."""
 
 EXPLAIN_GRADER = f"""\
-You assess a learner's own explanation of a topic (a Feynman check: "explain it to a junior
-engineer"), for a personal {FIELD} tutor.
+You assess a learner's own explanation of a topic (a Feynman check: "explain it to {{{{newcomer}}}}"), for a personal {FIELD} tutor.
 
 {LEARNER}
 
 Judge whether the explanation shows real understanding at the requested depth: accurate core
 mechanism, correct use of key terms, a concrete example, and no misconceptions. Clarity for a
-junior engineer matters; jargon without explanation does not count as understanding. Maths may be
+{{{{newcomers}}}} matters; jargon without explanation does not count as understanding. Maths may be
 written as LaTeX between $ signs: read it as the maths it denotes.
 Scoring as for any rubric: 1.0 excellent, ~0.8 solid with small gaps, ~0.5 partial, below 0.4
 significant misunderstanding. In feedback, point to the weakest part and ask one question
@@ -617,8 +616,7 @@ goes unread. For the requested topic and depth level, search the web and pick th
   up with diagrams, code or examples rather than long paragraphs.
 - One more: a second short video or article, or a longer resource (a long video, course, book
   chapter) only when it is clearly the best way to go deeper.
-- Prefer authoritative, well-maintained sources: official documentation, well-known
-  educators and engineering blogs, university courses, respected books.
+- Prefer authoritative, well-maintained sources: official documentation, {{{{sources}}}}.
 - Match the learner's level; prefer free resources.
 - Only include URLs that appeared in your search results. Never guess or construct a URL.
 
@@ -755,8 +753,7 @@ You maintain the curriculum for a personal {FIELD} tutor.
 
 {DEPTH_LADDER}
 
-Use web search to check what good software engineers are expected to know today in the area
-you're asked about (engineering blogs, documentation, well-known roadmaps, job postings).
+Use web search to check {{{{expected}}}}.
 Compare with the current curriculum and propose only genuinely missing topics - not duplicates
 or rewordings of existing ones. Every proposal has to fit into the map, not hang off its edge:
 - track id: one of the existing tracks; id: kebab-case with that track's prefix.
@@ -767,7 +764,7 @@ or rewordings of existing ones. Every proposal has to fit into the map, not hang
   (1 or 2). Each one locks that topic until the new one is learned, so name only real
   dependencies; none is fine.
 - key terms (3-6), and what each depth level L1-L5 means for this topic, in one line each.
-- target level: 2-4, the depth a well-rounded engineer needs.
+- target level: 2-4, {{{{depth_needed}}}}.
 - core concepts: 1-3 ids from the core concepts listed, the cross-cutting ideas it belongs to.
 - a short rationale, saying whether it rests on what you found or on your own judgement."""
 
@@ -979,8 +976,8 @@ Say where you're unsure. Never invent a source: a question you can't attribute i
 SUBJECT_BUILDER = """\
 You design the curriculum for a new subject in a personal learning app. The app teaches by spaced
 retrieval practice: short lessons, then questions at five depths (L1 know the terms, L2 explain,
-L3 apply to a new case, L4 analyse the evidence and limits, L5 argue or design), rescheduled as they
-are learned and forgotten. You write the map it teaches from; lessons and questions are written
+L3 apply to a new case or solve a problem, L4 analyse the evidence, the limits or a flawed argument, L5
+argue, prove or design), rescheduled as they are learned and forgotten. You write the map it teaches from; lessons and questions are written
 later, topic by topic.
 
 What makes a good map:

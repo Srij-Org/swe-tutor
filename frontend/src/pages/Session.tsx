@@ -491,7 +491,7 @@ export function SessionPage() {
   }, [canBack, viewing, back, later, toCurrent])
 
   return (
-    <MathsNotation.Provider value={!!step && step.type !== 'complete' && step.topic.track_id === 'maths'}>
+    <MathsNotation.Provider value={!!step && step.type !== 'complete' && !!step.topic.maths}>
     <div className={CLOUD ? 'page-backdrop min-h-dvh' : clsx('flex h-full', helpSheet && 'lg:pr-[50vw]')} data-focus={focus || undefined}>
       <SessionLight />
       <div className="focus-vignette" aria-hidden />
