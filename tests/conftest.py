@@ -27,6 +27,10 @@ def offline(request, monkeypatch, tmp_path):
     from swe_tutor import config
 
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")  # a pasted test key never reaches your .env
+    from swe_tutor.db.settings_store import DEFAULTS
+
+    # Software engineering is on in tests; a new install has nothing on (tests/test_fresh_install.py).
+    monkeypatch.setitem(DEFAULTS, "active_subjects", ["swe"])
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "")
         from swe_tutor.llm import generate

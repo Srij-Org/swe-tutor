@@ -277,7 +277,8 @@ def test_adding_a_subject_through_the_api(client, monkeypatch, no_thread):
     assert not listed["psychology"]["active"] and listed["swe"]["active"]
 
     assert client.put(f"/api/subjects/{slug}", json={"active": False}).json()["active_subjects"] == ["swe"]
-    assert client.put("/api/subjects/swe", json={"active": False}).status_code == 400  # keep one
+    client.put("/api/settings", json={"settings": {"onboarded": True}})
+    assert client.put("/api/subjects/swe", json={"active": False}).status_code == 400  # set up: keep one
     assert client.put("/api/subjects/astrology", json={"active": True}).status_code == 400
 
 

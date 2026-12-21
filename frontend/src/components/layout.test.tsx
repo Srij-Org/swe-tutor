@@ -2,7 +2,7 @@
 // paid writing-ahead, old addresses that still work, warnings raised once as island messages, and the
 // brain moving only where it carries information.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StatusData } from '../api'
@@ -27,15 +27,18 @@ const STATUS: StatusData = {
 }
 let status: StatusData
 let urls: string[]
+let subjects: { id: string; active: boolean }[] | null
 
 beforeEach(() => {
   urls = []
+  subjects = null
   status = STATUS
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     urls.push(url)
     if (url.endsWith('/status')) return json(status)
     if (url.endsWith('/pulse')) return json({ streak: 1, minutes_today: 0, minutes_this_week: 0, weekly_target_minutes: 840, onboarded: true, open_session: null, frontier: [], ready: 0 })
     if (url.endsWith('/graph')) return json({ tracks: [], topics: [], edges: [] })
+    if (url.endsWith('/subjects') && subjects) return json({ subjects, drafts: [] })
     return json({})
   }))
 })
@@ -57,6 +60,7 @@ function show(at: string, Shell = Layout, Host = IslandHost) {
             <Route path="/progress/:tab" element={<Where />} />
             <Route path="/plan" element={<Where />} />
             <Route path="/settings" element={<Where />} />
+            <Route path="/welcome" element={<Where />} />
             <Route path="/library" element={<Moved to="/practice/library" />} />
             <Route path="/stats" element={<Moved to="/progress/memory" />} />
           </Route>
@@ -66,6 +70,18 @@ function show(at: string, Shell = Layout, Host = IslandHost) {
     </QueryClientProvider>,
   )
 }
+
+describe('a new install, with no subject chosen', () => {
+  it('sends every subject page to the Welcome page, and leaves Settings open', async () => {
+    subjects = [{ id: 'swe', active: false }]
+    show('/map')
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/welcome'))
+    cleanup()
+    show('/settings')
+    await waitFor(() => expect(urls.filter((u) => u.endsWith('/subjects')).length).toBeGreaterThan(1))
+    expect(screen.getByTestId('where').textContent).toBe('/settings')
+  })
+})
 
 describe('the shell', () => {
   it('lists every page once, in the rail, the current one marked', async () => {

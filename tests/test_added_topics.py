@@ -251,7 +251,7 @@ def test_the_founder_track_and_its_topics_get_their_new_ids_keeping_their_histor
         assert conn.execute(text("SELECT track_id FROM study_sessions")).scalar_one() == "judgement"
         assert conn.execute(text("SELECT topic_id, direct_attempts FROM mastery")).one() == ("eng-scoping", 2)
         assert conn.execute(text("SELECT prereq_id FROM prerequisites")).scalar_one() == "eng-scoping"
-        assert json.loads(conn.execute(text("SELECT value FROM settings")).scalar_one()) == [
+        assert json.loads(conn.execute(text("SELECT value FROM settings WHERE key = 'goals'")).scalar_one()) == [
             "eng-scoping", "fdr-scoping-extra"]
         assert conn.execute(text("SELECT thread, content FROM chat_messages")).one() == (
             "topic:eng-scoping", "what is fdr-scoping?")  # what you wrote stays as written

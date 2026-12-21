@@ -3,7 +3,7 @@
 // pages the subject itself, and switching reloads the app into another.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { api, type SubjectInfo, type SubjectsData } from './api'
 import { currentSubject, onSubjectChange, setCurrentSubject } from './subjectStore'
 
@@ -38,6 +38,17 @@ export function useSwitchSubject() {
   )
 }
 
+/** Pages that work before you've chosen a subject: setting up, and reading how it works. */
+const WITHOUT_SUBJECT = ['/welcome', '/settings', '/subjects', '/guide']
+
+/** A new install has no subject on, and every other page is about one: go and choose. */
+export function useChooseFirst(): boolean {
+  const { pathname } = useLocation()
+  const subjects = useSubjects()
+  const none = !!subjects.data?.subjects && !subjects.data.subjects.some((s) => s.active)
+  return none && !WITHOUT_SUBJECT.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}
+
 /** Keeps the device in a subject you study (the first, until you choose: also after switching the
  * one you were in off), and the page in its accent colour. Rendered once, by the app's frame. */
 export function SubjectKeeper() {
@@ -47,7 +58,9 @@ export function SubjectKeeper() {
   useEffect(() => {
     if (!active.length || active.some((s) => s.id === id)) return
     setCurrentSubject(active[0].id)
-    void qc.resetQueries() // what's cached was asked for no subject, or for one now off
+    // What's cached was asked for no subject, or for one now off. On the first choice it's only the
+    // Welcome page's, which stays up while it's asked again.
+    void (id ? qc.resetQueries() : qc.invalidateQueries())
   }, [active, id, qc])
 
   useEffect(() => {
