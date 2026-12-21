@@ -24,7 +24,7 @@ const SHOWN_PATH = 14
 
 const STYLES: { value: CustomStyle; label: string; hint: string }[] = [
   { value: 'mixed', label: 'Mixed', hint: 'The usual mix of questions for each level.' },
-  { value: 'hands_on', label: 'Hands-on', hint: 'Code, SQL, shell and worked numbers where a level has them; the usual mix where it doesn’t.' },
+  { value: 'hands_on', label: 'Hands-on', hint: 'Questions you work through, such as calculations, cases or code, where a level has them; the usual mix where it doesn’t.' },
   { value: 'quick', label: 'Quick', hint: 'Multiple choice and short answers. A level still needs one answer you write before it counts as learned.' },
 ]
 

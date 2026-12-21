@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.concepts import Concept
 from swe_tutor.curriculum.loader import CurriculumError, is_drill_track, read_custom_topics, read_tracks, sync_to_db
+from swe_tutor.curriculum.subjects import SWE_ID
 from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
@@ -29,6 +30,9 @@ HEADER = "# Topics added through curriculum research. Safe to edit by hand.\n"
 
 
 def research(graph: Graph, focus: str = "", concepts: list[Concept] | None = None) -> CurriculumProposal:
+    graph = graph.shown()  # the subject you're in: its map, and its big ideas
+    in_use = {t.subject_id or SWE_ID for t in graph.tracks.values()}
+    concepts = [c for c in concepts or [] if c.subject in in_use]
     outline = []
     for track in sorted(graph.tracks.values(), key=lambda t: t.order_index):
         if is_drill_track(track.id):

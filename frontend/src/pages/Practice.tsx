@@ -4,6 +4,7 @@
 // Interviews stay their own place: they have a different goal.
 import { Navigate, useLocation, useParams } from 'react-router'
 import { useFeatures, type Feature } from '../components/nav'
+import { NeedsFeature } from '../components/NeedsFeature'
 import { PageTabs } from '../components/PageTabs'
 import { CodebasesPage } from './Codebases'
 import { LabsPage } from './Labs'
@@ -29,7 +30,7 @@ export function PracticePage() {
   return (
     <>
       <PageTabs label="Practice" tabs={TABS.filter(shows)} />
-      {page}
+      <NeedsFeature feature={TABS.find((t) => t.to.endsWith(`/${tab}`))?.feature}>{page}</NeedsFeature>
     </>
   )
 }

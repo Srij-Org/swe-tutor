@@ -193,7 +193,7 @@ export function SettingsPage() {
 
       <Card className="mt-6">
         <SectionHeader icon={SlidersHorizontal} title="How the tutor works" subtitle="Which model does what, and what it does by itself." />
-        {s?.shell === false && (
+        {s?.shell === false && s.features?.includes('labs') && (
           <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">
             Shell questions are off: there's no bash on this computer to run them in. On Windows, install Git for
             Windows (it includes Git Bash), then quit and reopen the tutor.

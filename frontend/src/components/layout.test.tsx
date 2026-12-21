@@ -24,6 +24,7 @@ const STATUS: StatusData = {
   vault_error: null,
   onboarded: true,
   budget: { spent: 0, budget: 20, warn: false, exceeded: false },
+  features: ['interviews', 'codebases', 'projects', 'leetcode', 'labs'],
 }
 let status: StatusData
 let urls: string[]
@@ -87,6 +88,9 @@ describe('the shell', () => {
   it('lists every page once, in the rail, the current one marked', async () => {
     show('/map')
     const rail = screen.getByRole('navigation', { name: 'Main' })
+    // Interviews isn't shown until it's known the subject has it: another subject's page never flashes up.
+    expect(within(rail).queryByRole('link', { name: 'Interviews' })).toBeNull()
+    await within(rail).findByRole('link', { name: 'Interviews' })
     expect(within(rail).getAllByRole('link').map((a) => a.textContent)).toEqual(['Today', 'Map', 'Practice', 'Progress', 'Interviews', 'Plan', 'Settings'])
     expect(within(rail).getByRole('link', { name: 'Map' }).getAttribute('aria-current')).toBe('page')
     expect(within(rail).getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBeNull()
@@ -116,7 +120,7 @@ describe('the shell', () => {
       </QueryClientProvider>,
     )
     const tabs = screen.getByRole('navigation', { name: 'Practice' })
-    await waitFor(() => expect(within(tabs).queryByText('LeetCode')).toBeNull())
+    await within(tabs).findByText('Projects')
     expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Library', 'Projects'])
   })
 
@@ -180,6 +184,7 @@ describe('moving between pages', () => {
 
   it('finds a tab inside a page from ⌘K by its name', async () => {
     show('/map')
+    await screen.findByRole('link', { name: 'Interviews' }) // the subject's own pages are known
     fireEvent.keyDown(window, { key: 'k', metaKey: true })
     const search = screen.getByLabelText('Search pages and topics')
     fireEvent.change(search, { target: { value: 'leetcode' } })

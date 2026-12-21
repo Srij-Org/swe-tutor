@@ -164,7 +164,7 @@ export function PocketTodayPage() {
       {t.due_on_mac > 0 && (
         <p className="flex items-start gap-2 border border-border bg-bg/85 p-4 text-sm text-muted">
           <Laptop className="mt-0.5 h-4 w-4 shrink-0" />
-          {t.due_on_mac === 1 ? '1 more review is' : `${t.due_on_mac} more reviews are`} due on your computer: they need code or working
+          {t.due_on_mac === 1 ? '1 more review is' : `${t.due_on_mac} more reviews are`} due on your computer: they need working
           out, which the phone leaves for there.
         </p>
       )}
@@ -185,7 +185,7 @@ export function PocketTodayPage() {
         </div>
       </section>
       <p className="flex items-center gap-2 text-xs text-muted">
-        <Repeat className="h-3.5 w-3.5" /> Multiple choice and one-or-two-sentence answers. Code and maths working stay on your computer.
+        <Repeat className="h-3.5 w-3.5" /> Multiple choice and one-or-two-sentence answers. Longer working stays on your computer.
       </p>
     </div>
   )

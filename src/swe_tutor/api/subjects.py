@@ -9,12 +9,14 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from swe_tutor.capabilities import cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.subjects import ACCENTS, SWE_ID
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import ReviewUnit, Setting, Subject, Topic, Track
 from swe_tutor.db.settings_store import DEFAULTS, get_setting, set_setting
+from swe_tutor.engine import switch_on
 from swe_tutor.llm import subject_builder as builder
 
 router = APIRouter()
@@ -123,7 +125,12 @@ def set_active(subject_id: str, body: ActiveBody, db: Session = Depends(get_db))
     if not active and _set_up(db):
         raise builder.DraftError("Keep at least one subject to study")
     set_setting(db, "active_subjects", active)
+    db.flush()
+    if body.active and not cloud():
+        switch_on.load_content(db)
     db.commit()
+    if body.active:
+        switch_on.write_notes()
     return {"active_subjects": active}
 
 
@@ -184,4 +191,5 @@ def add_draft(slug: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     settings = get_settings()
     out = builder.add(db, _draft(slug), settings.curriculum_dir, settings.data_dir)
     db.commit()
+    switch_on.write_notes()
     return out

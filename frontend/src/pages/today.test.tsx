@@ -21,6 +21,7 @@ const TODAY = {
 const BRAIN = { tracks: [], topics: [], edges: [], summary: { lit: 61, total: 224, cooling: 9 } } as unknown as BrainData
 
 let graphWaits = false
+let features: string[]
 let posted: string[]
 let today: Today
 const fetchToday = (t: Today) => (today = t)
@@ -29,6 +30,7 @@ beforeEach(() => {
   posted = []
   today = TODAY
   graphWaits = false
+  features = ['leetcode', 'projects']
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -36,6 +38,7 @@ beforeEach(() => {
         posted.push(url)
         return json({ session_id: 42 })
       }
+      if (url.endsWith('/status')) return json({ features })
       if (url.endsWith('/today')) return json(today)
       if (url.endsWith('/brain')) return json(BRAIN)
       if (url.includes('/catchups')) return json([])
@@ -61,6 +64,24 @@ function show() {
 }
 
 describe('Today', () => {
+  it('has no LeetCode, projects or coding in a subject without them', async () => {
+    features = []
+    show()
+    expect(await screen.findByText('Map what you already know')).toBeTruthy()
+    expect(screen.queryByText('LeetCode')).toBeNull()
+    expect(screen.queryByText('Project')).toBeNull()
+    for (const length of ['15 min', '30 min', '45 min', 'Full']) {
+      fireEvent.click(screen.getByRole('radio', { name: length }))
+      expect(document.body.textContent).not.toMatch(/coding|build task/i)
+    }
+    features = ['leetcode', 'projects']
+    cleanup()
+    show()
+    expect(await screen.findByText('LeetCode')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: '30 min' }))
+    expect(screen.getByText(/start of the coding block/)).toBeTruthy()
+  })
+
   it("says what today's session holds and how much of the brain is lit", async () => {
     show()
     expect(await screen.findByRole('button', { name: /Start session/ })).toBeTruthy()

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.api.meta import obsidian_uri
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.loader import CurriculumError, is_drill_topic, is_repo_track
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import (
@@ -233,7 +234,7 @@ def list_goals(db: Session = Depends(get_db)) -> dict[str, Any]:
     active codebases and job applications add while they're active (engine/interview.steering)."""
     from swe_tutor.engine import codebase, interview
 
-    g = load_graph(db)
+    g, has = load_graph(db), subjects.features(db)
     edges = mastery.topic_edges(db)
 
     def row(tid: str) -> dict[str, Any]:
@@ -242,10 +243,11 @@ def list_goals(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "target": t.target_level, "to_go": len(path_to(g, edges, tid))}
 
     automatic = [{"kind": "codebase", "name": r.name, "link": f"/codebases/{r.slug}",
-                  "topics": [row(t) for t in codebase.concept_topics(g, r)]} for r in codebase.active(db)]
+                  "topics": [row(t) for t in codebase.concept_topics(g, r)]}
+                 for r in (codebase.active(db) if "codebases" in has else [])]
     automatic += [{"kind": "application", "name": f"{a.company}: {a.role}", "link": f"/interviews/{a.id}",
                    "topics": [row(t) for t in interview.focus_topics(a) if g.in_scope(t)]}
-                  for a in interview.active(db) if not interview.is_own(a)]
+                  for a in (interview.active(db) if "interviews" in has else []) if not interview.is_own(a)]
     return {"own": [row(t) for t in get_setting(db, "goals") or [] if g.in_scope(t)],
             "automatic": [a for a in automatic if a["topics"]]}
 
@@ -327,6 +329,8 @@ def update_resource(resource_id: int, body: ResourceUpdate, bg: BackgroundTasks,
 
 @router.get("/leetcode")
 def list_leetcode(db: Session = Depends(get_db)) -> dict[str, Any]:
+    if "leetcode" not in subjects.features(db):
+        return {"problems": [], "recommended": [], "due": [], "locked": {}}
     edges, reach = mastery.topic_edges_and_reach(db)
     problems = list(db.scalars(select(LeetCodeProblem).order_by(LeetCodeProblem.order_index)))
     return {"problems": [leetcode.as_dict(p, reach) for p in problems],
@@ -375,6 +379,8 @@ def _project(p: Project, g) -> dict[str, Any]:
 
 @router.get("/projects")
 def list_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    if "projects" not in subjects.features(db):
+        return []
     g = load_graph(db)
     return [_project(p, g) for p in db.scalars(select(Project).order_by(Project.created_at.desc()))]
 
@@ -382,11 +388,15 @@ def list_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
 @router.get("/progression")
 def get_progression(db: Session = Depends(get_db)) -> dict[str, Any]:
     """How your code gets harder: the coding block, build tasks and the project path, with where you are."""
+    if "projects" not in subjects.features(db):
+        return {}
     return progression.ladder(db, load_graph(db), get_settings().curriculum_dir)
 
 
 @router.get("/projects/path")
 def get_project_path(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    if "projects" not in subjects.features(db):
+        return []
     return project_path.path_status(db, load_graph(db), get_settings().curriculum_dir)
 
 
@@ -585,7 +595,9 @@ def approve(body: ApproveBody, db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.get("/curriculum/added")
 def added_topics(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     settings = get_settings()
-    added = curriculum_research.added(settings.curriculum_dir, settings.added_topics_path)
+    g = load_graph(db)
+    added = [e for e in curriculum_research.added(settings.curriculum_dir, settings.added_topics_path)
+             if g.in_scope(e["id"])]
     used = curriculum_research.in_use(db, [e["id"] for e in added])
     return [{**e, "removable": e["id"] not in used} for e in added]
 

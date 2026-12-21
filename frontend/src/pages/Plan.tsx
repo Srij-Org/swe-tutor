@@ -376,13 +376,13 @@ function CurriculumResearch() {
       <SectionHeader
         icon={FlaskConical}
         title="Curriculum research"
-        subtitle="Claude searches engineering blogs, documentation and roadmaps for skills your curriculum is missing. Nothing is added until you approve it; what you add is woven into the map, with what it builds on and what builds on it."
+        subtitle="Claude searches the web for what your map of this subject is missing. Nothing is added until you approve it; what you add is woven into the map, with what it builds on and what builds on it."
       />
       <div className="mt-4 flex gap-2">
         <input
           value={focus}
           onChange={(e) => setFocus(e.target.value)}
-          placeholder="Optional focus, e.g. 'LLM inference infrastructure' or 'data engineering for ML'"
+          placeholder="Optional focus: an area you'd like more on"
           className="field flex-1 px-3 py-2 text-sm"
         />
         <Button onClick={() => research.mutate()} loading={research.isPending}>

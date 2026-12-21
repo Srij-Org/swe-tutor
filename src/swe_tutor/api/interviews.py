@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.capabilities import need
+from swe_tutor.curriculum.subjects import features
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import set_setting
@@ -33,6 +34,8 @@ def _app(db: Session, app_id: int) -> JobApplication:
 @router.get("/interviews")
 def list_applications(db: Session = Depends(get_db)) -> dict[str, Any]:
     need("interviews", "Interview prep")
+    if "interviews" not in features(db):
+        return {"applications": [], "has_cv": False, "exclusions": []}
     apps = list(db.scalars(select(JobApplication).where(JobApplication.status != interview.BUILTIN,
                                                         JobApplication.slug.is_distinct_from(interview.OWN_SLUG))
                            .order_by(JobApplication.status, JobApplication.created_at.desc())))

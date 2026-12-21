@@ -1786,6 +1786,8 @@ def write_home(db: Session, graph: Graph, vault: Vault | None = None) -> None:
         done = sum(statuses[t][0] == "done" for t in tids)
         lines.append(f"- **{aliased(f'{folder}/{DASHBOARD}', spec.name)}** · {done} of {len(tids)} topics at target")
         shown.append((folder, spec.name))
+    if not shown:
+        lines = ["Choose what to learn in Personal Tutor, and its notes appear here: a folder for each subject."]
     vault.write_note(HOME_REL, {"tags": ["swe-tutor"], "cssclasses": ["swe-dashboard"], "updated": now_iso()},
                      HOME_TEMPLATE, {"home": "\n".join(lines)})
     setup_obsidian(db, graph, vault)
