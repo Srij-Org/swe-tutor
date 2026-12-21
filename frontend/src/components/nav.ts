@@ -33,13 +33,13 @@ export const TAB_PAGES: { to: string; label: string; icon: typeof Home; hint: st
   { to: '/interviews/cv', label: 'CV and scope', icon: FileText, hint: 'Interviews · topics not asked', feature: 'interviews' },
 ]
 
-/** Whether a page or tab needing `feature` shows: yes until /status says which features your active
- * subjects have, so nothing disappears while it loads (or on an older server that doesn't say). */
+/** Whether a page or tab needing `feature` shows: once /status says the subject you're in has it, so
+ * another subject's pages never flash up while it loads. */
 export function useFeatures(): (entry: { feature?: Feature }) => boolean {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
   const on = status.data?.features
   const key = on?.join() ?? null
-  return useCallback((entry) => !entry.feature || !on || on.includes(entry.feature), [key])
+  return useCallback((entry) => !entry.feature || !!on?.includes(entry.feature), [key])
 }
 
 /** The rail's pages you have, in its order (the number keys follow it). */

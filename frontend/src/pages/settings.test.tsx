@@ -171,7 +171,7 @@ describe('This computer', () => {
   })
 
   it('says why shell questions are off when there is no bash', async () => {
-    statusExtra = { shell: false }
+    statusExtra = { shell: false, features: ['labs'] }
     showPage()
     expect(await screen.findByText(/Shell questions are off/)).toBeTruthy()
     expect(screen.getByText(/Git for Windows/)).toBeTruthy()

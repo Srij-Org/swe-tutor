@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from swe_tutor.capabilities import MacOnly, cloud
+from swe_tutor.curriculum.subjects import features
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Attempt, Item, LearnerNote, StudySession
 from swe_tutor.db.settings_store import set_setting
@@ -165,6 +166,8 @@ def labs(db: Session = Depends(get_db)) -> dict[str, Any]:
     from swe_tutor.curriculum.loader import LABS
     from swe_tutor.engine.graph import load_graph
 
+    if "labs" not in features(db):
+        return {"labs": []}
     graph = load_graph(db)
     edges = mastery.topic_edges(db)
     out = []

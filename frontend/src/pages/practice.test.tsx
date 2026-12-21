@@ -23,13 +23,16 @@ const problem = (slug: string, pattern: string, unlocked: boolean, status: LeetC
 let resources: Resource[]
 let leetcode: { problems: LeetCodeProblem[]; recommended: string[]; due: string[]; locked: Record<string, LeetCodeLock> }
 let submissions: LeetCodeSubmission[] = []
+let features: string[]
 
 beforeEach(() => {
   resources = []
+  features = ['projects', 'leetcode', 'codebases', 'labs']
   leetcode = { problems: [], recommended: [], due: [], locked: {} }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/leetcode')) return json(leetcode)
     if (url.endsWith('/leetcode/two-sum/submissions')) return json({ submissions })
+    if (url.endsWith('/status')) return json({ features })
     if (url.endsWith('/resources')) return json(resources)
     return json({})
   }))
@@ -49,6 +52,13 @@ function show(at: string) {
 }
 
 describe('Practice', () => {
+  it("opens the Library instead of a page the subject doesn't have", async () => {
+    features = []
+    show('/practice/leetcode')
+    expect(await screen.findByRole('heading', { name: 'Library', level: 1 })).toBeTruthy()
+    expect(screen.queryByText('LeetCode')).toBeNull()
+  })
+
   it('opens LeetCode as its own tab, and passes axe', async () => {
     show('/practice/leetcode')
     expect(await screen.findByRole('heading', { name: 'LeetCode', level: 1 })).toBeTruthy()

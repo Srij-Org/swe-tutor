@@ -14,7 +14,7 @@ from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
 from swe_tutor.db.base import init_engine, session_scope
-from swe_tutor.engine import gates, leetcode, prepare, scheduler
+from swe_tutor.engine import gates, prepare, scheduler, switch_on
 from swe_tutor.llm.client import BudgetExceeded, LLMError, NoAPIKey, NoCredits, Refused
 from swe_tutor.scope import SubjectScope
 
@@ -26,7 +26,7 @@ def startup() -> None:
     init_engine(settings.db_url)
     with session_scope() as db:
         counts = load_curriculum(db, settings.curriculum_dir, settings.added_topics_path)
-        leetcode.load_problems(db, settings.curriculum_dir)
+        switch_on.load_content(db)  # what the subjects you study bring with them
         added = scheduler.ensure_units_for_learned(db)
         scheduler.load_parameters(db)
     if not cloud():
@@ -36,23 +36,6 @@ def startup() -> None:
             scheduler.drop_units_for_unlearned(db)
             scheduler.backfill_produced(db)  # once: which learned levels have a produced answer
             gates.backfill(db)  # once: which have a practice answer, an applied one, each key concept
-        try:
-            from swe_tutor.engine import method_import
-            from swe_tutor.engine.graph import load_graph
-
-            # The interview ladder's lessons and practice questions (curriculum/interview/).
-            with session_scope() as db:
-                method_import.import_on_start(db, load_graph(db), settings.curriculum_dir / "interview")
-        except Exception:
-            log.exception("importing the interview ladder's content failed; nothing was changed")
-        try:
-            from swe_tutor.engine import interview_import
-            from swe_tutor.engine.graph import load_graph
-
-            with session_scope() as db:
-                interview_import.import_on_start(db, load_graph(db), settings.interviews_dir)
-        except Exception:
-            log.exception("importing interview profiles failed; nothing was changed")
         try:
             from swe_tutor.engine import repo_import
 
@@ -119,7 +102,7 @@ def startup() -> None:
             # First start, new note types since the last version, or past answers re-marked
             # (mistakes, topic notes and the dashboard would still show the old marks): (re)write
             # every note in the background so the whole curriculum and concept graph appear in Obsidian.
-            threading.Thread(target=_sync_vault, name="vault-sync", daemon=True).start()
+            threading.Thread(target=switch_on.sync_notes, name="vault-sync", daemon=True).start()
         else:
             _setup_obsidian(vault)
     except OSError as e:
@@ -177,18 +160,6 @@ def _setup_obsidian(vault) -> None:
             setup_obsidian(db, load_graph(db).shown(), vault)
     except Exception:
         log.exception("setting up Obsidian's graph views failed")
-
-
-def _sync_vault() -> None:
-    from swe_tutor.db import metrics
-    from swe_tutor.vault.notes import sync_all
-
-    try:
-        with metrics.source("startup:vault-sync"), session_scope() as db:
-            counts = sync_all(db)
-        log.info("vault synced: %s", counts)
-    except Exception:
-        log.exception("vault sync failed")
 
 
 @asynccontextmanager

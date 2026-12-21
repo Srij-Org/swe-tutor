@@ -7,6 +7,7 @@ import '@fontsource-variable/unbounded'
 import { createBrowserRouter, createRoutesFromElements, Route } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { Layout } from './components/Layout'
+import { NeedsFeature } from './components/NeedsFeature'
 import { calmSaved, setCalm } from './calm'
 import { applyTheme } from './theme'
 import { IslandHost } from './components/Island'
@@ -86,12 +87,12 @@ const MAC_ROUTES = (
         <Route path="/subjects/new" element={<SubjectWizardPage />} />
         <Route path="/guide" element={<GuidePage />} />
         <Route path="/subjects/drafts/:slug" element={<SubjectWizardPage />} />
-        <Route path="/interviews" element={<InterviewsPage />} />
-        <Route path="/interviews/practice" element={<InterviewsPage tab="practice" />} />
-        <Route path="/interviews/cv" element={<InterviewsPage tab="cv" />} />
-        <Route path="/interviews/:id" element={<ApplicationPage />} />
+        <Route path="/interviews" element={<NeedsFeature feature="interviews"><InterviewsPage /></NeedsFeature>} />
+        <Route path="/interviews/practice" element={<NeedsFeature feature="interviews"><InterviewsPage tab="practice" /></NeedsFeature>} />
+        <Route path="/interviews/cv" element={<NeedsFeature feature="interviews"><InterviewsPage tab="cv" /></NeedsFeature>} />
+        <Route path="/interviews/:id" element={<NeedsFeature feature="interviews"><ApplicationPage /></NeedsFeature>} />
         <Route path="/codebases" element={<Moved to="/practice/codebases" />} />
-        <Route path="/codebases/:slug" element={<CodebasePage />} />
+        <Route path="/codebases/:slug" element={<NeedsFeature feature="codebases"><CodebasePage /></NeedsFeature>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Route>

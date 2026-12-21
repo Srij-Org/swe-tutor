@@ -95,7 +95,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     due = units.filter(ReviewUnit.due <= now).count()
     due_tomorrow = units.filter(ReviewUnit.due <= now + timedelta(days=1)).count() - due
     goals = [g for g in get_setting(db, "goals") or [] if graph.in_scope(g)]
-    applications = interview.active(db)
+    has = subject_features(db)  # what isn't the subject you're in's is neither read nor sent
+    applications = interview.active(db) if "interviews" in has else []
     steer = interview.steering(db, graph, edges, applications)
     resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db)))
     started = study._in_progress_topics(db) if steer.held_back else set()
@@ -132,12 +133,12 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
             if s.track_id
         }
     )
-    project = db.scalars(select(Project).where(Project.status == "active")).first()
+    project = db.scalars(select(Project).where(Project.status == "active")).first() if "projects" in has else None
     next_milestone = next((m for m in project.milestones if m.status != "done"), None) if project else None
     # With no active project, the next one on the path that's open to start.
     path_next = (
         None
-        if project
+        if project or "projects" not in has
         else next(
             (
                 p
@@ -181,7 +182,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         # Interview prep: a drill suggestion per active application (engine/interview.py).
         "interviews": interview.today_cards(db, applications),
         # Codebases you're studying, each with a Study button (engine/codebase.py).
-        "codebases": [codebase.summary(db, graph, r, edges) for r in codebase.active(db)] if not cloud() else [],
+        "codebases": [codebase.summary(db, graph, r, edges) for r in codebase.active(db)]
+        if "codebases" in has and not cloud() else [],
         "open_session": {"id": open_session.id, "kind": open_session.kind, **study._progress(open_session, edges)}
         if open_session
         else None,
@@ -191,8 +193,9 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
             for t in sorted(graph.shown().tracks.values(), key=lambda t: t.order_index)
             if not is_repo_track(t.id) and not is_drill_track(t.id)
         ],
-        "leetcode_due": len(leetcode.due_resolves(db)),
-        "leetcode_next": [leetcode.as_dict(p, reach) for p in leetcode.recommended(db, reach, 3)],
+        "leetcode_due": len(leetcode.due_resolves(db)) if "leetcode" in has else 0,
+        "leetcode_next": [leetcode.as_dict(p, reach) for p in leetcode.recommended(db, reach, 3)]
+        if "leetcode" in has else [],
         "project": {
             "id": project.id,
             "title": project.title,

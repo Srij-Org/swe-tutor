@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUpRight, Code2, Crosshair, FastForward, FolderKanban, 
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
+import { useFeatures } from '../components/nav'
 import { SessionReadiness } from '../components/Preparation'
 import { soYouCan } from '../components/session/Catchup'
 import { CodebaseCard } from '../components/today/CodebaseCard'
@@ -25,11 +26,28 @@ function todayLabel() {
 }
 
 // Session lengths (engine/session.py SESSION_LENGTHS); null is the full session.
-const LENGTHS: { minutes: number | null; label: string; hint: string }[] = [
-  { minutes: 15, label: '15 min', hint: 'Minimum day: due reviews and one coding question. Keeps the habit on a low-energy day.' },
-  { minutes: 30, label: '30 min', hint: 'Some reviews, one new topic and the start of the coding block.' },
-  { minutes: 45, label: '45 min', hint: 'Reviews, a new topic and more of the coding block.' },
-  { minutes: null, label: 'Full', hint: 'Everything due: all reviews, new topics, the coding block and any build task.' },
+// `coding`: the hint in a subject whose sessions have a coding block and build tasks (one with projects).
+const LENGTHS: { minutes: number | null; label: string; hint: string; coding: string }[] = [
+  {
+    minutes: 15, label: '15 min',
+    hint: 'Minimum day: the reviews that are due. Keeps the habit on a low-energy day.',
+    coding: 'Minimum day: due reviews and one coding question. Keeps the habit on a low-energy day.',
+  },
+  {
+    minutes: 30, label: '30 min',
+    hint: 'Some reviews and one new topic.',
+    coding: 'Some reviews, one new topic and the start of the coding block.',
+  },
+  {
+    minutes: 45, label: '45 min',
+    hint: 'Reviews, a new topic and more practice on what you know.',
+    coding: 'Reviews, a new topic and more of the coding block.',
+  },
+  {
+    minutes: null, label: 'Full',
+    hint: 'Everything due: all reviews, and new topics.',
+    coding: 'Everything due: all reviews, new topics, the coding block and any build task.',
+  },
 ]
 function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose: (m: number | null) => void }) {
   return (
@@ -114,6 +132,7 @@ export function TodayPage() {
       // remembered for this visit only
     }
   }
+  const shows = useFeatures()
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const waiting = useQuery({
@@ -184,7 +203,8 @@ export function TodayPage() {
   const reachable = new Set(graph.data?.topics.filter((x) => x.state !== 'locked').map((x) => x.track_id))
   const diagnosable = t.tracks.filter((tr) => !t.diagnosed_tracks.includes(tr.id) && reachable.has(tr.id))
 
-  const lengthHint = LENGTHS.find((l) => l.minutes === minutes)?.hint
+  const [leetcode, projects] = [shows({ feature: 'leetcode' }), shows({ feature: 'projects' })]
+  const lengthHint = LENGTHS.find((l) => l.minutes === minutes)?.[projects ? 'coding' : 'hint']
 
   return (
     <div>
@@ -397,6 +417,7 @@ export function TodayPage() {
           </div>
         </Card>
 
+        {leetcode && (
         <Card>
           <SectionHeader
             as="h3"
@@ -429,7 +450,9 @@ export function TodayPage() {
             <p className="mt-2 text-sm text-muted">Problems unlock once you can explain a pattern (e.g. hashing).</p>
           )}
         </Card>
+        )}
 
+        {projects && (
         <Card>
           <SectionHeader
             as="h3"
@@ -500,8 +523,10 @@ export function TodayPage() {
             </div>
           )}
         </Card>
+        )}
 
-        <Card>
+        {/* Fills the row when the subject has neither of the two before it. */}
+        <Card className={clsx(!leetcode && !projects && 'lg:col-span-3')}>
           <SectionHeader
             as="h3"
             icon={Radar}

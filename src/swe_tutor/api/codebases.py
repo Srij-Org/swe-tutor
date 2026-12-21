@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.capabilities import need
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum.subjects import features
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Item, Repo
 from swe_tutor.engine import codebase, codebase_prep, mastery, reading_path
@@ -57,6 +58,9 @@ def _modes() -> list[dict[str, Any]]:
 @router.get("/codebases")
 def list_codebases(db: Session = Depends(get_db)) -> dict[str, Any]:
     need("codebases", "Codebases")
+    if "codebases" not in features(db):
+        return {"codebases": [], "modes": [], "folder": str(get_settings().repos_dir),
+                "commands": {}}
     graph = load_graph(db)
     edges = mastery.topic_edges(db)
     repos = list(db.scalars(select(Repo).order_by(Repo.status, Repo.created_at.desc())))
