@@ -1,0 +1,46 @@
+id: mth-discrete
+name: Discrete maths and number theory
+description: Counting, whole numbers and networks - with few prerequisites and plenty of proofs.
+order: 8
+weight: 0.9
+diagnostic_level: 2
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-counting
+    name: Counting principles
+    summary: Permutations, combinations, the binomial theorem, and counting with or without order and repeats.
+    concepts: [multiplication principle, permutations and combinations, binomial theorem, stars and bars]
+  - id: mth-inclusion-exclusion
+    name: Inclusion-exclusion and pigeonhole
+    summary: Counting overlapping sets without counting twice, and proving something must repeat.
+    prereqs: [mth-counting, mth-sets@1]
+    target_level: 4
+    concepts: [inclusion-exclusion principle, derangement, pigeonhole principle, double counting]
+  - id: mth-recurrences
+    name: Recurrence relations and generating functions
+    summary: Setting up and solving recurrences, and storing a sequence in a power series.
+    prereqs: [mth-counting, mth-induction, mth-taylor@1]
+    concepts: [linear recurrence, characteristic roots, generating function, Fibonacci numbers]
+  - id: mth-divisibility
+    name: Divisibility and the Euclidean algorithm
+    summary: Greatest common divisors, Bézout's identity and unique factorisation into primes.
+    prereqs: [mth-induction@1, mth-direct-proof@1]
+    target_level: 4
+    concepts: [division algorithm, Euclidean algorithm, Bézout's identity, Euclid's lemma, unique factorisation]
+  - id: mth-congruences
+    name: Modular arithmetic
+    summary: Calculating with remainders, when you can divide, and solving linear congruences.
+    prereqs: [mth-divisibility]
+    concepts: [congruence, inverse modulo n, linear congruence, Chinese remainder theorem]
+  - id: mth-fermat-euler
+    name: Fermat's and Euler's theorems
+    summary: Powers modulo n, Euler's totient, and how they make RSA encryption work.
+    prereqs: [mth-congruences]
+    concepts: [Fermat's little theorem, Euler's totient function, order modulo n, RSA]
+  - id: mth-graph-theory
+    name: Graph theory basics
+    summary: Vertices and edges, degrees, trees, Eulerian and Hamiltonian routes, planarity and colouring.
+    prereqs: [mth-induction@2]
+    concepts: [handshake lemma, tree, Eulerian circuit, Hamiltonian cycle, planar graph, chromatic number]

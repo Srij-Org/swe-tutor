@@ -1,0 +1,60 @@
+id: mth-linear
+name: Linear algebra
+description: >
+  Linear systems, vector spaces and linear maps: solving equations, choosing good bases, and seeing a
+  matrix as something that acts.
+order: 3
+weight: 1.1
+diagnostic_level: 2
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-linear-systems
+    name: Linear systems and row reduction
+    summary: Solving systems of equations by elimination, reduced row echelon form, and how many solutions there can be.
+    concepts: [row operations, reduced row echelon form, pivot and free variable, inconsistent system, homogeneous system]
+  - id: mth-matrix-algebra
+    name: Matrix algebra and inverses
+    summary: Multiplying matrices, why order matters, transposes, and when a matrix has an inverse.
+    prereqs: [mth-linear-systems]
+    concepts: [matrix product, non-commutativity, inverse matrix, elementary matrix, transpose of a product]
+  - id: mth-vector-spaces
+    name: Vector spaces and subspaces
+    summary: The axioms, examples beyond arrows (polynomials, functions, matrices), and testing for a subspace.
+    prereqs: [mth-linear-systems, mth-sets@1]
+    target_level: 4
+    concepts: [vector space axioms, subspace test, linear combinations and span, function space]
+  - id: mth-basis-dimension
+    name: Linear independence, basis and dimension
+    summary: When vectors are redundant, what a basis is, and why every basis has the same size.
+    prereqs: [mth-vector-spaces]
+    target_level: 4
+    concepts: [linear independence, basis, dimension, coordinates, spanning set]
+  - id: mth-linear-transformations
+    name: Linear transformations and rank-nullity
+    summary: Kernel and image, the rank-nullity theorem, and the matrix of a map in a chosen basis.
+    prereqs: [mth-basis-dimension, mth-matrix-algebra, mth-functions@1]
+    target_level: 4
+    concepts: [linear transformation, kernel, image, rank-nullity theorem, change of basis]
+  - id: mth-determinants
+    name: Determinants
+    summary: What the determinant measures, how to compute it, and what it says about invertibility.
+    prereqs: [mth-matrix-algebra]
+    concepts: [cofactor expansion, effect of row operations, multiplicativity, signed volume, invertibility test]
+  - id: mth-diagonalisation
+    name: Eigenvalues and diagonalisation
+    summary: Eigenvectors, the characteristic polynomial, multiplicities, and when a matrix can be diagonalised.
+    prereqs: [mth-determinants, mth-basis-dimension]
+    target_level: 4
+    concepts: [eigenvalue, eigenspace, characteristic polynomial, algebraic and geometric multiplicity, diagonalisable]
+  - id: mth-inner-products
+    name: Inner products and orthogonality
+    summary: Lengths and angles in general spaces, orthogonal projection, Gram-Schmidt and least-squares solutions.
+    prereqs: [mth-basis-dimension]
+    concepts: [inner product, Cauchy-Schwarz inequality, orthonormal basis, Gram-Schmidt process, orthogonal projection]
+  - id: mth-spectral
+    name: Symmetric matrices and the spectral theorem
+    summary: Why real symmetric matrices have an orthonormal basis of eigenvectors, and quadratic forms.
+    prereqs: [mth-diagonalisation, mth-inner-products]
+    concepts: [symmetric matrix, spectral theorem, orthogonal matrix, quadratic form, positive definite]

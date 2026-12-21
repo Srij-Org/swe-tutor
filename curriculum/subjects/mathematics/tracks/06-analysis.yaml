@@ -1,0 +1,55 @@
+id: mth-analysis
+name: Real analysis
+description: Calculus made rigorous, from the completeness of the real numbers to uniform convergence.
+order: 6
+weight: 0.9
+diagnostic_level: 2
+practice: proofs
+default_target_level: 4
+default_required_level: 2
+topics:
+  - id: mth-completeness
+    name: Suprema and completeness
+    summary: Least upper bounds, what the reals have that the rationals lack, and the Archimedean property.
+    prereqs: [mth-quantifiers, mth-indirect-proof]
+    concepts: [upper bound, supremum and infimum, completeness axiom, Archimedean property, density of the rationals]
+  - id: mth-sequences
+    name: Convergence of sequences
+    summary: The epsilon-N definition, limit laws, and why bounded monotone sequences converge.
+    prereqs: [mth-completeness, mth-limits]
+    concepts: [epsilon-N definition, bounded sequence, monotone convergence theorem, uniqueness of limits]
+  - id: mth-cauchy
+    name: Subsequences and Cauchy sequences
+    summary: Bolzano-Weierstrass, and proving convergence without knowing the limit.
+    prereqs: [mth-sequences]
+    concepts: [subsequence, Bolzano-Weierstrass theorem, Cauchy sequence, limit superior]
+  - id: mth-epsilon-delta
+    name: Epsilon-delta continuity
+    summary: Proving limits and continuity from the definition, and the link with sequences.
+    prereqs: [mth-sequences, mth-continuity]
+    concepts: [epsilon-delta definition, choosing delta, sequential continuity, discontinuity proof]
+  - id: mth-compactness
+    name: Uniform continuity and compact intervals
+    summary: When one delta works everywhere, and why closed bounded intervals make functions behave.
+    prereqs: [mth-epsilon-delta, mth-cauchy]
+    concepts: [uniform continuity, compactness, Heine-Borel theorem, attaining bounds]
+  - id: mth-rigorous-derivative
+    name: Differentiation made rigorous
+    summary: Proving the mean value theorem, Darboux's property and Taylor's theorem with a remainder.
+    prereqs: [mth-compactness, mth-mean-value]
+    concepts: [proof of the mean value theorem, Darboux property, Taylor's theorem, differentiable but not smooth]
+  - id: mth-riemann
+    name: Riemann integrability
+    summary: Upper and lower sums, which functions can be integrated, and proving the fundamental theorem.
+    prereqs: [mth-compactness, mth-integral, mth-completeness]
+    concepts: [partition of an interval, upper and lower sums, integrability criterion, Dirichlet function]
+  - id: mth-uniform-convergence
+    name: Sequences of functions
+    summary: Pointwise and uniform convergence, and when a limit can be swapped with an integral, a derivative or another limit.
+    prereqs: [mth-epsilon-delta, mth-riemann@1, mth-series]
+    concepts: [pointwise convergence, uniform convergence, Weierstrass M-test, interchange of limits]
+  - id: mth-metric-spaces
+    name: Metric spaces
+    summary: Distance in general, open and closed sets, and convergence and completeness beyond the real line.
+    prereqs: [mth-cauchy, mth-epsilon-delta]
+    concepts: [metric, open ball, open and closed sets, complete metric space, contraction mapping theorem]

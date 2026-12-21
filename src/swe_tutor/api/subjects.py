@@ -29,11 +29,13 @@ def _draft(slug: str) -> Path:
     return folder
 
 
-def accent_of(subject_id: str, own: dict[str, Any], position: int) -> str:
-    """A subject's accent colour: the one you chose, else its own (software engineering's orange;
-    the others the next presets, in their order after it), so each space looks like itself."""
-    if own.get("accent") in ACCENTS:
-        return own["accent"]
+def accent_of(subject_id: str, own: dict[str, Any], position: int, named: str | None = None) -> str:
+    """A subject's accent colour: the one you chose, else the one its file names, else its own
+    (software engineering's orange; the others the next presets, in their order after it), so
+    each space looks like itself."""
+    for accent in (own.get("accent"), named):
+        if accent in ACCENTS:
+            return accent
     return ACCENTS[0] if subject_id == SWE_ID else ACCENTS[1 + (position - 1) % (len(ACCENTS) - 1)]
 
 
@@ -64,6 +66,9 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
         ).all()
     )
     rows = sorted(db.scalars(select(Subject)), key=lambda s: (s.order_index, s.id))
+    # A subject that names its accent has no place in the count, so adding one never recolours the others.
+    named = {s.id: (s.data or {}).get("accent") for s in rows}
+    place = {s: i for i, s in enumerate(s.id for s in rows if named[s.id] not in ACCENTS)}
     tracks = {t.id: t for t in db.execute(select(Track.id, Track.name, Track.description)).all()}
     drafts_dir = builder.drafts_dir(get_settings().data_dir)
     drafts = []
@@ -87,7 +92,7 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "topics": counts.get(s.id, 0),
                 # Topics with a review due now (as a session counts them: one per topic).
                 "due": due.get(s.id, 0),
-                "accent": accent_of(s.id, own.get(s.id) or {}, i),
+                "accent": accent_of(s.id, own.get(s.id) or {}, place.get(s.id, 0), named[s.id]),
                 "onboarded": bool((own.get(s.id) or {}).get("onboarded", False)),
                 "features": list((s.data or {}).get("features") or []),
                 # Where a beginner starts: the Welcome page offers these.
@@ -97,7 +102,7 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
                     if t in tracks
                 ],
             }
-            for i, s in enumerate(rows)
+            for s in rows
         ],
         "drafts": drafts,
     }

@@ -1,0 +1,51 @@
+id: mth-multivariable
+name: Multivariable and vector calculus
+description: Derivatives and integrals of functions of several variables, and the theorems that link them.
+order: 4
+weight: 1.0
+diagnostic_level: 2
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-curves-surfaces
+    name: Curves, surfaces and level sets
+    summary: Lines, planes, parametrised curves, graphs of two variables and their contours.
+    prereqs: [mth-derivative, mth-linear-systems@1]
+    concepts: [parametrised curve, velocity and arc length, cross product, level set, plane equation]
+  - id: mth-differentiability
+    name: Differentiability in several variables
+    summary: Limits along every path, partial derivatives, and the derivative as the best linear approximation.
+    prereqs: [mth-curves-surfaces, mth-derivative]
+    target_level: 4
+    concepts: [path dependence of limits, partial derivatives, total derivative, tangent plane, continuous partials]
+  - id: mth-directional
+    name: Directional derivatives and the multivariable chain rule
+    summary: Rates of change in any direction, what the gradient points at, and the chain rule with Jacobian matrices.
+    prereqs: [mth-differentiability, mth-matrix-algebra@1]
+    concepts: [gradient vector, directional derivative, normal to a level set, Jacobian matrix, chain rule in several variables]
+  - id: mth-critical-points
+    name: Critical points and Lagrange multipliers
+    summary: Classifying critical points with the Hessian, and optimising subject to a constraint.
+    prereqs: [mth-directional, mth-optimisation-1d]
+    concepts: [Hessian matrix, second derivative test, saddle point, constraint, Lagrange multiplier]
+  - id: mth-multiple-integrals
+    name: Double and triple integrals
+    summary: Integrating over regions, choosing and changing the order, and Fubini's theorem.
+    prereqs: [mth-integration-techniques, mth-curves-surfaces@1]
+    concepts: [iterated integral, Fubini's theorem, region of integration, changing the order]
+  - id: mth-change-variables
+    name: Change of variables in integrals
+    summary: Polar, cylindrical and spherical coordinates, and the Jacobian factor for any change of variables.
+    prereqs: [mth-multiple-integrals, mth-determinants@1]
+    concepts: [Jacobian determinant, polar coordinates, cylindrical coordinates, spherical coordinates]
+  - id: mth-line-integrals
+    name: Vector fields and line integrals
+    summary: Work along a curve, conservative fields, potentials and path independence.
+    prereqs: [mth-directional, mth-integral]
+    concepts: [vector field, line integral, conservative field, potential function, path independence]
+  - id: mth-integral-theorems
+    name: Green's, Stokes' and divergence theorems
+    summary: Curl, divergence and flux, and how an integral over a region equals one over its boundary.
+    prereqs: [mth-line-integrals, mth-change-variables]
+    concepts: [curl, divergence, flux, orientation, Green's theorem, boundary]

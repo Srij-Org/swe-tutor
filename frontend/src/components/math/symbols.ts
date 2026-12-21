@@ -163,6 +163,17 @@ const BY_TOPIC: Record<string, MathSymbol[]> = {
 
 const BY_TRACK: Record<string, MathSymbol[]> = {
   maths: pick('sum', 'frac', 'pow', 'sub', 'sqrt', 'T', 'nabla', 'pdx', 'E', 'P', 'theta', 'in'),
+  // Mathematics
+  'mth-proof': pick('in', 'subseteq', 'forall', 'exists', 'neg', 'implies', 'iff', 'cup', 'cap', 'empty', 'neq', 'R'),
+  'mth-calculus': pick('frac', 'pow', 'sqrt', 'int', 'ddx', 'lim', 'infty', 'sum', 'exp', 'ln', 'pi', 'leq'),
+  'mth-linear': pick('matrix', 'vec', 'T', 'inv', 'det', 'lambda', 'Rn', 'inner', 'norm', 'sum', 'in', 'neq'),
+  'mth-multivariable': pick('pdx', 'partial', 'nabla', 'int', 'vec', 'norm', 'cdot', 'frac', 'theta', 'phi', 'pi', 'pow'),
+  'mth-odes': pick('ddx', 'frac', 'pow', 'exp', 'int', 'lambda', 'omega', 'ln', 'sum', 'infty', 'pi', 'cos'),
+  'mth-analysis': pick('epsilon', 'delta', 'forall', 'exists', 'in', 'R', 'abs', 'leq', 'lim', 'infty', 'sum', 'subseteq'),
+  'mth-algebra': pick('in', 'subseteq', 'inv', 'circ', 'equiv', 'neq', 'phi', 'forall', 'exists', 'mod', 'pow', 'to'),
+  'mth-discrete': pick('binom', 'fact', 'sum', 'mod', 'equiv', 'floor', 'cup', 'cap', 'pow', 'in', 'leq', 'prod'),
+  'mth-probability': pick('P', 'given', 'E', 'Var', 'Cov', 'cap', 'cup', 'sum', 'int', 'frac', 'lambda', 'normal'),
+  'mth-statistics': pick('bar', 'hat', 'mu', 'sigma', 'theta', 'E', 'Var', 'sum', 'normal', 'sqrt', 'prod', 'approx'),
   dsa: pick('O', 'Ologn', 'Onlogn', 'On2', 'bigTheta', 'log2', 'floor', 'ceil', 'sum', 'pow', 'leq', 'infty'),
   'ai-eng': pick('softmax', 'sum', 'exp', 'log', 'cossim', 'dot', 'norm', 'theta', 'P', 'argmax', 'tau', 'approx'),
   mlops: pick('E', 'Var', 'hat', 'bar', 'sigma', 'mu', 'loss', 'argmin', 'eta', 'leq', 'approx', 'Delta'),

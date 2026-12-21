@@ -1,0 +1,21 @@
+# Mathematics: a problems subject (curriculum/README.md "Subjects"). Nothing to run: ideas are shown by
+# solving problems, finding the flaw in an argument and proving results. It covers the first two years or
+# so of a university degree and assumes A-level maths (or the equivalent). Software engineering's "Maths
+# for ML" is a separate, narrower track; topic names here differ from its names.
+id: mathematics
+name: Mathematics
+description: >
+  University maths from the ground up: proof, calculus, linear algebra, differential equations,
+  analysis, algebra, number theory, probability and statistics. Assumes A-level maths or similar.
+style: problems
+field: mathematics
+goal: I want to understand university mathematics well enough to solve problems and prove results myself.
+starts: [mth-proof, mth-calculus, mth-linear]
+features: []
+order: 2
+accent: magenta
+# Where good sources for this subject are found (the resource finder is told).
+resources: >
+  Open textbooks (OpenStax Calculus, Hammack's Book of Proof, Lebl's Basic Analysis and Notes on Diffy
+  Qs, Judson's Abstract Algebra, Grinstead and Snell's Introduction to Probability), university course
+  notes such as MIT OpenCourseWare, and visual explanations such as 3Blue1Brown

@@ -1,0 +1,142 @@
+# Easily confused ideas in mathematics, practised side by side (curriculum/contrasts.py).
+pairs:
+  - id: mthp-converse-contrapositive
+    anchor: mth-statements
+    topics: [mth-statements, mth-indirect-proof]
+    labels: [Converse, Contrapositive]
+    confused: Both swap the two halves of an implication; only the contrapositive, which also negates them, says the same thing as the original.
+  - id: mthp-quantifier-order
+    anchor: mth-quantifiers
+    topics: [mth-quantifiers]
+    labels: ["One choice works for every case", "Each case has its own choice"]
+    confused: Swapping "for all" and "there exists" changes which may depend on which, though the words look almost the same.
+  - id: mthp-element-subset
+    anchor: mth-sets
+    topics: [mth-sets]
+    labels: [Element of, Subset of]
+    confused: A set can contain another set as a member, which isn't the same as containing all its members.
+  - id: mthp-proof-methods
+    anchor: mth-indirect-proof
+    topics: [mth-indirect-proof, mth-direct-proof]
+    labels: [Direct proof, Proof by contrapositive, Proof by contradiction]
+    confused: Contrapositive proves a different implication directly, while contradiction assumes the whole claim false and looks for an impossibility.
+  - id: mthp-injective-surjective
+    anchor: mth-functions
+    topics: [mth-functions]
+    labels: [Injective, Surjective]
+    confused: One says no output is hit twice; the other says no output is missed.
+  - id: mthp-continuous-differentiable
+    anchor: mth-derivative
+    topics: [mth-derivative, mth-continuity]
+    labels: [Continuous but not differentiable, Differentiable, Not continuous]
+    confused: Differentiable functions are always continuous, but the reverse fails at a corner.
+  - id: mthp-local-global
+    anchor: mth-optimisation-1d
+    topics: [mth-optimisation-1d]
+    labels: [Local maximum, Global maximum]
+    confused: A zero derivative finds local candidates; the greatest value overall may be at an endpoint or may not exist.
+  - id: mthp-integration-choice
+    anchor: mth-integration-techniques
+    topics: [mth-integration-techniques]
+    labels: [Substitution, Integration by parts, Partial fractions]
+    confused: All rewrite a hard integral; which one helps depends on whether you see a function with its derivative, a product, or a ratio of polynomials.
+  - id: mthp-absolute-conditional
+    anchor: mth-series
+    topics: [mth-series]
+    labels: [Absolutely convergent, Conditionally convergent, Divergent]
+    confused: Terms shrinking to zero is needed for convergence but isn't enough, and convergence may rely on signs cancelling.
+  - id: mthp-span-independence
+    anchor: mth-basis-dimension
+    topics: [mth-basis-dimension, mth-vector-spaces]
+    labels: [Spanning but not independent, Independent but not spanning, A basis]
+    confused: Spanning asks for enough vectors, independence for none to spare; a basis needs both.
+  - id: mthp-kernel-image
+    anchor: mth-linear-transformations
+    topics: [mth-linear-transformations]
+    labels: [Kernel, Image]
+    confused: The kernel lives in the domain and measures what is lost; the image lives in the codomain and measures what is reached.
+  - id: mthp-multiplicity
+    anchor: mth-diagonalisation
+    topics: [mth-diagonalisation]
+    labels: [Algebraic multiplicity, Geometric multiplicity]
+    confused: One counts how often a root repeats, the other how many independent eigenvectors it has; diagonalising needs them equal.
+  - id: mthp-partials-differentiable
+    anchor: mth-differentiability
+    topics: [mth-differentiability]
+    labels: [Partial derivatives exist, Differentiable]
+    confused: Partial derivatives only look along the axes; differentiability needs a linear approximation that works in every direction at once.
+  - id: mthp-curl-divergence
+    anchor: mth-integral-theorems
+    topics: [mth-integral-theorems]
+    labels: [Curl, Divergence]
+    confused: Curl measures local rotation and is a vector; divergence measures local outflow and is a number.
+  - id: mthp-ode-method
+    anchor: mth-first-order
+    topics: [mth-first-order]
+    labels: [Separable, "Linear, needing an integrating factor"]
+    confused: Both are first-order; one lets you put each variable on its own side, the other becomes a product's derivative after multiplying.
+  - id: mthp-max-sup
+    anchor: mth-completeness
+    topics: [mth-completeness]
+    labels: [Maximum, Supremum that is not a maximum]
+    confused: A supremum always exists for a bounded non-empty set of reals, but it needn't belong to the set.
+  - id: mthp-convergent-bounded
+    anchor: mth-sequences
+    topics: [mth-sequences, mth-cauchy]
+    labels: [Convergent, Bounded but not convergent, Unbounded]
+    confused: Every convergent sequence is bounded, but bounded sequences can keep oscillating.
+  - id: mthp-continuity-uniform
+    anchor: mth-compactness
+    topics: [mth-compactness, mth-epsilon-delta]
+    labels: [Continuous only, Uniformly continuous]
+    confused: The definitions differ only in whether delta may depend on the point.
+  - id: mthp-pointwise-uniform
+    anchor: mth-uniform-convergence
+    topics: [mth-uniform-convergence]
+    labels: [Pointwise convergence only, Uniform convergence]
+    confused: Pointwise lets each point take its own time to settle; uniform needs one N for them all, which is what keeps continuity.
+  - id: mthp-group-element-order
+    anchor: mth-subgroups
+    topics: [mth-subgroups, mth-groups]
+    labels: [Order of a group, Order of an element]
+    confused: One counts elements in the whole group; the other counts how many times you combine one element to reach the identity.
+  - id: mthp-prime-irreducible
+    anchor: mth-rings
+    topics: [mth-rings]
+    labels: [Prime element, Irreducible element]
+    confused: In the integers they coincide, but in some rings an element that can't be factorised can divide a product without dividing either factor.
+  - id: mthp-perm-comb
+    anchor: mth-counting
+    topics: [mth-counting]
+    labels: ["Order matters, no repeats", "Order doesn't matter, no repeats", Repeats allowed]
+    confused: The same objects give different counts depending on whether order and repetition matter.
+  - id: mthp-euler-hamilton
+    anchor: mth-graph-theory
+    topics: [mth-graph-theory]
+    labels: [Eulerian circuit, Hamiltonian cycle]
+    confused: One uses every edge exactly once, the other visits every vertex exactly once.
+  - id: mthp-exclusive-independent
+    anchor: mth-conditional
+    topics: [mth-conditional, mth-probability-axioms]
+    labels: [Mutually exclusive events, Independent events]
+    confused: Exclusive events of positive probability are strongly dependent, since one happening rules the other out.
+  - id: mthp-uncorrelated-independent
+    anchor: mth-joint
+    topics: [mth-joint]
+    labels: [Uncorrelated but dependent, Independent]
+    confused: Zero covariance only rules out a linear link; the variables may still determine each other.
+  - id: mthp-lln-clt
+    anchor: mth-limit-theorems
+    topics: [mth-limit-theorems]
+    labels: [Law of large numbers, Central limit theorem]
+    confused: One says where the average goes; the other says how its error is spread on the way.
+  - id: mthp-size-power
+    anchor: mth-testing
+    topics: [mth-testing]
+    labels: [Size of a test, Power of a test]
+    confused: Both are chances of rejecting the null hypothesis, one when it's true and one when it's false.
+  - id: mthp-credible-confidence
+    anchor: mth-bayesian
+    topics: [mth-bayesian, mth-confidence-intervals]
+    labels: [Credible interval, Confidence interval]
+    confused: A credible interval gives a probability for the parameter; a confidence level describes how often the method captures it.

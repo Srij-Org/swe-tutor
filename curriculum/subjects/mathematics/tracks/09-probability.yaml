@@ -1,0 +1,52 @@
+id: mth-probability
+name: Probability theory
+description: Chance made precise - events, random variables, and what happens when many are added up.
+order: 9
+weight: 1.0
+diagnostic_level: 2
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-probability-axioms
+    name: Probability axioms and counting outcomes
+    summary: Sample spaces, events, the axioms and what follows from them, and equally likely outcomes.
+    prereqs: [mth-counting, mth-sets@1]
+    concepts: [sample space, probability axioms, equally likely outcomes, complement rule]
+  - id: mth-conditional
+    name: Conditional probability and independence
+    summary: Updating on information, the law of total probability, Bayes' theorem, and pairwise against mutual independence.
+    prereqs: [mth-probability-axioms]
+    target_level: 4
+    concepts: [conditional probability, law of total probability, Bayes' theorem, independent events, mutual independence]
+  - id: mth-discrete-rvs
+    name: Discrete random variables
+    summary: Probability mass functions, expectation and variance, and the binomial, geometric and Poisson distributions.
+    prereqs: [mth-conditional, mth-series@1]
+    concepts: [probability mass function, expectation, linearity of expectation, variance, Poisson distribution]
+  - id: mth-continuous-rvs
+    name: Continuous random variables
+    summary: Densities and distribution functions, the uniform, exponential and normal distributions, and transforming a variable.
+    prereqs: [mth-discrete-rvs, mth-improper-integrals]
+    concepts: [probability density, cumulative distribution function, exponential distribution, normal distribution, memorylessness]
+  - id: mth-joint
+    name: Joint distributions and covariance
+    summary: Two variables at once - marginals, conditionals, covariance, and why uncorrelated is weaker than independent.
+    prereqs: [mth-continuous-rvs, mth-multiple-integrals]
+    concepts: [joint density, marginal distribution, conditional expectation, covariance, uncorrelated variables]
+  - id: mth-generating
+    name: Moment generating functions
+    summary: Packing a distribution's moments into one function, and using it for sums of independent variables.
+    prereqs: [mth-continuous-rvs, mth-taylor]
+    concepts: [moments, moment generating function, sums of independent variables, uniqueness]
+  - id: mth-limit-theorems
+    name: Law of large numbers and central limit theorem
+    summary: What averages of many trials do, how fast, and what the theorems don't promise.
+    prereqs: [mth-joint, mth-generating@1]
+    target_level: 4
+    concepts: [Markov's inequality, Chebyshev's inequality, law of large numbers, central limit theorem, normal approximation]
+  - id: mth-markov
+    name: Markov chains
+    summary: Systems that move at random between states, their long-run behaviour, and hitting times.
+    prereqs: [mth-conditional, mth-matrix-algebra, mth-diagonalisation@1]
+    concepts: [Markov property, transition matrix, stationary distribution, irreducible and aperiodic, hitting time]

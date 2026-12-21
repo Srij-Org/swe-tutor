@@ -1,0 +1,47 @@
+id: mth-statistics
+name: Mathematical statistics
+description: Learning from data with probability - estimating, testing and modelling, and knowing how sure you can be.
+order: 10
+weight: 0.9
+diagnostic_level: 2
+practice: numbers
+default_target_level: 3
+default_required_level: 2
+topics:
+  - id: mth-sampling-distributions
+    name: Samples and sampling distributions
+    summary: Statistics as random variables, the standard error, and the chi-squared, t and F distributions.
+    prereqs: [mth-limit-theorems]
+    concepts: [random sample, sampling distribution, standard error, sample variance, t distribution]
+  - id: mth-estimators
+    name: Estimators, bias and efficiency
+    summary: What makes an estimator good, the trade between bias and variance, and the Cramér-Rao bound.
+    prereqs: [mth-sampling-distributions]
+    target_level: 4
+    concepts: [estimator, bias, mean squared error, consistency, Cramér-Rao bound]
+  - id: mth-likelihood
+    name: Maximum likelihood
+    summary: Choosing the parameter that makes the data most probable, and how the estimate behaves for large samples.
+    prereqs: [mth-estimators, mth-optimisation-1d]
+    concepts: [likelihood function, log-likelihood, maximum likelihood estimator, Fisher information]
+  - id: mth-confidence-intervals
+    name: Building confidence intervals
+    summary: Intervals from a pivot, what the confidence level describes, and choosing a sample size.
+    prereqs: [mth-sampling-distributions]
+    concepts: [confidence level, pivotal quantity, margin of error, coverage]
+  - id: mth-testing
+    name: The theory of hypothesis tests
+    summary: Null and alternative, size and power, p-values, and why the likelihood ratio gives the best test.
+    prereqs: [mth-confidence-intervals, mth-likelihood@1]
+    target_level: 4
+    concepts: [null hypothesis, significance level, power of a test, p-value, Neyman-Pearson lemma]
+  - id: mth-linear-models
+    name: The linear model
+    summary: Least squares as projection, the assumptions behind it, and testing coefficients.
+    prereqs: [mth-testing, mth-inner-products]
+    concepts: [design matrix, least squares estimator, residual, Gauss-Markov theorem, coefficient test]
+  - id: mth-bayesian
+    name: Bayesian inference
+    summary: Priors, posteriors and conjugate families, and how credible intervals differ from confidence intervals.
+    prereqs: [mth-likelihood, mth-conditional]
+    concepts: [prior distribution, posterior distribution, conjugate prior, credible interval]

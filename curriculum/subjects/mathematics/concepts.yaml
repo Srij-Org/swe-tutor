@@ -1,0 +1,99 @@
+# Core concepts of mathematics: ideas that cut across topics. Each becomes a note in the vault linked to
+# every topic that uses it (curriculum/concepts.py). Every topic needs at least one.
+concepts:
+  - id: mthc-logical-structure
+    name: Logical structure
+    definition: Reading a statement exactly - what is assumed, what is claimed, and the order of "for all" and "there exists".
+    topics: [mth-statements, mth-quantifiers, mth-direct-proof, mth-indirect-proof, mth-epsilon-delta, mth-compactness, mth-uniform-convergence]
+  - id: mthc-proof-strategy
+    name: Choosing a proof strategy
+    definition: Picking a line of attack from the shape of the claim - directly, by contradiction, by induction, or by a counterexample.
+    topics: [mth-direct-proof, mth-indirect-proof, mth-induction, mth-inclusion-exclusion, mth-graph-theory, mth-cardinality, mth-divisibility]
+  - id: mthc-conditions
+    name: Conditions and counterexamples
+    definition: A theorem holds only under its conditions; an example where one fails shows what the condition is for.
+    topics: [mth-continuity, mth-mean-value, mth-lhopital, mth-differentiability, mth-existence-uniqueness, mth-uniform-convergence, mth-rigorous-derivative, mth-lagrange]
+  - id: mthc-approximation
+    name: Limits and approximation
+    definition: Reaching an exact answer through better and better approximations, with control of the error.
+    topics: [mth-limits, mth-derivative, mth-integral, mth-taylor, mth-sequences, mth-epsilon-delta, mth-riemann, mth-limit-theorems]
+  - id: mthc-convergence
+    name: Convergence
+    definition: Whether an infinite process settles on a value, and in what sense.
+    topics: [mth-improper-integrals, mth-series, mth-taylor, mth-sequences, mth-cauchy, mth-uniform-convergence, mth-metric-spaces, mth-fourier-pdes, mth-limit-theorems, mth-markov]
+  - id: mthc-local-linearity
+    name: Local linearity
+    definition: Up close, a smooth function looks linear, so a derivative is the best linear approximation.
+    topics: [mth-derivative, mth-differentiation, mth-differentiability, mth-directional, mth-ode-systems]
+  - id: mthc-accumulation
+    name: Accumulation
+    definition: Adding up many small contributions to get a total, which is what an integral does.
+    topics: [mth-integral, mth-ftc, mth-integration-techniques, mth-multiple-integrals, mth-line-integrals, mth-continuous-rvs]
+  - id: mthc-inside-boundary
+    name: Inside and boundary
+    definition: The total of a derivative over a region is decided by values on its edge.
+    topics: [mth-ftc, mth-line-integrals, mth-integral-theorems]
+  - id: mthc-extremes
+    name: Finding the best value
+    definition: Locating greatest and least values, where a derivative vanishes, on an edge or along a constraint.
+    topics: [mth-optimisation-1d, mth-critical-points, mth-likelihood, mth-spectral]
+  - id: mthc-change-of-view
+    name: Changing coordinates
+    definition: A problem gets easier in the right variables or basis, as long as the change is accounted for.
+    topics: [mth-integration-techniques, mth-change-variables, mth-linear-transformations, mth-diagonalisation, mth-spectral, mth-laplace, mth-continuous-rvs]
+  - id: mthc-linearity
+    name: Linearity
+    definition: When a rule respects addition and scaling, solutions can be built by combining simpler ones.
+    topics: [mth-linear-systems, mth-matrix-algebra, mth-vector-spaces, mth-basis-dimension, mth-linear-transformations, mth-determinants, mth-second-order, mth-ode-systems, mth-laplace, mth-recurrences, mth-linear-models]
+  - id: mthc-orthogonal-pieces
+    name: Splitting into independent directions
+    definition: Breaking something into perpendicular parts that can be handled one at a time.
+    topics: [mth-inner-products, mth-spectral, mth-fourier-pdes, mth-linear-models]
+  - id: mthc-structure-maps
+    name: Structure-preserving maps
+    definition: Comparing two objects through functions that respect their operations, and what such a function sends to zero.
+    topics: [mth-functions, mth-linear-transformations, mth-quotient-groups, mth-rings, mth-fields]
+  - id: mthc-quotients
+    name: Treating things as the same
+    definition: Grouping objects that differ in ways that don't matter, then working with the groups.
+    topics: [mth-relations, mth-lagrange, mth-quotient-groups, mth-rings, mth-congruences, mth-group-actions]
+  - id: mthc-axioms
+    name: Axioms and examples
+    definition: Listing the few properties you need, then proving things about everything that has them.
+    topics: [mth-vector-spaces, mth-groups, mth-subgroups, mth-rings, mth-fields, mth-metric-spaces, mth-completeness, mth-probability-axioms]
+  - id: mthc-symmetry
+    name: Symmetry
+    definition: Changes that leave something looking the same, and what they force to be true.
+    topics: [mth-groups, mth-permutations, mth-group-actions, mth-spectral]
+  - id: mthc-factorisation
+    name: Breaking into irreducible parts
+    definition: Writing an object as a product of pieces that can't be broken further.
+    topics: [mth-divisibility, mth-fermat-euler, mth-polynomial-rings, mth-fields, mth-permutations]
+  - id: mthc-counting-two-ways
+    name: Counting without missing or repeating
+    definition: Matching a count to a structure so every case is counted exactly once.
+    topics: [mth-counting, mth-inclusion-exclusion, mth-recurrences, mth-graph-theory, mth-group-actions, mth-probability-axioms, mth-sets]
+  - id: mthc-infinity
+    name: Handling the infinite
+    definition: Infinite sets and processes need care - finite intuition often fails there.
+    topics: [mth-cardinality, mth-series, mth-improper-integrals, mth-completeness, mth-compactness]
+  - id: mthc-rates
+    name: Describing change with equations
+    definition: Writing how a quantity changes, then finding the quantity or its long-run behaviour.
+    topics: [mth-first-order, mth-modelling, mth-second-order, mth-ode-systems, mth-existence-uniqueness, mth-fourier-pdes, mth-markov]
+  - id: mthc-geometry-algebra
+    name: Pictures and equations
+    definition: Moving between a geometric picture and the algebra that describes it.
+    topics: [mth-curves-surfaces, mth-determinants, mth-mean-value, mth-directional, mth-critical-points, mth-change-variables]
+  - id: mthc-dependence
+    name: Dependence and information
+    definition: How knowing one thing changes the chances of another, and what no longer adds up when it does.
+    topics: [mth-conditional, mth-joint, mth-markov, mth-bayesian]
+  - id: mthc-expected-behaviour
+    name: Average and spread
+    definition: Summing up a random quantity by its typical value and how far it strays.
+    topics: [mth-discrete-rvs, mth-continuous-rvs, mth-generating, mth-limit-theorems, mth-sampling-distributions, mth-estimators]
+  - id: mthc-inference
+    name: Reasoning from data to parameters
+    definition: Using a sample to say something about what produced it, with a statement of how sure you can be.
+    topics: [mth-sampling-distributions, mth-estimators, mth-likelihood, mth-confidence-intervals, mth-testing, mth-linear-models, mth-bayesian]
