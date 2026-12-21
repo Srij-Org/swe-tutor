@@ -6,7 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCurrentSubject } from '../subjectStore'
+import { SubjectKeeper } from '../subject'
+import { currentSubject, setCurrentSubject } from '../subjectStore'
 import { expectAccessible } from '../test/axe'
 import { WelcomePage } from './Welcome'
 
@@ -29,9 +30,9 @@ beforeEach(() => {
   hasKey = false
   posts = []
   puts = []
-  active = ['swe']
+  active = []
   welcomed = []
-  setCurrentSubject('swe')
+  setCurrentSubject(null)
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -72,15 +73,51 @@ function show() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
+        <SubjectKeeper />
         <WelcomePage />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
+/** Choose a subject on the page. */
+async function choose(name: string) {
+  const card = (await screen.findByText(name)).closest('button')!
+  await waitFor(() => expect(card.disabled).toBe(false))
+  fireEvent.click(card)
+  await waitFor(() => expect(screen.getByText(name).closest('button')!.getAttribute('aria-pressed')).toBe('true'))
+}
+
 describe('Welcome', () => {
+  it('starts with nothing chosen, and asks nothing about a subject until one is', async () => {
+    show()
+    await screen.findByText('Psychology')
+    const cards = [...screen.getByRole('group', { name: 'Subjects to learn' }).querySelectorAll('button')]
+    expect(cards.map((c) => [c.querySelector('strong')!.textContent, c.getAttribute('aria-pressed')])).toEqual([
+      ['Psychology', 'false'],
+      ['Software engineering', 'false'],
+    ])
+    for (const gone of ['Start learning', 'Maths for ML', 'Python']) expect(screen.queryByText(gone)).toBeNull()
+    expect(screen.queryByLabelText('About you')).toBeNull()
+    expect(currentSubject()).toBeNull()
+    await expectAccessible()
+  })
+
+  it('begins in the first subject you choose, not the first in the list, and lets you change your mind', async () => {
+    show()
+    await choose('Psychology')
+    expect(await screen.findByText('Research methods')).toBeTruthy()
+    await choose('Software engineering')
+    expect(currentSubject()).toBe('psychology')
+    expect(screen.queryByText('Maths for ML')).toBeNull()
+    fireEvent.click(screen.getByText('Psychology').closest('button')!)
+    await waitFor(() => expect(currentSubject()).toBe('swe'))
+    expect(await screen.findByText('Maths for ML')).toBeTruthy()
+  })
+
   it('connects Claude from a pasted key, then lets you begin', async () => {
     show()
+    await choose('Software engineering')
     const begin = (await screen.findByText('Start learning')).closest('button')!
     expect(begin.disabled).toBe(true)
     expect(screen.getByText('Claude Console').getAttribute('href')).toBe('https://platform.claude.com/settings/keys')
@@ -102,15 +139,14 @@ describe('Welcome', () => {
 
   it('lets you choose subjects, then offers where to start in the one you begin with', async () => {
     show()
-    const psych = (await screen.findByText('Psychology')).closest('button')!
+    await choose('Software engineering')
+    const psych = screen.getByText('Psychology').closest('button')!
     expect(psych.getAttribute('aria-pressed')).toBe('false')
-    // Your only subject can't be switched off: there'd be nothing to learn.
-    expect(screen.getByText('Software engineering').closest('button')!.disabled).toBe(true)
     expect(screen.getByText('Something else').closest('a')!.getAttribute('href')).toBe('/subjects/new?next=/welcome')
     expect(screen.queryByText('Research methods')).toBeNull()
 
     fireEvent.click(psych)
-    await waitFor(() => expect(puts).toEqual([{ url: '/api/subjects/psychology', body: { active: true } }]))
+    await waitFor(() => expect(puts.at(-1)).toEqual({ url: '/api/subjects/psychology', body: { active: true } }))
     expect(await screen.findByText('4. Where to start in Software engineering')).toBeTruthy()
     // Psychology welcomes you itself, the first time you switch to it.
     expect(screen.queryByText('Research methods')).toBeNull()
@@ -124,6 +160,7 @@ describe('Welcome', () => {
 
   it('asks about you before you start', async () => {
     show()
+    await choose('Software engineering')
     expect(await screen.findByText('3. About you')).toBeTruthy()
     expect(screen.getByLabelText('About you')).toBeTruthy()
     expect(screen.queryByText(/Your strength/)).toBeNull() // no one learner's background in the page

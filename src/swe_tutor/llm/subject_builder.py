@@ -465,7 +465,7 @@ def discard(folder: Path) -> None:
 def add(db: Session, folder: Path, curriculum_dir: Path, data_dir: Path) -> dict[str, Any]:
     """Move a checked draft into your subjects, sync it and start studying it."""
     from swe_tutor.curriculum.loader import read_tracks, sync_to_db
-    from swe_tutor.db.settings_store import get_setting, set_setting
+    from swe_tutor.db.settings_store import set_setting
 
     _ready(folder)
     problems = check_subject(folder, curriculum_dir, data_dir)
@@ -479,7 +479,7 @@ def add(db: Session, folder: Path, curriculum_dir: Path, data_dir: Path) -> dict
     _status_path(folder).unlink()
     shutil.move(str(folder), str(target))
     counts = sync_to_db(db, read_tracks(curriculum_dir, additions=data_dir / "added-topics.yaml"))
-    active = list(get_setting(db, "active_subjects") or [subjects.SWE_ID])
+    active = subjects.active(db)
     if folder.name not in active:
         set_setting(db, "active_subjects", [*active, folder.name])
     return {"id": folder.name, **counts}

@@ -12,6 +12,7 @@ from sqlalchemy.orm.session import make_transient_to_detached
 
 from swe_tutor.curriculum.subjects import SWE_ID
 from swe_tutor.db.models import Prerequisite, Setting, Topic, Track
+from swe_tutor.db.settings_store import DEFAULTS
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,7 @@ def load_graph(db: Session, subject: str | None = None) -> Graph:
     topics, tracks, prerequisites = _curriculum(db)
     keys = ("shelved_tracks", "parked_topics", "active_subjects", "subject_weights")
     chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
-    studying = set(chosen.get("active_subjects") or [SWE_ID])
+    studying = set(chosen.get("active_subjects", DEFAULTS["active_subjects"]) or [])
     subject = subject or scope.requested()
     if subject in studying:
         studying = {subject}

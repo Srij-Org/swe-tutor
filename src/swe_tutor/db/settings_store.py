@@ -80,8 +80,8 @@ DEFAULTS: dict[str, Any] = {
     # (engine/session.py choose_style).
     "strong_tracks": [],
     # The subjects you're studying (curriculum/subjects.py): the others' tracks are left alone, like
-    # shelved ones (engine/graph.py), and their pages hidden.
-    "active_subjects": ["swe"],
+    # shelved ones (engine/graph.py), and their pages hidden. Empty: a new install, before its Welcome page.
+    "active_subjects": [],
     # How much time each subject gets when you study several: {subject id: 0.5 a little, 1 balanced, 2 mostly}.
     "subject_weights": {},
     # The most Claude may cost in a month, across every subject.

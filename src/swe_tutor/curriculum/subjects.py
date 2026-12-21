@@ -237,10 +237,10 @@ def of_topic(db: Any, topic_id: str | None) -> str:
 
 
 def active(db: Any) -> list[str]:
-    """The subjects the learner is studying (the `active_subjects` setting)."""
+    """The subjects the learner is studying (the `active_subjects` setting): none until they choose."""
     from swe_tutor.db.settings_store import get_setting
 
-    return list(get_setting(db, "active_subjects") or [SWE_ID])
+    return list(get_setting(db, "active_subjects") or [])
 
 
 @lru_cache(maxsize=8)

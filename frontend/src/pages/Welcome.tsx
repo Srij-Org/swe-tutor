@@ -46,6 +46,8 @@ export function WelcomePage() {
   // it, your time for it and where to start.
   const { subject } = useCurrentSubject()
   const firstRun = !chosen.some((x) => x.onboarded)
+  // The ready-made subjects as equals, by name: none is the default.
+  const offered = [...(subjects.data?.subjects ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const starts = (subject?.starts ?? []).map((t) => ({ ...t, ...(START_NOTES[t.id] ?? { recommended: 'scratch' as Start, note: GENERAL_NOTE }) }))
   const [picked, setPicked] = useState<Record<string, Start>>({})
   const choice = (id: string) => picked[id] ?? starts.find((t) => t.id === id)?.recommended ?? 'scratch'
@@ -151,22 +153,19 @@ export function WelcomePage() {
         <SectionHeader
           icon={Library}
           title={`${n('subjects')}. What do you want to learn?`}
-          subtitle="Choose one or more. Each is a space of its own that you switch between at the top of the page; you start in the first, and each welcomes you when you first open it. Change this any time in Settings: nothing you learn is lost when you switch a subject off."
+          subtitle="Choose one or more, or have your own made. Each is a space of its own that you switch between at the top of the page; you start in the first you choose, and each welcomes you when you first open it. Change this any time in Settings: nothing you learn is lost when you switch a subject off."
         />
         <div className="mt-4 grid gap-3 sm:grid-cols-2" role="group" aria-label="Subjects to learn">
-          {(subjects.data?.subjects ?? []).map((x) => {
-            const last = x.active && chosen.length === 1
-            return (
+          {offered.map((x) => (
               <button
                 key={x.id}
                 type="button"
                 aria-pressed={x.active}
-                disabled={last || pick.isPending}
+                disabled={pick.isPending}
                 onClick={() => pick.mutate({ id: x.id, active: !x.active })}
                 className={clsx(
                   'flex items-start gap-3 border p-4 text-left transition-colors',
                   x.active ? 'border-accent bg-accent-soft' : 'border-border hover:bg-surface-2/60',
-                  last && 'cursor-default',
                 )}
               >
                 <span
@@ -181,8 +180,7 @@ export function WelcomePage() {
                   <span className="mt-1 block font-mono text-label text-faint">{plural(x.topics, 'topic')}</span>
                 </span>
               </button>
-            )
-          })}
+          ))}
           <Link
             to="/subjects/new?next=/welcome"
             className="flex items-start gap-3 border border-dashed border-border-strong p-4 text-left transition-colors hover:bg-surface-2/60"
@@ -198,20 +196,22 @@ export function WelcomePage() {
       </Card>
       )}
 
-      {settings.data && (
+      {settings.data && subject && (
         <div className="mt-6">
           <AboutYouCard
-            title={`${n('about')}. About you${subject && !firstRun ? ` for ${subject.name}` : ''}`}
+            key={subject.id}
+            title={`${n('about')}. About you${!firstRun ? ` for ${subject.name}` : ''}`}
             profile={settings.data.settings.learner_profile}
             strong={settings.data.settings.strong_tracks}
           />
         </div>
       )}
 
+      {subject && (
       <Card className="mt-6">
         <SectionHeader
           icon={Compass}
-          title={`${n('start')}. Where to start${subject && chosen.length > 1 ? ` in ${subject.name}` : ''}`}
+          title={`${n('start')}. Where to start${chosen.length > 1 ? ` in ${subject.name}` : ''}`}
           subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
         />
         <div className="mt-4 space-y-4">
@@ -263,6 +263,7 @@ export function WelcomePage() {
         </p>
         {(begin.error ?? hours.error) && <div className="mt-3"><ErrorBox error={begin.error ?? hours.error} /></div>}
       </Card>
+      )}
     </div>
   )
 }

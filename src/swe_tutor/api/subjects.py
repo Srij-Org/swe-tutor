@@ -10,10 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.subjects import ACCENTS, SWE_ID
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import ReviewUnit, Setting, Subject, Topic, Track
-from swe_tutor.db.settings_store import get_setting, set_setting
+from swe_tutor.db.settings_store import DEFAULTS, get_setting, set_setting
 from swe_tutor.llm import subject_builder as builder
 
 router = APIRouter()
@@ -41,7 +42,7 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
     # Every setting this needs in one query: software engineering's own are the plain rows.
     keys = ("active_subjects", "subject_settings", "shelved_tracks", "accent", "onboarded")
     stored = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
-    active = list(stored.get("active_subjects") or [SWE_ID])
+    active = list(stored.get("active_subjects", DEFAULTS["active_subjects"]) or [])
     own = {**(stored.get("subject_settings") or {}),
            SWE_ID: {k: stored[k] for k in ("accent", "onboarded") if k in stored}}
     due = dict(
@@ -100,6 +101,13 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
+def _set_up(db: Session) -> bool:
+    """Whether you've been through a subject's welcome: until then a choice can be undone, leaving none."""
+    own = get_setting(db, "subject_settings") or {}
+    row = db.get(Setting, "onboarded")  # software engineering's own is the plain row
+    return bool(row and row.value) or any(s.get("onboarded") for s in own.values())
+
+
 class ActiveBody(BaseModel):
     active: bool
 
@@ -109,10 +117,10 @@ def set_active(subject_id: str, body: ActiveBody, db: Session = Depends(get_db))
     """Start or stop studying a subject. Stopping keeps everything you learned: its reviews wait."""
     if db.get(Subject, subject_id) is None:
         raise builder.DraftError("No such subject")
-    active = [s for s in get_setting(db, "active_subjects") or [SWE_ID] if s != subject_id]
+    active = [s for s in subjects.active(db) if s != subject_id]
     if body.active:
         active.append(subject_id)
-    if not active:
+    if not active and _set_up(db):
         raise builder.DraftError("Keep at least one subject to study")
     set_setting(db, "active_subjects", active)
     db.commit()

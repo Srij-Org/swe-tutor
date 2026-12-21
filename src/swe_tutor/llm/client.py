@@ -20,7 +20,7 @@ from typing import Any, TypeVar
 
 import anthropic
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, null, select
 
 from swe_tutor import scope
 from swe_tutor.config import get_settings
@@ -340,7 +340,7 @@ class LLM:
                 cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
                 ok=not error,
                 error=error[:2000],
-                subject_id=_call_subject.get(),
+                subject_id=_call_subject.get() or null(),  # a plain None would take the column's default, SWE
                 duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
             )
         )
