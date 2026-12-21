@@ -1,7 +1,7 @@
 # Curriculum format
 
 What the tutor teaches lives in this folder as YAML files. You can edit them by hand; the app reads
-them on every start. In plain terms: a **subject** is what you're learning (software engineering,
+them on every start. In plain terms: a **subject** is what you're learning (mathematics,
 psychology), a **track** is one area of it, a **topic** is one thing to learn in a track, a
 **level** (1-5) is how deep, and a **prerequisite** is a topic that must come first.
 
@@ -32,7 +32,7 @@ folder, `data/subjects/<id>/`. A learner's subject that doesn't load is left out
 id: psychology            # unique; track and topic ids must be unique across all subjects too
 name: Psychology
 description: How minds work, and how we know.
-style: theory             # theory (nothing to run) or hands-on (code and checked maths)
+style: theory             # theory (cases and evidence), problems (maths, physics) or hands-on (code that runs)
 field: psychology         # as in "a personal psychology tutor" in every prompt (default: the name)
 goal: I want to understand psychology well.   # used when the learner hasn't described themselves
 starts: [psy-methods]     # tracks offered as a first step
@@ -40,10 +40,14 @@ features: []              # pages only this subject uses: interviews, codebases,
 order: 1
 ```
 
-Optional: `explain` (how to explain ideas to its learner), `ladder` (five lines describing L1-L5
+Optional: `resources` (where good sources are found, for the resource finder), `accent` (its colour,
+one of `subjects.ACCENTS`; without one it gets the next free colour), `explain` (how to explain ideas to its learner), `ladder` (five lines describing L1-L5
 for the writers and graders) and `levels` (what each level means for a topic, with `{name}`).
 A theory subject's defaults are Recall, Explain, Apply to a case, Analyse the evidence and Evaluate;
-its topics have no code (`language: none`) unless a track or topic names a language.
+a problems subject's are Recall, Explain, Solve, Analyse and Prove. Neither's topics have code
+(`language: none`) unless a track or topic names a language.
+
+No subject is on in a new install: `active_subjects` starts empty and the Welcome page fills it.
 
 Which subjects the learner studies is the `active_subjects` setting: the other subjects' tracks are
 left out of sessions (`engine/graph.py` `idle`), and software engineering's coding, build and
@@ -61,6 +65,18 @@ position, answering the strongest objection). A track with calculations says `pr
 misconceptions, ask for a prediction before a classic study's result, and list their `findings`
 with how well each holds up (well established, mixed, contested, didn't replicate). Why: see
 docs/research/theory-learning.md.
+
+### Problems subjects
+
+A problems subject (`style: problems`, such as `subjects/mathematics/`) is learned on paper, with no
+code: `mcq`, `numeric`, `two_tier` and `short` at L1-L2, `numeric` and `scenario` (a problem with the
+method shown) at L3, `critique` (find where an argument first goes wrong) at L4 and `argue` (a full
+proof) at L5. A track says `practice: numbers` when it mostly calculates or `practice: proofs` when
+it's mostly argument, which puts written reasoning before numbers. `numeric` answers are one number or
+expression (`runner/numeric.py`), never a set, vector, matrix or equation. All its tracks count as
+maths (`subjects.is_maths`): notation, the maths keyboard and the phone's rules.
+
+### Misconceptions
 
 A subject may ship a `misconceptions.yaml`: the wrong beliefs most people bring to its topics.
 

@@ -109,8 +109,9 @@ it, just create a new one and paste that in (**Settings → Claude API → Use a
 
 Still on the welcome page:
 
-1. **What do you want to learn?** Click the subjects you want: software engineering, psychology, or
-   both. Want something else (astronomy, music theory, the history of Rome)? Click **Something
+1. **What do you want to learn?** Nothing is chosen for you. Click the subjects you want:
+   mathematics, psychology, software engineering, or several. You start in the first one you
+   click, and each shows only its own things. Want something else (astronomy, music theory, the history of Rome)? Click **Something
    else**, say what and how deep, and Claude drafts it in about two minutes (about $0.35 to $0.75
    of credit, or nothing extra with your Claude subscription). You check the list of topics, take
    out what you don't want, and add it. [docs/SUBJECTS.md](docs/SUBJECTS.md) says more.

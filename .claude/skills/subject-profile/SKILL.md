@@ -7,7 +7,7 @@ description: Write a new subject for the tutor (anything beyond software enginee
 
 You write a whole subject's map: what the app teaches from. Lessons and questions are written later
 by the app, topic by topic, so the map's quality decides everything after it. The format is in
-`curriculum/README.md` ("Subjects", "Theory subjects", "A track"): read it first, every time. The
+`curriculum/README.md` ("Subjects", "Theory subjects", "Problems subjects", "A track"): read it first, every time. The
 built-in psychology subject (`curriculum/subjects/psychology/`) is the worked example: match its
 shape and its care.
 
@@ -29,14 +29,15 @@ Arguments: what to learn (add), or `update <id>` (change one you made).
    textbook cover (OpenStax, a standard syllabus, a professional body's guidelines, such as APA's
    for psychology), plus what the user asked for. Use web search when you have it. Include how the
    field knows what it knows (methods, evidence, measurement): judging claims is part of the subject.
-3. **Write `subject.yaml`**: `style: theory` unless answers can be run or calculated and checked
-   (then `hands-on`); `field` (as in "a personal <field> tutor"); a first-person `goal`; `starts`
+3. **Write `subject.yaml`**: `style: theory`, `problems` when it's learned by working problems and
+   proofs on paper (maths, physics), or `hands-on` when it's writing code that runs; `field` (as in "a personal <field> tutor"); a first-person `goal`; `starts`
    (1-3 beginner tracks); `features: []`; `order: 10`.
 4. **Write `tracks/NN-<id>.yaml`**, foundations first. Topics are one idea or a closely linked group,
    teachable in one or two short lessons; prerequisites are only the earlier topics a topic can't be
    understood without (`id@1` knows the terms, `id@2` can explain it); most need one or two; starting
    topics none. `target_level` 2-4 (3 is apply-to-a-case, the usual). `concepts:` are 3-6 key terms
-   each. A track with calculations says `practice: numbers`.
+   each. A track with calculations says `practice: numbers`; one that's mostly proof, `practice: proofs`
+   (`curriculum/subjects/mathematics/` is the worked example of a `problems` subject).
 5. **Write `concepts.yaml`**: big ideas that cut across topics; every topic in at least one.
 6. **Write `contrasts.yaml`**: ideas learners confuse (similar terms, rival theories), one pair per
    anchor topic, 2-3 labels each. Aim for one per 3-5 topics.
