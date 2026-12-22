@@ -60,10 +60,12 @@ def pending(db: Session, scope: str | None = None) -> bool:
 
 def recently_collected(db: Session) -> dict[str, Any] | None:
     """What the last stock-up added, if it was collected within the last day."""
-    row = db.scalars(select(LLMBatch).where(LLMBatch.status == "collected").order_by(LLMBatch.collected_at.desc())).first()
-    if row is None or row.collected_at is None or row.collected_at < datetime.now(UTC) - timedelta(days=1):
-        return None
-    if not (row.result.get("items") or row.result.get("lessons")):
+    row = db.execute(
+        select(LLMBatch.collected_at, LLMBatch.result)
+        .where(LLMBatch.status == "collected", LLMBatch.collected_at >= datetime.now(UTC) - timedelta(days=1))
+        .order_by(LLMBatch.collected_at.desc()).limit(1)
+    ).first()
+    if row is None or not (row.result.get("items") or row.result.get("lessons")):
         return None
     return {"items": row.result.get("items", 0), "lessons": row.result.get("lessons", 0),
             "collected_at": row.collected_at.isoformat()}

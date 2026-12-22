@@ -62,6 +62,8 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
     (which redoes only what the phone changed).
   - What doesn't change is read once and kept in the app: the curriculum's topics
     (`engine/graph.py`), the question bank's wording (`llm/generate.load_bank`), past study days.
+  - What several parts of one job need is read once and passed on: planning a session asks what you
+    know in five places (`mastery.mastery_map`).
   - During a session the topic note is rewritten after each answer; Mistakes and the dashboard every
     five minutes and when the session ends.
   - `tests/test_egress_budget.py` replays a day (`db/egress.py`) and fails when it reads too much.

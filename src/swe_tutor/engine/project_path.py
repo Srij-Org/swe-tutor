@@ -27,9 +27,10 @@ def _requirement(spec: str) -> tuple[str, int]:
     return topic, int(level or 1)
 
 
-def path_status(db: Session, graph: Graph, curriculum_dir: Path) -> list[dict[str, Any]]:
+def path_status(db: Session, graph: Graph, curriculum_dir: Path,
+                edges: dict[str, int] | None = None) -> list[dict[str, Any]]:
     """Each path project with its state: done, active, available (startable) or locked."""
-    edges = mastery.topic_edges(db)
+    edges = mastery.topic_edges(db) if edges is None else edges
     rows = {p.title: p for p in db.scalars(select(Project))}
     specs = load(curriculum_dir)
     titles = {s["key"]: s["title"] for s in specs}

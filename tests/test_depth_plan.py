@@ -134,7 +134,7 @@ def test_keep_going_skips_the_coding_block_already_done_today(db, graph, monkeyp
     monkeypatch.setattr(
         sess,
         "coding_block",
-        lambda db, graph: [{"type": "coding", "topic_id": "py-loops", "level": 2, "stage": "predict"}],
+        lambda db, graph, edges: [{"type": "coding", "topic_id": "py-loops", "level": 2, "stage": "predict"}],
     )
     assert any(st["type"] == "coding" for st in sess.plan_daily(db, graph))
     assert not any(st["type"] == "coding" for st in sess.plan_daily(db, graph, coding=False))
