@@ -7,12 +7,14 @@ import json
 import os
 import stat
 import sys
+from contextvars import copy_context
 from types import SimpleNamespace
 
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from swe_tutor import scope
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import init_engine, session_scope
 from swe_tutor.db.models import LLMCall
@@ -136,6 +138,16 @@ def test_a_conversation_is_one_transcript_and_a_stream_arrives_in_pieces(cli):
     for turn in ("<user>\nHi\n</user>", "<assistant>\nHello!\n</assistant>", "<user>\nExplain TCP.\n</user>"):
         assert turn in first["stdin"]
     assert "stream-json" in second["args"] and "--include-partial-messages" in second["args"]
+
+
+def test_a_streamed_reply_is_logged_under_its_subject(cli):
+    """Each piece is asked for in a context of its own, as the server does."""
+    with scope.use("psychology"):
+        pieces = llm.stream("tutor", "You tutor.", [{"role": "user", "content": "Explain memory."}])
+        while copy_context().run(next, pieces, None):
+            pass
+    with session_scope() as db:
+        assert db.scalars(select(LLMCall.subject_id)).all() == ["psychology"]
 
 
 def test_at_the_usage_limit_it_uses_api_credits_when_allowed_and_waits_a_while(cli, monkeypatch):
