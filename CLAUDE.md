@@ -51,8 +51,10 @@ for the phone). Frontend uses pnpm.
   the header yourself; queries that bypass the graph filter by `graph.studying()`/`in_scope`, or
   `subject_id` on sessions and LLM calls. A setting each subject has its own of goes in
   `settings_store.PER_SUBJECT` (read and written through `get_setting`/`set_setting` as usual).
-- What a level needs besides right answers (practice, written, applied, every key concept) is
-  `engine/gates.py`; anything that adds mastery evidence passes `gates=`/`needs=`, and
+- Anything that adds mastery evidence goes through `engine/award.py` (`answer`, `record`, `credit`, `place`;
+  `revise`/`settle` for a mark changed later), never `mastery.record_direct` directly: it applies what a level
+  needs besides right answers (`engine/gates.py`), the later-day rule and the reviews, and the replay of past
+  answers (`rescore.replay_all`) uses it too, each held to the rules of its day (a new rule gets a start date).
   `Mastery.covered` is deferred (read it through `mastery.with_concepts`).
 - **Nothing is on until the learner chooses it** (`active_subjects` starts `[]`), and a subject shows only
   its own things. Anything only some subjects use asks `subjects.features(db)` / `useFeatures()`, never

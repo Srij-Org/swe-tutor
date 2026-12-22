@@ -49,6 +49,7 @@ from swe_tutor.db.models import (
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import (
+    award,
     diagnostic,
     difficulty,
     gates,
@@ -64,7 +65,7 @@ from swe_tutor.engine import (
     stats,
 )
 from swe_tutor.engine import notes as learner_notes
-from swe_tutor.engine.frontier import compute_frontier, holds_interview_credit, pick_spaced
+from swe_tutor.engine.frontier import compute_frontier, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, open_book, prompts, tutor
 from swe_tutor.llm.client import llm
@@ -1389,9 +1390,7 @@ def _after_testout(db: Session, s: StudySession, graph: Graph, step: dict, attem
     ).all()
     if len(answered) < TESTOUT_QUESTIONS:
         return {"passed": None, "level": level, "remaining": TESTOUT_QUESTIONS - len(answered)}
-    for lvl in range(1, level + 1):
-        mastery.infer_known(db, topic_id, lvl, learned_as="learned")
-        scheduler.ensure_unit(db, topic_id, lvl)
+    award.place(db, topic_id, level, learned_as="learned")
     state["queue"] = queue
     _save(s, state)
     return {"passed": True, "level": level}
@@ -2118,9 +2117,9 @@ def level_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
     ):
         return None
     topic_id, level = step["topic_id"], step["level"]
-    flagged, needs = _gates(db, graph, step["type"], topic_id, level)
+    waits, needs = award.rules(db, graph, topic_id, level)
     return mastery.right_to_learn(db.get(mastery.Mastery, (topic_id, level)), level,
-                                  needs=needs.get(level, mastery.NO_GATE), hard=flagged)
+                                  needs=needs.get(level, mastery.NO_GATE), hard=waits)
 
 
 # The families a session's remaining steps are summed up in ("what's next").
@@ -2545,39 +2544,11 @@ def regrade(db: Session, attempt: Attempt, previous: float) -> dict[str, Any] | 
 
 
 def _regrade_earlier(db: Session, attempt: Attempt, previous: float) -> None:
-    """An earlier answer marked again: its evidence at its level is swapped for the new mark's, at the
-    weight it counted for (hints, a lesson's check...: mastery.attempt_evidence), and the level's learned
-    state, written-answer gate and review follow. A mark raised out of a miss also undoes what the miss
-    set off (rescore.undo_miss_effects). Its streak and the credit it lent other levels and topics stay
-    as they were: answers since have moved them."""
+    """An earlier answer marked again: its level is put right (award.revise), and a mark raised out of a
+    miss also undoes what the miss set off (rescore.undo_miss_effects)."""
     from swe_tutor.engine import rescore
 
-    item = attempt.item
-    topic_id, level = item.topic_id, item.level
-
-    def evidence(score: float) -> mastery.Evidence:
-        return mastery.attempt_evidence(score, confidence=attempt.confidence, hints_used=attempt.hints_used,
-                                        assisted=attempt.assisted, dont_know=attempt.dont_know,
-                                        context=attempt.context, kind=item.kind, concept=gates.concept_of(graph, item))
-
-    graph = load_graph(db)
-    was, now = evidence(previous), evidence(attempt.score)
-    mastery.with_concepts(db, [topic_id])
-    row = mastery.get_or_create(db, topic_id, level)
-    before = mastery.is_mastered(row)
-    row.alpha = max(1.0, row.alpha - was.weight * was.score + now.weight * now.score)
-    row.beta = max(1.0, row.beta - was.weight * (1 - was.score) + now.weight * (1 - now.score))
-    mastery.show(db, topic_id, level, now)
-    needs = _gates(db, graph, attempt.context, topic_id, level)[1].get(level)
-    if not before and needs is not None and needs.missing(row):
-        mastery.hold_below_line(row)  # still needs a written answer right, or a concept
-    after = mastery.is_mastered(row)
-    if after != before and attempt.context != "diagnostic":
-        mastery.record_event(db, topic_id, level, "learned" if after else "lost")
-        if after:
-            scheduler.ensure_unit(db, topic_id, level)
-        else:
-            scheduler.drop_unit(db, topic_id, level)
+    award.revise(db, load_graph(db), attempt, previous)
     if attempt.score > previous and attempt.score >= mastery.PARTLY_SCORE:
         rescore.undo_miss_effects(db, [attempt])
     db.flush()
@@ -2615,14 +2586,37 @@ REVEAL_KEYS = (
 )
 
 
-def _gates(db: Session, graph: Graph, step_type: str, topic_id: str, level: int) -> tuple[bool, dict[int, mastery.Gate]]:
-    """What a level needs besides right answers (mastery.record_direct): whether it's hard
-    (confirmed on a later day), and what it and the levels below still have to show (gates.py;
-    nothing in a diagnostic, which places you). Shared by the answer and the countdown shown
-    before it (`level_progress`), so they never disagree."""
-    if step_type == "diagnostic":
-        return False, {}
-    return hard.is_hard(db, topic_id, level) is not None, gates.up_to(graph, topic_id, level)
+def _rate_reviews(db: Session, s: StudySession, step: dict, item: Item, attempt: Attempt) -> str | None:
+    """Rate the reviews an answer settles, and return when its level's next one is due. Done before the
+    answer moves its level (award.answer): one that loses it drops its review, and the miss has to be in
+    the log first."""
+    # A contrast stands in for the reviews of every topic in its pair: it rates them all.
+    targets = [tuple(u) for u in step.get("units") or []] or [(item.topic_id, item.level)]
+    due = None
+    for unit in (db.get(ReviewUnit, t) for t in targets):
+        if unit is None:
+            continue
+        # What the schedule expected, kept to compare with what happened (predicted vs actual recall).
+        if "predicted_recall" not in (attempt.feedback or {}):
+            attempt.feedback = {**(attempt.feedback or {}), "predicted_recall": round(scheduler.retrievability(unit), 3)}
+        rating = scheduler.rating_for(
+            attempt.score,
+            confidence=attempt.confidence,
+            hints_used=attempt.hints_used,
+            assisted=attempt.assisted,
+            slow=_slow(item, attempt.duration_ms),
+            kind=item.kind,
+        )
+        scheduler.review(db, unit, rating)
+        due = scheduler._as_utc(unit.due).isoformat()
+    if step.get("contrast"):
+        from swe_tutor.db.settings_store import set_setting
+
+        set_setting(db, "contrast_log", {**(get_setting(db, "contrast_log") or {}),
+                                         step["contrast"]: scheduler.now_utc().isoformat()})
+    elif attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review" and step.get("phone"):
+        _requeue_review(s, step)  # the Mac's missed reviews are re-tested instead (_queue_retest)
+    return due
 
 
 def apply_learning(
@@ -2633,41 +2627,21 @@ def apply_learning(
     topic_id, level = item.topic_id, item.level
     if step["type"] == "pretest":
         return {"mastery": None, "newly_mastered": False, "knocked_out": []}  # before learning: no evidence
-    before = mastery.is_mastered(db.get(mastery.Mastery, (topic_id, level)))
-    ev = mastery.attempt_evidence(
-        attempt.score,
-        confidence=attempt.confidence,
-        hints_used=attempt.hints_used,
-        assisted=attempt.assisted,
-        dont_know=attempt.dont_know,
-        context=attempt.context,
-        kind=item.kind,
-        concept=gates.concept_of(graph, item),
-    )
-    hold = s.kind == "interview" and holds_interview_credit(graph, mastery.topic_edges(db), topic_id)
-    flagged, needs = _gates(db, graph, step["type"], topic_id, level)
-    gate = needs.get(level, mastery.NO_GATE)
-    new_concept = ev.concept in gate.concepts_left(mastery.with_concepts(db, [topic_id]).get((topic_id, level)))
-    if new_concept:  # progress through the level: it doesn't count toward its caps (pace.py, _after_practice)
+    next_review = _rate_reviews(db, s, step, item, attempt) if step["type"] in ("review", "remediation", "recall") else None
+    won = award.answer(db, graph, item, attempt, interview=s.kind == "interview")
+    row, after = won.row, mastery.is_mastered(won.row)
+    if won.new_concept:  # progress through the level: it doesn't count toward its caps (pace.py, _after_practice)
         attempt.feedback = {**(attempt.feedback or {}), "new_concept": True}
-    row = mastery.record_direct(db, topic_id, level, ev, hold=hold, confirm_next_day=flagged,
-                                gates=needs, learned_as="inferred" if step["type"] == "diagnostic" else "learned")
     if step.get("misconception"):
         showed_one = bool((attempt.feedback or {}).get("misconceptions"))
         misconceptions.record_check(db, step["misconception"], attempt.score, showed_one)
-    for edge in graph.prereqs.get(topic_id, []):
-        mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight,
-                                    gates.gate(graph, edge.prereq_id, edge.required_level))
-    if item.repo_id is not None and step["type"] != "diagnostic":
-        from swe_tutor.engine import codebase
-
-        codebase.concept_evidence(db, graph, item, attempt, ev)  # the curriculum topics it shows, at full weight
-    after = mastery.is_mastered(row)
     effects: dict[str, Any] = {
         "mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": after},
-        "newly_mastered": after and not before,
+        "newly_mastered": won.newly,
         "knocked_out": [],
     }
+    if next_review:
+        effects["next_review"] = next_review
 
     if step["type"] == "diagnostic":
         # A right answer you marked as a guess doesn't show you know it: on a multiple-choice
@@ -2678,40 +2652,11 @@ def apply_learning(
         # A right answer that could be a guess settles only its own topic (diagnostic.settles_chain).
         inferred = diagnostic.record_result(graph, d, topic_id, correct, chain=diagnostic.settles_chain(item.kind))
         for t, lvl in inferred:
-            mastery.infer_known(db, t, lvl)
-            for l2 in range(1, lvl + 1):
-                scheduler.ensure_unit(db, t, l2)
+            award.place(db, t, lvl)
         state["diagnostic"] = d
         _save(s, state)
         effects["diagnostic"] = diagnostic.summary(graph, d)
         return effects
-
-    if step["type"] in ("review", "remediation", "recall"):
-        # A contrast stands in for the reviews of every topic in its pair: it rates them all.
-        targets = [tuple(u) for u in step.get("units") or []] or [(topic_id, level)]
-        for unit in (db.get(ReviewUnit, t) for t in targets):
-            if unit is None:
-                continue
-            # What the schedule expected, kept to compare with what happened (predicted vs actual recall).
-            if "predicted_recall" not in (attempt.feedback or {}):
-                attempt.feedback = {**(attempt.feedback or {}), "predicted_recall": round(scheduler.retrievability(unit), 3)}
-            rating = scheduler.rating_for(
-                attempt.score,
-                confidence=attempt.confidence,
-                hints_used=attempt.hints_used,
-                assisted=attempt.assisted,
-                slow=_slow(item, attempt.duration_ms),
-                kind=item.kind,
-            )
-            scheduler.review(db, unit, rating)
-            effects["next_review"] = scheduler._as_utc(unit.due).isoformat()
-        if step.get("contrast"):
-            from swe_tutor.db.settings_store import set_setting
-
-            set_setting(db, "contrast_log", {**(get_setting(db, "contrast_log") or {}),
-                                             step["contrast"]: scheduler.now_utc().isoformat()})
-        elif attempt.score < mastery.FORGOTTEN_BELOW and step["type"] == "review" and step.get("phone"):
-            _requeue_review(s, step)  # the Mac's missed reviews are re-tested instead (_queue_retest)
 
     if attempt.score >= mastery.CORRECT_SCORE and step["type"] in (
         "review",
@@ -2733,7 +2678,7 @@ def apply_learning(
         # A hard level right for today can't be learned until a later day: practising it more is waste.
         done = after or mastery.confirming_today(row)
         _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed,
-                        new_concept=new_concept)
+                        new_concept=won.new_concept)
     if step["type"] == "check":
         effects["pretest_skipped"] = _after_check(db, s, graph, step, attempt, after)
     if step["type"] == "build":
@@ -2742,17 +2687,6 @@ def apply_learning(
         effects["testout"] = _after_testout(db, s, graph, step, attempt)
     if item.kind == "delegate":
         _change_it_yourself(s, topic_id, level)
-
-    if after:
-        for lvl in range(1, level + 1):
-            if mastery.is_mastered(db.get(mastery.Mastery, (topic_id, lvl))):
-                scheduler.ensure_unit(db, topic_id, lvl)
-        if flagged and not before:  # a hard level just learned: its first review comes early
-            unit = db.get(ReviewUnit, (topic_id, level))
-            if unit is not None:
-                unit.due = min(scheduler._as_utc(unit.due), scheduler.now_utc() + hard.FIRST_REVIEW)
-    elif before and attempt.context != "diagnostic":
-        scheduler.drop_unit(db, topic_id, level)  # lost: back to learning it, not more reviews
     return effects
 
 
@@ -2866,16 +2800,22 @@ def _after_build(db: Session, graph: Graph, step: dict, attempt: Attempt) -> Non
     learned levels later, whatever the result."""
     from swe_tutor.db.settings_store import set_setting
 
-    if attempt.score >= mastery.CORRECT_SCORE:
-        ev = mastery.attempt_evidence(
-            attempt.score, confidence=attempt.confidence, hints_used=attempt.hints_used, assisted=attempt.assisted
-        )
-        edges = mastery.topic_edges(db)
-        for t in step["topics"]:
-            if t != step["topic_id"] and edges.get(t):
-                mastery.credit_prerequisite(db, t, edges[t], ev, 1.0, gates.gate(graph, t, edges[t]))
-                scheduler.knock_out_prerequisites(db, graph, t, level=edges[t] + 1)
+    for t, edge in credit_build(db, graph, step, attempt):
+        scheduler.knock_out_prerequisites(db, graph, t, level=edge + 1)
     set_setting(db, "learned_at_last_build", len(learned_levels(db, graph)))
+
+
+def credit_build(db: Session, graph: Graph, step: dict, attempt: Attempt, at: datetime | None = None) -> list[tuple[str, int]]:
+    """Credit a build that works to the other topics in it, each at the level you've reached (at: when it
+    was answered, in a replay). Returns the (topic, level) ones credited."""
+    if attempt.score < mastery.CORRECT_SCORE:
+        return []
+    ev = award.evidence_of(graph, attempt.item, attempt)
+    edges = mastery.topic_edges(db)
+    others = [(t, edges[t]) for t in step["topics"] if t != step["topic_id"] and edges.get(t)]
+    for t, edge in others:
+        award.credit(db, graph, t, edge, ev, 1.0, at=at)
+    return others
 
 
 def _after_check(db: Session, s: StudySession, graph: Graph, step: dict, attempt: Attempt, mastered: bool) -> bool:
@@ -2958,8 +2898,7 @@ def _submit_explanation(
     feedback = result.model_dump()
     db.add(Explanation(topic_id=topic.id, level=level, text=text, score=result.score, feedback=feedback))
     # A good explanation is evidence of understanding at the level it was asked for.
-    row = mastery.record_direct(db, topic.id, level, mastery.Evidence(result.score, 1.0),
-                                gates=gates.up_to(graph, topic.id, level))
+    won = award.record(db, graph, topic.id, level, award.explained(result.score))
     state = _state(s)
     state.setdefault("history", []).append({**step, "score": result.score})
     state["current"] = {**step, "answered": True}
@@ -2969,8 +2908,8 @@ def _submit_explanation(
     return {
         "score": result.score,
         "feedback": feedback,
-        "mastery": {"level": level, "p": round(mastery.mean(row), 3), "mastered": mastery.is_mastered(row)},
-        "newly_mastered": False,
+        "mastery": {"level": level, "p": round(mastery.mean(won.row), 3), "mastered": mastery.is_mastered(won.row)},
+        "newly_mastered": won.newly,
         "knocked_out": [],
     }
 

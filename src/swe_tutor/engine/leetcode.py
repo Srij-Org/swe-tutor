@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import LeetCodeProblem, LeetCodeSubmission
-from swe_tutor.engine import gates, mastery, scheduler
+from swe_tutor.engine import award, scheduler
 from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import prompts
@@ -27,6 +27,7 @@ from swe_tutor.llm.schemas import GradeResult
 # The reach on its topic each difficulty needs before a problem opens.
 UNLOCK_AT = {"Easy": 1, "Medium": 2, "Hard": 3}
 ORDER = {"Easy": 0, "Medium": 1, "Hard": 2}
+LEVEL = 3  # what a solution shows: applying the pattern
 DIFFICULTY = {"E": "Easy", "M": "Medium", "H": "Hard"}
 
 
@@ -163,8 +164,7 @@ def submit_solution(db: Session, slug: str, code: str, minutes: int | None, used
                              submitted_at=p.solved_at)
     db.add(sub)
     if p.topic_id:
-        ev = mastery.attempt_evidence(score, hints_used=1 if used_help else 0, context="practice", kind="code")
-        mastery.record_direct(db, p.topic_id, 3, ev, gates=gates.up_to(load_graph(db), p.topic_id, 3))
+        award.record(db, load_graph(db), p.topic_id, LEVEL, award.solved(score, used_help))
     db.flush()
     return {"review": p.review, "next_resolve": card.due.isoformat(), "submission_id": sub.id}
 

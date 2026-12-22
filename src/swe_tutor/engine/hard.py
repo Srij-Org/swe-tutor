@@ -15,7 +15,7 @@ Interview drill topics and codebase topics follow their own rules and are never 
 """
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from fsrs import Rating
 from sqlalchemy import func, select
@@ -30,6 +30,7 @@ HARD_ANSWERS = 12  # about two sessions' practice without it settling
 HARD_LAPSES = 3
 FIRST_REVIEW = timedelta(days=1)
 DISMISSED = "hard_dismissed"
+SINCE = datetime(2026, 12, 1, tzinfo=UTC)  # when hard levels began to wait for a later day (a replay goes by it)
 
 
 @dataclass(frozen=True)
@@ -90,10 +91,11 @@ def levels(db: Session, topic_id: str | None = None) -> dict[tuple[str, int], Ha
     return found
 
 
-def is_hard(db: Session, topic_id: str, level: int) -> Hard | None:
-    """One level's flag, for an answer or a lesson (a few small queries)."""
+def is_hard(db: Session, topic_id: str, level: int, at: datetime | None = None) -> Hard | None:
+    """One level's flag, for an answer or a lesson (a few small queries). at: as it stood then, in a
+    replay (its lapses up to then)."""
     m = db.get(Mastery, (topic_id, level))
-    if m is None or not _eligible(topic_id):
+    if m is None or not _eligible(topic_id) or mastery.is_mastered(m):
         return None
     lapses = (
         db.scalar(
@@ -104,6 +106,7 @@ def is_hard(db: Session, topic_id: str, level: int) -> Hard | None:
                 ReviewLog.level == level,
                 ReviewLog.rating == int(Rating.Again),
                 ReviewLog.implicit.is_(False),
+                *([ReviewLog.reviewed_at <= at] if at is not None else []),
             )
         )
         or 0

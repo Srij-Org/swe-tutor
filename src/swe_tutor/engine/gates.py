@@ -15,6 +15,8 @@ or a test-out are placed, not learned here, so they don't wait for it; nor do in
 topics, which follow their own rules. Levels learned before these rules stay learned.
 """
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
@@ -25,6 +27,10 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import generate, quality
 from swe_tutor.llm.generate import kinds_for
 
+# When these came in: the answer you produce first, then the rest. A replay (award.rules) holds each answer
+# to the ones there were that day.
+WRITTEN_SINCE = datetime(2026, 12, 1, tzinfo=UTC)
+SINCE = datetime(2026, 12, 18, tzinfo=UTC)
 # Contexts that say nothing about a level (asked before the lesson, or beside it).
 NO_EVIDENCE = ("pretest", "lesson_help")
 
@@ -42,11 +48,6 @@ def gate(graph: Graph, topic_id: str, level: int) -> mastery.Gate:
         k in mastery.APPLIED_KINDS for k in kinds_for(topic.track_id, level, lab=topic.lab))
     return mastery.Gate(practice=True, written=bool(generate.written_kinds(graph, topic_id, level)), applied=applied,
                         concepts=concepts(topic))
-
-
-def up_to(graph: Graph, topic_id: str, level: int) -> dict[int, mastery.Gate]:
-    """The gates of levels 1..level, for mastery.record_direct."""
-    return {lv: gate(graph, topic_id, lv) for lv in range(1, level + 1)}
 
 
 def aimed(step: dict) -> bool:

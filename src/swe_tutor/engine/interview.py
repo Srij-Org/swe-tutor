@@ -27,12 +27,13 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import gates, key_terms, ladder
+from swe_tutor.engine import key_terms, ladder
 from swe_tutor.engine.frontier import path_to
 from swe_tutor.engine.graph import Graph
 
 if TYPE_CHECKING:
     from swe_tutor.db.models import Attempt, Item, StudySession
+    from swe_tutor.engine.award import Award
 
 ROUNDS = ("coding", "design", "knowledge")
 ROUND_NAMES = {"coding": "Coding", "design": "System design", "knowledge": "Role knowledge"}
@@ -1322,50 +1323,51 @@ def run_ai_round(db: Session, s: "StudySession", files: dict[str, str], own_test
 MAX_AI_RUNS = 40
 
 
-def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], item: "Item", attempt: "Attempt") -> dict[str, Any]:
-    """Mastery, the problem's own review schedule, the round's strictness, and (after a miss)
-    teaching: the lesson for the weakest topic behind it, then a fresh similar question."""
-    from swe_tutor.engine import mastery, scheduler
+def credit_answer(db: Session, graph: Graph, step: dict[str, Any], item: "Item", attempt: "Attempt",
+                  at: datetime | None = None) -> list[tuple[dict[str, Any], "Award"]]:
+    """Count a drill answer on every topic it's evidence for (`evidence`, and `technique_evidence` on the
+    ladder), each with what it did there. at: when it was answered, in a replay (rescore.replay_all)."""
+    from swe_tutor.engine import award, mastery
     from swe_tutor.engine.frontier import holds_interview_credit
 
-    effects: dict[str, Any] = {"mastery": None, "newly_mastered": False, "knocked_out": []}
-    content = evidence(graph, item, attempt)
-    evs = content + technique_evidence(graph, item, attempt, step)
-    attempt.feedback = {**(attempt.feedback or {}), "evidence": evs}
-    learned = []
     edges = mastery.topic_edges(db)  # what interview work may learn (frontier.holds_interview_credit)
     # Code written with the AI pair (AI-allowed rounds) says less about what you can do by hand, and so
     # does an answer with a guide beside it (the ladder's lower rungs): there the material counts half.
     paired = bool((attempt.feedback or {}).get("pair_used"))
     guided = step.get("rung") is not None and int(step["rung"]) <= 2 and not step.get("full")
-    for e in evs:
+    out = []
+    for e in evidence(graph, item, attempt) + technique_evidence(graph, item, attempt, step):
         ev = mastery.attempt_evidence(e["score"], confidence=attempt.confidence, hints_used=attempt.hints_used,
                                       assisted=attempt.assisted, dont_know=attempt.dont_know, context="practice",
                                       kind=item.kind)
-        needs = gates.up_to(graph, e["topic_id"], e["level"])
         if e.get("technique") or e.get("full"):
             pass  # what the ladder teaches, and what an AI round is about: counted in full
         elif (not e["primary"] and not step.get("repo")) or paired or guided:
             # (A codebase's own exchange counts on the concepts it shows at full weight, as its other
             # questions do: engine/codebase.py concept_evidence.)
             ev = replace(ev, weight=ev.weight * 0.5, can_unlearn=False)
-        before = mastery.is_mastered(db.get(mastery.Mastery, (e["topic_id"], e["level"])))
-        hold = holds_interview_credit(graph, edges, e["topic_id"])
-        row = mastery.record_direct(db, e["topic_id"], e["level"], ev, hold=hold, gates=needs)
-        for edge in graph.prereqs.get(e["topic_id"], []):
-            mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight,
-                                        gates.gate(graph, edge.prereq_id, edge.required_level))
-        after = mastery.is_mastered(row)
-        if after:
-            for lvl in range(1, e["level"] + 1):
-                if mastery.is_mastered(db.get(mastery.Mastery, (e["topic_id"], lvl))):
-                    scheduler.ensure_unit(db, e["topic_id"], lvl)
+        out.append((e, award.record(db, graph, e["topic_id"], e["level"], ev, prerequisites=True, at=at,
+                                    hold=holds_interview_credit(graph, edges, e["topic_id"]))))
+    return out
+
+
+def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], item: "Item", attempt: "Attempt") -> dict[str, Any]:
+    """Mastery, the problem's own review schedule, the round's strictness, and (after a miss)
+    teaching: the lesson for the weakest topic behind it, then a fresh similar question."""
+    from swe_tutor.engine import mastery, scheduler
+
+    effects: dict[str, Any] = {"mastery": None, "newly_mastered": False, "knocked_out": []}
+    credited = credit_answer(db, graph, step, item, attempt)
+    attempt.feedback = {**(attempt.feedback or {}), "evidence": [e for e, _ in credited]}
+    learned = []
+    for e, won in credited:
         if e["score"] >= mastery.CORRECT_SCORE:
             effects["knocked_out"] += scheduler.knock_out_prerequisites(db, graph, e["topic_id"], level=e["level"])
         if e["primary"]:
-            effects["mastery"] = {"level": e["level"], "p": round(mastery.mean(row), 3), "mastered": after}
-            effects["newly_mastered"] = after and not before
-        if after and not before:
+            effects["mastery"] = {"level": e["level"], "p": round(mastery.mean(won.row), 3),
+                                  "mastered": mastery.is_mastered(won.row)}
+            effects["newly_mastered"] = won.newly
+        if won.newly:
             learned.append({"topic_id": e["topic_id"], "level": e["level"], "name": graph.topics[e["topic_id"]].name})
     effects["learned"] = learned
 
@@ -1399,7 +1401,7 @@ def apply(db: Session, s: "StudySession", graph: Graph, step: dict[str, Any], it
         # (Never part-way through a question: the teaching waits for the end of the unit. A missed
         # key-term check is taught by its card and another of its checks: engine/key_terms.py. A
         # missed small question from "Break it down" shows its answer, and the design question follows.)
-        weakest = min(content, key=lambda e: e["score"])
+        weakest = min((e for e, _ in credited if not e.get("technique")), key=lambda e: e["score"])
         effects["teaching"] = _queue_teaching(db, s, graph, app, item, weakest, step)
     db.flush()
     return effects
