@@ -17,7 +17,7 @@ def offline(request, monkeypatch, tmp_path):
     history) that .env may point at."""
     from swe_tutor.config import get_settings
     from swe_tutor.engine.prepare import preparer
-    from swe_tutor.llm.client import llm
+    from swe_tutor.llm.client import _call_subject, llm
 
     monkeypatch.setenv("TUTOR_DATABASE_URL", "")
     monkeypatch.setenv("TUTOR_MODE", "local")
@@ -50,6 +50,7 @@ def offline(request, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop, "OBSIDIAN_CONFIG", tmp_path / "obsidian.json")  # not this computer's Obsidian
     get_settings.cache_clear()
     llm.reset()
+    _call_subject.set(None)  # not the subject of the last test's call
     preparer.reset()
     from swe_tutor.vault import notes
 
