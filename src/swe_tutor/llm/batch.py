@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.config import get_settings
+from swe_tutor.curriculum import subjects
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import LLMBatch
 from swe_tutor.db.settings_store import get_setting
@@ -221,6 +222,7 @@ def _collect(row_id: int, batch_id: str, deadline: float | None = None) -> bool:
         row = db.get(LLMBatch, row_id)
         meta = dict(row.requests)
         progress = dict(row.result or {})
+        subject_of = subjects.of_topics(db, {info["topic_id"] for info in meta.values()})
     done = set(progress.get("done", []))
     counts = {k: progress.get(k, 0) for k in ("items", "lessons", "errored")}
     counts["cost_usd"] = progress.get("cost_usd", 0.0)
@@ -244,7 +246,8 @@ def _collect(row_id: int, batch_id: str, deadline: float | None = None) -> bool:
                     log.info("unusable batch result %s: %s", result.custom_id, e)
                     counts["errored"] += 1
                 # Paid for either way: logged with what it stored and its place in the batch.
-                llm._log("batch", message.model, message, price_factor=BATCH_PRICE, db=db)
+                llm._log("batch", message.model, message, price_factor=BATCH_PRICE, db=db,
+                         subject=subject_of[info["topic_id"]])
                 counts["cost_usd"] += _price(message.model, message.usage) * BATCH_PRICE
             db.get(LLMBatch, row_id).result = {**counts, "cost_usd": round(counts["cost_usd"], 4), "done": sorted(done)}
             db.commit()  # keep write locks short: other threads write too

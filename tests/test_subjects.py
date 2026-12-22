@@ -88,6 +88,17 @@ def test_the_client_fills_in_the_subject_of_the_topic_a_call_is_about(db):
     assert "personal software-engineering tutor" in LLM._system(prompts.ITEM_WRITER)  # no topic: software engineering
 
 
+def test_many_topics_subjects_are_found_in_one_query(db):
+    from swe_tutor.db import metrics
+
+    topics = ["psy-science", "psy-ethics", "mth-sets", "py-functions", "no-longer-there"]
+    with metrics.counting() as cost:
+        found = subjects.of_topics(db, topics)
+    assert cost.queries == 1
+    assert found == {t: subjects.of_topic(db, t) for t in topics}
+    assert set(found.values()) == {"psychology", "mathematics", "swe"}
+
+
 # ---------------------------------------------------------------- curriculum
 
 

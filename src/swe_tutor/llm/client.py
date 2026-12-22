@@ -319,12 +319,14 @@ class LLM:
             )
 
     def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0,
-             started: float | None = None, db: Any = None) -> None:
+             started: float | None = None, db: Any = None, subject: str | None = None) -> None:
         """Record a call's tokens and cost. db: in that session's transaction (a batch result is
-        logged with what it stored, so it's never logged twice); otherwise in its own."""
+        logged with what it stored, so it's never logged twice); otherwise in its own. subject: the
+        call's, for one logged away from where its prompt was built (a batch result, a streamed
+        reply); otherwise the one `_system` noted."""
         if db is None:
             with session_scope() as own:
-                self._log(purpose, model, message, error, price_factor, started, db=own)
+                self._log(purpose, model, message, error, price_factor, started, db=own, subject=subject)
             return
         usage = getattr(message, "usage", None)
         served_model = getattr(message, "model", model) or model
@@ -340,7 +342,7 @@ class LLM:
                 cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
                 ok=not error,
                 error=error[:2000],
-                subject_id=_call_subject.get() or null(),  # a plain None would take the column's default, SWE
+                subject_id=subject or _call_subject.get() or null(),  # a plain None would take the column's default, SWE
                 duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
             )
         )
@@ -406,14 +408,16 @@ class LLM:
             f"{e} Run `claude auth login` in Terminal to sign in to your Claude account, or switch "
             "Settings → Claude back to API credits.") from e
 
-    def _log_subscription(self, purpose: str, model: str, result: dict[str, Any], started: float) -> None:
+    def _log_subscription(self, purpose: str, model: str, result: dict[str, Any], started: float,
+                          subject: str | None = None) -> None:
         """Tokens as Claude Code reports them, at no cost: the subscription pays."""
         u = result.get("usage") or {}
         usage = SimpleNamespace(
             input_tokens=u.get("input_tokens", 0), output_tokens=u.get("output_tokens", 0),
             cache_read_input_tokens=u.get("cache_read_input_tokens", 0),
             cache_creation_input_tokens=u.get("cache_creation_input_tokens", 0), server_tool_use=None)
-        self._log(purpose, model, SimpleNamespace(usage=usage, model=model), price_factor=0.0, started=started)
+        self._log(purpose, model, SimpleNamespace(usage=usage, model=model), price_factor=0.0, started=started,
+                  subject=subject)
 
     def _subscription(self, purpose: str, fallback: bool, call) -> Any:
         """Run `call(model, effort)` (which returns (value, result)) on the subscription. None:
@@ -513,33 +517,37 @@ class LLM:
 
     def stream(self, purpose: str, system: str, messages: list[dict[str, Any]], max_tokens: int = 8000,
                topic: str | None = None) -> Iterator[str]:
-        """Stream text chunks (for the tutor chat and lessons)."""
+        """Stream text chunks (for the tutor chat and lessons). A server asks for each in a context of its
+        own, so the call's subject is kept here for its log row: by then `_call_subject` is unset."""
         on, fallback = self._route()
         if on:
             model, effort, _ = self._config(purpose)
             started = time.perf_counter()
             done: list[dict[str, Any]] = []
             sent = False
+            prompt = self._system(system, topic)
+            subject = _call_subject.get()
             try:
-                for chunk in claude_code.stream(model, effort, self._system(system, topic), messages, done):
+                for chunk in claude_code.stream(model, effort, prompt, messages, done):
                     sent = True
                     yield chunk
             except claude_code.Unavailable as e:
                 if sent:
-                    self._log(purpose, model, error=f"subscription: {e}", started=started)
+                    self._log(purpose, model, error=f"subscription: {e}", started=started, subject=subject)
                     raise LLMError(f"Claude Code stopped part-way: {e}") from e
                 self._unavailable(purpose, model, fallback, e, started)  # returns only to use the API
             except claude_code.Refusal as e:
-                self._log(purpose, model, error=f"refused: {e}", started=started)
+                self._log(purpose, model, error=f"refused: {e}", started=started, subject=subject)
                 yield "\n\n_(Claude declined to continue this reply. Try rephrasing your question.)_"
                 return
             except claude_code.CallFailed as e:
-                self._log(purpose, model, error=str(e), started=started)
+                self._log(purpose, model, error=str(e), started=started, subject=subject)
                 raise LLMError(f"Claude Code: {e}") from e
             else:
-                self._log_subscription(purpose, model, done[0] if done else {}, started)
+                self._log_subscription(purpose, model, done[0] if done else {}, started, subject)
                 return
         model, kwargs = self._common(purpose, system, max_tokens, topic)
+        subject = _call_subject.get()
         kwargs["messages"] = messages
         started = time.perf_counter()
         try:
@@ -547,9 +555,9 @@ class LLM:
                 yield from stream.text_stream
                 final = stream.get_final_message()
         except anthropic.APIError as e:
-            self._log(purpose, model, error=str(e), started=started)
+            self._log(purpose, model, error=str(e), started=started, subject=subject)
             raise friendly_error(e) from e
-        self._log(purpose, model, final, started=started)
+        self._log(purpose, model, final, started=started, subject=subject)
         if final.stop_reason == "refusal":
             yield "\n\n_(Claude declined to continue this reply. Try rephrasing your question.)_"
 

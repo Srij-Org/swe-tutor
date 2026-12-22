@@ -2,7 +2,9 @@
 sees nothing of another, its sessions are its own, and another subject's reviews wait rather than
 crowd it out. No header keeps the old behaviour: every subject you're studying."""
 
+from contextlib import nullcontext
 from datetime import UTC, datetime, time, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fsrs import Card
@@ -155,6 +157,25 @@ def test_spend_is_logged_with_the_calls_subject(db):
     llm._log("generate_items", "claude-sonnet-5-5")
     with session_scope() as own:
         assert [c.subject_id for c in own.scalars(select(LLMCall).order_by(LLMCall.id))][-2:] == ["psychology", "swe"]
+
+
+def test_a_streamed_replys_cost_counts_for_its_topics_subject(client, monkeypatch):
+    """The server asks for each piece of a reply in a context of its own, so the subject set as its prompt was
+    built was gone by the time the reply was logged: every tutor chat's cost went under no subject."""
+    from swe_tutor.llm.client import llm, month_spend
+
+    def stream(**_):
+        usage = SimpleNamespace(input_tokens=1000, output_tokens=2000)
+        final = SimpleNamespace(model="claude-sonnet-5-5", stop_reason="end_turn", usage=usage)
+        return nullcontext(SimpleNamespace(text_stream=iter(["Hello", " there."]), get_final_message=lambda: final))
+
+    monkeypatch.setattr(llm, "_client", SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(stream=stream))))
+    for thread, headers in (("topic:psy-science", SWE), ("general", PSY)):  # its topic's subject, else the request's
+        reply = client.post("/api/tutor/chat", json={"thread": thread, "message": "What is a theory?"}, headers=headers)
+        assert '"done": true' in reply.text and "error" not in reply.text
+    with session_scope() as db:
+        assert db.scalars(select(LLMCall.subject_id)).all() == ["psychology", "psychology"]
+    assert month_spend("psychology") == pytest.approx(2 * (1000 * 2.0 + 2000 * 10.0) / 1_000_000)
 
 
 # ---------------------------------------------------------------- each subject's own settings

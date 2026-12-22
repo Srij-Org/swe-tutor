@@ -329,6 +329,29 @@ def test_collecting_a_batch_stores_validated_results_at_half_price(db, graph, fa
     assert batch.recently_collected(db)["items"] == 2 and not batch.pending(db)
 
 
+def test_each_batch_results_cost_counts_for_its_topics_subject(db, fake_llm, fake_batches):
+    """No prompt is built while a batch is collected, and the subject was taken from the last one built: costs
+    went under no subject, or another one, so a subject's spending and its own limit came out too low."""
+    from swe_tutor.llm import batch
+    from swe_tutor.llm.client import _call_subject, month_spend
+
+    topics = {"r0001": "psy-science", "r0002": "py-loops", "r0003": "psy-ethics"}
+    db.add(LLMBatch(batch_id="msgbatch_test", requests={
+        rid: {"kind": "items", "topic_id": topic, "level": 1, "kinds": ["mcq"], "purpose": "generate_items",
+              "style": "worked"} for rid, topic in topics.items()}))
+    db.commit()
+    fake_batches.results = [_succeeded("r0001", {"items": [MCQ]}), _succeeded("r0002", {"items": [MCQ]}),
+                            _succeeded("r0003", {"items": "cut off"})]  # nothing to store, but paid for
+    _call_subject.set("mathematics")  # what this thread's last call was about
+    assert batch.collect_batches() == 1
+    db.expire_all()
+    assert db.query(LLMBatch).one().result["errored"] == 1
+    calls = db.query(LLMCall).filter_by(purpose="batch").order_by(LLMCall.id)
+    assert [c.subject_id for c in calls] == ["psychology", "swe", "psychology"]
+    each = (1000 * 2.0 + 2000 * 10.0) / 1_000_000 / 2
+    assert month_spend("psychology") == pytest.approx(2 * each) and month_spend("swe") == pytest.approx(each)
+
+
 def test_only_a_stock_up_from_the_last_day_is_reported(db):
     from swe_tutor.llm import batch
 

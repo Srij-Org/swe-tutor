@@ -13,12 +13,14 @@ the placeholders in the system prompts (`fills`), so each subject gets one stabl
 the software-engineering subject's prompts read exactly as they always have. No model calls here.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
+from sqlalchemy import select
 
 SWE_ID = "swe"
 SUBJECT_FILE = "subject.yaml"
@@ -342,6 +344,15 @@ def of_topic(db: Any, topic_id: str | None) -> str:
     topic = db.get(Topic, topic_id) if topic_id else None
     track = db.get(Track, topic.track_id) if topic is not None else None
     return (track.subject_id if track is not None else None) or SWE_ID
+
+
+def of_topics(db: Any, topic_ids: Collection[str]) -> dict[str, str]:
+    """`of_topic` for each of `topic_ids`, in one query."""
+    from swe_tutor.db.models import Topic, Track
+
+    found = db.execute(select(Topic.id, Track.subject_id).join(Track, Topic.track_id == Track.id)
+                       .where(Topic.id.in_(topic_ids)))
+    return dict.fromkeys(topic_ids, SWE_ID) | {tid: sid or SWE_ID for tid, sid in found}
 
 
 def active(db: Any) -> list[str]:

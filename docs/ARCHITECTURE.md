@@ -324,9 +324,10 @@ in `api.ts`.
 7. **Overnight stock-up** (`llm/batch.py`): when a session ends, the next sessions' questions
    and lessons (about two sessions' new topics, and reviews due within three days) go to the
    Message Batches API at half price; results are collected on start and every 10 minutes,
-   through the same validation as live questions. Each result is stored, its cost logged and it's
-   marked done in one transaction, so a pass that stops part-way never repeats one; a batch whose
-   collecting breaks five times is given up (what it held is written live when needed).
+   through the same validation as live questions. Each result is stored, its cost logged (under its
+   topic's subject) and it's marked done in one transaction, so a pass that stops part-way never
+   repeats one; a batch whose collecting breaks five times is given up (what it held is written live
+   when needed).
 
 8. **Catch-ups** (`engine/catchup.py`): "New to me" on a question you can't even start. The
    question's ideas (written with it by the question writer, or worked out on demand) are shown
