@@ -80,12 +80,16 @@ for the phone). Frontend uses pnpm.
 
 `make test` (pytest in parallel via pytest-xdist, then vitest; keep it fast and offline, and keep each
 test independent: no shared files, ports or state outside `tmp_path` and the conftest fixtures; `-n0`
-runs pytest in one process, for a debugger), `make check` (ruff + tsc + tests),
+runs pytest in one process, for a debugger), `make check` (ruff + tsc + oxlint's errors + tests),
 `make build`, `make dev` (API :8765 with reload + Vite :5173). One test: `uv run pytest
 tests/test_x.py::test_name` or `pnpm -C frontend exec vitest run <file>`. `make test-live` (`-m live`)
 calls the real API and costs money; run it only when asked. Pytest fixtures (`tests/conftest.py`):
 `db`, `graph`, `fake_llm` (fakes `llm.structured` and question writing); use them, don't rebuild them.
 Ruff checks but `make check` doesn't enforce `ruff format`; keep diffs to the lines you change.
+
+`make test-ui` (Playwright in the Chrome on this Mac, under a minute; run it before merging UI work) is for what
+jsdom can't show: the brain, the Graph, real keys and scrolling. Its tests are in `frontend/e2e/`; `tests/ui/serve.py`
+gives them a fresh build over a made-up learner in a temp folder, and makes the sessions they open (`seed`).
 
 The default branch is `initial-build` (no `main`); branch from it and open PRs against it.
 CI is local: run `make check`, then open the pull request and merge it as soon as it passes.
