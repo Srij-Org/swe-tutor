@@ -9,7 +9,7 @@ import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, Maximize2
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind, type Step } from '../../api'
 
-import { acting, typing } from '../../focus'
+import { acting, typing, usePageKeys } from '../../focus'
 import { HELP_KINDS, helpLabel } from '../../labels'
 import { CLOUD } from '../../mode'
 import { plural } from '../../text'
@@ -22,6 +22,7 @@ import { CONTEXT_LABEL } from './labels'
 import { hasAnswer, initialDraft, ItemInput, toResponse, type Draft } from './ItemInputs'
 
 
+import { ModelAnswer, onlyLines } from './ModelAnswer'
 import { StepPaused } from './paused'
 
 const keyOf = (topicId: string, level: number) => ['lesson-help', topicId, level]
@@ -153,33 +154,29 @@ export function PartHelp({
 
   useEffect(() => () => onOpenChange?.(false), [onOpenChange])
 
-  useEffect(() => {
-    if (!shortcut || paused) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (open && e.key === 'Escape') {
-        e.preventDefault()
-        show(false)
-        return
-      }
-      if (typing(e.target)) return
-      if (e.key === 'h' || e.key === 'H') {
-        e.preventDefault()
-        show(!open)
-      } else if (open && !write.isPending && /^[1-9]$/.test(e.key) && HELP_KINDS[Number(e.key) - 1]) {
-        e.preventDefault()
-        write.mutate({ kind: HELP_KINDS[Number(e.key) - 1].kind })
-      }
+  usePageKeys((e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (open && e.key === 'Escape') {
+      e.preventDefault()
+      show(false)
+      return
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+    if (typing(e.target)) return
+    if (e.key === 'h' || e.key === 'H') {
+      e.preventDefault()
+      show(!open)
+    } else if (open && !write.isPending && /^[1-9]$/.test(e.key) && HELP_KINDS[Number(e.key) - 1]) {
+      e.preventDefault()
+      write.mutate({ kind: HELP_KINDS[Number(e.key) - 1].kind })
+    }
+  }, shortcut && !paused)
 
   if (CLOUD) return <>{children}</>
   const current = cards.find((c) => c.id === shown) ?? cards[cards.length - 1]
   return (
     <div>
-      <div ref={root} className="min-w-0 space-y-6">
+      {/* The margin keeps the part's heading, just above it, in view when the nudge scrolls here. */}
+      <div ref={root} className="min-w-0 scroll-mt-16 space-y-6">
         {children}
         {part !== null && cards.some((c) => c.rewrite_offer) && (
           <RewriteOffer lessonId={lessonId} topicId={topicId} level={level} part={part}
@@ -340,15 +337,11 @@ export function ReteachStep({ data, sessionId, onContinue }: {
 }) {
   const { card } = data
   const paused = useContext(StepPaused)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (paused || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey || acting(e.target)) return
-      e.preventDefault()
-      onContinue()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [paused, onContinue])
+  usePageKeys((e) => {
+    if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey || acting(e.target)) return
+    e.preventDefault()
+    onContinue()
+  }, !paused)
   return (
     <section aria-labelledby="reteach-title" className="space-y-4">
       <div>
@@ -558,7 +551,7 @@ function CheckQuestion({ card, item, sessionId }: { card: HelpCard; item: NonNul
         caseWhy={result?.feedback.case_why}
       />
       {result ? (
-        <CheckResult result={result} />
+        <CheckResult result={result} item={item} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="primary" loading={answer.isPending && answer.variables === false}
@@ -578,7 +571,7 @@ function CheckQuestion({ card, item, sessionId }: { card: HelpCard; item: NonNul
   )
 }
 
-function CheckResult({ result }: { result: AnswerResult }) {
+function CheckResult({ result, item }: { result: AnswerResult; item: NonNullable<HelpCard['check']> }) {
   const f = result.feedback
   const score = result.score ?? 0
   const verdict = f.verdict ?? (score >= CORRECT_SCORE ? 'correct' : score >= PARTLY_SCORE ? 'partially_correct' : 'incorrect')
@@ -609,7 +602,9 @@ function CheckResult({ result }: { result: AnswerResult }) {
       {!!f.correct_lines?.length && verdict !== 'correct' && (
         <pre className="overflow-x-auto rounded-md bg-surface-2 p-2 font-mono text-xs">{f.correct_lines.join('\n')}</pre>
       )}
-      {f.reference_answer && verdict !== 'correct' && <Markdown className="prose-sm!">{f.reference_answer}</Markdown>}
+      {f.reference_answer && verdict !== 'correct' && !onlyLines(f.reference_answer, f.correct_lines) && (
+        <ModelAnswer text={f.reference_answer} kind={item.kind} language={item.language} className="prose-sm!" />
+      )}
       {f.explanation && <Markdown className="prose-sm! text-muted">{f.explanation}</Markdown>}
     </div>
   )

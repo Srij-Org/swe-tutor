@@ -1,7 +1,7 @@
 // Keyboard focus, kept where you'd expect it: shortcuts stay out of the way of typing and of the
 // control you're on, a layer that opens over the page holds the Tab key while it's open, and closing
 // it puts you back where you were.
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 
 /** Keys pressed here are text, not shortcuts: a field, an editable region, the code editor. */
 export function typing(target: EventTarget | null): boolean {
@@ -12,6 +12,73 @@ export function typing(target: EventTarget | null): boolean {
  * page-wide "Enter continues" must leave it alone. */
 export function acting(target: EventTarget | null): boolean {
   return typing(target) || !!(target as HTMLElement | null)?.closest?.('button, a[href], summary, [role="button"], [role="radio"], [role="option"]')
+}
+
+/** A key the page itself may act on: a fresh press (a key held down would arm an answer and then send
+ * it), not one the control under it has already used, and with no dialog open over the page. */
+export function forPage(e: KeyboardEvent): boolean {
+  return !e.repeat && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"]')
+}
+
+/** What keys do on a page, while `on`: `onKey` hears the presses that are the page's to act on (`forPage`).
+ * It's listened for once, not again after every render: a browser may draw between two listeners of the
+ * same press, and one that was put back by that misses it. */
+export function usePageKeys(onKey: (e: KeyboardEvent) => void, on = true) {
+  const press = useEffectEvent((e: KeyboardEvent) => {
+    if (forPage(e)) onKey(e)
+  })
+  useEffect(() => {
+    if (!on) return
+    const listen = (e: KeyboardEvent) => press(e)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [on])
+}
+
+/** Enter held down on a button presses it once. The browser presses it over and over, which would give
+ * a button that asks for a second press just that. For the whole app: main.tsx. */
+export function heldEnter(e: KeyboardEvent) {
+  if (e.key === 'Enter' && e.repeat && (e.target as HTMLElement | null)?.closest?.('button, a[href], summary')) e.preventDefault()
+}
+
+/** The arrow keys in a group of radio buttons: they move to the next one and pick it. */
+export function onRadioArrows(e: ReactKeyboardEvent<HTMLElement>, pick: (index: number) => void) {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+  if (!step || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+  const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not([disabled])')]
+  if (radios.length === 0) return
+  e.preventDefault()
+  const next = (Math.max(0, radios.indexOf(document.activeElement as HTMLElement)) + step + radios.length) % radios.length
+  pick(next)
+  radios[next].focus()
+}
+
+/** A radio button's tabIndex: the group is one Tab stop, at the one picked (the first, while none is). */
+export function radioStop(index: number, picked: number | undefined): 0 | -1 {
+  return index === Math.max(0, picked ?? 0) ? 0 : -1
+}
+
+/** Something open over the page (a menu, a picker) closes on a press anywhere else, or on Esc: that press
+ * of Esc is spent, and the keyboard goes back to the button that opened it. `box` holds them both. */
+export function useDismiss(box: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) close()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      close()
+      box.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus()
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', onKey)
+    }
+  })
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'

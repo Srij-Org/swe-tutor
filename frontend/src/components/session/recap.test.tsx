@@ -45,6 +45,11 @@ describe('the end of a session', () => {
     expect(screen.getByRole('heading', { name: 'You practised 7 questions' })).toBeTruthy()
     expect(screen.getByText(/sweet spot/)).toBeTruthy()
   })
+  it('counts one of a thing as one', async () => {
+    wrap({ ...base, questions: 1, correct: 1, minutes: 1 })
+    expect(await screen.findByText('minute')).toBeTruthy()
+    expect(screen.getByText('question')).toBeTruthy()
+  })
   it('after a lesson you built, sends you back to the code that showed the gap', () => {
     const custom = {
       title: 'Test design', picks: { topics: ['t1'], tracks: [] }, minutes: 10, style: 'mixed' as const, goal_done: 0, goal_total: 0,

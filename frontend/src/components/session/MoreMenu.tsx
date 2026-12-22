@@ -43,7 +43,7 @@ export function MoreMenu({ items, onOpen }: { items: MoreItem[]; onOpen?: () => 
   const onKey = (e: KeyboardEvent) => {
     const list = all()
     const at = list.indexOf(document.activeElement as HTMLElement)
-    // The menu's keys are its own: the page's shortcuts (← back, P plan) wait until it's closed.
+    // The menu's keys are its own: the page's shortcuts (⌥← back, P plan) wait until it's closed.
     e.stopPropagation()
     if (e.key === 'Escape') {
       e.preventDefault()

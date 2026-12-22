@@ -7,7 +7,7 @@
 // pointer and frames itself whole, and drives it through the scene. Everything here is plain DOM
 // over the canvas, so it works without the brain too (in tests).
 import { useQuery } from '@tanstack/react-query'
-import { typing } from '../../focus'
+import { typing, usePageKeys } from '../../focus'
 import clsx from 'clsx'
 import { Pause, Play, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -148,17 +148,9 @@ export function BrainMap({
     else if (track) onRegion(null)
     else scene?.home()
   }
-  const backRef = useRef(back)
-  useEffect(() => {
-    backRef.current = back
+  usePageKeys((e) => {
+    if (e.key === 'Escape' && !typing(e.target)) back()
   })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !typing(e.target)) backRef.current()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   // The brain under the pointer: a click picks a topic (a drag turns the brain), a double-click
   // opens it, and resting on one names it. Picking flies the brain to the topic, so by the second click
@@ -454,15 +446,11 @@ function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }
   const input = useRef<HTMLInputElement>(null)
   const s = q.trim().toLowerCase()
   const matches = s ? g.topics.filter((t) => t.name.toLowerCase().includes(s)).slice(0, 8) : []
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || typing(e.target)) return
-      e.preventDefault()
-      input.current?.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  usePageKeys((e) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || typing(e.target)) return
+    e.preventDefault()
+    input.current?.focus()
+  })
   // The result the arrow keys are on (Enter flies to it); back to the first whenever what you typed changes.
   const [at, setAt] = useState(0)
   useEffect(() => setAt(0), [q])

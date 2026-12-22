@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MockDebrief as Debrief } from '../../api'
+import { CORRECT_SCORE, PARTLY_SCORE, type MockDebrief as Debrief } from '../../api'
 import { item, itemStep } from '../../test/fixtures'
 import type { TutorThread } from '../Tutor'
 import { ItemStep } from './ItemStep'
@@ -47,7 +47,9 @@ describe('a timed mock', () => {
     fireEvent.keyDown(document.body, { key: '3' })
     expect(await screen.findByText(/Answer recorded/)).toBeTruthy()
     expect(screen.queryByText('Correct')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
+    const next = screen.getByRole('button', { name: 'Next question' })
+    expect(document.activeElement).toBe(next) // Enter moves on, as it does from a marked answer
+    fireEvent.click(next)
     await waitFor(() => expect(onContinue).toHaveBeenCalled())
   })
 
@@ -67,5 +69,11 @@ describe('a timed mock', () => {
     expect(screen.getByText('The fix works; the plan named no test.')).toBeTruthy()
     expect(screen.getByText('Not reached')).toBeTruthy()
     expect(screen.getByText(/31 of 25 min/).className).toContain('text-warn') // over its budget
+  })
+
+  it('colours a mark as the rest of the app does: right, partly right, or missed', () => {
+    const q = (score: number, item_id: number) => ({ task: 'knowledge', item_id, kind: 'short', prompt: 'Why?', score, verdict: null, feedback: '', missing: [], minutes: 2, budget: null, reached: true, tests: null })
+    render(<MockDebrief debrief={{ minutes: 30, took: 6, out_of_time: false, score: 0.65, right: 1, dropped: [], questions: [q(CORRECT_SCORE, 1), q(PARTLY_SCORE, 2), q(PARTLY_SCORE - 0.05, 3)] }} />)
+    expect(['80%', '60%', '55%'].map((t) => /text-(good|warn|bad)/.exec(screen.getByText(t).className)?.[1])).toEqual(['good', 'warn', 'bad'])
   })
 })

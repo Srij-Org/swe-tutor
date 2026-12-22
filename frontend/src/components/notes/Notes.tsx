@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import { Archive, CheckCircle2, NotebookPen, Pencil, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type LearnerNote } from '../../api'
-import { Markdown } from '../Markdown'
+import { INLINE, Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
 import { island } from '../Island'
 import { Button, LEVEL_NAMES, Tip } from '../ui'
@@ -188,7 +188,7 @@ export function NoteComposer({
         <div className="text-sm text-muted">
           <p className="mb-1">In your words, what you missed:</p>
           <ul className="list-disc space-y-0.5 pl-5">
-            {prompts.map((p) => <li key={p}><Markdown className="prose-sm! inline [&_p]:inline [&_p]:my-0">{p}</Markdown></li>)}
+            {prompts.map((p) => <li key={p}><Markdown className={INLINE}>{p}</Markdown></li>)}
           </ul>
         </div>
       )}

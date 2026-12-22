@@ -233,7 +233,11 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 
 - A `useMutation` whose error is drawn beside its button sets `meta: { inline: true }` (otherwise a
   failure raises an island message); page-level query errors use `PageError` with `onRetry`.
-- Overlays use `Dialog` (`components/ui.tsx`); shortcut handlers use `typing()`/`acting()` (`focus.ts`).
+- Overlays use `Dialog` (`components/ui.tsx`), menus close with `useDismiss`; a page's shortcuts are `usePageKeys` (never
+  a `keydown` listener added on each render: it misses presses) with `typing()`/`acting()`; radio groups use
+  `onRadioArrows`/`radioStop` (all `focus.ts`).
+- In a session, a question's keys are `useAnswerKeys`, trying an answer is `useRun`/`Ran`, and a model answer is drawn by
+  `ModelAnswer` (`components/session/`), never as plain Markdown.
 - The guide (`/guide`, `guide/sections.ts`) and docs/GUIDE.md "How to use it well" say the same things
   (`tests/test_guide.py`); a learning feature worth explaining gets a section, and a `WhyLink` beside it.
 - Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a

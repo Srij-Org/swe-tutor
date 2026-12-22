@@ -62,7 +62,8 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
       <p className="mt-1 font-display text-5xl leading-none font-medium tabular-nums">{date}</p>
       {shown && (
         <p className="mt-3 font-mono text-xs text-muted">
-          <span className="text-text">{shown.levels}</span> levels, <span className="text-text">{shown.lit}</span> topics lit
+          <span className="text-text">{shown.levels}</span> {shown.levels === 1 ? 'level' : 'levels'},{' '}
+          <span className="text-text">{shown.lit}</span> {shown.lit === 1 ? 'topic' : 'topics'} lit
         </p>
       )}
     </>

@@ -90,6 +90,19 @@ describe('Markdown code walkthroughs', () => {
     expect(container.querySelector('.code-note strong')?.textContent).toBe('note')
   })
 
+  it('stay open when the page around them draws again', () => {
+    const page = (marks: { text: string; key: string; active: boolean }[]) => <Markdown marks={marks}>{lesson}</Markdown>
+    const { container, rerender } = render(page([]))
+    const block = container.querySelector('.code-block')
+    fireEvent.click(screen.getByText('What this code does'))
+    rerender(page([])) // the tutor opened, a key was typed...
+    expect(container.querySelector('.code-block')).toBe(block) // the same block, not a new one like it
+    expect(container.querySelector('details')!.hasAttribute('open')).toBe(true)
+    rerender(page([{ text: 'one call', key: 'call', active: true }])) // an idea marked in the text
+    expect(container.querySelector('.code-block')).toBe(block)
+    expect(container.querySelector('details')!.hasAttribute('open')).toBe(true)
+  })
+
   it('keep "What it shows" out of the list above it', () => {
     const tight = '```python\nx = 1\n```\n\n```explain\n- `x = 1` names a value.\nWhat it shows: names.\n```'
     const { container } = render(<Markdown>{tight}</Markdown>)

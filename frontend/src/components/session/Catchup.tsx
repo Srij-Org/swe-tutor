@@ -1,12 +1,12 @@
 // "New to me": pick the ideas in a question (or a lesson part) you've never met, get a short
 // catch-up on them, then answer the question for real (or read the part again).
 
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowRight, BookOpen, Check, ListChecks, Puzzle, RotateCcw, Sparkles } from 'lucide-react'
 import { useContext, useEffect, useState } from 'react'
 import { api, type CatchupInfo, type CatchupPlan, type Concept } from '../../api'
-import { typing } from '../../focus'
+import { acting, typing, usePageKeys } from '../../focus'
 import { Button, ErrorBox, ProgressBar } from '../ui'
 import { StepPaused } from './paused'
 
@@ -40,7 +40,7 @@ export function NewToMePanel({
   onConcepts?: (c: Concept[]) => void
   onPlanned: (plan: CatchupPlan) => void
   /** A question's answer, shown instead of a catch-up. */
-  onShowAnswer?: () => void
+  onShowAnswer?: () => Promise<void>
   /** A lesson part's: close the panel. */
   onCancel?: () => void
 }) {
@@ -91,28 +91,21 @@ export function NewToMePanel({
     }
   }
 
+  const show = useMutation({ meta: { inline: true }, mutationFn: async () => onShowAnswer?.() })
+
   const paused = useContext(StepPaused)
-  // Keyboard: 1-6 tick an idea, Enter builds the catch-up.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (paused) return
-      const el = e.target as HTMLElement
-      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-        if (e.key === 'Enter') build()
-        return
-      }
-      const n = Number(e.key)
-      if (n >= 1 && n <= concepts.length) {
-        e.preventDefault()
-        toggle(concepts[n - 1].name)
-      } else if (e.key === 'Enter') {
-        e.preventDefault()
-        build()
-      }
+  // Keyboard: 1-6 tick an idea, Enter builds the catch-up (on a button, Enter is that button's own).
+  usePageKeys((e) => {
+    if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+    const n = Number(e.key)
+    if (n >= 1 && n <= concepts.length) {
+      e.preventDefault()
+      toggle(concepts[n - 1].name)
+    } else if (e.key === 'Enter' && !acting(e.target)) {
+      e.preventDefault()
+      build()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  }, !paused)
 
   return (
     <div className="space-y-4 rounded-xl border border-accent/30 bg-accent-soft/40 p-5">
@@ -149,6 +142,7 @@ export function NewToMePanel({
                 key={c.name}
                 type="button"
                 aria-pressed={on}
+                onMouseDown={(e) => e.preventDefault()} // a click ticks it and leaves the keyboard be: Enter still builds
                 onClick={() => toggle(c.name)}
                 className={clsx(
                   'group flex items-start gap-3 rounded-lg border p-3 text-left transition-colors',
@@ -178,12 +172,14 @@ export function NewToMePanel({
         <input
           value={extra}
           onChange={(e) => setExtra(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && !e.repeat && build()}
+          aria-label="Something else that’s new to you"
           placeholder="Something else? e.g. what “argmin” means"
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
         />
       )}
 
-      {error != null && <ErrorBox error={error} />}
+      {(error ?? show.error) != null && <ErrorBox error={error ?? show.error} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" onClick={build} disabled={!count} loading={building}>
@@ -191,7 +187,7 @@ export function NewToMePanel({
           {!building && <kbd className="border-current/30 bg-transparent text-current">↵</kbd>}
         </Button>
         {onShowAnswer && (
-          <Button variant="ghost" size="sm" onClick={onShowAnswer} disabled={building}>
+          <Button variant="ghost" size="sm" onClick={() => show.mutate()} disabled={building} loading={show.isPending}>
             Just show me the answer
           </Button>
         )}
@@ -210,16 +206,11 @@ const STEP_ICON = { new: Sparkles, topic: BookOpen, retry: RotateCcw, revisit: R
 /** The plan: what you'll learn, in order, then the question again. */
 export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart: () => void }) {
   const paused = useContext(StepPaused)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!paused && e.key === 'Enter') {
-        e.preventDefault()
-        onStart()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onStart, paused])
+  usePageKeys((e) => {
+    if (e.key !== 'Enter' || acting(e.target)) return
+    e.preventDefault()
+    onStart()
+  }, !paused)
   return (
     <div className="space-y-4 rounded-xl border border-accent/30 bg-accent-soft/40 p-5">
       <div>
@@ -344,18 +335,11 @@ export function LessonNewToMe({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [plan, setPlan] = useState<CatchupPlan | null>(null)
   const paused = useContext(StepPaused)
-  useEffect(() => {
-    if (!shortcut || open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (paused || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'n' || e.key === 'N') {
-        e.preventDefault()
-        setOpen(true)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [shortcut, open, paused, setOpen])
+  usePageKeys((e) => {
+    if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || (e.key !== 'n' && e.key !== 'N')) return
+    e.preventDefault()
+    setOpen(true)
+  }, !!shortcut && !open && !paused)
 
   if (plan) return <CatchupPlanCard plan={plan} onStart={onStart} />
   if (open)

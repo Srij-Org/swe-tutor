@@ -56,6 +56,13 @@ describe('marking a miss as a silly mistake', () => {
     expect(calls).toContainEqual(expect.stringMatching(/\/attempts\/99\/slip$/))
   })
 
+  it('is one stop for the Tab key, and says what it does there', async () => {
+    await answerWith()
+    const button = await screen.findByRole('button', { name: 'Silly mistake' })
+    expect(button.parentElement?.closest('[tabindex="0"]')).toBeNull()
+    expect(button.parentElement?.querySelector('[role="tooltip"]')?.textContent).toMatch(/Misread it/)
+  })
+
   it('is offered on a review and a partly right answer too', async () => {
     answer = result(0.7, { feedback: { verdict: 'partially_correct' } })
     await answerWith('review')

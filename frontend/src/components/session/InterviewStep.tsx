@@ -5,17 +5,21 @@
 // guide or checklist sits beside the question, and the top rung is one timed sitting with no help.
 import clsx from 'clsx'
 import { Bot, CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
 import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep, useWaitSeconds, waitingText } from '../ui'
-import { isBlank, itemDraftKey, useDraft } from '../../drafts'
+import { clearDraft, isBlank, itemDraftKey, readDraft, useDraft, writeDraft } from '../../drafts'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
+import { useAnswerKeys } from './useAnswerKeys'
+import { Ran, useRun } from './useRun'
+import { StepPaused } from './paused'
 import { HeldAnswer } from './Mock'
+import { ModelAnswer } from './ModelAnswer'
 import { AiAssistant, AiRoundAnswer, aiRoundResponse, projectText } from './AiRound'
 
 const CodeEditor = lazy(() => import('../CodeEditor'))
@@ -145,11 +149,17 @@ export function InterviewStep({
   const done = !!result || !!data.step.answered
   const reading = !!info.key_term && !info.key_term.got && !cardRead && !done
   const interviewer = useTutor(`interviewer:${item.id}`)
-  const activeMs = useActiveTime()
-  const elapsed = useElapsed(!result)
+  // Both clocks carry on when you leave the question and come back.
+  const activeKey = `${itemDraftKey(sessionId, data)}:active`
+  const openKey = `${itemDraftKey(sessionId, data)}:open`
+  const activeMs = useActiveTime(done ? null : activeKey)
+  const elapsed = useElapsed(done ? null : openKey)
   const inFollowUp = followUps.length > 0 && !result
+  const paused = useContext(StepPaused)
+  const canHint = info.ladder?.tutor !== false && !ai
 
   const set = (a: Answer) => {
+    twoStep.reset() // changing the answer cancels a half-made submit
     setAnswer(a)
     onDraftChange(a.code ?? a.text ?? '', hints)
   }
@@ -169,9 +179,11 @@ export function InterviewStep({
       activeMs.current = 0
       clearAnswer()
       clearFollowText()
+      clearDraft(activeKey)
       if (r.followup) {
         setFollowUps((f) => [...f, { n: r.followup!.n, text: r.followup!.question }])
       } else {
+        clearDraft(openKey)
         setResult(r)
         onAnswered(r, dontKnow || !followUps.length ? response : ai ? aiRoundResponse(aiItem, answer) : toResponse(kind, answer, plan))
         signalAnswer(r.score, dontKnow ? null : conf)
@@ -209,12 +221,26 @@ export function InterviewStep({
   const hint = () => {
     if (hints >= 4 || result) return
     const next = hints + 1
-    setHints(next)
-    tutor.send(next === 4 ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
+    // Asked first: a hint the tutor didn't take (it's still replying) isn't counted against the answer.
+    const taken = tutor.send(next === 4 ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
       draft: answer.code ?? answer.text ?? '',
       hintLevel: next,
+      onDone: (ok) => !ok && setHints(next - 1), // nor one that never arrived
     })
+    if (!taken) return
+    twoStep.reset() // a hint taken instead of a half-made submit cancels it
+    setHints(next)
   }
+
+  const { change, pickingReason, backToAnswer } = useAnswerKeys({
+    on: !paused && !submitting && !done && !reading && !inFollowUp,
+    item,
+    draft: answer,
+    setDraft: (d) => set({ ...answer, ...d }),
+    onSure: (n) => ready && twoStep.press(`c${n}`, () => submitMain(n)),
+    onDontKnow: () => twoStep.press('dk', () => send({}, null, true)),
+    onHint: canHint ? hint : undefined,
+  })
 
   return (
     <div className="space-y-5">
@@ -294,9 +320,9 @@ export function InterviewStep({
                 <Bot className="h-4 w-4" /> AI assistant
               </Button>
             )}
-            {info.ladder?.tutor !== false && !ai && (
+            {canHint && (
               <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} tip="The tutor's hint: counts like a hint">
-                Hint{hints > 0 && ` (${hints})`}
+                Hint{hints > 0 && ` (${hints})`} <kbd>H</kbd>
               </Button>
             )}
             {info.round === 'design' && info.ladder?.tutor !== false && !inFollowUp && !data.step.answered && (
@@ -332,7 +358,8 @@ export function InterviewStep({
         ) : ai ? (
           <AiRoundAnswer item={item} info={ai} sessionId={sessionId} draft={answer} setDraft={set} disabled={!!result || submitting} />
         ) : (
-          <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result || submitting} />
+          <AnswerInput data={data} info={info} answer={answer} setAnswer={set} disabled={inFollowUp || !!result || submitting}
+            pick={{ setDraft: change, pickingReason, onPickAnswer: backToAnswer }} />
         )}
 
         {followUps.map((f, i) => (
@@ -378,7 +405,7 @@ export function InterviewStep({
                 className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
                 aria-pressed={twoStep.armed === `c${c.value}`}
               >
-                {c.label}
+                <kbd className="border-current/30 bg-transparent text-current">{c.value}</kbd> {c.label}
               </Button>
             ))}
             <Button
@@ -389,7 +416,7 @@ export function InterviewStep({
               className={clsx(twoStep.armed === 'dk' && ARMED)}
               aria-pressed={twoStep.armed === 'dk'}
             >
-              I don't know
+              <kbd>0</kbd> I don't know
             </Button>
             <ArmedNote armed={twoStep.armed}>Press it again to submit, or Esc to cancel.</ArmedNote>
           </div>
@@ -405,7 +432,7 @@ export function InterviewStep({
         )}
         {error && <p className="text-sm text-bad">{error}</p>}
         {result?.held && <HeldAnswer onContinue={onContinue} />}
-        {result && !result.held && <InterviewMarks result={result} info={info} kind={kind} midway={data.step.unit_end === false} onContinue={onContinue} />}
+        {result && !result.held && <InterviewMarks result={result} info={info} kind={kind} language={item.language} midway={data.step.unit_end === false} onContinue={onContinue} />}
         </>
       )}
     </div>
@@ -567,14 +594,19 @@ export function SittingClock({ sitting, running }: { sitting: { started_at: stri
   )
 }
 
-function useElapsed(running: boolean): number {
-  const [start] = useState(() => Date.now())
+/** Time with this question open, kept under `key` so it carries on when you leave and come back (time
+ * away doesn't count). It stops once it's marked (no key). */
+function useElapsed(key: string | null): number {
+  const [start] = useState(() => Date.now() - ((key !== null && readDraft<number>(key)) || 0))
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!running) return
-    const t = window.setInterval(() => setNow(Date.now()), 15_000)
+    if (key === null) return
+    const t = window.setInterval(() => {
+      setNow(Date.now())
+      writeDraft(key, Date.now() - start)
+    }, 15_000)
     return () => window.clearInterval(t)
-  }, [running])
+  }, [key, start])
   return now - start
 }
 
@@ -595,16 +627,18 @@ function AnswerInput({
   answer,
   setAnswer,
   disabled,
+  pick,
 }: {
   data: ItemStepData
   info: InterviewInfo
   answer: Answer
   setAnswer: (a: Answer) => void
   disabled: boolean
+  /** Picking from options, by click or by letter (useAnswerKeys). */
+  pick: Pick<Parameters<typeof ItemInput>[0], 'setDraft' | 'pickingReason' | 'onPickAnswer'>
 }) {
   const { item } = data
-  if (QUICK.includes(item.kind))
-    return <ItemInput item={item} draft={answer} setDraft={(d) => setAnswer({ ...answer, ...d })} disabled={disabled} topic={data.topic} />
+  if (QUICK.includes(item.kind)) return <ItemInput item={item} draft={answer} disabled={disabled} topic={data.topic} {...pick} />
   if (CODE.includes(item.kind)) return <CodeAnswer data={data} info={info} answer={answer} setAnswer={setAnswer} disabled={disabled} />
   return (
     <div className="space-y-3">
@@ -647,7 +681,7 @@ function DiagramPreview({ code }: { code: string }) {
   if (!shown.trim()) return <div className="flex items-center justify-center border border-dashed border-border text-xs text-faint">The diagram shows here</div>
   return (
     <div className="overflow-auto border border-border p-2" data-testid="diagram-preview">
-      <MermaidDiagram code={shown} />
+      <MermaidDiagram code={shown} typing />
     </div>
   )
 }
@@ -668,21 +702,9 @@ function CodeAnswer({
   disabled: boolean
 }) {
   const { item } = data
-  const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<RunResult | null>(null)
-  const [runError, setRunError] = useState<string | null>(null)
+  const code = answer.code ?? ''
+  const run = useRun<RunResult>(code)
   const canRun = info.can_run_code && item.kind !== 'linkout'
-  const run = async () => {
-    setRunning(true)
-    setRunError(null)
-    try {
-      setResult(await api.post<RunResult>('/code/run', { code: answer.code ?? '', item_id: item.id }))
-    } catch (e) {
-      setRunError(errorText(e))
-    } finally {
-      setRunning(false)
-    }
-  }
   const field = (key: 'approach' | 'complexity' | 'edge_cases', label: string, placeholder: string, rows = 2) => (
     <label className="block text-sm">
       <span className="mb-1 block font-medium text-muted">{label}</span>
@@ -710,7 +732,7 @@ function CodeAnswer({
     <div className="space-y-3">
       {field('approach', 'Approach', 'The brute force, then the better idea, before you code', 3)}
       <Suspense fallback={<div className="h-[300px] border border-border bg-surface-2" />}>
-        <CodeEditor value={answer.code ?? ''} onChange={(code) => setAnswer({ ...answer, code })} readOnly={disabled} height={300} />
+        <CodeEditor value={code} onChange={(typed) => setAnswer({ ...answer, code: typed })} readOnly={disabled} height={300} language={item.language ?? 'python'} />
       </Suspense>
       <div className="grid gap-3 sm:grid-cols-2">
         {field('complexity', 'Complexity', 'Time and space, of what you wrote')}
@@ -720,7 +742,7 @@ function CodeAnswer({
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           {canRun ? (
             <>
-              <Button size="sm" onClick={run} loading={running}>
+              <Button size="sm" onClick={() => run.run(() => api.post('/code/run', { code, item_id: item.id }))} loading={run.running}>
                 <Play className="h-3.5 w-3.5" /> {info.has_examples ? 'Run the examples' : 'Run'}
               </Button>
               <span>Marked on hidden tests when you submit.</span>
@@ -734,8 +756,7 @@ function CodeAnswer({
           )}
         </div>
       )}
-      {runError && <p className="text-sm text-bad">{runError}</p>}
-      {result && !disabled && <RunOutput result={result} />}
+      {!disabled && <Ran run={run}>{(result) => <RunOutput result={result} />}</Ran>}
     </div>
   )
 }
@@ -747,12 +768,15 @@ export function InterviewMarks({
   result,
   info,
   kind,
+  language,
   midway = false,
   onContinue,
 }: {
   result: AnswerResult
   info: InterviewInfo
   kind: string
+  /** The language its code is in, for the model answer's colours. */
+  language?: string
   /** More sections of this question follow (a ladder unit under way). */
   midway?: boolean
   onContinue: () => void
@@ -804,7 +828,7 @@ export function InterviewMarks({
         <details open className="border border-border p-3">
           <summary className="cursor-pointer text-sm font-medium">Model answer</summary>
           <div className="mt-2 text-sm">
-            <Markdown>{CODE.includes(kind) && !f.reference_answer.includes('```') ? '```python\n' + f.reference_answer + '\n```' : f.reference_answer}</Markdown>
+            <ModelAnswer text={f.reference_answer} kind={kind} language={language} />
           </div>
           {(f.follow_up_answers ?? []).map((a) => (
             <div key={a.question} className="mt-3 text-sm">

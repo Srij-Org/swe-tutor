@@ -19,6 +19,12 @@ from pathlib import Path
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[2]
+COUNT_WORDS = """def count_words(text):
+    counts = {{}}
+    for w in {}.split():
+        counts[w] = counts.get(w, 0) + 1
+    return counts
+"""
 
 
 def isolate(home: Path) -> None:
@@ -42,18 +48,38 @@ def seed() -> dict[str, int]:
     spec.loader.exec_module(dev_seed)
     dev_seed.seed(progress=True)
 
+    from sqlalchemy import select
+
     from swe_tutor.db.base import session_scope
-    from swe_tutor.db.models import StudySession
+    from swe_tutor.db.models import Item, StudySession
 
     now = datetime.now(UTC)
     learned = [{"topic_id": t, "level": 1} for t in ("py-values-types", "net-tcp-udp", "math-vectors")]
     summary = {"questions": 12, "correct": 10, "minutes": 25, "topics": [x["topic_id"] for x in learned],
                "learned": learned, "confirmed": []}
+    change = Item(topic_id="py-running-code", level=2, kind="modify", model="dev-seed",
+                  prompt="Change `count_words` so it ignores upper and lower case.",
+                  data={"starter_code": COUNT_WORDS.format("text"), "reference_answer": COUNT_WORDS.format("text.lower()"),
+                        "tests": "", "explanation": "Lower-case the text before splitting it."})
+
+    def asking(item: Item) -> StudySession:
+        step = {"type": "recall", "topic_id": item.topic_id, "level": item.level, "item_id": item.id}
+        return StudySession(kind="focus", started_at=now, state={"queue": [step], "current": None, "history": [], "requeued": [],
+                                                                 "practice_counts": {}})
+
     with session_scope() as db:
-        finished = StudySession(kind="daily", started_at=now - timedelta(minutes=25), ended_at=now, state={}, summary=summary)
-        db.add(finished)
+        db.add(change)
         db.flush()
-        return {"finished": finished.id}
+        choices = db.scalars(select(Item).where(Item.kind == "mcq")).first()
+        made = {
+            "finished": StudySession(kind="daily", started_at=now - timedelta(minutes=25), ended_at=now, state={}, summary=summary),
+            "choices": asking(choices),
+            "untouched": asking(choices),  # by the test that answers the one above
+            "change": asking(change),
+        }
+        db.add_all(made.values())
+        db.flush()
+        return {name: session.id for name, session in made.items()}
 
 
 class Server(uvicorn.Server):

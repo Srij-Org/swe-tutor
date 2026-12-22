@@ -3,7 +3,7 @@
 import clsx from 'clsx'
 import { CheckCircle2, Clock, Timer } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { MockClock as Clock_, MockDebrief as Debrief } from '../../api'
+import { CORRECT_SCORE, PARTLY_SCORE, type MockClock as Clock_, type MockDebrief as Debrief } from '../../api'
 import { Badge, Button } from '../ui'
 
 export const TASK_LABEL: Record<string, string> = {
@@ -63,7 +63,7 @@ export function HeldAnswer({ onContinue }: { onContinue: () => void }) {
       <p className="inline-flex items-center gap-2 text-sm">
         <CheckCircle2 className="h-4 w-4 text-muted" /> Answer recorded. How it went comes in the debrief at the end.
       </p>
-      <Button variant="primary" onClick={onContinue}>
+      <Button variant="primary" onClick={onContinue} autoFocus>
         Next question
       </Button>
     </div>
@@ -93,7 +93,7 @@ export function MockDebrief({ debrief: d }: { debrief: Debrief }) {
               {!q.reached ? (
                 <Badge tone="warn">Not reached</Badge>
               ) : (
-                <Badge tone={q.score >= 0.8 ? 'good' : q.score >= 0.5 ? 'warn' : 'bad'}>{Math.round(q.score * 100)}%</Badge>
+                <Badge tone={q.score >= CORRECT_SCORE ? 'good' : q.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(q.score * 100)}%</Badge>
               )}
               {q.tests !== null && <Badge tone={q.tests ? 'good' : 'bad'}>{q.tests ? 'Tests passed' : 'Tests failed'}</Badge>}
               {q.reached && (

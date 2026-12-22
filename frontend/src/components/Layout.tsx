@@ -12,7 +12,7 @@ import { SubjectSwitcher } from './SubjectSwitcher'
 import { SubjectKeeper, useChooseFirst } from '../subject'
 import { warnings } from './warnings'
 import { pollEvery } from './egress'
-import { typing } from '../focus'
+import { typing, usePageKeys } from '../focus'
 import { useBaseTitle } from '../title'
 import { modKey } from '../platform'
 import { entersAlone } from '../transitions'
@@ -64,18 +64,13 @@ export function Layout() {
 
   // The number keys jump to the rail's pages, in its order. Not while you type (a digit is text), and
   // not with ⌘K or another dialog open: its own keys come first.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || paletteOpen) return
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
-      const to = /^[1-9]$/.test(e.key) ? nav[Number(e.key) - 1]?.to : undefined
-      if (!to) return
-      e.preventDefault()
-      navigate(to)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [navigate, paletteOpen, nav])
+  usePageKeys((e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+    const to = /^[1-9]$/.test(e.key) ? nav[Number(e.key) - 1]?.to : undefined
+    if (!to) return
+    e.preventDefault()
+    navigate(to)
+  }, !paletteOpen)
 
   useEffect(() => {
     if (warned || !status.data) return

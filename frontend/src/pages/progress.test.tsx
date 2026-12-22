@@ -107,6 +107,9 @@ describe('Progress', () => {
     expect(replay.getByText((_, el) => el?.textContent === '0 levels, 0 topics lit')).toBeTruthy()
     expect(replay.queryByText('First level learned')).toBeNull()
 
+    fireEvent.change(day, { target: { value: '1' } }) // one level so far, in one topic
+    expect(replay.getByText((_, el) => /^1 level, 1 topic lit$/.test(el?.textContent ?? ''))).toBeTruthy()
+
     fireEvent.change(day, { target: { value: '2' } })
     expect(replay.getByText('+ Loops, Generators')).toBeTruthy()
     expect(replay.getByText((_, el) => el?.textContent === '3 levels, 2 topics lit')).toBeTruthy()

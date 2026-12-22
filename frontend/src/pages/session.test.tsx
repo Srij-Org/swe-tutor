@@ -86,6 +86,12 @@ describe('the session header', () => {
     expect(await screen.findByText(/> mock interview 1 · 60 min · ready/)).toBeTruthy()
   })
 
+  it('counts one step as one', async () => {
+    routes.push([/\/current$/, () => ({ ...step, progress: { done: 0, total: 1, minutes_left: 0 } })])
+    open()
+    expect(await screen.findByText(/> session 1 · 1 step · ready/)).toBeTruthy()
+  })
+
   it('offers skipping only until you answer', async () => {
     routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)])
     open()
@@ -226,6 +232,54 @@ describe('Enter after an answer', () => {
   })
 })
 
+describe('moving on', () => {
+  const answered: Step = { ...step, step: { ...step.step, answered: true }, answer: { response: { choice: 1 }, result: result(1) } } as Step
+  const after: Step = itemStep(item('mcq', { id: 8, prompt: 'Which redirect appends?' }))
+
+  it('goes from one question to the next with nothing in between when the next is ready', async () => {
+    let arrive: (s: Step) => void = () => {}
+    routes.push([/\/current$/, () => answered], [/\/next$/, () => new Promise<Step>((ok) => (arrive = ok))])
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
+    expect(screen.queryByText(/Writing your next question/)).toBeNull() // no flash of the waiting screen
+    expect(screen.getByText('What happens?')).toBeTruthy()
+    arrive(after)
+    expect(await screen.findByText('Which redirect appends?')).toBeTruthy()
+    expect(screen.queryByText('What happens?')).toBeNull()
+  })
+
+  it('asks the same question again from the start, not as you left it', async () => {
+    const again = { ...itemStep(item('mcq')), progress: { ...itemStep(item('mcq')).progress, done: 4 } } as Step
+    routes.push([/\/current$/, () => step], [/\/answer$/, () => result(1)], [/\/next$/, () => again])
+    open()
+    await screen.findByText(/How sure are you/)
+    for (const key of ['b', '3', '3']) fireEvent.keyDown(document.body, { key })
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
+    expect(await screen.findByText(/How sure are you/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Continue/ })).toBeNull()
+  })
+
+  it('says it is writing the question once that takes a moment', async () => {
+    routes.push([/\/current$/, () => answered], [/\/next$/, () => new Promise(() => {})])
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
+    expect(await screen.findByText(/Writing your next question/)).toBeTruthy()
+    expect(screen.queryByText('What happens?')).toBeNull()
+  })
+
+  it('moves on once, however many times you press Continue', async () => {
+    const next = vi.fn(() => new Promise(() => {}))
+    routes.push([/\/current$/, () => answered], [/\/next$/, next])
+    open()
+    const button = await screen.findByRole('button', { name: /Continue/ })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    await waitFor(() => expect(next).toHaveBeenCalled())
+    expect(next).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('going back a step', () => {
   // The question you're on, with two earlier steps to go back to.
   const now: Step = { ...itemStep(item('mcq', { id: 8, prompt: 'Which redirect appends?' })), progress: { done: 2, total: 6, minutes_left: 9, past: 2 } }
@@ -276,10 +330,10 @@ describe('going back a step', () => {
     expect(picked.className).toMatch(/border-accent/) // your pick is still there
   })
 
-  it('moves with the arrow keys and Esc', async () => {
+  it('moves with ⌥← then the arrow keys and Esc', async () => {
     open()
     await screen.findByText('Which redirect appends?')
-    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true })
     await screen.findByText('step 2 of 2')
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
     expect(await screen.findByText('Where does stderr go?')).toBeTruthy()
@@ -288,6 +342,30 @@ describe('going back a step', () => {
     await screen.findByText('step 2 of 2')
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.queryByText('Looking back')).toBeNull()
+  })
+
+  it('is not where an arrow key on an option takes you', async () => {
+    open()
+    await screen.findByText('Which redirect appends?')
+    const [first, , , last] = screen.getAllByRole('radio')
+    first.focus()
+    fireEvent.keyDown(first, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(last) // the option before the first is the last
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(screen.queryByText('Looking back')).toBeNull()
+  })
+
+  it('waits while the plan or the list of keys is open', async () => {
+    open()
+    await screen.findByText('Which redirect appends?')
+    fireEvent.keyDown(document.body, { key: '?' })
+    const keys = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    for (const k of ['a', '3', '3']) fireEvent.keyDown(keys, { key: k })
+    fireEvent.keyDown(keys, { key: 'ArrowLeft', altKey: true })
+    expect(answers).toBe(0)
+    expect(screen.queryByText('Looking back')).toBeNull()
+    fireEvent.keyDown(keys, { key: '?' }) // the same key puts it away
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('offers no way back at the start of a session', async () => {

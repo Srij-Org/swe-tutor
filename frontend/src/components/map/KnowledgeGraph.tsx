@@ -33,6 +33,7 @@ import { isNew, type GraphData, type GraphTopic } from '../../api'
 import { Button, ErrorBox, LevelDots } from '../ui'
 import { layoutGraph, NODE_H, NODE_W, reach, roundedPath, visibleTopics, type Point } from './graphLayout'
 import { detailsOf, Glyph, STATE_LABEL, TopicDetails, topicLinks } from './TopicDetails'
+import { usePageKeys } from '../../focus'
 import { isLight } from '../../theme'
 import { motionAllowed } from '../../calm'
 import { MapBackdrop } from './MapBackdrop'
@@ -347,26 +348,22 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
     fitFrontier()
   }, [layout.data, measured, track, fitFrontier])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target instanceof HTMLElement ? e.target : null
-      const typing = el?.closest('input, textarea, select')
-      if (e.key === 'Escape') {
-        if (typing) el!.blur()
-        setSelected(null)
-        setQuery('')
-        return
-      }
-      if (typing || e.metaKey || e.ctrlKey) return
-      if (e.key === '/') {
-        e.preventDefault()
-        search.current?.focus()
-      } else if (e.key === 'f') fitFrontier()
-      else if (e.key === '0') fitAll()
+  usePageKeys((e) => {
+    const el = e.target instanceof HTMLElement ? e.target : null
+    const typing = el?.closest('input, textarea, select')
+    if (e.key === 'Escape') {
+      if (typing) el!.blur()
+      setSelected(null)
+      setQuery('')
+      return
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [fitFrontier, fitAll])
+    if (typing || e.metaKey || e.ctrlKey) return
+    if (e.key === '/') {
+      e.preventDefault()
+      search.current?.focus()
+    } else if (e.key === 'f') fitFrontier()
+    else if (e.key === '0') fitAll()
+  })
 
   const toggleState = (s: State) => {
     const next = new Set(onlyStates)

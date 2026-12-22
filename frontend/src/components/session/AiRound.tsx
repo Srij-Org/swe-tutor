@@ -5,11 +5,12 @@
 // also opens in a company's coding drill when its interviews allow AI.
 import { Play } from 'lucide-react'
 import { useState } from 'react'
-import { api, errorText, type AiRoundInfo, type ChangeRun, type ItemPayload } from '../../api'
+import { api, type AiRoundInfo, type ChangeRun, type ItemPayload } from '../../api'
 import { TutorPanel, useTutor } from '../Tutor'
 import { AS_TYPED, Badge, Button } from '../ui'
 import { ChangeResult, changedFiles, FilesEditor } from './ChangeTaskInput'
 import type { Draft } from './ItemInputs'
+import { Ran, useRun } from './useRun'
 
 /** The project as the assistant sees it: every file, headed by its path. */
 export function projectText(files: Record<string, string>): string {
@@ -42,7 +43,7 @@ export function AiAssistant({ itemId, draft, onClose }: { itemId: number; draft:
   )
 }
 
-type Run = Omit<ChangeRun, 'diff' | 'returncode'> & { count: { passed: number; total: number }; runs: number }
+type RoundRun = Omit<ChangeRun, 'diff' | 'returncode'> & { count: { passed: number; total: number }; runs: number }
 
 /** The project's files to edit, its visible tests (and any of yours) to run, and your explanation. */
 export function AiRoundAnswer({
@@ -63,21 +64,9 @@ export function AiRoundAnswer({
   const withFiles = { ...item, files: info.files }
   const files = draft.files ?? info.files
   const [open, setOpen] = useState(Object.keys(files).find((p) => !p.endsWith('__init__.py')) ?? Object.keys(files)[0] ?? '')
-  const [running, setRunning] = useState(false)
-  const [run, setRun] = useState<Run | null>(null)
-  const [runError, setRunError] = useState<string | null>(null)
   const changed = changedFiles(withFiles, { ...draft, files })
-  const runTests = async () => {
-    setRunning(true)
-    setRunError(null)
-    try {
-      setRun(await api.post<Run>(`/sessions/${sessionId}/ai-round/run`, { files: changed, tests: draft.own_tests ?? '' }))
-    } catch (e) {
-      setRunError(errorText(e))
-    } finally {
-      setRunning(false)
-    }
-  }
+  const tried = { files: changed, tests: draft.own_tests ?? '' }
+  const run = useRun<RoundRun>(tried)
   return (
     <div className="space-y-3">
       <FilesEditor
@@ -107,23 +96,26 @@ export function AiRoundAnswer({
       </label>
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <Button size="sm" onClick={runTests} loading={running}>
+          <Button size="sm" onClick={() => run.run(() => api.post(`/sessions/${sessionId}/ai-round/run`, tried))} loading={run.running}>
             <Play className="h-3.5 w-3.5" /> Run tests
           </Button>
           <span>Doesn't submit. How you check your work is marked; hidden tests decide whether it works.</span>
         </div>
       )}
-      {runError && <p className="text-sm text-bad">{runError}</p>}
-      {run && !disabled && (
-        <div className="space-y-1">
-          <p className="flex items-center gap-2 text-xs text-muted">
-            <Badge>
-              {run.count.passed}/{run.count.total} passed
-            </Badge>
-            Run {run.runs} this round
-          </p>
-          <ChangeResult run={{ ...run, returncode: null }} />
-        </div>
+      {!disabled && (
+        <Ran run={run}>
+          {(result) => (
+            <div className="space-y-1">
+              <p className="flex items-center gap-2 text-xs text-muted">
+                <Badge>
+                  {result.count.passed}/{result.count.total} passed
+                </Badge>
+                Run {result.runs} this round
+              </p>
+              <ChangeResult run={{ ...result, returncode: null }} />
+            </div>
+          )}
+        </Ran>
       )}
       <label className="block text-sm">
         <span className="mb-1 block font-medium text-muted">Your explanation</span>

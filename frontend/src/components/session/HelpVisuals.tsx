@@ -34,8 +34,8 @@ export function TraceStepper({ trace }: { trace: HelpTrace }) {
     setShown(shown + 1)
   }
   const back = () => {
-    setAsking(false)
-    setShown(Math.max(0, shown - 1))
+    if (asking) setAsking(false) // only the question goes: its step wasn't showing yet
+    else setShown(Math.max(0, shown - 1))
   }
   const current = steps[shown]
 

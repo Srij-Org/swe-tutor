@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { ArrowLeft, Check, CircleAlert, Copy, Flame, Loader2 } from 'lucide-react'
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import type { Tone } from './tones'
@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { ApiError, errorText, isUnreachable } from '../api'
 import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
-import { useFocusTrap, useRestoreFocus } from '../focus'
+import { onRadioArrows, radioStop, useFocusTrap, useRestoreFocus } from '../focus'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
 type Size = 'sm' | 'md' | 'lg'
@@ -853,17 +853,8 @@ export function Segmented<T extends string | number | boolean | null>({
     const el = group.current?.children[index + 1] as HTMLElement | undefined // [0] is the marker
     setMarker(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
   }, [index, options.length])
-  // As a radio group does: one Tab stop (the chosen option), and the arrow keys choose the next.
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
-    if (!step || options.length === 0) return
-    e.preventDefault()
-    const next = (Math.max(0, index) + step + options.length) % options.length
-    onChange(options[next].value)
-    ;(group.current?.children[next + 1] as HTMLElement | undefined)?.focus()
-  }
   return (
-    <div ref={group} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="relative inline-flex border border-border p-0.5">
+    <div ref={group} role="radiogroup" aria-label={label} onKeyDown={(e) => onRadioArrows(e, (i) => onChange(options[i].value))} className="relative inline-flex border border-border p-0.5">
       <span
         aria-hidden
         className={clsx(
@@ -879,7 +870,7 @@ export function Segmented<T extends string | number | boolean | null>({
           type="button"
           role="radio"
           aria-checked={value === o.value}
-          tabIndex={i === Math.max(0, index) ? 0 : -1}
+          tabIndex={radioStop(i, index)}
           onClick={() => onChange(o.value)}
           className={clsx(
             'relative font-medium transition-colors duration-150',
