@@ -27,6 +27,7 @@ const PROGRESS = {
   growth: [{ day: '2026-10-27', learned: 1, confirmed: 0 }, { day: TODAY, learned: 3, confirmed: 1 }],
   estimated_until: null,
   accuracy_weekly: [{ week: '2026-10-26', right: 0.8, count: 20 }],
+  lasting: { aim: 0.7, enough: 40, since: '2026-12-18', before: { right: null, count: 0 }, after: { right: null, count: 0 }, levels: [] },
   daily_minutes: [{ day: TODAY, minutes: 30 }],
   best_week: { ...week, week: '2026-10-26' },
   best: [],

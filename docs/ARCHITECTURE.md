@@ -387,7 +387,12 @@ in `api.ts`.
     `engine/history.py` turns them into the levels held, so confirmed is always part of learned, and
     at each start on the Mac `history.reconcile` adds, as estimated, whatever they miss), right-first-time per week, study minutes per day over 12 weeks, best topics and the
     ones needing work (with Practise and Relearn buttons), depth per track, milestones and the
-    typical minutes per answer for each kind of question (slow formats stand out). Everything
+    typical minutes per answer for each kind of question (slow formats stand out).
+    **Do your levels last?** (`stats.lasting`) checks what a level needs (`engine/gates.py`) against
+    what happens next: how often its first written review is right, for levels learned before and
+    since those rules (`gates.SINCE`). The aim is 70%, judged after about 40 reviews of levels learned
+    since; under it, a level should take more right answers. A level counts once, from when it was
+    first learned until it was first lost. Everything
     compares you with your own past: the progress principle (Amabile & Kramer, 2011), goal
     gradient (Kivetz et al., 2006) and progress monitoring (Harkin et al., 2016). A session's
     recap leads with the levels it learned and confirmed (`session._levels_moved`, kept in its

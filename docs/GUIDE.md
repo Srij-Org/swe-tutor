@@ -144,13 +144,13 @@ everything else stops at level 3 (apply). To stop your learning spreading thin, 
 while too many are half-finished (8 by default), and your sessions finish those instead. Today
 says when that's happening.
 
-**Ahead** (Progress) says how long until you reach every target: at the pace of your last four
-weeks, and at your weekly target. Below that it takes one track (the one you've learned most in
-lately; pick another from the list) and says when it's done at today's rate, at your weekly target,
-and at hours a week you type, alone or as a range like 2-3. **Fun facts** below it add up your study
-time, questions answered, longest streak and the hour of day you answer best. Practice questions get
-a little easier or harder to keep you right about 85% of the time, the level where learning is
-fastest; Progress shows where you are.
+**Ahead** (Progress) says how long until you reach every target (shelved tracks left out): at the
+pace of your last four weeks, and at your weekly target. Below that it takes one track (the one
+you've learned most in lately; pick another from the list) and says when it's done at today's rate,
+at your weekly target, and at hours a week you type, alone or as a range like 2-3. **Fun facts**
+below it add up your study time, questions answered, longest streak and the hour of day you answer
+best. Practice questions get a little easier or harder to keep you right about 85% of the time, the
+level where learning is fastest; Progress shows where you are.
 
 **Daily reminder** (Plan → Study rhythm): pick a time and press *Add to Calendar*. It's an event with an alert
 in your own calendar, so it reminds you even when the tutor isn't open, and reaches your phone if
@@ -418,7 +418,7 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 | **Practice → Library** | Videos and articles the tutor found for topics you're studying: **Quick** (15 minutes or less) or **Deep dives**, one switch apart, with what you've finished folded away. Mark one done and you get a few questions on it later |
 | **Practice → LeetCode** | The problems due to re-solve from scratch and what to try next, then every pattern as one row you open to see its problems (Easy ones open first, harder ones as you go deeper); a locked pattern lists the topics still to learn before it opens, each linked to its page, with how far along you are and a **Study these** button; **Past reviews** on a solved problem shows every solution you've pasted, with its score, review and code |
 | **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder, and **Lessons worth building** under the review suggests what to learn from it (LeetCode reviews have it too); the open ones are listed on Plan, where you can also ask for a lesson in your own words. **Build** lets you change the title and what it covers, then writes the lesson; **Study it** checks what it builds on first, then teaches it, and the end screen sends you back to the code that showed the gap. **Build on this** suggests follow-on lessons, each yours to build or dismiss. **Suggest lessons** does the same for a review you had before |
-| **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). Compared only with your own past |
+| **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). **Do your levels last?** shows how often you're right the first time a level you've learned comes back, which says whether a level asks enough of you before it counts. Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
 | **Plan** | What you're learning toward in this subject: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |
 | **Settings** | **This subject** first (its colour, its own monthly limit, switching it off), then how the app runs: the guide, Claude (your API key or subscription), your subjects, spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |

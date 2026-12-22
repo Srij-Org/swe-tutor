@@ -905,6 +905,9 @@ export type TopicProgressRow = {
 
 export type WeekNumbers = { minutes: number; days: number; right: number | null; questions: number; learned: number }
 
+/** The share of some answers that were right (null: there are none). */
+export type Right = { right: number | null; count: number }
+
 export type ProgressData = {
   hero: {
     learned: number
@@ -919,6 +922,9 @@ export type ProgressData = {
   /** History before this day was reconstructed from your answers. */
   estimated_until: string | null
   accuracy_weekly: { week: string; right: number | null; count: number }[]
+  /** Whether levels last: how often each one's first written review was right, for levels learned before and since the
+   * rules for learning one got stricter (`since`), the aim, and how many reviews it takes to judge by (stats.lasting). */
+  lasting: { aim: number; enough: number; since: string; before: Right; after: Right; levels: { level: number; before: Right; after: Right }[] }
   daily_minutes: { day: string; minutes: number }[]
   best_week: WeekNumbers & { week: string }
   best: TopicProgressRow[]
