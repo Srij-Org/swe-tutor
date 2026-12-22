@@ -319,12 +319,14 @@ class LLM:
             )
 
     def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0,
-             started: float | None = None, db: Any = None) -> None:
+             started: float | None = None, db: Any = None, subject: str | None = None) -> None:
         """Record a call's tokens and cost. db: in that session's transaction (a batch result is
-        logged with what it stored, so it's never logged twice); otherwise in its own."""
+        logged with what it stored, so it's never logged twice); otherwise in its own. subject: the
+        call's, for one logged away from where its prompt was built (a batch result);
+        otherwise the one `_system` noted."""
         if db is None:
             with session_scope() as own:
-                self._log(purpose, model, message, error, price_factor, started, db=own)
+                self._log(purpose, model, message, error, price_factor, started, db=own, subject=subject)
             return
         usage = getattr(message, "usage", None)
         served_model = getattr(message, "model", model) or model
@@ -340,7 +342,7 @@ class LLM:
                 cost_usd=_price(served_model, usage) * price_factor if usage else 0.0,
                 ok=not error,
                 error=error[:2000],
-                subject_id=_call_subject.get() or null(),  # a plain None would take the column's default, SWE
+                subject_id=subject or _call_subject.get() or null(),  # a plain None would take the column's default, SWE
                 duration_ms=int((time.perf_counter() - started) * 1000) if started is not None else 0,
             )
         )
