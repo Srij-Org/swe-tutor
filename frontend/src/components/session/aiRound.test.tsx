@@ -105,7 +105,7 @@ describe('an AI-allowed round', () => {
     expect(screen.getByText('Run 1 this round')).toBeTruthy()
 
     // Submitting needs your explanation; then the files you changed go with it.
-    const sure = screen.getByRole('button', { name: 'Fairly sure' }) as HTMLButtonElement
+    const sure = screen.getByRole('button', { name: /Fairly sure/ }) as HTMLButtonElement
     expect(sure.disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Your explanation'), { target: { value: 'Retry transient errors only; checked the cap.' } })
     expect(sure.disabled).toBe(false)

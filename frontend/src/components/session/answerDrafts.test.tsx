@@ -218,8 +218,8 @@ describe('an interview exchange', () => {
 
     const second = showDrill(item('short'), info())
     expect(valueOf(screen.getByLabelText('Your answer'))).toBe('A sorted B-tree')
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
     await screen.findByText(asked.text)
     expect(kept()).toEqual([]) // the answer was sent
     type(screen.getByLabelText('Answer to follow-up 1'), 'When most rows match')

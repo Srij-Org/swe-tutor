@@ -117,6 +117,28 @@ describe('kept answers in the lesson', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(server.sent(/\/clarifications\/3$/)).toEqual([{ question: 'Q on truncating?', answer: 'Better answer' }]))
     fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[1])
+    expect(server.sent(/\/clarifications\/2$/)).toHaveLength(0) // there's no getting it back: a second press
+    fireEvent.click(screen.getByRole('button', { name: 'Press again to delete it' }))
     await waitFor(() => expect(server.sent(/\/clarifications\/2$/)).toEqual([{ archived: true }]))
+  })
+
+  it('stays open once it is saved, and Cancel forgets what you typed', async () => {
+    let answer = 'Answer 3'
+    fakeServer([
+      [/\/clarifications\?level=1/, () => [{ ...kept(3, 'Truncating', 'Q on truncating?'), answer }]],
+      [/\/clarifications\/3$/, (body) => ((answer = (body as { answer: string }).answer), { ...kept(3, 'Truncating', 'Q on truncating?'), answer })],
+    ])
+    showPart(1)
+    const entry = (await screen.findByText('Q on truncating?')).closest('details')!
+    fireEvent.click(screen.getByText('Q on truncating?'))
+    fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'Thrown away' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
+    expect((screen.getByLabelText('Answer') as HTMLTextAreaElement).value).toBe('Answer 3')
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'Better answer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Better answer')).toBeTruthy()
+    expect(entry.open).toBe(true) // you see what you saved
   })
 })

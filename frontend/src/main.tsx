@@ -11,6 +11,7 @@ import { NeedsFeature } from './components/NeedsFeature'
 import { calmSaved, setCalm } from './calm'
 import { applyTheme } from './theme'
 import { IslandHost } from './components/Island'
+import { heldEnter } from './focus'
 import { cancelOnInteraction, morphEveryNavigation } from './transitions'
 import './index.css'
 import { ApplicationPage } from './pages/Application'
@@ -108,6 +109,7 @@ const ROUTES = <Route errorElement={<CrashedPage full />}>{CLOUD ? PHONE_ROUTES 
 // pages fade in with their content rather than a skeleton.
 const router = morphEveryNavigation(createBrowserRouter(createRoutesFromElements(ROUTES)), prefetchPage)
 prefetchOnIntent()
+window.addEventListener('keydown', heldEnter, true)
 cancelOnInteraction()
 
 createRoot(document.getElementById('root')!).render(

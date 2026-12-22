@@ -7,7 +7,7 @@ export const FOCUS_AFTER_MS = 3000
 const HEADER_ZONE_PX = 90
 
 /** Focus mode: true once you've been on a question (`eligible`) for a few quiet seconds. Moving
- * the pointer up to the header, or any key outside an answer box (Tab, Esc, ?, ←: someone who
+ * the pointer up to the header, or any key outside an answer box (Tab, Esc, ?, ⌥←: someone who
  * works by keyboard reaches for it this way), wakes it; typing the answer doesn't. Off as soon as
  * the question is answered or something else is on screen. */
 export function useFocusMode(eligible: boolean) {

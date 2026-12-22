@@ -27,19 +27,37 @@ describe('tell them apart', () => {
   it('needs every situation matched before it can be sent', () => {
     render(<Harness />)
     expect(kindLabel('contrast')).toBe('Tell them apart')
-    fireEvent.click(within(screen.getByRole('group', { name: 'Situation 1' })).getByRole('button', { name: 'TCP' }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Situation 1' })).getByRole('radio', { name: 'TCP' }))
     expect(screen.getByTestId('ready').textContent).toBe('false')
-    fireEvent.click(within(screen.getByRole('group', { name: 'Situation 2' })).getByRole('button', { name: 'UDP' }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Situation 2' })).getByRole('radio', { name: 'UDP' }))
     expect(screen.getByTestId('ready').textContent).toBe('true')
     expect(JSON.parse(screen.getByTestId('response').textContent!)).toEqual({ answers: [0, 1] })
-    expect(within(screen.getByRole('group', { name: 'Situation 2' })).getByRole('button', { name: 'UDP' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(screen.getByRole('radiogroup', { name: 'Situation 2' })).getByRole('radio', { name: 'UDP' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('reads each situation, idea and reason as written: code as code, not in backticks', () => {
+    const coded = { ...item, cases: ['`x = []` is shared.', 'It is `None`.'], choices: ['`global`', 'Default'] } as ItemPayload
+    const { container } = render(
+      <ItemInput item={coded} draft={{ answers: [0, 1] }} setDraft={() => {}} disabled correctCases={[0, 1]} caseWhy={['One `list` for all.', '']} />,
+    )
+    expect([...container.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['x = []', 'global', 'list', 'None', 'global'])
+    expect(container.textContent).not.toContain('`')
+  })
+
+  it('moves between a situation\'s ideas with the arrow keys', () => {
+    render(<Harness />)
+    const row = within(screen.getByRole('radiogroup', { name: 'Situation 1' }))
+    row.getByRole('radio', { name: 'TCP' }).focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(row.getByRole('radio', { name: 'UDP' }))
+    expect(JSON.parse(screen.getByTestId('response').textContent!)).toEqual({ answers: [1, null] })
   })
 
   it('shows, once marked, the right idea for each situation and why', () => {
     render(<Harness marked />)
-    const second = screen.getByRole('group', { name: 'Situation 2' })
-    expect(within(second).getByRole('button', { name: 'UDP' }).className).toContain('text-good')
-    expect(within(second).getByRole('button', { name: 'TCP' }).className).toContain('text-bad')
+    const second = screen.getByRole('radiogroup', { name: 'Situation 2' })
+    expect(within(second).getByRole('radio', { name: 'UDP' }).className).toContain('text-good')
+    expect(within(second).getByRole('radio', { name: 'TCP' }).className).toContain('text-bad')
     expect(screen.getByText('A late packet is worthless.')).toBeTruthy()
   })
 })

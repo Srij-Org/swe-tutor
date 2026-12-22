@@ -1,11 +1,12 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { modKey } from '../../platform'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, PARTLY_SCORE, SLIP_STEPS, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
-import { Markdown } from '../Markdown'
+import { INLINE, Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
 import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, MARKING, Tip, useCountUp, useWaitSeconds, useTwoStep, waitingText } from '../ui'
 import { island } from '../Island'
@@ -13,6 +14,7 @@ import { plural } from '../../text'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
+import { ModelAnswer, onlyLines } from './ModelAnswer'
 import { CONTEXT_LABEL } from './labels'
 import { WhyLink, whyFor } from '../WhyLink'
 import { helpLabel } from '../../labels'
@@ -21,10 +23,11 @@ import { LevelCountdown } from './LevelCountdown'
 import { SnippetLinks } from '../codebase/CodeViewer'
 import { StepPaused } from './paused'
 import { useActiveTime } from './useActiveTime'
+import { useAnswerKeys } from './useAnswerKeys'
 import { CLOUD } from '../../mode'
-import { acting, typing } from '../../focus'
+import { acting, typing, usePageKeys } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
-import { isBlank, itemDraftKey, parkedKey, useDraft } from '../../drafts'
+import { clearDraft, isBlank, itemDraftKey, parkedKey, useDraft } from '../../drafts'
 import { ChangeResult } from './ChangeTaskInput'
 import { HeldAnswer } from './Mock'
 import { answeredDraft, draftText, expectedSql, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, SqlTable, TestList, toResponse, type Draft } from './ItemInputs'
@@ -116,7 +119,11 @@ export function ItemStep({
   }, [])
   // Hints taken are kept with the draft: leaving and coming back (a reload) doesn't wipe them.
   const [hints, setHints, clearHints] = useDraft<number>(!kept ? null : `${itemDraftKey(sessionId, data)}:hints`, () => 0)
-  const [revealed, setRevealed] = useState<{ reference_answer: string; explanation: string } | null>(null)
+  const solution = useMutation({
+    meta: { inline: true },
+    mutationFn: () => api.post<{ reference_answer: string; explanation: string }>(`/sessions/${sessionId}/reveal`),
+  })
+  const revealed = solution.data
   const [submitting, setSubmitting] = useState(false)
   const [held, setHeld] = useState(false)
   useEffect(() => {
@@ -138,7 +145,8 @@ export function ItemStep({
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
   const twoStep = useTwoStep()
   const [error, setError] = useState<unknown>(null)
-  const activeMs = useActiveTime()
+  const timeKey = `${itemDraftKey(sessionId, data)}:active`
+  const activeMs = useActiveTime(result ? null : timeKey)
   const isDiagnostic = data.context === 'diagnostic'
   // No hints or notes while it measures you: a diagnostic, or a timed mock (engine/codebase_mock.py).
   const noHelp = isDiagnostic || !!data.progress.mock
@@ -155,11 +163,8 @@ export function ItemStep({
   // The nudge after a missed lesson question, once taken: help on that part, in the lesson above.
   const [startHelp, setStartHelp] = useState<AnswerResult['help_nudge']>(null)
 
-  const [myNotes, setMyNotes] = useState<LearnerNote[] | null>(null)
-  const openNotes = async () => {
-    if (myNotes) return setMyNotes(null)
-    setMyNotes(await api.post<LearnerNote[]>(`/sessions/${sessionId}/notes-opened`))
-  }
+  const notes = useMutation({ meta: { inline: true }, mutationFn: () => api.post<LearnerNote[]>(`/sessions/${sessionId}/notes-opened`) })
+  const myNotes = notes.data
   // "New to me": pick the unfamiliar ideas, then a catch-up plan.
   const [newToMe, setNewToMe] = useState(() => !!data.answer?.result.feedback.unfamiliar)
   const [concepts, setConcepts] = useState<Concept[]>([])
@@ -179,8 +184,6 @@ export function ItemStep({
       ? concepts.filter((c) => c.phrase).map((c) => ({ text: c.phrase, key: c.name, active: unknown.has(c.name) }))
       : undefined
 
-  // Two-tier: letter keys pick the answer, then (once one is picked) the reason; Esc goes back.
-  const [pickingReason, setPickingReason] = useState(() => item.kind === 'two_tier' && draft.choice !== undefined)
   // ⌘↵ in an answer box leaves it, so the confidence keys work: their row is highlighted.
   const [leftBox, setLeftBox] = useState(false)
   useEffect(() => {
@@ -192,7 +195,6 @@ export function ItemStep({
   const setDraft = (d: Draft) => {
     twoStep.reset() // changing the answer cancels a half-made submit
     setLeftBox(false)
-    if (item.kind === 'two_tier' && d.choice !== undefined && d.choice !== draft.choice) setPickingReason(true)
     setDraftState(d)
     onDraftChange(draftText(item, d), hints)
   }
@@ -234,6 +236,7 @@ export function ItemStep({
       setHeld(isMiss(r))
       clearKept()
       clearHints()
+      clearDraft(timeKey)
       if (unfamiliar) setNewToMe(true)
       onAnswered(r, s.body.response as Record<string, unknown>)
       if (r.feedback.verdict !== 'pretest') signalAnswer(r.score, dontKnow || unfamiliar ? null : confidence)
@@ -279,60 +282,32 @@ export function ItemStep({
     setNewToMe(false)
   }
 
-  const reveal = async () => setRevealed(await api.post(`/sessions/${sessionId}/reveal`))
-
-  // Keyboard: A-E choose, 1-4 submit with confidence, 0 = I don't know, N = new to me, H = hint,
-  // Enter = continue. In an answer box those are just typing: ⌘↵ leaves the box (⌘1-4 would
-  // switch browser tabs, which the page can't stop).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey
-      if (paused) return // looking back at an earlier step
-      if (newToMe || plan || lessonCatchup) return // the panel and the plan have their own keys
-      if (result) {
-        if (held) return // a moment on a miss first
-        // Not on a button, link or disclosure: there Enter is that control's own (Save note, Dispute grade).
-        if (e.key === 'Enter' && (!acting(e.target) || (mod && typing(e.target)))) {
-          e.preventDefault()
-          onContinue()
-        }
-        return
-      }
-      if (typing(e.target)) {
-        if (mod && e.key === 'Enter') {
-          e.preventDefault()
-          ;(e.target as HTMLElement).blur()
-          setLeftBox(true)
-        }
-        return
-      }
-      if (e.key === 'Escape' && pickingReason) {
-        setPickingReason(false)
-      } else if (/^[1-4]$/.test(e.key) && !mod) {
-        e.preventDefault()
-        if (hasAnswer(item, draft)) twoStep.press(`c${e.key}`, () => submit(Number(e.key)))
-      } else if (e.key === '0' && !mod) {
-        twoStep.press('dk', () => submit(null, true))
-      } else if (!mod && (e.key === 'n' || e.key === 'N')) {
-        twoStep.press('new', () => submit(null, false, true))
-      } else if (!mod && (e.key === 'h' || e.key === 'H')) {
-        hint()
-      } else if (!mod && (item.kind === 'mcq' || item.kind === 'two_tier')) {
-        const idx = 'abcde'.indexOf(e.key.toLowerCase())
-        if (item.kind === 'two_tier' && pickingReason) {
-          if (idx >= 0 && idx < (item.reasons?.length ?? 0)) setDraft({ ...draft, reason: idx })
-        } else if (idx >= 0 && idx < (item.choices?.length ?? 0)) setDraft({ ...draft, choice: idx })
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+  // The panel and the plan of "new to me" have their own keys, as does the step you look back at.
+  const keysOff = paused || submitting || newToMe || !!plan || lessonCatchup
+  const { change, pickingReason, backToAnswer } = useAnswerKeys({
+    on: !keysOff && !result,
+    item,
+    draft,
+    setDraft,
+    onSure: (n) => hasAnswer(item, draft) && twoStep.press(`c${n}`, () => submit(n)),
+    onDontKnow: () => twoStep.press('dk', () => submit(null, true)),
+    onNew: () => twoStep.press('new', () => submit(null, false, true)),
+    onHint: hint,
+    onLeftBox: () => setLeftBox(true),
   })
+  // Once it's marked, Enter continues (after a moment on a miss). Not on a button, link or disclosure:
+  // there Enter is that control's own (Save note, Dispute grade).
+  usePageKeys((e) => {
+    if (e.key !== 'Enter' || (acting(e.target) && !((e.metaKey || e.ctrlKey) && typing(e.target)))) return
+    e.preventDefault()
+    onContinue()
+  }, !keysOff && !!result && !held)
 
   const inputs = (
     <ItemInput
       item={item}
       draft={draft}
-      setDraft={setDraft}
+      setDraft={change}
       disabled={!!result || submitting}
       correctChoice={result?.feedback.correct_choice}
       correctReason={result?.feedback.correct_reason}
@@ -340,7 +315,7 @@ export function ItemStep({
       caseWhy={result?.feedback.case_why}
       topic={data.topic}
       pickingReason={pickingReason}
-      onPickAnswer={() => setPickingReason(false)}
+      onPickAnswer={backToAnswer}
     />
   )
 
@@ -376,7 +351,8 @@ export function ItemStep({
           <Tip text="Your notes on this topic. Looking before you answer counts like a hint." focusable={false} className={clsx(!data.has_lesson && 'ml-auto')}>
             <button
               type="button"
-              onClick={openNotes}
+              onClick={() => (myNotes ? notes.reset() : notes.mutate())}
+              disabled={notes.isPending}
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent"
             >
               <NotebookPen className="h-3.5 w-3.5" /> {myNotes ? 'Hide notes' : 'My notes'}
@@ -397,6 +373,7 @@ export function ItemStep({
         />
       )}
 
+      {notes.error != null && !result && <ErrorBox error={notes.error} onRetry={() => notes.mutate()} />}
       {myNotes && !result && (
         <section className="space-y-2 rounded-xl border border-accent/30 p-4">
           <p className="text-xs text-muted">Your notes, lower levels first. Looking counts like a hint for this answer.</p>
@@ -504,7 +481,11 @@ export function ItemStep({
       {revealed && !result && (
         <div className="rounded-lg border border-warn/40 bg-warn-soft p-4">
           <p className="mb-2 text-sm font-medium text-warn">Model answer (this attempt counts as assisted)</p>
-          <Markdown>{revealed.reference_answer || revealed.explanation}</Markdown>
+          {revealed.reference_answer ? (
+            <ModelAnswer text={revealed.reference_answer} kind={item.kind} language={item.language} lines={item.lines} />
+          ) : (
+            <Markdown>{revealed.explanation}</Markdown>
+          )}
         </div>
       )}
 
@@ -598,7 +579,8 @@ export function ItemStep({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => twoStep.press('reveal', reveal)}
+                  onClick={() => twoStep.press('reveal', () => solution.mutate())}
+                  loading={solution.isPending}
                   className={clsx(twoStep.armed === 'reveal' && ARMED)}
                   aria-pressed={twoStep.armed === 'reveal'}
                 >
@@ -608,6 +590,7 @@ export function ItemStep({
               {hints > 0 && <span className="text-xs text-muted">A right answer counts for a little less with a hint.</span>}
             </div>
           )}
+          {solution.error != null && <ErrorBox error={solution.error} />}
         </div>
       ) : result.held ? (
         <HeldAnswer onContinue={onContinue} />
@@ -633,7 +616,6 @@ export function ItemStep({
             onClick={() => {
               setShowLesson(true)
               setStartHelp(result.help_nudge)
-              window.scrollTo?.({ top: 0 })
             }}
           >
             <Lightbulb className="h-4 w-4" /> Missed it? {helpLabel(result.help_nudge.kind)} on part {result.help_nudge.part + 1} of the lesson
@@ -869,6 +851,8 @@ export function FeedbackView({
   const [sendingDispute, setSendingDispute] = useState(false)
   const [disputeError, setDisputeError] = useState<unknown>(null)
   const [disputeResult, setDisputeResult] = useState<{ score: number; previous: number } | null>(null)
+  // The right order is shown on its own: a model answer that's only those lines again says nothing more.
+  const modelAnswer = kind === 'mcq' || onlyLines(f.reference_answer ?? '', f.correct_lines) ? undefined : f.reference_answer
   const claudeGraded = ['short', 'scenario', 'design', 'review_diff', 'critique', 'argue'].includes(kind)
   const [slipping, setSlipping] = useState(false)
   const [slipError, setSlipError] = useState<unknown>(null)
@@ -1035,7 +1019,7 @@ export function FeedbackView({
                 {p.asked === false ? '+' : POINT_MARK[p.met].glyph}
               </span>
               <span>
-                <Markdown className="prose-sm! inline [&_p]:inline [&_p]:my-0">{p.point}</Markdown>
+                <Markdown className={INLINE}>{p.point}</Markdown>
                 {p.asked === false && <span className="text-muted"> · The question didn’t ask for this, so it isn’t marked.</span>}
                 {p.note && <span className="text-muted"> · {p.note}</span>}
               </span>
@@ -1075,7 +1059,17 @@ export function FeedbackView({
       {f.correct_lines && (
         <div>
           <p className="mb-1 text-sm font-medium text-muted">Correct order</p>
-          <pre className="rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.correct_lines.join('\n')}</pre>
+          {kind === 'trace' ? (
+            <ol className="list-decimal space-y-1 rounded-lg bg-surface-2 py-3 pr-3 pl-8 text-sm">
+              {f.correct_lines.map((step, i) => (
+                <li key={i}>
+                  <Markdown className={INLINE}>{step}</Markdown>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <pre className="overflow-x-auto rounded-lg bg-[var(--code-bg)] p-3 font-mono text-sm text-[var(--code-text)]">{f.correct_lines.join('\n')}</pre>
+          )}
         </div>
       )}
       {f.prompt_results && (
@@ -1111,14 +1105,14 @@ export function FeedbackView({
       {(f.explanation || (f.reference_answer && verdict !== 'correct')) && (
         <details className="rounded-lg border border-border p-3" open={verdict !== 'correct'}>
           <summary className="cursor-pointer text-sm font-medium">
-            Explanation{f.reference_answer && kind !== 'mcq' ? ' and model answer' : ''}
+            Explanation{modelAnswer ? ' and model answer' : ''}
           </summary>
           <div className="mt-3 space-y-3">
             {f.explanation && <Markdown>{f.explanation}</Markdown>}
-            {f.reference_answer && kind !== 'mcq' && (
+            {modelAnswer && (
               <>
                 <p className="text-sm font-medium text-muted">Model answer</p>
-                <Markdown>{kind === 'code' ? '```' + language + '\n' + f.reference_answer + '\n```' : f.reference_answer}</Markdown>
+                <ModelAnswer text={modelAnswer} kind={kind} language={language} />
               </>
             )}
           </div>
@@ -1197,11 +1191,9 @@ export function FeedbackView({
           </Button>
         )}
         {canSlip && (
-          <Tip text="Misread it, though you know this? Erase this answer and move on, as if it was never asked.">
-            <Button variant="ghost" size="sm" onClick={markSlip} loading={slipping}>
-              Silly mistake
-            </Button>
-          </Tip>
+          <Button variant="ghost" size="sm" onClick={markSlip} loading={slipping} tip="Misread it, though you know this? Erase this answer and move on, as if it was never asked.">
+            Silly mistake
+          </Button>
         )}
         {canSlip && <WhyLink id="silly-mistakes" />}
       </div>

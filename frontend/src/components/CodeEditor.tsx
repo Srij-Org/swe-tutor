@@ -1,15 +1,30 @@
 import Editor, { loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor/editor/editor.api'
-import 'monaco-editor/languages/definitions/python/register'
+// Colours for the languages asked for (`language` here, ChangeTaskInput's LANGUAGES): each one's grammar
+// is its own small file, fetched when code in it is first opened.
+import 'monaco-editor/languages/definitions/css/register'
+import 'monaco-editor/languages/definitions/go/register'
+import 'monaco-editor/languages/definitions/html/register'
+import 'monaco-editor/languages/definitions/java/register'
 import 'monaco-editor/languages/definitions/javascript/register'
+import 'monaco-editor/languages/definitions/markdown/register'
+import 'monaco-editor/languages/definitions/python/register'
+import 'monaco-editor/languages/definitions/ruby/register'
+import 'monaco-editor/languages/definitions/rust/register'
+import 'monaco-editor/languages/definitions/shell/register'
+import 'monaco-editor/languages/definitions/sql/register'
+import 'monaco-editor/languages/definitions/typescript/register'
+import 'monaco-editor/languages/definitions/yaml/register'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { useEffect, useState } from 'react'
 import { isLight } from '../theme'
 import { LEAVE_ANSWER } from './ui'
 
-// Bundle Monaco locally (core, Python and JavaScript only) instead of loading it from a CDN.
+// Bundle Monaco locally (its core, without the language services) instead of loading it from a CDN.
 self.MonacoEnvironment = { getWorker: () => new editorWorker() }
 loader.config({ monaco })
+// It works out where the caret goes from the width of a letter, so again once the app's font is in.
+void document.fonts?.load('14px "Geist Mono Variable"').then(() => monaco.editor.remeasureFonts())
 
 // Editor themes: charcoal for Ember, paper for Ash, with code in full colour (index.css has the same
 // colours for highlighted code in lessons and the code viewer).
@@ -114,7 +129,9 @@ export default function CodeEditor({
         }}
         options={{
           readOnly,
+          ariaLabel: 'Your code',
           minimap: { enabled: false },
+          fontFamily: 'var(--font-mono)', // the app's own, as code everywhere else
           fontSize: 14,
           tabSize: 4,
           insertSpaces: true,

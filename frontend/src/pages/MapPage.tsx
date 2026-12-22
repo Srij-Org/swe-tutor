@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import '@xyflow/react/dist/style.css'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type GraphData } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { BrainMap } from '../components/map/BrainMap'
-import { typing } from '../focus'
+import { typing, usePageKeys } from '../focus'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
 import { Loading, PageError, PageHeader, Segmented } from '../components/ui'
 
@@ -20,15 +20,10 @@ export function MapPage() {
   const track = params.get('track')
   const brain = drawable && !flat
 
-  useEffect(() => {
-    if (!drawable) return
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
-      setFlat((f) => !f)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [drawable])
+  usePageKeys((e) => {
+    if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+    setFlat((f) => !f)
+  }, drawable)
 
   if (graph.isLoading) return <Loading shape="full" label="Loading the map…" />
   if (graph.error) return <PageError error={graph.error} onRetry={() => graph.refetch()} />

@@ -45,6 +45,19 @@ describe('a trace', () => {
     await expectAccessible()
   })
 
+  it('Back while it is asking only puts the question away', () => {
+    render(<TraceStepper trace={{ ...trace, steps: [trace.steps[0], { ...trace.steps[2] }, { ...trace.steps[1], label: 'third' }] }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Next/ })) // straight on: no question
+    fireEvent.click(screen.getByRole('button', { name: /Next/ })) // the third one asks first
+    expect(rows()).toHaveLength(2)
+    expect(screen.getByText('What does log.txt hold now?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+    expect(screen.queryByText('What does log.txt hold now?')).toBeNull()
+    expect(rows()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+    expect(rows()).toHaveLength(1)
+  })
+
   it('shows every step at once when you want', () => {
     render(<TraceStepper trace={trace} />)
     fireEvent.click(screen.getByRole('button', { name: /Show every step/ }))

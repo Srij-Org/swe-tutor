@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { LeetCodeProblem } from '../api'
 import { useDraft } from '../drafts'
 import { ReviewLessons } from './LessonSuggestions'
@@ -7,11 +7,13 @@ import { Markdown } from './Markdown'
 import { Button, ErrorBox } from './ui'
 
 export type LeetCodeBody = { code: string; minutes: number | null; used_help: boolean }
+/** What's been filled in so far. */
+type Typed = { code: string; minutes?: string; usedHelp?: boolean }
 export type LeetCodeReview = { review: { score: number; feedback: string; verdict: string }; next_resolve: string; submission_id?: number }
 
 /** Paste a solution written on LeetCode and get it reviewed: on Practice → LeetCode and in a
  * session's LeetCode step. `post` sends it; `actions` sit beside "Get review" (Cancel, Not today);
- * `done` goes under the review once it's back. The pasted code is a draft until it's reviewed. */
+ * `done` goes under the review once it's back. What you fill in is a draft until it's reviewed. */
 export function LeetCodeSubmit({
   problem,
   post,
@@ -26,9 +28,11 @@ export function LeetCodeSubmit({
   done: ReactNode
 }) {
   // Kept if it closes (a stray click, Esc, another page): it's there when you open it again.
-  const [code, setCode, forget] = useDraft<string>(`leetcode:${problem.slug}`, () => '')
-  const [minutes, setMinutes] = useState('')
-  const [usedHelp, setUsedHelp] = useState(false)
+  // (One kept before this held more than the code is only that.)
+  const [kept, setKept, forget] = useDraft<Typed | string>(`leetcode:${problem.slug}`, () => ({ code: '' }))
+  const typed = typeof kept === 'string' ? { code: kept } : kept
+  const { code, minutes = '', usedHelp = false } = typed
+  const set = (part: Partial<Typed>) => setKept({ ...typed, ...part })
   const submit = useMutation({
     meta: { inline: true },
     mutationFn: () => post({ code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp }),
@@ -42,7 +46,7 @@ export function LeetCodeSubmit({
     <div className="mt-4 space-y-3">
       <textarea
         value={code}
-        onChange={(e) => setCode(e.target.value)}
+        onChange={(e) => set({ code: e.target.value })}
         rows={14}
         spellCheck={false}
         autoFocus
@@ -55,12 +59,12 @@ export function LeetCodeSubmit({
           Minutes taken
           <input
             value={minutes}
-            onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))}
+            onChange={(e) => set({ minutes: e.target.value.replace(/\D/g, '') })}
             className="field w-16 px-2 py-1"
           />
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={usedHelp} onChange={(e) => setUsedHelp(e.target.checked)} />I looked at
+          <input type="checkbox" checked={usedHelp} onChange={(e) => set({ usedHelp: e.target.checked || undefined })} />I looked at
           hints or a solution
         </label>
       </div>

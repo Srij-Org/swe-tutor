@@ -10,7 +10,7 @@ import { Markdown } from '../Markdown'
 import { WhyLink } from '../WhyLink'
 import { guideSeen } from '../../guide/sections'
 import { CLOUD } from '../../mode'
-import { acting } from '../../focus'
+import { acting, usePageKeys } from '../../focus'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { stepScope, textKey, useDraft } from '../../drafts'
@@ -76,17 +76,13 @@ export function LessonStep({
     )
 
   // Enter continues, as it does after a question (not while writing a note).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (paused || catchingUp || e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
-      if (acting(e.target)) return // Enter there is that control's own (a button, a link, a note)
-      e.preventDefault()
-      if (lookingBack !== null) setLookingBack(null)
-      else onContinue()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [lookingBack, onContinue, paused, catchingUp])
+  usePageKeys((e) => {
+    if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.shiftKey) return
+    if (acting(e.target)) return // Enter there is that control's own (a button, a link, a note)
+    e.preventDefault()
+    if (lookingBack !== null) setLookingBack(null)
+    else onContinue()
+  }, !paused && !catchingUp)
 
   if (lookingBack !== null && parts[lookingBack])
     return (
@@ -121,7 +117,11 @@ export function LessonStep({
         </Badge>
         {part && (
           <span className="flex items-center gap-2 text-sm text-muted">
-            {parts.length > 1 && <ProgressBar value={(index + 1) / parts.length} className="w-16" />}
+            {parts.length > 1 && (
+              <span className="w-16 shrink-0">
+                <ProgressBar value={(index + 1) / parts.length} />
+              </span>
+            )}
             Part {index + 1} of {parts.length} · {part.skill}
           </span>
         )}
@@ -762,12 +762,12 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       </div>
 
       <div className={clsx('mx-auto grid max-w-md gap-3', summary.questions ? 'grid-cols-3' : 'max-w-xs grid-cols-2')}>
-        <RecapTile icon={Target} label="questions" value={summary.questions} delay={200} />
+        <RecapTile icon={Target} label={summary.questions === 1 ? 'question' : 'questions'} value={summary.questions} delay={200} />
         {/* A percentage of no questions says nothing. */}
         {summary.questions > 0 && (
           <RecapTile icon={CheckCircle2} label="right (80–85% is the sweet spot)" value={accuracy} suffix="%" delay={300} />
         )}
-        <RecapTile icon={Clock} label="minutes" value={summary.minutes} delay={400} />
+        <RecapTile icon={Clock} label={summary.minutes === 1 ? 'minute' : 'minutes'} value={summary.minutes} delay={400} />
       </div>
       {dueNext && <p className="text-sm">{dueNext}</p>}
 

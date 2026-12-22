@@ -3,11 +3,12 @@
 // from then on (matched by the part's skill, so a rewritten lesson keeps it).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { Check, MessageCircleQuestion, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type Clarification } from '../../api'
 import { Markdown } from '../Markdown'
-import { Button } from '../ui'
+import { ARMED, ArmedNote, Button, useTwoStep } from '../ui'
 
 /** Where a reply can be kept: the lesson on screen. `partIndex` is the part being read; null
  * means choose (a lesson reopened above a question shows every part), or, with no `parts`, a
@@ -50,9 +51,16 @@ export function PartClarifications({ items, heading }: { items: Clarification[];
 
 function ClarificationItem({ c }: { c: Clarification }) {
   const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [question, setQuestion] = useState(c.question)
   const [answer, setAnswer] = useState(c.answer)
+  const removal = useTwoStep() // nothing brings a deleted one back
+  const edit = () => {
+    setQuestion(c.question) // as it's kept now, not what you last typed and cancelled
+    setAnswer(c.answer)
+    setEditing(true)
+  }
   const save = useMutation({
     meta: { inline: true },
     mutationFn: (body: { question?: string; answer?: string; archived?: boolean }) =>
@@ -63,7 +71,7 @@ function ClarificationItem({ c }: { c: Clarification }) {
     },
   })
   return (
-    <details className="rounded-lg border border-accent/30 bg-accent-soft/30 px-3 py-2 text-sm" open={editing || undefined}>
+    <details className="rounded-lg border border-accent/30 bg-accent-soft/30 px-3 py-2 text-sm" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">
         <MessageCircleQuestion className="mr-1.5 inline h-4 w-4 text-accent" />
         {c.question}
@@ -100,13 +108,14 @@ function ClarificationItem({ c }: { c: Clarification }) {
         )}
         {!editing && (
           <div className="flex gap-3 text-xs text-muted">
-            <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={() => setEditing(true)}>
+            <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={edit}>
               <Pencil className="h-3 w-3" /> Edit
             </button>
-            <button type="button" className="inline-flex items-center gap-1 hover:text-accent"
-              onClick={() => save.mutate({ archived: true })}>
-              <Trash2 className="h-3 w-3" /> Delete
+            <button type="button" className={clsx('inline-flex items-center gap-1 rounded-sm hover:text-accent', removal.armed && ARMED)}
+              onClick={() => removal.press('delete', () => save.mutate({ archived: true }))}>
+              <Trash2 className="h-3 w-3" /> {removal.armed ? 'Press again to delete it' : 'Delete'}
             </button>
+            <ArmedNote armed={removal.armed} />
           </div>
         )}
         {save.error != null && <p className="text-xs text-bad">{errorText(save.error)}</p>}

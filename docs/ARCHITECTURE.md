@@ -595,9 +595,18 @@ in `api.ts`.
       billing or API-key error, and offer Try again; the layout shows a banner while the app
       can't be reached.
     - **Focus** (`focus.ts`): one `:focus-visible` ring; a layer over the page (`Dialog`, the
-      command palette, the shortcuts overlay) holds Tab and gives focus back;
-      shortcuts use `typing()`, and a page-wide "Enter continues" uses
-      `acting()` so Enter on a button stays that button's.
+      command palette, the shortcuts overlay) holds Tab and gives focus back, and a menu closes on a
+      press outside it or on Esc (`useDismiss`). A page's shortcuts are `usePageKeys`: it hears only
+      fresh presses (not a key held down) that nothing has used and no dialog is over, and listens
+      once rather than after every render, because a browser may draw between two listeners of the same
+      press and one put back by that would miss it. They leave out `typing()`, and a page-wide "Enter
+      continues" uses `acting()` so Enter on a button stays that button's. A group of radio buttons is
+      one Tab stop with the arrows moving inside it (`onRadioArrows`, `radioStop`), so going back a
+      step is ⌥←.
+    - **Questions share their parts** (`components/session/`): the keys that answer one
+      (`useAnswerKeys`), trying an answer without sending it (`useRun`, `Ran`: the last result stays
+      up, marked once the answer has changed since) and the model answer (`ModelAnswer`: laid out as
+      code for the kinds whose answer is code).
     - **Navigation** (`Layout.tsx`, `title.ts`, `transitions.ts`): a new page opens at its top and
       takes the keyboard, Back and Forward return to where you were, the tab is titled by the page
       (or by what it's about: `useTitle`), and `Loading` takes the shape of what's loading.

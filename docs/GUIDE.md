@@ -215,13 +215,14 @@ you were more sure than right.
 
 ### Keyboard
 
-`A`-`E` pick an option · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
-`H` hint (on a lesson part: help, then `1`-`8` to pick the kind, `Esc` closes) · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `?` every shortcut ·
+`A`-`E` pick an option (on one, the arrow keys move to the next) · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
+`H` hint (on a lesson part: help, then `1`-`8` to pick the kind, `Esc` closes) · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `⌥←` (`Alt+←` on Windows) back a step, to read it again · `?` every shortcut ·
 `⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `1`-`7` the pages in the rail, in order.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
 
-Submitting, skipping and ending a session take two presses, so a stray click does nothing.
+Interview drills take the same keys. Submitting, skipping and ending a session take two presses, so a stray click
+does nothing (nor does a key held down: that counts as one press).
 
 For maths, the symbols above an answer box insert notation (previewed as you type), `⌥M` searches
 every symbol by name ("sum of", "sigma"), and `Tab` jumps to the next box in a formula.

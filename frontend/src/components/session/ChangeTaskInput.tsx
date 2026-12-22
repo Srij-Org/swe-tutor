@@ -9,10 +9,12 @@ import { api, type ChangeRun, type ItemPayload } from '../../api'
 import { islandError } from '../Island'
 import { AS_TYPED, Badge, Button } from '../ui'
 import type { Draft } from './ItemInputs'
+import { Ran, useRun } from './useRun'
 
 const CodeEditor = lazy(() => import('../CodeEditor'))
 
-const LANGUAGES: Record<string, string> = { py: 'python', ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', json: 'json', md: 'markdown', go: 'go', rs: 'rust', java: 'java', rb: 'ruby', sql: 'sql', yaml: 'yaml', yml: 'yaml', css: 'css', html: 'html', sh: 'shell' }
+// JSON is coloured as the JavaScript it is: Monaco's own needs a whole language service.
+const LANGUAGES: Record<string, string> = { py: 'python', ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', json: 'javascript', md: 'markdown', go: 'go', rs: 'rust', java: 'java', rb: 'ruby', sql: 'sql', yaml: 'yaml', yml: 'yaml', css: 'css', html: 'html', sh: 'shell' }
 
 const TASK_LABEL: Record<string, string> = { feature: 'Add a feature', bugfix: 'Fix a bug', refactor: 'Refactor' }
 
@@ -103,19 +105,8 @@ function CodeStage({ item, draft, setDraft, disabled, answered }: { item: ItemPa
   const paths = Object.keys(files)
   const [open, setOpen] = useState(paths[0] ?? '')
   const [adding, setAdding] = useState('')
-  const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<ChangeRun | null>(null)
   const changed = changedFiles(item, { ...draft, files })
-  const run = async () => {
-    setRunning(true)
-    try {
-      setResult(await api.post<ChangeRun>(`/codebases/change/${item.id}/run`, { files: changed }))
-    } catch (e) {
-      islandError(e)
-    } finally {
-      setRunning(false)
-    }
-  }
+  const run = useRun<ChangeRun>(changed)
   const add = () => {
     const path = adding.trim().replace(/^\.?\//, '')
     if (!path || path in files) return
@@ -140,7 +131,7 @@ function CodeStage({ item, draft, setDraft, disabled, answered }: { item: ItemPa
         onChange={(path, text) => setDraft({ ...draft, files: { ...files, [path]: text } })} />
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={run} loading={running} disabled={Object.keys(changed).length === 0}>
+          <Button size="sm" onClick={() => run.run(() => api.post(`/codebases/change/${item.id}/run`, { files: changed }))} loading={run.running} disabled={Object.keys(changed).length === 0}>
             <Play className="h-3.5 w-3.5" /> Run tests
           </Button>
           <input
@@ -158,7 +149,7 @@ function CodeStage({ item, draft, setDraft, disabled, answered }: { item: ItemPa
           <span className="text-xs text-muted">Runs the repo's tests and hidden checks on your change. Doesn't submit.</span>
         </div>
       )}
-      {result && !disabled && <ChangeResult run={result} diff={result.diff} />}
+      {!disabled && <Ran run={run}>{(result) => <ChangeResult run={result} diff={result.diff} />}</Ran>}
     </div>
   )
 }
@@ -203,19 +194,8 @@ export function FilesEditor({ files, changed, open, onOpen, onChange, disabled }
 export function DebugInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
   const files = draft.files ?? item.files ?? {}
   const [open, setOpen] = useState(Object.keys(files)[0] ?? '')
-  const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<ChangeRun | null>(null)
   const changed = changedFiles(item, { ...draft, files })
-  const run = async () => {
-    setRunning(true)
-    try {
-      setResult(await api.post<ChangeRun>('/debug/run', { item_id: item.id, files: changed }))
-    } catch (e) {
-      islandError(e)
-    } finally {
-      setRunning(false)
-    }
-  }
+  const run = useRun<ChangeRun>(changed)
   return (
     <div className="space-y-3">
       {item.traceback && (
@@ -234,13 +214,13 @@ export function DebugInput({ item, draft, setDraft, disabled }: { item: ItemPayl
         onChange={(path, text) => setDraft({ ...draft, files: { ...files, [path]: text } })} />
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={run} loading={running} disabled={Object.keys(changed).length === 0}>
+          <Button size="sm" onClick={() => run.run(() => api.post('/debug/run', { item_id: item.id, files: changed }))} loading={run.running} disabled={Object.keys(changed).length === 0}>
             <Play className="h-3.5 w-3.5" /> Run tests
           </Button>
           <span className="text-xs text-muted">Runs the failing test on your fix. Doesn't submit.</span>
         </div>
       )}
-      {result && !disabled && <ChangeResult run={result} diff={result.diff} />}
+      {!disabled && <Ran run={run}>{(result) => <ChangeResult run={result} diff={result.diff} />}</Ran>}
       <label htmlFor={`cause-${item.id}`} className="block text-sm font-medium text-muted">
         {item.security
           ? 'The vulnerability: what let the attack through, and why your change stops it'

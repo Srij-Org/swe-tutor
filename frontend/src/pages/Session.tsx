@@ -27,7 +27,8 @@ import type { KeepTarget } from '../components/session/Clarifications'
 import { ARMED, ArmedNote, Button, ErrorBox, ProgressBar, Spinner, Tip, useTwoStep } from '../components/ui'
 import { island } from '../components/Island'
 import { CLOUD } from '../mode'
-import { acting, typing } from '../focus'
+import { acting, typing, useDismiss, usePageKeys } from '../focus'
+import { altChord } from '../platform'
 import { clearDrafts, itemDraftKey, moveDraft, parkedKey, sessionScope, stepScope } from '../drafts'
 import { MockClock } from '../components/session/Mock'
 import { useStudyClock } from '../components/session/useStudyClock'
@@ -36,6 +37,8 @@ import { plural } from '../text'
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
 const BREAK_AFTER_MS = 40 * 60 * 1000
+// The next step is nearly always written already: only a wait longer than this says it's a wait.
+const WAIT_SAYS_SO_MS = 300
 // Wide enough for the tutor beside the question (Tailwind's lg).
 const WIDE = '(min-width: 1024px)'
 
@@ -53,6 +56,20 @@ export function stepLayout(step: Step | undefined): 'workspace' | 'reading' {
 /** A drill's step (an interview question, or a lesson after a miss): drills are open-ended. */
 function inDrill(step: Step | undefined): boolean {
   return (step?.type === 'item' && !!step.interview) || (step?.type === 'lesson' && !!(step.step as { interview?: number }).interview)
+}
+
+/** True once `on` has lasted this long. */
+function useLasting(on: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    const t = window.setTimeout(() => setLasted(true), ms)
+    return () => {
+      window.clearTimeout(t)
+      setLasted(false)
+    }
+  }, [on, ms])
+  return on && lasted
 }
 
 function BreakNudge() {
@@ -126,6 +143,11 @@ function PhoneHeader({
 }) {
   const [menu, setMenu] = useState(false)
   const confirm = useTwoStep()
+  const box = useRef<HTMLDivElement>(null)
+  useDismiss(box, menu, () => {
+    setMenu(false)
+    confirm.reset()
+  })
   return (
     <header data-tip-ceiling className="glass-dense focus-dim pt-safe sticky top-0 z-30 border-b">
       <div className="mx-auto flex max-w-xl items-center gap-2 px-2 pb-2">
@@ -144,7 +166,7 @@ function PhoneHeader({
           )}
         </div>
         {(onBack || onSkip || onEnd) && (
-          <div className="relative">
+          <div ref={box} className="relative">
             <button
               onClick={() => {
                 setMenu((m) => !m)
@@ -157,7 +179,7 @@ function PhoneHeader({
               <MoreHorizontal className="h-6 w-6" />
             </button>
             {menu && (
-              <div className="absolute top-12 right-0 w-60 overflow-hidden surface rounded-xl border border-border shadow-lg">
+              <div className="absolute top-12 right-0 w-72 overflow-hidden surface rounded-xl border border-border shadow-lg">
                 {onBack && (
                   <button className="flex h-12 w-full items-center gap-2 border-b border-border px-4 text-left" onClick={() => (setMenu(false), onBack())}>
                     <ArrowLeft className="h-4 w-4" /> Go back a step
@@ -210,7 +232,9 @@ export function SessionPage() {
   /** An answer is out being marked: no skipping or going back until it's in. */
   const [marking, setMarking] = useState(false)
   const [loadedOnce, setLoadedOnce] = useState(false)
-  const [moved, setMoved] = useState(false) // past the first step: the boot line has had its moment
+  // How many steps you've moved through since the page opened. Each is drawn afresh, even one that asks
+  // the same question again; past the first, the boot line has had its moment.
+  const [turn, setTurn] = useState(0)
   const skipConfirm = useTwoStep() // skipping a question takes two clicks
   const endConfirm = useTwoStep() // and so does ending the session
   // Levels learned since the page opened, by name, for the end screen when its summary has none.
@@ -225,16 +249,11 @@ export function SessionPage() {
     queryFn: () => api.get<PastStep>(`/sessions/${sessionId}/past/${viewing}`),
     enabled: viewing !== null,
   })
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === '?' && !typing(e.target)) {
-        e.preventDefault()
-        setShowKeys(true)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  usePageKeys((e) => {
+    if (e.key !== '?' || typing(e.target)) return
+    e.preventDefault()
+    setShowKeys(true)
+  })
 
   const step = current.data
   // In a codebase session, a prerequisite step names the codebase topic it's for.
@@ -329,7 +348,7 @@ export function SessionPage() {
       ;(field ?? box).focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(id)
-  }, [stepId])
+  }, [stepId, turn])
   useEffect(() => {
     // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
     // leaving it over the question.
@@ -353,12 +372,14 @@ export function SessionPage() {
     if (step?.type === 'item' && !step.step.answered) moveDraft(itemDraftKey(sessionId, step), parkedKey(step.item.id))
   }
 
+  const moving = useRef(false) // one press moves on once, however fast the next one comes
   const go = async (path: 'next' | 'skip' | 'later') => {
+    if (moving.current) return
+    moving.current = true
     // A skipped step doesn't come back in this session: its half-written answer goes with it, unless
     // it's put off ('later' keeps the question for another time; 'skip' takes a bad one out of the bank).
     const skipped = path !== 'next' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
     setViewing(null)
-    setMoved(true)
     setAdvancing(true)
     setAdvanceError(null)
     setFailed(null)
@@ -368,6 +389,7 @@ export function SessionPage() {
       if (path === 'later') park()
       if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)
+      setTurn((t) => t + 1)
       setDraft({ text: '', hintLevel: 0 })
       setAnswered(false)
       const scrolls = scrollEl() // the new step opens at its top (the page scrolls inside this, not the window)
@@ -376,6 +398,7 @@ export function SessionPage() {
       setAdvanceError(e)
       setFailed(path)
     } finally {
+      moving.current = false
       setAdvancing(false)
       qc.invalidateQueries({ queryKey: ['today'] })
       qc.invalidateQueries({ queryKey: ['prepare'] })
@@ -434,6 +457,10 @@ export function SessionPage() {
 
   const error = current.error ?? advanceError
   const loading = current.isLoading || advancing
+  // The step you're leaving stays up (out of reach) until the next is here or it's clearly a wait: going
+  // straight to the waiting screen made it flash between questions.
+  const waiting = useLasting(loading && !ending, WAIT_SAYS_SO_MS)
+  const stepShown = !!step && !waiting && !(loading && ending) && !error
   const progress = step && step.type !== 'complete' ? step.progress : null
   const stepKey =
     step?.type === 'item'
@@ -460,35 +487,33 @@ export function SessionPage() {
     step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null && !showKeys,
   )
   const boot =
-    step && step.type !== 'complete' && !moved && step.progress.done === 0 && step.step.type !== 'diagnostic'
+    step && step.type !== 'complete' && turn === 0 && step.progress.done === 0 && step.step.type !== 'diagnostic'
       ? step.progress.mock
         ? `> mock interview ${sessionId} · ${step.progress.mock.minutes} min · ready`
         : inDrill(step)
         ? `> interview drill ${sessionId} · open-ended · ready`
-        : `> session ${sessionId} · ${step.progress.goal ? plural(step.progress.goal.total, 'level') : `${step.progress.total} steps`}${step.progress.minutes_left ? ` · ~${duration(step.progress.minutes_left)}` : ''} · ready`
+        : `> session ${sessionId} · ${step.progress.goal ? plural(step.progress.goal.total, 'level') : plural(step.progress.total, 'step')}${step.progress.minutes_left ? ` · ~${duration(step.progress.minutes_left)}` : ''} · ready`
       : null
   const backLabel = step?.type === 'item' ? 'Back to current question' : step?.type === 'lesson' ? 'Back to the lesson' : 'Back to where you were'
 
-  // ← goes back a step and → forward again; Esc (or ↵) returns to the step you're on.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || !canBack) return
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        back()
-      } else if (viewing === null) {
-        return
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault()
-        later()
-      } else if (e.key === 'Escape' || (e.key === 'Enter' && !acting(e.target))) {
-        e.preventDefault()
-        toCurrent()
-      }
+  // ⌥← goes back a step (a plain arrow moves between a question's options). Looking back, ← and → go
+  // through the earlier steps, and Esc (or ↵) returns to the step you're on.
+  usePageKeys((e) => {
+    if (typing(e.target) || e.metaKey || e.ctrlKey) return
+    const looking = viewing !== null
+    if (e.key === 'ArrowLeft' && (looking || e.altKey)) {
+      e.preventDefault()
+      back()
+    } else if (!looking) {
+      return
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      later()
+    } else if (e.key === 'Escape' || (e.key === 'Enter' && !acting(e.target))) {
+      e.preventDefault()
+      toCurrent()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [canBack, viewing, back, later, toCurrent])
+  }, canBack)
 
   return (
     <MathsNotation.Provider value={!!step && step.type !== 'complete' && !!step.topic.maths}>
@@ -553,7 +578,7 @@ export function SessionPage() {
             {skipConfirm.armed ? 'Press Bad question again to remove it from your questions, or Esc to cancel.' : 'Press End session again to end it, or Esc to cancel.'}
           </ArmedNote>
           {canBack && (
-            <Button variant="ghost" size="sm" onClick={back} tip="Go back a step to read it again (←)">
+            <Button variant="ghost" size="sm" onClick={back} tip={`Go back a step to read it again (${altChord('←')})`}>
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
           )}
@@ -620,13 +645,13 @@ export function SessionPage() {
                 <BreakNudge />
               </div>
             )}
-            {boot && !loading && !error && viewing === null && <BootLine text={boot} />}
+            {boot && stepShown && viewing === null && <BootLine text={boot} />}
             {loading && ending && (
               <div className="flex h-48 items-center justify-center">
                 <Spinner label="Ending the session and saving your progress…" />
               </div>
             )}
-            {loading && !ending && <WaitingForStep sessionId={sessionId} first={!loadedOnce} />}
+            {waiting && <WaitingForStep sessionId={sessionId} first={!loadedOnce} />}
             {!loading && error != null && (
               <div className="space-y-3">
                 <ErrorBox
@@ -666,9 +691,9 @@ export function SessionPage() {
               </div>
             )}
             {/* The step you're on stays mounted while you look back, so a half-written answer survives. */}
-            {!loading && !error && step && (
-              <StepPaused.Provider value={viewing !== null}>
-              <div key={stepKey} className="animate-step-in" hidden={viewing !== null}>
+            {stepShown && (
+              <StepPaused.Provider value={viewing !== null || advancing}>
+              <div key={`${turn}:${stepKey}`} className="animate-step-in" hidden={viewing !== null} inert={advancing}>
                 {(step.type === 'item' || step.type === 'lesson') && step.catchup && (
                   <div className="mb-5">
                     <CatchupBanner

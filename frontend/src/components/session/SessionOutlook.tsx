@@ -3,7 +3,7 @@ import { ListOrdered, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { OutlookBlock } from '../../api'
 import { duration } from '../../customSession'
-import { typing } from '../../focus'
+import { forPage, typing } from '../../focus'
 import { plural } from '../../text'
 import { Badge, Button, Dialog } from '../ui'
 
@@ -38,15 +38,16 @@ export function SessionOutlook({ outlook, custom }: { outlook?: OutlookBlock[]; 
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+      // (With the plan open, P is how you put it away.)
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || (open ? e.repeat : !forPage(e))) return
       if (e.key === 'p' || e.key === 'P') {
         e.preventDefault()
-        setOpen((o) => !o)
+        setOpen(!open)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [open])
   if (!outlook) return null
   const [first, second] = outlook
   return (

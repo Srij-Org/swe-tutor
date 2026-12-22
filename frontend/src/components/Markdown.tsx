@@ -1,6 +1,6 @@
 import clsx from 'clsx'
-import { useContext } from 'react'
-import ReactMarkdown from 'react-markdown'
+import { memo, useContext } from 'react'
+import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -9,6 +9,9 @@ import { escapeLooseDollars } from './math/dollars'
 import { matricesToLatex, MathsNotation } from './math/notation'
 import { MermaidDiagram } from './MermaidDiagram'
 import { CopyText } from './ui'
+
+/** The className for a few words of Markdown (a `name` in code, say) in the middle of a line. */
+export const INLINE = 'prose-sm! inline [&_p]:inline [&_p]:my-0'
 
 /** A phrase to mark in the rendered text (e.g. an idea a question relies on). */
 export type Mark = { text: string; key: string; active: boolean }
@@ -109,6 +112,65 @@ function rehypeMarks(marks: Mark[]) {
   }
 }
 
+/** A code block: its language, Copy, and its walkthrough folded underneath. A diagram is drawn instead. */
+const CodeBlock: Components['pre'] = ({ node, children }) => {
+  const code = node?.children[0] as HNode | undefined
+  const note = node?.properties?.dataNote
+  if (typeof note === 'string') return <Markdown className="code-note">{note}</Markdown>
+  const explain = node?.properties?.dataExplain
+  if (code?.tagName === 'code' && String(code.properties?.className ?? '').includes('language-mermaid')) {
+    return <MermaidDiagram code={(code.children ?? []).map((c) => c.value ?? '').join('')} />
+  }
+  if (code?.tagName !== 'code') return <pre>{children}</pre>
+  const lang = code.properties?.dataLang
+  return (
+    <div className="code-block">
+      <div className="code-block-bar">
+        <span>{typeof lang === 'string' ? lang : ''}</span>
+        <CopyText text={textOf(code).replace(/\n$/, '')} />
+      </div>
+      <pre>{children}</pre>
+      {typeof explain === 'string' && (
+        <details className="code-explain">
+          <summary>What this code does</summary>
+          <Markdown className="code-explain-body">{explain}</Markdown>
+        </details>
+      )}
+    </div>
+  )
+}
+
+const NewTab: Components['a'] = ({ href, children }) => (
+  <a href={href} target="_blank" rel="noreferrer">
+    {children}
+  </a>
+)
+
+// Made once: React keeps a block (and an opened walkthrough) only while its component stays the same one.
+const COMPONENTS: Components = { pre: CodeBlock, a: NewTab }
+const REMARK: Options['remarkPlugins'] = [remarkGfm, remarkMath]
+const REHYPE: NonNullable<Options['rehypePlugins']> = [
+  rehypeKatex,
+  rehypeCodeNotes,
+  rehypeCodeLang,
+  [rehypeHighlight, { detect: true, ignoreMissing: true }],
+]
+
+/** The text itself, laid out again only when it or its marks change: the page around it draws on
+ * every key typed in an answer. */
+const Laid = memo(
+  function Laid({ text, maths, marks }: { text: string; maths: boolean; marks: Mark[] }) {
+    return (
+      <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={marks.length ? [...REHYPE, rehypeMarks(marks)] : REHYPE} components={COMPONENTS}>
+        {escapeLooseDollars(maths ? matricesToLatex(text) : text)}
+      </ReactMarkdown>
+    )
+  },
+  (was, now) => was.text === now.text && was.maths === now.maths && JSON.stringify(was.marks) === JSON.stringify(now.marks),
+)
+
+const NO_MARKS: Mark[] = []
+
 export function Markdown({
   children,
   className,
@@ -129,51 +191,7 @@ export function Markdown({
         if (key && onMarkClick) onMarkClick(key)
       }}
     >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[
-          rehypeKatex,
-          rehypeCodeNotes,
-          rehypeCodeLang,
-          [rehypeHighlight, { detect: true, ignoreMissing: true }],
-          ...(marks?.length ? [rehypeMarks(marks)] : []),
-        ]}
-        components={{
-          pre: ({ node, children }) => {
-            const code = node?.children[0] as HNode | undefined
-            const note = node?.properties?.dataNote
-            if (typeof note === 'string') return <Markdown className="code-note">{note}</Markdown>
-            const explain = node?.properties?.dataExplain
-            if (code?.tagName === 'code' && String(code.properties?.className ?? '').includes('language-mermaid')) {
-              return <MermaidDiagram code={(code.children ?? []).map((c) => c.value ?? '').join('')} />
-            }
-            if (code?.tagName !== 'code') return <pre>{children}</pre>
-            const lang = code.properties?.dataLang
-            return (
-              <div className="code-block">
-                <div className="code-block-bar">
-                  <span>{typeof lang === 'string' ? lang : ''}</span>
-                  <CopyText text={textOf(code).replace(/\n$/, '')} />
-                </div>
-                <pre>{children}</pre>
-                {typeof explain === 'string' && (
-                  <details className="code-explain">
-                    <summary>What this code does</summary>
-                    <Markdown className="code-explain-body">{explain}</Markdown>
-                  </details>
-                )}
-              </div>
-            )
-          },
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer">
-              {children}
-            </a>
-          ),
-        }}
-      >
-        {escapeLooseDollars(maths ? matricesToLatex(children) : children)}
-      </ReactMarkdown>
+      <Laid text={children} maths={maths} marks={marks ?? NO_MARKS} />
     </div>
   )
 }

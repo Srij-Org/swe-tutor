@@ -2,7 +2,7 @@
 // exchange with the model answer; coding's extra boxes and Run per the company's format; the
 // design diagram's preview; the soft timer.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnswerResult, InterviewInfo, ItemPayload, LadderInfo, Step, StepInfo } from '../../api'
@@ -47,7 +47,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: false, setOpen: vi.fn() } as unknown as TutorThread
+const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(() => true), open: false, setOpen: vi.fn() } as unknown as TutorThread
 
 const info = (extra: Partial<InterviewInfo> = {}): InterviewInfo => ({
   round: 'knowledge', round_name: 'Role knowledge', company: 'Acme AI', provenance: 'style', source: {}, minutes: 5,
@@ -100,8 +100,8 @@ describe('an explain-style question', () => {
     expect(screen.getByText('In Acme AI\'s style')).toBeTruthy()
     expect(screen.getByText('How it is marked')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'A sorted B-tree, no scan.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
     expect(await screen.findByText('When would Postgres ignore it?')).toBeTruthy()
     expect(onAnswered).not.toHaveBeenCalled() // nothing is marked mid-exchange
     expect(sent[0]).toMatchObject({ response: { text: 'A sorted B-tree, no scan.' }, confidence: 3 })
@@ -124,8 +124,8 @@ describe('an explain-style question', () => {
     replies = [result(0.2, { feedback: { verdict: 'incorrect', points: [] }, teaching: { topic_id: 'db-indexes', level: 2, name: 'Indexes' } })]
     show(item('mcq'), info())
     fireEvent.click(screen.getByText('It appends'))
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
     expect(await screen.findByText('Not yet')).toBeTruthy()
     expect(screen.getByText('Indexes')).toBeTruthy()
     expect(sent[0]).toMatchObject({ response: { choice: 0 } })
@@ -144,8 +144,8 @@ describe('a coding question', () => {
     fireEvent.click(screen.getByRole('button', { name: /Run the examples/ }))
     await waitFor(() => expect(runs).toHaveLength(1))
     expect(runs[0]).toEqual({ code: 'def two_sum(n, t): return [0, 1]', item_id: 7 })
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
     await screen.findByText('A strong answer')
     expect(document.querySelector('pre code')?.textContent).toContain('def two_sum(nums, target):\n    seen = {}')
     expect(sent[0].response).toEqual({ code: 'def two_sum(n, t): return [0, 1]', approach: 'Hash map of seen values',
@@ -178,8 +178,8 @@ describe('a system design stage', () => {
     fireEvent.change(screen.getByLabelText('Diagram (Mermaid)'), { target: { value: 'flowchart LR\n  api --> kv' } })
     await act(async () => void vi.advanceTimersByTime(700))
     expect(screen.getByText(/drawn: flowchart LR/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
     await screen.findByText('A strong answer')
     expect(sent[0].response).toEqual({ text: 'An API in front of a KV store', diagram: 'flowchart LR\n  api --> kv' })
   })
@@ -250,10 +250,10 @@ describe('the interview ladder', () => {
     expect(screen.queryByLabelText('Code')).toBeNull()
     expect(screen.queryByRole('button', { name: /Run/ })).toBeNull()
     fireEvent.change(screen.getByLabelText('Approach'), { target: { value: 'Brute force, then a hash map' } })
-    expect((screen.getByRole('button', { name: 'Fairly sure' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: /Fairly sure/ }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Complexity'), { target: { value: 'O(n)' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fairly sure' }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
     await screen.findByText('A strong answer')
     expect(sent[0].response).toEqual({ approach: 'Brute force, then a hash map', complexity: 'O(n)' })
   })
@@ -262,10 +262,10 @@ describe('the interview ladder', () => {
     replies = [result(0.9, { feedback: { verdict: 'correct', points: [] } })]
     show(item('short'), info())
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'A sorted B-tree, no scan.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
     expect(sent).toHaveLength(0)
-    expect(screen.getByRole('button', { name: 'Certain' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    expect(screen.getByRole('button', { name: /Certain/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
     await waitFor(() => expect(sent).toHaveLength(1))
   })
 
@@ -274,8 +274,8 @@ describe('the interview ladder', () => {
       ladder: { kind: 'design', result: 0.9, moved: 'up', rung: 2, name: 'A few sections together' } })]
     show(item('short'), design(ladder()), { unit_end: false })
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '100 writes a second' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
     expect(await screen.findByText(/Up a rung: a few sections together from now on \(rung 2 of 4\)/)).toBeTruthy()
     expect(screen.getByText(/picks up from the next section/)).toBeTruthy()
   })
@@ -299,8 +299,8 @@ describe('key terms', () => {
 
     replies.push(result(1))
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Lets it through up to the size' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Certain' }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Certain/ }))
     expect(await screen.findByText('steady rate')).toBeTruthy()
   })
 
@@ -376,5 +376,81 @@ describe('provenance', () => {
   it("doesn't repeat your wording when the prompt is it", () => {
     show({ ...item('short'), prompt: 'What is a mutex?' }, info({ provenance: 'own', original: 'What is  a mutex?\n' }))
     expect(screen.queryByText('As you wrote it')).toBeNull()
+  })
+})
+
+describe('answering from the keyboard', () => {
+  const key = (k: string, extra: KeyboardEventInit = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...extra })
+
+  it('letters pick an option, and a number twice sends it with how sure you are', async () => {
+    replies = [result(1)]
+    show(item('mcq'), info())
+    key('b')
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false'])
+    key('3')
+    expect(sent).toHaveLength(0)
+    key('3')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ response: { choice: 1 }, confidence: 3 })
+  })
+
+  it('0 twice is "I don’t know", and H asks for a hint', async () => {
+    replies = [result(0)]
+    show(item('mcq'), info())
+    key('h')
+    expect(tutor.send).toHaveBeenCalledWith('Give me a hint.', expect.anything())
+    key('0')
+    key('0')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ dont_know: true, hints_used: 1 })
+  })
+
+  it('counts a hint only if it arrives', () => {
+    show(item('mcq'), info())
+    key('h')
+    expect(screen.getByRole('button', { name: /^Hint \(1\)/ })).toBeTruthy()
+    const [, asked] = vi.mocked(tutor.send).mock.lastCall!
+    act(() => asked!.onDone!(false))
+    expect(screen.getByRole('button', { name: /^Hint H/ })).toBeTruthy()
+  })
+
+  it('leaves them alone while you type, until ⌘↵ leaves the box', async () => {
+    replies = [result(1)]
+    show(item('short'), info())
+    const box = screen.getByLabelText('Your answer')
+    fireEvent.change(box, { target: { value: 'A sorted B-tree.' } })
+    box.focus()
+    key('3')
+    key('3')
+    expect(sent).toHaveLength(0)
+    key('Enter', { metaKey: true })
+    expect(document.activeElement).toBe(document.body)
+    key('3')
+    key('3')
+    await waitFor(() => expect(sent).toHaveLength(1))
+  })
+
+  it('does nothing before there is an answer to send, or a hint where the rung allows none', () => {
+    vi.mocked(tutor.send).mockClear()
+    const checklist: string[] = []
+    show(item('short'), info({ ladder: { kind: 'design', rung: 4, name: 'In full', tutor: false, full: true, guide: null, checklist, context: [], givens: '', mode: null, sitting: null } as unknown as LadderInfo }))
+    key('3')
+    key('3')
+    key('h')
+    expect(sent).toHaveLength(0)
+    expect(tutor.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('the time taken', () => {
+  it('carries on from where it was when you leave the question and come back', () => {
+    vi.useFakeTimers()
+    show(item('short'), info({ minutes: 20 }))
+    act(() => void vi.advanceTimersByTime(7 * 60_000))
+    expect(screen.getByText(/7 \/ 20 min/)).toBeTruthy()
+    cleanup()
+    vi.advanceTimersByTime(30 * 60_000) // away: not time on the question
+    show(item('short'), info({ minutes: 20 }))
+    expect(screen.getByText(/7 \/ 20 min/)).toBeTruthy()
   })
 })
