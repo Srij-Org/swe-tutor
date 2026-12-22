@@ -65,17 +65,21 @@ end reopen
 -- minutes, so give up only when the server has exited (or after 20 minutes of nothing).
 on openTutor()
     if not serverUp() then
-        if not tutorStarting() then
-            -- Only the server goes in the background, with all its input and output redirected:
-            -- otherwise "do shell script" waits for it to exit and the app hangs. Its pid goes in
-            -- the pid file, so a second click while it boots waits for it instead of starting another.
-            do shell script "cd " & quoted form of "$ROOT" & " || exit 1; nohup " & quoted form of "$UV" & " run tutor --no-browser > /tmp/swe-tutor.log 2>&1 < /dev/null & echo \$! > " & pidFile
-        end if
         try
             display notification "Starting… it opens in your browser when it's ready (a minute or so)." with title "$NAME"
         end try
         set misses to 0
-        if not waitForTutor() then
+        -- A tutor that's there but doesn't answer is starting, or still stopping after you quit it:
+        -- wait to see which, and start another only once it has gone.
+        set isUp to waitForTutor()
+        if not isUp and not tutorStarting() then
+            -- Only the server goes in the background, with all its input and output redirected:
+            -- otherwise "do shell script" waits for it to exit and the app hangs. Its pid goes in
+            -- the pid file, so a second click while it boots waits for it instead of starting another.
+            do shell script "cd " & quoted form of "$ROOT" & " || exit 1; nohup " & quoted form of "$UV" & " run tutor --no-browser > /tmp/swe-tutor.log 2>&1 < /dev/null & echo \$! > " & pidFile
+            set isUp to waitForTutor()
+        end if
+        if not isUp then
             display dialog "$NAME didn't start. The log at /tmp/swe-tutor.log says why." buttons {"OK", "Show log"} default button 2 with icon stop
             if button returned of result is "Show log" then do shell script "open -e /tmp/swe-tutor.log"
             return
