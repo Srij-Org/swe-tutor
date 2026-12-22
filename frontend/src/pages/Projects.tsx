@@ -280,6 +280,7 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
     mutationFn: (s: string) => api.post(`/milestones/${m.id}/status`, { status: s, notes }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
+  const done = useTwoStep()
   const r = m.review
   return (
     <li className={clsx('relative rounded-xl border bg-surface p-4 transition-shadow', open && 'shadow-card', m.status === 'done' ? 'border-good/40' : 'border-border')}>
@@ -390,8 +391,8 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
                 <Button size="sm" variant="primary" onClick={() => review.mutate()} loading={review.isPending}>
                   Review my code
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => status.mutate('done')}>
-                  Mark done without review
+                <Button size="sm" variant="ghost" onClick={() => done.press('done', () => status.mutate('done'))} className={done.armed ? ARMED : undefined}>
+                  {done.armed ? 'Click again to mark it done' : 'Mark done without review'}
                 </Button>
               </div>
               {review.isPending && <p className="text-xs text-muted">Reading your code and reviewing it (a minute or two)…</p>}

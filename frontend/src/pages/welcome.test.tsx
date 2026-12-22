@@ -19,6 +19,8 @@ let posts: { url: string; body: unknown }[]
 let puts: { url: string; body: unknown }[]
 let active: string[]
 let welcomed: string[]
+let settingsFail: boolean
+let subjectSaves: Promise<void> // held to see what the page shows meanwhile
 
 const subject = (id: string, name: string, starts: { id: string; name: string }[]) => ({
   id, name, description: `All about ${name.toLowerCase()}.`, style: 'theory', builtin: true, active: active.includes(id),
@@ -32,6 +34,8 @@ beforeEach(() => {
   puts = []
   active = []
   welcomed = []
+  settingsFail = false
+  subjectSaves = Promise.resolve()
   setCurrentSubject(null)
   vi.stubGlobal(
     'fetch',
@@ -40,7 +44,11 @@ beforeEach(() => {
         const body = JSON.parse(String(init.body))
         puts.push({ url, body })
         const id = url.split('/').pop()!
-        if (url.includes('/subjects/')) active = body.active ? [...active, id] : active.filter((a) => a !== id)
+        if (url.endsWith('/settings') && settingsFail) return json({ detail: 'The database is busy.' }, 500)
+        if (url.includes('/subjects/')) {
+          await subjectSaves
+          active = body.active ? [...active, id] : active.filter((a) => a !== id)
+        }
         return json({})
       }
       if (url.endsWith('/subjects'))
@@ -164,6 +172,38 @@ describe('Welcome', () => {
     expect(await screen.findByText('3. About you')).toBeTruthy()
     expect(screen.getByLabelText('About you')).toBeTruthy()
     expect(screen.queryByText(/Your strength/)).toBeNull() // no one learner's background in the page
+  })
+
+  it('saves what you wrote about yourself when you start, before anything is written for you', async () => {
+    hasKey = true
+    show()
+    await choose('Software engineering')
+    fireEvent.change(await screen.findByLabelText('About you'), { target: { value: 'New to all of this.\n' } })
+    settingsFail = true
+    fireEvent.click(screen.getByText('Start learning'))
+    expect(await screen.findByText('The database is busy.')).toBeTruthy()
+    expect(posts).toEqual([]) // nothing started without it
+    expect((screen.getByLabelText('About you') as HTMLTextAreaElement).value).toBe('New to all of this.\n')
+    settingsFail = false
+    fireEvent.click(screen.getByText('Start learning'))
+    await waitFor(() => expect(posts.map((p) => p.body)).toContainEqual({ track_id: 'maths', from_scratch: false }))
+    expect(puts.at(-1)).toEqual({ url: '/api/settings', body: { settings: { learner_profile: 'New to all of this.', strong_tracks: [] } } })
+  })
+
+  it('shows what you choose at once, while the server catches up', async () => {
+    let done = () => {}
+    subjectSaves = new Promise((resolve) => (done = resolve))
+    show()
+    const [psychology, swe] = [(await screen.findByText('Psychology')).closest('button')!, screen.getByText('Software engineering').closest('button')!]
+    fireEvent.click(psychology)
+    await waitFor(() => expect(psychology.getAttribute('aria-pressed')).toBe('true'))
+    fireEvent.click(swe) // no waiting for the first
+    await waitFor(() => expect(swe.getAttribute('aria-pressed')).toBe('true'))
+    expect(puts.map((p) => p.url)).toEqual(['/api/subjects/psychology']) // one at a time: each builds on the last
+    done()
+    await waitFor(() => expect(active).toEqual(['psychology', 'swe']))
+    expect(await screen.findByText('Research methods')).toBeTruthy()
+    for (const card of [psychology, swe]) expect(card.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('welcomes you to a later subject with only what is its own', async () => {

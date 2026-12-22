@@ -16,6 +16,7 @@ let list: InterviewsList
 let app: ApplicationDetail
 let ladder: LadderSummary
 let own: OwnList
+let ownFails: boolean
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -24,6 +25,7 @@ beforeEach(() => {
   calls = []
   localStorage.clear()
   own = { application_id: null, questions: [], pending: [], open_session_id: null, due: 0 }
+  ownFails = false
   const rungs = (names: string[]) => names.map((name, i) => ({ rung: i + 1, name }))
   ladder = {
     design: { rung: 1, name: 'One section at a time', good: 0, poor: 0, up_after: 2, down_after: 2, marks: [0.9],
@@ -82,13 +84,14 @@ beforeEach(() => {
         errors: ['acme.yaml: questions[x]: failed the code checks'], warnings: [], folder: '/data/interviews' })
     if (/\/interviews\/cv$/.test(url)) return json(method === 'PUT' ? { text: body.text, updated_at: 'now' } : { text: '', updated_at: null })
     if (/\/interviews\/exclusions$/.test(url)) return json({ exclusions: body.exclusions })
+    if (/\/graph$/.test(url)) return json({ tracks: [], edges: [], topics: [{ id: 'py-regex', name: 'Regular expressions' }] })
     if (/\/interviews\/own\/split$/.test(url))
       return json({ questions: [{ original: 'Design Twitter', round: 'design', context: '' }, { original: 'What is a mutex?', round: 'knowledge', context: 'Asked at a fintech' }] })
     if (/\/interviews\/own$/.test(url) && method === 'POST') {
       own = { ...own, application_id: 9, pending: body.questions.map((q: Record<string, string>, i: number) => ({ ...q, id: `p${i}`, status: body.mode === 'now' ? 'writing' : 'saved', error: '', added: '2026-11-13' })) }
       return json(own)
     }
-    if (/\/interviews\/own$/.test(url)) return json(own)
+    if (/\/interviews\/own$/.test(url)) return ownFails ? json({ detail: 'Internal Server Error' }, 500) : json(own)
     if (/\/interviews\/own\/3\/full$/.test(url)) return json({ session_id: 77 })
     if (/\/interviews\/own\/pending\/p1\/retry$/.test(url)) {
       own = { ...own, pending: own.pending.map((p) => ({ ...p, status: 'writing', error: '' })) }
@@ -217,6 +220,28 @@ describe('the Interviews page', () => {
   })
 })
 
+describe('what interviews leave out', () => {
+  it('names the topics, and keeps two quick removals', async () => {
+    list = { ...list, exclusions: [
+      { label: 'Regex syntax', topic_ids: ['py-regex'], unless: '' },
+      { label: 'CSS layout', topic_ids: [], unless: '' },
+      { label: 'Bit tricks', topic_ids: [], unless: '' },
+    ] }
+    show('/interviews/cv')
+    expect(await screen.findByText('Regular expressions')).toBeTruthy()
+    expect(screen.queryByText('py-regex')).toBeNull()
+    for (const label of ['Regex syntax', 'CSS layout']) {
+      fireEvent.click(screen.getByRole('button', { name: `Remove ${label}` }))
+      fireEvent.click(screen.getByRole('button', { name: `Click again to remove ${label}` }))
+      await waitFor(() => expect(screen.queryByText(label)).toBeNull()) // gone at once
+    }
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/interviews/exclusions')).map((c) => (c.body!.exclusions as { label: string }[]).map((e) => e.label))).toEqual([
+      ['CSS layout', 'Bit tricks'],
+      ['Bit tricks'],
+    ]))
+  })
+})
+
 describe('the interview ladder', () => {
   it('shows each ladder with what moves you on, and a rung chosen by hand', async () => {
     show('/interviews/practice')
@@ -271,6 +296,38 @@ describe('my questions', () => {
     fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
     dialog = within(screen.getByRole('dialog'))
     expect((dialog.getByLabelText('Question 1') as HTMLTextAreaElement).value).toBe('Design Twitter\nWhat is a mutex?')
+  })
+
+  it('keeps what you fixed in the list when you look back at the paste, unless you change the paste', async () => {
+    show('/interviews/practice')
+    const section = within(await screen.findByRole('region', { name: 'My questions' }))
+    fireEvent.click(section.getByRole('button', { name: /Add questions/ }))
+    const dialog = within(screen.getByRole('dialog'))
+    const splits = () => calls.filter((c) => c.url.endsWith('/interviews/own/split')).map((c) => c.body)
+    fireEvent.change(dialog.getByLabelText('Your questions'), { target: { value: 'two lines' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Next: check the list' }))
+    fireEvent.change(await dialog.findByLabelText('Question 2'), { target: { value: 'What is a spin lock?' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Back to the paste' }))
+    expect((dialog.getByLabelText('Your questions') as HTMLTextAreaElement).value).toBe('two lines')
+    fireEvent.click(dialog.getByRole('button', { name: 'Next: check the list' }))
+    expect(((await dialog.findByLabelText('Question 2')) as HTMLTextAreaElement).value).toBe('What is a spin lock?')
+    expect(splits()).toEqual([{ text: 'two lines' }])
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Back to the paste' }))
+    fireEvent.change(dialog.getByLabelText('Your questions'), { target: { value: 'two other lines' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Next: check the list' }))
+    expect(((await dialog.findByLabelText('Question 2')) as HTMLTextAreaElement).value).toBe('What is a mutex?')
+    expect(splits()).toEqual([{ text: 'two lines' }, { text: 'two other lines' }])
+  })
+
+  it("says they didn't load rather than leaving them out, and asks again", async () => {
+    ownFails = true
+    show('/interviews/practice')
+    const section = within(await screen.findByRole('region', { name: 'My questions' }))
+    expect(section.getByRole('alert')).toBeTruthy()
+    ownFails = false
+    fireEvent.click(section.getByRole('button', { name: 'Try again' }))
+    expect(await section.findByRole('button', { name: /Add questions/ })).toBeTruthy()
   })
 
   it('lists ready questions, retries one that needs attention, and does one in full', async () => {
@@ -353,6 +410,14 @@ describe('drilling for an application', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start drill/ }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/interviews/1/drill'))).toBe(true)
+  })
+
+  it("counts one answer as one, and gives a round you haven't drilled no score", async () => {
+    const round = { drilled: null, stage: 1, topics: 1 }
+    app = { ...app, reviewed: true, readiness: { coding: { ...round, score: 0.2, drilled: 0.4, depth: 0, answers: 1 }, design: { ...round, score: null, depth: 1, answers: 0 } } }
+    show('/interviews/1')
+    expect(await screen.findByText(/^1 recent answer ·/)).toBeTruthy()
+    expect(screen.getByText(/^Not drilled yet ·/).closest('li')!.textContent).toMatch(/^System design–/)
   })
 
   it('resumes an open drill', async () => {

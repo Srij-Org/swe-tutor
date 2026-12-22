@@ -4,7 +4,8 @@
 
 import clsx from 'clsx'
 import { Search, Sigma } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type TextareaHTMLAttributes } from 'react'
+import { useDismiss, useResults } from '../../focus'
 import { Markdown } from '../Markdown'
 import { AS_TYPED, Tip } from '../ui'
 import { searchSymbols, symbolsFor, usesMaths, type MathSymbol } from './symbols'
@@ -39,7 +40,9 @@ export function MathTextarea({
   preview?: boolean
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  const search = useRef<HTMLDivElement>(null) // its button and its panel
   const [open, setOpen] = useState(false)
+  useDismiss(search, open, () => setOpen(false))
   const quick = symbolsFor(topic)
   // The full symbol bar only where answers use maths; elsewhere (Git, SQL, networking...) the
   // small ∑ button, so the box isn't cluttered with symbols nobody needs there.
@@ -98,6 +101,16 @@ export function MathTextarea({
       {...rest}
     />
   )
+  const close = () => {
+    setOpen(false)
+    ref.current?.focus()
+  }
+  const button = {
+    type: 'button' as const,
+    'aria-expanded': open,
+    onMouseDown: (e: MouseEvent) => e.preventDefault(), // keep the cursor where it is
+    onClick: () => (open ? close() : setOpen(true)),
+  }
   const panel = open && (
     <SymbolSearch
       quick={quick}
@@ -106,10 +119,7 @@ export function MathTextarea({
         insert(s)
         setOpen(false)
       }}
-      onClose={() => {
-        setOpen(false)
-        ref.current?.focus()
-      }}
+      onClose={close}
     />
   )
 
@@ -117,20 +127,16 @@ export function MathTextarea({
     return (
       <div className={clsx('relative min-w-0', compact ? 'flex-1' : 'space-y-2')}>
         {textarea}
-        {!disabled && !CLOUD && (
-          <Tip text={`Insert a maths symbol (${altChord('M')})`} focusable={false} className="absolute right-2 top-2">
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setOpen((o) => !o)}
-              aria-label="Insert a maths symbol"
-              className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-accent"
-            >
-              <Sigma className="h-4 w-4" />
-            </button>
-          </Tip>
-        )}
-        {panel}
+        <div ref={search} className="contents">
+          {!disabled && !CLOUD && (
+            <Tip text={`Insert a maths symbol (${altChord('M')})`} focusable={false} className="absolute right-2 top-2">
+              <button {...button} aria-label="Insert a maths symbol" className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-accent">
+                <Sigma className="h-4 w-4" />
+              </button>
+            </Tip>
+          )}
+          {panel}
+        </div>
         {!compact && preview && value.includes('$') && (
           <div className="rounded-lg border border-dashed border-border p-3">
             <Markdown>{value}</Markdown>
@@ -158,15 +164,12 @@ export function MathTextarea({
               {s.glyph}
             </button>
           ))}
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setOpen((o) => !o)}
-            className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:border-accent hover:text-accent"
-          >
-            <Search className="h-3.5 w-3.5" /> Search symbols <kbd>{altChord('M')}</kbd>
-          </button>
-          {panel}
+          <div ref={search} className="contents">
+            <button {...button} className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:border-accent hover:text-accent">
+              <Search className="h-3.5 w-3.5" /> Search symbols <kbd>{altChord('M')}</kbd>
+            </button>
+            {panel}
+          </div>
         </div>
       )}
       {textarea}
@@ -193,38 +196,19 @@ function SymbolSearch({
   onClose: () => void
 }) {
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
-  const box = useRef<HTMLDivElement>(null)
-  const results = query.trim() ? searchSymbols(query) : quick
-
-  useEffect(() => {
-    const away = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [onClose])
+  const found = query.trim() ? searchSymbols(query) : quick
+  const results = useResults(found.length, (i) => onPick(found[i]))
 
   const keyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation() // the session's own shortcuts shouldn't fire while searching
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setActive((a) => Math.min(a + 1, results.length - 1))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setActive((a) => Math.max(a - 1, 0))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      if (results[active]) onPick(results[active])
-    } else if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
       e.preventDefault()
       onClose()
-    }
+    } else results.field.onKeyDown(e)
   }
 
   return (
     <div
-      ref={box}
       className={clsx(
         'absolute right-0 z-30 w-80 overflow-hidden rounded-lg border border-border bg-surface shadow-lg',
         above ? 'bottom-full mb-1' : 'top-full mt-1',
@@ -237,33 +221,35 @@ function SymbolSearch({
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
-            setActive(0)
+            results.restart()
           }}
+          {...results.field}
           onKeyDown={keyDown}
+          aria-label="Search symbols"
           placeholder="Search: sum of, sigma, integral, not equal…"
           className="h-10 w-full bg-transparent text-sm outline-none"
         />
       </div>
       {!query.trim() && <p className="px-3 pt-2 text-xs text-muted">Common for this topic</p>}
-      <ul className="max-h-72 overflow-y-auto p-1">
-        {results.map((s, i) => (
-          <li key={s.id}>
-            <button
-              type="button"
-              onMouseEnter={() => setActive(i)}
-              onClick={() => onPick(s)}
-              className={clsx('flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left', i === active && 'bg-accent-soft')}
+      {found.length > 0 ? (
+        <ul {...results.list} aria-label="Symbols" className="max-h-72 overflow-y-auto p-1">
+          {found.map((s, i) => (
+            <li
+              key={s.id}
+              {...results.row(i)}
+              className={clsx('flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5', i === results.marked && 'bg-accent-soft')}
             >
               <span className="w-12 shrink-0 text-center text-base">{s.glyph}</span>
               <span className="min-w-0">
                 <span className="block text-sm">{s.name}</span>
                 <code className="block truncate text-xs text-muted">{s.latex.trim()}</code>
               </span>
-            </button>
-          </li>
-        ))}
-        {results.length === 0 && <li className="px-2 py-3 text-sm text-muted">No symbol by that name. Try “sum”, “theta”, “matrix”.</li>}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-3 py-4 text-sm text-muted">No symbol by that name. Try “sum”, “theta”, “matrix”.</p>
+      )}
     </div>
   )
 }

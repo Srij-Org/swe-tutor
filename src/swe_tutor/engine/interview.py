@@ -1567,8 +1567,8 @@ STAGE_CREDIT = {1: 0.7, 2: 0.85, 3: 1.0}
 
 def readiness(graph: Graph, app: JobApplication, edges: dict[str, int]) -> dict[str, dict[str, Any]]:
     """How ready you are for each round: half your recent marks (at the strictness they were
-    marked at), half how far the round's focus topics are toward the depth it asks. Your own past
-    only: a guide, not a prediction."""
+    marked at), half how far the round's focus topics are toward the depth it asks. No score until
+    you've answered in it. Your own past only: a guide, not a prediction."""
     out = {}
     focus = (app.profile or {}).get("focus", [])
     for rnd in round_types(app):
@@ -1582,7 +1582,7 @@ def readiness(graph: Graph, app: JobApplication, edges: dict[str, int]) -> dict[
             depth = round(sum(min(1.0, edges.get(t, 0) / evidence_level(graph, t, ROUND_LEVEL[rnd])) for t in topics)
                           / len(topics), 3)
         parts = [x for x in (drilled, depth) if x is not None]
-        out[rnd] = {"score": round(sum(parts) / len(parts), 3) if parts else None, "drilled": drilled, "depth": depth,
+        out[rnd] = {"score": round(sum(parts) / len(parts), 3) if marks else None, "drilled": drilled, "depth": depth,
                     "answers": len(marks), "stage": round_stage(app, rnd), "topics": len(topics)}
     return out
 

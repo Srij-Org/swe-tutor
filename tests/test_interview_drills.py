@@ -482,7 +482,8 @@ def test_readiness_mixes_recent_marks_with_topic_depth(db, graph, app, marker):
     edges = mastery.topic_edges(db)
     before = interview.readiness(graph, app, edges)
     assert set(before) == {"coding", "design"}
-    assert before["coding"]["drilled"] is None and before["coding"]["depth"] == 0.0 and before["coding"]["score"] == 0.0
+    assert before["coding"]["drilled"] is None and before["coding"]["depth"] == 0.0
+    assert before["coding"]["score"] is None  # how deep its topics go alone doesn't say you're ready
     for _ in range(2):
         interview.record_mark(app, "coding", 1.0)
     after = interview.readiness(graph, app, edges)["coding"]

@@ -374,7 +374,10 @@ in `api.ts`.
 9. **Notes in your own words** (`engine/notes.py`, table `learner_notes`). After a miss, the
    feedback offers to note what you missed, prompted by the rubric points you missed (else the
    explanation's key idea); after a right answer, **Add a note** offers it unprompted. Claude checks each note for accuracy in the background (purpose
-   `note_check`), since a wrong point in your own words sticks too. Notes show on the topic page
+   `note_check`), since a wrong point in your own words sticks too. The page asks for the result only
+   while a check is queued or running (`notes.being_checked`); one that couldn't be made (no API key,
+   the budget spent, the app closed) says *Not checked yet*, with **Check it** (`notes.check_now`)
+   to try again and hear why not. Notes show on the topic page
    by level, at the top of that topic's lessons (lower levels too), and right after you answer a
    question on that topic and level (`notes.for_question`: the note written on that question, else
    on the lesson part it checks, else on the same idea; failing those your newest at the level,
@@ -597,7 +600,9 @@ in `api.ts`.
       can't be reached.
     - **Focus** (`focus.ts`): one `:focus-visible` ring; a layer over the page (`Dialog`, the
       command palette, the shortcuts overlay) holds Tab and gives focus back, and a menu closes on a
-      press outside it or on Esc (`useDismiss`). A page's shortcuts are `usePageKeys`: it hears only
+      press outside it or on Esc (`useDismiss`). A search field with its results under it (⌘K, Study's
+      picker, the maths symbols) is `useResults`: the keyboard stays in the field, ↑↓ mark a result,
+      Enter takes it, and a screen reader hears which. A page's shortcuts are `usePageKeys`: it hears only
       fresh presses (not a key held down) that nothing has used and no dialog is over, and listens
       once rather than after every render, because a browser may draw between two listeners of the same
       press and one put back by that would miss it. They leave out `typing()`, and a page-wide "Enter
@@ -617,11 +622,16 @@ in `api.ts`.
     - **Rows and actions**: a row that opens something is one target (`ROW`, `ROW_LINK`,
       `ROW_ABOVE`), and only things you can click answer the pointer; a link that is the action is
       a `LinkButton`, never a button inside a link.
+    - **Changes that save as you make them** (`save.ts` `useSave`; `useSubjectSwitch` for subjects)
+      show at once, and the next is built on them, so two quick ones both count. The server takes them
+      one at a time and has the last word: one it refuses is put back, with the reason beside it.
     - **Nothing typed is lost**: unsaved Settings, a pasted LeetCode solution and an interview
       profile's edits are kept with `drafts.ts`, as answers are; Settings shows a bar only while
       something differs from what's saved. Anything drastic (Quit, End session, removing things)
       takes two presses (`useTwoStep`).
-    - **Wording**: counts through `text.plural`, the server's codes through `labels.kindLabel`.
+    - **Wording**: counts through `text.plural`, the server's codes through `labels.kindLabel`, days
+      as you'd count them on a calendar where you are (`text.localDay`, `text.daysUntil`), and a
+      question in a list as `text.oneLine`.
 
 19. **The ember brain** (`engine/brain.py`, `GET /api/brain`, `frontend/src/brain/`): every topic
     is an ember in a brain drawn behind the Mac's pages, one lobe per track on alternate hemispheres
@@ -748,7 +758,7 @@ in `api.ts`.
       checked application steers daily learning: its focus topics join your goals, and topics on
       the exclusion list you haven't started aren't begun, unless one is on the way to a focus
       topic. Each application shows readiness per round (half recent marks at their strictness,
-      half the focus topics' depth), its history, debriefs, and its topics lit on the brain
+      half the focus topics' depth; no score before your first answer), its history, debriefs, and its topics lit on the brain
       behind the page. The vault gets one note per application in `Interviews/`.
 
 21. **Codebases** (`engine/codebase.py`, `api/codebases.py`, the Codebases page, key 9;

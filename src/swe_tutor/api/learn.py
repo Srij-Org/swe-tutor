@@ -469,7 +469,17 @@ def add_note(body: NewNote, db: Session = Depends(get_db)) -> dict[str, Any]:
 
 @router.get("/notes/{note_id}")
 def get_note(note_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
-    return learner_notes.as_dict(db, _note(db, note_id))
+    checking = learner_notes.being_checked(note_id)
+    return learner_notes.as_dict(db, _note(db, note_id), checking)
+
+
+@router.post("/notes/{note_id}/check")
+def check_note(note_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Claude's check now, for a note it never reached (no key or no credits at the time)."""
+    note = _note(db, note_id)
+    learner_notes.check_now(db, note)
+    _refresh_topic_note(db, note.topic_id)
+    return learner_notes.as_dict(db, note)
 
 
 @router.patch("/notes/{note_id}")

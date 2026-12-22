@@ -50,8 +50,10 @@ def seed() -> dict[str, int]:
 
     from sqlalchemy import select
 
+    from swe_tutor.config import get_settings
     from swe_tutor.db.base import session_scope
-    from swe_tutor.db.models import Item, StudySession
+    from swe_tutor.db.models import Item, LeetCodeProblem, StudySession
+    from swe_tutor.engine import leetcode
 
     now = datetime.now(UTC)
     learned = [{"topic_id": t, "level": 1} for t in ("py-values-types", "net-tcp-udp", "math-vectors")]
@@ -70,6 +72,9 @@ def seed() -> dict[str, int]:
     with session_scope() as db:
         db.add(change)
         db.flush()
+        leetcode.load_problems(db, get_settings().curriculum_dir)
+        for problem in db.scalars(select(LeetCodeProblem).order_by(LeetCodeProblem.order_index).limit(3)):
+            problem.status, problem.review, problem.due = "solved", {"score": 0.85}, now - timedelta(days=1)
         choices = db.scalars(select(Item).where(Item.kind == "mcq")).first()
         made = {
             "finished": StudySession(kind="daily", started_at=now - timedelta(minutes=25), ended_at=now, state={}, summary=summary),

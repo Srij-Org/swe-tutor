@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Milestone, Project } from '../api'
 import { logEntry } from '../components/projects/WriteItDown'
 import { ProjectsPage } from './Projects'
@@ -57,6 +57,11 @@ beforeEach(() => {
   }))
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+})
+
 function show() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -74,6 +79,12 @@ describe('writing while building', () => {
     expect(entry).toMatch(/Plan:[\s\S]*Decision:[\s\S]*Problem:[\s\S]*Learned:/)
   })
 
+  it("dates an entry by the day it is where you are", () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T23:30:00Z') })
+    expect(logEntry('Search and delete')).toMatch(/^## 2026-06-11 · /)
+  })
+
   it('shows what to write, the last review\'s questions to answer, and copies a template', async () => {
     show()
     fireEvent.click(await screen.findByRole('button', { name: /Write it down/ }))
@@ -86,12 +97,14 @@ describe('writing while building', () => {
     expect(await screen.findByText('Copied')).toBeTruthy()
   })
 
-  it('keeps your notes and sends them with Mark done', async () => {
+  it('keeps your notes and sends them with Mark done, once you press it twice', async () => {
     show()
     const box = (await screen.findByPlaceholderText(/What did you build/)) as HTMLTextAreaElement
     expect(box.value).toBe('Half done')
     fireEvent.change(box, { target: { value: 'Search is case-insensitive; delete checks the number.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Mark done without review' }))
+    expect(calls.some((c) => c.method === 'POST')).toBe(false) // one press can't close a milestone
+    fireEvent.click(screen.getByRole('button', { name: 'Click again to mark it done' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
     const post = calls.find((c) => c.method === 'POST')!
     expect(post.url).toBe('/api/milestones/2/status')

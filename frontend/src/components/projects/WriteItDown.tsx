@@ -2,11 +2,10 @@
 // the code, plus a README and commit messages. The review reads all three (llm/projects.py).
 import { Check, ChevronDown, Copy, NotebookPen } from 'lucide-react'
 import { useState } from 'react'
+import { localDay } from '../../text'
 import { Button } from '../ui'
 
-const today = () => new Date().toISOString().slice(0, 10)
-
-export const logEntry = (title: string, date = today()) =>
+export const logEntry = (title: string, date = localDay()) =>
   `## ${date} · ${title}
 
 Plan:

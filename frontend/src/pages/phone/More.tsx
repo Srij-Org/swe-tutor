@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BarChart3, BookMarked, ChevronRight, LogOut, Target } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -31,11 +31,14 @@ export function MorePage() {
   const everywhere = useTwoStep()
   const { subject } = useCurrentSubject()
 
-  const signOut = async (all: boolean) => {
-    await api.post(all ? '/logout-all' : '/logout')
-    qc.clear()
-    navigate('/login', { replace: true })
-  }
+  const signOut = useMutation({
+    meta: { inline: true },
+    mutationFn: (all: boolean) => api.post(all ? '/logout-all' : '/logout'),
+    onSuccess: () => {
+      qc.clear()
+      navigate('/login', { replace: true })
+    },
+  })
   const saveTarget = async () => {
     if (target == null) return
     setError(null)
@@ -134,14 +137,16 @@ export function MorePage() {
       )}
 
       <section className="space-y-2">
-        <Button size="lg" className="w-full" onClick={() => signOut(false)}>
+        {signOut.error && <ErrorBox error={signOut.error} />}
+        <Button size="lg" className="w-full" onClick={() => signOut.mutate(false)} loading={signOut.isPending && !signOut.variables}>
           <LogOut className="h-4 w-4" /> Sign out of this phone
         </Button>
         <Button
           variant="ghost"
           size="lg"
           className={'w-full ' + (everywhere.armed ? ARMED : '')}
-          onClick={() => everywhere.press('all', () => signOut(true))}
+          onClick={() => everywhere.press('all', () => signOut.mutate(true))}
+          loading={signOut.isPending && signOut.variables}
         >
           {everywhere.armed ? 'Tap again to sign out everywhere' : 'Sign out everywhere'}
         </Button>

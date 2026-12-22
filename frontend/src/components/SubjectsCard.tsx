@@ -1,26 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookPlus, Library } from 'lucide-react'
 import { Link } from 'react-router'
 import { api, type SubjectsData } from '../api'
 import { Card, ErrorBox, LinkButton, ROW, ROW_LINK, SectionHeader, Toggle } from './ui'
+import { useSubjectSwitch } from '../subject'
 import { plural } from '../text'
 
 /** Settings → Your subjects: the subjects on your platform (each its own space, switched between in
  * the header), drafts waiting, and Add. Saves as you change it: a subject switched off keeps
  * everything you learned, its reviews wait. */
 export function SubjectsCard() {
-  const qc = useQueryClient()
   const subjects = useQuery({ queryKey: ['subjects'], queryFn: () => api.get<SubjectsData>('/subjects') })
-  const refresh = () => qc.invalidateQueries()
-  const toggle = useMutation({
-    meta: { inline: true },
-    mutationFn: ({ id, active }: { id: string; active: boolean }) => api.put(`/subjects/${id}`, { active }),
-    onSuccess: refresh,
-  })
+  const switches = useSubjectSwitch()
   const list = subjects.data?.subjects ?? []
   const drafts = subjects.data?.drafts ?? []
-  const error = toggle.error ?? subjects.error
+  const error = switches.error ?? subjects.error
 
   return (
     <div id="subjects" className="scroll-mt-6">
@@ -35,8 +30,8 @@ export function SubjectsCard() {
         {list.map((s) => (
           <li key={s.id}>
             <Toggle
-              checked={s.active}
-              onChange={(on) => toggle.mutate({ id: s.id, active: on })}
+              checked={switches.isOn(s)}
+              onChange={(on) => switches.set(s.id, on)}
               label={s.name}
               description={`${s.description ? `${s.description} ` : ''}${plural(s.topics, 'topic')}.`}
             />

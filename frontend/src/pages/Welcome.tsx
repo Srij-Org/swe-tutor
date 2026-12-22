@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookPlus, Check, CheckCircle2, Compass, Hammer, KeyRound, Library, Radar, Repeat, Sparkles, Waypoints } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData, type SubjectsData } from '../api'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { Button, Card, ErrorBox, IconTile, PAGE_NARROW, PageHeader, SectionHeader, Segmented } from '../components/ui'
-import { useCurrentSubject } from '../subject'
+import { useCurrentSubject, useSubjectSwitch } from '../subject'
 import { plural } from '../text'
-import { AboutYouCard } from './Plan'
+import { AboutYouCard, type AboutYou } from './Plan'
 
 const METHOD_ICON = [Radar, Compass, Repeat, Waypoints, Hammer]
 
@@ -54,11 +54,11 @@ export function WelcomePage() {
   const starts = (subject?.starts ?? []).map((t) => ({ ...t, ...(START_NOTES[t.id] ?? { recommended: 'scratch' as Start, note: GENERAL_NOTE }) }))
   const [picked, setPicked] = useState<Record<string, Start>>({})
   const choice = (id: string) => picked[id] ?? starts.find((t) => t.id === id)?.recommended ?? 'scratch'
-  const pick = useMutation({
-    meta: { inline: true },
-    mutationFn: ({ id, active }: { id: string; active: boolean }) => api.put(`/subjects/${id}`, { active }),
-    onSuccess: () => qc.invalidateQueries(),
-  })
+  const switches = useSubjectSwitch()
+  const about = useRef<AboutYou | null>(null) // written, but not saved with its own button
+  const onAbout = useCallback((unsaved: AboutYou | null) => {
+    about.current = unsaved
+  }, [])
   const hours = useMutation({
     meta: { inline: true },
     mutationFn: (h: number) => api.put('/settings', { settings: { weekly_target_minutes: h * 60 } }),
@@ -71,6 +71,11 @@ export function WelcomePage() {
   const begin = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
+      // First, since the questions written next are written with it in mind.
+      if (about.current) {
+        await api.put('/settings', { settings: about.current })
+        await qc.invalidateQueries({ queryKey: ['settings'] })
+      }
       // "Start from scratch" tracks are recorded now; the first diagnostic starts immediately and
       // any others stay listed on the Today page to take later.
       let firstDiagnostic: number | null = null
@@ -159,23 +164,24 @@ export function WelcomePage() {
           subtitle="Choose one or more, or have your own made. Each is a space of its own that you switch between at the top of the page; you start in the first you choose, and each welcomes you when you first open it. Change this any time in Settings: nothing you learn is lost when you switch a subject off."
         />
         <div className="mt-4 grid gap-3 sm:grid-cols-2" role="group" aria-label="Subjects to learn">
-          {offered.map((x) => (
+          {offered.map((x) => {
+            const on = switches.isOn(x)
+            return (
               <button
                 key={x.id}
                 type="button"
-                aria-pressed={x.active}
-                disabled={pick.isPending}
-                onClick={() => pick.mutate({ id: x.id, active: !x.active })}
+                aria-pressed={on}
+                onClick={() => switches.set(x.id, !on)}
                 className={clsx(
                   'flex items-start gap-3 border p-4 text-left transition-colors',
-                  x.active ? 'border-accent bg-accent-soft' : 'border-border hover:bg-surface-2/60',
+                  on ? 'border-accent bg-accent-soft' : 'border-border hover:bg-surface-2/60',
                 )}
               >
                 <span
                   aria-hidden
-                  className={clsx('mt-0.5 grid h-5 w-5 shrink-0 place-items-center border', x.active ? 'border-accent bg-accent text-bg' : 'border-border-strong')}
+                  className={clsx('mt-0.5 grid h-5 w-5 shrink-0 place-items-center border', on ? 'border-accent bg-accent text-bg' : 'border-border-strong')}
                 >
-                  {x.active && <Check className="h-3.5 w-3.5" />}
+                  {on && <Check className="h-3.5 w-3.5" />}
                 </span>
                 <span className="min-w-0">
                   <strong className="block text-sm">{x.name}</strong>
@@ -183,7 +189,8 @@ export function WelcomePage() {
                   <span className="mt-1 block font-mono text-label text-faint">{plural(x.topics, 'topic')}</span>
                 </span>
               </button>
-          ))}
+            )
+          })}
           <Link
             to="/subjects/new?next=/welcome"
             className="flex items-start gap-3 border border-dashed border-border-strong p-4 text-left transition-colors hover:bg-surface-2/60"
@@ -195,7 +202,7 @@ export function WelcomePage() {
             </span>
           </Link>
         </div>
-        {pick.error && <div className="mt-3"><ErrorBox error={pick.error} /></div>}
+        {switches.error && <div className="mt-3"><ErrorBox error={switches.error} /></div>}
       </Card>
       )}
 
@@ -206,6 +213,7 @@ export function WelcomePage() {
             title={`${n('about')}. About you${!firstRun ? ` for ${subject.name}` : ''}`}
             profile={settings.data.settings.learner_profile}
             strong={settings.data.settings.strong_tracks}
+            onEdit={onAbout}
           />
         </div>
       )}

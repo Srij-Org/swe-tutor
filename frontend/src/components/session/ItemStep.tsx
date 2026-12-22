@@ -1131,7 +1131,7 @@ export function FeedbackView({
             <NotebookPen className="h-4 w-4 text-accent" />{' '}
             {result.your_note.match === 'latest' ? `Your latest L${result.your_note.level} note on this topic` : 'Your note on this'}
           </p>
-          <NoteCard note={result.your_note} topic={topic} />
+          <NoteCard note={result.your_note} topic={topic} editable={!CLOUD} />
         </section>
       )}
       {!diagnostic && result.attempt_id && !CLOUD && (

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookOpen, CalendarClock, Check, ChevronRight, Code2, ExternalLink, History, Library, Lock, Play, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, CORRECT_SCORE, isShortResource, PARTLY_SCORE, type LeetCodeLock, type LeetCodeProblem, type LeetCodeSubmission, type Resource } from '../api'
 import { ReviewLessons } from '../components/LessonSuggestions'
@@ -71,6 +71,25 @@ function Resources() {
   const quick = all.filter(isShortResource)
   const deep = all.filter((r) => !isShortResource(r))
   const toDo = (rs: Resource[]) => rs.filter((r) => r.status === 'todo' || r.status === 'doing').length
+  // An empty shelf says what emptied it (the kind picked, "Studying now", or nothing found yet), and
+  // undoes a filter that did.
+  const short = length === 'quick'
+  const fits = (r: Resource) => isShortResource(r) === short
+  const empty = scoped.some(fits) ? (
+    <>
+      Nothing {short ? 'short' : 'long'} of the kind you picked ({kind}).
+      <Button size="sm" onClick={() => setKind('all')}>Show every kind</Button>
+    </>
+  ) : now && res.data!.some(fits) ? (
+    <>
+      Nothing {short ? 'short' : 'long'} under Studying now, which keeps to a few for each topic of the last two weeks.
+      <Button size="sm" onClick={() => setNow(false)}>Show everything</Button>
+    </>
+  ) : short ? (
+    'Nothing short here yet. Press Find resources on a topic: the tutor looks for short videos first.'
+  ) : (
+    'No long resources here.'
+  )
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -103,18 +122,12 @@ function Resources() {
           </div>
         )}
       </div>
-      {now && scoped.length === 0 && (
-        <p className="text-sm text-muted">
-          Nothing for the topics you've studied in the last two weeks. Lessons suggest a short video when there is one;
-          press <strong>Everything</strong> to see the whole library.
-        </p>
-      )}
-      {length === 'quick' ? (
+      {short ? (
         <Shelf
           label="Quick"
           subtitle="15 minutes or less: short videos and articles you can finish in one sitting."
           items={quick}
-          empty="Nothing short here yet. Press Find resources on a topic: the tutor looks for short videos first."
+          empty={empty}
           onChange={refresh}
         />
       ) : (
@@ -122,7 +135,7 @@ function Resources() {
           label="Deep dives"
           subtitle="Longer reads, long videos and courses, for when you want to go further."
           items={deep}
-          empty="No long resources here."
+          empty={empty}
           onChange={refresh}
         />
       )}
@@ -132,13 +145,13 @@ function Resources() {
 
 /** One length's resources: what's open first, and what's done or skipped folded away below (with Undo
  * on each, so nothing disappears). */
-function Shelf({ label, subtitle, items, empty, onChange }: { label: string; subtitle: string; items: Resource[]; empty: string; onChange: () => void }) {
+function Shelf({ label, subtitle, items, empty, onChange }: { label: string; subtitle: string; items: Resource[]; empty: ReactNode; onChange: () => void }) {
   const open = [...items.filter((r) => r.status === 'doing'), ...items.filter((r) => r.status === 'todo')]
   const finished = [...items.filter((r) => r.status === 'done'), ...items.filter((r) => r.status === 'skipped')]
   return (
     <section aria-label={label}>
       <p className="mb-3 text-sm text-muted">{subtitle}</p>
-      {items.length === 0 && <p className="text-sm text-muted">{empty}</p>}
+      {items.length === 0 && <div className="flex flex-wrap items-center gap-3 text-sm text-muted">{empty}</div>}
       {items.length > 0 && open.length === 0 && <p className="text-sm text-good">All done here. Nice work.</p>}
       <div className="space-y-2">
         {open.map((r) => (
@@ -312,8 +325,9 @@ function ProblemList({
   return (
     <ul className="mt-3 divide-y divide-border border border-border">
       {problems.map((p) => (
-        <li key={p.slug} className={clsx(ROW, 'flex items-center justify-between gap-3 px-3 py-2 text-sm', !p.unlocked && 'opacity-50')}>
-          <a href={p.url} target="_blank" rel="noreferrer" className={clsx(ROW_LINK, 'inline-flex min-w-0 items-center gap-1 font-normal!')}>
+        // In half a page's width the buttons go under the name: beside it they'd leave room for a few letters.
+        <li key={p.slug} className={clsx(ROW, 'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm', !p.unlocked && 'opacity-50')}>
+          <a href={p.url} target="_blank" rel="noreferrer" className={clsx(ROW_LINK, 'inline-flex min-w-0 flex-1 basis-60 items-center gap-1 font-normal!')}>
             <span className="truncate">{p.title}</span> <ExternalLink className="h-3 w-3 shrink-0" />
           </a>
           <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-2')}>

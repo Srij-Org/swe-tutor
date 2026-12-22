@@ -51,11 +51,12 @@ export function TopicsPage() {
         />
       </label>
       {!query && (
-        <div className="flex gap-2 text-sm">
+        <div role="group" aria-label="Which topics" className="flex gap-2 text-sm">
           {[true, false].map((v) => (
             <button
               key={String(v)}
               type="button"
+              aria-pressed={startedOnly === v}
               onClick={() => setStartedOnly(v)}
               className={
                 'h-9 border px-3 ' +

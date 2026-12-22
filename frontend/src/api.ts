@@ -872,7 +872,8 @@ export type LadderSummary = Record<
   }
 > & { taught: string[] }
 
-/** A note in your own words, checked by Claude for accuracy (check is null until it's done). */
+/** A note in your own words, checked by Claude for accuracy. `check` is null until it's done, and
+ * `checking` says it's on its way: neither, and it never ran (no key or credits at the time). */
 export type LearnerNote = {
   id: number
   topic_id: string
@@ -883,6 +884,7 @@ export type LearnerNote = {
   item_id: number | null
   question: string
   check: { ok: boolean; comment: string; checked_at: string } | null
+  checking: boolean
   archived: boolean
   created_at: string
   updated_at: string
@@ -1676,6 +1678,12 @@ export type CodebaseDetail = CodebaseSummary & {
   modes_available: CodebaseModeInfo[]
   commands: CodebaseCommands
   studies_topics: boolean
+}
+
+/** What you can change about a codebase (PATCH /codebases/<slug>). */
+export type CodebasePatch = Partial<Pick<CodebaseDetail, 'status' | 'modes' | 'private' | 'application_id'>> & {
+  prep_tasks?: CodebaseTaskType[]
+  skeptical?: boolean
 }
 
 /** Topics started and not finished, and those parked (GET /open-topics). */

@@ -15,6 +15,7 @@ import { ARMED, AS_TYPED, Badge, Button, Card, Dialog, ErrorBox, SectionHeader, 
 const KEY = ['interviews', 'own']
 const PASTE_DRAFT = 'own-questions:paste'
 const ROWS_DRAFT = 'own-questions:rows'
+const SPLIT_DRAFT = 'own-questions:split'
 
 const STATUS: Record<OwnPending['status'], { label: string; tone: 'muted' | 'warn' }> = {
   writing: { label: 'Preparing', tone: 'muted' },
@@ -43,8 +44,15 @@ export function MyQuestions() {
   const remove = useMutation({ meta: { inline: true }, mutationFn: (id: number) => api.delete<OwnList>(`/interviews/own/${id}`), onSuccess: update })
   const retry = useMutation({ meta: { inline: true }, mutationFn: (id: string) => api.post<OwnList>(`/interviews/own/pending/${id}/retry`), onSuccess: update })
   const dismiss = useMutation({ meta: { inline: true }, mutationFn: (id: string) => api.delete<OwnList>(`/interviews/own/pending/${id}`), onSuccess: update })
-  if (own.isLoading || own.error) return null // (the rest of the page still works)
-  const { questions, pending, application_id, open_session_id, due } = own.data!
+  if (own.isLoading) return null
+  if (!own.data)
+    return (
+      <section id="my-questions" aria-label="My questions" className="scroll-mt-6 space-y-3">
+        <SectionHeader icon={ListPlus} title="My questions" />
+        <ErrorBox error={own.error} onRetry={() => own.refetch()} />
+      </section>
+    )
+  const { questions, pending, application_id, open_session_id, due } = own.data
   const error = full.error ?? remove.error ?? retry.error ?? dismiss.error ?? drill.error
   return (
     <section id="my-questions" aria-label="My questions" className="scroll-mt-6 space-y-3">
@@ -195,10 +203,16 @@ const ROUNDS: InterviewRound[] = ['coding', 'design', 'knowledge']
 function AddQuestions({ onClose, onAdded }: { onClose: () => void; onAdded: (r: OwnList) => void }) {
   const [text, setText, forgetText] = useDraft<string>(PASTE_DRAFT, () => '')
   const [rows, setRows, forgetRows] = useDraft<OwnDraft[] | null>(ROWS_DRAFT, () => null)
+  const [splitFrom, setSplitFrom, forgetSplit] = useDraft<string>(SPLIT_DRAFT, () => '') // the paste the rows came from
+  const [looking, setLooking] = useState(false) // back at the paste, with the rows kept
   const split = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<{ questions: OwnDraft[] }>('/interviews/own/split', { text }),
-    onSuccess: (r) => setRows(r.questions),
+    mutationFn: (from: string) => api.post<{ questions: OwnDraft[] }>('/interviews/own/split', { text: from }),
+    onSuccess: (r, from) => {
+      setRows(r.questions)
+      setSplitFrom(from)
+      setLooking(false)
+    },
   })
   const add = useMutation({
     meta: { inline: true },
@@ -206,6 +220,7 @@ function AddQuestions({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     onSuccess: (r) => {
       forgetRows()
       forgetText()
+      forgetSplit()
       onAdded(r)
     },
   })
@@ -218,20 +233,21 @@ function AddQuestions({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
       ...rows.slice(i + 1),
     ])
   const ready = (rows ?? []).filter((r) => r.original.trim())
+  const pasting = rows === null || looking
   return (
     <Dialog label="Add your questions" onClose={onClose} className="max-w-3xl p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Add your questions</h2>
           <p className="text-sm text-muted">
-            {rows === null ? 'One question, one with a note about it, or a list. Nothing is sent anywhere until you choose below.' : 'Check how it was split. Your wording is kept as you wrote it.'}
+            {pasting ? 'One question, one with a note about it, or a list. Nothing is sent anywhere until you choose below.' : 'Check how it was split. Your wording is kept as you wrote it.'}
           </p>
         </div>
         <button type="button" aria-label="Close" className="p-1 text-faint hover:text-text" onClick={onClose}>
           <X className="h-4 w-4" />
         </button>
       </div>
-      {rows === null ? (
+      {pasting ? (
         <div className="mt-4 space-y-3">
           <textarea
             aria-label="Your questions"
@@ -244,7 +260,7 @@ function AddQuestions({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
             {...AS_TYPED}
           />
           {split.error && <ErrorBox error={split.error} />}
-          <Button variant="primary" onClick={() => split.mutate()} loading={split.isPending} disabled={!text.trim()}>
+          <Button variant="primary" onClick={() => (rows && text === splitFrom ? setLooking(false) : split.mutate(text))} loading={split.isPending} disabled={!text.trim()}>
             Next: check the list
           </Button>
         </div>
@@ -300,7 +316,7 @@ function AddQuestions({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
             <Button size="sm" variant="ghost" onClick={() => setRows([...rows, { original: '', round: 'knowledge', context: '' }])}>
               <Plus className="h-4 w-4" /> Another question
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setRows(null)}>
+            <Button size="sm" variant="ghost" onClick={() => setLooking(true)}>
               Back to the paste
             </Button>
           </div>

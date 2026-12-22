@@ -610,9 +610,10 @@ def test_notes_over_http(client):
     from swe_tutor.engine.prepare import preparer
 
     note = client.post("/api/notes", json={"topic_id": "tool-shell", "level": 2, "text": "`>` replaces the file"}).json()
-    assert note["check"] is None  # checked in the background
+    assert note["check"] is None and note["checking"]  # checked in the background
     preparer.drain()
-    assert client.get(f"/api/notes/{note['id']}").json()["check"] is not None
+    checked = client.get(f"/api/notes/{note['id']}").json()
+    assert checked["check"] is not None and not checked["checking"]
     assert [n["id"] for n in client.get("/api/topics/tool-shell/notes?up_to=2").json()] == [note["id"]]
     assert client.get("/api/topics/tool-shell/notes?up_to=1").json() == []
     edited = client.patch(f"/api/notes/{note['id']}", json={"text": "`>` replaces; `>>` appends"}).json()
@@ -620,6 +621,27 @@ def test_notes_over_http(client):
     client.patch(f"/api/notes/{note['id']}", json={"archived": True})
     assert client.get("/api/topics/tool-shell/notes").json() == []
     assert client.post("/api/notes", json={"topic_id": "tool-shell", "level": 2, "text": "  "}).status_code == 400
+
+
+def test_a_note_that_was_not_checked_can_be_checked_and_says_why_not(client, monkeypatch):
+    from swe_tutor.engine.prepare import preparer
+    from swe_tutor.llm.client import NoCredits, llm
+
+    note = client.post("/api/notes", json={"topic_id": "tool-shell", "level": 2, "text": "`>` replaces the file"}).json()
+    working = llm.structured
+
+    def no_credits(*_a, **_kw):
+        raise NoCredits("Your Anthropic account is out of credits.")
+
+    monkeypatch.setattr(llm, "structured", no_credits)
+    preparer.drain()
+    waiting = client.get(f"/api/notes/{note['id']}").json()
+    assert waiting["check"] is None and not waiting["checking"]  # not "checking" for ever
+    refused = client.post(f"/api/notes/{note['id']}/check")
+    assert refused.status_code == 402 and "out of credits" in refused.json()["detail"]
+    monkeypatch.setattr(llm, "structured", working)
+    assert client.post(f"/api/notes/{note['id']}/check").json()["check"] is not None
+    assert client.post("/api/notes/99999/check").status_code == 404
 
 
 def test_progress_over_http(client):

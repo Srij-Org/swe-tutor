@@ -5,6 +5,7 @@
 import { Layers, Moon, Sprout } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Pace, Resting, Wip } from '../../api'
+import { daysUntil } from '../../text'
 import { Odometer } from '../ui'
 
 const plural = (n: number, word: string) => (
@@ -15,9 +16,8 @@ const plural = (n: number, word: string) => (
 )
 
 function back(r: Resting, now: Date) {
-  const until = new Date(r.until)
-  const days = Math.round((new Date(until.toDateString()).getTime() - new Date(now.toDateString()).getTime()) / 86_400_000)
-  const when = days <= 1 ? 'tomorrow' : until.toLocaleDateString(undefined, { weekday: 'short' })
+  const days = daysUntil(r.until, now)
+  const when = days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : new Date(r.until).toLocaleDateString(undefined, { weekday: 'short' })
   if (r.reason === 'confirm') return `right today, asked again from ${when}`
   return r.reason === 'struggle' ? `back ${when} with a new lesson` : `back ${when}`
 }

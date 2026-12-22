@@ -12,6 +12,8 @@ import { expectAccessible } from '../test/axe'
 let calls: { url: string; method: string; body?: Record<string, unknown> }[]
 let summary: CodebaseSummary
 let detail: CodebaseDetail
+let refuse: string
+let saves: Promise<void> // held to see what the page shows meanwhile
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -25,6 +27,8 @@ const MODES = [
 
 beforeEach(() => {
   calls = []
+  refuse = ''
+  saves = Promise.resolve()
   summary = {
     id: 1, slug: 'tinyshop', name: 'Tinyshop', source: 'path', location: '/code/tinyshop', commit: 'abcdef1234567',
     scope: '', owner: 'me', private: false, status: 'active', modes: ['breakdown', 'concepts', 'mastery'], target: 4,
@@ -102,6 +106,8 @@ beforeEach(() => {
         questions_added: 5, questions_retired: 0, stale: [], lessons_added: 1, errors: ["bank/q.yaml: questions[t9]: 'delete' isn't in 'app/db.py'"], warnings: [] }] })
     if (/\/codebases\/tinyshop$/.test(url) && method === 'GET') return json(detail)
     if (/\/codebases\/tinyshop$/.test(url) && method === 'PATCH') {
+      await saves
+      if (refuse) return json({ detail: refuse }, 422)
       detail = { ...detail, ...(body.modes ? { modes: body.modes } : {}), ...(body.private !== undefined ? { private: body.private } : {}),
         ...(body.prep_tasks ? { prep: { ...detail.prep, set: true, tasks: body.prep_tasks } } : {}),
         ...(body.skeptical !== undefined ? { prep: { ...detail.prep, set: true, skeptical: body.skeptical } } : {}) }
@@ -221,6 +227,28 @@ describe('a codebase', () => {
     expect(screen.getByText('2 questions')).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/Defend the design/))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && (c.body?.modes as string[])?.includes('defend'))).toBe(true))
+  })
+  it('keeps both of two quick changes, and puts back one the server refuses', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    const [concepts, defend] = [screen.getByLabelText(/^Concepts/), screen.getByLabelText(/Defend the design/)] as HTMLInputElement[]
+    let save = () => {}
+    saves = new Promise((resolve) => (save = resolve))
+    fireEvent.click(concepts)
+    await waitFor(() => expect(concepts.checked).toBe(false)) // off, before it's saved
+    fireEvent.click(defend)
+    await waitFor(() => expect(defend.checked).toBe(true))
+    save()
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
+      { modes: ['breakdown', 'mastery'] },
+      { modes: ['breakdown', 'mastery', 'defend'] },
+    ]))
+    expect([concepts.checked, defend.checked]).toEqual([false, true])
+
+    refuse = 'Its test env is being prepared: try again in a minute.'
+    fireEvent.click(concepts)
+    expect(await screen.findByText(refuse)).toBeTruthy()
+    await waitFor(() => expect(concepts.checked).toBe(false))
   })
   it('links your own codebase to your past work', async () => {
     show('/codebases/tinyshop')

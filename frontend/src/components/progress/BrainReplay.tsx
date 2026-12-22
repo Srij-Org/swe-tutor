@@ -8,7 +8,7 @@ import { useMemo, type ReactNode } from 'react'
 import { api, type BrainData, type ProgressData } from '../../api'
 import { daysBefore, edgesOn, type BrainHistory } from '../../brain/replay'
 import { useReplay } from '../../brain/useReplay'
-import { DecodeTitle, Frame, HERO_TITLE } from '../ui'
+import { DecodeTitle, ErrorBox, Frame, HERO_TITLE } from '../ui'
 
 /** Every day from `from` to `to` (ISO days), in order. */
 export function dayRange(from: string, to: string): string[] {
@@ -25,6 +25,7 @@ const dayLabel = (iso: string, year: boolean) =>
 export function BrainReplay({ milestones, children }: { milestones: ProgressData['milestones']; children: ReactNode }) {
   const brain = useQuery({ queryKey: ['brain'], queryFn: () => api.get<BrainData>('/brain'), staleTime: 60_000 })
   const history = useQuery({ queryKey: ['brain-history'], queryFn: () => api.get<BrainHistory>('/brain/history'), staleTime: 60_000 })
+  const failed = [history, brain].find((q) => q.error && !q.data)
   const h = history.data
   // From the day before your first level (the brain still dark) to today.
   const days = useMemo(() => (h?.events.length ? dayRange(daysBefore(h.events[0].day, 1), h.today) : []), [h])
@@ -87,15 +88,17 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl font-medium">Replay</h2>
-              <p className="mt-1 text-sm text-muted">
-                {days.length
-                  ? 'Watch your brain light up, from before your first level to today.'
-                  : history.isLoading
-                    ? 'Reading your history…'
-                    : 'Your replay starts with the first level you learn.'}
-              </p>
+              {!failed && (
+                <p className="mt-1 text-sm text-muted">
+                  {days.length
+                    ? 'Watch your brain light up, from before your first level to today.'
+                    : history.isLoading
+                      ? 'Reading your history…'
+                      : 'Your replay starts with the first level you learn.'}
+                </p>
+              )}
             </div>
-            {days.length > 1 && (
+            {!failed && days.length > 1 && (
               <button
                 type="button"
                 onClick={playing ? stop : play}
@@ -106,7 +109,8 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
               </button>
             )}
           </div>
-          {days.length > 1 && (
+          {failed && <div className="mt-3"><ErrorBox error={failed.error} onRetry={() => failed.refetch()} /></div>}
+          {!failed && days.length > 1 && (
             <>
               <div className="relative mt-6">
                 {marks.map((m) => (

@@ -4,3 +4,25 @@
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
+
+/** The day it is where you are, as YYYY-MM-DD (`toISOString` gives London's winter day: some evenings, the wrong one). */
+export function localDay(d = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+/** Days from now until then, as you'd count them on a calendar: 0 later today, 1 tomorrow. */
+export function daysUntil(iso: string, now = new Date()): number {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  return Math.round((midnight(new Date(iso)) - midnight(now)) / 86_400_000) // (rounded: a day the clocks change isn't 24 hours)
+}
+
+/** A question's words on one line, for a list of them: its code left out, its maths drawn in the line. */
+export function oneLine(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, '$$$1$$')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

@@ -7,6 +7,7 @@ import { Check, Shapes } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ACCENTS, api, type Accent, type StatusData } from '../api'
+import { onRadioArrows, radioStop } from '../focus'
 import { useCurrentSubject } from '../subject'
 import { Button, Card, ErrorBox, ProgressBar, SectionHeader } from './ui'
 
@@ -21,6 +22,12 @@ export function ThisSubjectCard({ status, limit }: { status: StatusData | undefi
     mutationFn: (settings: Record<string, unknown>) => api.put('/settings', { settings }),
     onSuccess: () => qc.invalidateQueries(),
   })
+  const paint = useMutation({
+    scope: { id: 'accent' }, // the last colour picked is the one kept
+    meta: { inline: true },
+    mutationFn: (accent: Accent) => api.put('/settings', { settings: { accent } }),
+    onSuccess: () => qc.invalidateQueries(),
+  })
   const off = useMutation({
     meta: { inline: true },
     mutationFn: (id: string) => api.put(`/subjects/${id}`, { active: false }),
@@ -28,6 +35,7 @@ export function ThisSubjectCard({ status, limit }: { status: StatusData | undefi
   })
   if (!subject) return null
   const own = status?.budget.subject
+  const accent = paint.isPending ? paint.variables : subject.accent
   const capNumber = cap.trim() === '' ? null : Number(cap)
   const capChanged = capNumber !== limit
 
@@ -46,23 +54,23 @@ export function ThisSubjectCard({ status, limit }: { status: StatusData | undefi
 
       <p className="mt-4 text-sm font-medium" id="accent-label">Colour</p>
       <p className="text-xs text-muted">So you can tell at a glance which subject you're in.</p>
-      <div role="radiogroup" aria-labelledby="accent-label" className="mt-2 flex flex-wrap gap-2">
-        {ACCENTS.map((a) => (
+      <div role="radiogroup" aria-labelledby="accent-label" onKeyDown={(e) => onRadioArrows(e, (i) => paint.mutate(ACCENTS[i]))} className="mt-2 flex flex-wrap gap-2">
+        {ACCENTS.map((a, i) => (
           <button
             key={a}
             type="button"
             role="radio"
-            aria-checked={subject.accent === a}
-            disabled={put.isPending}
-            onClick={() => put.mutate({ accent: a })}
+            aria-checked={accent === a}
+            tabIndex={radioStop(i, ACCENTS.indexOf(accent))}
+            onClick={() => paint.mutate(a)}
             className={clsx(
               'inline-flex items-center gap-2 border px-2.5 py-1.5 text-sm transition-colors duration-150',
-              subject.accent === a ? 'border-accent' : 'border-border hover:border-border-strong',
+              accent === a ? 'border-accent' : 'border-border hover:border-border-strong',
             )}
           >
             <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: `var(--subject-${a})` }} />
             {ACCENT_NAME[a]}
-            {subject.accent === a && <Check className="h-3.5 w-3.5 text-accent" aria-hidden />}
+            {accent === a && <Check className="h-3.5 w-3.5 text-accent" aria-hidden />}
           </button>
         ))}
       </div>
@@ -107,7 +115,7 @@ export function ThisSubjectCard({ status, limit }: { status: StatusData | undefi
           <p className="mt-1 text-xs text-muted">Everything you learned stays: switch it back on under Your subjects.</p>
         </div>
       )}
-      {(put.error ?? off.error) != null && <div className="mt-3"><ErrorBox error={put.error ?? off.error} /></div>}
+      {(paint.error ?? put.error ?? off.error) != null && <div className="mt-3"><ErrorBox error={paint.error ?? put.error ?? off.error} /></div>}
     </Card>
   )
 }

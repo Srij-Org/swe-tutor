@@ -18,7 +18,7 @@ vi.mock('../brain/stage', async (original) => ({
   useBrainDrawable: () => brainView.drawable,
 }))
 
-const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const week = { minutes: 90, days: 3, right: 0.8, questions: 20 }
 const TODAY = '2026-10-30'
 
@@ -128,6 +128,17 @@ describe('Progress', () => {
     expect(screen.getByRole('slider', { name: 'Day' }).getAttribute('value')).toBe('0')
     fireEvent.click(screen.getByRole('button', { name: 'Pause the replay' }))
     expect(screen.getByRole('button', { name: 'Play the replay' })).toBeTruthy()
+  })
+
+  it("says when your history didn't load, rather than that you have none, and asks again", async () => {
+    const answers = [json({ detail: 'Internal Server Error' }, 500), json(HISTORY)]
+    const usual = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => (String(url).endsWith('/brain/history') ? answers.shift()! : usual(url, init)))
+    show()
+    const replay = within((await screen.findByRole('heading', { name: 'Replay' })).closest('.frame') as HTMLElement)
+    fireEvent.click(await replay.findByRole('button', { name: 'Try again' }))
+    expect(replay.queryByText(/starts with the first level you learn/)).toBeNull()
+    expect(await screen.findByRole('slider', { name: 'Day' })).toBeTruthy()
   })
 
   it('opens on the numbers where the brain is not drawn', async () => {

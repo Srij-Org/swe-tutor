@@ -1,7 +1,7 @@
 // Keyboard focus, kept where you'd expect it: shortcuts stay out of the way of typing and of the
 // control you're on, a layer that opens over the page holds the Tab key while it's open, and closing
 // it puts you back where you were.
-import { useEffect, useEffectEvent, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 
 /** Keys pressed here are text, not shortcuts: a field, an editable region, the code editor. */
 export function typing(target: EventTarget | null): boolean {
@@ -56,6 +56,45 @@ export function onRadioArrows(e: ReactKeyboardEvent<HTMLElement>, pick: (index: 
 /** A radio button's tabIndex: the group is one Tab stop, at the one picked (the first, while none is). */
 export function radioStop(index: number, picked: number | undefined): 0 | -1 {
   return index === Math.max(0, picked ?? 0) ? 0 : -1
+}
+
+/** A search field with its results under it. The keyboard stays in the field: ↑↓ mark a result, which is read out
+ * and scrolled into view, and Enter takes it. Spread `field` on the input, `list` on what holds the results (give
+ * it a name) and `row(i)` on each. */
+export function useResults(count: number, take: (index: number) => void) {
+  const id = useId()
+  const [at, setAt] = useState(0)
+  const marked = at < count ? at : 0
+  useEffect(() => {
+    document.getElementById(`${id}-${marked}`)?.scrollIntoView({ block: 'nearest' })
+  }, [id, marked])
+  return {
+    marked,
+    /** Marks the first again, for when what's typed changes. */
+    restart: () => setAt(0),
+    field: {
+      role: 'combobox',
+      'aria-autocomplete': 'list' as const,
+      'aria-expanded': count > 0,
+      'aria-controls': count > 0 ? id : undefined,
+      'aria-activedescendant': count > 0 ? `${id}-${marked}` : undefined,
+      onKeyDown: (e: ReactKeyboardEvent) => {
+        if (count === 0 || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return
+        e.preventDefault()
+        if (e.key !== 'Enter') setAt((marked + (e.key === 'ArrowDown' ? 1 : count - 1)) % count)
+        else if (!e.repeat) take(marked) // (held down since it opened this: not a choice)
+      },
+    },
+    list: { id, role: 'listbox' },
+    row: (i: number) => ({
+      id: `${id}-${i}`,
+      role: 'option',
+      'aria-selected': i === marked,
+      onMouseMove: () => setAt(i),
+      onMouseDown: (e: ReactMouseEvent) => e.preventDefault(), // the keyboard stays in the field
+      onClick: () => take(i),
+    }),
+  }
 }
 
 /** Something open over the page (a menu, a picker) closes on a press anywhere else, or on Esc: that press

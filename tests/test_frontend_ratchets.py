@@ -106,6 +106,12 @@ def test_arbitrary_pixel_sizes_only_become_fewer():
     assert total <= MAX_ARBITRARY_PX
 
 
+def test_the_day_is_the_one_where_you_are():
+    """`toISOString` gives the day in London in winter: in the evening, or further east, the wrong one."""
+    found = [path for path, text in _sources().items() if re.search(r"toISOString\(\)\.(slice|substring|split)", text)]
+    assert found == [], "use localDay() (text.ts)"
+
+
 def test_the_heat_ramp_stops_at_orange():
     """Light stays red and orange, never yellow: the ramp's last stop is --heat-4."""
     ui = (FRONTEND / "components" / "ui.tsx").read_text()

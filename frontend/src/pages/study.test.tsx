@@ -79,6 +79,25 @@ function show(at = '/study') {
 const started = () => posts.filter((p) => p.url.endsWith('/sessions/custom'))
 
 describe('Study something specific', () => {
+  it('puts the results away when you click elsewhere, keeping what you typed', async () => {
+    show()
+    const search = await screen.findByRole('combobox', { name: 'Find a topic or track' })
+    fireEvent.change(search, { target: { value: 'datab' } })
+    await screen.findByRole('listbox', { name: 'Topics and tracks found' })
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect((search as HTMLInputElement).value).toBe('datab')
+    fireEvent.change(search, { target: { value: 'databa' } })
+    expect(await screen.findByRole('listbox')).toBeTruthy()
+  })
+
+  it('lists only what matches, tracks included', async () => {
+    show()
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Find a topic or track' }), { target: { value: 'joins' } })
+    const found = await screen.findByRole('listbox', { name: 'Topics and tracks found' })
+    expect(within(found).getAllByRole('option').map((o) => o.firstElementChild?.textContent)).toEqual(['SQL joins'])
+  })
+
   it('finds a track, shows the path and starts with the chosen minutes and style', async () => {
     show()
     const search = await screen.findByRole('combobox', { name: 'Find a topic or track' })

@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import { Map as MapIcon, Play, Target, Timer } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api, type CodebaseDetail, type CodebasePrep, type CodebaseTally, type CodebaseTaskType } from '../../api'
+import { api, type CodebaseDetail, type CodebasePatch, type CodebasePrep, type CodebaseTally, type CodebaseTaskType } from '../../api'
 import { plural } from '../../text'
 import { TopUpButton, WRITABLE_TASKS } from './TopUp'
 import { Button, Card, ErrorBox, LevelDots, ProgressBar, SectionHeader, Segmented, Toggle } from '../ui'
@@ -57,7 +57,7 @@ export function PastWorkLink({ r, onLink }: { r: CodebaseDetail; onLink: (applic
   )
 }
 
-export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPatch: (body: Record<string, unknown>) => void; onLink: (applicationId: number) => void }) {
+export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPatch: (body: CodebasePatch) => void; onLink: (applicationId: number) => void }) {
   const navigate = useNavigate()
   const p = r.prep
   const [minutes, setMinutes] = useState<number>(p.lengths.includes(30) ? 30 : (p.lengths[0] ?? 30))

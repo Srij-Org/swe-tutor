@@ -40,6 +40,17 @@ def test_the_plan_page_offers_as_many_deep_areas_as_the_plan_allows():
     assert _ts_number(FRONTEND / "api.ts", "MAX_DEEP_TRACKS") == depth.MAX_DEEP_TRACKS
 
 
+def test_the_page_starts_in_the_theme_the_app_will_show():
+    """index.html picks the theme before the app's script runs: its key and grounds are theme.ts's."""
+    theme, page = (FRONTEND / "theme.ts").read_text(), (FRONTEND.parent / "index.html").read_text()
+    grounds = re.search(r"BG = \{ dark: '(#\w+)', light: '(#\w+)' \}", theme)
+    key = re.search(r"THEME_KEY = '([\w.]+)'", theme)
+    assert grounds and key
+    assert f"localStorage.getItem('{key[1]}')" in page
+    assert set(re.findall(r"background: (#\w+)", page)) == {grounds[1], grounds[2]}
+    assert set(re.findall(r"content = '(#\w+)'", page)) == {grounds[2]}
+
+
 def test_every_question_kind_has_a_name_on_screen():
     """Without one, a question shows its raw code ("planted bug", "two tier")."""
     assert KINDS - _ts_record_keys(FRONTEND / "labels.ts", "KIND_LABEL") == set()
@@ -76,3 +87,11 @@ def test_the_screen_offers_silly_mistake_on_the_steps_the_engine_can_erase():
 
     match = re.search(r"export const SLIP_STEPS = \[(.*?)\] as const", (FRONTEND / "api.ts").read_text())
     assert match and set(re.findall(r"'(\w+)'", match.group(1))) == SLIP_STEPS
+
+
+def test_formulas_are_laid_out_and_styled_by_the_same_katex():
+    """rehype-katex lays them out with its own KaTeX; the page styles them with the app's (index.css). Of
+    different versions, arrows fell under their letters and powers were drawn full size, with no error."""
+    lock = (FRONTEND.parent / "pnpm-lock.yaml").read_text(encoding="utf-8")
+    versions = set(re.findall(r"^  katex@([\d.]+):", lock, re.M))
+    assert len(versions) == 1, f"hold `katex` in package.json to the range rehype-katex needs: {sorted(versions)}"
