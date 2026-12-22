@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import IMPORTED_TRACK, is_repo_track, repo_track_id
 from swe_tutor.db.models import Attempt, Item, Repo, StudySession, Topic
-from swe_tutor.engine import gates, mastery
+from swe_tutor.engine import award, mastery
 from swe_tutor.engine.graph import Graph
 
 MODES = ("breakdown", "concepts", "mastery", "navigate", "review", "history", "authorship", "defend", "critique")
@@ -180,8 +180,10 @@ def concept_goals(db: Session, graph: Graph) -> list[str]:
     return list(dict.fromkeys(t for concepts, proposals in rows for t in _concept_ids(graph, concepts, proposals)))
 
 
-def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev: mastery.Evidence) -> list[str]:
-    """Count a repo answer on the curriculum topics it's evidence for, at full weight.
+def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev: mastery.Evidence,
+                     at: datetime | None = None) -> list[str]:
+    """Count a repo answer on the curriculum topics it's evidence for, at full weight (at: when it was
+    answered, in a replay).
 
     A written answer's rubric points each name the topic they show (`rubric_topics`, parallel to
     the rubric); its score on a topic is the share of those points met. Any other question counts
@@ -205,8 +207,8 @@ def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev
             continue
         level = max(1, min(level, graph.topics[topic_id].target_level))
         score = sum(values) / len(values)
-        mastery.record_direct(db, topic_id, level, mastery.Evidence(
-            score, ev.weight, ev.can_unlearn, practised=score >= mastery.CORRECT_SCORE), gates=gates.up_to(graph, topic_id, level))
+        award.record(db, graph, topic_id, level, mastery.Evidence(
+            score, ev.weight, ev.can_unlearn, practised=score >= mastery.CORRECT_SCORE), at=at)
         credited.append(topic_id)
     return credited
 

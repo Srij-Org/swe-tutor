@@ -19,7 +19,7 @@ mastered; the next level up is where learning should happen.
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
@@ -191,7 +191,7 @@ def is_mastered(m: Mastery | None) -> bool:
 def confirming_today(m: Mastery | None) -> bool:
     """A hard level learned today, waiting for a right answer on a later day: nothing more today
     can learn it, so sessions move on from it until then."""
-    return above_line(m) and m.provisional_since is not None and not _later_day(m.provisional_since)
+    return above_line(m) and m.provisional_since is not None and not later_day(m.provisional_since)
 
 
 def settled(m: Mastery | None) -> bool:
@@ -228,7 +228,7 @@ def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, ha
         return {"level": level, "learned": True}
     if row is not None and row.provisional_since is not None and above_line(row):
         # Learned today, waiting to be confirmed: nothing more today; one right answer on a later day.
-        later = _later_day(row.provisional_since)
+        later = later_day(row.provisional_since)
         return {"level": level, "needed": 1 if later else 0, "streak": row.streak or 0,
                 "gate": None if later else "later_day"}
     alpha, beta = (row.alpha, row.beta) if row is not None else (1.0, 1.0)
@@ -287,8 +287,9 @@ def _hold_at_threshold(row: Mastery) -> None:
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
                   confirm_next_day: bool = False, gates: Mapping[int, Gate] | None = None,
-                  learned_as: str = "learned") -> Mastery:
-    """Record a directly observed attempt at (topic, level).
+                  learned_as: str = "learned", at: datetime | None = None) -> Mastery:
+    """Record a directly observed attempt at (topic, level). Call it through award.record, which knows the
+    rules the level goes by (this only applies the ones it's passed).
 
     Success also lends partial credit to lower levels of the same topic (the depth ladder is
     cumulative). Failures only count at the level attempted: failing an L4 tradeoff question
@@ -301,12 +302,14 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     answered right on a later day: right in a session is performance, a day later is learning.
     Any right answer on a later day confirms a provisional level, whoever asks it.
 
-    gates: what the levels up to this one need besides right answers (gates.up_to); a level still
+    gates: what the levels up to this one need besides right answers (award.rules); a level still
     missing something stops just short of the line. One already over it (learned, or waiting to be
     confirmed) was let through when it crossed, and isn't asked again.
 
     Every level this moves over the line is recorded (record_event), the one answered and those below;
     learned_as: "inferred" in the diagnostic, which finds what you knew already.
+
+    at: when it was answered, if not now (a replay: rescore.replay_all).
     """
     gates = gates or {}
     with_concepts(db, [topic_id])
@@ -316,7 +319,7 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     row = get_or_create(db, topic_id, level)
     was_mastered = is_mastered(row)
     confirmed_today = False
-    if row.provisional_since is not None and ev.score >= CORRECT_SCORE and _later_day(row.provisional_since):
+    if row.provisional_since is not None and ev.score >= CORRECT_SCORE and later_day(row.provisional_since, at):
         row.provisional_since, confirmed_today = None, True
     if was_mastered and is_partly_right(ev.score):
         ev = Evidence(CORRECT_SCORE, ev.weight)  # partly right can't pull a learned level below the line
@@ -355,7 +358,7 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     if not above_line(row):
         row.provisional_since = None  # slipped back: crossing the line again starts the wait again
     elif confirm_next_day and not was_mastered and not confirmed_today and row.provisional_since is None:
-        row.provisional_since = datetime.now(UTC)
+        row.provisional_since = at or datetime.now(UTC)
     for lv, was in before.items():
         if is_mastered(db.get(Mastery, (topic_id, lv))) != was:
             record_event(db, topic_id, lv, "lost" if was else learned_as)
@@ -401,11 +404,12 @@ def not_written(db: Session, topic_id: str, level: int, concept: str) -> None:
     row.covered = {**covered, concept: "waived" if tries >= WRITE_TRIES else tries}
 
 
-def _later_day(since: datetime) -> bool:
-    """Whether today (local time) is a later day than `since`."""
-    if since.tzinfo is None:
-        since = since.replace(tzinfo=UTC)
-    return datetime.now().astimezone().date() > since.astimezone().date()
+def later_day(since: datetime, at: datetime | None = None) -> bool:
+    """Whether `at` (now, by default) is on a later day than `since`, in local time."""
+    def day(when: datetime) -> date:
+        return (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone().date()
+
+    return day(at or datetime.now(UTC)) > day(since)
 
 
 def hold_below_line(row: Mastery | None) -> None:

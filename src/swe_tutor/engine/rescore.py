@@ -56,7 +56,7 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
 import logging
 import re
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -70,14 +70,16 @@ from swe_tutor.db.models import (
     Explanation,
     Item,
     LeetCodeProblem,
+    LeetCodeSubmission,
     Mastery,
     Milestone,
+    ProgressEvent,
     ReviewLog,
     ReviewUnit,
     StudySession,
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
-from swe_tutor.engine import gates, mastery, scheduler
+from swe_tutor.engine import award, gates, mastery, scheduler
 from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
@@ -343,14 +345,13 @@ def count_help_again(db: Session) -> list[Attempt]:
 
 def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tuple[str, int]]:
     """The levels these answers are filed under (and those below) take the replayed belief where
-    it's higher, never lower. Returns the levels now learned."""
+    it's higher, never lower. One still missing something isn't learned by it, and one waiting for a
+    right answer on a later day still waits (award.settle). Returns the levels now learned."""
     touched = sorted({(a.item.topic_id, lv) for a in attempts for lv in range(1, a.item.level + 1)})
     if not touched:
         return []
     for a in attempts:
-        mastery.show(db, a.item.topic_id, a.item.level, mastery.attempt_evidence(
-            a.score, confidence=a.confidence, hints_used=a.hints_used, assisted=a.assisted, dont_know=a.dont_know,
-            context=a.context, kind=a.item.kind, concept=gates.concept_of(graph, a.item)))
+        mastery.show(db, a.item.topic_id, a.item.level, award.evidence_of(graph, a.item, a))
     replayed = replay_all(db, graph)
     learned = []
     for topic_id, level in touched:
@@ -361,14 +362,20 @@ def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tup
         was = mastery.is_mastered(row)
         row.alpha, row.beta = values["alpha"], values["beta"]
         row.streak = max(row.streak or 0, values["streak"])
-        if not was and gates.gate(graph, topic_id, level).missing(row):
-            mastery.hold_below_line(row)
+        award.settle(db, row, was, gates.gate(graph, topic_id, level), values["provisional_since"])
         if mastery.is_mastered(row) and not was:
-            scheduler.ensure_unit(db, topic_id, level)
-            mastery.record_event(db, topic_id, level, "learned")
             learned.append((topic_id, level))
     db.flush()
     return learned
+
+
+def _steps(db: Session) -> tuple[dict[int, str], dict[int, dict[str, Any]]]:
+    """What an answer's own row doesn't say about how it was asked: each session's kind, and the step behind
+    each interview answer and build (its rung on the ladder, a build's topics)."""
+    kinds = {s_id: kind for s_id, kind in db.execute(select(StudySession.id, StudySession.kind))}
+    asked_in = select(Attempt.session_id).where(Attempt.context.in_(("interview", "build")))
+    states = db.scalars(select(StudySession.state).where(StudySession.id.in_(asked_in)))
+    return kinds, {h["attempt_id"]: h for state in states for h in (state or {}).get("history", []) if h.get("attempt_id")}
 
 
 def _replay_events(db: Session) -> list[tuple[datetime, int, str, Any]]:
@@ -381,70 +388,83 @@ def _replay_events(db: Session) -> list[tuple[datetime, int, str, Any]]:
         events.append((scheduler._as_utc(a.created_at), 1, "answer", a))
     for e in db.scalars(select(Explanation)):
         events.append((scheduler._as_utc(e.created_at), 1, "explanation", e))
+    solutions = db.execute(select(LeetCodeProblem.topic_id, LeetCodeSubmission)
+                           .join(LeetCodeSubmission, LeetCodeSubmission.slug == LeetCodeProblem.slug)
+                           .where(LeetCodeProblem.topic_id.is_not(None))).all()
+    for topic_id, sub in solutions:
+        events.append((scheduler._as_utc(sub.submitted_at), 1, "leetcode", (topic_id, sub.review, sub.used_help)))
+    kept = {sub.slug for _, sub in solutions}
     for p in db.scalars(select(LeetCodeProblem).where(LeetCodeProblem.status == "solved",
                                                       LeetCodeProblem.topic_id.is_not(None))):
-        if p.solved_at is not None:
-            events.append((scheduler._as_utc(p.solved_at), 1, "leetcode", p))
+        if p.solved_at is not None and p.slug not in kept:  # solved before each submission was kept
+            events.append((scheduler._as_utc(p.solved_at), 1, "leetcode", (p.topic_id, p.review, False)))
     for c in db.scalars(select(Catchup)):  # "New to me": what it taught was unfamiliar
         for topic_id in {con["topic_id"] for con in c.concepts if con.get("unknown") and con.get("topic_id")}:
             events.append((scheduler._as_utc(c.created_at), 0, "unfamiliar", topic_id))
+    for e in db.scalars(select(ProgressEvent).where(ProgressEvent.kind == "forgotten")):  # a guess given up
+        events.append((scheduler._as_utc(e.at), 0, "forgotten", (e.topic_id, e.level)))
     for s in db.scalars(select(StudySession).where(StudySession.kind == "diagnostic")):
         d = (s.state or {}).get("diagnostic") or {}
         times = [scheduler._as_utc(t) for t in db.scalars(select(Attempt.created_at).where(
             Attempt.session_id == s.id, Attempt.context == "diagnostic"))]
         if d.get("known") and times:
             events.append((max(times), 2, "inferred", (d["known"], d.get("probe_level", 1))))
+    for m in db.scalars(select(Milestone)):  # its last review: the ones before it weren't kept
+        review = m.review or {}
+        # Older reviews carry no time of their own: they come last.
+        at = datetime.fromisoformat(review["reviewed_at"]) if review.get("reviewed_at") else datetime.now(UTC)
+        events += [(at, 3, "milestone", ev) for ev in review.get("topic_evidence", [])]
     events.sort(key=lambda e: (e[0], e[1]))
-    # Project reviews carry no time of their own: they come last.
-    for m in db.scalars(select(Milestone)):
-        for ev in (m.review or {}).get("topic_evidence", []):
-            events.append((datetime.max, 3, "milestone", ev))
     return events
 
 
 def replay_all(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any]]:
-    """The belief at every level your whole record earns under today's rules, replayed in a
-    savepoint that is rolled back (nothing is changed). The same updates as when it happened:
-    session.apply_learning for answers, diagnostic and test-out inferences, "New to me"."""
-    from swe_tutor.engine.session import TESTOUT_QUESTIONS
+    """The belief at every level your whole record earns, replayed in a savepoint that is rolled back
+    (nothing is changed). Everything goes the way it went when it happened (engine/award.py), each answer
+    held to the rules there were that day; diagnostic and test-out inferences and "New to me" too."""
+    from swe_tutor.engine import interview, leetcode
+    from swe_tutor.engine.session import TESTOUT_QUESTIONS, credit_build
 
-    events = _replay_events(db)
+    events, (kinds, steps) = _replay_events(db), _steps(db)
     savepoint = db.begin_nested()
     for m in db.scalars(select(Mastery)):
         db.delete(m)
     db.flush()
     testouts: dict[tuple, list[Attempt]] = {}
-    for _, _, kind, x in events:
-        if kind == "answer":
+    for at, _, kind, x in events:
+        if kind == "answer" and x.context == "interview":
+            interview.credit_answer(db, graph, steps.get(x.id, {}), x.item, x, at=at)
+        elif kind == "answer":
             topic_id, level = x.item.topic_id, x.item.level
-            ev = mastery.attempt_evidence(x.score, confidence=x.confidence, hints_used=x.hints_used,
-                                          assisted=x.assisted, dont_know=x.dont_know, context=x.context)
-            mastery.record_direct(db, topic_id, level, ev)
-            for edge in graph.prereqs.get(topic_id, []):
-                mastery.credit_prerequisite(db, edge.prereq_id, edge.required_level, ev, edge.weight)
+            award.answer(db, graph, x.item, x, interview=kinds.get(x.session_id) == "interview", at=at)
+            if x.context == "build" and x.id in steps:
+                credit_build(db, graph, steps[x.id], x, at=at)
             if x.context == "testout":  # all of a test-out right: the levels up to it are known
                 answered = testouts.setdefault((x.session_id, topic_id), [])
                 answered.append(x)
                 if len(answered) == TESTOUT_QUESTIONS and all(a.score >= mastery.CORRECT_SCORE for a in answered):
-                    for lvl in range(1, level + 1):
-                        mastery.infer_known(db, topic_id, lvl)
+                    award.place(db, topic_id, level, at=at)
         elif kind == "explanation":
-            mastery.record_direct(db, x.topic_id, x.level, mastery.Evidence(x.score, 1.0))
+            award.record(db, graph, x.topic_id, x.level, award.explained(x.score), at=at)
         elif kind == "leetcode":
-            mastery.record_direct(db, x.topic_id, 3, mastery.attempt_evidence(x.review.get("score", 0.0)))
+            topic_id, review, used_help = x
+            score = max(0.0, min(1.0, (review or {}).get("score", 0.0)))
+            award.record(db, graph, topic_id, leetcode.LEVEL, award.solved(score, used_help), at=at)
         elif kind == "unfamiliar":
             if x in graph.topics:
                 mastery.mark_unfamiliar(db, x)
+        elif kind == "forgotten":
+            mastery.forget_inferred(db, *x)
         elif kind == "inferred":
             known, level = x
             for topic_id in known:
                 if topic_id in graph.topics:
-                    mastery.infer_known(db, topic_id, level)
+                    award.place(db, topic_id, level, at=at)
         elif kind == "milestone" and x.get("topic_id") in graph.topics and 1 <= x.get("level", 0) <= 5:
-            mastery.record_direct(db, x["topic_id"], x["level"],
-                                  mastery.Evidence(max(0.0, min(1.0, x.get("score", 0.0))), 1.5))
+            award.record(db, graph, x["topic_id"], x["level"], award.built(x.get("score", 0.0)), at=at)
     replayed = {(m.topic_id, m.level): {"alpha": m.alpha, "beta": m.beta, "streak": m.streak,
-                                        "direct_attempts": m.direct_attempts, "lapsed": m.lapsed, "inferred": m.inferred}
+                                        "direct_attempts": m.direct_attempts, "lapsed": m.lapsed, "inferred": m.inferred,
+                                        "provisional_since": m.provisional_since}
                 for m in db.scalars(select(Mastery))}
     savepoint.rollback()
     return replayed
@@ -459,13 +479,9 @@ def adopt_replay(db: Session, graph: Graph) -> tuple[list[tuple[str, int]], list
         was = mastery.is_mastered(row)
         for name, value in values.items():
             setattr(row, name, value)
-        if not was and gates.gate(graph, topic_id, level).missing(row):
-            mastery.hold_below_line(row)
+        award.settle(db, row, was, gates.gate(graph, topic_id, level), values["provisional_since"])
         now = mastery.is_mastered(row)
-        if now:
-            scheduler.ensure_unit(db, topic_id, level)
         if now != was:
-            mastery.record_event(db, topic_id, level, "learned" if now else "lost")
             (learned if now else lost).append((topic_id, level))
     db.flush()
     return learned, lost

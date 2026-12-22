@@ -9,7 +9,7 @@ Browser (React)  ──HTTP/JSON──▶  FastAPI (src/swe_tutor/api)
                                    ├── curriculum/  reads and checks the subjects' YAML (tracks, concepts, misconceptions), syncs it into the DB
                                    ├── engine/      the learning science (pure Python, no LLM)
                                    │     graph ─ mastery ─ frontier ─ diagnostic ─ scheduler ─ session ─ prepare
-                                   │     catchup ─ notes ─ stats ─ brain ─ progression ─ project_path ─ rescore
+                                   │     award ─ catchup ─ notes ─ stats ─ brain ─ progression ─ project_path ─ rescore
                                    │     interview ─ ladder ─ key_terms ─ own_questions ─ codebase ─ *_import (files → DB)
                                    ├── llm/         everything that talks to Claude
                                    │     client (routing, cost, budget) ─ prompts ─ schemas ─ generate ─ batch
@@ -130,13 +130,20 @@ in `api.ts`.
      that applies the idea where the level offers such a kind (`Mastery.applied`,
      `mastery.APPLIED_KINDS`), and every key concept right once (`Mastery.covered`; from a question's
      `key_concept`). A level missing something is held just under the line whatever moves it
-     (`record_direct(gates=)`, `credit_prerequisite(needs=)`, re-marks); a deeper right answer shows it for
+     (`engine/award.py`, below); a deeper right answer shows it for
      the levels below. Practice asks about concepts still to show (`gates.to_show`, `select_item(concepts=)`)
      and `prepare` writes ahead for them; one no valid question comes out on after `WRITE_TRIES` is waived.
      A first right answer on a concept isn't counted in `MAX_PRACTICE_PER_LEVEL`, `pace.DAILY_CAP` or
      `hard.HARD_ANSWERS`. Diagnostics and test-outs place you without it; drills and codebases keep their own
      rules; levels learned before stay learned (`gates.backfill` read what history shows, once).
      `covered` is a deferred column: read it through `mastery.with_concepts`.
+   - **One path to progress** (`engine/award.py`): session answers, explanations, builds, interview and
+     codebase questions, LeetCode solutions, project reviews and disputes all move levels through
+     `award.record`, so each follows the same rules: what the level needs, the later-day rule for hard
+     levels, credit to prerequisites, and reviews that start when a level is learned and stop when it's
+     lost. How much each kind of work counts is its evidence. `rescore.replay_all` replays the whole record
+     the same way, holding each answer to the rules there were that day (`gates.SINCE`, `hard.SINCE`), so a
+     level learned before a rule stays learned.
    - **A produced answer** (`mastery.PRODUCED_KINDS`, `Mastery.produced`): a level whose kinds include
      one you produce (written, traced, worked out or run, not picked or arranged: `generate.written_kinds`)
      is learned only once one is answered right there or deeper (`Gate.written`); the
