@@ -1,7 +1,7 @@
 """Key terms: a design question's building blocks, checked before you're asked to piece them together.
 
 A system design question leans on words you may not know yet: "a rate limiter for a public API"
-needs token buckets, 429 responses and a counter shared across servers; Hexa's order-entry agent
+needs token buckets, 429 responses and a counter shared across servers; an order-entry agent
 needs RFQs, ERPs and review queues. The ladder (engine/ladder.py) teaches *how* to answer a
 section; key terms teach *what the question is about*.
 
@@ -10,8 +10,8 @@ a card (what it is, why it matters, a small example) and aliases (other ids for 
 General terms ship with the app (`curriculum/interview/key-terms.yaml`, source `builtin`); a
 profile file adds the terms only its business has (source `profile`), points at catalogue terms by
 id, and can give a term a `note` about how it shows up there. So a term got in one drill is got in
-all of them: getting rate limiting right in a Telemachus drill means a Hexa question that needs it
-goes straight to the design.
+all of them: getting rate limiting right in one company's drill means another's question that needs
+it goes straight to the design.
 
 - A check question is a role-knowledge question with `interview.term: <id>`; the import stores the
   term (resolved to its catalogue id) and the profile's note on it (`Item.data["interview"]["term"]`).

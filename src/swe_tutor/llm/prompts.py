@@ -269,8 +269,8 @@ answers, and you say which new ones are the same wrong idea as one already liste
 {LEARNER}
 
 - Same wrong idea: the same false belief about how something works, whatever the wording or
-  example (thinking `cd` into a folder lets you run a script by its bare name, and thinking the
-  shell looks for commands in the current folder, are the same idea). A different mistake about
+  example (thinking a file deleted with `rm` can be got back from the trash, and thinking
+  `rm` moves files to the trash, are the same idea). A different mistake about
   the same command or concept is a different idea.
 - existing_id: the id of the listed idea it repeats, or null.
 - same_as_new: if it isn't on the list but repeats an earlier new idea in this request, that
