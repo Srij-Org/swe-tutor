@@ -8,7 +8,7 @@ import { plural } from '../text'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import clsx from 'clsx'
-import { Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, ListChecks, Mountain, NotebookPen, Play, RotateCcw, Snail, Sparkles, Sunrise, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
+import { Anchor, Award, CalendarCheck, Clock, Flag, GraduationCap, LifeBuoy, ListChecks, Mountain, NotebookPen, Play, RotateCcw, Snail, Sparkles, Sunrise, Target, Timer, TrendingUp, Trophy } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { PageTabs } from '../components/PageTabs'
 import { StatsPage } from './Stats'
@@ -27,7 +27,7 @@ import {
   YAxis,
 } from 'recharts'
 import { kindLabel } from '../labels'
-import { api, type HardLevel, type ProgressData, type TopicProgressRow } from '../api'
+import { api, type HardLevel, type ProgressData, type Right, type TopicProgressRow } from '../api'
 import { useBrainDrawable } from '../brain/stage'
 import { axisTick, ChartBox, DataTable, ChartTooltip, EndGlow, Fade, GRADUATION, GRID, rampAt, seamHalo, shortDay } from '../components/charts'
 import { BrainReplay } from '../components/progress/BrainReplay'
@@ -110,6 +110,8 @@ export function ProgressPage() {
           <AccuracyChart p={p} />
           <Consistency p={p} />
         </div>
+
+        <Lasting lasting={p.lasting} />
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <TopicList icon={Trophy} title="Going best" subtitle="Deepest confirmed levels, then accuracy." rows={p.best} />
@@ -466,6 +468,96 @@ function AccuracyChart({ p }: { p: ProgressData }) {
         head={['Week of', 'Right', 'Questions']}
         rows={p.accuracy_weekly.filter((w) => w.count).map((w) => [shortDay(w.week), pct(w.right), w.count])}
       />
+    </Card>
+  )
+}
+
+const share = (s: Right) => (s.count ? `${pct(s.right)} of ${s.count}` : '–')
+
+/** What the levels learned since the rules changed say about those rules, once there are enough to tell. */
+function verdict({ before, after, aim, enough }: ProgressData['lasting']): string {
+  const question = before.count ? 'whether the stricter rules work' : 'whether your levels last'
+  if (!after.count) return `0 of about ${enough} reviews: that many will say ${question}`
+  if (after.count < enough) return `of ${plural(after.count, 'review')} so far: about ${enough} will say ${question}`
+  if (after.right! < aim) return `of ${after.count} reviews, under ${pct(aim)}: a level should take more right answers to learn`
+  return `of ${after.count} reviews: ${before.count ? 'the stricter rules work, so they can stay' : 'your levels last'}`
+}
+
+/** Do your levels last: how often each one's first written review was right. Levels learned since the rules for
+ * learning one got stricter are what's judged; the ones from before, if you have any, are there to compare. */
+export function Lasting({ lasting }: { lasting: ProgressData['lasting'] }) {
+  const { aim, since, before, after, levels } = lasting
+  if (!before.count && !after.count) return null
+  const compare = before.count > 0
+  const day = shortDay(since)
+  const target = Math.round(aim * 100)
+  const seen = levels.filter((l) => l.before.count || l.after.count)
+  const words = (which: 'before' | 'after') => seen.filter((l) => l[which].count).map((l) => `L${l.level} ${share(l[which])}`).join(', ') || 'none yet'
+  const data = levels.map((l) => ({
+    level: `L${l.level}`,
+    before: l.before.right === null ? null : Math.round(l.before.right * 100), beforeCount: l.before.count,
+    after: l.after.right === null ? null : Math.round(l.after.right * 100), afterCount: l.after.count,
+  }))
+  return (
+    <Card className="mt-6">
+      <SectionHeader
+        icon={Anchor}
+        title="Do your levels last?"
+        subtitle={`How often you're right the first time a level you've learned comes back with no options to pick from. The aim is ${target}%.`}
+      />
+      <div className="mt-4 grid gap-6 lg:grid-cols-3">
+        <div className="space-y-5">
+          <div>
+            <p className="eyebrow text-muted">{compare ? `learned since ${day.toLowerCase()}` : 'so far'}</p>
+            <p className="mt-1 font-display text-xl font-medium">{after.count ? pct(after.right) : 'none yet'}</p>
+            <p className="text-xs text-muted">{verdict(lasting)}</p>
+          </div>
+          {compare && (
+            <div>
+              <p className="eyebrow text-muted">learned before</p>
+              <p className="mt-1 font-display text-xl font-medium">{pct(before.right)}</p>
+              <p className="text-xs text-muted">of {plural(before.count, 'review')}, under the easier rules</p>
+            </div>
+          )}
+        </div>
+        <div className="lg:col-span-2">
+          <ChartBox
+            className="h-56"
+            summary={`Right at the first written review, by level, against an aim of ${target}%. ${compare ? `Levels learned before ${day}: ${words('before')}. Since: ` : ''}${words('after')}.`}
+          >
+            <ResponsiveContainer>
+              <BarChart data={data} barGap={2}>
+                <CartesianGrid {...GRID} />
+                <XAxis dataKey="level" tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} />
+                <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} tick={axisTick}
+                  axisLine={false} tickLine={false} width={40} />
+                <Tooltip
+                  cursor={{ fill: 'var(--surface-2)' }}
+                  content={<ChartTooltip labelFormat={(l) => `Level ${l.slice(1)}`}
+                    format={(v, row, key) => `${v}% of ${plural(Number(row[`${key}Count`]), 'review')}`} />}
+                />
+                {compare && (
+                  <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 12 }} formatter={(name) => <span className="text-muted">{name}</span>} />
+                )}
+                {/* The ones from before are context, so they're grey. */}
+                {compare && (
+                  <Bar dataKey="before" name={`Learned before ${day}`} fill="color-mix(in oklab, var(--muted) 70%, var(--surface))"
+                    maxBarSize={24} isAnimationActive={false} />
+                )}
+                <Bar dataKey="after" name={compare ? 'Since' : 'Right'} fill="var(--accent)" maxBarSize={24} isAnimationActive={false} />
+                <ReferenceLine y={target} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="6 4"
+                  label={{ value: `aim ${target}%`, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartBox>
+          <DataTable
+            caption="Right at the first written review, by level"
+            head={['Level', ...(compare ? [`Before ${day}`, 'Since'] : ['Right'])]}
+            rows={[...seen.map((l) => ({ name: `L${l.level}`, ...l })), { name: 'All', before, after }]
+              .map((r) => [r.name, ...(compare ? [share(r.before)] : []), share(r.after)])}
+          />
+        </div>
+      </div>
     </Card>
   )
 }

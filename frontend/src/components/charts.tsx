@@ -75,9 +75,9 @@ export function ChartTooltip({
   labelFormat = shortDay,
 }: {
   active?: boolean
-  payload?: { name: string; value: number; color: string; payload: Record<string, unknown> }[]
+  payload?: { name: string; dataKey: string; value: number; color: string; payload: Record<string, unknown> }[]
   label?: string
-  format?: (v: number, row: Record<string, unknown>) => string
+  format?: (v: number, row: Record<string, unknown>, key: string) => string
   labelFormat?: (l: string) => string
 }) {
   if (!active || !payload?.length) return null
@@ -87,7 +87,7 @@ export function ChartTooltip({
       {payload.map((p) => (
         <p key={p.name} className="flex items-center gap-2 text-muted">
           <span className="h-2 w-2" style={{ background: p.color }} />
-          {p.name}: <span className="text-text">{format(p.value, p.payload)}</span>
+          {p.name}: <span className="text-text">{format(p.value, p.payload, p.dataKey)}</span>
         </p>
       ))}
     </div>

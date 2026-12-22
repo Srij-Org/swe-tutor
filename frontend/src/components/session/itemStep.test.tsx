@@ -164,11 +164,11 @@ describe('a slow marking', () => {
     key('a')
     key('3')
     key('3')
-    await vi.advanceTimersByTimeAsync(0)
+    await act(() => vi.advanceTimersByTimeAsync(0)) // act: what the last tick changed is on the page before we look
     expect(screen.getByText('Marking your answer…')).toBeTruthy()
-    await vi.advanceTimersByTimeAsync(10_000)
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
     expect(screen.getByText(/Still marking: longer answers and close calls take a little while/)).toBeTruthy()
-    await vi.advanceTimersByTimeAsync(50_000)
+    await act(() => vi.advanceTimersByTimeAsync(50_000))
     expect(screen.getByText(/Still marking\. Your answer is kept here/)).toBeTruthy()
     vi.useRealTimers()
   })
@@ -189,9 +189,9 @@ describe('a slow marking', () => {
     key('a')
     key('3')
     key('3')
-    await vi.advanceTimersByTimeAsync(59_000)
+    await act(() => vi.advanceTimersByTimeAsync(59_000))
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull() // not before a minute
-    await vi.advanceTimersByTimeAsync(2_000)
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(screen.getByText('Marking your answer…')).toBeTruthy() // counting again
     for (let i = 0; i < 5 && !screen.queryByText('Correct'); i++) await vi.advanceTimersByTimeAsync(1)

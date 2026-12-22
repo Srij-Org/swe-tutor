@@ -106,6 +106,15 @@ def test_progress_carries_the_forecast_and_practice_accuracy(db, graph):
     assert p["practice_accuracy"] == {"recent": None, "aim": 0.85}
 
 
+def test_the_forecast_leaves_out_shelved_tracks(db, graph):
+    everything = stats.progress(db, graph)["forecast"]
+    shelved = everything["tracks"][0]
+    graph.shelved = {shelved["track_id"]}
+    rest = stats.progress(db, graph)["forecast"]
+    assert shelved["track_id"] not in {t["track_id"] for t in rest["tracks"]}  # frozen: nothing's taught there now
+    assert rest["levels_left"] == everything["levels_left"] - shelved["levels_left"]
+
+
 def test_retention_counts_the_overdue_backlog(db):
     now = scheduler.now_utc()
     scheduler.ensure_unit(db, "py-loops", 1, now).due = now - timedelta(days=5)

@@ -16,7 +16,7 @@ from swe_tutor import scope
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
 from swe_tutor.db.models import Attempt, Item, LLMCall, ReviewUnit, StudySession, Topic, Track
 from swe_tutor.db.settings_store import get_setting
-from swe_tutor.engine import difficulty, forecast, hard, mastery, scheduler
+from swe_tutor.engine import difficulty, forecast, gates, hard, mastery, scheduler
 from swe_tutor.engine.graph import Graph
 
 
@@ -341,6 +341,46 @@ def time_by_kind(attempts: list[Attempt], days: int = 30) -> list[dict]:
     return sorted(rows, key=lambda r: -r["median_minutes"])
 
 
+# Do your levels last? How many of their first written reviews should be right, and how many reviews (of levels
+# learned since gates.SINCE) it takes to judge the rules by. If it's fewer then, ask for more right answers before a
+# level counts: up to December 2026, levels with five or more behind them held up 78% of the time, the rest 49%.
+LASTING_AIM = 0.7
+LASTING_ENOUGH = 40
+
+
+def lasting(graph: Graph, events: list[Any], attempts: list[Any]) -> dict:
+    """How often a level you've learned holds up at its first written review, for levels learned before and since
+    the rules for learning one got stricter. Written reviews only: a right option can be picked without
+    remembering. A level counts once, from when you first learned it until you first lost it."""
+    held: dict[tuple[str, int], list[datetime | None]] = {}
+    for e in events:
+        span = held.get((e.topic_id, e.level))
+        if e.kind == "learned" and span is None and not gates._own_rules(graph, e.topic_id):
+            held[e.topic_id, e.level] = [scheduler._as_utc(e.at), None]
+        elif e.kind in ("lost", "forgotten") and span is not None and span[1] is None:
+            span[1] = scheduler._as_utc(e.at)
+    first: dict[tuple[str, int], Any] = {}
+    for a in attempts:
+        key = (a.item.topic_id, a.item.level)
+        if (key not in held or key in first or a.context != "review" or a.discounted
+                or a.item.kind not in mastery.PRODUCED_KINDS):
+            continue
+        learned, lost = held[key]
+        if learned < scheduler._as_utc(a.created_at) and (lost is None or scheduler._as_utc(a.created_at) <= lost):
+            first[key] = a
+
+    def split(level: int | None = None) -> dict:
+        groups: dict[bool, list[Any]] = {False: [], True: []}
+        for key, a in first.items():
+            if level in (None, key[1]):
+                groups[held[key][0] >= gates.SINCE].append(a)
+        return {name: {"right": _pct_right(groups[new]), "count": len(groups[new])}
+                for name, new in (("before", False), ("after", True))}
+
+    return {"aim": LASTING_AIM, "enough": LASTING_ENOUGH, "since": gates.SINCE.date().isoformat(), **split(),
+            "levels": [{"level": n, **split(n)} for n in range(1, mastery.MAX_LEVEL + 1)]}
+
+
 def progress(db: Session, graph: Graph) -> dict:
     from swe_tutor.db.models import LearnerNote, ProgressEvent
     from swe_tutor.engine.history import Held
@@ -399,16 +439,16 @@ def progress(db: Session, graph: Graph) -> dict:
 
     best_week = max(({"week": w.isoformat(), **week_numbers(w)} for w in weeks), key=lambda w: w["minutes"])
 
-    # The pace forecast: levels left in the tracks the daily plan teaches (not interview drills or
-    # codebases), against net levels learned and minutes studied in the last few weeks.
+    # The pace forecast: levels left in the tracks the daily plan teaches (not interview drills, codebases
+    # or shelved ones), against net levels learned and minutes studied in the last few weeks.
     tracks = track_progress(db, graph)
     since = today - timedelta(weeks=forecast.RECENT_WEEKS)
     recent: dict[str, int] = defaultdict(int)
     for e in events:
         if _local_day(e.at) > since and e.topic_id in graph.topics:
             recent[graph.topics[e.topic_id].track_id] += {"learned": 1, "lost": -1}.get(e.kind, 0)
-    taught = {t["track_id"]: t["levels_left"] for t in tracks
-              if not is_drill_track(t["track_id"]) and not is_repo_track(t["track_id"])}
+    taught = {t["track_id"]: t["levels_left"] for t in tracks if t["track_id"] not in graph.shelved
+              and not is_drill_track(t["track_id"]) and not is_repo_track(t["track_id"])}
     ahead = forecast.forecast(taught, {k: v for k, v in recent.items() if k in taught},
                               sum(m for d, m in minutes.items() if d > since),
                               get_setting(db, "weekly_target_minutes") or 0, minutes.get(today, 0))
@@ -496,6 +536,7 @@ def progress(db: Session, graph: Graph) -> dict:
         "growth": growth,
         "estimated_until": max(_local_day(e.at) for e in estimated).isoformat() if estimated else None,
         "accuracy_weekly": accuracy,
+        "lasting": lasting(graph, events, attempts),
         "daily_minutes": daily,
         "best_week": best_week,
         "best": best,
