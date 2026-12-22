@@ -2,7 +2,7 @@
 // Plan and settings. The choice lives in subjectStore.ts (sent with every request); these hooks give
 // pages the subject itself, and switching reloads the app into another.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api, type SubjectInfo, type SubjectsData } from './api'
 import { currentSubject, onSubjectChange, setCurrentSubject } from './subjectStore'
@@ -53,15 +53,25 @@ export function useChooseFirst(): boolean {
  * one you were in off), and the page in its accent colour. Rendered once, by the app's frame. */
 export function SubjectKeeper() {
   const qc = useQueryClient()
+  const { data } = useSubjects()
   const { id, subject, active } = useCurrentSubject()
+  const nothingOn = useRef(false)
 
   useEffect(() => {
-    if (!active.length || active.some((s) => s.id === id)) return
+    if (!active.length) {
+      nothingOn.current = !!data?.subjects // the list came with none on (it isn't just loading)
+      return
+    }
+    if (active.some((s) => s.id === id)) return
     setCurrentSubject(active[0].id)
-    // What's cached was asked for no subject, or for one now off. On the first choice it's only the
-    // Welcome page's, which stays up while it's asked again.
-    void (id ? qc.resetQueries() : qc.invalidateQueries())
-  }, [active, id, qc])
+    // Your first choice, with nothing on until now: no page has another subject's numbers, and the
+    // one you chose it on stays up while it's asked again.
+    if (!id && nothingOn.current) void qc.invalidateQueries()
+    // Otherwise all that's cached or on its way was asked for no subject (so for every one) or for one
+    // now off, and starts again from nothing: invalidating keeps an answer that's still on its way.
+    // Not the list of subjects, which is the same in each and just came.
+    else void qc.resetQueries({ predicate: (q) => q.queryKey[0] !== 'subjects' })
+  }, [active, data, id, qc])
 
   useEffect(() => {
     const root = document.documentElement

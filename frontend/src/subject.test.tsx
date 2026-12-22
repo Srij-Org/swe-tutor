@@ -1,8 +1,9 @@
 // Each subject is its own space: every request says which one this device is in, the header's switcher
 // moves you between them (with what waits in each), the app keeps you in one you study and wears its
 // colour, and Settings has what's this subject's alone.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type SubjectInfo } from './api'
@@ -68,6 +69,31 @@ describe('the subject a request is in', () => {
   })
 })
 
+/** An answer that waits until the test sends it. */
+function held(body: unknown) {
+  let send!: () => void
+  const answer = new Promise((resolve) => {
+    send = () => resolve(body)
+  })
+  return { answer, send }
+}
+
+/** A page about a subject, which asks for its topics as any page does. `shown`: all it has said, in order. */
+function Topics({ shown }: { shown: string[] }) {
+  const { data } = useQuery({ queryKey: ['topics'], queryFn: () => api.get<{ total: number }>('/topics') })
+  const text = data ? `${data.total} topics` : 'Loading'
+  useEffect(() => {
+    shown.push(text)
+  }, [shown, text])
+  return <p>{text}</p>
+}
+
+/** Answers with your subjects, and with the topics of the subject a request is in (undefined: every one's). */
+function serve(list: () => unknown, topics: (subject: string | undefined) => unknown) {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+    json(await (url.endsWith('/subjects') ? list() : topics((init?.headers as Record<string, string> | undefined)?.[SUBJECT_HEADER])))))
+}
+
 describe('the keeper', () => {
   it('puts a new device in your first subject, and the page in its colour', async () => {
     show(<SubjectKeeper />)
@@ -80,6 +106,36 @@ describe('the keeper', () => {
     subjects[1].active = false
     show(<SubjectKeeper />)
     await waitFor(() => expect(currentSubject()).toBe('swe'))
+  })
+
+  it("takes every subject's numbers off a new device's page as soon as it's in one", async () => {
+    const list = held({ subjects, drafts: [] })
+    const own = held({ total: 40 })
+    serve(() => list.answer, (subject) => (subject === 'swe' ? own.answer : { total: 80 }))
+    const shown: string[] = []
+    show(<><SubjectKeeper /><Topics shown={shown} /></>)
+    await screen.findByText('80 topics') // asked before the list of subjects came
+    list.send()
+    await screen.findByText('Loading')
+    own.send()
+    await screen.findByText('40 topics')
+    expect(shown).toEqual(['Loading', '80 topics', 'Loading', '40 topics'])
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/subjects'))).toHaveLength(1)
+  })
+
+  it('leaves the page up when you choose your first subject on it', async () => {
+    subjects = subjects.map((s) => ({ ...s, active: false }))
+    const own = held({ total: 40 })
+    serve(() => ({ subjects, drafts: [] }), (subject) => (subject === 'psychology' ? own.answer : { total: 0 }))
+    const shown: string[] = []
+    const qc = show(<><SubjectKeeper /><Topics shown={shown} /></>, '/welcome')
+    await screen.findByText('0 topics')
+    subjects[1].active = true
+    void qc.invalidateQueries() // as the page does when you choose one
+    await waitFor(() => expect(currentSubject()).toBe('psychology'))
+    own.send()
+    await screen.findByText('40 topics')
+    expect(shown).toEqual(['Loading', '0 topics', '40 topics'])
   })
 })
 

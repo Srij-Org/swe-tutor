@@ -878,7 +878,10 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
     stops at either.
   - `GET /subjects` gives each subject's `due` count and `accent` for the switcher
     (`SubjectSwitcher.tsx`, in the Mac header and above the phone's tabs); switching resets the query
-    cache and opens Today, and `SubjectKeeper` sets `data-accent` on the page.
+    cache and opens Today. `SubjectKeeper` sets `data-accent` on the page, and puts a new device in
+    your first subject once it has the list. What the device asked for before that was for every
+    subject, so it resets that too: invalidating would keep an answer still on its way. Only your
+    first choice ever, with nothing on before it, leaves the page up and asks again.
 - **Time share.** `subject_weights` (0.5, 1 or 2 per subject) still multiplies a topic's frontier
   priority (`Graph.weight_of`), but only where a graph spans subjects (no scope); its control is
   gone, since sessions are in one subject.

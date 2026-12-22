@@ -168,6 +168,20 @@ describe('subjects on the phone', () => {
     expect((asked.init?.headers as Record<string, string>)[SUBJECT_HEADER]).toBe('psychology')
   })
 
+  it("counts only your first subject's topics on a new device, though it asked before it was in one", async () => {
+    const brain = (total: number) => ({ tracks: [], topics: [], edges: [], summary: { lit: 12, total, cooling: 0 } })
+    let sendEverySubjects!: () => void
+    routes.push([/\/subjects$/, () => ({ subjects: SUBJECTS, drafts: [] })], [/\/pocket\/today$/, () => TODAY],
+      [/\/brain$/, (_url, init) =>
+        (init?.headers as Record<string, string> | undefined)?.[SUBJECT_HEADER] === 'swe'
+          ? brain(40)
+          : new Promise((resolve) => { sendEverySubjects = () => resolve(brain(80)) })])
+    open('/')
+    await waitFor(() => expect(currentSubject()).toBe('swe'))
+    sendEverySubjects() // the slow answer to a request sent with no subject
+    expect((await screen.findByText(/topics lit$/)).textContent).toBe('12 of 40 topics lit')
+  })
+
   it("says where reviews wait in your other subjects, a tap from each", async () => {
     routes.push([/\/subjects$/, () => ({ subjects: SUBJECTS, drafts: [] })],
       [/\/pocket\/today$/, () => ({ ...TODAY, due: 0, early_available: 0, due_on_mac: 0 })])
