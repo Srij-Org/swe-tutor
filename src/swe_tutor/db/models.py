@@ -134,8 +134,8 @@ class Mastery(Base):
     inferred: Mapped[bool] = mapped_column(Boolean, default=False)
     # A learned level whose last answer was a miss: still learned; a second miss in a row loses it.
     lapsed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    # A hard level (engine/hard.py) whose belief crossed the line at this time: it counts as learned
-    # only once it's answered right on a later day (mastery.record_direct `confirm_next_day`).
+    # When a level's belief crossed the line, if that doesn't learn it yet: a hard level, or L4 and L5 right
+    # on one day only, counts as learned once it's answered right on a later day (engine/award.py rules).
     provisional_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     # A right answer you produced (written, traced, worked out or run: mastery.PRODUCED_KINDS) at
     # this level or deeper. A level that asks for one isn't learned on picked answers alone.

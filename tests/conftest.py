@@ -24,6 +24,8 @@ def offline(request, monkeypatch, tmp_path):
     monkeypatch.setenv("TUTOR_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("TUTOR_VAULT_DIR", str(tmp_path / "SWE Brain"))
     monkeypatch.setenv("TUTOR_VAULT_GIT_DIR", str(tmp_path / "data" / "vault.git"))
+    # Starting the app writes a new vault in a thread, which would outlive its test and use the next one's database.
+    monkeypatch.setenv("TUTOR_VAULT_SYNC_ON_START", "false")
     from swe_tutor import config
 
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")  # a pasted test key never reaches your .env

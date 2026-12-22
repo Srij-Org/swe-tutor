@@ -28,6 +28,7 @@ const NEED_TEXT: Record<LevelNeed, string> = {
   applied: 'one that uses the idea',
   written: 'one you write or work out',
   practice: 'one outside the lesson',
+  later_day: 'one on a later day',
 }
 
 /** What the next level still asks for: "To learn L2: 3 of 5 key ideas right so far. Also one you write or work out." */
@@ -217,7 +218,7 @@ export function TopicPage() {
                           {l.status === 'hard'
                             ? `taking it slower: ${l.hard_reason}`
                             : l.status === 'confirming'
-                              ? 'learned today: right again on a later day confirms it'
+                              ? 'right so far: right again on a later day confirms it'
                               : l.status !== 'mastered'
                             ? l.status.replace(/_/g, ' ')
                             : l.confirmed

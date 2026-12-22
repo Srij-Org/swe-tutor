@@ -52,7 +52,7 @@ def test_a_learned_level_says_so():
 def test_gates_say_what_else_is_needed():
     assert right_to_learn(_row(), 2, needs=mastery.Gate(written=True))["gate"] == "written"
     assert right_to_learn(_row(produced=True), 2, needs=mastery.Gate(written=True))["gate"] is None
-    assert right_to_learn(_row(), 2, hard=True)["gate"] == "later_day"
+    assert right_to_learn(_row(), 2, waits=True)["gate"] == "later_day"
 
 
 def test_a_hard_level_learned_today_waits_for_a_later_day():

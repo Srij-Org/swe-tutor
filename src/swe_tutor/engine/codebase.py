@@ -208,7 +208,7 @@ def concept_evidence(db: Session, graph: Graph, item: Item, attempt: Attempt, ev
         level = max(1, min(level, graph.topics[topic_id].target_level))
         score = sum(values) / len(values)
         award.record(db, graph, topic_id, level, mastery.Evidence(
-            score, ev.weight, ev.can_unlearn, practised=score >= mastery.CORRECT_SCORE), at=at)
+            score, ev.weight, ev.can_unlearn, practised=score >= mastery.CORRECT_SCORE), question=item.id, at=at)
         credited.append(topic_id)
     return credited
 

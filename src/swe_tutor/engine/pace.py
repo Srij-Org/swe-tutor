@@ -4,7 +4,8 @@ A level missed on two days (practice, re-tests or reviews; partly right isn't a 
 couple of days instead of taking a place in every session: new topics get that place, the gap spaces the practice out (spaced
 practice beats massed: Cepeda et al., 2006), and it comes back with a new lesson that teaches it
 another way, not more questions on what didn't work. Many answers on one level in a day rest it
-until tomorrow for the same reason.
+until tomorrow for the same reason. So does a level that's right for today but needs a right answer on
+a later day to be learned (award.rules): nothing more today can move it.
 """
 
 from dataclasses import dataclass
@@ -37,7 +38,7 @@ DAILY_CAP = 8
 @dataclass(frozen=True)
 class Rest:
     until: datetime
-    reason: str  # "struggle" | "today"
+    reason: str  # "struggle" | "today" | "confirm" (right for today: a later day learns it)
 
 
 def _day_start(now: datetime) -> datetime:
@@ -46,7 +47,7 @@ def _day_start(now: datetime) -> datetime:
 
 def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
            hard: set[tuple[str, int]] | frozenset = frozenset()) -> tuple[dict[tuple[str, int], Rest], dict[tuple[str, int], str]]:
-    """(resting, reteach) for levels above their topic's edge (not learned yet), in one query.
+    """(resting, reteach) for levels above their topic's edge (not learned yet), in two queries.
 
     hard: levels flagged hard (engine/hard.py). One day with misses is enough to re-teach one, with
     no rest between: it rests only for the rest of a day it was missed, then comes back re-taught.
@@ -74,6 +75,7 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
         seen[(topic_id, level)] = (days, last, today + (at >= day and context in PRACTICE_CONTEXTS and not new_concept))
     resting: dict[tuple[str, int], Rest] = {}
     reteach: dict[tuple[str, int], str] = {}
+    waiting = {key: m for key, m in mastery.waiting(db).items() if key[1] > edges.get(key[0], 0)}
     for key, (days, last, today) in seen.items():
         if key in hard and days and last is not None:
             if last >= day:
@@ -81,6 +83,8 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
             else:
                 reteach[key] = last.isoformat()
             continue
+        if key in waiting:
+            continue  # right since those misses: what it needs is asking again, not teaching again
         if len(days) >= STRUGGLE_DAYS and last is not None:
             if now < last + REST:
                 resting[key] = Rest(last + REST, "struggle")
@@ -88,6 +92,9 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
             reteach[key] = last.isoformat()
         if today >= DAILY_CAP:
             resting[key] = Rest(day + timedelta(days=1), "today")
+    for key, m in waiting.items():
+        if mastery.confirming_today(m, now):
+            resting.setdefault(key, Rest(day + timedelta(days=1), "confirm"))
     return resting, reteach
 
 

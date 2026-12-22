@@ -27,6 +27,7 @@ from swe_tutor.db.models import (
 )
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import (
+    award,
     brain,
     gates,
     hard,
@@ -84,15 +85,16 @@ def brain_history(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 def _next_level(db: Session, g: Graph, topic_id: str, edge: int) -> dict[str, Any] | None:
     """What the level above the learned ones still has to show (engine/gates.py): its key concepts right so
-    far, and what else it needs. None at the top, or where a topic follows its own rules."""
+    far, and what else it needs, a later day too. None at the top, or where a topic follows its own rules."""
     level = edge + 1
     needs = gates.gate(g, topic_id, level)
     if level > mastery.MAX_LEVEL or needs == mastery.NO_GATE:
         return None
     row = mastery.with_concepts(db, [topic_id]).get((topic_id, level))
     left = needs.concepts_left(row)
+    later = ["later_day"] if level in award.rules(db, g, topic_id, level).waits else []
     return {"level": level, "shown": [c for c in needs.concepts if c not in left],
-            "needs": [m for m in needs.missing(row) if m != "concepts"]}
+            "needs": [m for m in needs.missing(row) if m != "concepts"] + later}
 
 
 @router.get("/topics/{topic_id}")

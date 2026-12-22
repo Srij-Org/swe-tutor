@@ -226,6 +226,18 @@ describe('the moment the mark arrives', () => {
     vi.useRealTimers()
   })
 
+  it.each([
+    [{ passed: true, level: 4, waits: false }, /levels 1–4 count as known, and reviews will bring them back/],
+    [{ passed: true, level: 2, waits: true }, /level 1 counts as known.*Level 2 .* one more right answer on a later day/],
+  ])('says what a passed test-out made known: %o', async (testout, said) => {
+    answer = { ...result(1.0), testout }
+    show(item('mcq'), 'testout')
+    key('a')
+    key('3')
+    key('3')
+    expect(await screen.findByText(said)).toBeTruthy()
+  })
+
   it('moves straight on from a right answer', async () => {
     const { onContinue } = show(item('mcq'))
     key('a')

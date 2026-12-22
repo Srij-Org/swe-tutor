@@ -279,7 +279,7 @@ Got one wrong only because you misread the question or slipped on a key, though 
 
 ### Levels 1 to 5
 
-Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea. Long case questions say what they’re marked on, and only what the question asks for is marked.
+Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea. Levels 4 and 5 also need right answers on two different days. Long case questions say what they’re marked on, and only what the question asks for is marked.
 
 *Why it works:* Knowing a definition and being able to use the idea are different skills, and practice on one transfers only partly to the other. Climbing the levels makes sure you practise each, and a few right answers on one corner of a topic can’t stand for the whole. (Agarwal (2019), Journal of Educational Psychology: higher-order questions transfer to higher-order tests)
 
@@ -523,6 +523,11 @@ many are left. At least one right answer has to come outside the lesson, and fro
 use the idea (a scenario, some code, a calculation) rather than describe it. Levels you'd already
 learned stay learned.
 
+**Levels 4 and 5 need two days.** They're about depth, and one good sitting doesn't show that. So
+they need right answers on two different days, in practice, re-tests or reviews. Right on one day
+only, a level waits: sessions move on to something else, Today lists it under **Resting**, and it's
+asked again from the next day. **Test out** still marks a topic known in one go.
+
 **A level needs one answer you wrote.** Picking an option or putting lines in order can be right
 from recognition, so where a level offers written, traced, worked-out or coding questions, one of
 those has to be right before the level counts as learned. Levels you learned before this, or that a
@@ -531,8 +536,8 @@ diagnostic placed, stay learned: their next review asks for a written answer ins
 **Too much on the go.** In **Plan → Open topics**, **Park** a topic you've started to set it aside:
 it leaves your sessions and doesn't count toward your open-topic limit, and its reviews keep
 coming; **Pick up again** brings it back. **Plan → Shelved for now** freezes whole tracks: no new
-lessons and no reviews until you take them off the shelf. A level resting after a bad patch
-doesn't use up a place either.
+lessons and no reviews until you take them off the shelf. A level that's resting doesn't use up a
+place either.
 
 **Mistakes that keep coming back.** When the same wrong idea shows up in a second answer (in any
 words), it gets its own check questions: the next day, then a few days later after a right one. Two

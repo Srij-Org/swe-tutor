@@ -138,5 +138,8 @@ describe('what the next level still needs', () => {
       'To learn L3: 0 of 1 key idea right so far. Also needs a right answer: one that uses the idea and one you write or work out.',
     )
     expect(nextLevelText({ level: 1, shown: [], needs: ['practice'] }, 0)).toBe('To learn L1: needs a right answer: one outside the lesson.')
+    expect(nextLevelText({ level: 4, shown: ['a'], needs: ['later_day'] }, 1)).toBe(
+      'To learn L4: 1 of 1 key idea right so far. Also needs a right answer: one on a later day.',
+    )
   })
 })

@@ -8,7 +8,9 @@ behind them, and two key concepts in five had never been asked about. So a level
 - a right practice answer: any right answer outside a lesson's checks and try-first;
 - a right answer you produce, where the level offers one (mastery.PRODUCED_KINDS);
 - from L3 up, a right answer that applies the idea, where the level offers one (mastery.APPLIED_KINDS);
-- every key concept of the topic right at least once, in checks, practice, re-tests or reviews.
+- every key concept of the topic right at least once, in checks, practice, re-tests or reviews;
+- at L4 and L5, right answers on two different days: they're meant to show depth, and one good sitting
+  isn't that. One right on a single day waits for a right answer on a later day (award.rules).
 
 A right answer at a deeper level shows all of this for the levels below. Levels found in a diagnostic
 or a test-out are placed, not learned here, so they don't wait for it; nor do interview drills and codebase
@@ -27,10 +29,11 @@ from swe_tutor.engine.graph import Graph
 from swe_tutor.llm import generate, quality
 from swe_tutor.llm.generate import kinds_for
 
-# When these came in: the answer you produce first, then the rest. A replay (award.rules) holds each answer
-# to the ones there were that day.
+# When these came in: the answer you produce first, then the rest, then the two days. A replay (award.rules)
+# holds each answer to the ones there were that day.
 WRITTEN_SINCE = datetime(2026, 12, 1, tzinfo=UTC)
 SINCE = datetime(2026, 12, 18, tzinfo=UTC)
+TWO_DAYS_SINCE = datetime(2026, 12, 22, tzinfo=UTC)
 # Contexts that say nothing about a level (asked before the lesson, or beside it).
 NO_EVIDENCE = ("pretest", "lesson_help")
 
@@ -40,14 +43,48 @@ def concepts(topic: Topic) -> tuple[str, ...]:
     return tuple(topic.key_concepts or ())
 
 
-def gate(graph: Graph, topic_id: str, level: int) -> mastery.Gate:
+def _own_rules(graph: Graph, topic_id: str) -> bool:
+    """Whether a topic follows rules of its own: an interview drill's or a codebase's."""
     topic = graph.topics.get(topic_id)
-    if topic is None or is_drill_track(topic.track_id) or topic.track_id.startswith(REPO_TRACK_PREFIX):
+    return topic is None or is_drill_track(topic.track_id) or topic.track_id.startswith(REPO_TRACK_PREFIX)
+
+
+def gate(graph: Graph, topic_id: str, level: int) -> mastery.Gate:
+    if _own_rules(graph, topic_id):
         return mastery.NO_GATE
+    topic = graph.topics[topic_id]
     applied = level >= mastery.APPLIED_FROM and any(
         k in mastery.APPLIED_KINDS for k in kinds_for(topic.track_id, level, lab=topic.lab))
     return mastery.Gate(practice=True, written=bool(generate.written_kinds(graph, topic_id, level)), applied=applied,
                         concepts=concepts(topic))
+
+
+def right_answers(db: Session, graph: Graph, topic_id: str, level: int,
+                  at: datetime | None = None) -> dict[int, list[tuple[int | None, datetime]]]:
+    """For each level from LATER_DAY_FROM up to this one, its right answers outside a lesson, there or deeper
+    (up to `at`, in a replay), as (question, when): `two_days` says whether they're enough. Empty for a level
+    below that, or a topic with rules of its own."""
+    if level < mastery.LATER_DAY_FROM or _own_rules(graph, topic_id):
+        return {}
+    rows = db.execute(
+        select(Item.level, Item.id, Attempt.created_at).join(Attempt, Attempt.item_id == Item.id)
+        .where(Item.topic_id == topic_id, Item.level >= mastery.LATER_DAY_FROM, Attempt.score >= mastery.CORRECT_SCORE,
+               Attempt.assisted.is_(False), Attempt.hints_used < mastery.HINTS_TOO_MANY, Attempt.discounted.is_(False),
+               Attempt.context.not_in(NO_EVIDENCE + mastery.LESSON_CONTEXTS),
+               *([Attempt.created_at <= at] if at is not None else []))).all()
+    return {lv: [(question, when) for asked_at, question, when in rows if asked_at >= lv]
+            for lv in range(mastery.LATER_DAY_FROM, level + 1)}
+
+
+def two_days(right: list[tuple[int | None, datetime]], level: int, waiting_since: datetime | None = None) -> bool:
+    """Whether right answers (`right_answers`) came on two different days, and at L5 on two questions too:
+    the same design twice is one design.
+
+    waiting_since: when the level went over the line. Work that isn't a question here (an explanation, a
+    project) can take it there, so that day counts even with no right answer on it."""
+    if waiting_since is not None and not any(mastery.same_day(waiting_since, when) for _, when in right):
+        right = [*right, (None, waiting_since)]
+    return any(mastery.later_day(a, b) and (level < mastery.MAX_LEVEL or q != r) for q, a in right for r, b in right)
 
 
 def aimed(step: dict) -> bool:

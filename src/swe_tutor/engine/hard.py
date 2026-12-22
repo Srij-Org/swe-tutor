@@ -6,8 +6,8 @@ lapsed HARD_LAPSES times (it was learned and keeps being forgotten). Most misses
 the few levels where failure clearly piles up. A hard level:
 - is re-taught after one day with misses, not two, with no rest in between (engine/pace.py);
 - gets lessons in smaller steps (generate.SMALL_STEPS);
-- counts as learned only once it's right again on a later day (mastery.record_direct
-  `confirm_next_day`), then gets its first review after FIRST_REVIEW (session.apply_learning);
+- counts as learned only once it's right again on a later day (award.rules), then gets its first
+  review after FIRST_REVIEW (award.record);
 - takes at most one block in a session (session.one_hard_level).
 
 It stops being hard once it's learned. The learner can un-flag one (the `hard_dismissed` setting).

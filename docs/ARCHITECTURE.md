@@ -116,7 +116,9 @@ in `api.ts`.
      (below partly right) on two days in a week, in practice, re-tests or reviews, rests for two
      days, then comes back with a new lesson that teaches it another way. Later returns get a
      short lesson aimed at the recorded misconceptions (`generate.retaught`, `RETEACH_MINI`).
-     Eight practice answers on one level in a day rest it until tomorrow.
+     Eight practice answers on one level in a day rest it until tomorrow. A level that's right for
+     today but waits for a later day (below) rests until then too, and comes back to questions, not
+     a new lesson.
    - **Hard levels** (`engine/hard.py`): a level not learned after 12 answers, or forgotten at 3
      spaced reviews (Again ratings in `review_logs`), ramps more slowly. One day with misses re-teaches
      it (no rest between); its lessons come in smaller steps (`generate.SMALL_STEPS`); crossing the
@@ -137,10 +139,14 @@ in `api.ts`.
      `hard.HARD_ANSWERS`. Diagnostics and test-outs place you without it; drills and codebases keep their own
      rules; levels learned before stay learned (`gates.backfill` read what history shows, once).
      `covered` is a deferred column: read it through `mastery.with_concepts`.
+   - **Two days from L4** (`mastery.LATER_DAY_FROM`, `gates.two_days`): L4 and L5 also need right answers
+     outside a lesson on two different days (at L5 on two questions), read from the answers themselves. A
+     level over the line with only one is provisional, as a hard level is, until a right answer on another
+     day; a dispute won counts on its answer's own day. The same exceptions apply.
    - **One path to progress** (`engine/award.py`): session answers, explanations, builds, interview and
      codebase questions, LeetCode solutions, project reviews and disputes all move levels through
-     `award.record`, so each follows the same rules: what the level needs, the later-day rule for hard
-     levels, credit to prerequisites, and reviews that start when a level is learned and stop when it's
+     `award.record`, so each follows the same rules: what the level needs, the later day a hard level or
+     an L4 waits for (`award.rules`), credit to prerequisites, and reviews that start when a level is learned and stop when it's
      lost. How much each kind of work counts is its evidence. `rescore.replay_all` replays the whole record
      the same way, holding each answer to the rules there were that day (`gates.SINCE`, `hard.SINCE`), so a
      level learned before a rule stays learned.
@@ -197,8 +203,8 @@ in `api.ts`.
      (deep tracks first), else reviews early the levels due soonest. Struggle that rests a level
      is counted in days, not sessions (`pace.STRUGGLE_DAYS`), since keeping going makes several.
    - **Test out** (`session.start_testout`): two hard questions at a topic's target depth; both
-     right marks its levels known (like the diagnostic's inference), a miss leads into its
-     normal block.
+     right marks its levels known, whatever they were still missing (a hard level still waits for a
+     later day), a miss leads into its normal block.
    - **Study something specific** (`engine/custom.py`, kind `custom`, `/study`, `POST
      /sessions/custom`): topics or whole tracks plus minutes. `custom.plan` lays out the path:
      prerequisites first, each only to the level a pick needs (`frontier.path_to`) and checked once
