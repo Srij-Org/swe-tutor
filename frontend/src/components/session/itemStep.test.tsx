@@ -238,6 +238,20 @@ describe('the moment the mark arrives', () => {
     expect(await screen.findByText(said)).toBeTruthy()
   })
 
+  it.each([
+    [{ capped: true }, true],
+    [{}, false],
+  ])('says why code with a failing test stops at 75%%: %o', async (extra, says) => {
+    const tests = Array.from({ length: 10 }, (_, i) => ({ name: `test_${i}`, passed: i > 0, message: '' }))
+    answer = result(0.75, { feedback: { verdict: 'partially_correct', tests, passed: 9, total: 10, ...extra } })
+    show(item('mcq'))
+    key('a')
+    key('3')
+    key('3')
+    expect(await screen.findByText('9/10 tests passed')).toBeTruthy()
+    expect(!!screen.queryByText(/A failing test means it isn’t right yet, so the mark stops at 75%/)).toBe(says)
+  })
+
   it('moves straight on from a right answer', async () => {
     const { onContinue } = show(item('mcq'))
     key('a')

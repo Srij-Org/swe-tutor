@@ -1005,8 +1005,9 @@ tooling track uses real shell
 tasks; Python adds **modify** (change working code to a new spec) and **fix** (one planted bug,
 with the failing test); engineering tracks add **review_diff** (find the problems in a short
 diff) and back-of-the-envelope estimates; **design** questions are a one-page design doc or a
-post-mortem. Lessons' worked steps carry subgoal labels ("Set up the accumulator"; Margulieux
-et al.).
+post-mortem. Code is marked by the share of its tests that pass, but a failing test keeps it below
+right (`grade.FAILED_TEST_CAP`), as it does an agent's code written from your spec. Lessons' worked
+steps carry subgoal labels ("Set up the accumulator"; Margulieux et al.).
 
 Generated questions are checked mechanically before you see them (`llm/generate.py`):
 "predict the output" answers are replaced by the program's real output (Python, or bash run in
