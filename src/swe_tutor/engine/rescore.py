@@ -472,7 +472,7 @@ def replay_all(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any
     """The belief at every level your whole record earns. Everything goes the way it went when it happened
     (engine/award.py), each answer held to the rules there were that day; diagnostic and test-out inferences
     and "New to me" too. Nothing is changed. The shared database's is replayed on a copy in memory: it's
-    thousands of small queries, each a trip across the network there (13 minutes in all, for 1,350 answers)."""
+    thousands of small queries (13,000 for 1,350 answers), each a trip across the network there."""
     if not _shared(db):
         return _replay(db, graph)
     from swe_tutor.db.copy import in_memory
