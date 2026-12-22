@@ -180,7 +180,13 @@ in `api.ts`.
      keep going, the phone, the overnight stock-up, prerequisite pull-forwards, follow-ups, tracing,
      misconception checks). A parked topic leaves the frontier and the depth plan's open-topic
      count, and its reviews go on. A level resting after a struggle doesn't count as open either
-     (`session.plan_daily`, `/today`). No topic and level is asked more
+     (`session.plan_daily`, `/today`). Over the limit, a daily session parks the ones gone quiet
+     (`pace.quiet`: no answer of any kind in 14 days and 10 study days, longest first, never one
+     toward a goal) until it's back at the limit. The `park_log` setting says which it parked, for
+     Today's list and so one comes back when a goal needs it or you study it yourself, and when you
+     picked one up again, which starts its time over. A preview (`consume_recall=False`) plans the
+     same and saves nothing.
+     No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
    - **New topics every session** (`session.pick_topics`): at least one topic you haven't
      started (two in 45-minute and full sessions), placed early. Started topics deep enough for

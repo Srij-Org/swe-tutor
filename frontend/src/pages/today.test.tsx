@@ -85,9 +85,20 @@ describe('Today', () => {
   it("says what today's session holds and how much of the brain is lit", async () => {
     show()
     expect(await screen.findByRole('button', { name: /Start session/ })).toBeTruthy()
-    expect(screen.getByText(/9 reviews due, mixed across topics\. New: Generators\./)).toBeTruthy()
+    expect(screen.getByText(/9 reviews due, mixed across topics\. Next: Generators\./)).toBeTruthy()
     expect(await screen.findByText('topics lit')).toBeTruthy()
     expect(screen.getByText('61')).toBeTruthy()
+  })
+
+  it('says what a session parked for you, and nothing when it parked none', async () => {
+    fetchToday({ ...TODAY, parked: [{ topic_id: 'net-tcp-udp', name: 'TCP and UDP' }] } as unknown as Today)
+    show()
+    expect(await screen.findByText(/1 topic parked for you/)).toBeTruthy()
+    cleanup()
+    fetchToday(TODAY)
+    show()
+    expect(await screen.findByRole('button', { name: /Start session/ })).toBeTruthy()
+    expect(screen.queryByText(/parked for you/)).toBeNull()
   })
 
   it('counts an open custom session by its levels, and any other by its steps', async () => {

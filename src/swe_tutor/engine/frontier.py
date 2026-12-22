@@ -63,6 +63,14 @@ def path_to(graph: Graph, edges: dict[str, int], topic_id: str) -> dict[str, int
     return need
 
 
+def on_the_way(graph: Graph, edges: dict[str, int], goals: list[str] | None) -> set[str]:
+    """Your goals, and everything that still stands between you and them."""
+    toward = {g for g in goals or [] if g in graph.topics}
+    for goal in list(toward):
+        toward |= set(path_to(graph, edges, goal))
+    return toward
+
+
 def path_order(graph: Graph, need: dict[str, int] | set[str]) -> list[str]:
     """Topics most fundamental first: each after everything in the set it builds on."""
     ids = set(need)
@@ -86,9 +94,7 @@ def compute_frontier(
     the way to one of your `goals` (topic ids) come before all of that.
     """
     in_progress = in_progress or set()
-    toward = {g for g in goals or [] if g in graph.topics}
-    for goal in list(toward):
-        toward |= set(path_to(graph, edges, goal))
+    toward = on_the_way(graph, edges, goals)
     items = []
     for topic in graph.topics.values():
         if track_filter and topic.track_id != track_filter:

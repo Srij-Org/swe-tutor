@@ -153,7 +153,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'depth-plan',
     title: 'The depth plan and open topics',
-    how: 'In Plan, pick up to four areas to know deeply; everything else stops at level 3. While too many topics are half-finished, your sessions finish those first (ones toward your goals, then the nearest done) and open just one new topic a week. Park a topic to set it aside.',
+    how: 'In Plan, pick up to four areas to know deeply; everything else stops at level 3. While too many topics are half-finished, your sessions finish those first (ones toward your goals, then the nearest done) and open just one new topic a week. Park a topic to set it aside. Over your limit, a topic you haven’t touched for two weeks is parked for you, unless it leads to a goal: Today says which, and you can pick it up again.',
     why: 'Starting many things and finishing few spreads your memory thin: every half-learned topic needs reviews. Finishing before starting more keeps the load you’re carrying small.',
   },
   {
