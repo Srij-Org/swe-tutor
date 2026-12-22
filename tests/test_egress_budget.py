@@ -156,6 +156,40 @@ def test_bytes_are_counted_by_source(client):
     assert metrics.take() == {}
 
 
+# What the parts of GET /api/stats may read of 200 Claude calls and 120 answers: the columns they count by
+# (about 60 bytes a row), never whole rows. Calibration is counted by the database, four rows however long
+# your history is.
+STATS_BYTES = {"spend": 200 * 80, "activity": 120 * 80, "calibration": 500}
+
+
+def test_the_stats_page_reads_only_what_it_counts(client):
+    """Settings, Progress's Memory and calibration and the phone's Stats all ask for it."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import LLMCall
+    from swe_tutor.engine import stats
+
+    def call(cost: float, days_ago: int = 0) -> LLMCall:
+        return LLMCall(purpose="generate_items", model="claude-sonnet-5-5", input_tokens=2_000, output_tokens=900,
+                       cache_read_tokens=4_000, cost_usd=cost, duration_ms=9_000,
+                       created_at=datetime.now(UTC) - timedelta(days=days_ago))
+
+    _seed(sessions=10)  # 120 answers: a quarter wrong, all of those guesses
+    with session_scope() as db:
+        db.add_all([call(0.0125) for _ in range(200)] + [call(99.0, days_ago=40)])  # the old one is never counted
+    read, found = {}, {}
+    for part in STATS_BYTES:
+        with session_scope() as db, metrics.counting() as cost:
+            found[part] = getattr(stats, part)(db)
+        read[part] = cost.bytes
+
+    spend = found["spend"]
+    assert (spend["month_total"], spend["by_purpose"], spend["by_day"][-1]["usd"]) == (2.5, {"generate_items": 2.5}, 2.5)
+    assert {k: sum(day[k] for day in found["activity"]) for k in ("questions", "correct", "reviews")} == {
+        "questions": 120, "correct": 90, "reviews": 60}
+    assert [(c["count"], c["accuracy"]) for c in found["calibration"]] == [(30, 0.3), (30, 1.0), (30, 1.0), (30, 1.0)]
+    assert {part: n for part, n in read.items() if n > STATS_BYTES[part]} == {}  # what reads too much
+
+
 def test_the_kept_curriculum_sees_changes(client):
     from swe_tutor.db.base import session_scope
     from swe_tutor.db.models import Topic
