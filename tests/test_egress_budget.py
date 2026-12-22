@@ -42,7 +42,7 @@ def _text(n: int, chars: int) -> str:
 def _seed(sessions: int, spare: int = 0) -> None:
     """Past study sessions of 12 answers, with text the size of real questions and answers."""
     from swe_tutor.db.base import session_scope
-    from swe_tutor.db.models import Attempt, Item, StudySession
+    from swe_tutor.db.models import Attempt, Item, LLMBatch, StudySession
     from swe_tutor.engine import mastery, scheduler
 
     def question(n: int, topic: str, level: int, kind: str = "mcq") -> Item:
@@ -78,6 +78,12 @@ def _seed(sessions: int, spare: int = 0) -> None:
             for k in range(12):
                 items.append(question(n, TOPICS[(day + k) % len(TOPICS)], 1 + k % 3, "mcq" if k % 3 else "short"))
                 n += 1
+            # Its end sent a stock-up batch, kept with what each of its requests was for.
+            asked = {f"r{k:04d}": {"kind": "items", "topic_id": TOPICS[k % len(TOPICS)], "level": 1, "kinds": ["mcq", "short"],
+                                   "purpose": "generate_items", "style": "worked", "phone": False, "since": None,
+                                   "track_id": "python"} for k in range(8)}
+            db.add(LLMBatch(batch_id=f"msgbatch_{sessions}_{day}", status="collected", requests=asked,
+                            result={"items": 20, "lessons": 0}, created_at=at, collected_at=at + timedelta(hours=1)))
         db.add_all(sessions_ + items)
         db.flush()
         for i, item in enumerate(items):
@@ -145,6 +151,20 @@ def test_a_day_stays_inside_the_free_plan_and_the_frequent_reads_dont_grow(clien
         assert now <= FREQUENT_BUDGET_KB * 1000, f"{start} reads {now} bytes each time\n{report}"
     day = sum(r.daily for r in big) / 1e6
     assert day <= DAY_BUDGET_MB, f"a day reads {day:.1f} MB (budget {DAY_BUDGET_MB} MB)\n{report}"
+
+
+def test_only_the_last_stock_up_is_read(client):
+    """A session asks what it added at every step (prepare.status), and every session's end sends another."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.db.models import LLMBatch
+    from swe_tutor.llm import batch
+
+    _seed(sessions=10)
+    with session_scope() as db:
+        db.query(LLMBatch).order_by(LLMBatch.id.desc()).first().collected_at = datetime.now(UTC)
+    with session_scope() as db, metrics.counting() as cost:
+        assert batch.recently_collected(db)["items"] == 20
+    assert cost.bytes < 200
 
 
 def test_bytes_are_counted_by_source(client):

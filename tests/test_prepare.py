@@ -2,6 +2,7 @@
 
 import json
 import threading
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -326,6 +327,26 @@ def test_collecting_a_batch_stores_validated_results_at_half_price(db, graph, fa
     full_price = (1000 * 2.0 + 2000 * 10.0) / 1_000_000
     assert len(calls) == 2 and all(c.cost_usd == pytest.approx(full_price / 2) for c in calls)
     assert batch.recently_collected(db)["items"] == 2 and not batch.pending(db)
+
+
+def test_only_a_stock_up_from_the_last_day_is_reported(db):
+    from swe_tutor.llm import batch
+
+    def collected(hours_ago, **result):
+        db.add(LLMBatch(batch_id=f"msgbatch_{hours_ago}", status="collected", result=result,
+                        collected_at=datetime.now(UTC) - timedelta(hours=hours_ago)))
+        db.flush()
+
+    assert batch.recently_collected(db) is None
+    collected(25, items=9)
+    assert batch.recently_collected(db) is None  # more than a day ago
+    collected(5, items=4, lessons=1)
+    collected(8, items=7)
+    db.add(LLMBatch(batch_id="msgbatch_failed", status="failed", result={"items": 3}, collected_at=datetime.now(UTC)))
+    found = batch.recently_collected(db)
+    assert (found["items"], found["lessons"]) == (4, 1)  # the newest that was stored
+    collected(1, items=0, lessons=0)
+    assert batch.recently_collected(db) is None  # the last one added nothing
 
 
 def test_a_result_that_breaks_while_stored_is_logged_and_stored_once(db, graph, fake_llm, fake_batches, monkeypatch):
