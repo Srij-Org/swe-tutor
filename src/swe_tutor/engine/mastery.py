@@ -10,7 +10,8 @@ after you'd learned it. So STREAK_TO_MASTER correct answers in a row also master
 whatever came before: the earlier misses are dropped from the belief (learning is a change of
 state, as in knowledge tracing). Three in a row is the criterion the research supports: Rawson &
 Dunlosky (2011) for initial learning, then one correct answer per spaced review; Kelly et al.
-(2015) for N-in-a-row mastery rules in tutoring systems.
+(2015) for N-in-a-row mastery rules in tutoring systems. At L5 an answer is a whole design or
+argument, so one takes the level over the line, to wait for a second on another day (award.rules).
 
 The learner's *edge* on a topic is the highest level L such that levels 1..L are all
 mastered; the next level up is where learning should happen.
@@ -63,6 +64,8 @@ RECOGNITION_KINDS = frozenset({"mcq", "two_tier", "parsons", "contrast", "locate
 APPLIED_KINDS = frozenset({"scenario", "design", "code", "modify", "fix", "debug", "shell", "sql", "numeric",
                            "review_diff", "prompt", "delegate", "critique", "argue"})
 APPLIED_FROM = 3
+# The two at once: a whole piece of work, which is what L5 asks for (a design, an argument).
+WHOLE_KINDS = PRODUCED_KINDS & APPLIED_KINDS
 # From here up a level is learned only with right answers on two different days (gates.py, award.rules).
 LATER_DAY_FROM = 4
 # A lesson's own questions: they show performance around the teaching more than learning.
@@ -119,6 +122,11 @@ class Evidence:
     practised: bool = False  # a right answer outside a lesson (not its checks or try-first)
     applied: bool = False  # a right answer of a kind that applies the idea (APPLIED_KINDS)
     concept: str = ""  # the topic's key concept a right answer was on
+
+    @property
+    def whole(self) -> bool:
+        """A right answer that's a whole piece of work of your own (WHOLE_KINDS, outside a lesson)."""
+        return self.produced and self.practised and self.applied
 
 
 def attempt_evidence(
@@ -221,12 +229,13 @@ def status(m: Mastery | None) -> str:
     return "learning"
 
 
-def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, waits: bool = False) -> dict:
+def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, waits: bool = False,
+                   run: int = STREAK_TO_MASTER) -> dict:
     """About how many more right answers a level needs before it counts as learned, for the
     countdown shown while you study.
 
     Replays clean right answers (full weight, score 1) through the same rule `record_direct`
-    applies: the belief crossing the line, or STREAK_TO_MASTER in a row. Real answers can count for
+    applies: the belief crossing the line, or `run` in a row. Real answers can count for
     less (low confidence, hints, a lesson's checks), so it's an estimate, recounted from the
     real belief after every answer.
 
@@ -245,14 +254,16 @@ def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, wa
     streak = (row.streak or 0) if row is not None else 0
     clean = Evidence(1.0, DIRECT_WEIGHT)
     needed = 0
-    while needed < STREAK_TO_MASTER:
+    while needed < run:
         needed += 1
         alpha, beta = _added(alpha, beta, clean)
-        if streak + needed >= STREAK_TO_MASTER:
+        if streak + needed >= run:
             break
         if alpha / (alpha + beta) >= MASTERY_THRESHOLD and alpha + beta - 2.0 >= MIN_EVIDENCE:
             break
     missing, left = needs.missing(row), len(needs.concepts_left(row))
+    if waits and run == 1:
+        missing = []  # one whole piece of work shows the rest: only the later day is left to say
     return {"level": level, "needed": max(needed, left), "streak": streak, "concepts_left": left,
             "gate": missing[0] if missing else "later_day" if waits else None}
 
@@ -296,7 +307,7 @@ def _hold_at_threshold(row: Mastery) -> None:
 
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
-                  waits: Collection[int] = (), confirms: Collection[int] = (),
+                  waits: Collection[int] = (), confirms: Collection[int] = (), run: int = STREAK_TO_MASTER,
                   gates: Mapping[int, Gate] | None = None, learned_as: str = "learned",
                   at: datetime | None = None) -> Mastery:
     """Record a directly observed attempt at (topic, level). Call it through award.record, which knows the
@@ -315,6 +326,9 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     confirms: provisional levels that have waited long enough: a right answer now learns them, whoever
     asks it.
 
+    run: how many right in a row take the level over the line, whatever came before. One (at L5) has to be
+    a whole piece of work, and partly right ones after it don't take it back.
+
     gates: what the levels up to this one need besides right answers (award.rules); a level still
     missing something stops just short of the line. One already over it (learned, or waiting to be
     confirmed) was let through when it crossed, and isn't asked again.
@@ -329,7 +343,7 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     before = {lv: is_mastered(db.get(Mastery, (topic_id, lv))) for lv in range(1, level + 1)}
     below = {lv for lv in before if not above_line(db.get(Mastery, (topic_id, lv)))}
     row = get_or_create(db, topic_id, level)
-    was_mastered = is_mastered(row)
+    was_mastered, was_over = is_mastered(row), above_line(row)
     if ev.score >= CORRECT_SCORE and not hold:
         for lv in confirms:
             db.get(Mastery, (topic_id, lv)).provisional_since = None
@@ -343,7 +357,7 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
         row.lapsed = False
     elif not is_partly_right(ev.score) and ev.streak:
         row.streak = 0
-    if row.streak >= STREAK_TO_MASTER and not is_mastered(row):
+    if row.streak >= run and (run > 1 or ev.whole or was_over) and not is_mastered(row):
         forget_early_misses(row)
     if was_mastered and not is_mastered(row):
         # One slip on a learned level is forgetting, not unlearning: it stays learned (its review

@@ -12,7 +12,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 
 const TODAY = {
   streak: 3, minutes_today: 0, minutes_this_week: 40, weekly_target_minutes: 300, due_reviews: 9, due_tomorrow: 2,
-  frontier: [{ topic_id: 'py-gen', name: 'Generators', level: 1, target: 3, track: 'Python', in_progress: false, toward_goal: false }],
+  frontier: [{ topic_id: 'py-gen', name: 'Generators', level: 1, target: 3, testout_level: 3, track: 'Python', in_progress: false, toward_goal: false }],
   goals: [], open_session: null, diagnosed_tracks: [], tracks: [], leetcode_due: 0, leetcode_next: [], project: null,
   path_next: null, budget: { spent: 0, budget: 20, warn: false, exceeded: false }, api_key: true, onboarded: true,
   topics_done: 0, topics_total: 3, pace: null, resting: [],
@@ -169,6 +169,16 @@ describe("Today's frontier", () => {
     const study = within(row).getByRole('button', { name: /Study/ })
     expect(study.closest('.z-10')).toBeTruthy() // …and the buttons sit above it
     expect(within(row).getByRole('button', { name: /Test out/ })).toBeTruthy()
+  })
+
+  it('tests a topic out at the level the questions are really at, and not at all with only L5 left', async () => {
+    const topic = { ...TODAY.frontier[0], target: 5 }
+    fetchToday({ ...TODAY, frontier: [{ ...topic, level: 4, testout_level: 4 }, { ...topic, topic_id: 'py-dec', name: 'Decorators', level: 5, testout_level: null }] } as Today)
+    show()
+    const [button, ...more] = await screen.findAllByRole('button', { name: /Test out/ })
+    expect(more).toEqual([])
+    expect(button.closest('li')!.textContent).toContain('Generators')
+    expect(button.closest('[aria-describedby]')!.textContent).toMatch(/Two harder level 4 questions/)
   })
 })
 

@@ -14,7 +14,7 @@ const brain = (topics: BrainTopic[]): BrainData => ({
   summary: { lit: 0, total: topics.length, cooling: 0 },
 })
 
-const next = (topic_id: string, in_progress = false) => ({ topic_id, name: `Next ${topic_id}`, level: 1, target: 3, track: 'dsa', in_progress, toward_goal: false })
+const next = (topic_id: string, in_progress = false) => ({ topic_id, name: `Next ${topic_id}`, level: 1, target: 3, testout_level: 3, track: 'dsa', in_progress, toward_goal: false })
 
 describe('Today’s callouts', () => {
   const b = brain([

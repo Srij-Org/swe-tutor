@@ -8,9 +8,12 @@ behind them, and two key concepts in five had never been asked about. So a level
 - a right practice answer: any right answer outside a lesson's checks and try-first;
 - a right answer you produce, where the level offers one (mastery.PRODUCED_KINDS);
 - from L3 up, a right answer that applies the idea, where the level offers one (mastery.APPLIED_KINDS);
-- every key concept of the topic right at least once, in checks, practice, re-tests or reviews;
+- up to L4, every key concept of the topic right at least once, in checks, practice, re-tests or reviews;
 - at L4 and L5, right answers on two different days: they're meant to show depth, and one good sitting
   isn't that. One right on a single day waits for a right answer on a later day (award.rules).
+
+At L5 a question is a whole design or argument, which uses most of the key concepts at once, so it isn't
+asked for each: two right ones learn it, to different questions and with no miss between them.
 
 A right answer at a deeper level shows all of this for the levels below. Levels found in a diagnostic
 or a test-out are placed, not learned here, so they don't wait for it; nor do interview drills and codebase
@@ -38,9 +41,9 @@ TWO_DAYS_SINCE = datetime(2026, 12, 22, tzinfo=UTC)
 NO_EVIDENCE = ("pretest", "lesson_help")
 
 
-def concepts(topic: Topic) -> tuple[str, ...]:
-    """The key concepts a level of this topic asks for."""
-    return tuple(topic.key_concepts or ())
+def concepts(topic: Topic, level: int) -> tuple[str, ...]:
+    """The key concepts a level of this topic asks for, one by one."""
+    return tuple(topic.key_concepts or ()) if level < mastery.MAX_LEVEL else ()
 
 
 def _own_rules(graph: Graph, topic_id: str) -> bool:
@@ -56,24 +59,41 @@ def gate(graph: Graph, topic_id: str, level: int) -> mastery.Gate:
     applied = level >= mastery.APPLIED_FROM and any(
         k in mastery.APPLIED_KINDS for k in kinds_for(topic.track_id, level, lab=topic.lab))
     return mastery.Gate(practice=True, written=bool(generate.written_kinds(graph, topic_id, level)), applied=applied,
-                        concepts=concepts(topic))
+                        concepts=concepts(topic, level))
 
 
 def right_answers(db: Session, graph: Graph, topic_id: str, level: int,
                   at: datetime | None = None) -> dict[int, list[tuple[int | None, datetime]]]:
     """For each level from LATER_DAY_FROM up to this one, its right answers outside a lesson, there or deeper
-    (up to `at`, in a replay), as (question, when): `two_days` says whether they're enough. Empty for a level
-    below that, or a topic with rules of its own."""
+    (up to `at`, in a replay), as (question, when): `two_days` says whether they're enough. At L5, only
+    whole pieces of work since the last miss. Empty for a level below that, or a topic with rules of its own."""
     if level < mastery.LATER_DAY_FROM or _own_rules(graph, topic_id):
         return {}
     rows = db.execute(
-        select(Item.level, Item.id, Attempt.created_at).join(Attempt, Attempt.item_id == Item.id)
-        .where(Item.topic_id == topic_id, Item.level >= mastery.LATER_DAY_FROM, Attempt.score >= mastery.CORRECT_SCORE,
-               Attempt.assisted.is_(False), Attempt.hints_used < mastery.HINTS_TOO_MANY, Attempt.discounted.is_(False),
+        select(Item.level, Item.id, Item.kind, Attempt.created_at, Attempt.score, Attempt.assisted, Attempt.hints_used)
+        .join(Attempt, Attempt.item_id == Item.id)
+        .where(Item.topic_id == topic_id, Item.level >= mastery.LATER_DAY_FROM, Attempt.discounted.is_(False),
                Attempt.context.not_in(NO_EVIDENCE + mastery.LESSON_CONTEXTS),
-               *([Attempt.created_at <= at] if at is not None else []))).all()
-    return {lv: [(question, when) for asked_at, question, when in rows if asked_at >= lv]
-            for lv in range(mastery.LATER_DAY_FROM, level + 1)}
+               *([Attempt.created_at <= at] if at is not None else []))
+        .order_by(Attempt.created_at, Attempt.id)).all()
+    right: dict[int, list] = {lv: [] for lv in range(mastery.LATER_DAY_FROM, level + 1)}
+    for asked_at, question, kind, when, score, assisted, hints in rows:
+        for lv, found in right.items():
+            deepest = lv == mastery.MAX_LEVEL
+            if asked_at < lv:
+                continue
+            if score >= mastery.CORRECT_SCORE and not assisted and hints < mastery.HINTS_TOO_MANY:
+                if not deepest or kind in mastery.WHOLE_KINDS:
+                    found.append((question, when))
+            elif deepest and (assisted or score < mastery.PARTLY_SCORE):
+                found.clear()  # a miss: the count starts again
+    return right
+
+
+def counts(ev: mastery.Evidence, level: int, question: int | None) -> bool:
+    """Whether a right answer is one of those a level's days are counted in (as `right_answers` picks them),
+    or work that isn't a question, up to L4."""
+    return ev.whole if level == mastery.MAX_LEVEL else ev.practised or question is None
 
 
 def two_days(right: list[tuple[int | None, datetime]], level: int, waiting_since: datetime | None = None) -> bool:

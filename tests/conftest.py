@@ -86,7 +86,7 @@ def no_concepts(monkeypatch):
     (tests/test_gates.py has those rules on). A right practice answer is still needed."""
     from swe_tutor.engine import gates, mastery
 
-    monkeypatch.setattr(gates, "concepts", lambda _topic: ())
+    monkeypatch.setattr(gates, "concepts", lambda _topic, _level: ())
     monkeypatch.setattr(mastery, "APPLIED_FROM", mastery.MAX_LEVEL + 1)
 
 

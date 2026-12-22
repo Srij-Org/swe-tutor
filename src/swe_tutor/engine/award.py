@@ -84,6 +84,7 @@ class Rules:
     needs: dict[int, mastery.Gate]  # what it and the levels below still have to show
     waits: frozenset[int]  # the levels a right answer now can't finish: they need one on a later day
     confirms: frozenset[int]  # the levels that have been waiting for one now
+    run: int  # how many right in a row take it over the line: three, or one design at L5
     hard: bool  # it isn't settling (hard.py), so its first review comes early
 
 
@@ -94,6 +95,7 @@ def rules(
     level: int,
     *,
     placing: bool = False,
+    ev: mastery.Evidence | None = None,
     question: int | None = None,
     given: datetime | None = None,
     at: datetime | None = None,
@@ -102,11 +104,12 @@ def rules(
     (session.level_progress), so the two never disagree.
 
     A hard level waits for a right answer on a later day than the one that took it over the line. From L4
-    a level has to be right on two days, before or after that (gates.two_days).
+    a level has to be right on two days, before or after that (gates.two_days). At L5 that means two whole
+    designs, so the first right one takes it over the line: a second the same day couldn't count.
 
     placing: a diagnostic finds what you knew already, so it asks for nothing more.
-    question: the one answered, if it was one.
-    given: when it was answered, if not now (a mark changed later).
+    ev, question: the answer's evidence, and the question if it was one (None: a right answer still to come).
+    given: when it was answered, if not now (a mark changed later): it's among the stored answers already.
     at: the same in a replay, where the answer is held to the rules there were that day.
     """
     when = at or given or datetime.now(UTC)
@@ -118,7 +121,8 @@ def rules(
         since = row.provisional_since if row is not None else None
         waited = since is not None and mastery.later_day(since, when)
         if lv in right:
-            enough = gates.two_days([*right[lv], (question, when)], lv, since)
+            this = [(question, when)] if given is None and (ev is None or gates.counts(ev, lv, question)) else []
+            enough = gates.two_days([*right[lv], *this], lv, since)
             done = enough and (waited or lv != level or not flagged)
         else:
             done = waited if since is not None else not flagged
@@ -127,7 +131,8 @@ def rules(
         elif since is not None:
             confirms.add(lv)
     needs = {} if placing else {lv: _gate(graph, topic_id, lv, at) for lv in range(1, level + 1)}
-    return Rules(needs, frozenset(waits), frozenset(confirms), flagged)
+    run = 1 if mastery.MAX_LEVEL in right else mastery.STREAK_TO_MASTER
+    return Rules(needs, frozenset(waits), frozenset(confirms), run, flagged)
 
 
 def _hard(db: Session, topic_id: str, level: int, at: datetime | None) -> bool:
@@ -205,7 +210,7 @@ def record(
     question: the item answered, if it was one (at L5 the two days are two questions).
     at: when it happened, in a replay, which moves beliefs only: reviews are left as they are.
     """
-    rule = rules(db, graph, topic_id, level, placing=placing, question=question, at=at)
+    rule = rules(db, graph, topic_id, level, placing=placing, ev=ev, question=question, at=at)
     rows = mastery.with_concepts(db, [topic_id])
     was = {lv for lv in range(1, level + 1) if mastery.is_mastered(rows.get((topic_id, lv)))}
     left = rule.needs.get(level, mastery.NO_GATE).concepts_left(rows.get((topic_id, level)))
@@ -217,6 +222,7 @@ def record(
         hold=hold,
         waits=rule.waits,
         confirms=rule.confirms,
+        run=rule.run,
         gates=rule.needs,
         learned_as="inferred" if placing else "learned",
         at=at,

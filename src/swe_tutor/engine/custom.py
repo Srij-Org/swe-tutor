@@ -67,10 +67,12 @@ LEVEL_QUESTIONS = 4  # practice a level usually takes: its lesson's checks show 
 
 def level_minutes(level: int, check: bool = False) -> float:
     """About how long a level takes: lesson and practice (and a question before a new
-    topic's first lesson), plus the test-out when a prerequisite is checked first."""
-    from swe_tutor.engine.session import STEP_MINUTES, TESTOUT_QUESTIONS
+    topic's first lesson), plus the test-out when a prerequisite is checked first. At L5 the practice
+    is one design: the second it needs is another day's."""
+    from swe_tutor.engine.session import DESIGN_MINUTES, STEP_MINUTES, TESTOUT_QUESTIONS
 
-    teach = STEP_MINUTES["lesson"] + LEVEL_QUESTIONS * STEP_MINUTES["practice"] + (STEP_MINUTES["pretest"] if level == 1 else 0)
+    practice = DESIGN_MINUTES if level == mastery.MAX_LEVEL else LEVEL_QUESTIONS * STEP_MINUTES["practice"]
+    teach = STEP_MINUTES["lesson"] + practice + (STEP_MINUTES["pretest"] if level == 1 else 0)
     return teach + (TESTOUT_QUESTIONS * STEP_MINUTES["practice"] if check else 0)
 
 
