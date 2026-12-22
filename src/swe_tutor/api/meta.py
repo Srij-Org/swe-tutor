@@ -87,7 +87,8 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.get("/today")
 def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     graph = load_graph(db)
-    edges, reach = mastery.topic_edges_and_reach(db)
+    beliefs = mastery.mastery_map(db)
+    edges, reach = mastery.topic_edges_and_reach(db, beliefs)
     now = datetime.now(UTC)
     units = db.query(ReviewUnit)
     if (scoped := graph.scope_topics()) is not None:  # only the subject you're in
@@ -98,7 +99,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     has = subject_features(db)  # what isn't the subject you're in's is neither read nor sent
     applications = interview.active(db) if "interviews" in has else []
     steer = interview.steering(db, graph, edges, applications)
-    resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db)))
+    resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db, beliefs=beliefs)))
     started = study._in_progress_topics(db)
     # A codebase's own topics are started from its page, not suggested here.
     full = [f for f in compute_frontier(graph, edges, started, goals=steer.goals) if not is_repo_track(f.track_id)]
@@ -142,7 +143,7 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         else next(
             (
                 p
-                for p in project_path.path_status(db, graph, get_settings().curriculum_dir)
+                for p in project_path.path_status(db, graph, get_settings().curriculum_dir, edges)
                 if p["state"] == "available"
             ),
             None,

@@ -63,7 +63,7 @@ def test_the_reviews_most_at_risk_come_first_then_the_topic_nearest_its_target(d
     near = _entry("py-values-types", True, level=3)
     far = _entry("dsa-complexity", True, level=1)
     monkeypatch.setattr(sess, "compute_frontier", lambda *a, **k: [far, near])
-    monkeypatch.setattr(sess, "coding_block", lambda db, graph: [
+    monkeypatch.setattr(sess, "coding_block", lambda db, graph, edges: [
         {"type": "coding", "topic_id": "py-running-code", "level": 1, "stage": "predict"}])
     miss = _answered(db, "tool-shell", score=0.0, days_ago=1)
     set_setting(db, "follow_ups", [{"attempt_id": miss.id, "topic_id": "tool-shell", "level": 1, "reason": "mistake",

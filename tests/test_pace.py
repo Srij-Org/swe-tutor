@@ -230,7 +230,7 @@ def test_a_diagnostic_miss_doesnt_make_a_topic_started(db, graph):
 
 def test_a_new_topic_comes_before_the_coding_block(db, graph, monkeypatch):
     coding = [{"type": "coding", "topic_id": "py-running-code", "level": 1, "stage": "predict"}]
-    monkeypatch.setattr(sess, "coding_block", lambda db, graph: coding)
+    monkeypatch.setattr(sess, "coding_block", lambda db, graph, edges: coding)
     types = [s["type"] for s in sess.plan_daily(db, graph, consume_recall=False)]
     assert types.index("lesson") < types.index("coding")
 

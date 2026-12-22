@@ -22,13 +22,13 @@ BUDGETS = {
     "/api/topics/py-loops": 20,
     "/api/progression": 20,
     # +2 fixed: the depth plan, and review units for new topics' prerequisites; +2 more: the
-    # LeetCode problem (when one was last done, and the problems); +3 fixed: hard levels (beliefs,
-    # lapse counts, the un-flagged setting: engine/hard.py); +2 fixed: recent tracing answers and the
-    # beliefs of planned reviews (session.tracing_steps, prove_written); +1 fixed: due misconception
-    # checks (engine/misconceptions.py); +1 fixed: load_graph reads the shelved tracks and parked topics.
+    # LeetCode problem (when one was last done, and the problems); +2 fixed: hard levels (lapse counts,
+    # the un-flagged setting: engine/hard.py); +1 fixed: recent tracing answers (session.tracing_steps);
+    # +1 fixed: due misconception checks (engine/misconceptions.py); +1 fixed: load_graph reads the
+    # shelved tracks and parked topics. What you know is read once for all of it (tested below).
     # +1 fixed: the newest question, lesson and answer, to reuse the last answer when nothing changed;
     # +1 fixed: levels waiting for a later day (mastery.waiting).
-    "/api/prepare/status": 38,
+    "/api/prepare/status": 34,
     "/api/leetcode": 8,  # mastery, problems, recommended, due, and load_graph (what opens locked sets)
     "/api/lesson-suggestions": 8,  # load_graph, levels known, and the suggestions
     "/api/curriculum/added": 2,  # which added topics are in use, in one query however many there are
@@ -188,6 +188,32 @@ def test_frequent_calls_read_no_answers_or_questions(client):
             assert heavy == [], f"{path} reads large columns: {heavy}"
     finally:
         event.remove(get_engine(), "before_cursor_execute", listener)
+
+
+def test_planning_a_session_reads_what_you_know_once(client):
+    """Half of a plan's parts ask what you know, a whole table each time: it's read once and handed on."""
+    from sqlalchemy import event
+
+    from swe_tutor.db.base import get_engine, session_scope
+    from swe_tutor.engine import mastery
+
+    _seed(4)
+    with session_scope() as db:
+        for level in (1, 1, 2, 2, 3, 3):  # you can write functions, so it looks for a build task too
+            mastery.record_direct(db, "py-functions", level, mastery.attempt_evidence(1.0, confidence=3))
+    seen: list[str] = []
+    listener = lambda conn, cursor, statement, *rest: seen.append(" ".join(statement.split()))  # noqa: E731
+    event.listen(get_engine(), "before_cursor_execute", listener)
+    try:
+        read = {}
+        for path in ("/api/prepare/status", "/api/today"):
+            seen.clear()
+            assert client.get(path).status_code == 200
+            read[path] = sum("FROM mastery" in s and "WHERE" not in s for s in seen)
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", listener)
+    # (Today's own, and the plan it gets ready behind the page, in a database session of its own.)
+    assert read == {"/api/prepare/status": 1, "/api/today": 2}
 
 
 def test_studied_lessons_sees_new_and_open_sessions_after_caching(client):

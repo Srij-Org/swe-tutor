@@ -76,15 +76,16 @@ def _lapse_query():
     )
 
 
-def levels(db: Session, topic_id: str | None = None) -> dict[tuple[str, int], Hard]:
-    """Every hard level (or one topic's), in three queries (beliefs, lapse counts, the setting)."""
-    lapse_q, beliefs = _lapse_query(), select(Mastery)
+def levels(db: Session, topic_id: str | None = None, beliefs: mastery.Beliefs | None = None) -> dict[tuple[str, int], Hard]:
+    """Every hard level (or one topic's), in three queries (beliefs, lapse counts, the setting).
+    beliefs: `mastery.mastery_map`'s, when the caller has it (two queries)."""
+    lapse_q, belief_q = _lapse_query(), select(Mastery)
     if topic_id is not None:
-        lapse_q, beliefs = lapse_q.where(ReviewLog.topic_id == topic_id), beliefs.where(Mastery.topic_id == topic_id)
+        lapse_q, belief_q = lapse_q.where(ReviewLog.topic_id == topic_id), belief_q.where(Mastery.topic_id == topic_id)
     lapses = {(t, lv): n for t, lv, n in db.execute(lapse_q)}
     dismissed = set(get_setting(db, DISMISSED) or [])
     found = {}
-    for m in db.scalars(beliefs):
+    for m in db.scalars(belief_q) if beliefs is None else beliefs.values():
         h = _check(m, lapses.get((m.topic_id, m.level), 0), dismissed)
         if h is not None:
             found[(m.topic_id, m.level)] = h

@@ -547,7 +547,12 @@ def record_event(db: Session, topic_id: str, level: int, kind: str) -> None:
     db.add(ProgressEvent(topic_id=topic_id, level=level, kind=kind, at=datetime.now(UTC)))
 
 
-def mastery_map(db: Session) -> dict[tuple[str, int], Mastery]:
+Beliefs = dict[tuple[str, int], Mastery]  # by topic and level
+
+
+def mastery_map(db: Session) -> Beliefs:
+    """Every belief. That's the whole table, so code that needs it more than once reads it once and passes
+    it on (`beliefs=`)."""
     return {(m.topic_id, m.level): m for m in db.scalars(select(Mastery))}
 
 
@@ -571,19 +576,19 @@ def reach_level(levels: dict[int, Mastery | None]) -> int:
     return max(level for level in range(1, MAX_LEVEL + 1) if is_mastered(levels.get(level)))
 
 
-def _by_topic(db: Session) -> dict[str, dict[int, Mastery]]:
+def _by_topic(db: Session, beliefs: Beliefs | None = None) -> dict[str, dict[int, Mastery]]:
     by_topic: dict[str, dict[int, Mastery]] = {}
-    for (topic_id, level), m in mastery_map(db).items():
+    for (topic_id, level), m in (mastery_map(db) if beliefs is None else beliefs).items():
         by_topic.setdefault(topic_id, {})[level] = m
     return by_topic
 
 
-def topic_edges(db: Session, today: bool = False) -> dict[str, int]:
+def topic_edges(db: Session, today: bool = False, beliefs: Beliefs | None = None) -> dict[str, int]:
     """Edge level for every topic that has any mastery rows (others are 0); `edge_level`'s today."""
-    return {tid: edge_level(levels, today) for tid, levels in _by_topic(db).items()}
+    return {tid: edge_level(levels, today) for tid, levels in _by_topic(db, beliefs).items()}
 
 
-def topic_edges_and_reach(db: Session) -> tuple[dict[str, int], dict[str, int]]:
+def topic_edges_and_reach(db: Session, beliefs: Beliefs | None = None) -> tuple[dict[str, int], dict[str, int]]:
     """Edges and reach (`reach_level`) for every topic with mastery rows, from one query."""
-    by_topic = _by_topic(db)
+    by_topic = _by_topic(db, beliefs)
     return ({tid: edge_level(lv) for tid, lv in by_topic.items()}, {tid: reach_level(lv) for tid, lv in by_topic.items()})

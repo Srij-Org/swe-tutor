@@ -517,11 +517,11 @@ BUILD_TOPICS = 4
 BUILD_GATE = ("py-functions", 3)
 
 
-def learned_levels(db: Session, graph: Graph) -> list[mastery.Mastery]:
+def learned_levels(db: Session, graph: Graph, beliefs: mastery.Beliefs | None = None) -> list[mastery.Mastery]:
     """Levels you've learned by answering (not only inferred)."""
     return [
         m
-        for m in db.scalars(select(mastery.Mastery))
+        for m in (mastery.mastery_map(db) if beliefs is None else beliefs).values()
         if m.direct_attempts > 0 and m.topic_id in graph.topics and mastery.is_mastered(m)
     ]
 
@@ -533,13 +533,16 @@ def _for_build(graph: Graph, topic_id: str) -> bool:
     return not is_repo_track(track_id) and not is_drill_track(track_id)
 
 
-def build_step(db: Session, graph: Graph) -> dict[str, Any] | None:
+def build_step(db: Session, graph: Graph, beliefs: mastery.Beliefs | None = None) -> dict[str, Any] | None:
     from swe_tutor.db.settings_store import get_setting
 
     gate = graph.topics.get(BUILD_GATE[0])
-    if gate is None or gate.track_id in graph.idle or mastery.topic_edges(db).get(BUILD_GATE[0], 0) < BUILD_GATE[1]:
-        return None  # builds come with the software-engineering subject, once you can write functions
-    learned = learned_levels(db, graph)
+    if gate is None or gate.track_id in graph.idle:
+        return None  # builds come with the software-engineering subject
+    beliefs = mastery.mastery_map(db) if beliefs is None else beliefs
+    if mastery.topic_edges(db, beliefs=beliefs).get(BUILD_GATE[0], 0) < BUILD_GATE[1]:
+        return None  # once you can write functions
+    learned = learned_levels(db, graph, beliefs)
     if len(learned) - (get_setting(db, "learned_at_last_build") or 0) < BUILD_EVERY:
         return None
     recent: list[str] = []
@@ -565,10 +568,10 @@ CODING_STAGES = (("predict", ["predict_output"]), ("modify", ["modify", "fix"]),
 MAKE_EVERY = timedelta(hours=36)
 
 
-def coding_block(db: Session, graph: Graph) -> list[dict[str, Any]]:
+def coding_block(db: Session, graph: Graph, edges: dict[str, int] | None = None) -> list[dict[str, Any]]:
     if CODING_TRACK not in graph.tracks or CODING_TRACK in graph.idle:
         return []
-    edges = mastery.topic_edges(db)
+    edges = mastery.topic_edges(db) if edges is None else edges
     learned = [t for t in graph.track_topics(CODING_TRACK) if edges.get(t, 0) >= 1]
     if not learned:
         return []
@@ -868,7 +871,8 @@ def keep_going_steps(db: Session, graph: Graph, minutes: int = KEEP_GOING_MINUTE
     return review_formats(db, graph, [{"type": "review", "topic_id": u.topic_id, "level": u.level} for u in soon[:take]])
 
 
-def review_formats(db: Session, graph: Graph, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def review_formats(db: Session, graph: Graph, steps: list[dict[str, Any]],
+                   beliefs: mastery.Beliefs | None = None) -> list[dict[str, Any]]:
     """`steps` with each plain review asking for the kind of answer its level is due. First what the level
     was learned without (levels from before engine/gates.py, or placed by the diagnostic): an applied answer
     from L3, or one you produce. Otherwise its first review is one you produce, as picking an option says
@@ -877,7 +881,7 @@ def review_formats(db: Session, graph: Graph, steps: list[dict[str, Any]]) -> li
                and st["topic_id"] in graph.topics]
     if not reviews:
         return steps
-    beliefs = mastery.mastery_map(db)
+    beliefs = mastery.mastery_map(db) if beliefs is None else beliefs
     last = _last_review_kinds(db, {st["topic_id"] for st in reviews})
     for st in reviews:
         key = (st["topic_id"], st["level"])
@@ -995,7 +999,8 @@ def plan_daily(
     leaves out the coding block (a "Keep going" session: it's done once a day)."""
     from swe_tutor.engine import interview
 
-    edges, reach = mastery.topic_edges_and_reach(db)
+    beliefs = mastery.mastery_map(db)  # read once: planning changes none of them
+    edges, reach = mastery.topic_edges_and_reach(db, beliefs)
     recalls = [r for r in recall_steps(db, edges, consume_recall) if graph.in_scope(r["topic_id"])]
     # Another subject's reviews are left out in the query, so they never crowd this one's out.
     due = scheduler.due_units(db, limit=REVIEW_CAP + 50, topics=graph.scope_topics())
@@ -1021,7 +1026,7 @@ def plan_daily(
     ]
     # A level resting after a struggle, or right for today and waiting for a later day, gives its place to
     # another topic (engine/pace.py).
-    flagged = set(hard.levels(db))
+    flagged = set(hard.levels(db, beliefs=beliefs))
     resting, reteach = pace.levels(db, edges, hard=flagged)
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
     wip = open_topics(db, frontier)  # a level resting takes no place under the limit
@@ -1056,7 +1061,7 @@ def plan_daily(
     # material rather than done in one block.
     chunks = [later[i : i + REVIEW_CHUNK] for i in range(0, len(later), REVIEW_CHUNK)]
     studied = stats.studied_lessons(db)
-    coding_steps = coding_block(db, graph) if coding else []
+    coding_steps = coding_block(db, graph, edges) if coding else []
     planned = {(r["topic_id"], r["level"]) for r in reviews}
     units = {(u.topic_id, u.level): u for u in db.scalars(select(ReviewUnit))} if any(
         not p.in_progress for p in picks) else {}
@@ -1081,9 +1086,9 @@ def plan_daily(
     if problem:
         steps = [st for st in steps if st["type"] != "coding" or st.get("stage") == "predict"]
         steps.append(problem)
-    build = build_step(db, graph)
+    build = build_step(db, graph, beliefs)
     steps += [build] if build else []
-    steps = review_formats(db, graph, steps)
+    steps = review_formats(db, graph, steps, beliefs)
     return fit_to_minutes(steps, minutes) if minutes else steps
 
 
