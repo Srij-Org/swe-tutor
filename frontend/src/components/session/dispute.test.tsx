@@ -30,7 +30,7 @@ beforeEach(() => {
 
 const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: vi.fn(), open: true, setOpen: vi.fn() } as unknown as TutorThread
 
-async function answerAndDispute() {
+async function answerAndDispute(whileWriting?: () => void) {
   const onAnswered = vi.fn<(r: AnswerResult) => void>()
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -46,6 +46,7 @@ async function answerAndDispute() {
   fireEvent.keyDown(document.body, { key: '3' })
   fireEvent.keyDown(document.body, { key: '3' })
   fireEvent.click(await screen.findByRole('button', { name: 'Dispute grade' }))
+  whileWriting?.()
   fireEvent.change(screen.getByLabelText('Why you think the grade is wrong'), { target: { value: 'I said both' } })
   fireEvent.click(screen.getByRole('button', { name: 'Ask for a re-grade' }))
   await screen.findByText(/Re-graded: 30% → 90%/)
@@ -58,6 +59,13 @@ describe('disputing a grade', () => {
     expect(await screen.findByText('Both points covered.')).toBeTruthy()
     expect(screen.queryByText('Misses the second point.')).toBeNull()
     expect(onAnswered).toHaveBeenLastCalledWith(replayed) // the level it learned, the countdown
+  })
+
+  it('says the note points to the answer, and can’t add to it', async () => {
+    await answerAndDispute(() => {
+      expect(screen.getByText(/marked again exactly as you wrote it/).textContent).toMatch(/anything new here can’t earn marks/)
+      expect(screen.getByRole('textbox', { name: 'Why you think the grade is wrong' }).getAttribute('placeholder')).toMatch(/Where does your answer say it/)
+    })
   })
 
   it('shows the new feedback for an answer that could only be corrected, without counting it again', async () => {
