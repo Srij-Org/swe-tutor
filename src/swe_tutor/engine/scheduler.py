@@ -231,13 +231,20 @@ def backfill_produced(db: Session) -> int:
     return marked
 
 
+def own_log(db: Session, unit: ReviewUnit) -> list[ReviewLog]:
+    """A memory unit's reviews, oldest first. A level lost and learned again starts a new unit, and the
+    reviews from before that stay in the log: its own are the latest, as many as it counts."""
+    logs = list(db.scalars(select(ReviewLog).where(ReviewLog.topic_id == unit.topic_id, ReviewLog.level == unit.level)
+                           .order_by(ReviewLog.reviewed_at, ReviewLog.id)))
+    return logs[-(unit.reps + unit.implicit_reps):]
+
+
 def replay(db: Session, unit: ReviewUnit) -> ReviewUnit:
     """Rebuild a memory unit's schedule from its review log, e.g. after a review's rating was
     corrected (a right answer marked wrong). Its counts are left to the caller: units made before
     every review was logged have a shorter log than history. The due date can differ by a day or
     so: FSRS fuzzes intervals."""
-    logs = list(db.scalars(select(ReviewLog).where(ReviewLog.topic_id == unit.topic_id, ReviewLog.level == unit.level)
-                           .order_by(ReviewLog.reviewed_at)))
+    logs = own_log(db, unit)
     if not logs:
         return unit
     card = Card()

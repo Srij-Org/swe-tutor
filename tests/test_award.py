@@ -4,8 +4,10 @@ replay of your record (rescore.replay_all) gives each answer what it gave at the
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import event
 
 from swe_tutor.config import PROJECT_ROOT
+from swe_tutor.db.base import Base
 from swe_tutor.db.models import (
     Attempt,
     Item,
@@ -259,6 +261,17 @@ def test_an_earlier_answer_disputed_to_right_confirms_a_level_that_was_waiting_f
     assert mastery.is_mastered(row) and db.get(ReviewUnit, (TOPIC, LEVEL)) is not None
 
 
+def test_a_raised_mark_never_costs_a_waiting_level_its_place(db, graph):
+    """It crossed the line before all it's missing was asked for, so only the later day is left to show."""
+    a = _attempt(db, _question(db), "practice", 0.7)
+    row = _one_short(db, graph, answers=40)
+    _in_a_session(db, graph, 1.0)
+    row.covered, since = {}, row.provisional_since
+    assert since is not None
+    _disputed_later(db, a, 0.9)
+    assert mastery.above_line(row) and row.provisional_since == since
+
+
 # ---------------------------------------------------------------- the replay
 
 
@@ -327,6 +340,17 @@ def test_the_replay_asks_for_a_written_answer_from_december_on(db, graph):
     assert not mastery.is_mastered(_replayed(db, graph))
     _attempt(db, _question(db, "db-indexes", 1, "short"), "practice", 1.0, created_at=datetime(2026, 12, 6, tzinfo=UTC))
     assert mastery.is_mastered(_replayed(db, graph))  # its key concepts weren't asked for until the 18th
+
+
+def test_the_shared_databases_replay_runs_on_a_copy_here(db, graph, monkeypatch):
+    """It's thousands of small queries, and each is a trip across the network there: minutes in all."""
+    _picked_right(db, datetime(2026, 12, 5, tzinfo=UTC), n=20)
+    here = rescore.replay_all(db, graph)
+    sent = []
+    event.listen(db.get_bind(), "before_cursor_execute", lambda *args: sent.append(args[2]))
+    monkeypatch.setattr(rescore, "_shared", lambda _db: True)
+    assert rescore.replay_all(db, graph) == here
+    assert len(sent) == len(Base.metadata.tables)  # each table read once, and nothing written
 
 
 def test_the_replay_keeps_a_guess_you_gave_up_forgotten(db, graph):

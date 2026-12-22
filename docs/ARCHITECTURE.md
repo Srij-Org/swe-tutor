@@ -154,7 +154,8 @@ in `api.ts`.
      an L4 waits for (`award.rules`), credit to prerequisites, and reviews that start when a level is learned and stop when it's
      lost. How much each kind of work counts is its evidence. `rescore.replay_all` replays the whole record
      the same way, holding each answer to the rules there were that day (`gates.SINCE`, `hard.SINCE`), so a
-     level learned before a rule stays learned.
+     level learned before a rule stays learned. A mark changed later puts its level right in place
+     (`award.settle`): one missing something isn't learned by it, one waiting for a later day still waits.
    - **A produced answer** (`mastery.PRODUCED_KINDS`, `Mastery.produced`): a level whose kinds include
      one you produce (written, traced, worked out or run, not picked or arranged: `generate.written_kinds`)
      is learned only once one is answered right there or deeper (`Gate.written`); the
@@ -498,7 +499,9 @@ in `api.ts`.
     lenient, and what each candidate scoring rule would make of the audit and of every stored
     answer. It never writes the database; a change to the rules is made in code from what it shows.
     `--second-marks FILE` gives past near misses the second mark new ones get, on the Claude
-    subscription and a copy of the database, and writes both marks to FILE.
+    subscription and a copy of the database, and writes both marks to FILE. As
+    `data/second-marks.json` it's applied once at start-up (`rescore` version 12): marks only go up, and
+    only the levels and reviews those marks change move.
 
 16. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
     Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`

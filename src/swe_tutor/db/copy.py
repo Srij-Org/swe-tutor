@@ -13,11 +13,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, insert, select, text
+from sqlalchemy import create_engine, func, insert, select, text
 from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import Session
 
 from swe_tutor.db import models  # noqa: F401  (registers tables)
-from swe_tutor.db.base import Base
+from swe_tutor.db.base import Base, engine_options
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +86,22 @@ def copy_all(src: Engine, dst: Engine, chunk: int = CHUNK) -> CopyReport:
             _copy_tables(source, target, tables, chunk, report)
         _verify(source, dst, report)
     return report
+
+
+@contextmanager
+def in_memory(db: Session) -> Iterator[Session]:
+    """Everything a session sees, its unsaved changes too, in a SQLite database in memory: for work that's
+    thousands of small queries, each a trip across the network on the shared database."""
+    engine = create_engine("sqlite://", **engine_options("sqlite://"))
+    try:
+        Base.metadata.create_all(engine)
+        db.flush()
+        with engine.begin() as target:
+            _copy_tables(db.connection(), target, Base.metadata.sorted_tables, CHUNK, CopyReport())
+        with Session(engine, expire_on_commit=False) as copy:
+            yield copy
+    finally:
+        engine.dispose()
 
 
 @contextmanager
