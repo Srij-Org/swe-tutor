@@ -51,6 +51,12 @@ Run once per RESCORE_VERSION on start-up, after a backup of the database:
   difference in layout only is right, 1 for 1.0 or a missing comma partly right, where either could
   score nothing. Past answers are marked again from what was typed (only ever up); what the miss set
   off is undone for those no longer a miss, and levels take the replayed belief where it's higher.
+11 (Dec 2026). Right answers that help before answering had turned into misses count as right again: each
+  hint cut the score by 20%, and asking what a word meant was a hint. Their hints are counted as now.
+12 (Dec 2026). A written answer just short of right is marked twice now and averaged (grade.second_mark).
+  Past ones were marked again by the same marker (scripts/grading_audit.py --second-marks), into
+  data/second-marks.json. Each takes the average where it's higher, and a review rated on a mark now right is
+  rated again. Levels take the replayed belief, but only where these marks are what raises it.
 """
 
 import logging
@@ -84,8 +90,9 @@ from swe_tutor.engine.graph import Graph, load_graph
 
 log = logging.getLogger(__name__)
 
-RESCORE_VERSION = 11
+RESCORE_VERSION = 12
 REJUDGED_FILE = "rejudged-points.json"
+SECOND_MARKS_FILE = "second-marks.json"
 # Question kinds that are a poor measure on a track: answers to them are discounted and the
 # questions retired. Prose explanations in maths measure writing more than maths.
 RETIRED_KINDS = {"maths": ("short",)}
@@ -254,12 +261,14 @@ def undo_miss_effects(db: Session, attempts: list[Attempt]) -> None:
             entry = min(logs, key=apart, default=None)
             unit = db.get(ReviewUnit, (topic_id, level))
             if entry is not None and unit is not None and apart(entry) < 10:
-                if entry.rating == int(scheduler.Rating.Again):
+                own = entry in scheduler.own_log(db, unit)  # not from before the level was lost and learned again
+                if own and entry.rating == int(scheduler.Rating.Again):
                     unit.lapses = max(0, unit.lapses - 1)  # that miss wasn't one
                 entry.rating = int(scheduler.rating_for(a.score, confidence=a.confidence, hints_used=a.hints_used,
                                                         assisted=a.assisted, slow=_slow(a.item, a.duration_ms),
                                                         kind=a.item.kind))
-                scheduler.replay(db, unit)
+                if own:
+                    scheduler.replay(db, unit)
         s = db.get(StudySession, a.session_id) if a.session_id else None
         if s is not None and s.ended_at is None:
             state = dict(s.state)
@@ -315,6 +324,31 @@ def apply_rejudged_points(db: Session, path: Path) -> list[Attempt]:
     return raised
 
 
+def apply_second_marks(db: Session, path: Path) -> list[Attempt]:
+    """Past near misses take the average of their two marks ({"attempts": [{"id", "first", "second",
+    "feedback"}]}) where that's higher. One whose mark has changed since the second was made, by a dispute
+    say, is left alone. Returns the answers raised."""
+    import json
+
+    from swe_tutor.llm.grade import Outcome, averaged
+
+    if not path.exists():
+        return []
+    entries = {e["id"]: e for e in json.loads(path.read_text(encoding="utf-8")).get("attempts", [])}
+    raised = []
+    for a in db.scalars(select(Attempt).where(Attempt.id.in_(entries)).order_by(Attempt.id)):
+        entry = entries[a.id]
+        if a.disputed or a.discounted or a.score != entry["first"]:
+            continue
+        both = averaged(Outcome(a.score, "claude", a.feedback or {}), Outcome(entry["second"], "claude", entry["feedback"]))
+        if both.score > a.score:
+            a.score, a.feedback = both.score, {**(a.feedback or {}), **both.feedback}
+            flag_modified(a, "feedback")
+            raised.append(a)
+    db.flush()
+    return raised
+
+
 def count_help_again(db: Session) -> list[Attempt]:
     """Right answers that help before answering used to turn into misses (each hint cut the score by 20%,
     and asking what a word meant was a hint): their hints counted as they are now, only ever down. Returns them."""
@@ -343,10 +377,17 @@ def count_help_again(db: Session) -> list[Attempt]:
     return lost
 
 
-def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tuple[str, int]]:
+def _believed(values: dict[str, Any]) -> float:
+    return values["alpha"] / (values["alpha"] + values["beta"])
+
+
+def raise_levels(db: Session, graph: Graph, attempts: list[Attempt],
+                 before: dict[tuple[str, int], dict[str, Any]] | None = None) -> list[tuple[str, int]]:
     """The levels these answers are filed under (and those below) take the replayed belief where
     it's higher, never lower. One still missing something isn't learned by it, and one waiting for a
-    right answer on a later day still waits (award.settle). Returns the levels now learned."""
+    right answer on a later day still waits (award.settle). before: the replay from before these answers
+    changed. What it already gave (a higher belief, a wait over) came from something else, so it's left
+    out. Returns the levels now learned."""
     touched = sorted({(a.item.topic_id, lv) for a in attempts for lv in range(1, a.item.level + 1)})
     if not touched:
         return []
@@ -357,12 +398,17 @@ def raise_levels(db: Session, graph: Graph, attempts: list[Attempt]) -> list[tup
     for topic_id, level in touched:
         values = replayed.get((topic_id, level))
         row = mastery.get_or_create(db, topic_id, level)
-        if values is None or values["alpha"] / (values["alpha"] + values["beta"]) <= mastery.mean(row):
+        if values is None or _believed(values) <= mastery.mean(row):
             continue
-        was = mastery.is_mastered(row)
+        was, since = mastery.is_mastered(row), values["provisional_since"]
+        if earlier := (before or {}).get((topic_id, level)):
+            if _believed(values) <= _believed(earlier):
+                continue
+            if earlier["provisional_since"] is None:
+                since = since or row.provisional_since
         row.alpha, row.beta = values["alpha"], values["beta"]
         row.streak = max(row.streak or 0, values["streak"])
-        award.settle(db, row, was, gates.gate(graph, topic_id, level), values["provisional_since"])
+        award.settle(db, row, was, gates.gate(graph, topic_id, level), since)
         if mastery.is_mastered(row) and not was:
             learned.append((topic_id, level))
     db.flush()
@@ -418,10 +464,25 @@ def _replay_events(db: Session) -> list[tuple[datetime, int, str, Any]]:
     return events
 
 
+def _shared(db: Session) -> bool:
+    return db.get_bind().dialect.name != "sqlite"
+
+
 def replay_all(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any]]:
-    """The belief at every level your whole record earns, replayed in a savepoint that is rolled back
-    (nothing is changed). Everything goes the way it went when it happened (engine/award.py), each answer
-    held to the rules there were that day; diagnostic and test-out inferences and "New to me" too."""
+    """The belief at every level your whole record earns. Everything goes the way it went when it happened
+    (engine/award.py), each answer held to the rules there were that day; diagnostic and test-out inferences
+    and "New to me" too. Nothing is changed. The shared database's is replayed on a copy in memory: it's
+    thousands of small queries, each a trip across the network there (13 minutes in all, for 1,350 answers)."""
+    if not _shared(db):
+        return _replay(db, graph)
+    from swe_tutor.db.copy import in_memory
+
+    with in_memory(db) as copy:
+        return _replay(copy, graph)
+
+
+def _replay(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any]]:
+    """replay_all, in a savepoint that is rolled back."""
     from swe_tutor.engine import interview, leetcode
     from swe_tutor.engine.session import TESTOUT_QUESTIONS, credit_build
 
@@ -504,13 +565,15 @@ def _backup(db_path: Path) -> Path:
     return target
 
 
-def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) -> list[tuple[str, int]]:
+def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None,
+             second_marks: Path | None = None) -> list[tuple[str, int]]:
     """Bring past answers up to the current rules, once per RESCORE_VERSION (after a backup).
-    rejudged: the re-judged points file (default data/rejudged-points.json)."""
+    rejudged: the re-judged points file (default data/rejudged-points.json); second_marks: past near
+    misses' second marks (default data/second-marks.json)."""
     done = get_setting(db, "rescore_version") or 0
     if done >= RESCORE_VERSION:
         return []
-    if db_path is not None and (db_path.exists() or db.get_bind().dialect.name != "sqlite"):
+    if db_path is not None and (db_path.exists() or _shared(db)):
         log.info("backed up the database to %s before re-scoring", _backup(db_path))
     if done < 2:
         discounted, retired = discount_retired_kinds(db, load_graph(db))
@@ -564,5 +627,17 @@ def run_once(db: Session, db_path: Path | None, rejudged: Path | None = None) ->
         credited += [lv for lv in learned if lv not in credited]
         log.info("counted %d right answers again that help had turned into misses: %d levels now learned: %s",
                  len(helped), len(learned), learned)
+    if done < 12:
+        from swe_tutor.config import get_settings
+
+        marks = second_marks or get_settings().data_dir / SECOND_MARKS_FILE
+        graph = load_graph(db)
+        before = replay_all(db, graph) if marks.exists() else {}
+        raised = apply_second_marks(db, marks)
+        undo_miss_effects(db, [a for a in raised if a.score >= mastery.CORRECT_SCORE])
+        learned = raise_levels(db, graph, raised, before)
+        credited += [lv for lv in learned if lv not in credited]
+        log.info("raised %d past near misses to the average of two marks (%d now right): %d levels now learned: %s",
+                 len(raised), sum(a.score >= mastery.CORRECT_SCORE for a in raised), len(learned), learned)
     set_setting(db, "rescore_version", RESCORE_VERSION)
     return credited

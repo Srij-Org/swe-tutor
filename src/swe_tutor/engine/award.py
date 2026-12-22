@@ -311,10 +311,11 @@ def settle(
     learned_as: str = "learned",
 ) -> None:
     """After a belief is put right in place (a mark changed later, a replay adopted) rather than moved by an
-    answer. A level that wasn't learned (`was`) stays short of the line while it's missing something, and
-    one waiting for a later day still waits. What changed goes in its history, and its reviews follow."""
+    answer. A level that wasn't learned (`was`) stays short of the line while it's missing something. One
+    already waiting for a later day was let through when it crossed, so it isn't asked again: it still
+    waits. What changed goes in its history, and its reviews follow."""
     if not was:
-        if needs.missing(row):
+        if row.provisional_since is None and needs.missing(row):
             mastery.hold_below_line(row)
         row.provisional_since = waiting_since if mastery.above_line(row) else None
     now = mastery.is_mastered(row)

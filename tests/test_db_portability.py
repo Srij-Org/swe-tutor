@@ -129,6 +129,25 @@ def test_snapshot_is_a_database_the_app_can_start_from(tmp_path):
     assert not list((tmp_path / "backups").glob("*.partial"))
 
 
+def test_a_copy_in_memory_has_unsaved_changes_and_leaves_the_database_alone(tmp_path):
+    from sqlalchemy.orm import Session
+
+    from swe_tutor.db.copy import in_memory
+    from swe_tutor.db.models import Attempt, Setting
+
+    src = _sqlite(tmp_path / "a.db")
+    _seed(src)
+    with Session(src) as db:
+        db.add(Setting(key="unsaved", value=1))
+        with in_memory(db) as copy:
+            assert copy.get(Setting, "unsaved").value == 1
+            attempt = copy.scalars(select(Attempt)).one()
+            assert attempt.item.prompt == "Why?" and attempt.feedback == {"verdict": "partially_correct"}
+            attempt.score = 0.0
+            copy.commit()
+        assert db.scalars(select(Attempt.score)).one() == 0.75
+
+
 def test_snapshots_keep_two_weeks_and_six_month_starts(tmp_path):
     from swe_tutor.db.snapshot import prune
 
