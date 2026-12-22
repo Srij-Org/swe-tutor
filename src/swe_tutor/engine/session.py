@@ -1506,6 +1506,8 @@ def _topic_payload(graph: Graph, topic_id: str) -> dict[str, Any]:
 
 def shuffled_lines(item: Item) -> list[str]:
     lines = list(item.data.get("lines", []))
+    if item.kind == "parsons":
+        lines = code_runner.without_blank_lines(lines)  # questions from before they were left out
     rng = random.Random(item.id)
     shuffled = lines[:]
     rng.shuffle(shuffled)
