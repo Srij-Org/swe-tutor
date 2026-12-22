@@ -14,8 +14,7 @@ const KIND_ICON: Record<string, typeof FileText> = {
   leetcode: Code2,
 }
 
-
-const STATUSES: Resource['status'][] = ['todo', 'doing', 'done', 'skipped']
+const STATUSES: [Resource['status'], string][] = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['skipped', 'Skipped']]
 
 export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange: () => void; showTopic?: boolean }) {
   const [busy, setBusy] = useState(false)
@@ -98,9 +97,9 @@ export function ResourceRow({ r, onChange, showTopic }: { r: Resource; onChange:
             className="field px-2 py-1 text-xs"
             aria-label="Status"
           >
-            {STATUSES.map((s) => (
+            {STATUSES.map(([s, name]) => (
               <option key={s} value={s}>
-                {s}
+                {name}
               </option>
             ))}
           </select>

@@ -1,7 +1,7 @@
 // The subject you're in: each subject is its own space, with its own sessions, Today, Map, Progress,
 // Plan and settings. The choice lives in subjectStore.ts (sent with every request); these hooks give
 // pages the subject itself, and switching reloads the app into another.
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { api, type SubjectInfo, type SubjectsData } from './api'
@@ -36,6 +36,33 @@ export function useSwitchSubject() {
     },
     [qc, navigate],
   )
+}
+
+type Switch = { id: string; active: boolean }
+
+/** Switching subjects on and off (Welcome, Settings). `isOn` is what you've pressed, at once. The server
+ * takes one switch at a time, since each changes the list the one before left. */
+export function useSubjectSwitch() {
+  const qc = useQueryClient()
+  const change = useMutation({
+    mutationKey: ['subject-switch'],
+    scope: { id: 'subject-switch' },
+    meta: { inline: true },
+    mutationFn: ({ id, active }: Switch) => api.put(`/subjects/${id}`, { active }),
+    onSuccess: (_saved, { id, active }) => {
+      if (active && !currentSubject()) setCurrentSubject(id) // you start in the first you choose
+      return qc.invalidateQueries()
+    },
+  })
+  const pressed = useMutationState({
+    filters: { mutationKey: ['subject-switch'], status: 'pending' },
+    select: (m) => m.state.variables as Switch,
+  })
+  return {
+    isOn: (s: SubjectInfo) => pressed.findLast((p) => p.id === s.id)?.active ?? s.active,
+    set: (id: string, active: boolean) => change.mutate({ id, active }),
+    error: change.error,
+  }
 }
 
 /** Pages that work before you've chosen a subject: setting up, and reading how it works. */

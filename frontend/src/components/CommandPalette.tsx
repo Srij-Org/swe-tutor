@@ -10,7 +10,7 @@ import { goalText } from '../customSession'
 import { savedLength } from '../sessionLength'
 import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
-import { useFocusTrap, useRestoreFocus } from '../focus'
+import { typing, useDismiss, useFocusTrap, useRestoreFocus, useResults } from '../focus'
 import { islandError } from './Island'
 import { NAV, TAB_PAGES, useFeatures } from './nav'
 import { LevelDots } from './ui'
@@ -23,9 +23,12 @@ const STATE_DOT: Record<GraphTopic['state'], string> = {
   locked: 'border border-dashed border-muted bg-transparent',
 }
 
+const GROUPS = ['Actions', 'Pages', 'Topics'] as const
+const NOTE = 'px-3 py-6 text-center text-sm text-muted'
+
 type Entry = {
   id: string
-  group: 'Actions' | 'Pages' | 'Topics'
+  group: (typeof GROUPS)[number]
   label: string
   hint?: string
   icon?: ComponentType<{ className?: string }>
@@ -69,12 +72,11 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (o: 
 function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
   const [starting, setStarting] = useState(false)
-  const list = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
   useRestoreFocus()
   useFocusTrap(dialog)
+  useDismiss(dialog, true, () => setOpen(false))
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const today = useQuery({ queryKey: ['pulse'], queryFn: () => api.get<Pulse>('/pulse') })
 
@@ -87,27 +89,29 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
       navigate(to)
     }
     const openSession = today.data?.open_session
-    const all: Entry[] = [
-      openSession
-        ? { id: 'resume', group: 'Actions', label: 'Resume your session', hint: openSession.goal ? goalText(openSession.goal) : `step ${openSession.done + 1} of ~${openSession.total}`, icon: Play, run: go(`/session/${openSession.id}`) }
-        : {
-            id: 'start',
-            group: 'Actions',
-            label: "Start today's session",
-            icon: Play,
-            run: async () => {
-              setStarting(true)
-              try {
-                const r = await api.post<{ session_id: number }>('/sessions/daily', { minutes: savedLength() })
-                setOpen(false)
-                navigate(`/session/${r.session_id}`)
-              } catch (e) {
-                islandError(e)
-              } finally {
-                setStarting(false)
-              }
-            },
+    const session: Entry = openSession
+      ? { id: 'resume', group: 'Actions', label: 'Resume your session', hint: openSession.goal ? goalText(openSession.goal) : `step ${openSession.done + 1} of ~${openSession.total}`, icon: Play, run: go(`/session/${openSession.id}`) }
+      : {
+          id: 'start',
+          group: 'Actions',
+          label: "Start today's session",
+          icon: Play,
+          run: async () => {
+            if (starting) return
+            setStarting(true)
+            try {
+              const r = await api.post<{ session_id: number }>('/sessions/daily', { minutes: savedLength() })
+              setOpen(false)
+              navigate(`/session/${r.session_id}`)
+            } catch (e) {
+              islandError(e)
+            } finally {
+              setStarting(false)
+            }
           },
+        }
+    const all: Entry[] = [
+      ...(today.data ? [session] : []), // not before it's known whether one is open: starting one ends it
       { id: 'study', group: 'Actions', label: 'Study something specific…', hint: 'topics or a track, and their prerequisites', icon: Crosshair, run: go('/study') },
       // Each subject is its own space: going into another is an action here too.
       ...subjects
@@ -132,46 +136,26 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
 
     const q = query.trim().toLowerCase()
     if (!q) return all.filter((e) => e.group !== 'Topics' || e.topic?.state === 'frontier').slice(0, 20)
-    const order = { Actions: 0, Pages: 1, Topics: 2 }
     return all
       .map((e) => ({ e, s: score(e.label, q) ?? (e.hint ? (score(e.hint, q) ?? -Infinity) - 600 : -Infinity) }))
       .filter((x) => x.s > -Infinity)
-      .sort((a, b) => order[a.e.group] - order[b.e.group] || b.s - a.s)
+      .sort((a, b) => GROUPS.indexOf(a.e.group) - GROUPS.indexOf(b.e.group) || b.s - a.s)
       .slice(0, 40)
       .map((x) => x.e)
-  }, [graph.data, today.data, query, navigate, setOpen, shows, subjects, subject?.id, switchTo])
-
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [active])
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setActive((a) => Math.min(entries.length - 1, a + 1))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setActive((a) => Math.max(0, a - 1))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      entries[active]?.run()
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      setOpen(false)
-    }
-  }
+  }, [graph.data, today.data, query, navigate, setOpen, shows, subjects, subject?.id, switchTo, starting])
+  const results = useResults(entries.length, (i) => entries[i].run())
 
   // No opening animation, and the highlight moves instantly: you open this from the keyboard many
   // times a day, and anything animated there reads as lag (Raycast opens the same way).
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onMouseDown={() => setOpen(false)}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]">
       <div
         ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-label="Jump to"
         className="w-full max-w-xl overflow-hidden surface rounded-2xl border border-border shadow-lift"
-        onMouseDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => !typing(e.target) && e.preventDefault()} // the keyboard stays in the field
       >
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="h-4 w-4 shrink-0 text-muted" />
@@ -180,52 +164,75 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
-              setActive(0)
+              results.restart()
             }}
-            onKeyDown={onKeyDown}
+            {...results.field}
             placeholder="Jump to a page or topic…"
             aria-label="Search pages and topics"
             className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted"
           />
           <kbd>Esc</kbd>
         </div>
-        <div ref={list} className="max-h-[50vh] overflow-y-auto p-2">
-          {entries.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">Nothing matches “{query}”.</p>}
-          {entries.map((e, i) => {
-            const Icon = e.icon
-            const header = i === 0 || entries[i - 1].group !== e.group
-            return (
-              <div key={e.id}>
-                {header && (
-                  <p className="px-3 pt-2 pb-1 text-label font-medium tracking-wide text-muted uppercase">
-                    {e.group === 'Topics' && !query.trim() ? 'Ready to learn now' : e.group}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  data-index={i}
-                  onMouseMove={() => setActive(i)}
-                  onClick={e.run}
-                  className={clsx(
-                    'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm',
-                    i === active ? 'bg-accent-soft text-accent' : 'text-text',
-                  )}
-                >
-                  {Icon ? (
-                    <Icon className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <span className={clsx('mx-1 h-2 w-2 shrink-0 rounded-full', e.topic && STATE_DOT[e.topic.state])} />
-                  )}
-                  <span className="min-w-0 flex-1 truncate">
-                    {e.label}
-                    {e.hint && <span className="ml-2 text-xs text-muted">{e.hint}</span>}
-                  </span>
-                  {e.topic && <LevelDots edge={e.topic.edge} target={e.topic.target} />}
-                  {i === active && (e.id === 'start' && starting ? <span className="text-xs">Starting…</span> : <CornerDownLeft className="h-3.5 w-3.5 shrink-0" />)}
-                </button>
-              </div>
-            )
-          })}
+        <div className="max-h-[50vh] overflow-y-auto p-2">
+          {entries.length > 0 && (
+            <div {...results.list} aria-label="Pages and topics">
+              {GROUPS.map((group) => {
+                const first = entries.findIndex((e) => e.group === group)
+                const name = group === 'Topics' && !query.trim() ? 'Ready to learn now' : group
+                return (
+                  first >= 0 && (
+                    <div key={group} role="group" aria-label={name}>
+                      <p aria-hidden className="px-3 pt-2 pb-1 text-label font-medium tracking-wide text-muted uppercase">
+                        {name}
+                      </p>
+                      {entries
+                        .filter((e) => e.group === group)
+                        .map((e, n) => {
+                          const Icon = e.icon
+                          const marked = first + n === results.marked
+                          return (
+                            <div
+                              key={e.id}
+                              {...results.row(first + n)}
+                              className={clsx(
+                                'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm',
+                                marked ? 'bg-accent-soft text-accent' : 'text-text',
+                              )}
+                            >
+                              {Icon ? (
+                                <Icon className="h-4 w-4 shrink-0" />
+                              ) : (
+                                <span className={clsx('mx-1 h-2 w-2 shrink-0 rounded-full', e.topic && STATE_DOT[e.topic.state])} />
+                              )}
+                              <span className="min-w-0 flex-1 truncate">
+                                {e.label}
+                                {e.hint && <span className="ml-2 text-xs text-muted">{e.hint}</span>}
+                              </span>
+                              {e.topic && <LevelDots edge={e.topic.edge} target={e.topic.target} />}
+                              {marked && (e.id === 'start' && starting ? <span className="text-xs">Starting…</span> : <CornerDownLeft className="h-3.5 w-3.5 shrink-0" />)}
+                            </div>
+                          )
+                        })}
+                    </div>
+                  )
+                )
+              })}
+            </div>
+          )}
+          {graph.data ? (
+            entries.length === 0 && <p className={NOTE}>Nothing matches “{query}”.</p>
+          ) : graph.isError ? (
+            <p role="alert" className={NOTE}>
+              The topics didn’t load.{' '}
+              <button type="button" onClick={() => graph.refetch()} className="text-accent hover:underline">
+                Try again
+              </button>
+            </p>
+          ) : (
+            <p role="status" className={NOTE}>
+              Loading topics…
+            </p>
+          )}
         </div>
         <div className="flex gap-4 border-t border-border px-4 py-2 text-label text-muted">
           <span>

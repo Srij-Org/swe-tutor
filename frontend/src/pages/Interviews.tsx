@@ -3,11 +3,12 @@
 // questions), and your CV with what today's interviews don't ask.
 // Each application's page (pages/Application.tsx) holds its profile and starts drills.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSave } from '../save'
 import { Briefcase, CheckCircle2, CircleDashed, Dumbbell, FileText, FolderInput, History, Plus, Trash2, TrendingUp, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { plural } from '../text'
-import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
+import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type GraphData, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
 import clsx from 'clsx'
 import { PageTabs } from '../components/PageTabs'
 import { MockInterview } from '../components/interviews/MockInterview'
@@ -359,13 +360,15 @@ function CV({ hasCv }: { hasCv: boolean }) {
 }
 
 function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
-  const qc = useQueryClient()
+  const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
+  const name = (id: string) => graph.data?.topics.find((t) => t.id === id)?.name
   const [label, setLabel] = useState('')
   const confirm = useTwoStep()
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: (next: Exclusion[]) => api.put<{ exclusions: Exclusion[] }>('/interviews/exclusions', { exclusions: next }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['interviews'] }),
+  const save = useSave({
+    key: ['interviews'],
+    send: (next: Exclusion[]) => api.put<{ exclusions: Exclusion[] }>('/interviews/exclusions', { exclusions: next }),
+    shown: (d: InterviewsList, next) => ({ ...d, exclusions: next }),
+    saved: (d, answer) => ({ ...d, ...answer }),
   })
   return (
     <Card className="p-5">
@@ -380,7 +383,7 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
             <div className="min-w-0 flex-1">
               <p>{e.label}</p>
               {e.unless && <p className="text-xs text-faint">Unless {e.unless}</p>}
-              {e.topic_ids.length > 0 && <p className="font-mono text-xs text-faint">{e.topic_ids.join(', ')}</p>}
+              {e.topic_ids.some(name) && <p className="text-xs text-faint">{e.topic_ids.map(name).filter(Boolean).join(', ')}</p>}
             </div>
             <Tip text={confirm.armed === e.label ? 'Click again to remove' : 'Remove (two clicks)'} focusable={false}>
               <button

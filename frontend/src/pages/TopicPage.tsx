@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
 import { kindLabel } from '../labels'
 import { api, CORRECT_SCORE, PARTLY_SCORE, type LearnerNote, type LevelNeed, type TopicDetail } from '../api'
-import { Markdown } from '../components/Markdown'
+import { INLINE, Markdown } from '../components/Markdown'
 import { NoteComposer, NotesByLevel } from '../components/notes/Notes'
 import { ResourceRow } from '../components/ResourceRow'
 import { TutorPanel, useTutor } from '../components/Tutor'
@@ -14,14 +14,12 @@ import { CLOUD } from '../mode'
 import { isDrillTrack } from '../brain/regions'
 import { MathsNotation } from '../components/math/notation'
 import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
-import { plural } from '../text'
+import { daysUntil, oneLine, plural } from '../text'
 
 function when(iso: string) {
-  const d = new Date(iso)
-  const days = Math.round((d.getTime() - Date.now()) / 86_400_000)
-  if (days <= 0) return 'due now'
-  if (days === 1) return 'tomorrow'
-  return `in ${days} days`
+  if (new Date(iso).getTime() <= Date.now()) return 'due now'
+  const days = daysUntil(iso)
+  return days === 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`
 }
 
 const NEED_TEXT: Partial<Record<LevelNeed, string>> = {
@@ -348,7 +346,7 @@ export function TopicPage() {
                 ))}
               </ul>
               <Link to="/practice/leetcode" className="mt-3 inline-block text-sm text-accent">
-                Submit solutions in the Library →
+                Submit your solutions on the LeetCode page →
               </Link>
             </Card>
           )}
@@ -364,7 +362,9 @@ export function TopicPage() {
               <ul className="mt-2 divide-y divide-border text-sm">
                 {t.attempts.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-4 py-2">
-                    <span className="truncate text-muted">{a.prompt.replace(/[`#*]/g, '')}</span>
+                    <div className="min-w-0 truncate text-muted">
+                      <Markdown className={clsx(INLINE, 'text-current! [&_strong]:text-current!')}>{oneLine(a.prompt)}</Markdown>
+                    </div>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
                       L{a.level} · {kindLabel(a.kind).toLowerCase()}
                       <Badge tone={a.score >= CORRECT_SCORE ? 'good' : a.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(a.score * 100)}%</Badge>

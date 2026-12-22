@@ -1,7 +1,7 @@
 // The phone's app (VITE_TUTOR_MODE=cloud): its tabs, signing in, its Today and its review
 // session, which has no keyboard shortcuts, tutor or Mac-only controls.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PocketToday, Step, SubjectInfo } from '../../api'
@@ -10,8 +10,11 @@ import { currentSubject, SUBJECT_HEADER, setCurrentSubject } from '../../subject
 import { expectAccessible } from '../../test/axe'
 import { item, itemStep, result } from '../../test/fixtures'
 import { SessionPage } from '../Session'
+import { StatsPage } from '../Stats'
 import { LoginPage } from './Login'
+import { MorePage } from './More'
 import { PocketTodayPage } from './PocketToday'
+import { TopicsPage } from './Topics'
 
 vi.mock('../../mode', () => ({ CLOUD: true }))
 
@@ -46,6 +49,9 @@ function open(path: string) {
           <Route element={<PhoneLayout />}>
             <Route index element={<PocketTodayPage />} />
             <Route path="/progress" element={<p>Progress page</p>} />
+            <Route path="/topics" element={<TopicsPage />} />
+            <Route path="/stats" element={<StatsPage />} />
+            <Route path="/more" element={<MorePage />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -115,6 +121,40 @@ describe('signing in', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right' } })
     fireEvent.click(screen.getByText('Sign in'))
     expect(await screen.findByText('Progress page')).toBeTruthy()
+  })
+})
+
+describe('More', () => {
+  it('leads to Stats, which says what it is and leads back, also when it fails to load', async () => {
+    routes.push([/\/settings$/, () => ({ settings: { weekly_target_minutes: 420 } })], [/\/stats$/, () => json({ detail: 'Something went wrong' }, 500)])
+    open('/more')
+    fireEvent.click(await screen.findByRole('link', { name: 'Stats' }))
+    expect(await screen.findByText('Something went wrong')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Stats' })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'More' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeTruthy()
+  })
+
+  it("says so when signing out doesn't work, and leaves you where you are", async () => {
+    routes.push([/\/settings$/, () => ({ settings: { weekly_target_minutes: 420 } })], [/\/logout$/, () => json({ detail: "The database isn't answering" }, 503)])
+    open('/more')
+    fireEvent.click(await screen.findByRole('button', { name: /Sign out of this phone/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/The database isn't answering/)
+    expect(screen.queryByLabelText('Password')).toBeNull()
+  })
+})
+
+describe('the list of topics', () => {
+  it('says whether it shows those you started or all of them', async () => {
+    const t = (id: string, name: string, edge: number) => ({ id, name, track_id: 'python', edge, target: 3, order: 0, state: edge ? 'learning' : 'locked' })
+    routes.push([/\/graph$/, () => ({ tracks: [{ id: 'python', name: 'Python', order: 0 }], topics: [t('py-loops', 'Loops', 1), t('py-gen', 'Generators', 0)], edges: [] })])
+    open('/topics')
+    expect(await screen.findByRole('button', { name: 'Started', pressed: true })).toBeTruthy()
+    expect(screen.queryByText('Generators')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'All', pressed: false }))
+    expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy()
+    expect(screen.getByText('Generators')).toBeTruthy()
+    await expectAccessible()
   })
 })
 

@@ -11,6 +11,7 @@ import { useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { useStartDrill } from '../components/today/DrillCard'
 import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
+import { localDay, plural } from '../text'
 
 const PROVENANCE_SOURCE: Record<ApplicationDetail['source'], string> = {
   imported: 'Profile imported from a file',
@@ -366,7 +367,7 @@ function Readiness({ a }: { a: ApplicationDetail }) {
             </div>
             <ProgressBar className="mt-1.5" value={r.score ?? 0} />
             <p className="mt-1 text-xs text-faint">
-              {r.answers ? `${r.answers} recent answers` : 'Not drilled yet'} · marking {['', 'gentle', 'firmer', "at the role's bar"][r.stage]}
+              {r.answers ? plural(r.answers, 'recent answer') : 'Not drilled yet'} · marking {['', 'gentle', 'firmer', "at the role's bar"][r.stage]}
               {r.depth !== null && ` · topics ${Math.round(r.depth * 100)}% of the depth asked`}
             </p>
           </li>
@@ -413,7 +414,7 @@ function Recent({ a }: { a: ApplicationDetail }) {
 /** After a real interview: what you were asked. It joins the reported questions and comes up first in drills. */
 function Debrief({ a }: { a: ApplicationDetail }) {
   const qc = useQueryClient()
-  const [heldOn, setHeldOn] = useState(() => new Date().toISOString().slice(0, 10))
+  const [heldOn, setHeldOn] = useState(() => localDay())
   const [rows, setRows] = useState<{ round: InterviewRound; text: string }[]>([{ round: 'coding', text: '' }])
   const [open, setOpen] = useState(false)
   const save = useMutation({

@@ -7,7 +7,7 @@ import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FlaskCo
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
-import { api, type CodebaseCommit, type CodebaseDetail, type CodebasePath, type CodebaseTests, type CodebaseMode, type CodeEvidence, type Provenance } from '../api'
+import { api, type CodebaseCommit, type CodebaseDetail, type CodebasePath, type CodebaseTests, type CodebaseMode, type CodebasePatch, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPrep'
@@ -15,6 +15,7 @@ import { TopUpButton } from '../components/codebase/TopUp'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
 import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
+import { useSave } from '../save'
 import { plural } from '../text'
 import { CopyLine } from './Codebases'
 
@@ -44,13 +45,14 @@ export function CodebasePage() {
   const [tab, setTab] = useState<Tab>('overview')
   const repo = useQuery({ queryKey: ['codebase', slug], queryFn: () => api.get<CodebaseDetail>(`/codebases/${slug}`) })
   useTitle(repo.data?.name)
-  const patch = useMutation({
-    meta: { inline: true },
-    mutationFn: (body: Record<string, unknown>) => api.patch<CodebaseDetail>(`/codebases/${slug}`, body),
-    onSuccess: (d) => {
-      qc.setQueryData(['codebase', slug], d)
-      qc.invalidateQueries({ queryKey: ['codebases'] })
-    },
+  const patch = useSave({
+    key: ['codebase', slug],
+    send: (change: CodebasePatch) => api.patch<CodebaseDetail>(`/codebases/${slug}`, change),
+    shown: (d: CodebaseDetail, { prep_tasks: tasks = d.prep.tasks, skeptical = d.prep.skeptical, ...change }) => ({
+      ...d, ...change, prep: { ...d.prep, tasks, skeptical },
+    }),
+    saved: (_, answer) => answer,
+    affects: [['codebases']],
   })
   const study = useMutation({
     meta: { inline: true },

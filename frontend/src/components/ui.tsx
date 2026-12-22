@@ -322,7 +322,8 @@ export function scramble(text: string, t: number, rand = Math.random): string {
 }
 
 /** A title that resolves out of code glyphs once, left to right, when it first appears (~0.4s). The
- * real text holds the space and is what screen readers and tests see; the glyphs are drawn over it.
+ * real text holds the space and is what screen readers and tests see; the glyphs are drawn over it and
+ * kept inside it (wide ones would wrap where the text doesn't).
  * Off under Reduce motion or Fewer animations. */
 export function DecodeTitle({ text, className }: { text: string; className?: string }) {
   const [shown, setShown] = useState<string | null>(() => (motionAllowed() ? scramble(text, 0) : null))
@@ -350,7 +351,7 @@ export function DecodeTitle({ text, className }: { text: string; className?: str
     <span className={clsx('relative inline-block', className)}>
       <span className={clsx(shown !== null && 'invisible')}>{text}</span>
       {shown !== null && (
-        <span aria-hidden className="absolute inset-0">
+        <span aria-hidden className="absolute inset-0 overflow-hidden">
           {shown}
         </span>
       )}

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isNew, type TopicDetail } from '../api'
 import { AddedTopics } from './Plan'
 import { nextLevelText, TopicPage } from './TopicPage'
@@ -109,6 +109,34 @@ describe('a locked topic', () => {
     fireEvent.click(within(organise).getByRole('button', { name: /Make it a goal/ }))
     expect(await screen.findByRole('button', { name: /Your goal/ })).toBeTruthy()
     expect(screen.getByText(/Your goal: daily sessions take these first/)).toBeTruthy()
+  })
+})
+
+describe("a topic's reviews and history", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('says "due now" only once a review is due, and counts days by the calendar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 28, 9) })
+    const at = (...when: [number, number]) => new Date(2026, 9, ...when).toISOString()
+    const due = [at(28, 8), at(28, 20), at(29, 7), at(31, 23), null]
+    routes.push([/\/topics\/sys-roofline$/, () => detail({ levels: detail().levels.map((l, i) => ({ ...l, p: 0.9, status: 'mastered', next_review: due[i] })) })])
+    show(<TopicPage />, '/topic/sys-roofline')
+    await screen.findByRole('heading', { name: 'The roofline model' })
+    const says = [...document.body.textContent!.matchAll(/review (due now|later today|tomorrow|in \d+ days)/g)].map((m) => m[1])
+    expect(says).toEqual(['due now', 'later today', 'tomorrow', 'in 3 days'])
+  })
+
+  it("draws a past question's maths and code words, on one line", async () => {
+    routes.push([/\/topics\/sys-roofline$/, () => detail({ attempts: [{
+      id: 1, created_at: '2026-10-28T09:00:00', kind: 'short', level: 2, score: 1, context: 'review', verdict: 'correct',
+      prompt: 'Where is $\\nabla f = 0$ in `loss`?\n\n```python\nloss = 1\n```',
+    }] })])
+    show(<TopicPage />, '/topic/sys-roofline')
+    const row = (await screen.findByText('loss')).closest('li')!
+    expect(row.querySelector('code')!.textContent).toBe('loss')
+    expect(row.querySelector('.katex')).toBeTruthy()
+    expect(row.querySelector('pre')).toBeNull() // no code block in a list
+    expect(row.textContent).not.toContain('$')
   })
 })
 

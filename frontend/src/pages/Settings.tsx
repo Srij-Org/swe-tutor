@@ -208,7 +208,7 @@ export function SettingsPage() {
           <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
           <div className="mt-3 grid gap-2">
             {PURPOSES.map(([key, label]) => (
-              <div key={key} className="flex items-center justify-between gap-4 text-sm">
+              <label key={key} className="flex items-center justify-between gap-4 text-sm">
                 <span>{label}</span>
                 <select
                   value={draft.models[key]}
@@ -221,7 +221,7 @@ export function SettingsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
             ))}
           </div>
         </details>
@@ -255,12 +255,12 @@ export function SettingsPage() {
 
         <label className="mt-4 block p-2 text-sm">
           <span className="font-medium">Questions written in parallel</span>
-          <input
-            type="number"
+          <NumberField
+            label="Questions written in parallel"
             min={1}
             max={8}
             value={draft.generation_concurrency}
-            onChange={(e) => setDraft({ ...draft, generation_concurrency: Number(e.target.value) })}
+            onChange={(n) => setDraft({ ...draft, generation_concurrency: n })}
             className="field ml-3 w-20 px-2 py-1"
           />
           <span className="mt-1 block text-xs text-muted">

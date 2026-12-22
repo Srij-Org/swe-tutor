@@ -235,14 +235,15 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   failure raises an island message); page-level query errors use `PageError` with `onRetry`.
 - Overlays use `Dialog` (`components/ui.tsx`), menus close with `useDismiss`; a page's shortcuts are `usePageKeys` (never
   a `keydown` listener added on each render: it misses presses) with `typing()`/`acting()`; radio groups use
-  `onRadioArrows`/`radioStop` (all `focus.ts`).
+  `onRadioArrows`/`radioStop`, and a search field with results under it `useResults` (all `focus.ts`).
+- A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count.
 - In a session, a question's keys are `useAnswerKeys`, trying an answer is `useRun`/`Ran`, and a model answer is drawn by
   `ModelAnswer` (`components/session/`), never as plain Markdown.
 - The guide (`/guide`, `guide/sections.ts`) and docs/GUIDE.md "How to use it well" say the same things
   (`tests/test_guide.py`); a learning feature worth explaining gets a section, and a `WhyLink` beside it.
 - Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a
   link styled as a button is a `LinkButton`.
-- Counts go through `plural()` (`text.ts`), question kinds through `kindLabel()` (`labels.ts`; every
+- Counts go through `plural()` (`text.ts`), today's date through `localDay()` (never `toISOString`), question kinds through `kindLabel()` (`labels.ts`; every
   `ItemKind` needs a label, `tests/test_frontend_mirrors.py`).
 - Tones are `accent | muted | good | warn | bad` only: green, amber and red mean status.
 - Hints are `Tip`s, not `title=`; small text is `text-micro`/`text-label`/`text-compact`; colours are CSS

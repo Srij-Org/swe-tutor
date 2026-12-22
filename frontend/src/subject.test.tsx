@@ -208,13 +208,26 @@ describe('Settings', () => {
 
   it("keeps this subject's colour, its own limit and switching it off together", async () => {
     setCurrentSubject('psychology')
-    const server = fakeServer([[/\/subjects$/, () => ({ subjects, drafts: [] })]])
+    const server = fakeServer([
+      [/\/subjects$/, () => ({ subjects, drafts: [] })],
+      [/\/settings$/, (body) => {
+        subjects = [subjects[0], { ...subjects[1], ...(body?.settings as Partial<SubjectInfo>) }]
+        return {}
+      }],
+    ])
     const budget = { spent: 4, budget: 100, warn: false, exceeded: false, subject: { id: 'psychology', spent: 1.25, budget: null, warn: false, exceeded: false } }
     show(<ThisSubjectCard status={{ budget } as never} limit={null} />, '/settings')
     expect(await screen.findByRole('heading', { name: 'This subject: Psychology' })).toBeTruthy()
     expect(screen.getByText('Spent $1.25 on Psychology this month.')).toBeTruthy()
+    // The colours are one Tab stop, and the arrows move between them (violet is Psychology's).
+    const violet = screen.getByRole('radio', { name: 'Violet' })
+    expect(screen.getAllByRole('radio').filter((r) => r.tabIndex === 0)).toEqual([violet])
+    violet.focus()
+    fireEvent.keyDown(violet, { key: 'ArrowRight' })
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Blue' }).getAttribute('aria-checked')).toBe('true'))
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Blue' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Teal' }))
-    await waitFor(() => expect(server.sent(/\/settings$/)).toEqual([{ settings: { accent: 'teal' } }]))
+    await waitFor(() => expect(server.sent(/\/settings$/)).toEqual([{ settings: { accent: 'blue' } }, { settings: { accent: 'teal' } }]))
     fireEvent.change(screen.getByPlaceholderText('No limit'), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save limit' }))
     await waitFor(() => expect(server.sent(/\/settings$/).at(-1)).toEqual({ settings: { subject_budget_usd: 5 } }))

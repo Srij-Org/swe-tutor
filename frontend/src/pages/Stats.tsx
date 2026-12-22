@@ -10,7 +10,7 @@ import { motionAllowed } from '../calm'
 import { axisTick, ChartBox, ChartTooltip, DataTable, GRADUATION, GRID, rampAt, shortDay } from '../components/charts'
 import { PURPOSE_LABEL } from '../labels'
 import { plural } from '../text'
-import { Card, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
+import { Card, ErrorBox, Loading, PAGE_WIDE, PageError, PageHeader, ProgressBar, SectionHeader, StatTile } from '../components/ui'
 
 
 /** The whole page (the phone), or its memory half as Progress's *Memory and calibration* tab. On the
@@ -19,7 +19,32 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' } = {}) {
   const spending = part === 'all'
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
   if (stats.isLoading) return <Loading width={PAGE_WIDE} />
-  if (stats.error) return <PageError error={stats.error} onRetry={() => stats.refetch()} />
+  const header = (
+    <PageHeader
+      icon={BarChart3}
+      title={part === 'memory' ? 'Memory and calibration' : 'Stats'}
+      back={CLOUD ? { to: '/more', label: 'More' } : undefined}
+      subtitle={
+        part === 'memory' ? (
+          'Whether your confidence matches your results, and how well reviews hold.'
+        ) : (
+          <>
+            Whether your confidence matches your results, memory and costs. For how far you've come, see{' '}
+            <Link to="/progress" className="text-accent hover:underline">Progress</Link>.
+          </>
+        )
+      }
+    />
+  )
+  if (stats.error) {
+    if (!CLOUD) return <PageError error={stats.error} onRetry={() => stats.refetch()} />
+    return (
+      <div className="py-4">
+        {header}
+        <ErrorBox error={stats.error} onRetry={() => stats.refetch()} />
+      </div>
+    )
+  }
   const s = stats.data!
   const q30 = s.activity.reduce((n, d) => n + d.questions, 0)
   const activity = s.activity.map((d) => ({ day: d.day, 'New learning': d.questions - d.reviews, Reviews: d.reviews }))
@@ -27,20 +52,7 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' } = {}) {
 
   return (
     <div className={CLOUD ? 'py-4' : PAGE_WIDE}>
-      <PageHeader
-        icon={BarChart3}
-        title={part === 'memory' ? 'Memory and calibration' : 'Stats'}
-        subtitle={
-          part === 'memory' ? (
-            'Whether your confidence matches your results, and how well reviews hold.'
-          ) : (
-            <>
-              Whether your confidence matches your results, memory and costs. For how far you've come, see{' '}
-              <Link to="/progress" className="text-accent hover:underline">Progress</Link>.
-            </>
-          )
-        }
-      />
+      {header}
 
       <div className={clsx('stagger grid grid-cols-2 gap-4', spending ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
         <StatTile icon={ListChecks} label="Questions, last 30 days" value={q30.toLocaleString()} />

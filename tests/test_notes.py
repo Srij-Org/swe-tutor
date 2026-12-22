@@ -51,6 +51,48 @@ def test_a_note_is_checked_and_listed_by_level(db, graph, fake_llm):
     assert "pwd prints where I am" in generate.retest_request(db, graph, a)[0]
 
 
+def test_a_note_says_whether_its_check_is_coming(db, graph, fake_llm):
+    note = learner_notes.create(db, "tool-shell", 1, "pwd prints where I am")
+    db.commit()
+    learner_notes.check_later(note.id)
+    assert learner_notes.as_dict(db, note)["checking"]
+    preparer.clear()  # as with no API key or no credits: what's queued is dropped, and nothing tries again
+    assert learner_notes.as_dict(db, note)["check"] is None and not learner_notes.as_dict(db, note)["checking"]
+    learner_notes.check_now(db, note)
+    checked = learner_notes.as_dict(db, note)
+    assert checked["check"]["ok"] and not checked["checking"]
+
+
+def test_checking_now_takes_over_the_queued_check(db, graph, fake_llm):
+    note = learner_notes.create(db, "tool-shell", 1, "pwd prints where I am")
+    db.commit()
+    learner_notes.check_later(note.id)
+    learner_notes.check_now(db, note)
+    preparer.drain()
+    assert fake_llm.count(("note_check",)) == 1  # paid for once
+
+
+def test_a_note_edited_while_it_is_checked_is_checked_again(db, graph, fake_llm, monkeypatch):
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.llm.client import llm
+
+    note = learner_notes.create(db, "tool-shell", 1, "WRONG: pwd prints my name")
+    db.commit()
+    first = llm.structured
+
+    def while_you_edit(*a, **kw):
+        out = first(*a, **kw)
+        if fake_llm.count(("note_check",)) == 1:
+            with session_scope() as other:
+                learner_notes.update(other, other.get(LearnerNote, note.id), text="pwd prints where I am")
+        return out
+
+    monkeypatch.setattr(llm, "structured", while_you_edit)
+    learner_notes.check(note.id)
+    db.refresh(note)
+    assert note.check["ok"]  # the check is of the words it says now
+
+
 def test_your_note_comes_back_after_you_answer_and_peeking_counts_as_a_hint(db, graph, fake_llm):
     mastery.infer_known(db, "py-running-code", 1)
     learner_notes.create(db, "py-running-code", 1, "print shows output; a script runs top to bottom")

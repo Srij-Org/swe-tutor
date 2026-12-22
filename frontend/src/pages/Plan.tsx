@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, CalendarClock, FlaskConical, Layers, PauseCircle, Target, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, MAX_DEEP_TRACKS, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
 import { isRepoTrack } from '../brain/regions'
@@ -60,19 +60,19 @@ export function StudyRhythmCard({ target, time }: { target: number; time: string
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
           Weekly study target (minutes)
-          <input
-            type="number"
+          <NumberField
+            label="Weekly study target (minutes)"
             min={30}
             step={30}
             className="field w-24 px-2 py-1"
             value={minutes}
-            onChange={(e) => {
-              setMinutes(Number(e.target.value))
+            onChange={(n) => {
+              setMinutes(n)
               saveTarget.reset() // "Saved" was about the last value
             }}
           />
         </label>
-        <Button size="sm" onClick={() => saveTarget.mutate()} loading={saveTarget.isPending} disabled={minutes === target || minutes < 30}>
+        <Button size="sm" onClick={() => saveTarget.mutate()} loading={saveTarget.isPending} disabled={minutes === target}>
           Save target
         </Button>
         {saveTarget.isSuccess && <span className="text-good">Saved</span>}
@@ -127,19 +127,33 @@ type Proposal = {
   }[]
 }
 
+export type AboutYou = { learner_profile: string; strong_tracks: string[] }
+
 /** Who's learning: in your own words, and the tracks you already know well. Lessons, questions,
- * grading and the tutor all read the first; the second has those tracks' lessons start with a try. */
-export function AboutYouCard({ profile, strong, title = 'About you' }: { profile: string; strong: string[]; title?: string }) {
+ * grading and the tutor all read the first; the second has those tracks' lessons start with a try.
+ * `onEdit` hears what's written and not saved yet (null once it is), for a page whose own button
+ * takes you away. */
+export function AboutYouCard({ profile, strong, title = 'About you', onEdit }: {
+  profile: string
+  strong: string[]
+  title?: string
+  onEdit?: (unsaved: AboutYou | null) => void
+}) {
   const qc = useQueryClient()
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const [text, setText] = useState(profile)
   const [tracks, setTracks] = useState<string[]>(strong)
-  const changed = text !== profile || tracks.join() !== strong.join()
+  // As it would be saved: a space at the end, or a track taken out and put back, is no change.
+  const changed = text.trim() !== profile.trim() || tracks.toSorted().join() !== strong.toSorted().join()
   const save = useMutation({
     meta: { inline: true },
     mutationFn: () => api.put('/settings', { settings: { learner_profile: text.trim(), strong_tracks: tracks } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
   })
+  useEffect(() => {
+    onEdit?.(changed ? { learner_profile: text.trim(), strong_tracks: tracks } : null)
+    return () => onEdit?.(null)
+  }, [onEdit, changed, text, tracks])
   const toggle = (id: string) => setTracks((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]))
   return (
     <Card>

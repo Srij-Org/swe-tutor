@@ -91,6 +91,16 @@ describe('the Plan page', () => {
     expect(screen.queryByText('Saved')).toBeNull()
   })
 
+  it('lets you clear the weekly target to type a new one', async () => {
+    wrap(<PlanPage />)
+    const target = (await screen.findByLabelText(/Weekly study target/)) as HTMLInputElement
+    fireEvent.change(target, { target: { value: '' } })
+    expect(target.value).toBe('') // not 0, which then reads 0450
+    fireEvent.change(target, { target: { value: '450' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save target' }))
+    await waitFor(() => expect(puts).toEqual([{ settings: { weekly_target_minutes: 450 } }]))
+  })
+
   it('saves the reminder time and offers the calendar file', async () => {
     wrap(<PlanPage />)
     const calendar = await screen.findByRole('link', { name: 'Add to Calendar' })
@@ -112,5 +122,13 @@ describe('About you', () => {
     fireEvent.click(await screen.findByText('Maths for ML'))
     fireEvent.click(save)
     await waitFor(() => expect(puts).toEqual([{ settings: { learner_profile: 'Strong maths, new to code.', strong_tracks: ['maths'] } }]))
+  })
+
+  it('counts a space at the end, or a track put back, as no change', async () => {
+    wrap(<AboutYouCard profile="Some Python." strong={['maths', 'python']} />)
+    const save = screen.getByText('Save about you').closest('button')!
+    fireEvent.change(screen.getByLabelText('About you'), { target: { value: 'Some Python. ' } })
+    for (let press = 0; press < 2; press++) fireEvent.click(await screen.findByText('Maths for ML'))
+    expect(save.disabled).toBe(true) // so it can say Saved once it is
   })
 })

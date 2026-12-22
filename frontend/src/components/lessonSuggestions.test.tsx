@@ -1,7 +1,7 @@
 // Lessons worth building: a fresh review is read for them by itself, an older one when you ask, and
 // each can be dismissed and brought back. Plan lists the open ones.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LessonSuggestion } from '../api'
@@ -18,13 +18,19 @@ const suggestion = (extra: Partial<LessonSuggestion> = {}): LessonSuggestion => 
 let list: LessonSuggestion[]
 let posts: { url: string; body: unknown }[]
 let fail: boolean
+let features: string[]
+const asked: string[] = []
 
 beforeEach(() => {
+  features = ['projects']
+  asked.length = 0
   list = [suggestion()]
   posts = []
   fail = false
   setCurrentSubject('swe')
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    asked.push(url)
+    if (url.endsWith('/status') && init?.method !== 'POST') return new Response(JSON.stringify({ features }), { headers: { 'Content-Type': 'application/json' } })
     if (init?.method === 'POST') {
       const body = init.body ? JSON.parse(String(init.body)) : undefined
       posts.push({ url, body })
@@ -162,10 +168,17 @@ describe('on Plan', () => {
     await expectAccessible()
   })
 
-  it('is only for software engineering', async () => {
+  it("shows where there are projects, whichever subject that is, and asks for nothing elsewhere", async () => {
     setCurrentSubject('psy')
     show(<LessonSuggestionsCard />)
+    expect(await screen.findByText('Lessons worth building')).toBeTruthy()
+    cleanup()
+    features = []
+    asked.length = 0
+    show(<LessonSuggestionsCard />)
+    await waitFor(() => expect(asked).toContain('/api/status'))
     await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByText('Lessons worth building')).toBeNull()
+    expect(asked).not.toContain('/api/lesson-suggestions')
   })
 })

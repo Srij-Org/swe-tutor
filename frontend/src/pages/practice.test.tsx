@@ -107,6 +107,32 @@ describe('the Library', () => {
     expect(screen.getByText('Already read this').closest('details')).not.toBeNull()
     expect(screen.getByText('Done or skipped (1)')).toBeTruthy()
   })
+
+  it('says which filter emptied the shelf, with a way past it', async () => {
+    resources = [resource(1, 'Generators in 10 minutes', 10), resource(2, 'Iterators, the long video', 45, 'todo', 'video')]
+    show('/practice/library')
+    await screen.findByText('Generators in 10 minutes')
+    fireEvent.click(screen.getByRole('button', { name: 'video' }))
+    expect(screen.queryByText(/Find resources/)).toBeNull() // there is one: it's an article
+    fireEvent.click(screen.getByRole('button', { name: 'Show every kind' }))
+    expect(screen.getByText('Generators in 10 minutes')).toBeTruthy()
+  })
+
+  it('says when "Studying now" hides everything of this length, and shows the rest', async () => {
+    resources = [{ ...resource(1, 'Generators in 10 minutes', 10), current: false }]
+    show('/practice/library')
+    fireEvent.click(await screen.findByRole('button', { name: 'Show everything' }))
+    expect(screen.getByText('Generators in 10 minutes')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /Deep dives/ }))
+    expect(screen.queryByRole('button', { name: /^Show/ })).toBeNull() // no filter to blame
+    expect(screen.getByText('No long resources here.')).toBeTruthy()
+  })
+
+  it('names where you are with a resource in words', async () => {
+    show('/practice/library')
+    const status = (await screen.findByRole('combobox', { name: 'Status' })) as HTMLSelectElement
+    expect([...status.options].map((o) => o.text)).toEqual(['To do', 'In progress', 'Done', 'Skipped'])
+  })
 })
 
 describe('LeetCode', () => {

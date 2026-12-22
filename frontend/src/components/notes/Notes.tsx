@@ -1,7 +1,7 @@
 // Notes in your own words: written after a mistake (prompted by the points you missed),
 // checked by Claude for accuracy, and shown back next to lessons and after you answer.
 
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, CheckCircle2, NotebookPen, Pencil, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
@@ -17,19 +17,37 @@ function words(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length
 }
 
-/** Polls a note until Claude's check is in (a few seconds), then stops. */
+/** A note as it came with its page, asked for again only while Claude's check is on its way (a few
+ * seconds). */
 function useNote(initial: LearnerNote) {
   return useQuery({
     queryKey: ['note', initial.id],
     queryFn: () => api.get<LearnerNote>(`/notes/${initial.id}`),
     initialData: initial,
-    refetchInterval: (q) => (q.state.data?.check ? false : 2000),
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data?.checking ? 2000 : false),
   })
 }
 
-/** ✓, or what's off: a wrong point in your own words would stick, so it's flagged. */
-export function NoteCheckLine({ note }: { note: LearnerNote }) {
-  if (!note.check) return <p className="text-xs text-muted">Checking…</p>
+/** ✓, or what's off: a wrong point in your own words would stick, so it's flagged. A check that never
+ * ran says so, and `editable` offers it. */
+function NoteCheckLine({ note, editable }: { note: LearnerNote; editable: boolean }) {
+  const qc = useQueryClient()
+  const check = useMutation({
+    mutationFn: () => api.post<LearnerNote>(`/notes/${note.id}/check`),
+    onSuccess: (checked) => qc.setQueryData(['note', note.id], checked),
+    meta: { inline: true },
+  })
+  if (!note.check)
+    return note.checking || check.isPending ? (
+      <p className="text-xs text-muted">Checking…</p>
+    ) : (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        <span>Not checked yet</span>
+        {editable && <button className="hover:text-accent" onClick={() => check.mutate()}>Check it</button>}
+        {check.error && <span role="alert" className="text-bad">{errorText(check.error)}</span>}
+      </div>
+    )
   if (note.check.ok)
     return (
       <p className="inline-flex items-center gap-1 text-xs text-good">
@@ -44,18 +62,33 @@ export function NoteCheckLine({ note }: { note: LearnerNote }) {
   )
 }
 
-/** One note: your words, its level and date, the check, and edit / archive. */
+/** One note: your words, its level and date, the check, and edit / archive (which the card then says,
+ * with a way back while it's on screen). */
 export function NoteCard({ note: initial, topic, editable = true }: { note: LearnerNote; topic?: { id: string; track_id: string }; editable?: boolean }) {
   const qc = useQueryClient()
   const note = useNote(initial).data
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(note.text)
-  const save = async (body: { text?: string; archived?: boolean }) => {
-    const updated = await api.patch<LearnerNote>(`/notes/${note.id}`, body)
-    qc.setQueryData(['note', note.id], updated)
-    qc.invalidateQueries({ queryKey: ['notes', note.topic_id] })
-    setEditing(false)
-  }
+  const save = useMutation({
+    mutationFn: (body: { text?: string; archived?: boolean }) => api.patch<LearnerNote>(`/notes/${note.id}`, body),
+    onSuccess: (updated, body) => {
+      qc.setQueryData(['note', note.id], updated)
+      if (body.text !== undefined) void qc.invalidateQueries({ queryKey: ['notes', note.topic_id] })
+      setEditing(false)
+    },
+    meta: { inline: true },
+  })
+  const failed = save.error && <p role="alert" className="text-sm text-bad">{errorText(save.error)}</p>
+  if (note.archived)
+    return (
+      <div className="space-y-2 rounded-lg border border-border p-3 text-sm text-muted">
+        <p>
+          Archived: this note won't come up again.{' '}
+          <button className="text-accent hover:underline" onClick={() => save.mutate({ archived: false })}>Put it back</button>
+        </p>
+        {failed}
+      </div>
+    )
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       {editing ? (
@@ -63,14 +96,15 @@ export function NoteCard({ note: initial, topic, editable = true }: { note: Lear
           <MathTextarea value={text} onChange={setText} topic={topic} compact rows={3}
             className="w-full rounded-md border border-border bg-surface p-2 pr-9 text-sm outline-none focus:border-accent" />
           <div className="flex gap-2">
-            <Button size="sm" variant="primary" onClick={() => save({ text })} disabled={!text.trim()}>Save</Button>
+            <Button size="sm" variant="primary" onClick={() => save.mutate({ text })} loading={save.isPending} disabled={!text.trim()}>Save</Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </>
       ) : (
         <Markdown className="prose-sm!">{note.text}</Markdown>
       )}
-      <NoteCheckLine note={note} />
+      {failed}
+      <NoteCheckLine note={note} editable={editable} />
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
         <span>
           L{note.level} {LEVEL_NAMES[note.level]} · {new Date(note.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
@@ -78,11 +112,18 @@ export function NoteCard({ note: initial, topic, editable = true }: { note: Lear
         </span>
         {editable && !editing && (
           <>
-            <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => setEditing(true)}>
+            <button
+              className="inline-flex items-center gap-1 hover:text-accent"
+              onClick={() => {
+                save.reset()
+                setText(note.text)
+                setEditing(true)
+              }}
+            >
               <Pencil className="h-3 w-3" /> Edit
             </button>
             <Tip text="Hide it: you don't need it any more" focusable={false}>
-              <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save({ archived: true })}>
+              <button className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save.mutate({ archived: true })}>
                 <Archive className="h-3 w-3" /> Archive
               </button>
             </Tip>

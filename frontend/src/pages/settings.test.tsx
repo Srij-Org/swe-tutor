@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { IslandHost } from '../components/Island'
 import { readDraft } from '../drafts'
+import { expectAccessible } from '../test/axe'
 import { SettingsPage } from './Settings'
 
 let puts: unknown[]
@@ -113,6 +114,22 @@ describe('Spending', () => {
     expect(screen.queryByLabelText(/Weekly study target/)).toBeNull()
     expect(screen.queryByLabelText('About you')).toBeNull()
     expect(screen.getByRole('link', { name: 'Plan' }).getAttribute('href')).toBe('/plan')
+  })
+})
+
+describe('How the tutor works', () => {
+  it("names each task's model menu, and lets you clear a number to type a new one", async () => {
+    showPage()
+    ;(await screen.findByText(/Model per task/)).closest('details')!.open = true
+    expect((screen.getByRole('combobox', { name: 'Lessons' }) as HTMLSelectElement).options).toHaveLength(2)
+    const parallel = screen.getByRole('spinbutton', { name: 'Questions written in parallel' }) as HTMLInputElement
+    fireEvent.change(parallel, { target: { value: '' } })
+    expect(parallel.value).toBe('')
+    fireEvent.change(parallel, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect((puts[0] as typeof SETTINGS).settings.generation_concurrency).toBe(5)
+    await expectAccessible()
   })
 })
 

@@ -123,7 +123,7 @@ export function Layout() {
       )}
       <div className="flex min-h-0 flex-1">
       <Rail />
-      <main ref={main} id="content" tabIndex={-1} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none">
+      <main ref={main} id="content" tabIndex={-1} className="page-backdrop vt-page relative z-10 min-w-0 flex-1 overflow-y-auto outline-none [scrollbar-gutter:stable]">
         {/* Where a page was morphed in (transitions.ts), that is its entrance; otherwise it rises in. */}
         <div key={location.pathname} className={clsx('h-full', entersAlone() && 'animate-page-in')}>
           {chooseFirst ? <Navigate to="/welcome" replace /> : <Outlet />}

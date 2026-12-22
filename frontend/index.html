@@ -22,9 +22,19 @@
     <meta name="theme-color" content="#0d0b0a" />
     <meta name="color-scheme" content="dark light" />
     <title>Personal Tutor</title>
-    <!-- Until the app's script runs: the dark ground and the logo, breathing, never a white flash. -->
+    <!-- The light theme, if that's your choice, before anything is drawn (src/theme.ts, which has the same colours). -->
+    <script>
+      try {
+        if (localStorage.getItem('tutor.theme') === 'light') {
+          document.documentElement.dataset.theme = 'light'
+          document.querySelector('meta[name="theme-color"]').content = '#efebe6'
+        }
+      } catch {} // storage switched off: dark
+    </script>
+    <!-- Until the app's script runs: the ground and the logo, breathing, never a flash of another colour. -->
     <style>
       html, body { margin: 0; background: #0d0b0a; }
+      html[data-theme='light'], html[data-theme='light'] body { background: #efebe6; }
       #boot { position: fixed; inset: 0; display: grid; place-items: center; }
       #boot svg { width: 64px; filter: drop-shadow(0 0 14px rgb(255 122 74 / 0.7)); animation: boot 1.4s ease-in-out infinite alternate; }
       @keyframes boot { from { opacity: 0.45; } to { opacity: 1; } }

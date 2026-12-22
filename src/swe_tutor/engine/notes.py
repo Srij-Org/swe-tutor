@@ -92,11 +92,16 @@ def note_prompts(attempt: Attempt) -> list[str]:
     return [key] if key else []
 
 
-def as_dict(db: Session, note: LearnerNote) -> dict[str, Any]:
+def as_dict(db: Session, note: LearnerNote, checking: bool | None = None) -> dict[str, Any]:
+    """`checking` is whether its check is on its way, for a caller that asked before reading the note
+    (`being_checked`): asked after, a check that has just landed looks like one that never ran."""
+    if checking is None:
+        checking = being_checked(note.id)
     item = db.get(Item, note.item_id) if note.item_id else None
     return {"id": note.id, "topic_id": note.topic_id, "level": note.level, "text": note.text, "part": note.part,
             "attempt_id": note.attempt_id, "item_id": note.item_id, "question": item.prompt[:300] if item else "",
-            "check": note.check, "archived": note.archived, "created_at": note.created_at.isoformat(),
+            "check": note.check, "checking": note.check is None and checking,
+            "archived": note.archived, "created_at": note.created_at.isoformat(),
             "updated_at": note.updated_at.isoformat()}
 
 
@@ -122,11 +127,38 @@ def update(db: Session, note: LearnerNote, text: str | None = None, archived: bo
     return changed
 
 
+def _check_key(note_id: int) -> tuple[str, int]:
+    return ("note-check", note_id)
+
+
 def check_later(note_id: int) -> None:
     """Queue Claude's accuracy check (written ahead by the preparation workers)."""
     from swe_tutor.engine import prepare
 
-    prepare.preparer.submit(("note-check", note_id), partial(check, note_id), prepare.PRIORITY_SESSION)
+    prepare.preparer.submit(_check_key(note_id), partial(check, note_id), prepare.PRIORITY_SESSION)
+
+
+def being_checked(note_id: int) -> bool:
+    """Whether a check is queued or running. Without an API key or credits none is, and a check that
+    failed isn't tried again by itself: the page offers it (`check_now`)."""
+    from swe_tutor.engine import prepare
+
+    return prepare.preparer.pending(_check_key(note_id))
+
+
+def check_now(db: Session, note: LearnerNote) -> None:
+    """Check it in this request, so why it can't be checked (no credits, say) reaches the page. Takes
+    over a check that's queued and waits for one that's running, so it's never paid for twice."""
+    from swe_tutor.engine import prepare
+
+    note_id = note.id
+    db.commit()  # nothing held open during a Claude call
+    prepare.preparer.wait_for(_check_key(note_id))
+    db.refresh(note)
+    if note.check is None:
+        db.commit()
+        check(note_id)
+        db.refresh(note)
 
 
 def check(note_id: int) -> None:
@@ -151,10 +183,14 @@ def check(note_id: int) -> None:
         db.commit()  # never hold a write lock during a Claude call
         result = llm.structured("note_check", prompts.NOTE_CHECKER, f"{context}\nThe learner's note:\n{text}",
                                 NoteCheck, max_tokens=1500, topic=topic.id)
-        note = db.get(LearnerNote, note_id)
-        if note is not None and note.text == text:  # not edited in the meantime
+        note = db.get(LearnerNote, note_id, populate_existing=True)  # as it is now, not as read above
+        if note is None:
+            return
+        if note.text == text:
             note.check = {"ok": result.ok, "comment": result.comment.strip(),
                           "checked_at": datetime.now(UTC).isoformat()}
+            return
+    check(note_id)  # edited meanwhile: check what it says now (its own check wasn't queued beside this one)
 
 
 def for_claude(db: Session, topic_id: str, up_to_level: int | None = None) -> str:

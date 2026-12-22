@@ -23,6 +23,7 @@ describe('pace on Today', () => {
           { topic_id: 'tool-shell', name: 'Terminal and shell basics', level: 3, until: '2026-10-31T12:00:00', reason: 'struggle' },
           { topic_id: 'net-dns', name: 'DNS', level: 2, until: '2026-10-30T00:00:00', reason: 'today' },
           { topic_id: 'be-resilience', name: 'Resilience', level: 4, until: '2026-10-30T00:00:00', reason: 'confirm' },
+          { topic_id: 'db-indexes', name: 'Indexes', level: 2, until: '2026-10-29T18:00:00', reason: 'struggle' },
         ]}
         now={now}
       />,
@@ -33,6 +34,7 @@ describe('pace on Today', () => {
     expect(shell.getAttribute('href')).toBe('/topic/tool-shell')
     expect(shell.parentElement!.textContent).toMatch(/back Sat with a new lesson/)
     expect(screen.getByRole('link', { name: 'DNS L2' }).parentElement!.textContent).toMatch(/back tomorrow\)/)
+    expect(screen.getByRole('link', { name: 'Indexes L2' }).parentElement!.textContent).toMatch(/back later today with a new lesson/)
     expect(screen.getByRole('link', { name: 'Resilience L4' }).parentElement!.textContent).toMatch(
       /right today, asked again from tomorrow\)/,
     )

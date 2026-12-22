@@ -6,7 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Crosshair, Play, Search, Trash2, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type CustomChoice, type CustomPick, type CustomPreview, type CustomStyle, type GraphData } from '../api'
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_MINUTES_KEY, duration, savedCustomMinutes, useStartCustom } from '../customSession'
@@ -15,6 +15,7 @@ import { score } from '../components/CommandPalette'
 import { CustomLength } from '../components/CustomLength'
 import { Badge, Button, Card, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
 import { WhyLink } from '../components/WhyLink'
+import { useDismiss, useResults } from '../focus'
 import { plural } from '../text'
 
 const PRESETS = [15, 30, 45, 60]
@@ -214,10 +215,17 @@ function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
 
 type Match = { kind: 'track' | 'topic'; id: string; name: string; hint: string }
 
+/** How well `name` matches, below 0 when it doesn't. A track goes just ahead of a topic that matches as well. */
+const matching = (name: string, query: string, track = false) => {
+  const s = score(name, query)
+  return s === null ? -1 : s + (track ? 1 : 0)
+}
+
 /** A search over the subject's tracks and topics; Enter or a click picks the highlighted one. */
 function Picker({ graph, choice, onChange }: { graph: GraphData; choice: CustomChoice; onChange: (c: CustomChoice) => void }) {
   const [q, setQ] = useState('')
-  const [at, setAt] = useState(0)
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const studyable = (track: string) => !isRepoTrack(track) && !isDrillTrack(track)
   const trackName = new Map(graph.tracks.map((t) => [t.id, t.name]))
   const matches: Match[] = useMemo(() => {
@@ -226,59 +234,47 @@ function Picker({ graph, choice, onChange }: { graph: GraphData; choice: CustomC
     const all: (Match & { s: number })[] = [
       ...graph.tracks
         .filter((t) => studyable(t.id) && !choice.tracks.includes(t.id))
-        .map((t) => ({ kind: 'track' as const, id: t.id, name: t.name, hint: 'whole track', s: (score(t.name, query) ?? -1) + 1 })),
+        .map((t) => ({ kind: 'track' as const, id: t.id, name: t.name, hint: 'whole track', s: matching(t.name, query, true) })),
       ...graph.topics
         .filter((t) => studyable(t.track_id) && !choice.topics.includes(t.id) && t.edge < 5)
-        .map((t) => ({ kind: 'topic' as const, id: t.id, name: t.name, hint: `${trackName.get(t.track_id)?.toLowerCase() ?? ''} · L${t.edge} of L${t.target}`, s: score(t.name, query) ?? -1 })),
+        .map((t) => ({ kind: 'topic' as const, id: t.id, name: t.name, hint: `${trackName.get(t.track_id)?.toLowerCase() ?? ''} · L${t.edge} of L${t.target}`, s: matching(t.name, query) })),
     ]
     return all.filter((m) => m.s >= 0).sort((a, b) => b.s - a.s).slice(0, 8)
   }, [q, graph, choice])
   const choose = (m: Match) => {
     onChange(m.kind === 'track' ? { ...choice, tracks: [...choice.tracks, m.id] } : { ...choice, topics: [...choice.topics, m.id] })
     setQ('')
-    setAt(0)
   }
+  const shown = open ? matches.length : 0
+  const results = useResults(shown, (i) => choose(matches[i]))
+  useDismiss(box, shown > 0, () => setOpen(false))
   return (
-    <div className="relative mt-3">
+    <div ref={box} className="relative mt-3">
       <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
       <input
         type="search"
         value={q}
         onChange={(e) => {
           setQ(e.target.value)
-          setAt(0)
+          setOpen(true)
+          results.restart()
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            if (matches.length) setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length)
-          }
-          if (e.key === 'Enter' && matches.length) {
-            e.preventDefault()
-            choose(matches[at] ?? matches[0])
-          }
-        }}
+        onClick={() => setOpen(true)}
+        {...results.field}
         placeholder="e.g. Databases, joins, gradient descent"
         aria-label="Find a topic or track"
-        role="combobox"
-        aria-expanded={matches.length > 0}
-        aria-controls="study-search-results"
-        aria-activedescendant={matches[at] ? `study-search-${matches[at].kind}-${matches[at].id}` : undefined}
         className="field w-full py-2 pr-3 pl-8 text-sm"
       />
-      {matches.length > 0 && (
-        <ul id="study-search-results" role="listbox" aria-label="Topics and tracks found" className="absolute inset-x-0 z-30 mt-1 border border-border bg-surface">
+      {shown > 0 && (
+        <ul {...results.list} aria-label="Topics and tracks found" className="absolute inset-x-0 z-30 mt-1 border border-border bg-surface">
           {matches.map((m, i) => (
-            <li key={`${m.kind}:${m.id}`} id={`study-search-${m.kind}-${m.id}`} role="option" aria-selected={i === at}>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose(m)}
-                className={clsx('flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-sm', i === at ? 'bg-surface-2 text-text' : 'text-muted hover:bg-surface-2')}
-              >
-                <span className="min-w-0 truncate">{m.name}</span>
-                <span className="shrink-0 font-mono text-xs text-muted">{m.hint}</span>
-              </button>
+            <li
+              key={`${m.kind}:${m.id}`}
+              {...results.row(i)}
+              className={clsx('flex cursor-pointer items-baseline justify-between gap-3 px-3 py-2 text-sm', i === results.marked ? 'bg-surface-2 text-text' : 'text-muted')}
+            >
+              <span className="min-w-0 truncate">{m.name}</span>
+              <span className="shrink-0 font-mono text-xs text-muted">{m.hint}</span>
             </li>
           ))}
         </ul>

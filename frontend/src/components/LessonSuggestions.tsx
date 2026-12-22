@@ -3,8 +3,8 @@ import { GraduationCap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type LessonSuggestion } from '../api'
-import { useCurrentSubject } from '../subject'
 import { plural } from '../text'
+import { useFeatures } from './nav'
 import { Badge, Button, Card, ErrorBox, SectionHeader } from './ui'
 import { WhyLink } from './WhyLink'
 
@@ -68,11 +68,10 @@ export function ReviewLessons({ kind, id, checked, fresh, version = '' }: {
 }
 
 /** Plan: the suggestions still open and the lessons you've built but not studied, the gaps seen in
- * most reviews first, and a box to ask for a lesson yourself. Software engineering only, like the
- * reviews they come from. */
+ * most reviews first, and a box to ask for a lesson yourself. Only where there are projects, like
+ * the reviews they come from. */
 export function LessonSuggestionsCard() {
-  const { subject } = useCurrentSubject()
-  const here = subject?.id === 'swe'
+  const here = useFeatures()({ feature: 'projects' })
   const list = useQuery({ queryKey: LIST, queryFn: () => api.get<LessonSuggestion[]>('/lesson-suggestions'), enabled: here })
   if (!here) return null
   const open = list.data?.filter((s) => s.status === 'suggested' || s.status === 'built') ?? []
