@@ -14,9 +14,9 @@ question's own words. You see it under the question before answering (session.it
 concepts you've shown can be counted. One whose writer left it out is sorted by a fast model
 (`tag_concepts`).
 
-Questions from before this wait in the bank: `check_bank` goes through the unused ones a few at a time
-in the background (the Mac app, api/app.py). It never changes a question you've been asked, beyond
-naming its concept.
+Questions from before this wait in the bank, as do ones written while over a limit: `check_bank` goes
+through the unused ones a few at a time in the background (the Mac app, api/app.py). It never changes
+a question you've been asked, beyond naming its concept.
 """
 
 import logging
@@ -29,9 +29,9 @@ from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import DRILL_TOPIC_PREFIX
-from swe_tutor.db.models import Attempt, Item, StudySession, Topic
+from swe_tutor.db.models import Attempt, Item, StudySession, Topic, Track
 from swe_tutor.llm import open_book, prompts
-from swe_tutor.llm.client import LLMError, llm
+from swe_tutor.llm.client import BudgetExceeded, LLMError, llm
 from swe_tutor.llm.schemas import ConceptTags, GeneratedItem, RubricCheck, RubricRepair
 
 log = logging.getLogger(__name__)
@@ -143,6 +143,8 @@ def fair(w: Written, topic: str | None) -> Written | None:
         return repaired
     except LLMError as e:
         log.warning("couldn't check what a question marks (%s); keeping it", e)
+        if isinstance(e, BudgetExceeded):  # turned down before Claude is asked: trying again is free
+            _done.discard("rubrics")  # check_bank comes back to it
         return w
 
 
@@ -306,24 +308,39 @@ def check_bank() -> int:
     return n
 
 
+def _over_limit() -> list[str]:
+    """Subjects over a monthly limit of their own, whose questions Claude can't check until there's room again."""
+    from swe_tutor.db.base import session_scope
+    from swe_tutor.llm import client
+
+    with session_scope() as db:
+        every = list(db.scalars(select(Track.subject_id).distinct()))
+    return [sid for sid in every if client.budget_status(sid)["subject"]["exceeded"]]
+
+
 def _check_rubrics() -> int:
     from swe_tutor.db.base import session_scope
     from swe_tutor.llm.generate import phone_fit, usable_phrase
 
+    full = _over_limit()
     with session_scope() as db:
         under = Item.data["rubric_checked"].as_string()
         waiting = (Item.kind.in_(KINDS) | (Item.kind.in_(LABELLED) & (Item.level >= LABELLED_FROM)),
-                   under.is_(None) | (under != RULES))
+                   under.is_(None) | (under != RULES),
+                   # A subject over its own limit: its questions wait, without holding up the others'.
+                   Item.topic_id.not_in(select(Topic.id).join(Track, Topic.track_id == Track.id)
+                                        .where(Track.subject_id.in_(full))))
+        if not _next(db, set(), *waiting, limit=1):  # (one on screen counts: it waits its turn)
+            if not full:
+                _done.add("rubrics")
+            return 0
         # Case questions ask the most: first, and of each the ones your session is about to ask.
         ids = _next(db, _held(db), *waiting, limit=RUBRICS_AT_ONCE,
                     first=(case((Item.kind.in_(LABELLED), 0), else_=1),
                            case((Item.topic_id.in_(_coming_up(db)), 0), else_=1)))
-        left = bool(ids) or bool(_next(db, set(), *waiting, limit=1))  # one on screen waits its turn
         todo = [(it.id, it.topic_id, Written(it.kind, it.prompt, list((it.data or {}).get("rubric") or []),
                                              (it.data or {}).get("reference_answer") or "", level=it.level))
                 for it in db.scalars(select(Item).where(Item.id.in_(ids)))] if ids else []
-    if not left:
-        _done.add("rubrics")
     changes = []
     for item_id, topic_id, was in todo:
         now = fair(was, topic_id) if was.rubric else replace(was, checked=True)  # no points: marked on its model answer

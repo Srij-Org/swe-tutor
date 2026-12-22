@@ -6,7 +6,7 @@ import ast
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_own_questions import question
 from test_practice_kinds import _item
 
@@ -14,6 +14,7 @@ from swe_tutor import scope
 from swe_tutor.api import learn
 from swe_tutor.config import PROJECT_ROOT
 from swe_tutor.db.models import Attempt, Item, JobApplication, Lesson, LLMCall
+from swe_tutor.db.settings_store import set_setting
 from swe_tutor.engine import interview, misconceptions, own_questions, prepare
 from swe_tutor.llm import generate, grade, quality, resources
 from swe_tutor.llm.client import llm
@@ -177,3 +178,39 @@ def test_a_call_about_a_topic_is_its_subjects(db, graph, claude, monkeypatch, jo
     calls = db.execute(select(LLMCall.purpose, LLMCall.subject_id).order_by(LLMCall.id))
     assert [tuple(c) for c in calls] == [(p, subject) for p in purposes]
     assert subject == "swe" or not any("software" in t for t in told)
+
+
+def test_questions_of_a_subject_over_its_own_limit_wait_without_holding_up_the_rest(db, claude, monkeypatch):
+    """Naming the topic holds the checks to its subject's own monthly limit, as in a request. Past it, new questions
+    waited unchecked at the head of the bank: the background check read them all again every five minutes, and
+    never got to another subject's."""
+    monkeypatch.setattr(quality, "CHECK", True)
+    monkeypatch.setattr(quality, "_done", {"rubrics", "concepts"})  # it had gone through them all, before these were written
+    set_setting(db, "active_subjects", ["swe", "psychology"])
+    set_setting(db, "subject_budget_usd", 1.0, subject="psychology")
+    db.add(LLMCall(purpose="generate_items", model="claude-sonnet-5-5", cost_usd=1.5, subject_id="psychology"))
+    told = claude([RubricCheck(unasked=[])] * 3)
+    written = ItemBatch(items=[_item(prompt="What is a theory?", rubric=["an explanation"], key_concept="empiricism")])
+    [psy] = generate.store_items(db, "psy-science", 1, ["short"], written, "m")
+    assert psy.id and told == []  # kept, unchecked
+    other = Item(topic_id="py-functions", level=1, kind="short", prompt="What does `return` do?",
+                 data={"rubric": ["gives a value back"], "key_concept": "return", "concept_checked": True})
+    db.add(other)
+    psy.data = {**psy.data, "concept_checked": True}
+    db.commit()
+
+    def checked() -> list[bool]:
+        db.expire_all()
+        return ["rubric_checked" in db.get(Item, i.id).data for i in (psy, other)]
+
+    quality.check_bank()
+    assert checked() == [False, True] and len(told) == 1
+    sent: list[str] = []
+    event.listen(db.get_bind(), "before_cursor_execute", lambda _c, _cur, sql, *_a: sent.append(sql))
+    quality.check_bank()
+    assert len(told) == 1 and sent  # nothing to do yet: found out without reading the questions, or your sessions
+    assert not any(column in sql for sql in sent for column in ("items.prompt", "study_sessions.state"))
+    set_setting(db, "subject_budget_usd", None, subject="psychology")  # room again
+    db.commit()
+    quality.check_bank()
+    assert checked() == [True, True]

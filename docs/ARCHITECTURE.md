@@ -489,7 +489,8 @@ in `api.ts`.
     (`tag_concepts`), so the concepts you've shown can be counted. `quality.check_bank` goes through the
     bank's older unused questions (and those checked under older rules, `quality.RULES`), case questions
     first, a few at a time in the Mac app (it waits in saver mode or over
-    budget), never touching one you've answered or have on screen, and starting with your open session's topics (a case
+    budget, and leaves out a subject over its own limit), never touching one you've answered or have on
+    screen, and starting with your open session's topics (a case
     question still over its limit is asked only when nothing else can be); a repaired question
     keeps its old wording in `data["before_repair"]`.
 
