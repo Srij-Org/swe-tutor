@@ -497,6 +497,8 @@ in `api.ts`.
     summarised: how often the stored judgements agree, which verdicts were too strict or too
     lenient, and what each candidate scoring rule would make of the audit and of every stored
     answer. It never writes the database; a change to the rules is made in code from what it shows.
+    `--second-marks FILE` gives past near misses the second mark new ones get, on the Claude
+    subscription and a copy of the database, and writes both marks to FILE.
 
 16. **Maths notation**: questions and lessons write maths in LaTeX (matrices as `pmatrix`, never
     Python lists outside code; `prompts.ITEM_RULES`). Older maths content with `[[1, 2], [3, 4]]`
@@ -1027,6 +1029,13 @@ missing point, never a misconception, and every rubric point is something the qu
 marking fair on 37 of 41 answers, and these two rules behind most of the unfair four. The marker first
 writes down what part of each point the question asks for (`schemas.AskedPoint`) and judges only that; a
 point it doesn't ask for at all isn't marked. (Told only to ignore unasked demands, it still marked them down.)
+A near miss (0.6 up to 0.8) is marked again at the deeper setting, by a marker that isn't told it's the second
+or what the first gave, and the mark is the average (`grade.second_mark`; both are kept in `feedback.marks`). What's
+shown is the higher mark's reading when the average is right, else the lower's; if the second call fails, the
+first mark stands. `session._submit` asks for it, so mock interviews, lesson help, questions before a lesson and
+answers marked in parts (`grade.IN_PARTS`) are marked once. It was tested first (2026-12-22): on the 44 near
+misses since 5 December, read blind, the average agreed with a careful reading on 26 and the first mark on 18, and
+it passed 12, of which 2 weren't right.
 "Predict the output" answers are compared value by value (`runner/outputs.py`), the worst line
 setting the mark: layout only (spacing, quote style, a set's order) 0.9; a slip (1 for 1.0, a
 bracket, a comma, a space in text) 0.75, partly right; a wrong value the share of lines right, at

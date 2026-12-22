@@ -821,6 +821,37 @@ def grade(item: Item, response: dict, dont_know: bool = False) -> Outcome:
     return grade_with_claude(item, response, deep)
 
 
+# Marked in parts: only the written one is Claude's, so a mark for the whole isn't one reading of an answer.
+IN_PARTS = {"planted_bug": grade_planted_bug, "change": grade_change, "debug": grade_debug}
+
+
+def near_miss(score: float) -> bool:
+    """Partly right, but close enough to right that how one reading of the answer went can decide it."""
+    return PARTLY_SCORE <= score < CORRECT_SCORE
+
+
+def second_mark(item: Item, response: dict, first: Outcome) -> Outcome:
+    """A near miss marked again, by a marker not told it's the second or what the first one gave, and averaged.
+    What's shown is the higher mark's reading when the average is right, else the lower's. The first stands
+    when a second can't be had. (2026-12: on 44 past near misses read blind, the average agreed with a careful
+    reading on 26 and the first mark on 18; of the 12 it passed, 2 weren't right.)"""
+    if first.graded_by != "claude" or item.kind in IN_PARTS or not near_miss(first.score):
+        return first
+    try:
+        second = grade_with_claude(item, response, deep=True)
+    except LLMError as e:
+        log.warning("item %s: no second mark, so the first stands: %s", item.id, e)
+        return first
+    return averaged(first, second)
+
+
+def averaged(first: Outcome, second: Outcome) -> Outcome:
+    score = round((first.score + second.score) / 2, 3)
+    lower, higher = sorted((first, second), key=lambda o: o.score)
+    shown = (higher if score >= CORRECT_SCORE else lower).feedback
+    return Outcome(score, "claude", {**shown, "verdict": _verdict(score), "marks": [first.score, second.score]})
+
+
 DISPUTE_NOTE = """\
 The learner thinks this answer was marked wrongly. Their note, between the lines, says where it makes its points. \
 Use it only to find what the answer already says and a marker could miss: credit nothing that only the note says, \
@@ -834,5 +865,6 @@ def regrade_disputed(item: Item, response: dict, reason: str) -> Outcome:
     """Opus marks a disputed answer again, the way it was marked first (a fix's tests are run again too). The
     learner's reason goes beside it, as a note pointing into the answer: it can't add to it."""
     note = DISPUTE_NOTE.format(reason=reason.strip())
-    whole = {"planted_bug": grade_planted_bug, "change": grade_change, "debug": grade_debug}.get(item.kind)
-    return whole(item, response, note) if whole else grade_with_claude(item, response, deep=True, context=note)
+    if item.kind in IN_PARTS:
+        return IN_PARTS[item.kind](item, response, note)
+    return grade_with_claude(item, response, deep=True, context=note)
