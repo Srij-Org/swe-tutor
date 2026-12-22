@@ -666,12 +666,12 @@ def test_misconceptions_show_until_put_right_and_merge_rewordings():
     still, put_right = notes.current_misconceptions([
         m("Believes a 95% interval contains the true mean with probability 95%", False),
         m("Believes the 95% interval contains the true mean with 95% probability", False),  # same belief
-        m("Calls a for loop a function", True),
-        m("Calls a for loop a function", False),  # wrong again since: not put right
+        m("Thinks a tuple can be changed in place", True),
+        m("Thinks a tuple can be changed in place", False),  # wrong again since: not put right
         m("Thinks git add commits", True),
     ])
     assert [t for t, _ in still] == ["Believes a 95% interval contains the true mean with probability 95%",
-                                     "Calls a for loop a function"]
+                                     "Thinks a tuple can be changed in place"]
     assert [t for t, _ in put_right] == ["Thinks git add commits"]
 
 

@@ -52,7 +52,7 @@ def _rows(db):
 
 def test_a_first_misconception_is_kept_without_asking_claude(db, graph, matcher):
     calls, _ = matcher
-    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["Bare commands are looked up in the current folder"])])
+    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["chmod +x runs the script"])])
     (row,) = _rows(db)
     assert (row.topic_id, row.level, row.count, row.due) == ("tool-shell", 2, 1, None)
     assert calls == []  # nothing open on the topic to compare with
@@ -60,22 +60,22 @@ def test_a_first_misconception_is_kept_without_asking_claude(db, graph, matcher)
 
 def test_the_same_idea_again_is_merged_and_gets_a_check_a_day_later(db, graph, matcher):
     calls, same = matcher
-    first = _miss(db, "tool-shell", 2, ["Bare commands are looked up in the current folder"])
+    first = _miss(db, "tool-shell", 2, ["chmod +x runs the script"])
     mc.record(db, graph, [first])
-    same["cd into the folder makes a bare command name work"] = "Bare commands are looked up in the current folder"
-    again = _miss(db, "tool-shell", 3, ["cd into the folder makes a bare command name work"])
+    same["a script has already run after chmod +x"] = "chmod +x runs the script"
+    again = _miss(db, "tool-shell", 3, ["a script has already run after chmod +x"])
     mc.record(db, graph, [again])
     (row,) = _rows(db)
     assert row.count == 2 and row.last_attempt_id == again.id
     assert (
         scheduler.now_utc() + timedelta(hours=23) < scheduler._as_utc(row.due) <= scheduler.now_utc() + mc.CHECK_GAPS[0]
     )
-    assert len(calls) == 1 and calls[0][1] == ["Bare commands are looked up in the current folder"]
+    assert len(calls) == 1 and calls[0][1] == ["chmod +x runs the script"]
 
 
 def test_a_different_idea_is_kept_separately(db, graph, matcher):
-    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["cp makes missing folders"])])
-    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["~ reaches ls unexpanded"])])
+    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["rm moves files to the trash"])])
+    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["* matches hidden files too"])])
     assert [r.count for r in _rows(db)] == [1, 1]
 
 
@@ -89,17 +89,17 @@ def test_right_answers_codebases_and_interviews_are_left_out(db, graph, matcher)
 
 
 def test_when_claude_cant_be_asked_nothing_is_merged_or_lost_twice(db, graph, monkeypatch, matcher):
-    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["cp makes missing folders"])])
+    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["rm moves files to the trash"])])
 
     def broke(*_a, **_kw):
         raise BudgetExceeded("over budget")
 
     monkeypatch.setattr(misconception_match, "match", broke)
-    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["cp creates the destination folders"])])
+    mc.record(db, graph, [_miss(db, "tool-shell", 2, ["a file deleted with rm is in the trash"])])
     assert [r.count for r in _rows(db)] == [1]  # skipped, not stored as a duplicate
 
 
-def _due(db, graph, text="Bare commands are looked up in the current folder"):
+def _due(db, graph, text="chmod +x runs the script"):
     a = _miss(db, "tool-shell", 2, [text])
     mc.record(db, graph, [a])
     b = _miss(db, "tool-shell", 2, [text])
@@ -174,13 +174,13 @@ def test_ending_a_session_records_its_misconceptions(db, graph, matcher):
     s = StudySession(kind="daily", state={"queue": [], "history": []}, summary={})
     db.add(s)
     db.flush()
-    a = _miss(db, "tool-shell", 2, ["cp makes missing folders"])
+    a = _miss(db, "tool-shell", 2, ["rm moves files to the trash"])
     a.session_id = s.id
     db.flush()
     sess.end(db, s)
     assert _rows(db) == []  # read after the session, by a preparation worker
     mc.record_pending(db, graph)
-    assert [r.text for r in _rows(db)] == ["cp makes missing folders"]
+    assert [r.text for r in _rows(db)] == ["rm moves files to the trash"]
     mc.record_pending(db, graph)  # read once
     assert len(_rows(db)) == 1
 
@@ -224,7 +224,7 @@ def test_a_partly_right_check_in_a_session_reads_the_marking(db, graph, matcher)
 
 
 def test_a_second_go_at_the_same_question_isnt_the_idea_coming_back(db, graph, matcher):
-    text = "grep needs quotes"
+    text = "a script's name has to end in .sh"
     first = _miss(db, "tool-shell", 3, [text])
     first.session_id = _session(db).id
     again = Attempt(item_id=first.item_id, session_id=first.session_id, context="practice", response={}, score=0.5,

@@ -146,7 +146,7 @@ def attempt_evidence(
       than a wrong answer in the same place, so try-first and checks halve it too).
     - Seeing the full solution (assisted) caps the score: the learner didn't produce it.
     - A right answer that took hints counts for less (each takes 20% of its weight, down to 30%), but it's
-      still right: cutting its score instead turned an 84% answer into a miss. From HINTS_TOO_MANY hints it
+      still right: cutting its score instead turned a right answer into a miss. From HINTS_TOO_MANY hints it
       no longer shows what a level needs to see (Gate): you were led most of the way. Hints never soften a miss.
     - A correct answer given with the lowest confidence may be a guess: less weight.
     - How long an answer took doesn't change it: a slow right answer counts as much as a quick one.
