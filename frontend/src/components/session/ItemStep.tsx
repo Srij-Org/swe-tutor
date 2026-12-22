@@ -60,6 +60,15 @@ const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'critique', 'argue',
   'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
 
 
+/** What passing a test-out did. A hard top level isn't learned by it yet: it's asked again on a later day. */
+function testedOut(level: number, waits = false) {
+  const known = waits ? level - 1 : level
+  return [
+    known > 0 && `Tested out: ${known > 1 ? `levels 1–${known} count` : 'level 1 counts'} as known, and reviews will bring ${known > 1 ? 'them' : 'it'} back like anything you've learned.`,
+    waits && `Level ${level} hadn't been settling, so it needs one more right answer on a later day.`,
+  ].filter(Boolean).join(' ')
+}
+
 export function ItemStep({
   data,
   sessionId,
@@ -972,7 +981,7 @@ export function FeedbackView({
           )}
         >
           {result.testout.passed
-            ? `Tested out: levels 1–${result.testout.level} count as known, and they'll come up in reviews like anything you've learned.`
+            ? testedOut(result.testout.level, result.testout.waits)
             : "Not this time, and that's useful to know. Its lesson and practice come next, so you learn it the usual way."}
         </div>
       )}

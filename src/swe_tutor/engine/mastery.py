@@ -17,7 +17,7 @@ mastered; the next level up is where learning should happen.
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -63,6 +63,10 @@ RECOGNITION_KINDS = frozenset({"mcq", "two_tier", "parsons", "contrast", "locate
 APPLIED_KINDS = frozenset({"scenario", "design", "code", "modify", "fix", "debug", "shell", "sql", "numeric",
                            "review_diff", "prompt", "delegate", "critique", "argue"})
 APPLIED_FROM = 3
+# From here up a level is learned only with right answers on two different days (gates.py, award.rules).
+LATER_DAY_FROM = 4
+# A lesson's own questions: they show performance around the teaching more than learning.
+LESSON_CONTEXTS = ("try_first", "check")
 # This many hints on a right answer, and it doesn't show the idea on its own (attempt_evidence).
 HINTS_TOO_MANY = 3
 # A concept no valid question could be written on, this many times over, stops holding its level back.
@@ -146,7 +150,7 @@ def attempt_evidence(
       moves the streak.
     """
     coding = context == "coding"
-    lesson = context in ("try_first", "check")
+    lesson = context in LESSON_CONTEXTS
     if dont_know:
         low_stakes = coding or lesson
         return Evidence(0.0, DIRECT_WEIGHT * 0.75 * (0.5 if low_stakes else 1), can_unlearn=not coding,
@@ -175,7 +179,7 @@ def evidence(m: Mastery) -> float:
 
 
 def above_line(m: Mastery | None) -> bool:
-    """The belief alone says learned (a provisional hard level can be above the line, not learned)."""
+    """The belief alone says learned (one waiting for a later day is above the line, not learned)."""
     return m is not None and mean(m) >= MASTERY_THRESHOLD and evidence(m) >= MIN_EVIDENCE
 
 
@@ -188,10 +192,16 @@ def is_mastered(m: Mastery | None) -> bool:
     return above_line(m) and m.provisional_since is None
 
 
-def confirming_today(m: Mastery | None) -> bool:
-    """A hard level learned today, waiting for a right answer on a later day: nothing more today
-    can learn it, so sessions move on from it until then."""
-    return above_line(m) and m.provisional_since is not None and not later_day(m.provisional_since)
+def confirming_today(m: Mastery | None, at: datetime | None = None) -> bool:
+    """A level right for today, waiting for a right answer on a later day (award.rules): nothing more
+    today can learn it, so sessions move on from it until then."""
+    return above_line(m) and m.provisional_since is not None and not later_day(m.provisional_since, at)
+
+
+def waiting(db: Session) -> dict[tuple[str, int], Mastery]:
+    """Every level over the line that waits for a right answer on a later day, since today or before."""
+    rows = db.scalars(select(Mastery).where(Mastery.provisional_since.is_not(None)))
+    return {(m.topic_id, m.level): m for m in rows if above_line(m)}
 
 
 def settled(m: Mastery | None) -> bool:
@@ -200,8 +210,8 @@ def settled(m: Mastery | None) -> bool:
 
 
 def status(m: Mastery | None) -> str:
-    """unknown | learning | confirming (a hard level learned today, confirmed by a right answer on a
-    later day) | mastered. Which levels are hard is engine/hard.py's to say."""
+    """unknown | learning | confirming (right for today, learned by a right answer on a later day) |
+    mastered. Which levels are hard is engine/hard.py's to say."""
     if m is None or evidence(m) < 0.5:
         return "unknown"
     if is_mastered(m):
@@ -211,7 +221,7 @@ def status(m: Mastery | None) -> str:
     return "learning"
 
 
-def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, hard: bool = False) -> dict:
+def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, waits: bool = False) -> dict:
     """About how many more right answers a level needs before it counts as learned, for the
     countdown shown while you study.
 
@@ -222,7 +232,7 @@ def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, ha
 
     gate: what else the level needs (Gate.missing): "concepts" (`concepts_left` key concepts still to
     be right on, at least one answer each), "applied", "written" or "practice" (a right answer of that
-    sort), else "later_day": a hard level is only confirmed by a right answer on a later day.
+    sort), else "later_day": it `waits` for a right answer on a later day (award.rules).
     """
     if is_mastered(row):
         return {"level": level, "learned": True}
@@ -244,7 +254,7 @@ def right_to_learn(row: Mastery | None, level: int, *, needs: Gate = NO_GATE, ha
             break
     missing, left = needs.missing(row), len(needs.concepts_left(row))
     return {"level": level, "needed": max(needed, left), "streak": streak, "concepts_left": left,
-            "gate": missing[0] if missing else "later_day" if hard else None}
+            "gate": missing[0] if missing else "later_day" if waits else None}
 
 
 def get_or_create(db: Session, topic_id: str, level: int) -> Mastery:
@@ -286,8 +296,9 @@ def _hold_at_threshold(row: Mastery) -> None:
 
 
 def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bool = False,
-                  confirm_next_day: bool = False, gates: Mapping[int, Gate] | None = None,
-                  learned_as: str = "learned", at: datetime | None = None) -> Mastery:
+                  waits: Collection[int] = (), confirms: Collection[int] = (),
+                  gates: Mapping[int, Gate] | None = None, learned_as: str = "learned",
+                  at: datetime | None = None) -> Mastery:
     """Record a directly observed attempt at (topic, level). Call it through award.record, which knows the
     rules the level goes by (this only applies the ones it's passed).
 
@@ -298,9 +309,11 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     hold: the evidence counts, but no level of the topic that isn't learned yet becomes learned
     by it (it stops just below the line): interview work on a topic whose prerequisites aren't met.
 
-    confirm_next_day: a hard level (engine/hard.py) crossing the line is provisional until it's
-    answered right on a later day: right in a session is performance, a day later is learning.
-    Any right answer on a later day confirms a provisional level, whoever asks it.
+    waits: levels that crossing the line only makes provisional, until a right answer on a later day:
+    right in a session is performance, a day later is learning.
+
+    confirms: provisional levels that have waited long enough: a right answer now learns them, whoever
+    asks it.
 
     gates: what the levels up to this one need besides right answers (award.rules); a level still
     missing something stops just short of the line. One already over it (learned, or waiting to be
@@ -314,13 +327,12 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
     gates = gates or {}
     with_concepts(db, [topic_id])
     before = {lv: is_mastered(db.get(Mastery, (topic_id, lv))) for lv in range(1, level + 1)}
-    held = {lv for lv, learned in before.items() if not learned} if hold else set()
-    gated = {lv for lv in gates if lv <= level and not above_line(db.get(Mastery, (topic_id, lv)))}
+    below = {lv for lv in before if not above_line(db.get(Mastery, (topic_id, lv)))}
     row = get_or_create(db, topic_id, level)
     was_mastered = is_mastered(row)
-    confirmed_today = False
-    if row.provisional_since is not None and ev.score >= CORRECT_SCORE and later_day(row.provisional_since, at):
-        row.provisional_since, confirmed_today = None, True
+    if ev.score >= CORRECT_SCORE and not hold:
+        for lv in confirms:
+            db.get(Mastery, (topic_id, lv)).provisional_since = None
     if was_mastered and is_partly_right(ev.score):
         ev = Evidence(CORRECT_SCORE, ev.weight)  # partly right can't pull a learned level below the line
     _add(row, ev)
@@ -351,14 +363,16 @@ def record_direct(db: Session, topic_id: str, level: int, ev: Evidence, hold: bo
             lr = get_or_create(db, topic_id, lower)
             _add(lr, Evidence(1.0, ev.weight * LOWER_LEVEL_SHARE))
     show(db, topic_id, level, ev)
-    for lv in held | gated:
+    for lv in below:
         r = db.get(Mastery, (topic_id, lv))
-        if lv in held or gates[lv].missing(r):
+        if hold or gates.get(lv, NO_GATE).missing(r):
             hold_below_line(r)
+    for lv in waits:
+        r = db.get(Mastery, (topic_id, lv))
+        if above_line(r) and not before[lv]:
+            r.provisional_since = r.provisional_since or at or datetime.now(UTC)
     if not above_line(row):
         row.provisional_since = None  # slipped back: crossing the line again starts the wait again
-    elif confirm_next_day and not was_mastered and not confirmed_today and row.provisional_since is None:
-        row.provisional_since = at or datetime.now(UTC)
     for lv, was in before.items():
         if is_mastered(db.get(Mastery, (topic_id, lv))) != was:
             record_event(db, topic_id, lv, "lost" if was else learned_as)
@@ -412,6 +426,10 @@ def later_day(since: datetime, at: datetime | None = None) -> bool:
     return day(at or datetime.now(UTC)) > day(since)
 
 
+def same_day(a: datetime, b: datetime) -> bool:
+    return not later_day(a, b) and not later_day(b, a)
+
+
 def hold_below_line(row: Mastery | None) -> None:
     """Keep a level just short of learned, keeping its successes (record_direct's `hold`)."""
     if row is not None and above_line(row):
@@ -430,9 +448,10 @@ def forget_early_misses(row: Mastery) -> None:
 
 
 def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, edge_weight: float,
-                        needs: Gate = NO_GATE) -> None:
+                        needs: Gate = NO_GATE, waits: bool = False) -> None:
     """Implicit credit: working on an advanced topic partially exercises its prerequisites. It never
-    shows what the level itself `needs`, so it can't be what learns it while something's missing."""
+    shows what the level itself `needs`, so it can't be what learns it while something's missing, nor
+    one that `waits` for a right answer of its own on a later day."""
     if ev.score < CORRECT_SCORE:
         return
     row = db.get(Mastery, (prereq_id, level))
@@ -440,25 +459,28 @@ def credit_prerequisite(db: Session, prereq_id: str, level: int, ev: Evidence, e
         return  # never credit units the learner hasn't started
     was, was_above = is_mastered(row), above_line(row)
     _add(row, Evidence(ev.score, ev.weight * PREREQ_SHARE * edge_weight))
-    if not was_above and above_line(row) and needs.missing(row):
+    if not was_above and above_line(row) and (waits or needs.missing(row)):
         hold_below_line(row)
     if is_mastered(row) and not was:
         record_event(db, prereq_id, level, "learned")
 
 
-def infer_known(db: Session, topic_id: str, up_to_level: int, learned_as: str = "inferred") -> None:
-    """Mark levels 1..up_to_level as provisionally mastered (diagnostic inference; `learned_as`
-    "learned" when a test-out shows it)."""
+def infer_known(db: Session, topic_id: str, up_to_level: int, tested: bool = False, waits: Collection[int] = (),
+                at: datetime | None = None) -> None:
+    """Mark levels 1..up_to_level as known. A diagnostic infers it from other topics, so it leaves a level
+    with many answers of its own alone; a test-out (`tested`) shows it, whatever came before, except that one
+    in `waits` still needs a right answer on a later day (award.place)."""
     for level in range(1, up_to_level + 1):
         row = get_or_create(db, topic_id, level)
-        if row.alpha < INFERRED_ALPHA and not is_mastered(row):
-            row.alpha = INFERRED_ALPHA
-            row.beta = min(row.beta, 1.0)
-            if row.direct_attempts == 0:
-                row.inferred = True
-            row.updated_at = datetime.now(UTC)
-            if is_mastered(row):
-                record_event(db, topic_id, level, learned_as)
+        if is_mastered(row) or not (tested or row.alpha < INFERRED_ALPHA):
+            continue
+        forget_early_misses(row)
+        if row.direct_attempts == 0:
+            row.inferred = True
+        if tested:
+            row.provisional_since = (row.provisional_since or at or datetime.now(UTC)) if level in waits else None
+        if is_mastered(row):
+            record_event(db, topic_id, level, "learned" if tested else "inferred")
     db.flush()
 
 

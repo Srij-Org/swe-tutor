@@ -246,7 +246,8 @@ export type Today = {
   topics_total: number
   /** This week (since Monday): topics started and levels learned; new_recently: a new topic in the last 7 days. */
   pace: Pace
-  /** Levels resting after a struggle (back with a new lesson) or after many answers today. */
+  /** Levels resting: after a struggle (back with a new lesson), after many answers today, or right for
+   * today and asked again on a later day (`confirm`). */
   resting: Resting[]
   /** Interview prep: a drill suggestion for each active application. */
   /** own: My questions, your own collection (its page is the Interviews page). */
@@ -256,7 +257,7 @@ export type Today = {
 }
 
 export type Pace = { new_topics: number; levels: number; new_recently: boolean }
-export type Resting = { topic_id: string; name: string; level: number; until: string; reason: 'struggle' | 'today' }
+export type Resting = { topic_id: string; name: string; level: number; until: string; reason: 'struggle' | 'today' | 'confirm' }
 
 export type TopicRef = {
   id: string; name: string; track_id: string; track: string; summary: string
@@ -387,13 +388,13 @@ export type SessionTally = { right: number; learned: number }
 /** About how many more right answers a level needs to be learned (engine mastery.right_to_learn):
  * clean ones; shaky, slow or hinted answers count for less. `gate` is what else it needs
  * (engine/gates.py): a right answer on each of `concepts_left` key ideas, one that applies the idea,
- * a written one, one outside the lesson, or (a hard level) one on a later day. */
+ * a written one, one outside the lesson, or one on a later day (a hard level, or L4 and L5). */
 export type LevelProgress =
   | { level: number; learned: true }
-  | { level: number; learned?: undefined; needed: number; streak: number; concepts_left?: number; gate: LevelNeed | 'concepts' | 'later_day' | null }
+  | { level: number; learned?: undefined; needed: number; streak: number; concepts_left?: number; gate: LevelNeed | 'concepts' | null }
 
-/** What a level needs a right answer of, besides its key concepts (engine mastery.Gate). */
-export type LevelNeed = 'applied' | 'written' | 'practice'
+/** What a level needs a right answer of, besides its key concepts (engine mastery.Gate, award.rules). */
+export type LevelNeed = 'applied' | 'written' | 'practice' | 'later_day'
 
 /** One stretch of what's left in a session (engine session.outlook). */
 export type OutlookBlock = {
@@ -735,8 +736,9 @@ export type AnswerResult = {
   /** A lesson part's question missed: the kind of help on that part most likely to help. */
   help_nudge?: { part: number; kind: HelpKind } | null
 
-  /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go). */
-  testout?: { passed: boolean | null; level: number; remaining?: number }
+  /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go).
+   * `waits`: passed, but its top level is a hard one, learned once it's right again on a later day. */
+  testout?: { passed: boolean | null; level: number; remaining?: number; waits?: boolean }
   /** Interview drills: the interviewer's next question (the exchange isn't marked until it ends). */
   followup?: { n: number; number: number; max: number; question: string }
   /** Interview drills: the round's strictness after this answer, and when the problem comes back. */
@@ -1050,7 +1052,7 @@ export type TopicDetail = {
     level: number
     description: string
     p: number | null
-    /** unknown | learning | hard | confirming (learned today, right again on a later day confirms it) | mastered */
+    /** unknown | learning | hard | confirming (right so far, right again on a later day confirms it) | mastered */
     status: string
     /** Why a hard level is flagged (engine/hard.py). */
     hard_reason: string | null

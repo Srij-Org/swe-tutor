@@ -64,23 +64,24 @@ def test_drill_and_codebase_topics_are_never_hard(db):
 
 
 def test_a_hard_level_learned_today_is_provisional_until_right_on_a_later_day(db):
+    """(Which day it is, and so which of the two applies, is award.rules' to say: tests/test_award.py.)"""
     for _ in range(3):
-        mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), confirm_next_day=True)
+        mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), waits={3})
     row = db.get(Mastery, ("tool-shell", 3))
-    assert row.provisional_since is not None and not mastery.is_mastered(row)
-    mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), confirm_next_day=True)
-    assert not mastery.is_mastered(row)  # still the same day
-    row.provisional_since = row.provisional_since - timedelta(days=1)
-    mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), confirm_next_day=True)
+    since = row.provisional_since
+    assert since is not None and not mastery.is_mastered(row)
+    mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), waits={3})
+    assert not mastery.is_mastered(row) and row.provisional_since == since  # still the same day
+    mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), confirms={3})
     assert mastery.is_mastered(row) and row.provisional_since is None
 
 
 def test_a_provisional_level_that_slips_below_the_line_starts_again(db):
     for _ in range(3):
-        mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), confirm_next_day=True)
+        mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(1.0, W), waits={3})
     row = db.get(Mastery, ("tool-shell", 3))
     for _ in range(3):
-        mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(0.0, W), confirm_next_day=True)
+        mastery.record_direct(db, "tool-shell", 3, mastery.Evidence(0.0, W), waits={3})
     assert row.provisional_since is None and not mastery.is_mastered(row)
 
 

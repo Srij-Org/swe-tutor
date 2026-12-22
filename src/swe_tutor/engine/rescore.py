@@ -443,7 +443,7 @@ def replay_all(db: Session, graph: Graph) -> dict[tuple[str, int], dict[str, Any
                 answered = testouts.setdefault((x.session_id, topic_id), [])
                 answered.append(x)
                 if len(answered) == TESTOUT_QUESTIONS and all(a.score >= mastery.CORRECT_SCORE for a in answered):
-                    award.place(db, topic_id, level, at=at)
+                    award.place(db, topic_id, level, tested=True, at=at)
         elif kind == "explanation":
             award.record(db, graph, x.topic_id, x.level, award.explained(x.score), at=at)
         elif kind == "leetcode":

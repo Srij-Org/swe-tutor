@@ -5,8 +5,8 @@ interview or codebase question, a LeetCode solution, a project review, a mark ch
 the replay of your past record (rescore.replay_all). So all of them follow the same rules, and none can
 learn a level that another couldn't:
 
-- a level is learned only with what it asks for besides right answers (gates.py), and a hard one only
-  once it's right again on a later day (hard.py);
+- a level is learned only with what it asks for besides right answers (gates.py): from L4 that includes
+  being right on two days, and a hard one waits until it's right again on a later day (hard.py);
 - a right answer lends some of its credit to the levels it builds on;
 - a level learned gets its reviews, and one lost gives them up.
 
@@ -16,7 +16,7 @@ it another weight.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -77,20 +77,70 @@ def built(score: float) -> mastery.Evidence:
 # ---------------------------------------------------------------- the rules
 
 
+@dataclass(frozen=True)
+class Rules:
+    """What learning a level takes besides right answers (mastery.record_direct)."""
+
+    needs: dict[int, mastery.Gate]  # what it and the levels below still have to show
+    waits: frozenset[int]  # the levels a right answer now can't finish: they need one on a later day
+    confirms: frozenset[int]  # the levels that have been waiting for one now
+    hard: bool  # it isn't settling (hard.py), so its first review comes early
+
+
 def rules(
-    db: Session, graph: Graph, topic_id: str, level: int, *, placing: bool = False, at: datetime | None = None
-) -> tuple[bool, dict[int, mastery.Gate]]:
-    """What a level needs besides right answers (mastery.record_direct): whether it waits for a right answer
-    on a later day (it's hard), and what it and the levels below still have to show. The countdown shown
-    before an answer asks the same thing (session.level_progress), so the two never disagree.
+    db: Session,
+    graph: Graph,
+    topic_id: str,
+    level: int,
+    *,
+    placing: bool = False,
+    question: int | None = None,
+    given: datetime | None = None,
+    at: datetime | None = None,
+) -> Rules:
+    """What a right answer at a level is held to. The countdown shown before an answer asks the same thing
+    (session.level_progress), so the two never disagree.
+
+    A hard level waits for a right answer on a later day than the one that took it over the line. From L4
+    a level has to be right on two days, before or after that (gates.two_days).
 
     placing: a diagnostic finds what you knew already, so it asks for nothing more.
-    at: when the answer was given, in a replay: it's held to the rules there were that day.
+    question: the one answered, if it was one.
+    given: when it was answered, if not now (a mark changed later).
+    at: the same in a replay, where the answer is held to the rules there were that day.
     """
-    if placing:
-        return False, {}
-    waits = (at is None or at >= hard.SINCE) and hard.is_hard(db, topic_id, level, at) is not None
-    return waits, {lv: _gate(graph, topic_id, lv, at) for lv in range(1, level + 1)}
+    when = at or given or datetime.now(UTC)
+    flagged = not placing and _hard(db, topic_id, level, at)
+    right = {} if placing else _right_answers(db, graph, topic_id, level, at)
+    waits, confirms = set(), set()
+    for lv in {level, *right}:
+        row = db.get(Mastery, (topic_id, lv))
+        since = row.provisional_since if row is not None else None
+        waited = since is not None and mastery.later_day(since, when)
+        if lv in right:
+            enough = gates.two_days([*right[lv], (question, when)], lv, since)
+            done = enough and (waited or lv != level or not flagged)
+        else:
+            done = waited if since is not None else not flagged
+        if not done:
+            waits.add(lv)
+        elif since is not None:
+            confirms.add(lv)
+    needs = {} if placing else {lv: _gate(graph, topic_id, lv, at) for lv in range(1, level + 1)}
+    return Rules(needs, frozenset(waits), frozenset(confirms), flagged)
+
+
+def _hard(db: Session, topic_id: str, level: int, at: datetime | None) -> bool:
+    return (at is None or at >= hard.SINCE) and hard.is_hard(db, topic_id, level, at) is not None
+
+
+def _right_answers(
+    db: Session, graph: Graph, topic_id: str, level: int, at: datetime | None
+) -> dict[int, list[tuple[int | None, datetime]]]:
+    """The right answers behind each level that has to be right on two days (gates.right_answers)."""
+    if at is not None and at < gates.TWO_DAYS_SINCE:
+        return {}
+    return gates.right_answers(db, graph, topic_id, level, at)
 
 
 def _gate(graph: Graph, topic_id: str, level: int, at: datetime | None) -> mastery.Gate:
@@ -115,7 +165,18 @@ def answer(
     placing = attempt.context == "diagnostic"
     ev = evidence_of(graph, item, attempt)
     hold = interview and holds_interview_credit(graph, mastery.topic_edges(db), item.topic_id)
-    award = record(db, graph, item.topic_id, item.level, ev, hold=hold, placing=placing, prerequisites=True, at=at)
+    award = record(
+        db,
+        graph,
+        item.topic_id,
+        item.level,
+        ev,
+        hold=hold,
+        placing=placing,
+        prerequisites=True,
+        question=item.id,
+        at=at,
+    )
     if item.repo_id is not None and not placing:
         from swe_tutor.engine import codebase
 
@@ -133,6 +194,7 @@ def record(
     hold: bool = False,
     placing: bool = False,
     prerequisites: bool = False,
+    question: int | None = None,
     at: datetime | None = None,
 ) -> Award:
     """Count one piece of evidence on a level, under the rules every source shares.
@@ -140,20 +202,22 @@ def record(
     hold: it counts, but can't learn a level that isn't learned yet (mastery.record_direct).
     prerequisites: whether the topics it builds on get some of the credit (questions give it; an
     explanation, a LeetCode solution or a milestone doesn't).
+    question: the item answered, if it was one (at L5 the two days are two questions).
     at: when it happened, in a replay, which moves beliefs only: reviews are left as they are.
     """
-    waits, needs = rules(db, graph, topic_id, level, placing=placing, at=at)
+    rule = rules(db, graph, topic_id, level, placing=placing, question=question, at=at)
     rows = mastery.with_concepts(db, [topic_id])
     was = {lv for lv in range(1, level + 1) if mastery.is_mastered(rows.get((topic_id, lv)))}
-    left = needs.get(level, mastery.NO_GATE).concepts_left(rows.get((topic_id, level)))
+    left = rule.needs.get(level, mastery.NO_GATE).concepts_left(rows.get((topic_id, level)))
     row = mastery.record_direct(
         db,
         topic_id,
         level,
         ev,
         hold=hold,
-        confirm_next_day=waits,
-        gates=needs,
+        waits=rule.waits,
+        confirms=rule.confirms,
+        gates=rule.needs,
         learned_as="inferred" if placing else "learned",
         at=at,
     )
@@ -164,7 +228,7 @@ def record(
             scheduler.ensure_unit(db, topic_id, lv)
         if level in was - held:
             scheduler.drop_unit(db, topic_id, level)  # lost: back to learning it, not more reviews
-        if waits and level in held - was:  # a hard level just learned: its first review comes early
+        if rule.hard and level in held - was:  # its first review comes early
             unit = db.get(ReviewUnit, (topic_id, level))
             if unit is not None:
                 unit.due = min(scheduler._as_utc(unit.due), scheduler.now_utc() + hard.FIRST_REVIEW)
@@ -188,19 +252,25 @@ def credit(
     """Part of a right answer's credit, for a level its work builds on (mastery.credit_prerequisite).
     Returns whether that learned it."""
     was = mastery.is_mastered(db.get(Mastery, (topic_id, level)))
-    mastery.credit_prerequisite(db, topic_id, level, ev, weight, _gate(graph, topic_id, level, at))
+    right = _right_answers(db, graph, topic_id, level, at).get(level)
+    waits = right is not None and not gates.two_days([*right, (None, at or datetime.now(UTC))], level)
+    mastery.credit_prerequisite(db, topic_id, level, ev, weight, _gate(graph, topic_id, level, at), waits)
     learned = not was and mastery.is_mastered(db.get(Mastery, (topic_id, level)))
     if learned and at is None:
         scheduler.ensure_unit(db, topic_id, level)
     return learned
 
 
-def place(db: Session, topic_id: str, level: int, learned_as: str = "inferred", *, at: datetime | None = None) -> None:
-    """You know this level and those below it already: a diagnostic or a test-out found so."""
-    mastery.infer_known(db, topic_id, level, learned_as)
+def place(db: Session, topic_id: str, level: int, *, tested: bool = False, at: datetime | None = None) -> None:
+    """You know this level and those below it already: a diagnostic works it out from other topics, or a
+    test-out passed (`tested`) shows it, whatever they were still missing. Then only a hard level waits for
+    a right answer on a later day."""
+    waits = {level} if tested and _hard(db, topic_id, level, at) else ()
+    mastery.infer_known(db, topic_id, level, tested=tested, waits=waits, at=at)
     if at is None:
         for lv in range(1, level + 1):
-            scheduler.ensure_unit(db, topic_id, lv)
+            if mastery.is_mastered(db.get(Mastery, (topic_id, lv))):
+                scheduler.ensure_unit(db, topic_id, lv)
 
 
 # ---------------------------------------------------------------- putting a belief right
@@ -212,7 +282,7 @@ def revise(db: Session, graph: Graph, attempt: Attempt, previous: float) -> None
     levels and topics stay as they were: answers since have moved them."""
     item, placing = attempt.item, attempt.context == "diagnostic"
     was, now = evidence_of(graph, item, attempt, previous), evidence_of(graph, item, attempt)
-    waits, needs = rules(db, graph, item.topic_id, item.level, placing=placing)
+    rule = rules(db, graph, item.topic_id, item.level, placing=placing, question=item.id, given=attempt.created_at)
     mastery.with_concepts(db, [item.topic_id])
     row = mastery.get_or_create(db, item.topic_id, item.level)
     before, since = mastery.is_mastered(row), row.provisional_since
@@ -220,10 +290,10 @@ def revise(db: Session, graph: Graph, attempt: Attempt, previous: float) -> None
     row.beta = max(1.0, row.beta - was.weight * (1 - was.score) + now.weight * (1 - now.score))
     mastery.show(db, item.topic_id, item.level, now)
     if since is None:
-        since = attempt.created_at if waits else None
-    elif now.score >= mastery.CORRECT_SCORE and mastery.later_day(since, attempt.created_at):
-        since = None  # it was the right answer on a later day that the level was waiting for
-    settle(db, row, before, needs.get(item.level, mastery.NO_GATE), since, "inferred" if placing else "learned")
+        since = attempt.created_at if item.level in rule.waits else None
+    elif now.score >= mastery.CORRECT_SCORE and item.level in rule.confirms:
+        since = None  # it was the right answer on another day that the level was waiting for
+    settle(db, row, before, rule.needs.get(item.level, mastery.NO_GATE), since, "inferred" if placing else "learned")
 
 
 def settle(

@@ -291,7 +291,7 @@ export function OpenTopicsCard() {
       <SectionHeader
         icon={PauseCircle}
         title="Open topics"
-        subtitle={`Started and not finished${limit ? `: ${counted} of at most ${limit} count toward the limit${resting > 0 ? ` (resting after a bad patch, not counted: ${resting})` : ''}` : ''}. Park one to set it aside: it leaves your sessions and the limit, and its reviews keep coming.`}
+        subtitle={`Started and not finished${limit ? `: ${counted} of at most ${limit} count toward the limit${resting > 0 ? ` (resting, not counted: ${resting})` : ''}` : ''}. Park one to set it aside: it leaves your sessions and the limit, and its reviews keep coming.`}
       />
       {park.error && <div className="mt-3"><ErrorBox error={park.error} /></div>}
       {open.length === 0 ? (

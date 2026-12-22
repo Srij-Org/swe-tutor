@@ -1,5 +1,6 @@
-// How fast new learning is moving this week, and the levels taking a break after a struggle
-// (engine/pace.py): they come back with a new lesson instead of taking a place in every session.
+// How fast new learning is moving this week, and the levels taking a break (engine/pace.py): after a
+// struggle they come back with a new lesson instead of taking a place in every session, and one that's
+// right for today is asked again on a later day.
 // With a depth plan, whether new topics are paused while too many are open.
 import { Layers, Moon, Sprout } from 'lucide-react'
 import { Link } from 'react-router'
@@ -17,6 +18,7 @@ function back(r: Resting, now: Date) {
   const until = new Date(r.until)
   const days = Math.round((new Date(until.toDateString()).getTime() - new Date(now.toDateString()).getTime()) / 86_400_000)
   const when = days <= 1 ? 'tomorrow' : until.toLocaleDateString(undefined, { weekday: 'short' })
+  if (r.reason === 'confirm') return `right today, asked again from ${when}`
   return r.reason === 'struggle' ? `back ${when} with a new lesson` : `back ${when}`
 }
 

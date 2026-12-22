@@ -1346,7 +1346,7 @@ def credit_answer(db: Session, graph: Graph, step: dict[str, Any], item: "Item",
             # (A codebase's own exchange counts on the concepts it shows at full weight, as its other
             # questions do: engine/codebase.py concept_evidence.)
             ev = replace(ev, weight=ev.weight * 0.5, can_unlearn=False)
-        out.append((e, award.record(db, graph, e["topic_id"], e["level"], ev, prerequisites=True, at=at,
+        out.append((e, award.record(db, graph, e["topic_id"], e["level"], ev, prerequisites=True, question=item.id, at=at,
                                     hold=holds_interview_credit(graph, edges, e["topic_id"]))))
     return out
 

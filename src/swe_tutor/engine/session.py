@@ -1014,13 +1014,11 @@ def plan_daily(
         for f in compute_frontier(graph, edges, set(starts), goals=steer.goals)
         if (f.in_progress or f.topic_id not in steer.held_back) and not is_repo_track(f.track_id)
     ]
-    # A level resting after a struggle gives its place to another topic (engine/pace.py).
+    # A level resting after a struggle, or right for today and waiting for a later day, gives its place to
+    # another topic (engine/pace.py).
     flagged = set(hard.levels(db))
     resting, reteach = pace.levels(db, edges, hard=flagged)
-    # So does a hard level right for today: only a later day can confirm it. (Only hard levels wait
-    # for one, and hard.levels has just loaded their rows: no more queries.)
-    confirming = {k for k in flagged if mastery.confirming_today(db.get(mastery.Mastery, k))}
-    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting and (f.topic_id, f.level) not in confirming]
+    frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
     wip = open_topics(db, frontier)  # a level resting takes no place under the limit
     frontier = one_hard_level(frontier, flagged)
     picks = pick_topics(graph, frontier, new_topics, minutes, wip, open_one=new_topic_due(db, graph, starts))
@@ -1259,9 +1257,13 @@ def reviewed_elsewhere(db: Session, s: StudySession) -> set[tuple[str, int]]:
 
 
 def start_focus(db: Session, topic_id: str) -> StudySession:
-    """A session on one chosen topic (from the Map), at its next level."""
+    """A session on one chosen topic (from the Map), at its next level. One right for today says so, as its
+    steps would all be dropped (`_settled`)."""
     edges = mastery.topic_edges(db)
     level = min(5, edges.get(topic_id, 0) + 1)
+    if mastery.confirming_today(db.get(mastery.Mastery, (topic_id, level))):
+        raise ValueError(f"You've got L{level} right today. Come back on a later day: getting it right again then is "
+                         "what learns it.")
     s = StudySession(
         kind="focus",
         subject_id=subjects.of_topic(db, topic_id),
@@ -1390,10 +1392,12 @@ def _after_testout(db: Session, s: StudySession, graph: Graph, step: dict, attem
     ).all()
     if len(answered) < TESTOUT_QUESTIONS:
         return {"passed": None, "level": level, "remaining": TESTOUT_QUESTIONS - len(answered)}
-    award.place(db, topic_id, level, learned_as="learned")
+    award.place(db, topic_id, level, tested=True)
     state["queue"] = queue
     _save(s, state)
-    return {"passed": True, "level": level}
+    # Only a hard level isn't learned by it yet.
+    return {"passed": True, "level": level,
+            "waits": not mastery.is_mastered(db.get(mastery.Mastery, (topic_id, level)))}
 
 
 RELEARN_WINDOW = timedelta(days=30)
@@ -1719,8 +1723,8 @@ def _settled(db: Session, step: dict[str, Any]) -> bool:
     Catch-ups keep theirs (you asked to learn it), and so do a codebase's Interview prep questions
     (chosen for a task type, at a level you've reached: engine/codebase_prep.py) and a lab's
     (hands-on practice on levels you've learned is what a lab is for: `plan_lab`), and a lesson you
-    built on a level you'd passed (engine/lesson_build.py). A hard level right for today, waiting
-    for a later day to be confirmed, is done for today too (mastery.settled)."""
+    built on a level you'd passed (engine/lesson_build.py). A level right for today, waiting for a
+    right answer on a later day, is done for today too (mastery.settled)."""
     return _settled_type(step) and mastery.settled(db.get(mastery.Mastery, (step["topic_id"], step["level"])))
 
 
@@ -2117,9 +2121,9 @@ def level_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
     ):
         return None
     topic_id, level = step["topic_id"], step["level"]
-    waits, needs = award.rules(db, graph, topic_id, level)
+    rule = award.rules(db, graph, topic_id, level)
     return mastery.right_to_learn(db.get(mastery.Mastery, (topic_id, level)), level,
-                                  needs=needs.get(level, mastery.NO_GATE), hard=waits)
+                                  needs=rule.needs.get(level, mastery.NO_GATE), waits=level in rule.waits)
 
 
 # The families a session's remaining steps are summed up in ("what's next").
@@ -2137,15 +2141,15 @@ QUESTION_TYPES = {"pretest", "try_first", "practice", "check", "review", "recall
 def outlook(db: Session, graph: Graph, s: StudySession, edges: dict[str, int] | None = None) -> list[dict[str, Any]]:
     """The rest of a session after the step on screen, summed up in blocks for the "what's next"
     line: a new topic (its lesson and questions), more questions on a level, a run of reviews, a
-    retry, coding, a build. Practice on levels learned since the plan is left out (`current`
-    drops it). A custom session's goal carries on past its queue, so the levels after it follow
+    retry, coding, a build. Practice on levels learned, or right for today, since the plan is left out
+    (`current` drops it). A custom session's goal carries on past its queue, so the levels after it follow
     (`edges` given). An estimate: answers change what comes next, so it's recomputed after each one."""
     queue = list(s.state.get("queue", []))
     ids = {st["topic_id"] for st in queue if st.get("topic_id")}
     learned = {
         (m.topic_id, m.level)
         for m in db.scalars(select(mastery.Mastery).where(mastery.Mastery.topic_id.in_(sorted(ids))))
-        if mastery.is_mastered(m)
+        if mastery.settled(m)
     } if ids else set()
     blocks: list[dict[str, Any]] = []
     for st in queue:
@@ -2675,7 +2679,7 @@ def apply_learning(
 
     if step["type"] in ("practice", "try_first"):
         missed = attempt.dont_know or attempt.score < mastery.PARTLY_SCORE
-        # A hard level right for today can't be learned until a later day: practising it more is waste.
+        # A level right for today can't be learned until a later day: practising it more is waste.
         done = after or mastery.confirming_today(row)
         _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed,
                         new_concept=won.new_concept)

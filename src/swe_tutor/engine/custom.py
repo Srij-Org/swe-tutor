@@ -9,7 +9,7 @@ The minutes set the session's goal: the levels, in order, that they're estimated
 plans one block at a time (`refill`), since a level learned is what opens the next. No reviews:
 daily sessions do those. A level that rests after a struggle (engine/pace.py), or that two blocks
 in a row didn't get learned, is dropped from the goal and the session carries on with the rest. A
-hard level right for today (mastery.confirming_today) counts as done here: only a later day can
+level right for today (mastery.confirming_today) counts as done here: only a later day can
 confirm it, so the session moves on, to what builds on it too (`topic_edges(today=True)`).
 
 An explicit pick wins over a shelved track or a parked topic for this session only: daily sessions

@@ -19,7 +19,7 @@ from swe_tutor.db.models import (
     ReviewUnit,
     StudySession,
 )
-from swe_tutor.engine import codebase, hard, interview, leetcode, mastery, rescore, scheduler
+from swe_tutor.engine import award, codebase, hard, interview, leetcode, mastery, rescore, scheduler
 from swe_tutor.engine import session as sess
 from swe_tutor.llm import projects
 from swe_tutor.llm.client import llm
@@ -69,8 +69,10 @@ def _session(db, kind="focus"):
     return s
 
 
-def _question(db, topic=TOPIC, level=LEVEL, kind="code", **data):
-    item = Item(topic_id=topic, level=level, kind=kind, prompt=f"q{db.query(Item).count()}", model="fake", data=data)
+def _question(db, topic=TOPIC, level=None, kind="code", **data):
+    item = Item(
+        topic_id=topic, level=level or LEVEL, kind=kind, prompt=f"q{db.query(Item).count()}", model="fake", data=data
+    )
     db.add(item)
     db.flush()
     return item
@@ -174,6 +176,32 @@ def test_a_level_missing_something_stays_short_whatever_asks_it(db, graph, sourc
     row.covered = {}
     source(db, graph, 1.0)
     assert not mastery.is_mastered(row)
+
+
+@pytest.mark.parametrize("source", [s for s in SOURCES if s != _a_solution], ids=lambda f: f.__name__.strip("_"))
+def test_l4_right_in_one_day_waits_for_another_whatever_asks_it(db, graph, monkeypatch, source):
+    """(A LeetCode solution counts at L3.)"""
+    monkeypatch.setitem(globals(), "LEVEL", 4)
+    monkeypatch.setattr(graph.topics[TOPIC], "target_level", 4)  # how deep a codebase question counts
+    mastery.infer_known(db, TOPIC, 3)
+    row = _one_short(db, graph, level=4)
+    source(db, graph, 1.0)
+    assert not mastery.is_mastered(row) and row.provisional_since is not None
+    assert db.get(ReviewUnit, (TOPIC, 4)) is None
+    row.provisional_since -= A_DAY
+    source(db, graph, 1.0)
+    assert mastery.is_mastered(row) and db.get(ReviewUnit, (TOPIC, 4)) is not None
+
+
+def test_work_that_cant_learn_a_level_leaves_a_waiting_one_waiting(db, graph):
+    """Interview work on a topic that isn't open yet: it neither confirms the level nor pulls it back."""
+    row = _one_short(db, graph, answers=40)
+    _in_a_session(db, graph, 1.0)
+    row.provisional_since = since = row.provisional_since - A_DAY
+    award.record(db, graph, TOPIC, LEVEL, mastery.attempt_evidence(1.0, kind="code"), hold=True)
+    assert mastery.above_line(row) and row.provisional_since == since
+    _in_a_session(db, graph, 1.0)
+    assert mastery.is_mastered(row)
 
 
 def test_an_explanation_that_learns_a_level_says_so(db, graph):

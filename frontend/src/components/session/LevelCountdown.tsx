@@ -4,7 +4,7 @@ import { plural } from '../../text'
 import { Tip } from '../ui'
 
 const RULE =
-  'A level is learned after about this many more right answers: three in a row always does it, and fewer when your answers on it have mostly been right. It also needs a right answer on each of the topic’s key ideas, one outside the lesson and, from level 3, one that uses the idea. Unsure or hinted answers count for less, so it may take one more.'
+  'A level is learned after about this many more right answers: three in a row always does it, and fewer when your answers on it have mostly been right. It also needs a right answer on each of the topic’s key ideas, one outside the lesson and, from level 3, one that uses the idea. Levels 4 and 5 need right answers on two different days. Unsure or hinted answers count for less, so it may take one more.'
 
 /** What's left on the level a question is on, in a few muted words: "L2 ●●○ 1 more right". */
 export function countdownText(p: LevelProgress): string {
