@@ -6,7 +6,7 @@ on the graph (sessions, the frontier, pages, the vault) sees only that subject.
 No header (background work, older pages, tests) means no scope: every subject you're studying, as
 before subjects had spaces of their own. A subject you aren't studying is ignored the same way."""
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -16,7 +16,7 @@ HEADER = "x-tutor-subject"
 class _Asked:
     """A request's subject, and (once looked up) whether it's one you're studying. One object per
     request, shared by the copies of the context its thread-pool work and background tasks run in,
-    so the check costs one query a request."""
+    so the check costs one query a request at most (`check`)."""
 
     def __init__(self, subject: str | None) -> None:
         self.subject = subject
@@ -42,6 +42,16 @@ def use(subject: str | None) -> Iterator[None]:
         _requested.reset(token)
 
 
+def check(studying: Collection[str]) -> str | None:
+    """The subject this request is in, if it's in `studying`. Whatever has just read or changed the subjects
+    you're studying (`load_graph`, `set_setting`) says so here, and `current` needn't look them up."""
+    asked = _requested.get()
+    if asked is None or not asked.subject:
+        return None
+    asked.checked = (asked.subject if asked.subject in studying else None,)
+    return asked.checked[0]
+
+
 def current(db: Any) -> str | None:
     """The subject this request is in, if it's one you're studying; None for no scope."""
     from swe_tutor.curriculum.subjects import active
@@ -49,9 +59,7 @@ def current(db: Any) -> str | None:
     asked = _requested.get()
     if asked is None or not asked.subject:
         return None
-    if asked.checked is None:
-        asked.checked = (asked.subject if asked.subject in active(db) else None,)
-    return asked.checked[0]
+    return asked.checked[0] if asked.checked is not None else check(active(db))
 
 
 class SubjectScope:

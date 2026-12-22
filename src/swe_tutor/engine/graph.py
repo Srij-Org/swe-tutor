@@ -130,6 +130,7 @@ def load_graph(db: Session, subject: str | None = None) -> Graph:
     keys = ("shelved_tracks", "parked_topics", "park_log", "active_subjects", "subject_weights")
     chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
     studying = set(chosen.get("active_subjects", DEFAULTS["active_subjects"]) or [])
+    scope.check(studying)  # just read, so `scope.current` needn't
     subject = subject or scope.requested()
     if subject in studying:
         studying = {subject}

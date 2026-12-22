@@ -128,6 +128,23 @@ def test_the_graph_takes_the_request_subject(db):
     assert load_graph(db).subject is None and load_graph(db).studying() is None  # both subjects
 
 
+def test_loading_the_graph_settles_which_subject_the_request_is_in(db):
+    """It has just read the subjects you study, so what's narrowed after it (a subject's own settings, its
+    streak, its answers) looks nothing up. A subject switched on by the request itself is seen too."""
+    from swe_tutor.db import metrics
+
+    for subject, studied in (("swe", "swe"), ("psychology", None)):
+        with scope.use(subject):
+            load_graph(db, subject="swe")  # (whichever subject the graph itself is for)
+            with metrics.counting() as cost:
+                assert scope.current(db) == studied
+            assert cost.queries == 0
+    with scope.use("psychology"):
+        load_graph(db)
+        set_setting(db, "active_subjects", ["swe", "psychology"])
+        assert scope.current(db) == "psychology"
+
+
 def test_spend_is_logged_with_the_calls_subject(db):
     from swe_tutor.llm import prompts
     from swe_tutor.llm.client import LLM, llm

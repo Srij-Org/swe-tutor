@@ -160,26 +160,28 @@ def minutes_this_week(db: Session) -> int:
 
 
 def calibration(db: Session) -> list[dict]:
-    """Accuracy at each confidence level: well calibrated means confidence tracks accuracy."""
-    buckets: dict[int, list[float]] = defaultdict(list)
-    for a in light_answers(db, Attempt.confidence.is_not(None), Attempt.dont_know.is_(False),
-                           Attempt.discounted.is_(False), Attempt.context != "pretest"):  # before learning it
-        buckets[a.confidence].append(a.score)
+    """Accuracy at each confidence level: well calibrated means confidence tracks accuracy. The database
+    counts it, as it's about every answer you've given."""
+    stmt = select(Attempt.confidence, func.count(), func.avg(Attempt.score)).where(
+        Attempt.confidence.is_not(None), Attempt.dont_know.is_(False), Attempt.discounted.is_(False),
+        Attempt.context != "pretest").group_by(Attempt.confidence)  # (a pretest is before learning it)
+    rated = {confidence: (count, round(accuracy, 3)) for confidence, count, accuracy in db.execute(_answers(db, stmt))}
     labels = {1: "Guessing", 2: "Unsure", 3: "Fairly sure", 4: "Certain"}
     expected = {1: 0.25, 2: 0.5, 3: 0.75, 4: 0.95}
-    return [{"confidence": c, "label": labels[c], "count": len(buckets[c]),
-             "accuracy": round(sum(buckets[c]) / len(buckets[c]), 3) if buckets[c] else None,
-             "expected": expected[c]} for c in range(1, 5)]
+    return [{"confidence": c, "label": labels[c], "count": rated.get(c, (0, None))[0],
+             "accuracy": rated.get(c, (0, None))[1], "expected": expected[c]} for c in range(1, 5)]
 
 
 def activity(db: Session, days: int = 30) -> list[dict]:
     since = datetime.now(UTC) - timedelta(days=days)
     by_day: dict[date, dict] = defaultdict(lambda: {"questions": 0, "correct": 0, "reviews": 0})
-    for a in light_answers(db, Attempt.created_at >= since, Attempt.discounted.is_(False)):
-        d = by_day[_local_day(a.created_at)]
+    stmt = select(Attempt.created_at, Attempt.score, Attempt.context).where(Attempt.created_at >= since,
+                                                                            Attempt.discounted.is_(False))
+    for at, score, context in db.execute(_answers(db, stmt)):
+        d = by_day[_local_day(at)]
         d["questions"] += 1
-        d["correct"] += a.score >= mastery.CORRECT_SCORE
-        d["reviews"] += a.context == "review"
+        d["correct"] += score >= mastery.CORRECT_SCORE
+        d["reviews"] += context == "review"
     today = datetime.now().astimezone().date()
     return [{"day": (today - timedelta(days=i)).isoformat(), **by_day[today - timedelta(days=i)]}
             for i in range(days - 1, -1, -1)]
@@ -231,11 +233,12 @@ def spend(db: Session, days: int = 30) -> dict:
     by_day: dict[date, float] = defaultdict(float)
     by_purpose: dict[str, float] = defaultdict(float)
     month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    for c in db.scalars(select(LLMCall).where(LLMCall.created_at >= min(since, month_start))):
-        if scheduler._as_utc(c.created_at) >= since:
-            by_day[_local_day(c.created_at)] += c.cost_usd
-        if scheduler._as_utc(c.created_at) >= month_start:
-            by_purpose[c.purpose] += c.cost_usd
+    for at, cost, purpose in db.execute(select(LLMCall.created_at, LLMCall.cost_usd, LLMCall.purpose)
+                                        .where(LLMCall.created_at >= min(since, month_start))):
+        if scheduler._as_utc(at) >= since:
+            by_day[_local_day(at)] += cost
+        if scheduler._as_utc(at) >= month_start:
+            by_purpose[purpose] += cost
     today = datetime.now().astimezone().date()
     return {
         "by_day": [{"day": (today - timedelta(days=i)).isoformat(), "usd": round(by_day[today - timedelta(days=i)], 4)}

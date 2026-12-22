@@ -43,6 +43,8 @@ BUDGETS = {
     # (when each part was last rewritten) and the requests per part (engine/lesson_help.as_dicts).
     "/api/topics/tool-shell/help?level=1": 6,
 }
+# A device says which subject it's in with every request (frontend/src/subjectStore.ts), so these do too.
+DEVICE = {"X-Tutor-Subject": "swe"}
 
 
 @pytest.fixture
@@ -55,7 +57,7 @@ def client(tmp_path, monkeypatch):
     get_settings.cache_clear()
     from swe_tutor.api.app import create_app
 
-    with TestClient(create_app()) as c:
+    with TestClient(create_app(), headers=DEVICE) as c:
         yield c
     get_settings.cache_clear()
 

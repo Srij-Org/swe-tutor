@@ -860,7 +860,8 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
   (`scope.requested()`, or `subject=` explicitly) and idles every other subject's tracks too, so all
   that's built on the graph (frontier, sessions, pages, brain, vault, the phone) sees one subject
   with no code of its own. `scope.current(db)` is the checked value (None for a subject not studied,
-  or no header: background work and old pages, which see every studied subject as before);
+  or no header: background work and old pages, which see every studied subject as before), looked up
+  only if the request hasn't loaded the graph, which settles it (`scope.check`);
   `scope.use(subject)` runs code as if in one.
   - Sessions and Claude calls record their subject (`study_sessions.subject_id`,
     `llm_calls.subject_id`, server default `swe`), so one daily session can stay open per subject

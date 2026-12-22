@@ -230,6 +230,10 @@ def set_setting(db: Session, key: str, value: Any, subject: str | None = None) -
         db.add(Setting(key=key, value=value))
     else:
         row.value = value
+    if key == "active_subjects":
+        from swe_tutor import scope
+
+        scope.check(value or [])  # the subject this request is in may have just been switched on or off
 
 
 def all_settings(db: Session) -> dict[str, Any]:
