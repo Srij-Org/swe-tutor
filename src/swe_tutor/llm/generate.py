@@ -173,8 +173,8 @@ def _kinds_for(track_id: str, level: int, diagnostic: bool, lab: str | None) -> 
         # Maths is quizzed by doing: numbers and expressions to produce, and which-and-why choices
         # for interpretation, never prose explanations. Conceptual knowledge needn't be put into
         # words (Rittle-Johnson & Schneider, 2015), and an essay graded on its wording measures
-        # writing; your written maths answers were right 14% of the time at 7 minutes each,
-        # against 91% in 40 seconds for multiple choice on the same topics.
+        # writing: written maths answers took much longer and were right much less often than
+        # multiple choice on the same topics.
         return {1: ["mcq", "numeric"], 2: ["numeric", "two_tier", "mcq"], 3: ["numeric", "code", "two_tier"],
                 4: ["scenario", "numeric", "two_tier"]}.get(level, ["design"])
     if track_id in AGENT_TRACKS:

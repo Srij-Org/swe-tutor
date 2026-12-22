@@ -353,7 +353,7 @@ def time_by_kind(attempts: list[Attempt], days: int = 30) -> list[dict]:
 
 # Do your levels last? How many of their first written reviews should be right, and how many reviews (of levels
 # learned since gates.SINCE) it takes to judge the rules by. If it's fewer then, ask for more right answers before a
-# level counts: up to December 2026, levels with five or more behind them held up 78% of the time, the rest 49%.
+# level counts: in the December 2026 audit, levels with five or more behind them held up much more often.
 LASTING_AIM = 0.7
 LASTING_ENOUGH = 40
 

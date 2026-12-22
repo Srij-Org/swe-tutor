@@ -10,8 +10,8 @@ import { Lasting } from './Progress'
 const none = { right: null, count: 0 }
 const level = (n: number, before = none as object, after = none as object) => ({ level: n, before, after })
 const LASTING = {
-  aim: 0.7, enough: 40, since: '2026-12-18', before: { right: 0.6, count: 80 }, after: none,
-  levels: [level(1, { right: 0.656, count: 32 }), level(2, { right: 0.556, count: 36 }), level(3, { right: 0.583, count: 12 }), level(4), level(5)],
+  aim: 0.7, enough: 40, since: '2026-12-18', before: { right: 0.64, count: 25 }, after: none,
+  levels: [level(1, { right: 0.786, count: 14 }), level(2, { right: 0.5, count: 8 }), level(3, { right: 0.333, count: 3 }), level(4), level(5)],
 }
 const show = (lasting: object) => render(<Lasting lasting={{ ...LASTING, ...lasting } as unknown as ProgressData['lasting']} />)
 const day = shortDay('2026-12-18')
@@ -21,13 +21,13 @@ describe('do your levels last', () => {
     show({})
     expect(screen.getByRole('heading', { name: 'Do your levels last?' })).toBeTruthy()
     expect(screen.getByText('0 of about 40 reviews: that many will say whether the stricter rules work')).toBeTruthy()
-    expect(screen.getByText('60%')).toBeTruthy()
-    expect(screen.getByText('of 80 reviews, under the easier rules')).toBeTruthy()
+    expect(screen.getByText('64%')).toBeTruthy()
+    expect(screen.getByText('of 25 reviews, under the easier rules')).toBeTruthy()
     const chart = screen.getByRole('img').getAttribute('aria-label')!
-    expect(chart).toContain(`before ${day}: L1 66% of 32, L2 56% of 36, L3 58% of 12`)
+    expect(chart).toContain(`before ${day}: L1 79% of 14, L2 50% of 8, L3 33% of 3`)
     expect(chart).toContain('aim of 70%')
     const rows = within(screen.getByRole('table', { hidden: true })).getAllByRole('row', { hidden: true }).map((r) => r.textContent)
-    expect(rows).toEqual([`LevelBefore ${day}Since`, 'L166% of 32–', 'L256% of 36–', 'L358% of 12–', 'All60% of 80–'])
+    expect(rows).toEqual([`LevelBefore ${day}Since`, 'L179% of 14–', 'L250% of 8–', 'L333% of 3–', 'All64% of 25–'])
     await expectAccessible()
   })
 

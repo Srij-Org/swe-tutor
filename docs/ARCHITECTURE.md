@@ -106,7 +106,7 @@ in `api.ts`.
      After a practice miss the next practice question puts the right difficulty before a new
      concept (`after_miss`, `generate.select_item`).
    - **Re-teach cards**: a re-test of a miss missed too is the idea's second miss running
-     (`feedback.second_miss`). Re-tests of re-tests went right only about half the time, so it's
+     (`feedback.second_miss`). Re-tests of re-tests didn't go right more often, so it's
      explained afresh on a short card (`reteach_card` steps, `lesson_help.reteach`: the gap both
      answers show, a new worked example, a check that counts for nothing; stored as a `LessonHelp`
      with `content.reteach_of`), at most `MAX_CARDS` a session, the rest waiting for the next. The re-test
@@ -1024,8 +1024,8 @@ chain rule is tested by differentiating compositions and backpropagating through
 then the reason; wrong reasons are written as misconceptions, so a right answer for a wrong
 reason is partly right and names the misconception: two-tier diagnostic tests, Treagust 1988),
 and numpy code at L3. Conceptual knowledge needn't be verbalisable (Rittle-Johnson & Schneider,
-2015), and the old prose answers measured writing: right 14% of the time at 7 minutes each,
-against 91% in 40 seconds for multiple choice. Past ones are `discounted` (kept, but not
+2015), and the old prose answers measured writing: they took much longer than multiple choice
+and were right much less often. Past ones are `discounted` (kept, but not
 evidence anywhere) and their questions retired (`engine/rescore.py`). Rubric points marked
 optional never count, and the grader credits a point the working shows even if unstated. The
 tooling track uses real shell
@@ -1047,17 +1047,17 @@ answers are graded rubric point by rubric point (met / partly / not), and the sc
 from those (`grade.rubric_score`); an answer that also states a misconception can't count as
 right. A misconception is a wrong belief the answer states or relies on; something left out is a
 missing point, never a misconception, and every rubric point is something the question asks for
-(one point per item when it asks to name several). The first grading audit (2026-11) found the
-marking fair on 37 of 41 answers, and these two rules behind most of the unfair four. The marker first
+(one point per item when it asks to name several). The first grading audit (2026-11) found
+most marking fair, and these two rules behind most of what wasn't. The marker first
 writes down what part of each point the question asks for (`schemas.AskedPoint`) and judges only that; a
 point it doesn't ask for at all isn't marked. (Told only to ignore unasked demands, it still marked them down.)
 A near miss (0.6 up to 0.8) is marked again at the deeper setting, by a marker that isn't told it's the second
 or what the first gave, and the mark is the average (`grade.second_mark`; both are kept in `feedback.marks`). What's
 shown is the higher mark's reading when the average is right, else the lower's; if the second call fails, the
 first mark stands. `session._submit` asks for it, so mock interviews, lesson help, questions before a lesson and
-answers marked in parts (`grade.IN_PARTS`) are marked once. It was tested first (2026-12-22): on the 44 near
-misses since 5 December, read blind, the average agreed with a careful reading on 26 and the first mark on 18, and
-it passed 12, of which 2 weren't right.
+answers marked in parts (`grade.IN_PARTS`) are marked once. It was tested first (2026-12-22), on past near
+misses read blind: the average agreed with a careful reading more often than the first mark did, and few of the
+answers it passed weren't right.
 "Predict the output" answers are compared value by value (`runner/outputs.py`), the worst line
 setting the mark: layout only (spacing, quote style, a set's order) 0.9; a slip (1 for 1.0, a
 bracket, a comma, a space in text) 0.75, partly right; a wrong value the share of lines right, at

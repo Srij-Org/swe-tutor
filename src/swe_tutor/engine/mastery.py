@@ -52,9 +52,9 @@ PARTLY_SCORE = FORGOTTEN_BELOW
 STREAK_TO_MASTER = 3
 # Kinds whose right answer you produce: written, traced, worked out, run. Picking an option (mcq,
 # two_tier, contrast) or arranging and editing given code (parsons, modify, fix) can be right more
-# from recognition: on this learner's record they were right 84-100% of the time against 44-60% for
-# short answers and traces on the same levels. A level that offers one of these kinds is learned
-# only once one is answered right (Gate.written).
+# from recognition: in practice they're right much more often than short answers and traces on the
+# same levels. A level that offers one of these kinds is learned only once one is answered right
+# (Gate.written).
 PRODUCED_KINDS = frozenset({"short", "predict_output", "code", "scenario", "design", "explain", "shell", "numeric",
                             "debug", "prompt", "sql", "review_diff", "critique", "argue"})
 # Kinds answered by picking, matching or ordering what's on screen.
