@@ -125,8 +125,8 @@ responses; an order-entry agent needs RFQs, ERPs and review queues. The ladder t
 answer a section; key terms teach *what the question is about* (`engine/key_terms.py`).
 
 **One catalogue, shared by every drill.** Each idea is one term, with one id, wherever it comes
-up, so a term you get right in one drill is got in all of them: learn rate limiting in a Telemachus
-drill and a Hexa question that needs it goes straight to the design. A term's check questions are
+up, so a term you get right in one drill is got in all of them: learn rate limiting in one company's
+drill and another's question that needs it goes straight to the design. A term's check questions are
 pooled too: a missed term can come back with another profile's question.
 
 - **General terms ship with the app** in `curriculum/interview/key-terms.yaml` (rate limiting,
