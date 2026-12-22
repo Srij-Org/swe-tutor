@@ -223,9 +223,10 @@ def choose_style(db: Session, topic_id: str, level: int) -> str:
     Kalyuga, 2007). So: Level 1 is always worked (it starts with a pretest question instead).
     In a track you've said you're strong in (the `strong_tracks` setting), every later level is
     tried first. Elsewhere, worked examples come first until you're fluent: from L3, once you've
-    directly mastered the level below.
+    directly mastered the level below. L5 is worked too: a whole design before its lesson is a long
+    answer that couldn't count.
     """
-    if level <= 1:
+    if level in (1, mastery.MAX_LEVEL):
         return "worked"
     topic = db.get(Topic, topic_id)
     if topic is not None and topic.track_id in set(get_setting(db, "strong_tracks") or []):
@@ -234,6 +235,12 @@ def choose_style(db: Session, topic_id: str, level: int) -> str:
     if level >= 3 and below is not None and mastery.is_mastered(below) and below.direct_attempts > 0:
         return "try_first"
     return "worked"
+
+
+def _practice(base: dict[str, Any], n: int = 3) -> list[dict[str, Any]]:
+    """A block's practice questions. At L5 it's one design: once it's right, another the same day couldn't
+    count (gates.py), and a miss brings another (_after_practice)."""
+    return [{"type": "practice", **base} for _ in range(1 if base["level"] == mastery.MAX_LEVEL else n)]
 
 
 def topic_block(
@@ -245,30 +252,21 @@ def topic_block(
     a new lesson, written after that time, that teaches it another way."""
     base = {"topic_id": topic_id, "level": level}
     if reteach:
-        return [
-            {"type": "lesson", "style": "worked", "reteach": reteach, **base},
-            *({"type": "practice", **base} for _ in range(3)),
-        ]
+        return [{"type": "lesson", "style": "worked", "reteach": reteach, **base}, *_practice(base)]
     if (topic_id, level) in (stats.studied_lessons(db) if studied is None else studied):
-        return [{"type": "practice", **base} for _ in range(3)]
+        return _practice(base)
     style = choose_style(db, topic_id, level)
     if style == "try_first":
         return [
             {"type": "try_first", **base},
             {"type": "lesson", "style": style, **base},
-            {"type": "practice", **base},
-            {"type": "practice", **base},
+            *_practice(base, 2),
         ]
     # A question before a new topic's first lesson, even one you can't answer, makes the lesson's
     # answer to it stick (pretesting: g = 0.54 for the pretested ideas, St. Hilaire et al., 2024;
     # Kornell et al., 2009). Its answer is held back and it's asked again after the lesson.
     pretest = [{"type": "pretest", **base}] if level == 1 else []
-    return pretest + [
-        {"type": "lesson", "style": style, **base},
-        {"type": "practice", **base},
-        {"type": "practice", **base},
-        {"type": "practice", **base},
-    ]
+    return [*pretest, {"type": "lesson", "style": style, **base}, *_practice(base)]
 
 
 SHORT_VIDEO_MINUTES = 15
@@ -663,6 +661,7 @@ STEP_MINUTES = {
     "leetcode": 25,
 }
 CODING_MINUTES = {"predict": 2, "modify": 8, "make": 12}
+DESIGN_MINUTES = 20  # practice at L5: a one-page design or a whole argument, about 300 words
 FIT_SLACK = 1.1  # estimates are rough: a step that runs a few minutes over is better than none
 BLOCK_TYPES = {"pretest", "lesson", "try_first", "practice", "retry"}
 SHORT_NEW_MAX_REVIEWS = 2  # a 15-minute session with at most this many reviews due still teaches
@@ -673,6 +672,8 @@ def _step_minutes(step: dict[str, Any]) -> float:
         return TRANSFER_MINUTES
     if step["type"] == "coding":
         return CODING_MINUTES.get(step.get("stage", ""), 8)
+    if step["type"] == "practice" and step.get("level") == mastery.MAX_LEVEL:
+        return DESIGN_MINUTES
     return STEP_MINUTES.get(step["type"], 4)
 
 
@@ -1350,17 +1351,27 @@ def start_lab(db: Session, lab: str, minutes: int | None = None) -> StudySession
 # Test out: two harder questions at a topic's target depth. Both right shows the levels below are
 # known (like the diagnostic's inference), so their lessons and practice are skipped; a miss
 # means learning it the usual way, which follows straight on. Long kinds (whole programs, design
-# write-ups) are left out: a test out should take minutes.
+# write-ups) are left out: a test out should take minutes. So it stops at L4: L5 is learned by two
+# whole designs (gates.py), which quick questions can't stand in for.
 TESTOUT_QUESTIONS = 2
 TESTOUT_SKIP_KINDS = ("code", "design", "shell", "sql", "debug", "review_diff", "prompt", "delegate")
+
+
+def testout_level(topic: Topic, edge: int) -> int | None:
+    """The level you'd test out of a topic at: its target, up to L4. None once you know it that far."""
+    level = min(topic.target_level, mastery.MAX_LEVEL - 1)
+    return level if edge < level else None
 
 
 def start_testout(db: Session, topic_id: str) -> StudySession:
     graph = load_graph(db)
     topic = graph.topics[topic_id]
-    level = topic.target_level
-    if mastery.topic_edges(db).get(topic_id, 0) >= level:
-        raise ValueError("You already know this topic to its target depth")
+    edge = mastery.topic_edges(db).get(topic_id, 0)
+    level = testout_level(topic, edge)
+    if level is None:
+        raise ValueError("You already know this topic to its target depth" if edge >= topic.target_level else
+                         "You already know this topic to L4. L5 takes two whole answers on different days, so it can't be "
+                         "tested out of.")
     kinds = [k for k in generate.kinds_for(topic.track_id, level, lab=topic.lab) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
     queue = [
         {"type": "testout", "topic_id": topic_id, "level": level, "kinds": kinds, "n": i + 1}
@@ -1428,7 +1439,7 @@ def start_relearn(db: Session, topic_id: str) -> StudySession:
     level = relearn_level(db, topic_id)
     mastery.forget_inferred(db, topic_id, level)
     base = {"topic_id": topic_id, "level": level}
-    queue = [{"type": "lesson", "style": "worked", **base}] + [{"type": "practice", **base} for _ in range(3)]
+    queue = [{"type": "lesson", "style": "worked", **base}, *_practice(base)]
     s = StudySession(
         kind="focus", subject_id=subjects.of_topic(db, topic_id),
         state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}},
@@ -1583,14 +1594,15 @@ def target_difficulty(db: Session, step: dict[str, Any]) -> int:
     all, questions right (about 85%: Wilson et al., 2019), so practice starts easy after a lesson,
     gets harder with each right answer in a row and eases off after a miss, nudged a step by how
     often you've been right lately in the track (engine/difficulty.py). The last question before a
-    level counts as learned is a hard one. Reviews and probes are medium."""
+    level counts as learned is a hard one, whether it completes a run or a wait for a later day.
+    Reviews and probes are medium."""
     if step["type"] == "testout":
         return 3  # it's a test of whether you already know it well
     if step["type"] not in ("practice", "remediation"):
         return 2
     row = db.get(mastery.Mastery, (step["topic_id"], step["level"]))
     streak = row.streak if row else 0
-    if streak >= mastery.STREAK_TO_MASTER - 1:
+    if streak >= mastery.STREAK_TO_MASTER - 1 or (row is not None and row.provisional_since is not None):
         return 3
     topic = db.get(Topic, step["topic_id"])
     nudge = difficulty.shift(difficulty.recent_accuracy(db, topic.track_id)) if topic else 0
@@ -2123,7 +2135,7 @@ def level_progress(db: Session, graph: Graph, s: StudySession, step: dict[str, A
     topic_id, level = step["topic_id"], step["level"]
     rule = award.rules(db, graph, topic_id, level)
     return mastery.right_to_learn(db.get(mastery.Mastery, (topic_id, level)), level,
-                                  needs=rule.needs.get(level, mastery.NO_GATE), waits=level in rule.waits)
+                                  needs=rule.needs.get(level, mastery.NO_GATE), waits=level in rule.waits, run=rule.run)
 
 
 # The families a session's remaining steps are summed up in ("what's next").
@@ -2186,7 +2198,7 @@ def outlook(db: Session, graph: Graph, s: StudySession, edges: dict[str, int] | 
                                "questions": TESTOUT_QUESTIONS, "lesson": False,
                                "minutes": TESTOUT_QUESTIONS * STEP_MINUTES["practice"]})
             # The question before a new topic's first lesson, then practice (custom.level_minutes).
-            blocks.append({**base, "kind": "new", "questions": 3 + (g["level"] == 1), "lesson": True,
+            blocks.append({**base, "kind": "new", "questions": len(_practice(base)) + (g["level"] == 1), "lesson": True,
                            "minutes": custom.level_minutes(g["level"])})
     for b in blocks:
         b["minutes"] = round(b["minutes"])

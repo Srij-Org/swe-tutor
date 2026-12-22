@@ -279,7 +279,7 @@ Got one wrong only because you misread the question or slipped on a key, though 
 
 ### Levels 1 to 5
 
-Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea. Levels 4 and 5 also need right answers on two different days. Long case questions say what they’re marked on, and only what the question asks for is marked.
+Each topic has levels: 1 recall it, 2 explain it, 3 use it, 4 compare and analyse it, 5 design or argue with it. Each topic has a target level worth reaching; three right in a row learns a level, once you’ve also been right on each of its key ideas, at least once outside the lesson, and from level 3 on a question that uses the idea. Level 4 also needs right answers on two different days. Level 5 is learned by two whole answers instead (a design, an argument or a proof), both right, to different questions on different days. Long case questions say what they’re marked on, and only what the question asks for is marked.
 
 *Why it works:* Knowing a definition and being able to use the idea are different skills, and practice on one transfers only partly to the other. Climbing the levels makes sure you practise each, and a few right answers on one corner of a topic can’t stand for the whole. (Agarwal (2019), Journal of Educational Psychology: higher-order questions transfer to higher-order tests)
 
@@ -422,7 +422,7 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 
 Each topic also has its own page (from the Map or `⌘K`): its levels, your notes, lessons, and
 **Test out** if you think you already know it (two hard questions; get both right and it's marked
-known).
+known, up to level 4).
 
 **Goals.** On a topic's page, **Make it a goal** and daily sessions take the topics on the way to it
 first (reviews carry on as usual). Plan → **Your goals** lists them, how far each is, and
@@ -516,17 +516,22 @@ A level that still hasn't settled after 12 answers, or that you keep forgetting 
 only counts as learned once you get it right again on a later day, and its first review comes
 sooner. A session works on at most one of these.
 
-**A level needs every key idea.** A topic's page lists its key ideas. Each has to be right at least
-once at a level, in a lesson's checks, practice, re-tests or reviews, before the level counts as
-learned. Practice goes to the ones you haven't shown yet, and the count beside a question says how
+**A level needs every key idea.** A topic's page lists its key ideas. Up to level 4, each has to be
+right at least once at a level, in a lesson's checks, practice, re-tests or reviews, before the level
+counts as learned. Practice goes to the ones you haven't shown yet, and the count beside a question says how
 many are left. At least one right answer has to come outside the lesson, and from level 3 one has to
 use the idea (a scenario, some code, a calculation) rather than describe it. Levels you'd already
 learned stay learned.
 
 **Levels 4 and 5 need two days.** They're about depth, and one good sitting doesn't show that. So
-they need right answers on two different days, in practice, re-tests or reviews. Right on one day
+level 4 needs right answers on two different days, in practice, re-tests or reviews. Right on one day
 only, a level waits: sessions move on to something else, Today lists it under **Resting**, and it's
-asked again from the next day. **Test out** still marks a topic known in one go.
+asked again from the next day. **Test out** still marks a topic known up to level 4 in one go.
+
+**Level 5 takes two whole answers.** Each is a design, an argument or a proof, and uses most of a
+topic's key ideas at once, so you aren't asked about them one by one. Two right ones learn it, to
+different questions on different days. A partly right one in between doesn't matter; a miss starts the
+count again. A session asks for one a day, and you can't test out of this level.
 
 **A level needs one answer you wrote.** Picking an option or putting lines in order can be right
 from recognition, so where a level offers written, traced, worked-out or coding questions, one of

@@ -216,6 +216,8 @@ export type Today = {
     name: string
     level: number
     target: number
+    /** The level a test-out asks at (null: only L5 is left, which can't be tested out of). */
+    testout_level: number | null
     track: string
     in_progress: boolean
     /** On the way to one of your goals: the daily plan takes these first. */
@@ -393,8 +395,9 @@ export type LevelProgress =
   | { level: number; learned: true }
   | { level: number; learned?: undefined; needed: number; streak: number; concepts_left?: number; gate: LevelNeed | 'concepts' | null }
 
-/** What a level needs a right answer of, besides its key concepts (engine mastery.Gate, award.rules). */
-export type LevelNeed = 'applied' | 'written' | 'practice' | 'later_day'
+/** What a level needs a right answer of, besides its key concepts (engine mastery.Gate, award.rules). L5 needs
+ * two (`two_right`), then another to a different question (`later_day`, or `another` once that day has come). */
+export type LevelNeed = 'applied' | 'written' | 'practice' | 'later_day' | 'two_right' | 'another'
 
 /** One stretch of what's left in a session (engine session.outlook). */
 export type OutlookBlock = {
@@ -1044,8 +1047,9 @@ export type TopicDetail = {
   track_id: string; maths?: boolean
   track: string
   key_concepts: string[]
-  /** The level being learned next: the key concepts right so far, and what else it needs (null: its own rules). */
-  next_level: { level: number; shown: string[]; needs: LevelNeed[] } | null
+  /** The level being learned next: the key concepts right so far, of how many it asks for (`ideas`), and what else
+   * it needs (null: its own rules). */
+  next_level: { level: number; shown: string[]; ideas: number; needs: LevelNeed[] } | null
   target: number
   edge: number
   levels: {
@@ -1072,6 +1076,8 @@ export type TopicDetail = {
   projects: { key: string; title: string; role: 'uses' | 'needs' }[]
   /** At its target and below L5: it can be taken deeper (L4 Analyse, L5 Design), optionally. */
   can_go_deeper: boolean
+  /** The level a test-out asks at: its target, up to L4 (null: known that far). */
+  testout_level: number | null
   added_on: string | null
   added_from: string | null
   /** You're working toward it: daily sessions take the path to it first. */

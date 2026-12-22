@@ -24,19 +24,27 @@ function when(iso: string) {
   return `in ${days} days`
 }
 
-const NEED_TEXT: Record<LevelNeed, string> = {
+const NEED_TEXT: Partial<Record<LevelNeed, string>> = {
   applied: 'one that uses the idea',
   written: 'one you write or work out',
   practice: 'one outside the lesson',
   later_day: 'one on a later day',
 }
 
+// L5 isn't asked for idea by idea: it takes two whole answers (engine/gates.py).
+const L5_TEXT: Partial<Record<LevelNeed, string>> = {
+  two_right: 'two right answers, to different questions on different days',
+  later_day: 'one more right answer, to a different question on a later day',
+  another: 'one more right answer, to a different question',
+}
+
 /** What the next level still asks for: "To learn L2: 3 of 5 key ideas right so far. Also one you write or work out." */
-export function nextLevelText(next: NonNullable<TopicDetail['next_level']>, ideas: number): string {
-  const also = next.needs.map((n) => NEED_TEXT[n])
-  const needs = also.length > 1 ? `${also.slice(0, -1).join(', ')} and ${also.at(-1)}` : also[0]
-  const done = ideas > 0 ? `${next.shown.length} of ${plural(ideas, 'key idea')} right so far.` : ''
-  return [`To learn L${next.level}:`, done, needs && `${ideas > 0 ? 'Also needs' : 'needs'} a right answer: ${needs}.`].filter(Boolean).join(' ')
+export function nextLevelText({ level, shown, ideas, needs }: NonNullable<TopicDetail['next_level']>): string {
+  if (level === 5) return `To learn L5: ${L5_TEXT[needs[0]]}.`
+  const also = needs.map((n) => NEED_TEXT[n])
+  const rest = also.length > 1 ? `${also.slice(0, -1).join(', ')} and ${also.at(-1)}` : also[0]
+  const done = ideas > 0 ? `${shown.length} of ${plural(ideas, 'key idea')} right so far.` : ''
+  return [`To learn L${level}:`, done, rest && `${ideas > 0 ? 'Also needs' : 'needs'} a right answer: ${rest}.`].filter(Boolean).join(' ')
 }
 
 export function TopicPage() {
@@ -138,11 +146,11 @@ export function TopicPage() {
                       <Play className="h-4 w-4" /> {complete ? 'At full depth' : t.edge ? `Study L${t.edge + 1}` : 'Start learning'}
                     </Button>
                   )}
-                  {!CLOUD && !complete && blocked.length === 0 && !isDrillTrack(t.track_id) && (
+                  {!CLOUD && t.testout_level && blocked.length === 0 && !isDrillTrack(t.track_id) && (
                     <Button
                       onClick={() => testOut.mutate()}
                       loading={testOut.isPending}
-                      tip="Already know it? Two harder questions at its target depth: get both right to skip its lessons"
+                      tip={`Already know it? Two harder questions at L${t.testout_level}: get both right to skip its lessons`}
                     >
                       <FastForward className="h-4 w-4" /> Test out
                     </Button>
@@ -246,7 +254,7 @@ export function TopicPage() {
                 ))}
               </div>
             )}
-            {t.next_level && <p className="mt-2 text-micro text-muted">{nextLevelText(t.next_level, t.key_concepts.length)}</p>}
+            {t.next_level && <p className="mt-2 text-micro text-muted">{nextLevelText(t.next_level)}</p>}
           </Card>
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">

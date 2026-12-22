@@ -85,7 +85,8 @@ def brain_history(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 def _next_level(db: Session, g: Graph, topic_id: str, edge: int) -> dict[str, Any] | None:
     """What the level above the learned ones still has to show (engine/gates.py): its key concepts right so
-    far, and what else it needs, a later day too. None at the top, or where a topic follows its own rules."""
+    far, of how many (`ideas`), and what else it needs, a later day too. L5 needs two whole answers instead.
+    None at the top, or where a topic follows its own rules."""
     level = edge + 1
     needs = gates.gate(g, topic_id, level)
     if level > mastery.MAX_LEVEL or needs == mastery.NO_GATE:
@@ -93,12 +94,18 @@ def _next_level(db: Session, g: Graph, topic_id: str, edge: int) -> dict[str, An
     row = mastery.with_concepts(db, [topic_id]).get((topic_id, level))
     left = needs.concepts_left(row)
     later = ["later_day"] if level in award.rules(db, g, topic_id, level).waits else []
-    return {"level": level, "shown": [c for c in needs.concepts if c not in left],
-            "needs": [m for m in needs.missing(row) if m != "concepts"] + later}
+    if level == mastery.MAX_LEVEL:
+        missing = later or ["another"] if mastery.above_line(row) else ["two_right"]
+    else:
+        missing = [m for m in needs.missing(row) if m != "concepts"] + later
+    return {"level": level, "shown": [c for c in needs.concepts if c not in left], "ideas": len(needs.concepts),
+            "needs": missing}
 
 
 @router.get("/topics/{topic_id}")
 def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from swe_tutor.engine import session as sess
+
     g = load_graph(db)
     t = g.topics.get(topic_id)
     if t is None:
@@ -144,6 +151,7 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
         # taken deeper than its target (L4 Analyse, L5 Design: optional).
         "projects": progression.projects_using(get_settings().curriculum_dir, topic_id),
         "can_go_deeper": t.target_level <= edges.get(topic_id, 0) < 5,
+        "testout_level": sess.testout_level(t, edges.get(topic_id, 0)),
         "added_on": t.added_on, "added_from": t.added_from,
         "goal": topic_id in (get_setting(db, "goals") or []),
         "slips": slip.count(db, topic_id),  # answers marked as silly mistakes (left out of `attempts`)

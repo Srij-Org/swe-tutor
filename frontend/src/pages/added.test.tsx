@@ -80,7 +80,7 @@ const detail = (extra: Partial<TopicDetail> = {}): TopicDetail => ({
     next_review: null, confirmed: false })),
   prereqs: [{ id: 'sys-gpus', name: 'GPUs and accelerators', required: 2, edge: 0 }],
   unlocks: [], attempts: [], resources: [], explanation: null, leetcode: [], obsidian_uri: 'obsidian://open', projects: [],
-  can_go_deeper: false, added_on: '2026-10-27', added_from: 'Research: speed', goal: false, slips: 0,
+  can_go_deeper: false, testout_level: 3, added_on: '2026-10-27', added_from: 'Research: speed', goal: false, slips: 0,
   path: [
     { id: 'sys-memory-hierarchy', name: 'Memory hierarchy', track: 'Computer systems', edge: 1, needed: 2, ready: true },
     { id: 'sys-gpus', name: 'GPUs and accelerators', track: 'Computer systems', edge: 0, needed: 2, ready: false },
@@ -131,15 +131,41 @@ describe('an interview technique topic', () => {
   })
 })
 
+describe('testing out of a topic', () => {
+  const open = { prereqs: [], path: [], target: 5 }
+
+  it('says which level its questions are at, which stops at L4', async () => {
+    routes.push([/\/topics\/sys-roofline$/, () => detail({ ...open, testout_level: 4 })])
+    show(<TopicPage />, '/topic/sys-roofline')
+    const button = await screen.findByRole('button', { name: /Test out/ })
+    expect(button.closest('[aria-describedby]')!.textContent).toMatch(/Two harder questions at L4/)
+  })
+
+  it('is not offered with only L5 left, which takes two designs', async () => {
+    routes.push([/\/topics\/sys-roofline$/, () => detail({ ...open, edge: 4, testout_level: null })])
+    show(<TopicPage />, '/topic/sys-roofline')
+    expect(await screen.findByRole('button', { name: /Study L5/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Test out/ })).toBeNull()
+  })
+})
+
 describe('what the next level still needs', () => {
   it('counts the key ideas shown and names what else is missing', () => {
-    expect(nextLevelText({ level: 2, shown: ['a', 'b'], needs: [] }, 5)).toBe('To learn L2: 2 of 5 key ideas right so far.')
-    expect(nextLevelText({ level: 3, shown: [], needs: ['applied', 'written'] }, 1)).toBe(
+    expect(nextLevelText({ level: 2, shown: ['a', 'b'], ideas: 5, needs: [] })).toBe('To learn L2: 2 of 5 key ideas right so far.')
+    expect(nextLevelText({ level: 3, shown: [], ideas: 1, needs: ['applied', 'written'] })).toBe(
       'To learn L3: 0 of 1 key idea right so far. Also needs a right answer: one that uses the idea and one you write or work out.',
     )
-    expect(nextLevelText({ level: 1, shown: [], needs: ['practice'] }, 0)).toBe('To learn L1: needs a right answer: one outside the lesson.')
-    expect(nextLevelText({ level: 4, shown: ['a'], needs: ['later_day'] }, 1)).toBe(
+    expect(nextLevelText({ level: 1, shown: [], ideas: 0, needs: ['practice'] })).toBe('To learn L1: needs a right answer: one outside the lesson.')
+    expect(nextLevelText({ level: 4, shown: ['a'], ideas: 1, needs: ['later_day'] })).toBe(
       'To learn L4: 1 of 1 key idea right so far. Also needs a right answer: one on a later day.',
     )
+  })
+
+  it.each([
+    ['two_right', 'two right answers, to different questions on different days'],
+    ['later_day', 'one more right answer, to a different question on a later day'],
+    ['another', 'one more right answer, to a different question'],
+  ] as const)('says where you are between the two answers L5 takes: %s', (need, says) => {
+    expect(nextLevelText({ level: 5, shown: [], ideas: 0, needs: [need] })).toBe(`To learn L5: ${says}.`)
   })
 })

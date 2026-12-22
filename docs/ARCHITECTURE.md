@@ -130,8 +130,8 @@ in `api.ts`.
    - **What a level needs besides right answers** (`engine/gates.py`, `mastery.Gate`): a right answer
      outside a lesson's checks and try-first (`Mastery.practised`), one you produce (below), from L3 one
      that applies the idea where the level offers such a kind (`Mastery.applied`,
-     `mastery.APPLIED_KINDS`), and every key concept right once (`Mastery.covered`; from a question's
-     `key_concept`). A level missing something is held just under the line whatever moves it
+     `mastery.APPLIED_KINDS`), and up to L4 every key concept right once (`Mastery.covered`; from a
+     question's `key_concept`). A level missing something is held just under the line whatever moves it
      (`engine/award.py`, below); a deeper right answer shows it for
      the levels below. Practice asks about concepts still to show (`gates.to_show`, `select_item(concepts=)`)
      and `prepare` writes ahead for them; one no valid question comes out on after `WRITE_TRIES` is waived.
@@ -140,9 +140,14 @@ in `api.ts`.
      rules; levels learned before stay learned (`gates.backfill` read what history shows, once).
      `covered` is a deferred column: read it through `mastery.with_concepts`.
    - **Two days from L4** (`mastery.LATER_DAY_FROM`, `gates.two_days`): L4 and L5 also need right answers
-     outside a lesson on two different days (at L5 on two questions), read from the answers themselves. A
+     outside a lesson on two different days, read from the answers themselves (`gates.right_answers`). A
      level over the line with only one is provisional, as a hard level is, until a right answer on another
      day; a dispute won counts on its answer's own day. The same exceptions apply.
+   - **Two designs at L5**: only a whole piece of work counts there (`mastery.WHOLE_KINDS`: a design, an
+     argument, a proof), and it uses most of the concepts at once, so L5 has no list of them. One right
+     takes it over the line (`award.Rules.run` is 1) and another, to a different question on a later day,
+     learns it; a partly right one in between changes nothing, a miss starts the count again. A session
+     asks for one (`session._practice`, `DESIGN_MINUTES`), after a worked lesson, never before it.
    - **One path to progress** (`engine/award.py`): session answers, explanations, builds, interview and
      codebase questions, LeetCode solutions, project reviews and disputes all move levels through
      `award.record`, so each follows the same rules: what the level needs, the later day a hard level or
@@ -202,9 +207,10 @@ in `api.ts`.
      has nothing left, `session.keep_going_steps` takes a topic at its target a level deeper
      (deep tracks first), else reviews early the levels due soonest. Struggle that rests a level
      is counted in days, not sessions (`pace.STRUGGLE_DAYS`), since keeping going makes several.
-   - **Test out** (`session.start_testout`): two hard questions at a topic's target depth; both
-     right marks its levels known, whatever they were still missing (a hard level still waits for a
-     later day), a miss leads into its normal block.
+   - **Test out** (`session.start_testout`): two hard questions at a topic's target depth, L4 at most
+     (`session.testout_level`: two quick questions can't stand in for L5's designs); both right marks its
+     levels known, whatever they were still missing (a hard level still waits for a later day), a miss
+     leads into its normal block.
    - **Study something specific** (`engine/custom.py`, kind `custom`, `/study`, `POST
      /sessions/custom`): topics or whole tracks plus minutes. `custom.plan` lays out the path:
      prerequisites first, each only to the level a pick needs (`frontier.path_to`) and checked once

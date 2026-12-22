@@ -357,17 +357,19 @@ export function TodayPage() {
                       </div>
                       <div className={clsx(ROW_ABOVE, 'flex shrink-0 items-center gap-1.5')}>
                         <LevelDots edge={f.level - 1} target={f.target} />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => testOut.mutate(f.topic_id)}
-                          disabled={starting}
-                          loading={testOut.isPending && testOut.variables === f.topic_id}
-                          className="whitespace-nowrap"
-                          tip={`Already know it? Two harder level ${f.target} questions: get both right to skip ahead`}
-                        >
-                          <FastForward className="h-4 w-4" /> Test out
-                        </Button>
+                        {f.testout_level && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => testOut.mutate(f.topic_id)}
+                            disabled={starting}
+                            loading={testOut.isPending && testOut.variables === f.topic_id}
+                            className="whitespace-nowrap"
+                            tip={`Already know it? Two harder level ${f.testout_level} questions: get both right to skip ahead`}
+                          >
+                            <FastForward className="h-4 w-4" /> Test out
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           className="whitespace-nowrap"
