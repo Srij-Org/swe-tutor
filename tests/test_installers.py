@@ -4,6 +4,8 @@ The Windows installer itself runs in CI (.github/workflows/test.yml, windows-ins
 
 import os
 import re
+import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -97,11 +99,11 @@ def test_the_ml_extra_is_opt_in_remembered_and_kept_off_the_phone_and_ci():
         assert "--extra" not in (PROJECT_ROOT / name).read_text(encoding="utf-8"), name
 
 
-def launcher_script(root: str) -> str:
+def launcher_script(root: str, uv: str = "/usr/bin/false", port: int = 1) -> str:
     """The AppleScript scripts/make_launcher.sh compiles into Personal Tutor.app, as the shell renders it."""
     sh = (SCRIPTS / "make_launcher.sh").read_text(encoding="utf-8")
     body = sh.split("<<OSA\n", 1)[1].split("\nOSA\n", 1)[0]
-    values = {"ROOT": root, "UV": "/usr/bin/false", "PORT": "1", "PROBE": "/", "NAME": "Personal Tutor"}
+    values = {"ROOT": root, "UV": uv, "PORT": str(port), "PROBE": "/", "NAME": "Personal Tutor"}
     body = re.sub(r"(?<!\\)\$(ROOT|UV|PORT|PROBE|NAME)\b", lambda m: values[m.group(1)], body)
     return body.replace("\\$", "$")
 
@@ -136,7 +138,7 @@ def test_the_mac_launcher_waits_out_a_slow_start_and_never_starts_two():
     assert int(tries) * float(delay) >= 20 * 60
     assert "if not tutorStarting() then return serverUp()" in wait
     open_tutor = _handler(script, "openTutor()")
-    assert open_tutor.index("if not tutorStarting() then") < open_tutor.index("nohup")
+    assert open_tutor.index("not tutorStarting()") < open_tutor.index("nohup")
     assert 'echo $! > " & pidFile' in open_tutor and "/tmp/swe-tutor.log" in open_tutor
     assert "display notification" in open_tutor  # says it's starting, without a dialog to dismiss
 
@@ -209,3 +211,57 @@ def test_the_mac_launcher_stays_open_while_the_tutor_is_starting(tmp_path):
     finally:
         booting.kill()
         booting.wait()
+
+
+# A stand-in for the tutor: waits until a file exists (if it's given one), then answers or stops.
+STAND_IN = """
+import http.server, os, sys, time
+
+class Up(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+
+port, waits_for, then = sys.argv[1:4]
+give_up = time.monotonic() + 20
+while waits_for and not os.path.exists(waits_for) and time.monotonic() < give_up:
+    time.sleep(0.05)
+if then == "answers":
+    http.server.HTTPServer(("127.0.0.1", int(port)), Up).serve_forever()
+"""
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Personal Tutor.app is the Mac launcher")
+@pytest.mark.parametrize(("there", "new", "starts", "opens"), [
+    ("stops", "answers", 1, True), ("stops", "stops", 1, False), ("answers", "answers", 0, True)])
+def test_the_mac_launcher_starts_another_tutor_only_once_one_that_was_stopping_has_gone(tmp_path, there, new, starts, opens):
+    """Quit and opened again at once, the app found the old tutor (its port closed, still stopping), waited for
+    it as if it were starting, and then said "didn't start" without having started one (2026-12-22)."""
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    stand_in, uv, noticed, opened, started = (tmp_path / n for n in ("tutor.py", "uv", "noticed", "opened", "started"))
+    stand_in.write_text(STAND_IN)
+    uv.write_text(f'#!/bin/sh\necho once >> "{started}"\nexec "{sys.executable}" "{stand_in}" {port} "" {new} "$@"\n')
+    uv.chmod(0o755)
+    script = launcher_script(str(tmp_path), str(uv), port).replace("/tmp/swe-tutor.", f"{tmp_path}/swe-tutor.")
+    for shown, instead in (("display notification .*", f'do shell script "touch {noticed}"'),
+                           ('display dialog "Personal Tutor didn\'t start.*', 'error "didn\'t start"'),
+                           ("open location tutorURL", f'do shell script "touch {opened}"')):
+        script, n = re.subn(shown, lambda _, instead=instead: instead, script)
+        assert n == 1, shown
+    subprocess.run(["osacompile", "-o", tmp_path / "launcher.scpt", "-e", script], check=True)
+    pid_file = tmp_path / "swe-tutor.pid"
+    old = subprocess.Popen([sys.executable, stand_in, str(port), noticed, there, "tutor", "--no-browser"])
+    try:
+        pid_file.write_text(f"{old.pid}\n")
+        ask = f'tell (load script POSIX file "{tmp_path / "launcher.scpt"}") to openTutor()'
+        out = subprocess.run(["osascript", "-e", ask], capture_output=True, text=True, timeout=60)
+        assert (out.returncode == 0, "didn't start" in out.stderr) == (opens, not opens), out.stderr
+        assert opened.exists() == opens
+        assert (started.read_text().split() if started.exists() else []) == ["once"] * starts
+    finally:
+        old.kill()
+        old.wait()
+        if started.exists() and new == "answers":
+            os.kill(int(pid_file.read_text()), signal.SIGKILL)

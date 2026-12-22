@@ -163,7 +163,7 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
 - **"Windows protected your PC" (Windows):** click **More info**, then **Run anyway**. For **Do you
   want to run this file?**, click **Run**.
 - **"Personal Tutor didn't start":** on a Mac, click **Show log** to see why (it says this when the tutor
-  stopped, or still hadn't answered after two minutes). On Windows, the reason is
+  stopped while it was starting, or still hadn't answered after 20 minutes). On Windows, the reason is
   in `.tools\tutor-errors.log` inside your `swe-tutor` folder. Running the installer again repairs
   most problems.
 - **"Personal Tutor can't open your Obsidian vault folder" (Mac):** open **System Settings → Privacy &
