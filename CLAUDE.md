@@ -106,8 +106,8 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
 - **Subjects** (`curriculum/subjects.py`, curriculum/README.md "Subjects"): software engineering is
   the subject `swe` (the `curriculum/` folder itself); others are folders in `curriculum/subjects/`
   or the learner's `data/subjects/`. Generic prompts say `{FIELD}`/`{EXPLAIN}`/`{DEPTH_LADDER}`
-  (and `{{contexts}}`, `{{sources}}`... from `SubjectSpec.words`) where the subject's wording goes; pass `topic=` to `llm.structured/text/stream` on any call about a
-  topic so its subject fills them (SWE's filled text must stay byte-identical, `tests/test_subjects.py`).
+  (and `{{contexts}}`, `{{sources}}`... from `SubjectSpec.words`) where the subject's wording goes; pass `topic=` to `llm.structured/text/stream` (and `generate.validate_item`) on any call about a
+  topic so its subject fills them and its cost counts there (`tests/test_call_subjects.py` lists the calls with none; SWE's filled text must stay byte-identical, `tests/test_subjects.py`).
   Interview, LeetCode, project, codebase and code-review prompts stay software engineering's. Only
   `active_subjects` reach sessions (`Graph.idle`), and only the request's subject among them (`scope.py`); SWE-only steps check that its tracks aren't idle.
   Pages, the dashboard and the vault list `graph.shown()` (idle subjects left out); keep idle tracks in

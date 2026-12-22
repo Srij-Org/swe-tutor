@@ -141,7 +141,7 @@ def grade_prompt(item: Item, response: dict) -> Outcome:
     from swe_tutor.llm import prompt_runner
 
     hidden = [c for c in item.data.get("cases", []) if not c.get("visible")]
-    results = prompt_runner.run_cases(response.get("text", ""), hidden, item.data.get("check", "label"))
+    results = prompt_runner.run_cases(response.get("text", ""), hidden, item.data.get("check", "label"), item.topic_id)
     score = sum(r.passed for r in results) / len(results) if results else 0.0
     return Outcome(
         round(score, 3),
@@ -177,7 +177,7 @@ def grade_delegate(item: Item, response: dict) -> Outcome:
     from swe_tutor.llm import prompt_runner
 
     try:
-        code = prompt_runner.implement(response.get("text", ""))
+        code = prompt_runner.implement(response.get("text", ""), item.topic_id)
     except LLMError as e:
         return Outcome(0.0, "auto", {"verdict": "incorrect", "error": str(e), **_reveal(item)})
     result = run_tests(code, item.data["tests"])
@@ -658,7 +658,8 @@ def _settle_contradiction(item: Item, given: str, stored: str) -> tuple[bool, st
     agrees with you, you're marked right and the question is corrected; if not, the question is
     retired, since an answer key that disagrees with its own working can't be trusted."""
     try:
-        solved = llm.structured("grade_deep", prompts.SOLVER, item.prompt, NumericSolution, max_tokens=4000).answer
+        solved = llm.structured("grade_deep", prompts.SOLVER, item.prompt, NumericSolution, max_tokens=4000,
+                                topic=item.topic_id).answer
     except LLMError:
         solved = ""
     tolerance = item.data.get("tolerance") or numeric.DEFAULT_TOLERANCE

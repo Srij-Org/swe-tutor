@@ -93,11 +93,13 @@ def test_a_repair_that_breaks_the_question_is_not_used(db, claude, repair):
     assert generate.validate_item(question) is None
 
 
-def test_a_question_is_kept_unmarked_when_the_check_cant_run(db, claude):
+def test_a_question_is_kept_unmarked_when_the_check_cant_run(db, claude, monkeypatch):
     replies, _ = claude
+    monkeypatch.setattr(quality, "_done", {"rubrics", "concepts"})
     replies["check_rubric"] = [LLMError("no credits")]
     kept = generate.validate_item(_short())
     assert kept is not None and "rubric_checked" not in generate._to_row(TOPIC, 1, kept, "m").data
+    assert "rubrics" in quality._done  # the next start tries it: a call that keeps failing isn't paid for every 5 minutes
 
 
 def test_only_written_questions_are_checked_and_never_files_from_outside(db, claude):
@@ -246,7 +248,7 @@ def test_a_question_answered_while_claude_was_checking_it_is_not_changed(db, cla
     db.commit()
     item = _bank()
 
-    def answered_meanwhile(w, topic=None):
+    def answered_meanwhile(w, topic):
         with session_scope() as s:
             s.add(Attempt(item_id=item, context="practice", response={"text": "x"}, score=1.0, confidence=3, feedback={}))
         return quality.Written("short", FIXED, ["finds rows faster"], w.reference, checked=True)

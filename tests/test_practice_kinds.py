@@ -189,7 +189,7 @@ def test_code_with_a_failing_test_is_partly_right_at_most(monkeypatch, kind, pas
     from your spec, is marked the same way. The result says so where that lowered the mark."""
     ran = code_runner.TestResult(passed, total, [code_runner.TestCase(f"test_{n}", n < passed) for n in range(total)])
     monkeypatch.setattr(grade, "run_tests", lambda *a, **k: ran)
-    monkeypatch.setattr(prompt_runner, "implement", lambda spec: "the agent's code")
+    monkeypatch.setattr(prompt_runner, "implement", lambda spec, topic: "the agent's code")
     out = grade.grade(_row(_item(kind=kind, tests=TESTS)), {"code": "mine", "text": "a spec"})
     assert out.score == score and out.feedback["passed"] == passed
     assert out.feedback.get("capped", False) is (total > 0 and passed / total > score)

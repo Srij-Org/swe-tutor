@@ -19,7 +19,7 @@ TICKETS = [("I was charged twice", "billing", True), ("App crashes on upload", "
 
 def _fake_model(monkeypatch, reply):
     """The model's reply to (prompt, input), standing in for Claude."""
-    monkeypatch.setattr(prompt_runner, "run_one", lambda prompt, text: reply(prompt, text))
+    monkeypatch.setattr(prompt_runner, "run_one", lambda prompt, text, topic: reply(prompt, text))
 
 
 def _labeller(prompt, text):
@@ -72,7 +72,7 @@ GOOD = "def dedupe(items):\n    seen, out = set(), []\n    for x in items:\n    
 
 
 def test_delegating_is_judged_by_the_tests(monkeypatch):
-    monkeypatch.setattr(prompt_runner, "implement", lambda spec: GOOD if "first-seen order" in spec else
+    monkeypatch.setattr(prompt_runner, "implement", lambda spec, topic: GOOD if "first-seen order" in spec else
                         "def dedupe(items):\n    return sorted(set(items))\n")
     g = GeneratedItem(kind="delegate", difficulty=2, prompt="Get an agent to write dedupe(items).", choices=[],
                       answer_index=-1, expected_output="", parsons_lines=[], starter_code="def dedupe(items): ...",
@@ -151,7 +151,7 @@ def test_writing_check_items_never_leak(db):
 
 
 def test_a_delegate_task_the_question_alone_solves_is_dropped(monkeypatch):
-    monkeypatch.setattr(prompt_runner, "implement", lambda spec: GOOD)  # any spec, even none, works
+    monkeypatch.setattr(prompt_runner, "implement", lambda spec, topic: GOOD)  # any spec, even none, works
     g = GeneratedItem(kind="delegate", difficulty=2, prompt="Write dedupe(items).", choices=[], answer_index=-1,
                       expected_output="", parsons_lines=[], starter_code="", tests=SPEC_TESTS,
                       reference_answer="Remove duplicates, keeping first-seen order.", rubric=[], explanation="",

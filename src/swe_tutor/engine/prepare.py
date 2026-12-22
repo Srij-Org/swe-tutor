@@ -597,7 +597,8 @@ def _write_code_notes(lesson_id: int) -> None:
         db.commit()  # don't hold a database connection open through the Claude call
         explained = copy.deepcopy(before)
         try:
-            done = code_notes.explain_lesson(explained, topic.name if topic else lesson.topic_id, level, language)
+            done = code_notes.explain_lesson(explained, topic.name if topic else lesson.topic_id, level, language,
+                                             topic_id=lesson.topic_id)
         except LLMError as e:  # no key, over budget, offline: tried again next time
             log.info("code notes skipped for lesson %d: %s", lesson_id, e)
             return
