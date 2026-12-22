@@ -2,7 +2,7 @@
 sees nothing of another, its sessions are its own, and another subject's reviews wait rather than
 crowd it out. No header keeps the old behaviour: every subject you're studying."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from fsrs import Card
@@ -223,6 +223,78 @@ def test_streak_and_calibration_count_only_the_subject_you_are_in(db):
     with scope.use("swe"):
         assert {c["confidence"]: c["count"] for c in stats.calibration(db)}[4] == 1
     assert sum(c["count"] for c in stats.calibration(db)) == 2  # no subject: everything
+
+
+def study(subject: str, topic: str, days_ago: int, score: float, kind: str) -> None:
+    """A history that shows in every number on Progress: levels learned, confirmed and lost, a session every
+    day of the week that was `days_ago`, answers (all scored `score`), a build task that worked and a note."""
+    from swe_tutor.db.models import Attempt, Item, LearnerNote, ProgressEvent
+
+    day_one = datetime.now().date() - timedelta(days=days_ago)
+    start = datetime.combine(day_one - timedelta(days=day_one.weekday()), time(12)).astimezone(UTC)
+    with session_scope() as db:
+        for level, what, day in ((1, "learned", 0), (1, "confirmed", 3), (2, "learned", 1), (2, "lost", 4), (3, "learned", 5)):
+            db.add(ProgressEvent(topic_id=topic, level=level, kind=what, at=start + timedelta(days=day), estimated=day == 1))
+        for day in range(7):
+            at = start + timedelta(days=day)
+            s = StudySession(kind="daily", subject_id=subject, state={}, started_at=at, ended_at=at + timedelta(minutes=10))
+            db.add(s)
+            for n in range(4):
+                context = "review" if n == 3 else "build" if (day, n) == (0, 2) else "practice"
+                item = Item(topic_id=topic, level=1, kind=kind, prompt=f"Q {day} {n}", data={}, model="fake")
+                db.add(item)
+                db.flush()
+                db.add(Attempt(item_id=item.id, session_id=s.id, context=context, response={}, feedback={}, confidence=3,
+                               duration_ms=60_000 * (n + 1), created_at=at + timedelta(minutes=2 * n),
+                               score=1.0 if context == "build" else score))
+        db.add(LearnerNote(topic_id=topic, level=1, text="In my own words", created_at=start))
+
+
+def test_progress_counts_only_the_subject_you_are_in(client):
+    """Every number on the page is the subject's own: another subject's history changes none of them."""
+    study("swe", "py-functions", 10, 1.0, "short")
+    alone = client.get("/api/progress", headers=SWE).json()
+    study("psychology", "psy-science", 24, 0.0, "mcq")
+    swe, psy = (client.get("/api/progress", headers=h).json() for h in (SWE, PSY))
+    assert {k: v for k, v in swe.items() if v != alone[k]} == {}
+
+    for own, right in ((swe, 1.0), (psy, round(1 / 28, 3))):  # psychology's only right answer was its build task
+        assert (own["hero"]["learned"], own["hero"]["confirmed"]) == (2, 1)
+        assert (own["facts"]["questions"], own["facts"]["study_days"], own["facts"]["first_right"]) == (28, 7, right)
+        assert len(own["milestones"]) == 5 and {m["day"] for m in own["milestones"]} <= {g["day"] for g in own["growth"]}
+    assert psy["growth"][0]["day"] < swe["growth"][0]["day"] and psy["estimated_until"] < swe["estimated_until"]
+    assert [k["kind"] for k in swe["time_by_kind"]] == ["short"] and [k["kind"] for k in psy["time_by_kind"]] == ["mcq"]
+
+    everything = client.get("/api/progress").json()  # no subject: every one you're studying
+    assert (everything["hero"]["learned"], everything["facts"]["questions"]) == (4, 56)
+
+    for topic, days_ago in (("psy-experiments", 10), ("psy-measurement", 3)):  # in the same week, and the last 7 days
+        study("psychology", topic, days_ago, 0.0, "mcq")
+    assert client.get("/api/progress", headers=SWE).json() == alone
+
+
+def test_the_replay_of_your_brain_starts_at_the_subjects_first_level(client):
+    study("swe", "py-functions", 10, 1.0, "short")
+    alone = client.get("/api/brain/history", headers=SWE).json()
+    study("psychology", "psy-science", 24, 0.0, "mcq")
+    assert client.get("/api/brain/history", headers=SWE).json() == alone
+    psy = client.get("/api/brain/history", headers=PSY).json()["events"]
+    assert {e["topic"] for e in psy} == {"psy-science"} and psy[0]["day"] < alone["events"][0]["day"]
+    assert len(client.get("/api/brain/history").json()["events"]) == 10
+
+
+def test_misses_in_another_subject_never_break_the_stats(client):
+    """The Memory tab, Settings and the phone's Stats page: one miss elsewhere was a topic they couldn't name."""
+    study("swe", "py-functions", 10, 0.0, "short")
+    study("psychology", "psy-science", 10, 0.0, "mcq")
+
+    def weak(headers) -> list[str]:
+        return [w["topic_id"] for w in client.get("/api/stats", headers=headers).json()["weak_spots"]]
+
+    assert (weak(SWE), weak(PSY), sorted(weak({}))) == (["py-functions"], ["psy-science"], ["psy-science", "py-functions"])
+    with session_scope() as db:
+        set_setting(db, "active_subjects", ["swe"])
+    assert weak({}) == ["py-functions"]  # psychology's are kept for when it's back on
 
 
 def test_a_subjects_own_limit_stops_its_optional_work_only(db):

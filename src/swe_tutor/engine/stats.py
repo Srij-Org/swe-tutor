@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, load_only
 
@@ -33,23 +33,29 @@ def subject_topics(db: Session) -> Any:
     return select(Topic.id).join(Track, Topic.track_id == Track.id).where(Track.subject_id == sid)
 
 
+def in_subject(db: Session, stmt: Any, topic: Any) -> Any:
+    """`stmt` narrowed to rows whose `topic` (the column) is in the subject the request is in."""
+    topics = subject_topics(db)
+    return stmt if topics is None else stmt.where(topic.in_(topics))
+
+
 def _answers(db: Session, stmt: Any) -> Any:
     """`stmt` (a select over Attempt) narrowed to answers in the subject the request is in."""
     topics = subject_topics(db)
     return stmt if topics is None else stmt.where(Attempt.item_id.in_(select(Item.id).where(Item.topic_id.in_(topics))))
 
 
-def light_answers(db: Session, *where: Any, subject: bool = True) -> list[Any]:
-    """Answers (oldest first) as plain values: their scores, times and topics, without the answer,
-    feedback or question, which are megabytes over a history and come from the shared database
-    (Supabase meters it). `subject`: only those in the subject the request is in."""
+def light_answers(db: Session, *where: Any) -> list[Any]:
+    """Answers (oldest first) in the subject the request is in, as plain values: their scores, times
+    and topics, without the answer, feedback or question, which are megabytes over a history and come
+    from the shared database (Supabase meters it)."""
     unfamiliar = Attempt.feedback["unfamiliar"].as_boolean()
     stmt = select(Attempt.id, Attempt.item_id, Attempt.session_id, Attempt.context, Attempt.dont_know, Attempt.confidence,
                   Attempt.duration_ms, Attempt.score, Attempt.discounted, Attempt.created_at, unfamiliar,
                   Attempt.response["private"].as_string(), Item.topic_id, Item.level, Item.kind,
                   ).join(Item, Item.id == Attempt.item_id).where(*where).order_by(Attempt.id)
     out = []
-    for r in db.execute(_answers(db, stmt) if subject else stmt):
+    for r in db.execute(_answers(db, stmt)):
         new = bool(r[10])
         if r[11] is not None:  # a private codebase's: its feedback is on this Mac only
             a = db.get(Attempt, r[0])
@@ -213,8 +219,9 @@ def weak_spots(db: Session, graph: Graph, limit: int = 8) -> list[dict]:
     since = datetime.now(UTC) - timedelta(days=30)
     score: dict[str, float] = defaultdict(float)
     for a in light_answers(db, Attempt.created_at >= since, Attempt.score < mastery.CORRECT_SCORE,
-                           Attempt.context != "pretest", Attempt.discounted.is_(False), subject=False):
-        score[a.item.topic_id] += 2.0 if (a.confidence or 0) >= 3 else 1.0
+                           Attempt.context != "pretest", Attempt.discounted.is_(False)):
+        if a.item.topic_id in graph.topics:  # not one of a subject that's off now
+            score[a.item.topic_id] += 2.0 if (a.confidence or 0) >= 3 else 1.0
     ranked = sorted(score.items(), key=lambda kv: -kv[1])[:limit]
     return [{"topic_id": t, "name": graph.topics[t].name, "weight": w} for t, w in ranked]
 
@@ -382,16 +389,19 @@ def lasting(graph: Graph, events: list[Any], attempts: list[Any]) -> dict:
 
 
 def progress(db: Session, graph: Graph) -> dict:
+    """The Progress page. All of it is about the subject the request is in (with none, every subject): what
+    it reads either goes through `graph` or is narrowed here (`light_answers`, `in_subject`, `_sessions_since`)."""
     from swe_tutor.db.models import LearnerNote, ProgressEvent
     from swe_tutor.engine.history import Held
 
     today = datetime.now().astimezone().date()
     week_start = _monday(today)
-    attempts = light_answers(db, subject=False)
+    attempts = light_answers(db)
     scored = _scored(attempts)
 
     # Growth: the levels held at the end of each day, and those of them a spaced review has confirmed.
-    events = list(db.scalars(select(ProgressEvent).order_by(ProgressEvent.at, ProgressEvent.id)))
+    events = list(db.scalars(in_subject(db, select(ProgressEvent), ProgressEvent.topic_id)
+                             .order_by(ProgressEvent.at, ProgressEvent.id)))
     start = min([_local_day(e.at) for e in events] + [_local_day(a.created_at) for a in attempts[:1]] + [today])
     held = Held()
     by_day: dict[date, list[ProgressEvent]] = defaultdict(list)
@@ -514,9 +524,9 @@ def progress(db: Session, graph: Graph) -> dict:
     build = next((a for a in attempts if a.context == "build" and a.score >= mastery.CORRECT_SCORE), None)
     if build:
         milestones.append({"label": "First build task working", "day": _local_day(build.created_at).isoformat()})
-    note = db.scalars(select(LearnerNote).order_by(LearnerNote.created_at)).first()
-    if note:
-        milestones.append({"label": "First note in your own words", "day": _local_day(note.created_at).isoformat()})
+    noted_at = db.scalar(in_subject(db, select(func.min(LearnerNote.created_at)), LearnerNote.topic_id))
+    if noted_at:
+        milestones.append({"label": "First note in your own words", "day": _local_day(noted_at).isoformat()})
     milestones.sort(key=lambda m: m["day"])
 
     this_week, last_week = week_numbers(week_start), week_numbers(week_start - timedelta(weeks=1))

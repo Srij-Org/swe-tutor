@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import Mastery, ProgressEvent, ReviewUnit
-from swe_tutor.engine import mastery, scheduler
+from swe_tutor.engine import mastery, scheduler, stats
 from swe_tutor.engine.frontier import compute_frontier, missing_prereqs
 from swe_tutor.engine.graph import Graph, load_graph
 
@@ -96,8 +96,10 @@ def history(db: Session) -> dict[str, Any]:
     forgotten (inferred, then given up), on your own calendar's days, oldest first. The Map's "since
     last week" (and the Progress replay) rebuild the brain on a past day from today's by undoing
     what came after it. Depth only: past recall isn't stored. A level forgotten with no "inferred" event
-    (from before those were recorded) counts as held from the start until then."""
-    events = db.scalars(select(ProgressEvent).order_by(ProgressEvent.at, ProgressEvent.id))
+    (from before those were recorded) counts as held from the start until then. Only the subject the
+    request is in: the replay starts at its first level."""
+    events = db.scalars(stats.in_subject(db, select(ProgressEvent), ProgressEvent.topic_id)
+                        .order_by(ProgressEvent.at, ProgressEvent.id))
     return {
         "today": datetime.now().astimezone().date().isoformat(),
         "events": [{"topic": e.topic_id, "level": e.level, "kind": e.kind,
