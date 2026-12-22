@@ -674,6 +674,8 @@ export type Feedback = {
   total?: number
   error?: string
   output?: string
+  /** Code that passed most of its tests but not all: its mark stops short of right (engine grade.FAILED_TEST_CAP). */
+  capped?: boolean
   missing?: string[]
   misconceptions?: string[]
   rubric_hits?: string[]

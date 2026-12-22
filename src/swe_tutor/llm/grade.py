@@ -37,6 +37,8 @@ AUTO_KINDS = {
 }
 # A planted bug: finding the changed line is half the marks, saying what it breaks the other half.
 BUG_LINE_SHARE = 0.5
+# Code that fails one of its tests is partly right at most: it breaks on some input, however many pass.
+FAILED_TEST_CAP = 0.75
 # A change task whose tests fail is never right, however good the change reads.
 CHANGE_FAILED_CAP = 0.5
 # A security fix the attack still gets through is never even partly right, whatever else passes.
@@ -163,6 +165,13 @@ def grade_prompt(item: Item, response: dict) -> Outcome:
     )
 
 
+def _tests_mark(result: TestResult) -> tuple[float, dict[str, bool]]:
+    """The share of the tests that pass, stopping short of right when one fails (`capped` tells the page)."""
+    if result.passed < result.total and result.score > FAILED_TEST_CAP:
+        return FAILED_TEST_CAP, {"capped": True}
+    return result.score, {}
+
+
 def grade_delegate(item: Item, response: dict) -> Outcome:
     """An agent implements your spec without seeing the tests; the tests decide."""
     from swe_tutor.llm import prompt_runner
@@ -172,7 +181,7 @@ def grade_delegate(item: Item, response: dict) -> Outcome:
     except LLMError as e:
         return Outcome(0.0, "auto", {"verdict": "incorrect", "error": str(e), **_reveal(item)})
     result = run_tests(code, item.data["tests"])
-    score = result.score
+    score, capped = _tests_mark(result)
     return Outcome(
         round(score, 3),
         "auto",
@@ -184,6 +193,7 @@ def grade_delegate(item: Item, response: dict) -> Outcome:
             "total": result.total,
             "error": result.error or ("Timed out" if result.timed_out else ""),
             "output": result.output[-3000:],
+            **capped,
             **_reveal(item),
         },
     )
@@ -458,7 +468,9 @@ def grade_code(item: Item, response: dict) -> Outcome:
     result = run_tests(response.get("code", ""), item.data["tests"], language=languages.of_item(item))
     tests = [{"name": c.name, "passed": c.passed, "message": c.message} for c in result.cases]
     exploit = _exploit(result)
-    score = min(result.score, EXPLOIT_OPEN_CAP) if exploit.get("exploit") == "open" else result.score
+    score, capped = _tests_mark(result)
+    if exploit.get("exploit") == "open":
+        score = min(score, EXPLOIT_OPEN_CAP)
     return Outcome(
         round(score, 3),
         "auto",
@@ -469,6 +481,7 @@ def grade_code(item: Item, response: dict) -> Outcome:
             "total": result.total,
             "error": result.error or ("Timed out" if result.timed_out else ""),
             "output": result.output[-4000:],
+            **capped,
             **exploit,
             **_reveal(item),
         },

@@ -9,9 +9,9 @@ from swe_tutor.config import PROJECT_ROOT
 from swe_tutor.db.models import Attempt, Item, Mastery, ReviewUnit
 from swe_tutor.engine import mastery, project_path
 from swe_tutor.engine import session as sess
-from swe_tutor.llm import generate, grade
+from swe_tutor.llm import generate, grade, prompt_runner
 from swe_tutor.llm.schemas import GeneratedItem
-from swe_tutor.runner import numeric, shell_runner
+from swe_tutor.runner import code_runner, numeric, shell_runner
 
 needs_shell = pytest.mark.skipif(not shell_runner.available(), reason="needs bash")
 
@@ -180,6 +180,32 @@ def test_fix_is_graded_by_running_the_tests():
     assert grade.grade(item, {"code": FIXED}).score == 1.0
     assert grade.grade(item, {"code": BUGGY}).score < 1.0
     assert sess.item_payload(item)["starter_code"] == BUGGY
+
+
+@pytest.mark.parametrize("kind", ["code", "modify", "fix", "delegate"])
+@pytest.mark.parametrize("passed, total, score", [(5, 5, 1.0), (4, 5, 0.75), (9, 10, 0.75), (2, 4, 0.5), (0, 0, 0.0)])
+def test_code_with_a_failing_test_is_partly_right_at_most(monkeypatch, kind, passed, total, score):
+    """Four of five passing used to be 80%: right, though it breaks on some inputs. An agent's code, written
+    from your spec, is marked the same way. The result says so where that lowered the mark."""
+    ran = code_runner.TestResult(passed, total, [code_runner.TestCase(f"test_{n}", n < passed) for n in range(total)])
+    monkeypatch.setattr(grade, "run_tests", lambda *a, **k: ran)
+    monkeypatch.setattr(prompt_runner, "implement", lambda spec: "the agent's code")
+    out = grade.grade(_row(_item(kind=kind, tests=TESTS)), {"code": "mine", "text": "a spec"})
+    assert out.score == score and out.feedback["passed"] == passed
+    assert out.feedback.get("capped", False) is (total > 0 and passed / total > score)
+    assert out.feedback["verdict"] == ("correct" if passed == total > 0 else grade._verdict(score))
+
+
+def test_a_failing_test_is_never_right_and_can_be_partly():
+    assert mastery.PARTLY_SCORE <= grade.FAILED_TEST_CAP < mastery.CORRECT_SCORE
+
+
+def test_a_prompt_is_still_marked_by_the_share_of_cases_it_gets_right(monkeypatch):
+    """A model's replies vary, so one of six hidden cases missed isn't a bug in it."""
+    cases = [prompt_runner.CaseResult("in", "out", "out", n > 0) for n in range(6)]
+    monkeypatch.setattr(prompt_runner, "run_cases", lambda *a, **k: cases)
+    out = grade.grade(Item(topic_id="ai-prompting", level=3, kind="prompt", prompt="q", model="t", data={}), {"text": "p"})
+    assert out.score == 0.833 and out.feedback["verdict"] == "correct"
 
 
 # ---------------------------------------------------------------- shell

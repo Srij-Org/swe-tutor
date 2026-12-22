@@ -1082,6 +1082,7 @@ export function FeedbackView({
         </details>
       )}
       {f.tests && <TestList passed={f.passed ?? 0} total={f.total ?? 0} error={f.error} tests={f.tests} />}
+      {f.capped && <p className="text-sm text-muted">A failing test means it isn’t right yet, so the mark stops at {Math.round(score * 100)}%.</p>}
 
       {!!f.misconceptions?.length && (
         <div className="text-sm">
