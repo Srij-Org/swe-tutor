@@ -48,9 +48,10 @@ for the phone). Frontend uses pnpm.
 - **Each subject is its own space** (docs/SUBJECTS.md): a device is in one subject, sent as the
   `X-Tutor-Subject` header (`frontend/src/subjectStore.ts`) and held by `scope.py`. Scope through the
   graph (`load_graph` reads it; `scope.use(sid)` or `subject=` outside a request), never by reading
-  the header yourself; queries that bypass the graph filter by `graph.studying()`/`in_scope`, or
-  `subject_id` on sessions and LLM calls. A setting each subject has its own of goes in
-  `settings_store.PER_SUBJECT` (read and written through `get_setting`/`set_setting` as usual).
+  the header yourself; queries that bypass the graph filter by `graph.studying()`/`in_scope`,
+  `stats.in_subject` (rows with a topic), or `subject_id` on sessions and LLM calls. A setting each
+  subject has its own of goes in `settings_store.PER_SUBJECT` (read and written through
+  `get_setting`/`set_setting` as usual).
 - Anything that adds mastery evidence goes through `engine/award.py` (`answer`, `record`, `credit`, `place`;
   `revise`/`settle` for a mark changed later), never `mastery.record_direct` directly: it applies what a level
   needs besides right answers (`engine/gates.py`), the later-day rule and the reviews, and the replay of past

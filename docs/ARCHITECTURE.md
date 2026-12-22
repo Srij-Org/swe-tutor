@@ -865,6 +865,10 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
   - Sessions and Claude calls record their subject (`study_sessions.subject_id`,
     `llm_calls.subject_id`, server default `swe`), so one daily session can stay open per subject
     and stats and spend count per subject with a filter, never a join or a loop.
+  - Answers, progress events and notes only have a topic. A read of them that bypasses the graph is
+    narrowed by it: `stats.light_answers` for answers, `stats.in_subject` for anything else. So
+    Progress, its replay and Memory and calibration are one subject's. (`engine/history.py` repairs
+    every subject's events at start-up: it isn't a page, and has no scope.)
   - Settings in `settings_store.PER_SUBJECT` (About you, weekly target, depth plan, accent,
     `subject_budget_usd`, `onboarded`) are the request's subject's own: software engineering's are the
     plain rows, others' live in `subject_settings`. `get_setting`/`set_setting` pick by scope (or
