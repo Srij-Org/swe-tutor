@@ -16,7 +16,7 @@ from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import NumericSolution, RubricGrade, RubricPoint, StudyGrade
 from swe_tutor.runner import numeric, outputs, shell_runner, sql_runner
-from swe_tutor.runner.code_runner import TestResult, run_code, run_tests
+from swe_tutor.runner.code_runner import TestResult, run_code, run_tests, without_blank_lines
 
 AUTO_KINDS = {
     "mcq",
@@ -367,8 +367,8 @@ def same_program(given: list[str], correct: list[str]) -> bool:
 
 
 def grade_parsons(item: Item, response: dict) -> Outcome:
-    correct = item.data["lines"]
-    given = response.get("lines", [])
+    correct = without_blank_lines(item.data["lines"])
+    given = without_blank_lines(response.get("lines", []))
     if given == correct or (sorted(given) == sorted(correct) and same_program(given, correct)):
         score = 1.0
     else:

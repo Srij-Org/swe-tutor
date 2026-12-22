@@ -496,6 +496,7 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
             return None
         g.expected_output = result.stdout
     elif g.kind == "parsons":
+        g.parsons_lines = code_runner.without_blank_lines(g.parsons_lines)
         if len(g.parsons_lines) < 3:
             return None
         if language == "javascript":

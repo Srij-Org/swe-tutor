@@ -269,6 +269,11 @@ def _first_error_line(output: str) -> str:
     return ""
 
 
+def without_blank_lines(lines: list[str]) -> list[str]:
+    """A program's lines to put in order: a blank one is layout, and shows as an empty tile."""
+    return [line for line in lines if line.strip()]
+
+
 def extract_code(markdown: str, language: str = "python") -> str:
     """The first fenced code block in a markdown string ('' if none). Python blocks may be
     unlabelled; for another language (e.g. "bash") the block must say so."""
