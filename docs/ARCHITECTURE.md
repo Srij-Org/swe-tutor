@@ -229,9 +229,12 @@ in `api.ts`.
      subject; the end screen (`summary["custom"]`) offers another 15 or 30 minutes, or
      any length, on the same picks. Each start chooses its own minutes: a pick's stored ones only
      fill in the box (`components/CustomLength.tsx`).
-   - **Disputes** (`session.regrade`): the answer then counts as if marked so from the start. The
-     answer on screen is replayed: what its first mark set off is put back from the silly-mistake
-     snapshot (`slip.take`/`put_back`), then it's applied at the new mark (streak, lower levels,
+   - **Disputes** (`session.regrade`): the answer is marked again the way it was first, tests
+     included (`grade.regrade_disputed`). The learner's reason goes to the marker as a note beside the
+     question, never as part of the answer (`grade.DISPUTE_NOTE`): it points to what's there and
+     can't add to it. The answer then counts as if marked so from the start. The answer on screen is
+     replayed: what its first mark set off is put back from the silly-mistake snapshot
+     (`slip.take`/`put_back`), then it's applied at the new mark (streak, lower levels,
      written-answer gate, learned, review, re-tests, tally), and the page gets the new reply. An
      earlier answer (moved on, or a step with no snapshot) can't be replayed: its own evidence is
      swapped at the weight it counted for, its level's learned state and review follow, and a mark

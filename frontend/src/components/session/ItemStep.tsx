@@ -1141,12 +1141,15 @@ export function FeedbackView({
       )}
       {disputing && (
         <div className="space-y-2">
+          <p className="text-sm text-muted">
+            Point to where your answer already makes the point. It’s marked again exactly as you wrote it, so anything new here can’t earn marks.
+          </p>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={3}
             aria-label="Why you think the grade is wrong"
-            placeholder="Why do you think the grade is wrong?"
+            placeholder="Where does your answer say it? For example: “my second sentence covers that”"
             className="w-full rounded-lg border border-border bg-surface p-3 text-sm outline-none focus:border-accent"
           />
           <Button size="sm" onClick={dispute} disabled={!reason.trim()} loading={sendingDispute}>
