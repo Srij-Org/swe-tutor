@@ -65,7 +65,7 @@ from swe_tutor.engine import (
     stats,
 )
 from swe_tutor.engine import notes as learner_notes
-from swe_tutor.engine.frontier import compute_frontier, pick_spaced
+from swe_tutor.engine.frontier import compute_frontier, on_the_way, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, open_book, prompts, tutor
 from swe_tutor.llm.client import llm
@@ -1007,6 +1007,10 @@ def plan_daily(
     # Active job applications pull the frontier toward what their interviews ask, and topics
     # today's interviews don't ask aren't started (ones you've started keep going).
     steer = interview.steering(db, graph, edges)
+    # A topic parked for you (below) comes back when a goal needs it, or once you've studied it yourself.
+    aside = pace.parked_for_you(graph)
+    back = aside.keys() & (on_the_way(graph, edges, steer.goals) | pace.studied_since(db, aside))
+    graph.parked -= back
     # A codebase's own topics are started only in its sessions (engine/codebase.py); their reviews
     # come up here like any other.
     starts = _topic_starts(db)
@@ -1021,6 +1025,15 @@ def plan_daily(
     resting, reteach = pace.levels(db, edges, hard=flagged)
     frontier = [f for f in frontier if (f.topic_id, f.level) not in resting]
     wip = open_topics(db, frontier)  # a level resting takes no place under the limit
+    quiet: list[str] = []
+    if wip and wip[0] > wip[1]:  # too many open: ones that have gone quiet, and aren't toward a goal, are parked
+        idle = [f.topic_id for f in frontier if f.in_progress and not f.toward_goal]
+        quiet = pace.quiet(db, graph, idle)[: wip[0] - wip[1]]
+        graph.parked |= set(quiet)
+        frontier = [f for f in frontier if f.topic_id not in graph.parked]
+        wip = (wip[0] - len(quiet), wip[1])
+    if consume_recall and (quiet or back):
+        pace.set_aside(db, quiet, back)
     frontier = one_hard_level(frontier, flagged)
     picks = pick_topics(graph, frontier, new_topics, minutes, wip, open_one=new_topic_due(db, graph, starts))
     # The started topic nearest its target comes first; the rest keep their order.

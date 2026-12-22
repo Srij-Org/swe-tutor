@@ -206,6 +206,8 @@ export type Pulse = Pick<Today, 'streak' | 'minutes_today' | 'minutes_this_week'
 export type Today = {
   streak: number
   wip?: Wip | null
+  /** Topics a session parked for you in the last week, and still parked (engine/pace.py quiet). */
+  parked?: { topic_id: string; name: string }[]
   minutes_today: number
   minutes_this_week: number
   weekly_target_minutes: number

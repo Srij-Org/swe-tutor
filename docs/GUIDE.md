@@ -339,7 +339,7 @@ The Map shows every topic in the subject you’re in and what it needs. Regions 
 
 ### The depth plan and open topics
 
-In Plan, pick up to four areas to know deeply; everything else stops at level 3. While too many topics are half-finished, your sessions finish those first (ones toward your goals, then the nearest done) and open just one new topic a week. Park a topic to set it aside.
+In Plan, pick up to four areas to know deeply; everything else stops at level 3. While too many topics are half-finished, your sessions finish those first (ones toward your goals, then the nearest done) and open just one new topic a week. Park a topic to set it aside. Over your limit, a topic you haven’t touched for two weeks is parked for you, unless it leads to a goal: Today says which, and you can pick it up again.
 
 *Why it works:* Starting many things and finishing few spreads your memory thin: every half-learned topic needs reviews. Finishing before starting more keeps the load you’re carrying small.
 
@@ -549,6 +549,12 @@ it leaves your sessions and doesn't count toward your open-topic limit, and its 
 coming; **Pick up again** brings it back. **Plan → Shelved for now** freezes whole tracks: no new
 lessons and no reviews until you take them off the shelf. A level that's resting doesn't use up a
 place either.
+
+With more topics open than your limit, starting a session also parks the ones you haven't touched for
+two weeks, the longest first, until you're back at the limit. Days you didn't study don't count, and a
+topic that leads to one of your goals is never parked for you. Today lists what was parked for a week:
+**Pick up again** gives a topic another two weeks, and studying it yourself, from the Map say, brings
+it back too.
 
 **Mistakes that keep coming back.** When the same wrong idea shows up in a second answer (in any
 words), it gets its own check questions: the next day, then a few days later after a right one. Two

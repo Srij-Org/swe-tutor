@@ -33,7 +33,7 @@ export function PaceLine({ pace, resting, wip, now = new Date() }: { pace: Pace;
       </p>
       {wip?.paused ? (
         <p className="flex items-center gap-2 text-muted">
-          <Layers className="h-4 w-4" />
+          <Layers className="h-4 w-4 shrink-0" />
           <span>
             New topics wait while {wip.open} are open (your depth plan allows {wip.limit}): sessions finish those
             first, with one new topic a week.

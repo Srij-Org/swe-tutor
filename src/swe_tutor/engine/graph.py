@@ -32,9 +32,11 @@ class Graph:
     dependents: dict[str, list[Edge]] = field(default_factory=dict)
     # Tracks you've shelved (the `shelved_tracks` setting): frozen, no lessons and no reviews, until
     # taken off the shelf. Topics you've parked (`parked_topics`): off the frontier and out of the
-    # open-topic limit, their reviews still coming.
+    # open-topic limit, their reviews still coming. `park_log`: which of those a session parked for you, and
+    # ones you've picked up again since (engine/pace.py quiet).
     shelved: set[str] = field(default_factory=set)
     parked: set[str] = field(default_factory=set)
+    park_log: dict[str, dict] = field(default_factory=dict)
     # Tracks of subjects you aren't studying (the `active_subjects` setting): left alone like shelved
     # ones, but not listed as shelved.
     idle: set[str] = field(default_factory=set)
@@ -87,8 +89,8 @@ class Graph:
         return Graph(topics=topics, tracks={k: t for k, t in self.tracks.items() if k not in self.idle},
                      prereqs={k: keep(v) for k, v in self.prereqs.items() if k in topics},
                      dependents={k: keep(v) for k, v in self.dependents.items() if k in topics},
-                     shelved=self.shelved, parked=self.parked, idle=self.idle, subject_weights=self.subject_weights,
-                     subject=self.subject)
+                     shelved=self.shelved, parked=self.parked, park_log=self.park_log, idle=self.idle,
+                     subject_weights=self.subject_weights, subject=self.subject)
 
     def ancestors(self, topic_id: str) -> set[str]:
         """All transitive prerequisites (excluding the topic itself)."""
@@ -125,7 +127,7 @@ def load_graph(db: Session, subject: str | None = None) -> Graph:
     from swe_tutor import scope
 
     topics, tracks, prerequisites = _curriculum(db)
-    keys = ("shelved_tracks", "parked_topics", "active_subjects", "subject_weights")
+    keys = ("shelved_tracks", "parked_topics", "park_log", "active_subjects", "subject_weights")
     chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
     studying = set(chosen.get("active_subjects", DEFAULTS["active_subjects"]) or [])
     subject = subject or scope.requested()
@@ -134,7 +136,7 @@ def load_graph(db: Session, subject: str | None = None) -> Graph:
     else:
         subject = None
     graph = Graph(topics=topics, tracks=tracks, shelved=set(chosen.get("shelved_tracks") or []),
-                  parked=set(chosen.get("parked_topics") or []),
+                  parked=set(chosen.get("parked_topics") or []), park_log=dict(chosen.get("park_log") or {}),
                   idle={t.id for t in tracks.values() if (t.subject_id or SWE_ID) not in studying},
                   subject_weights=dict(chosen.get("subject_weights") or {}), subject=subject)
     for p in prerequisites:

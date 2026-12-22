@@ -11,6 +11,7 @@ import { soYouCan } from '../components/session/Catchup'
 import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
+import { ParkedLine } from '../components/today/ParkedLine'
 import { duration, goalText } from '../customSession'
 import { LENGTH_KEY, savedLength } from '../sessionLength'
 import { plural } from '../text'
@@ -309,7 +310,7 @@ export function TodayPage() {
                   {t.due_reviews > 0
                     ? `${plural(t.due_reviews, 'review')} due, mixed across topics.`
                     : `No reviews due${t.due_tomorrow ? ` (${t.due_tomorrow} tomorrow)` : ''}.`}{' '}
-                  New: {t.frontier.slice(0, 3).map((f) => f.name).join(', ') || 'nothing on your frontier'}.
+                  Next: {t.frontier.slice(0, 3).map((f) => f.name).join(', ') || 'nothing on your frontier'}.
                 </p>
                 <div className="mt-5 flex items-center gap-2">
                   <LengthPicker minutes={minutes} onChoose={chooseLength} />
@@ -335,6 +336,7 @@ export function TodayPage() {
               <span className="eyebrow text-muted">ready to learn now</span>
             </div>
             {t.pace && <PaceLine pace={t.pace} resting={t.resting ?? []} wip={t.wip} />}
+            <ParkedLine parked={t.parked ?? []} />
             {topicError && <div className="mb-3"><ErrorBox error={topicError} /></div>}
             {t.frontier.length ? (
               <Frame className="!p-0">
@@ -345,11 +347,11 @@ export function TodayPage() {
                         <Link to={`/topic/${f.topic_id}`} className={ROW_LINK}>
                           {f.name}
                         </Link>
-                        <p className="flex items-center gap-1.5 font-mono text-xs text-muted">
+                        <p className="font-mono text-xs text-muted">
                           {f.track.toLowerCase()} · level {f.level}
-                          {f.in_progress && ' · in progress'}
+                          {f.in_progress && ' · in progress'}{' '}
                           {f.toward_goal && (
-                            <Badge tone="accent" className="ml-1 px-1.5 py-0 text-micro">
+                            <Badge tone="accent" className="px-1.5 py-0 align-middle text-micro">
                               <Target className="h-3 w-3" /> goal
                             </Badge>
                           )}

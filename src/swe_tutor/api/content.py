@@ -229,13 +229,16 @@ class ParkBody(BaseModel):
 @router.put("/topics/{topic_id}/park")
 def set_parked(topic_id: str, body: ParkBody, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Park an open topic (set it aside: off the frontier and out of the open-topic limit, its
-    reviews still coming) or un-park it."""
+    reviews still coming) or un-park it, which also gives it a fresh two weeks before one is parked
+    for you (engine/pace.py quiet)."""
     from swe_tutor.db.settings_store import get_setting
 
     if topic_id not in load_graph(db).topics:
         raise HTTPException(404, "Topic not found")
     parked = [t for t in get_setting(db, "parked_topics") or [] if t != topic_id] + ([topic_id] if body.on else [])
     set_setting(db, "parked_topics", parked)
+    log = {t: e for t, e in (get_setting(db, "park_log") or {}).items() if t != topic_id}
+    set_setting(db, "park_log", log if body.on else {**log, topic_id: {"on": False, "at": datetime.now(UTC).isoformat()}})
     return {"parked": parked}
 
 

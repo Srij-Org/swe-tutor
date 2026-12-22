@@ -59,7 +59,7 @@ describe('the Plan page', () => {
   it('parks an open topic and picks a parked one up again', async () => {
     wrap(<PlanPage />)
     expect(await screen.findByRole('heading', { name: 'Open topics' })).toBeTruthy()
-    expect(screen.getByText(/1 of at most 12 count toward the limit\./)).toBeTruthy()
+    expect(screen.getByText(/1 of at most 12 count toward the limit\..* parked for you, unless they lead to a goal\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Park' }))
     await waitFor(() => expect(puts).toEqual([{ on: true }]))
     fireEvent.click(screen.getByRole('button', { name: 'Pick up again' }))

@@ -99,14 +99,14 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
     applications = interview.active(db) if "interviews" in has else []
     steer = interview.steering(db, graph, edges, applications)
     resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db)))
-    started = study._in_progress_topics(db) if steer.held_back else set()
+    started = study._in_progress_topics(db)
     # A codebase's own topics are started from its page, not suggested here.
-    full = [f for f in compute_frontier(graph, edges, goals=steer.goals) if not is_repo_track(f.track_id)]
+    full = [f for f in compute_frontier(graph, edges, started, goals=steer.goals) if not is_repo_track(f.track_id)]
     wip = study.open_topics(db, [f for f in full if (f.topic_id, f.level) not in resting])
     frontier = [
         f
         for f in full
-        if (f.topic_id, f.level) not in resting and (f.topic_id in started or f.topic_id not in steer.held_back)
+        if (f.topic_id, f.level) not in resting and (f.in_progress or f.topic_id not in steer.held_back)
     ][:6]
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
     open_session = db.scalars(study.in_subject(
@@ -157,6 +157,9 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         "due_tomorrow": due_tomorrow,
         # The depth plan's limit on open topics: at it, sessions take started topics deeper.
         "wip": {"open": wip[0], "limit": wip[1], "paused": wip[0] >= wip[1]} if wip else None,
+        # Topics parked for you this week, as they'd gone quiet with too many open (engine/pace.py quiet).
+        "parked": sorted(({"topic_id": t, "name": graph.topics[t].name} for t, at in pace.parked_for_you(graph).items()
+                          if at >= now - timedelta(days=7) and graph.active(t)), key=lambda t: t["name"]),
         "frontier": [
             {
                 "topic_id": f.topic_id,

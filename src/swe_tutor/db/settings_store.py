@@ -129,6 +129,9 @@ DEFAULTS: dict[str, Any] = {
     # Tracks frozen for now (no lessons, no reviews) and open topics set aside (engine/graph.py).
     "shelved_tracks": [],
     "parked_topics": [],
+    # Topics a session parked for you (on) and ones you've picked up again (off), and when: {topic id:
+    # {"on", "at"}} (engine/pace.py quiet).
+    "park_log": {},
     # How many levels you'd learned when you last did a build task (engine/session.py).
     "learned_at_last_build": 0,
     # When a daily session's LeetCode problem was last solved or skipped (engine/session.py leetcode_step).
