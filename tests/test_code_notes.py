@@ -73,7 +73,7 @@ def _notes(monkeypatch, notes):
 def test_a_lesson_gets_one_call_for_all_its_unexplained_code(monkeypatch):
     calls = _notes(monkeypatch, ["udp note", "step note"])
     content = _lesson(UDP, step="Run:\n\n```bash\nls\n```")
-    assert code_notes.explain_lesson(content, "UDP sockets", 3)
+    assert code_notes.explain_lesson(content, "UDP sockets", 3, topic_id="py-running-code")
     assert len(calls) == 1 and "SOCK_DGRAM" in calls[0] and "ls" in calls[0]
     part = content["parts"][0]
     assert part["explanation_md"].endswith("```explain\nudp note\n```")
@@ -82,14 +82,14 @@ def test_a_lesson_gets_one_call_for_all_its_unexplained_code(monkeypatch):
 
 def test_a_fully_explained_lesson_makes_no_call(monkeypatch):
     calls = _notes(monkeypatch, [])
-    assert not code_notes.explain_lesson(_lesson(f"{UDP}\n\n{NOTE}"), "UDP", 3)
+    assert not code_notes.explain_lesson(_lesson(f"{UDP}\n\n{NOTE}"), "UDP", 3, topic_id="py-running-code")
     assert calls == []
 
 
 def test_a_reply_with_the_wrong_number_of_notes_changes_nothing(monkeypatch):
     _notes(monkeypatch, ["only one"])
     content = _lesson(UDP, step="```bash\nls\n```")
-    assert not code_notes.explain_lesson(content, "UDP", 3)
+    assert not code_notes.explain_lesson(content, "UDP", 3, topic_id="py-running-code")
     assert code_notes.lesson_unexplained(content)
 
 

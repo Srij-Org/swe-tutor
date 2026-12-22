@@ -20,8 +20,8 @@ def matcher(monkeypatch):
     calls = []
     same: dict[str, str] = {}
 
-    def fake(topic_name, known, new):
-        calls.append((topic_name, [t for _, t in known], list(new)))
+    def fake(topic, known, new):
+        calls.append((topic.name, [t for _, t in known], list(new)))
         by_text = {t: i for i, t in known}
         return [misconception_match.Match(by_text.get(same.get(text, text))) for text in new]
 

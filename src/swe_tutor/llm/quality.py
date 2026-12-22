@@ -109,7 +109,7 @@ def _repair_problem(w: Written, prompt: str, rubric: list[str]) -> str:
     return ""
 
 
-def fair(w: Written, topic: str | None = None) -> Written | None:
+def fair(w: Written, topic: str | None) -> Written | None:
     """The question, repaired if it marked something it never asked for; None when it can't be. A
     question whose check couldn't run comes back as it was, not `checked`."""
 
@@ -146,12 +146,12 @@ def fair(w: Written, topic: str | None = None) -> Written | None:
         return w
 
 
-def fair_item(g: GeneratedItem, level: int = 0) -> GeneratedItem | None:
+def fair_item(g: GeneratedItem, level: int, topic: str | None) -> GeneratedItem | None:
     """`fair` for a question just written (generate.validate_item)."""
     w = Written(g.kind, g.prompt, g.rubric, g.reference_answer, level=level)
     if not CHECK or not (g.kind in KINDS or w.labelled):
         return g
-    got = fair(w)
+    got = fair(w, topic)
     if got is None:
         return None
     g.prompt, g.rubric = got.prompt, got.rubric

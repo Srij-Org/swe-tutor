@@ -344,14 +344,14 @@ def shuffle_choices(choices: list[str], answer_index: int, rng: random.Random | 
 PROMPT_REFERENCE_PASS = 0.9
 
 
-def _valid_prompt_problem(g: GeneratedItem) -> bool:
+def _valid_prompt_problem(g: GeneratedItem, topic: str | None) -> bool:
     visible = [c for c in g.cases if c.visible]
     hidden = [c for c in g.cases if not c.visible]
     if g.check not in prompt_runner.CHECKS or not g.reference_answer.strip() or not 1 <= len(visible) <= 3 or len(hidden) < 5:
         return False
     if g.check == "label" and len({prompt_runner._clean_label(c.expected) for c in hidden}) < 2:
         return False  # one label for every case: any prompt that says it would pass
-    results = prompt_runner.run_cases(g.reference_answer, [c.model_dump() for c in g.cases], g.check)
+    results = prompt_runner.run_cases(g.reference_answer, [c.model_dump() for c in g.cases], g.check, topic)
     passed = sum(r.passed for r in results) / len(results)
     if passed < PROMPT_REFERENCE_PASS:
         log.info("dropping prompt problem: its reference prompt passed %.0f%% of cases", passed * 100)
@@ -364,7 +364,7 @@ def _valid_prompt_problem(g: GeneratedItem) -> bool:
 CHECK_KEYS = True
 
 
-def check_key(g: GeneratedItem) -> bool:
+def check_key(g: GeneratedItem, topic: str | None) -> bool:
     """Whether a model answering the question from scratch, without its key, picks the keyed
     option (and reason). Writers working fast can work a problem out right in the explanation
     and still key the wrong option (`cd ../..` from /home/lee/data/raw keyed as /home/lee/data),
@@ -382,7 +382,7 @@ def check_key(g: GeneratedItem) -> bool:
         return right
 
     try:
-        got = llm.structured("check_key", prompts.KEY_CHECKER, "\n".join(text), KeyCheck, max_tokens=4000)
+        got = llm.structured("check_key", prompts.KEY_CHECKER, "\n".join(text), KeyCheck, max_tokens=4000, topic=topic)
     except LLMError as e:
         log.warning("couldn't check a question's answer key (%s); keeping it", e)
         return True
@@ -392,7 +392,7 @@ def check_key(g: GeneratedItem) -> bool:
         # (if that can't run, the fast one's answer stands).
         try:
             got = llm.structured("check_key_confirm", prompts.KEY_CHECKER, "\n".join(text), KeyCheck,
-                                 max_tokens=4000)
+                                 max_tokens=4000, topic=topic)
             right = agrees(got)
         except LLMError as e:
             log.warning("couldn't confirm a question's answer key (%s)", e)
@@ -421,13 +421,15 @@ def exploit_problem(before: code_runner.TestResult) -> str:
 
 
 def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False,
-                  language: str = "python", rubric: bool = True, level: int = 0) -> GeneratedItem | None:
+                  language: str = "python", rubric: bool = True, level: int = 0,
+                  topic: str | None = None) -> GeneratedItem | None:
     """Check an item mechanically; fix what can be fixed, drop what can't. offline: no model
     calls (questions written outside the app, engine/interview_import.py): multiple-choice keys
     aren't answered blind again, and a delegate task's agent isn't run; code is still run.
     exploit: a security lab fix or debug question, whose tests must show the attack (`exploit_problem`).
     rubric: check that a written question asks for every point it marks (llm/quality.py); interview
-    questions don't, leaving things unsaid on purpose. level: the depth it's for."""
+    questions don't, leaving things unsaid on purpose. level: the depth it's for. topic: the id of the
+    one it's for, whose subject its checks count towards (tests/test_call_subjects.py)."""
     if not g.prompt.strip():
         return None
     if g.kind == "mcq":
@@ -438,10 +440,10 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
             log.info("dropping multiple-choice question that gives its answer away (%s)", cue)
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
-        if CHECK_KEYS and not offline and not check_key(g):
+        if CHECK_KEYS and not offline and not check_key(g, topic):
             return None
     elif g.kind == "prompt":
-        if not _valid_prompt_problem(g):
+        if not _valid_prompt_problem(g, topic):
             return None
     elif g.kind == "delegate":
         if not (g.tests.strip() and g.reference_answer.strip()):
@@ -449,10 +451,10 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
         if offline:
             return g
         try:
-            code = prompt_runner.implement(g.reference_answer)
+            code = prompt_runner.implement(g.reference_answer, topic)
             # The task only teaches specifying if the question alone isn't enough: an agent given
             # just the question (no spec) must miss something the tests check.
-            naive = prompt_runner.implement(g.prompt)
+            naive = prompt_runner.implement(g.prompt, topic)
         except LLMError:
             return None
         result = run_tests(code, g.tests)
@@ -475,7 +477,7 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
             return None
         g.choices, g.answer_index = shuffle_choices(g.choices, g.answer_index)
         g.reasons, g.reason_index = shuffle_choices(g.reasons, g.reason_index)
-        if CHECK_KEYS and not offline and not check_key(g):
+        if CHECK_KEYS and not offline and not check_key(g, topic):
             return None
     elif g.kind == "predict_output":
         script = extract_code(g.prompt, "bash")
@@ -582,7 +584,7 @@ def validate_item(g: GeneratedItem, offline: bool = False, exploit: bool = False
         if not g.rubric:
             return None
         if rubric and not offline:
-            return quality.fair_item(g, level)
+            return quality.fair_item(g, level, topic)
     elif g.kind == "contrast":
         labels, cases = g.choices, g.contrast_cases
         if not 2 <= len(labels) <= 3 or not 3 <= len(cases) <= 5:
@@ -932,7 +934,7 @@ def store_items(db: Session, topic_id: str, level: int, kinds: list[str], batch:
     for g in batch.items:
         if g.kind not in kinds:
             continue
-        valid = validate_item(g, exploit=security, language=language, level=level)
+        valid = validate_item(g, exploit=security, language=language, level=level, topic=topic_id)
         if valid is not None:
             row = _to_row(topic_id, level, valid, model, language)
             if phone:
@@ -1462,7 +1464,7 @@ def resource_items(db: Session, graph: Graph, resource: Resource, n: int = 4) ->
     language = languages.in_db(db, resource.topic_id) or "python"  # (read in the loop, it would save the rows so far
     rows = []  # and hold the database while the next question is checked)
     for g in batch.items:
-        if g.kind not in RESOURCE_KINDS or validate_item(g, language=language) is None:
+        if g.kind not in RESOURCE_KINDS or validate_item(g, language=language, topic=resource.topic_id) is None:
             continue
         # Recognising a fact is recall (L1); explaining an idea in your own words is L2.
         row = _to_row(resource.topic_id, 1 if g.kind == "mcq" else 2, g, model)
@@ -1688,12 +1690,14 @@ def store_lesson(db: Session, topic_id: str, level: int, style: str, content: Le
     data = content.model_dump()
     topic = db.get(Topic, topic_id)
     language = languages.in_db(db, topic_id) or "python"
-    code_notes.try_explain(data, topic.name, level, language)  # code the writer left unexplained, before any write
+    # Code the writer left unexplained, before any write.
+    code_notes.try_explain(data, topic.name, level, language, topic_id=topic_id)
     # The questions' checks call Claude, whose calls are logged in their own session: all of them
     # before the first write, or the lesson's open write would lock that log out (SQLite).
     allowed = check_kinds(topic.track_id, level)
     checked = [[_to_row(topic_id, level, v, model, language) for g in part.questions
-                if g.kind in allowed and (v := validate_item(g, language=language, level=level))] for part in content.parts]
+                if g.kind in allowed and (v := validate_item(g, language=language, level=level, topic=topic_id))]
+               for part in content.parts]
     quality.tag([row for rows in checked for row in rows], topic)
     lesson = Lesson(topic_id=topic_id, level=level, style=style, content=data)
     db.add(lesson)

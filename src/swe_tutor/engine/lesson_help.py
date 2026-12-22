@@ -25,7 +25,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX, is_repo_track
-from swe_tutor.db.models import Attempt, Clarification, Item, Lesson, LessonHelp
+from swe_tutor.db.models import Attempt, Clarification, Item, Lesson, LessonHelp, Topic
 from swe_tutor.db.settings_store import get_setting
 from swe_tutor.engine import languages
 from swe_tutor.engine.graph import Graph
@@ -188,7 +188,7 @@ def _store(db: Session, graph: Graph, card: HelpCard, topic_id: str, level: int,
     # Checked before the card is saved: the check can call Claude, and a write held open over it locks the
     # database its cost is logged to.
     asks = card.fits and g is not None and g.kind in check_kinds(topic.track_id, level)
-    valid = validate_item(g, language=language) if asks else None
+    valid = validate_item(g, language=language, topic=topic_id) if asks else None
     now = _now()
     row = LessonHelp(
         topic_id=topic_id,
@@ -553,7 +553,7 @@ def rewrite_part(db: Session, graph: Graph, edges: dict[str, int], lesson: Lesso
         "worked_example": out.worked_example.model_dump(),
         "rewritten_at": _now().isoformat(),
     }
-    _explain_code(new, content.get("title", ""), topic.name, lesson.level, languages.in_db(db, lesson.topic_id) or "")
+    _explain_code(new, content.get("title", ""), topic, lesson.level, languages.in_db(db, lesson.topic_id) or "")
     parts[part] = new
     lesson.content = {**content, "parts": parts}
     flag_modified(lesson, "content")
@@ -561,8 +561,8 @@ def rewrite_part(db: Session, graph: Graph, edges: dict[str, int], lesson: Lesso
     return new
 
 
-def _explain_code(part: dict[str, Any], title: str, topic: str, level: int, language: str) -> None:
+def _explain_code(part: dict[str, Any], title: str, topic: Topic, level: int, language: str) -> None:
     """The "What this code does" notes under a rewritten part's code, as a new lesson gets."""
     from swe_tutor.llm import code_notes
 
-    code_notes.try_explain({"title": title, "parts": [part]}, topic, level, language)
+    code_notes.try_explain({"title": title, "parts": [part]}, topic.name, level, language, topic_id=topic.id)

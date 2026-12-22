@@ -79,7 +79,7 @@ def record(db: Session, graph: Graph, attempts: list[Attempt]) -> None:
         if kept:
             try:
                 matches = misconception_match.match(
-                    graph.topics[topic_id].name, [(m.id, m.text) for m in kept], [t for _, t in found]
+                    graph.topics[topic_id], [(m.id, m.text) for m in kept], [t for _, t in found]
                 )
             except LLMError as e:
                 log.info("misconceptions on %s not read: %s", topic_id, e)

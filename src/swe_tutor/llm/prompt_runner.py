@@ -79,18 +79,19 @@ def check(kind: str, output: str, expected: str) -> bool:
     return False
 
 
-def run_one(prompt: str, case_input: str) -> str:
+def run_one(prompt: str, case_input: str, topic: str | None) -> str:
     """The model's reply to one case, with your prompt as the system prompt."""
     result = llm.text("run_learner_prompt", prompt, [{"role": "user", "content": case_input}],
-                      max_tokens=MAX_OUTPUT_TOKENS)
+                      max_tokens=MAX_OUTPUT_TOKENS, topic=topic)
     return result.text
 
 
-def run_cases(prompt: str, cases: list[dict[str, str]], kind: str) -> list[CaseResult]:
-    """Run the prompt on every case (in parallel) and check each reply."""
+def run_cases(prompt: str, cases: list[dict[str, str]], kind: str, topic: str | None) -> list[CaseResult]:
+    """Run the prompt on every case (in parallel) and check each reply. topic: the question's, whose
+    subject pays: the threads the cases run in don't know which subject a request is in."""
     def one(case: dict[str, str]) -> CaseResult:
         try:
-            out = run_one(prompt, case["input"])
+            out = run_one(prompt, case["input"], topic)
         except LLMError as e:
             return CaseResult(case["input"], case["expected"], "", False, str(e))
         return CaseResult(case["input"], case["expected"], out, check(kind, out, case["expected"]))
@@ -116,7 +117,7 @@ Follow the spec literally: where it is silent, make the simplest reasonable choi
 invent requirements. Reply with the complete module in one ```python block and nothing else."""
 
 
-def implement(spec: str) -> str:
+def implement(spec: str, topic: str | None) -> str:
     """An agent's implementation of the spec (it never sees the tests)."""
-    result = llm.text("delegate_impl", AGENT_SYSTEM, [{"role": "user", "content": spec}], max_tokens=6000)
+    result = llm.text("delegate_impl", AGENT_SYSTEM, [{"role": "user", "content": spec}], max_tokens=6000, topic=topic)
     return extract_code(result.text) or result.text

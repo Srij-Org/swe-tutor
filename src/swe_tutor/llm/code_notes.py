@@ -107,7 +107,7 @@ def lesson_unexplained(content: dict[str, Any]) -> bool:
     return any(unexplained(text) for text, _ in _slots(content))
 
 
-def explain_lesson(content: dict[str, Any], topic: str, level: int, language: str = "") -> bool:
+def explain_lesson(content: dict[str, Any], topic: str, level: int, language: str = "", *, topic_id: str) -> bool:
     """Write the missing explanations into `content` (a lesson's JSON) in one call. Returns whether
     anything changed; a reply that doesn't match the blocks one for one changes nothing."""
     todo = [(text, put, unexplained(text)) for text, put in _slots(content)]
@@ -126,7 +126,7 @@ def explain_lesson(content: dict[str, Any], topic: str, level: int, language: st
         + f".\nWrite {n} explanations, one per numbered code block.\n\n"
         + "\n".join(sections)
     )
-    notes = llm.structured("code_notes", prompts.CODE_NOTES, prompt, CodeNotes).notes
+    notes = llm.structured("code_notes", prompts.CODE_NOTES, prompt, CodeNotes, topic=topic_id).notes
     if len(notes) != n:
         log.warning("code notes: %d explanations for %d code blocks in %s L%d", len(notes), n, topic, level)
         return False
@@ -137,11 +137,11 @@ def explain_lesson(content: dict[str, Any], topic: str, level: int, language: st
     return True
 
 
-def try_explain(content: dict[str, Any], topic: str, level: int, language: str = "") -> bool:
+def try_explain(content: dict[str, Any], topic: str, level: int, language: str = "", *, topic_id: str) -> bool:
     """explain_lesson, but a failure (budget, network) leaves the lesson as it was: it's tried again
     the next time the lesson is opened."""
     try:
-        return explain_lesson(content, topic, level, language)
+        return explain_lesson(content, topic, level, language, topic_id=topic_id)
     except LLMError as e:
         log.info("code notes skipped for %s L%d: %s", topic, level, e)
         return False

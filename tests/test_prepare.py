@@ -557,18 +557,18 @@ def test_a_fast_key_check_that_disagrees_is_confirmed_before_the_question_goes(d
     monkeypatch.setattr(llm, "structured", fake)
     question = _mcq(["right", "wrong"], answer=0)
     answers.update(check_key="A")
-    assert generate.check_key(question) and asked == ["check_key"]
+    assert generate.check_key(question, None) and asked == ["check_key"]
     asked.clear()
     answers.update(check_key="B", check_key_confirm="A")  # Haiku slipped: Sonnet keeps it
-    assert generate.check_key(question) and asked == ["check_key", "check_key_confirm"]
+    assert generate.check_key(question, None) and asked == ["check_key", "check_key_confirm"]
     asked.clear()
     answers.update(check_key_confirm="B")  # both disagree: the key is wrong
-    assert not generate.check_key(question)
+    assert not generate.check_key(question, None)
     asked.clear()
     # With the first check on the stronger model already, a disagreement isn't asked twice.
     set_setting(db, "models", {**get_setting(db, "models"), "check_key": get_setting(db, "models")["check_key_confirm"]})
     db.commit()
-    assert not generate.check_key(question) and asked == ["check_key"]
+    assert not generate.check_key(question, None) and asked == ["check_key"]
 
 
 def test_a_lesson_is_saved_without_holding_the_database_through_its_answer_checks(tmp_path, monkeypatch):

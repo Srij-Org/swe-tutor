@@ -929,7 +929,7 @@ def run_prompt(body: PromptBody, db: Session = Depends(get_db)) -> dict[str, Any
         raise HTTPException(404, "Not a prompt problem")
     visible = [c for c in item.data.get("cases", []) if c.get("visible")]
     db.commit()  # never hold a write lock during Claude calls
-    results = prompt_runner.run_cases(body.prompt, visible, item.data.get("check", "label"))
+    results = prompt_runner.run_cases(body.prompt, visible, item.data.get("check", "label"), item.topic_id)
     return {"results": [{"input": r.input, "expected": r.expected, "output": r.output, "passed": r.passed,
                          "error": r.error} for r in results]}
 

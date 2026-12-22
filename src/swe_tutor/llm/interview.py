@@ -152,7 +152,8 @@ def write_questions(db: Session, graph: Graph, app: JobApplication, slot: dict[s
     edges = mastery.topic_edges(db)
     request = write_request(db, graph, edges, app, slot, interview.exclusions(db), interview.cv_text(db), n)
     db.commit()  # never hold a write lock during a Claude call
-    batch = llm.structured("interview_write", prompts.INTERVIEW_WRITER, request, InterviewBatch, max_tokens=16000)
+    batch = llm.structured("interview_write", prompts.INTERVIEW_WRITER, request, InterviewBatch, max_tokens=16000,
+                           topic=slot["topic_id"])
     report = ImportReport()
     set_id = f"w{app.id}-{uuid.uuid4().hex[:8]}" if slot["round"] == "design" and slot.get("section") is None else None
     model = llm._config("interview_write")[0]
@@ -325,7 +326,9 @@ def write_own(db: Session, graph: Graph, app: JobApplication, entry: dict[str, A
     original, rnd = str(entry["original"]), entry["round"]
     request = own_request(graph, original, rnd, str(entry.get("context") or ""), interview.exclusions(db))
     db.commit()  # never hold a write lock during a Claude call
-    out = llm.structured("interview_own", prompts.OWN_QUESTION_WRITER, request, OwnQuestion, max_tokens=16000)
+    # (the reply says which topic it's about: until then, its round's)
+    out = llm.structured("interview_own", prompts.OWN_QUESTION_WRITER, request, OwnQuestion, max_tokens=16000,
+                         topic=interview.DEFAULT_TOPIC[rnd])
     if out.behavioural:
         raise OwnDeclined("That reads as a behavioural question: interview prep covers coding, system design and "
                              "role knowledge.")

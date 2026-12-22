@@ -246,7 +246,7 @@ def test_a_question_answered_while_claude_was_checking_it_is_not_changed(db, cla
     db.commit()
     item = _bank()
 
-    def answered_meanwhile(w, topic=None):
+    def answered_meanwhile(w, topic):
         with session_scope() as s:
             s.add(Attempt(item_id=item, context="practice", response={"text": "x"}, score=1.0, confidence=3, feedback={}))
         return quality.Written("short", FIXED, ["finds rows faster"], w.reference, checked=True)

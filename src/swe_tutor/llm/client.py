@@ -202,7 +202,7 @@ def _subject_of(topic: str | None) -> str | None:
     if not topic:
         return scope.requested()
     with session_scope() as db:
-        return subjects.of_topic(db, topic)
+        return subjects.of_topics(db, [topic])[topic]
 
 
 def month_spend(subject: str | None = None) -> float:
@@ -296,7 +296,7 @@ class LLM:
         with session_scope() as db:
             # The subject's own wording and your own "About you" for it: the topic's subject, else
             # the one the request is in, else software engineering.
-            sid = subjects.of_topic(db, topic) if topic else (scope.current(db) or subjects.SWE_ID)
+            sid = subjects.of_topics(db, [topic])[topic] if topic else (scope.current(db) or subjects.SWE_ID)
             profile = get_setting(db, "learner_profile", subject=sid) or ""
             spec = subjects.find(sid, db)
         _call_subject.set(sid if topic else scope.requested())

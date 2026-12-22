@@ -908,7 +908,10 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
   gone, since sessions are in one subject.
 - **Prompts.** System prompts say `{FIELD}`, `{EXPLAIN}` and `{DEPTH_LADDER}` where the subject's
   wording goes; `llm/client.py` fills them from the topic's subject when a call passes `topic=`
-  (`prompts.with_learner`, `subjects.fills`). One fixed prefix per subject keeps prompt caching
+  (`prompts.with_learner`, `subjects.fills`), and logs its cost under that subject. With no topic both
+  come from the request, and outside one there's none: the call is worded as software engineering's and
+  counts for no subject. So a call about a topic names it, and `tests/test_call_subjects.py` lists the
+  ones that name none. One fixed prefix per subject keeps prompt caching
   working, and software engineering's filled text is byte-identical to the wording before subjects
   (`tests/test_subjects.py`). Interview, LeetCode, project, codebase and code-review prompts stay
   software engineering's own.
