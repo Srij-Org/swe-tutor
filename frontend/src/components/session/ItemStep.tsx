@@ -813,6 +813,16 @@ function Score({ value }: { value: number }) {
  * new mark (what it now counts for); null for an earlier answer, whose mark is only corrected. */
 type Regraded = { score: number; previous: number; feedback: AnswerResult['feedback']; reply: AnswerResult | null }
 
+/** Why the mark isn't either marker's own: a near miss is marked twice and averaged (engine grade.second_mark). */
+function MarkedTwice({ marks }: { marks: [number, number] }) {
+  const [first, second] = marks.map((m) => Math.round(m * 100))
+  return (
+    <p className="text-sm text-muted">
+      Close to right, so it was marked twice: {first === second ? `${first}% both times.` : `${first}% and ${second}%. Your mark is the average.`}
+    </p>
+  )
+}
+
 /** How an answer went: the verdict, feedback, explanation, your note and the note box. past: an
  * earlier answer you went back to, so nothing on it starts anything new (no "new to me" catch-up). */
 export function FeedbackView({
@@ -1003,6 +1013,7 @@ export function FeedbackView({
         </p>
       )}
 
+      {f.marks && <MarkedTwice marks={f.marks} />}
       {f.feedback && <Markdown>{f.feedback}</Markdown>}
 
       {!!f.points?.length && (

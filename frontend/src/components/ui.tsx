@@ -254,7 +254,7 @@ export function waitingText(seconds: number, say: { now: string; slow: string; l
 /** Marking an answer: what the wait says as it goes on. */
 export const MARKING = {
   now: 'Marking your answer…',
-  slow: 'Still marking: longer answers take a little while.',
+  slow: 'Still marking: longer answers and close calls take a little while.',
   long: 'Still marking. Your answer is kept here: it can take a minute or two when Claude is busy.',
 }
 

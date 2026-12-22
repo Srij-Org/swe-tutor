@@ -692,6 +692,8 @@ export type Feedback = {
   sql?: SqlRun & { note: string }
   /** Written answers: each rubric point judged on its own; the score is worked out from these. */
   points?: InterviewPointMark[]
+  /** An answer first marked just short of right was marked again: both marks. Its score is their average. */
+  marks?: [number, number]
   /** Interview drills: the strictness stage it was marked at, time over budget, model answers to the follow-ups. */
   stage?: number
   over_time?: { minutes: number; budget: number } | null

@@ -1,5 +1,5 @@
 // A written answer's rubric points: a point mostly met shows as met (its note says what to add),
-// apart from one only partly met.
+// apart from one only partly met. And why a near miss has the mark it has: it was marked twice.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -29,5 +29,30 @@ describe('rubric points', () => {
     expect(screen.getByLabelText('Mostly met')).toBeTruthy()
     expect(screen.getByLabelText('Partly met')).toBeTruthy()
     expect(screen.getByText(/name chaining or probing/)).toBeTruthy()
+  })
+})
+
+describe('a near miss marked twice', () => {
+  const show = (score: number, marks?: [number, number]) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <FeedbackView result={{ score, mastery: null, newly_mastered: false, knocked_out: [], feedback: { feedback: 'Close.', marks } } as unknown as AnswerResult}
+            kind="short" level={2} topic={{ id: 'dsa-arrays-hashing', track_id: 'dsa' }} onContinue={() => {}} diagnostic={false} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+  it('says so, with both marks', () => {
+    show(0.838, [0.75, 0.925])
+    expect(screen.getByText('Close to right, so it was marked twice: 75% and 93%. Your mark is the average.')).toBeTruthy()
+  })
+
+  it('says when they agreed, and nothing about an answer marked once', () => {
+    const { unmount } = show(0.75, [0.75, 0.75])
+    expect(screen.getByText('Close to right, so it was marked twice: 75% both times.')).toBeTruthy()
+    unmount()
+    show(0.55)
+    expect(screen.queryByText(/marked twice/)).toBeNull()
   })
 })

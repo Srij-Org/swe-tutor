@@ -136,6 +136,9 @@ like a user (keys, clicks) against a faked `fetch`. A new page, step type or que
 - **Question quality** (`llm/quality.py`): new written questions are checked for points they never
   ask for (one idea a point; bump `quality.RULES` when the rules change, so the bank is checked again), and `key_concept` is always one of the topic's own (`quality.match`) or blank; older unused
   questions are gone through in the background (`check_bank`). Tests have it off (`quality.CHECK`).
+- **Near misses** (`grade.second_mark`): a written answer first marked 0.6 up to 0.8 is marked again, blind, and
+  averaged (`feedback.marks`). `session._submit` asks for it, never `grade.grade`: interviews, lesson help and
+  questions before a lesson are marked once.
 - **Open-book questions** (`llm/open_book.py`): `Item.data["open_book"]` holds a reference card that
   never contains the answer. Judged in `generate.store_items`; interview, codebase, drill and phone
   questions are never judged, and `phone_fit` keeps open-book ones off the phone. The `open-book` and

@@ -5,11 +5,13 @@ agrees with people only moderately (grade.rubric_score). Before changing the rul
 recent marked answers (`export_rows`), have a Claude Code session re-judge each rubric point and
 say whether the verdict was fair (the `grading-audit` skill), then `summarise` how often the stored
 judgements agree and what each candidate scoring rule would make of the audit and of every
-answer's stored points. Nothing here writes the database.
+answer's stored points. `near_misses` and `mark_again` give past answers just short of right a second
+mark, to compare with the first. Nothing here writes the database.
 """
 
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -17,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from swe_tutor.db.models import Attempt, Item
 from swe_tutor.engine.mastery import CORRECT_SCORE
+from swe_tutor.llm import grade
 from swe_tutor.llm.grade import MISCONCEPTION_CAP, POINT_CREDIT, is_optional
 
 # The kinds Claude marks point by point.
@@ -101,6 +104,23 @@ def export_rows(db: Session, last: int = 40) -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
+def near_misses(db: Session, since: datetime | None = None) -> list[Attempt]:
+    """Past answers marked once and just short of right, in the kinds and contexts marked twice now
+    (a disputed one has had its second mark)."""
+    q = select(Attempt).join(Item, Item.id == Attempt.item_id).where(
+        Attempt.graded_by == "claude", Attempt.context.not_in(("pretest", "interview", "lesson_help")),
+        Attempt.disputed.is_(False), Attempt.discounted.is_(False), Item.kind.not_in(grade.IN_PARTS))
+    if since:
+        q = q.where(Attempt.created_at >= since)
+    return [a for a in db.scalars(q.order_by(Attempt.id)) if grade.near_miss(a.score) and "marks" not in (a.feedback or {})]
+
+
+def mark_again(a: Attempt) -> dict[str, Any]:
+    """A past answer's second mark: a fresh reading that isn't told what the first one gave."""
+    second = grade.grade_with_claude(a.item, a.response, deep=True)
+    return {"id": a.id, "first": a.score, "second": second.score, "feedback": second.feedback}
 
 
 def history_points(db: Session) -> list[tuple[list[str], bool]]:

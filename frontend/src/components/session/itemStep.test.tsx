@@ -167,7 +167,7 @@ describe('a slow marking', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(screen.getByText('Marking your answer…')).toBeTruthy()
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(screen.getByText(/Still marking: longer answers take a little while/)).toBeTruthy()
+    expect(screen.getByText(/Still marking: longer answers and close calls take a little while/)).toBeTruthy()
     await vi.advanceTimersByTimeAsync(50_000)
     expect(screen.getByText(/Still marking\. Your answer is kept here/)).toBeTruthy()
     vi.useRealTimers()

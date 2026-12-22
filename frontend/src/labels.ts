@@ -37,7 +37,7 @@ export const PURPOSES: [string, string][] = [
   ['lesson', 'Lessons'],
   ['tutor', 'Tutor chat and hints'],
   ['grade', 'Grading short answers (L1-L2)'],
-  ['grade_deep', 'Grading L3+, design answers and explanations'],
+  ['grade_deep', 'Grading L3+, design answers, explanations and second marks'],
   ['resources', 'Finding resources (the web search)'],
   ['resources_extract', 'Listing the resources a search found'],
   ['projects', 'Project proposals'],

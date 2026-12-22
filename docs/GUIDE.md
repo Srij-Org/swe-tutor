@@ -36,7 +36,9 @@ question, because answering from memory is what makes things stick.
 - **Written answers** are marked point by point: each point is met (✓, 1), *mostly* met (outlined
   ✓, 0.85: the idea is there, only a detail is missing, and its note says what), partly met (½,
   0.5: a real gap) or missed (✗). The mark is their average, and 0.8 or more is right, so one
-  point mostly met still leaves an answer right.
+  point mostly met still leaves an answer right. An answer that comes out close to right (0.6 up to
+  0.8) is marked a second time by a marker that isn't told the first mark, and yours is the average of
+  the two, higher or lower. The page shows both.
 
 You don't need to manage any of this. Press **Start today's session** and the app picks for you.
 
@@ -205,8 +207,9 @@ you were more sure than right.
 - **Dispute** a mark you think is wrong, and it's checked again. Say where your answer already makes the point: it's
   marked again exactly as you wrote it, so anything new in your note can't earn marks. The new mark counts as if it
   had been given in the first place: a won dispute counts towards learning the level like any right answer.
-- Marking usually takes a few seconds. If it takes longer, the page says it's still marking, and your answer stays on
-  screen. After a minute, **Try again** sends the same answer once more; it's still marked only once.
+- Marking usually takes a few seconds, or about 15 when an answer is close to right and is marked twice. If it takes
+  longer, the page says it's still marking, and your answer stays on screen. After a minute, **Try again** sends the
+  same answer once more; it still counts only once.
 - After a wrong or partly right answer, **Continue** (and `Enter`) wait a second and a half, so you read why before
   moving on. A right answer moves on at once.
 

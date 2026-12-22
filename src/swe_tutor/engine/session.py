@@ -2439,6 +2439,8 @@ def _submit(
     asked = len(messages) if taught or dont_know else tutor.help_asked(item, messages)
     hints_used = min(MAX_HINTS, max(hints_used, asked) + notes)
     outcome = grade.grade(item, response, dont_know=dont_know)
+    if step["type"] != "pretest":  # that one's mark is never shown or counted
+        outcome = grade.second_mark(item, response, outcome)
     if unfamiliar:
         outcome.feedback["unfamiliar"] = True
     context = "try_first" if step["type"] == "try_first" else step["type"]
