@@ -382,7 +382,7 @@ ASKED_TYPES = ("review", "retest")
 def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> None:
     """After a miss: re-test the idea at the end of this session (one per topic and level). Missed at
     its re-test too, it's explained again on a short card instead (lesson_help.reteach) and re-tested
-    from the next day: re-tests of re-tests went right about half the time, however many there were."""
+    from the next day: re-tests of re-tests didn't go right more often, however many there were."""
     if (attempt.feedback or {}).get("second_miss"):  # marked again (a dispute): worked out afresh below
         attempt.feedback = {k: v for k, v in attempt.feedback.items() if k != "second_miss"}
     if step["type"] not in RETEST_CONTEXTS or attempt.feedback.get("unfamiliar"):

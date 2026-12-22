@@ -725,7 +725,7 @@ def grade_with_claude(item: Item, response: dict, deep: bool, context: str = "")
 
 # "mostly": the point's idea is there and only a detail is missing. Short rubrics have two points, so
 # with only "partly" (half) one small slip scored 0.75 and wasn't right, while on a four-point rubric
-# it was (2026-12 audit: half of such marks were too strict). Any one "mostly" still leaves an answer right.
+# it was (2026-12 audit: such marks were often too strict). Any one "mostly" still leaves an answer right.
 POINT_CREDIT = {"yes": 1.0, "mostly": 0.85, "partly": 0.5, "no": 0.0}
 
 
@@ -833,8 +833,8 @@ def near_miss(score: float) -> bool:
 def second_mark(item: Item, response: dict, first: Outcome) -> Outcome:
     """A near miss marked again, by a marker not told it's the second or what the first one gave, and averaged.
     What's shown is the higher mark's reading when the average is right, else the lower's. The first stands
-    when a second can't be had. (2026-12: on 44 past near misses read blind, the average agreed with a careful
-    reading on 26 and the first mark on 18; of the 12 it passed, 2 weren't right.)"""
+    when a second can't be had. (Tested 2026-12 on past near misses, read blind: the average agreed
+    with a careful reading more often than the first mark did, and few of those it passed weren't right.)"""
     if first.graded_by != "claude" or item.kind in IN_PARTS or not near_miss(first.score):
         return first
     try:

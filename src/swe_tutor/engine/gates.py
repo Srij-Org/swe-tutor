@@ -1,13 +1,12 @@
 """What each level needs besides right answers, before it counts as learned (mastery.Gate).
 
 Right answers alone can mislead: a lesson's own checks come seconds after the worked example, and
-three questions can all be on the same idea. On this app's record up to December 2026, a level's first
-written review was right more often with a right written answer behind it (68% of the time, against 51%),
-and on ideas already got right at that level (63%, against 43% on the two key concepts in five that had
-never been asked about). So a level is learned only with:
+three questions can all be on the same idea. In the December 2026 audit, a level's first written review
+was right more often with a right written answer behind it, and on ideas already got right at that level
+than on key concepts that had never been asked about. So a level is learned only with:
 
 - a right practice answer: any right answer outside a lesson's checks and try-first (alone it made no
-  difference on that record, 55% against 58%; it costs next to nothing);
+  difference in that audit; it costs next to nothing);
 - a right answer you produce, where the level offers one (mastery.PRODUCED_KINDS);
 - from L3 up, a right answer that applies the idea, where the level offers one (mastery.APPLIED_KINDS);
 - up to L4, every key concept of the topic right at least once, in checks, practice, re-tests or reviews;
