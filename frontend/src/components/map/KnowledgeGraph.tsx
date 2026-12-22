@@ -238,7 +238,7 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
   const { ids: visible, ghosts } = useMemo(() => visibleTopics(g, track), [g, track])
 
   const layout = useQuery({
-    queryKey: ['graph-layout', track, g.topics.length, g.edges.length],
+    queryKey: ['graph-layout', track, [...visible].join(' '), g.edges.length], // which topics, not how many: unlocking one adds it
     queryFn: () => layoutGraph(g, track),
     staleTime: Infinity,
   })
@@ -267,8 +267,11 @@ function Graph({ g, initialTrack }: { g: GraphData; initialTrack: string }) {
           id: t.id,
           type: 'topic',
           position: layout.data.pos.get(t.id) ?? { x: 0, y: 0 },
-          width: NODE_W, // fixed size, so the minimap can draw it without waiting for a measurement
+          // Every node is one size. React Flow measures them too, but says so only through onNodesChange,
+          // which this graph doesn't use: untold, it counts them as unmeasured and never fits the view.
+          width: NODE_W,
           height: NODE_H,
+          measured: { width: NODE_W, height: NODE_H },
           selected: t.id === selected,
           data: {
             topic: t,

@@ -161,21 +161,24 @@ export function BrainMap({
   }, [])
 
   // The brain under the pointer: a click picks a topic (a drag turns the brain), a double-click
-  // opens it, and resting on one names it.
+  // opens it, and resting on one names it. Picking flies the brain to the topic, so by the second click
+  // of a double-click something else is under the pointer: what opens is what the first one picked.
   useEffect(() => {
     if (!scene) return
     const el = scene.renderer.domElement
     let down: { x: number; y: number } | null = null
+    let picked: string | null = null
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY }
       el.style.cursor = 'grabbing'
     }
-    const onUp = (e: PointerEvent) => {
+    const onUp = () => {
       el.style.cursor = ''
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return
-      down = null
-      const id = scene.pick(e.clientX, e.clientY)
-      if (id) pick(id)
+    }
+    const onClick = (e: MouseEvent) => {
+      if (e.detail > 1 || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return
+      picked = scene.pick(e.clientX, e.clientY)
+      if (picked) pick(picked)
       else setSelected(null)
     }
     const onMove = (e: PointerEvent) => {
@@ -187,18 +190,19 @@ export function BrainMap({
       if (tag.current && r) tag.current.style.transform = `translate(${e.clientX - r.left + 14}px, ${e.clientY - r.top + 16}px)`
     }
     const onLeave = () => setHovered(null)
-    const onOpen = (e: MouseEvent) => {
-      const id = scene.pick(e.clientX, e.clientY)
-      if (id) navigate(`/topic/${id}`)
+    const onOpen = () => {
+      if (picked) navigate(`/topic/${picked}`)
     }
     el.addEventListener('pointerdown', onDown)
     el.addEventListener('pointerup', onUp)
+    el.addEventListener('click', onClick)
     el.addEventListener('pointermove', onMove)
     el.addEventListener('pointerleave', onLeave)
     el.addEventListener('dblclick', onOpen)
     return () => {
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('click', onClick)
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerleave', onLeave)
       el.removeEventListener('dblclick', onOpen)

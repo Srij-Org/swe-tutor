@@ -21,6 +21,7 @@ from swe_tutor.api.app import startup
 from swe_tutor.config import get_settings
 from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import Item, Lesson
+from swe_tutor.db.settings_store import set_setting
 
 LESSON = {
     "title": "Running Python code",
@@ -69,7 +70,6 @@ def seed_progress(db) -> None:
     from fsrs import Rating
 
     from swe_tutor.db.models import Attempt, Mastery, ProgressEvent, StudySession
-    from swe_tutor.db.settings_store import set_setting
     from swe_tutor.engine import scheduler
     from swe_tutor.llm.grade import _verdict
 
@@ -107,20 +107,27 @@ def seed_progress(db) -> None:
                            feedback={"verdict": _verdict(score)}, created_at=at))
 
 
-def main() -> None:
-    settings = get_settings()
-    assert "tutor.db" in str(settings.db_path) and "/Documents/" not in str(settings.data_dir), "use a temp TUTOR_DATA_DIR"
+def seed(progress: bool = False) -> None:
+    """The demo lesson and questions, with software engineering switched on (a new install has nothing on)."""
     startup()
     with session_scope() as db:
+        set_setting(db, "active_subjects", ["swe"])
         db.add(Lesson(topic_id="py-running-code", level=1, style="worked", content=LESSON))
         for kind, level, prompt, data in ITEMS:
             base = {"choices": [], "answer_index": -1, "expected_output": "", "lines": [], "starter_code": "", "tests": "",
                     "reference_answer": "", "rubric": [], "explanation": ""}
             db.add(Item(topic_id="py-running-code", level=level, kind=kind, prompt=prompt, data={**base, **data}, model="dev-seed"))
-        if "--progress" in sys.argv:
+        if progress:
             db.flush()
             seed_progress(db)
-    extra = " and a few weeks of progress" if "--progress" in sys.argv else ""
+
+
+def main() -> None:
+    settings = get_settings()
+    assert "tutor.db" in str(settings.db_path) and "/Documents/" not in str(settings.data_dir), "use a temp TUTOR_DATA_DIR"
+    progress = "--progress" in sys.argv
+    seed(progress)
+    extra = " and a few weeks of progress" if progress else ""
     print(f"Seeded demo lesson and {len(ITEMS)} items{extra} into {settings.db_path}")
 
 

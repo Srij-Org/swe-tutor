@@ -165,6 +165,7 @@ engineering's; the last rows are what theory subjects add.
 ```bash
 make dev            # API on :8765 with reload + Vite on :5173 (open that one)
 make test           # pytest and the frontend's vitest (fast, offline, no API calls)
+make test-ui        # the main screens in a real browser (needs Google Chrome), on made-up data
 make test-live      # a few real Claude calls (costs cents)
 make check          # lint + type-check + tests
 make build          # rebuild the frontend the app serves (frontend/dist)

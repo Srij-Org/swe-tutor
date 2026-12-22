@@ -1221,12 +1221,14 @@ export class BrainScene {
       this.uniforms.uTime.value += dt
       if (this.uniforms.uIgnite.value > -5) this.uniforms.uIgnite.value += dt
     }
-    this.tweens = this.tweens.filter((t) => {
+    for (const t of [...this.tweens]) {
+      if (!this.tweens.includes(t)) continue // one that has just started took its place
       const k = Math.min(1, (performance.now() - t.start) / t.ms)
       t.set(t.from + (t.to - t.from) * k)
-      if (k >= 1) t.done?.()
-      return k < 1
-    })
+      if (k < 1) continue
+      this.tweens = this.tweens.filter((x) => x !== t) // before `done`, which may start another (the boot starts the flare)
+      t.done?.()
+    }
     if (this.framing.mode === 'side') {
       this.tilt.lerp(this.tiltTarget, this.live ? 0.08 : 1)
       // A slow sway while you're about, easing to stillness before the brain stops drawing (20 s idle).

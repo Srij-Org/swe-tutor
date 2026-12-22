@@ -1,4 +1,4 @@
-.PHONY: setup build run dev test test-live lint check stop launcher
+.PHONY: setup build run dev test test-ui test-live lint check stop launcher
 
 # The tools scripts/install.sh downloads, for anyone without their own uv, Node or pnpm.
 export PATH := $(PATH):$(CURDIR)/.tools/bin:$(CURDIR)/.tools/node/bin:$(CURDIR)/.tools/pnpm/node_modules/.bin
@@ -25,12 +25,17 @@ test:
 	uv run pytest
 	pnpm -C frontend test
 
+# The browser tests (frontend/e2e/), in this computer's Chrome: a fresh build over a made-up learner, never your data.
+test-ui:
+	pnpm -C frontend exec playwright test
+
 test-live:
 	uv run pytest -m live -v --tb=short
 
 lint:
 	uv run ruff check src tests scripts
 	pnpm -C frontend exec tsc -b
+	pnpm -C frontend exec oxlint --quiet
 
 check: lint test
 

@@ -900,6 +900,18 @@ export function FeedbackView({
     pretest: 'Answer saved: the lesson is next',
   }[verdict]
 
+  // The feedback opens at its verdict: if that landed low on the screen (a long question above it),
+  // bring it up, rather than opening at the Continue button below the explanation.
+  const top = useRef<HTMLDivElement>(null)
+  // Focus goes to the verdict (a screen reader reads it out; Enter still continues from there), not
+  // to Continue below the explanation.
+  const verdictBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = top.current
+    if (el && !past && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' })
+    if (!past) verdictBox.current?.focus({ preventScroll: true })
+  }, [])
+
   if (verdict === 'pretest')
     return (
       <div className="space-y-4 border-t border-border pt-4">
@@ -945,18 +957,6 @@ export function FeedbackView({
       setSendingDispute(false)
     }
   }
-
-  // The feedback opens at its verdict: if that landed low on the screen (a long question above it),
-  // bring it up, rather than opening at the Continue button below the explanation.
-  const top = useRef<HTMLDivElement>(null)
-  // Focus goes to the verdict (a screen reader reads it out; Enter still continues from there), not
-  // to Continue below the explanation.
-  const verdictBox = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = top.current
-    if (el && !past && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' })
-    if (!past) verdictBox.current?.focus({ preventScroll: true })
-  }, [])
 
   return (
     <div ref={top} className="animate-step-in scroll-mt-24 space-y-4 border-t border-border pt-4">
