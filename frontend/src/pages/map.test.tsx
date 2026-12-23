@@ -1,13 +1,15 @@
 // The Map: the brain in 3D where it can be drawn (WebGL, dark theme), the flat graph otherwise, and
-// T between them. The brain's own drawing needs WebGL, so here the scene is absent and only what
-// sits over it is driven: regions, finding a topic, its card, Esc, what was added, and the week.
+// T between them. The brain's own drawing needs WebGL, so here the scene is absent (or, for pointing at
+// it, a stand-in) and only what sits over it is driven: regions, finding a topic, its card, Esc, what was
+// added, and the week.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, GraphData, GraphTopic } from '../api'
 import type { BrainHistory } from '../brain/replay'
-import { publishRetry } from '../brain/stage'
+import type { BrainScene } from '../brain/scene'
+import { publishRetry, publishScene } from '../brain/stage'
 import { MapPage } from './MapPage'
 import { expectAccessible } from '../test/axe'
 
@@ -214,5 +216,88 @@ describe('the Map', () => {
   it('says so when nothing was lit in the last week', async () => {
     show()
     expect(await screen.findByText('nothing new lit in the last week')).toBeTruthy()
+  })
+})
+
+describe('pointing at the brain', () => {
+  // A stand-in for the scene: it says what is under the pointer, and keeps what it was asked to show.
+  const brain = document.createElement('div')
+  const under = { topic: null as string | null, region: null as string | null }
+  const shows = { lines: null as string | null, focus: null as Set<string> | null, region: null as string | null, inView: true }
+  let nextFrame = () => {}
+  const scene = {
+    renderer: { domElement: brain },
+    pick: () => under.topic,
+    regionAt: () => under.region,
+    reveal: (track: string | null) => (shows.region = track),
+    select: (id: string | null) => {
+      shows.lines = id
+      return new Set(id ? [id, 'sys-roofline'] : [])
+    },
+    focus: (ids: Set<string> | null) => (shows.focus = ids),
+    screenOf: () => ({ x: 300, y: 200, front: shows.inView }),
+    addFrameListener: (draw: () => void) => {
+      nextFrame = draw
+      return () => {}
+    },
+    flyTo: () => {},
+    flyToLobe: () => {},
+    recentre: () => {},
+    home: () => {},
+  } as unknown as BrainScene
+
+  const point = (topic: string | null, region: string | null, at = { clientX: 300, clientY: 200 }, buttons = 0) => {
+    Object.assign(under, { topic, region })
+    fireEvent.pointerMove(brain, { ...at, buttons })
+  }
+
+  beforeEach(async () => {
+    Object.assign(shows, { lines: null, focus: null, region: null, inView: true })
+    publishScene(scene)
+    show()
+    await screen.findByRole('navigation', { name: 'Regions' })
+  })
+  afterEach(() => act(() => publishScene(null)))
+
+  it('draws a topic’s lines while you point at it, and dims nothing', () => {
+    point('sys-gpus', 'systems')
+    expect(shows).toMatchObject({ lines: 'sys-gpus', focus: null })
+    point(null, 'systems')
+    expect(shows.lines).toBeNull()
+  })
+
+  it('keeps a picked topic’s lines while you point at others', () => {
+    point('sys-gpus', 'systems')
+    fireEvent.pointerDown(brain, { clientX: 300, clientY: 200 })
+    fireEvent.click(brain, { clientX: 300, clientY: 200 })
+    expect(screen.getByRole('heading', { name: 'GPUs and accelerators' })).toBeTruthy()
+    point('math-vectors', 'maths')
+    expect(shows.lines).toBe('sys-gpus')
+    expect([...shows.focus!]).toEqual(['sys-gpus', 'sys-roofline'])
+  })
+
+  it('shows what isn’t started in the region you point at, until you leave the brain or turn it', () => {
+    point(null, 'systems')
+    expect(shows.region).toBe('systems')
+    fireEvent.pointerLeave(brain)
+    expect(shows.region).toBeNull()
+
+    point('sys-old', 'systems')
+    fireEvent.pointerDown(brain, { clientX: 300, clientY: 200 })
+    point('sys-old', 'systems', { clientX: 303, clientY: 201 }, 1) // a hand isn't quite still as it clicks
+    expect(shows).toMatchObject({ region: 'systems', lines: 'sys-old' })
+    point('sys-old', 'systems', { clientX: 340, clientY: 210 }, 1)
+    expect(shows).toMatchObject({ region: null, lines: null })
+  })
+
+  it('fades the ring round a picked topic, and the line to its card, while the topic is out of sight', () => {
+    point('sys-gpus', 'systems')
+    fireEvent.pointerDown(brain, { clientX: 300, clientY: 200 })
+    fireEvent.click(brain, { clientX: 300, clientY: 200 })
+    const ring = () => Number(document.querySelector<SVGElement>('svg:has(> polyline)')!.style.opacity)
+    expect(ring()).toBe(1)
+    shows.inView = false // the brain has turned
+    act(nextFrame)
+    expect(ring()).toBeLessThan(0.5)
   })
 })

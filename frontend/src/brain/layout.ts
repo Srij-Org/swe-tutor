@@ -116,15 +116,20 @@ export function cerebrum(u: Vec3, withGyri = true): Vec3 {
   // undefined, so the crown and the underside go by the direction itself.)
   const w = HALF_W * (1 - 0.17 * smooth(0.1, 0.95, sz) - 0.08 * smooth(-0.5, -1, sz))
   const up = CROWN * (1 + 0.05 * Math.exp(-(((uz + 0.15) / 0.45) ** 2)) - 0.14 * smooth(0.25, 0.85, uz))
-  const temporal = smooth(0.3, 0.55, ax) * smooth(0.5, 0.32, uz) * smooth(-0.62, -0.42, uz)
-  let down = 0.3 + 0.22 * temporal
-  down += (0.24 - down) * smooth(0.32, 0.6, uz) * (1 - 0.7 * temporal)
-  down += (0.3 - down) * smooth(-0.42, -0.68, uz)
+  // Underneath, by how far forward a direction comes out (for each unit it goes down): the temporal lobes hang
+  // lowest at the sides, blunt in front and rising slowly behind; the frontal lobes' underside is the highest.
+  const ahead = uz / Math.max(0.05, -uy)
+  const temporal = smooth(0.26, 0.52, ax) * smooth(1.75, 0.7, ahead) * smooth(-2.4, -0.5, ahead)
+  const down = 0.31 - 0.07 * smooth(0.6, 1.3, ahead) + 0.21 * temporal
   const r = (Math.abs(ux / w) ** BOX + Math.abs(uy / (uy >= 0 ? up : down)) ** BOX + Math.abs(uz / HALF_L) ** BOX) ** (-1 / BOX)
   const f = fissures(u)
   const k = 1 + (withGyri ? gyri(u, side) : 0) - 0.075 * f.longitudinal - 0.09 * f.lateral - 0.045 * f.central
   return [BRAIN_CENTRE[0] + ux * r * k, BRAIN_CENTRE[1] + uy * r * k, BRAIN_CENTRE[2] + uz * r * k]
 }
+
+/** How high the lateral fissure runs at `uz` (both parts of a direction): level with the middle at the back,
+ * falling steeply round the tip of the temporal lobe. */
+export const lateralAt = (uz: number) => -0.16 + (0.4 - uz) * 0.32 - 0.05 * Math.log(1 + Math.exp((uz - 0.36) / 0.05))
 
 /** How deep each of the cerebrum's great furrows cuts at direction `u` (0 none, 1 its floor). */
 export function fissures(u: Vec3): { longitudinal: number; lateral: number; central: number } {
@@ -134,9 +139,10 @@ export function fissures(u: Vec3): { longitudinal: number; lateral: number; cent
   // Longitudinal: between the hemispheres, open over the top and at the front and back; underneath, in
   // the middle, they are joined.
   const open = 1 - smooth(-0.15, -0.55, uy) * (1 - smooth(0.55, 0.85, Math.abs(sz)))
-  // Lateral (Sylvian): from in front of the temporal pole, running back and up the side.
-  const fy = -0.16 + (0.4 - uz) * 0.32
-  const along = smooth(-0.45, -0.2, uz) * (1 - smooth(0.42, 0.62, uz))
+  // Lateral (Sylvian): from the notch under the frontal lobe, round the front of the temporal lobe, running
+  // back and up the side.
+  const fy = lateralAt(uz)
+  const along = smooth(-0.45, -0.2, uz) * (1 - smooth(0.62, 0.78, uz))
   // Central sulcus: over the crown from the lateral fissure to the midline, leaning back as it climbs.
   const cz = 0.1 - 0.25 * uy
   return {
@@ -162,6 +168,24 @@ export function cerebrumNormal(u: Vec3): Vec3 {
   const n = norm(cross([a[0] - p[0], a[1] - p[1], a[2] - p[2]], [b[0] - p[0], b[1] - p[1], b[2] - p[2]]))
   const out = (p[0] - BRAIN_CENTRE[0]) * n[0] + (p[1] - BRAIN_CENTRE[1]) * n[1] + (p[2] - BRAIN_CENTRE[2]) * n[2]
   return out < 0 ? [-n[0], -n[1], -n[2]] : n
+}
+
+/** Where a line of sight (from a point, along a unit direction) first meets the brain, as a direction from its
+ * middle; null if it misses. */
+export function struck(from: Vec3, way: Vec3): Vec3 | null {
+  const C = BRAIN_CENTRE
+  const o: Vec3 = [from[0] - C[0], from[1] - C[1], from[2] - C[2]]
+  // Step through the ball the whole brain fits in, until inside the brain.
+  const b = dot(o, way)
+  const chord = b * b - dot(o, o) + 1.1 ** 2
+  if (chord < 0) return null
+  const end = Math.sqrt(chord) - b
+  for (let t = Math.max(0, -Math.sqrt(chord) - b); t < end; t += 0.01) {
+    const u = norm([o[0] + way[0] * t, o[1] + way[1] * t, o[2] + way[2] * t])
+    const s = cerebrum(u, false)
+    if (Math.hypot(o[0] + way[0] * t, o[1] + way[1] * t, o[2] + way[2] * t) <= Math.hypot(s[0] - C[0], s[1] - C[1], s[2] - C[2])) return u
+  }
+  return null
 }
 
 /** Lobe index 0..8 for a direction from hemisphere `side`'s centre: the nearest lobe centre. */

@@ -1,11 +1,11 @@
 // The ember brain, drawn with three.js behind the Mac's pages (BrainStage) and at a session's end
 // (IgniteBrain). Each topic is a crisp disc in its heat, ringed by its depth (a segment per level of
 // its target, lit up to the level reached), on a small cut-out of the background so neighbours stay
-// apart. Under the topics, the cortex, in one of two looks:
-// - Molten (the default, in Ember): dark rock lit so each fold reads as a lump, glowing along its
-//   creases where you know the topics beneath (crust.ts), with small flames on the hottest seams, a
-//   fibre for every prerequisite, embers adrift for depth and a faint warm haze. Light is rationed and
-//   stops at orange; nothing blooms.
+// apart. Only what you can use shows: topics on the side facing you, and those not started only in the
+// region you point at or pick. Under the topics, the cortex, in one of two looks:
+// - Molten (the default, in Ember): obsidian, lit so each fold reads as a ridge, glowing along its creases
+//   where you know the topics beneath (crust.ts), with small flames on the hottest seams, embers adrift for
+//   depth and a faint warm haze. Light is rationed and stops at orange; nothing blooms.
 // - Instrument (Ash, the light theme): the shape in pin-point dust, brightest where it turns away, a
 //   hidden copy of the surface hiding what is behind.
 // Kept cheap either way: one antialiased pass with no post-processing, 30 fps while nothing moves the
@@ -16,8 +16,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { isLight } from '../theme'
 import { cortexMesh, fillHeat, heatField, type HeatField } from './cortex'
 import { adrift, crust, haze, heatTexture, licks } from './crust'
-import { BOOT_AT } from './framing'
-import { fibres as fibreCurves, type Fibres } from './fibres'
+import { fibre } from './fibres'
+import { SIDE_LOOK, sideEye } from './framing'
+import { BEHIND, FACING, inView, nearestMark, waysToSee } from './marks'
 import {
   BRAIN_CENTRE,
   cerebrum,
@@ -27,6 +28,7 @@ import {
   lobeOf,
   seeded,
   sphereDir,
+  struck,
   type Brain,
   type BrainEdgeRef,
   type Vec3,
@@ -36,22 +38,20 @@ import {
  * whether it is ready, and whether it is due for review (the fire looks dim the seams round it). */
 export type Heat = { heat: number; edge: number; target?: number; state: string; cooling?: boolean }
 
-/** How the brain is drawn. `surface` is the cortex: pin-point dust (Instrument), or rock that glows
- * along its folds (Molten). The rest are layers
- * any surface can wear: small flames on hot seams (fire surfaces only), a fibre for every
- * prerequisite with pulses running along it, embers adrift in the air for depth, a warm haze. */
+/** How the brain is drawn. `surface` is the cortex: pin-point dust (Instrument), or solid obsidian that
+ * glows along its folds (Molten). The rest are layers any surface can wear: small flames on hot seams (fire
+ * surfaces only), embers adrift in the air for depth, a warm haze. */
 export type Look = {
   surface: 'instrument' | 'molten'
   licks: boolean
-  fibres: boolean
   depth: boolean
   atmosphere: boolean
 }
 
 /** Dust, marks and nothing else: the light theme's look. */
-export const INSTRUMENT: Look = { surface: 'instrument', licks: false, fibres: false, depth: false, atmosphere: false }
-/** The brain's look in Ember: glowing rock, with every layer. */
-export const MOLTEN: Look = { surface: 'molten', licks: true, fibres: true, depth: true, atmosphere: true }
+export const INSTRUMENT: Look = { surface: 'instrument', licks: false, depth: false, atmosphere: false }
+/** The brain's look in Ember: glowing obsidian, with every layer. */
+export const MOLTEN: Look = { surface: 'molten', licks: true, depth: true, atmosphere: true }
 
 /** The page's colour tokens (index.css), read once per scene so the brain matches the theme. */
 function token(name: string, fallback: string): string {
@@ -89,9 +89,7 @@ vec4 emit(vec3 c, float a) {
 const DUST = 6000 // the cerebrum's dust: pin-points that draw its shape
 const MOTES = 160 // specks rising from what is hot
 const SPARKS = 480
-// On a fire surface the rock draws the shape, so the dust thins to ash specks and the motes to a few sparks.
-const SPECKS = 700
-const EMBERS = 14
+const EMBERS = 14 // on a fire surface the motes thin to a few sparks
 /** How far up the ramp moving light goes on a fire surface: orange (those looks never go yellow). */
 const FIRE_CAP = 0.62
 
@@ -121,6 +119,9 @@ export class BrainScene {
     uPointer: { value: new THREE.Vector3(99, 99, 99) },
     uIgnite: { value: -10 },
     uFocus: { value: 0 },
+    /** How far the topics just shown or put away (`aShow`, from `aWas`) have got, and the lines just drawn, 0..1. */
+    uShow: { value: 1 },
+    uLines: { value: 1 },
     uCentre: { value: new THREE.Vector3(...BRAIN_CENTRE) },
     uRamp: { value: readRamp().map((c) => srgb(c)) },
     /** The page's background: the cut-out round each topic. */
@@ -129,7 +130,7 @@ export class BrainScene {
     uTrack: { value: srgb(this.ash ? '#ab9f94' : '#54483f') },
     /** Ready to start: an open ring. Not started: a dim dot. Cold dust. */
     uReady: { value: srgb(token('--heat-3', '#e8501c')) },
-    uGhost: { value: srgb(this.ash ? '#bdb2a8' : '#4a403b') },
+    uGhost: { value: srgb(token('--faint', '#857a72')) },
     uAsh: { value: srgb(this.ash ? '#9c9088' : '#2e2724') },
     // The looks (set once, in the constructor): the learner's heat over the cortex and its mean,
     // depth and grain on or off, and how far up the ramp moving light may go.
@@ -148,12 +149,18 @@ export class BrainScene {
   private fibres: THREE.LineSegments | null = null
   private fibreMat: THREE.ShaderMaterial
   private style: Look
-  /** Fire surfaces: the map of the learner's heat over the cortex, and where sparks leave it. */
+  /** Fire surfaces: the map of the learner's heat over the cortex. */
   private heatField: HeatField | null = null
   private heatMap: THREE.DataTexture | null = null
-  private rise: Vec3[] | null = null
-  /** The wiring, when the look has it: every prerequisite's fibre. */
-  private wiring: { geo: THREE.BufferGeometry; curves: Fibres } | null = null
+  /** Where each topic's mark is, on the surface, and which way the surface faces there. */
+  private at: Vec3[]
+  private out: Vec3[]
+  /** What shows though it isn't started: the topics in focus, those the lines join (`drawn`'s chain), and those of
+   * the region pointed at. */
+  private focused: Set<string> | null = null
+  private drawn: string | null = null
+  private joined = new Set<string>()
+  private revealed: string | null = null
   private tissueLink: { topic: number; factor: number }[] = []
   private ids: string[]
   private tweens: Tween[] = []
@@ -167,7 +174,6 @@ export class BrainScene {
   /** How much of the idle sway is showing, 0..1 (eased, so it never jumps). */
   private sway = 0
   private tiltTarget = new THREE.Vector2()
-  private clock = new THREE.Clock()
   private lastInput = performance.now()
   private lastDraw = 0
   private running = false
@@ -190,8 +196,9 @@ export class BrainScene {
       this.uniforms.uCap.value = FIRE_CAP
       this.heatField = heatField(brain.placed)
       this.uniforms.uHeat.value = this.heatMap = heatTexture(this.heatField)
-      this.rise = brain.placed.map((p) => cerebrum(p.dir, false))
     }
+    this.at = brain.placed.map((p) => cerebrum(p.dir, false))
+    this.out = brain.placed.map((p) => cerebrumNormal(p.dir))
     // Multisampled, so the filaments and the rings' edges are clean. The clear colour is the page's
     // own background, so the canvas reads as the page.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -208,13 +215,11 @@ export class BrainScene {
     this.ids = brain.placed.map((p) => p.id)
     this.heats = heats
 
-    this.buildTissue()
+    if (!this.fire) this.buildTissue()
     this.buildTopics()
     this.buildMotes()
     this.buildSparks()
     this.buildSurface()
-    this.buildRing()
-    if (this.style.fibres) this.buildWiring()
     if (this.style.atmosphere) this.group.add(haze(this.uniforms))
     if (this.style.depth) this.group.add(adrift(this.uniforms, seeded(53)))
     this.fibreMat = this.fibreMaterial()
@@ -247,7 +252,7 @@ export class BrainScene {
    * warms with its nearest topic and its lobe. */
   private buildTissue() {
     const rand = seeded(7)
-    const N = this.fire ? SPECKS : DUST
+    const N = DUST
     const C = BRAIN_CENTRE
     const pos = new Float32Array(N * 3)
     const nrm = new Float32Array(N * 3)
@@ -272,8 +277,7 @@ export class BrainScene {
         s = cerebrum(u)
       }
       const side = u[0] < 0 ? -1 : 1
-      const r = 0.995 + 0.025 * rand() + (this.fire ? 0.02 : 0)
-      if (this.fire) s = cerebrum(u, false) // ash specks ride just above the crust, not in its folds
+      const r = 0.995 + 0.025 * rand()
       const p: Vec3 = [C[0] + (s[0] - C[0]) * r, C[1] + (s[1] - C[1]) * r, C[2] + (s[2] - C[2]) * r]
       pos.set(p, i * 3)
       nrm.set(cerebrumNormal(u), i * 3)
@@ -346,26 +350,25 @@ export class BrainScene {
     this.group.add(new THREE.Mesh(geo, hide))
   }
 
-  /** The topics, drawn over everything else: they show through the brain's surface, but among
-   * themselves the nearer covers the farther (depth is cleared just before them), and those on the far
-   * side of the brain are fainter, so it reads in depth as it turns. */
+  /** The topics, on the brain's surface, the nearer covering the farther. The brain hides those it is in front of,
+   * until it is turned to them. */
   private buildTopics() {
     const rand = seeded(11)
     const N = this.brain.placed.length
     const pos = new Float32Array(N * 3)
     const start = new Float32Array(N * 3)
-    this.brain.placed.forEach((p, i) => {
-      pos.set(p.pos, i * 3)
+    this.at.forEach((p, i) => {
+      pos.set(p, i * 3)
       const far = sphereDir(rand)
       start.set([far[0] * 3.5, far[1] * 3.5, far[2] * 3.5], i * 3)
     })
     this.topicGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    this.topicGeo.setAttribute('aOut', new THREE.BufferAttribute(Float32Array.from(this.out.flat()), 3))
     this.topicGeo.setAttribute('aStart', new THREE.BufferAttribute(start, 3))
     this.topicGeo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: N }, rand), 1))
-    for (const a of ['aKind', 'aHeat', 'aDim', 'aEdge', 'aTarget']) this.topicGeo.setAttribute(a, new THREE.BufferAttribute(new Float32Array(N), 1))
+    for (const a of ['aKind', 'aHeat', 'aDim', 'aEdge', 'aTarget', 'aShow', 'aWas']) this.topicGeo.setAttribute(a, new THREE.BufferAttribute(new Float32Array(N), 1))
     const pts = new THREE.Points(this.topicGeo, this.topicMaterial())
     pts.renderOrder = 3
-    pts.onBeforeRender = (renderer) => renderer.clearDepth()
     this.group.add(pts)
   }
 
@@ -463,133 +466,27 @@ export class BrainScene {
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
-      depthTest: false,
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         attribute float aT; varying float vT;
         void main() {
           vT = aT;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          // Judged a little nearer than it is, so the folds don't swallow its ends; the brain still hides the far side.
+          vec4 nearer = projectionMatrix * (mv + vec4(0.0, 0.0, 0.04, 0.0));
+          gl_Position.z = nearer.z / nearer.w * gl_Position.w;
         }`,
       fragmentShader: /* glsl */ `
         ${RAMP_GLSL}
         ${EMIT_GLSL}
-        uniform float uTime; varying float vT;
+        uniform float uTime, uLines; varying float vT;
         void main() {
           float d = vT - fract(uTime * 0.45);
           float pulse = exp(-d * d * 90.0);
-          gl_FragColor = emit(ramp(0.66 + 0.34 * pulse), 0.5 + 0.5 * pulse);
+          gl_FragColor = emit(ramp(0.66 + 0.34 * pulse), (0.5 + 0.5 * pulse) * uLines);
         }`,
     }))
-  }
-
-  /** A graduated ring round the brain, level with its underside, like the dial under an instrument's
-   * specimen: a hairline circle, a tick every 5 degrees and a longer one every 30. The brain hides
-   * the part behind it, so it reads as passing round. */
-  private buildRing() {
-    const R = 1.32
-    const Y = -0.34
-    const pos: number[] = []
-    const seg = 180
-    for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * Math.PI * 2
-      const b = ((i + 1) / seg) * Math.PI * 2
-      pos.push(Math.cos(a) * R, Y, Math.sin(a) * R, Math.cos(b) * R, Y, Math.sin(b) * R)
-    }
-    for (let d = 0; d < 360; d += 5) {
-      const a = (d / 180) * Math.PI
-      const len = d % 30 === 0 ? 0.07 : 0.03
-      pos.push(Math.cos(a) * R, Y, Math.sin(a) * R, Math.cos(a) * (R + len), Y, Math.sin(a) * (R + len))
-    }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    const mat = this.look(
-      new THREE.ShaderMaterial({
-        uniforms: this.uniforms,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        vertexShader: /* glsl */ `
-          uniform vec3 uCentre;
-          varying float vFar;
-          void main() {
-            vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            vFar = smoothstep(0.3, -1.2, mv.z - (modelViewMatrix * vec4(uCentre, 1.0)).z);
-            gl_Position = projectionMatrix * mv;
-          }`,
-        fragmentShader: /* glsl */ `
-          ${EMIT_GLSL}
-          uniform vec3 uGhost; uniform float uBoot;
-          varying float vFar;
-          void main() {
-            gl_FragColor = emit(uGhost * 1.6, (0.55 - 0.35 * vFar) * smoothstep(0.6, 1.0, uBoot));
-          }`,
-      }),
-    )
-    const ring = new THREE.LineSegments(geo, mat)
-    ring.renderOrder = 0.5
-    this.group.add(ring)
-  }
-
-  /** The brain's wiring, when the look has it: a fibre for every prerequisite, each as warm as the
-   * topics at its ends (so what is not yet known stays dark), fainter the farther back it runs, with
-   * a pulse leaving each known topic now and then toward what it leads to. Fibres take the brighter
-   * of themselves and what is behind instead of adding to it: hundreds cross in the middle of the
-   * brain, and added up they would make a blob. A selected chain (`select`) is drawn over them. */
-  private buildWiring() {
-    const curves = fibreCurves(this.brain, this.edges)
-    const n = curves.along.length
-    const seed = new Float32Array(n)
-    const rand = seeded(41)
-    const per = curves.segments * 2
-    curves.ends.forEach((_, e) => seed.fill(rand(), e * per, (e + 1) * per))
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.BufferAttribute(curves.position, 3))
-    geo.setAttribute('aT', new THREE.BufferAttribute(curves.along, 1))
-    geo.setAttribute('aFrom', new THREE.BufferAttribute(new Float32Array(n), 1))
-    geo.setAttribute('aTo', new THREE.BufferAttribute(new Float32Array(n), 1))
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
-    const mat = new THREE.ShaderMaterial({
-      uniforms: this.uniforms,
-      transparent: true,
-      depthWrite: false,
-      depthTest: false,
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.MaxEquation,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneFactor,
-      vertexShader: /* glsl */ `
-        uniform vec3 uCentre;
-        attribute float aT, aFrom, aTo, aSeed;
-        varying float vT, vHeat, vFrom, vSeed, vFar;
-        void main() {
-          vT = aT;
-          vFrom = aFrom;
-          vSeed = aSeed;
-          vHeat = mix(aFrom, aTo, aT);
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vFar = smoothstep(0.15, -0.7, mv.z - (modelViewMatrix * vec4(uCentre, 1.0)).z);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */ `
-        ${RAMP_GLSL}
-        uniform float uTime, uBoot, uCap, uFocus;
-        varying float vT, vHeat, vFrom, vSeed, vFar;
-        void main() {
-          float warm = smoothstep(0.02, 0.35, vHeat);
-          float d = vT - fract(uTime * 0.11 + vSeed) * 3.5;
-          float pulse = exp(-d * d * 260.0) * smoothstep(0.05, 0.3, vFrom);
-          float a = (0.06 + 0.3 * warm) * (1.0 - 0.6 * vFar) + 0.9 * pulse;
-          // The boot draws each fibre in from its prerequisite as the checklist reads "wiring".
-          float drawn = clamp((uBoot - ${BOOT_AT.wiring.toFixed(3)}) / 0.3, 0.0, 1.0);
-          a *= step(vT, drawn) * (1.0 - 0.7 * uFocus);
-          gl_FragColor = vec4(ramp(min(uCap, 0.2 + 0.5 * vHeat + 0.45 * pulse)) * a, 1.0);
-        }`,
-    })
-    const lines = new THREE.LineSegments(geo, mat)
-    lines.renderOrder = 0.9
-    this.group.add(lines)
-    this.wiring = { geo, curves }
   }
 
   /** The dust: pin-points about two pixels across, cold where nothing near is known and warming with
@@ -640,9 +537,10 @@ export class BrainScene {
     }))
   }
 
-  /** A topic, by `aKind`: 1 begun (a disc in its heat, ringed by its depth), 2 not started (a dim dot),
-   * 3 ready to start (an open ring). Laid over the scene, in its own colours, on a cut-out of the
-   * background, in either theme. */
+  /** A topic, by `aKind`: 1 begun (a disc in its heat, ringed by its depth), 2 not started (a dim dot, out of
+   * sight until it is wanted), 3 ready to start (an open ring). They shrink with the brain, down to plain
+   * specks of heat in a corner, where a ring couldn't be read. Laid over the scene, in its own colours, on a
+   * cut-out of the background, in either theme. */
   private topicMaterial(): THREE.ShaderMaterial {
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -650,36 +548,37 @@ export class BrainScene {
       depthWrite: true,
       blending: THREE.NormalBlending,
       vertexShader: /* glsl */ `
-        uniform float uBoot, uScale, uDpr, uFocus; uniform vec3 uCentre;
-        attribute vec3 aStart; attribute float aHeat, aKind, aSeed, aDim, aEdge, aTarget;
-        varying float vAlpha, vKind, vHeat, vEdge, vTarget, vPx, vFar;
+        uniform float uBoot, uScale, uDpr, uFocus, uShow;
+        attribute vec3 aStart, aOut; attribute float aHeat, aKind, aSeed, aDim, aEdge, aTarget, aShow, aWas;
+        varying float vAlpha, vKind, vHeat, vEdge, vTarget, vPx, vRings;
         void main() {
           float b = clamp((uBoot - aSeed * 0.35) / 0.65, 0.0, 1.0);
           b = 1.0 - pow(1.0 - b, 3.0);
           vec3 p = mix(aStart, position, b);
-          // Facing away (on the far side of the brain from you): fainter.
           vec3 w = (modelMatrix * vec4(p, 1.0)).xyz;
-          vec3 c = (modelMatrix * vec4(uCentre, 1.0)).xyz;
-          float facing = dot(normalize(w - c), normalize(cameraPosition - w));
+          float facing = dot(normalize(mat3(modelMatrix) * aOut), normalize(cameraPosition - w));
           vKind = aKind;
           vHeat = aHeat;
           vEdge = aEdge;
           vTarget = max(1.0, aTarget);
-          vFar = smoothstep(0.1, -0.35, facing);
-          vAlpha = b * (1.0 - 0.85 * uFocus * aDim) * mix(1.0, 0.7, vFar);
+          vAlpha = b * (1.0 - 0.85 * uFocus * aDim) * mix(1.0, smoothstep(${FACING.gone}, ${FACING.full}, facing), b);
+          if (aKind > 1.5 && aKind < 2.5) vAlpha *= mix(aWas, aShow, uShow);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
+          // Judged a little nearer than it is, so its own fold never cuts into it.
+          vec4 nearer = projectionMatrix * (mv + vec4(0.0, 0.0, ${BEHIND}, 0.0));
+          gl_Position.z = nearer.z / nearer.w * gl_Position.w;
           float s = uScale / -mv.z;
-          // Sizes in screen pixels within limits, so a topic reads the same near or far.
-          if (aKind > 2.5) gl_PointSize = clamp(0.032 * s, 9.0 * uDpr, 15.0 * uDpr);
-          else if (aKind > 1.5) gl_PointSize = clamp(0.012 * s, 2.6 * uDpr, 4.5 * uDpr);
-          else gl_PointSize = clamp((0.05 + 0.012 * aHeat) * s, 13.0 * uDpr, 24.0 * uDpr);
+          if (aKind > 2.5) gl_PointSize = clamp(0.024 * s, 2.0 * uDpr, 10.5 * uDpr);
+          else if (aKind > 1.5) gl_PointSize = clamp(0.012 * s, 1.8 * uDpr, 4.0 * uDpr);
+          else gl_PointSize = clamp((0.035 + 0.008 * aHeat) * s, 2.0 * uDpr, 17.0 * uDpr);
           vPx = gl_PointSize;
+          vRings = smoothstep(6.0, 9.0, vPx / uDpr);
         }`,
       fragmentShader: /* glsl */ `
         ${RAMP_GLSL}
         uniform vec3 uBg, uTrack, uReady, uGhost;
-        varying float vAlpha, vKind, vHeat, vEdge, vTarget, vPx, vFar;
+        varying float vAlpha, vKind, vHeat, vEdge, vTarget, vPx, vRings;
         float band(float r, float a, float b, float aa) {
           return smoothstep(a - aa, a + aa, r) * (1.0 - smoothstep(b - aa, b + aa, r));
         }
@@ -690,10 +589,9 @@ export class BrainScene {
           vec3 col;
           float a;
           if (vKind > 2.5) {
-            float ring = band(r, 0.3, 0.4, aa) * (1.0 - vFar);
-            float pip = (1.0 - smoothstep(0.16 - aa, 0.16 + aa, r)) * vFar;
-            col = mix(uBg, uReady, max(ring, pip));
-            a = max(max(ring, pip), 0.85 * (1.0 - vFar) * (1.0 - smoothstep(0.46 - aa, 0.46 + aa, r)));
+            float ring = band(r, 0.3, 0.42, aa);
+            col = mix(uBg, uReady, ring);
+            a = max(ring, 0.7 * (1.0 - smoothstep(0.46 - aa, 0.46 + aa, r)));
           } else if (vKind > 1.5) {
             col = uGhost;
             a = 1.0 - smoothstep(0.5 - 2.0 * aa, 0.5, r);
@@ -705,13 +603,13 @@ export class BrainScene {
             float seg = floor(t * vTarget);
             float edge = min(fract(t * vTarget), 1.0 - fract(t * vTarget)) / vTarget * 6.2831853 * 0.36 * vPx;
             float gap = vTarget > 1.0 ? smoothstep(0.6, 1.4, edge) : 1.0;
-            // Seen from behind the brain, a topic is just its disc: rings there would crowd the near side.
-            float ring = band(r, 0.315, 0.4, aa) * gap * (1.0 - vFar);
+            float ring = band(r, 0.315, 0.41, aa) * gap * vRings;
             float reached = step(seg + 0.5, vEdge);
             vec3 ringCol = mix(uTrack, ramp(clamp(0.3 + 0.75 * h, 0.4, 1.0)), reached);
-            float disc = 1.0 - smoothstep(0.18 - aa, 0.18 + aa, r);
+            float size = mix(0.44, 0.19, vRings);
+            float disc = 1.0 - smoothstep(size - aa, size + aa, r);
             col = mix(mix(uBg, ringCol, ring), ramp(0.22 + 0.78 * h), disc);
-            a = max(max(ring, disc), 0.85 * (1.0 - vFar) * (1.0 - smoothstep(0.47 - aa, 0.47 + aa, r)));
+            a = max(max(ring, disc), 0.8 * vRings * (1.0 - smoothstep(0.47 - aa, 0.47 + aa, r)));
           }
           a *= vAlpha;
           if (a < 0.01) discard;
@@ -755,33 +653,21 @@ export class BrainScene {
     })
     topicHeat.needsUpdate = kind.needsUpdate = depth.needsUpdate = target.needsUpdate = true
 
-    const tissue = this.tissueGeo.getAttribute('aHeat') as THREE.BufferAttribute
-    this.tissueLink.forEach((l, i) => {
-      if (l.topic < 0) return tissue.setX(i, 0)
-      const p = this.brain.placed[l.topic]
-      const [s, n] = lobeSum.get(`${p.side}:${p.lobe}`) ?? [0, 1]
-      tissue.setX(i, l.factor * (0.6 * heat[l.topic] + 0.6 * (s / n)))
-    })
-    tissue.needsUpdate = true
-
     // A fire surface reads its heat from a map over the cortex (and dims round what is cooling).
     if (this.heatField && this.heatMap) {
       const cooling = this.ids.map((id) => (this.heats.get(id)?.cooling ? 1 : 0))
       this.uniforms.uMean.value = fillHeat(this.heatField, heat, cooling, this.heatMap.image.data as Uint8Array)
       this.heatMap.needsUpdate = true
-    } else this.uniforms.uMean.value = Math.min(1, (1.6 * heat.reduce((a, b) => a + b, 0)) / Math.max(1, heat.length))
-    if (this.wiring) {
-      const { geo, curves } = this.wiring
-      const from = geo.getAttribute('aFrom') as THREE.BufferAttribute
-      const to = geo.getAttribute('aTo') as THREE.BufferAttribute
-      const per = curves.segments * 2
-      curves.ends.forEach(([a, b], e) => {
-        for (let k = e * per; k < (e + 1) * per; k++) {
-          from.setX(k, heat[a])
-          to.setX(k, heat[b])
-        }
+    } else {
+      const tissue = this.tissueGeo.getAttribute('aHeat') as THREE.BufferAttribute
+      this.tissueLink.forEach((l, i) => {
+        if (l.topic < 0) return tissue.setX(i, 0)
+        const p = this.brain.placed[l.topic]
+        const [s, n] = lobeSum.get(`${p.side}:${p.lobe}`) ?? [0, 1]
+        tissue.setX(i, l.factor * (0.6 * heat[l.topic] + 0.6 * (s / n)))
       })
-      from.needsUpdate = to.needsUpdate = true
+      tissue.needsUpdate = true
+      this.uniforms.uMean.value = Math.min(1, (1.6 * heat.reduce((a, b) => a + b, 0)) / Math.max(1, heat.length))
     }
 
     if (reseedMotes) {
@@ -803,8 +689,7 @@ export class BrainScene {
               break
             }
         }
-        // (On a fire surface a spark leaves the crust above its topic, not the topic under it.)
-        const src = pick >= 0 ? (this.rise?.[pick] ?? this.brain.placed[pick].pos) : ([0, -9, 0] as Vec3)
+        const src: Vec3 = pick >= 0 ? this.at[pick] : [0, -9, 0]
         mPos.setXYZ(i, src[0] + (rand() - 0.5) * 0.05, src[1] + (rand() - 0.5) * 0.04, src[2] + (rand() - 0.5) * 0.05)
         mHeat.setX(i, pick >= 0 ? heat[pick] : 0)
       }
@@ -813,37 +698,30 @@ export class BrainScene {
     this.wake()
   }
 
-  /** Draw a topic's prerequisite chain and what it unlocks next as filaments, pulses running along
-   * them through it. Returns the topics they join (to bring into focus). */
+  /** Draw a topic's prerequisite chain and what it unlocks next as filaments over the surface, pulses running
+   * along them through it. Returns the topics they join (to bring into focus), which all show while they do. */
   select(id: string | null): Set<string> {
+    if (id === this.drawn) return this.joined
+    this.drawn = id
     if (this.fibres) {
       this.group.remove(this.fibres)
       this.fibres.geometry.dispose()
       this.fibres = null
     }
-    if (!id) {
-      this.wake()
-      return new Set()
-    }
-    const { needs, chain } = this.chainOf(id)
-    const S = 12
+    const { needs, chain } = id ? this.chainOf(id) : { needs: new Set<string>(), chain: new Set<string>() }
+    this.joined = chain
+    this.showWanted()
+    if (!id) return chain
     const pos: number[] = []
     const t: number[] = []
-    const a = new THREE.Vector3()
-    const b = new THREE.Vector3()
-    const c = new THREE.Vector3()
-    const curve = new THREE.QuadraticBezierCurve3(a, c, b)
     for (const e of this.edges) {
       const from = this.brain.byId.get(e.from)
       const to = this.brain.byId.get(e.to)
       if (!from || !to || !((needs.has(e.to) && needs.has(e.from)) || e.from === id)) continue
-      a.set(...from.pos)
-      b.set(...to.pos)
-      c.copy(a).add(b).multiplyScalar(0.5 * 0.55)
-      const pts = curve.getPoints(S - 1)
-      for (let i = 0; i < S - 1; i++) {
-        pos.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z)
-        t.push(i / (S - 1), (i + 1) / (S - 1))
+      const line = fibre(from.dir, to.dir)
+      for (let i = 1; i < line.length; i++) {
+        pos.push(...line[i - 1], ...line[i])
+        t.push((i - 1) / (line.length - 1), i / (line.length - 1))
       }
     }
     const geo = new THREE.BufferGeometry()
@@ -852,7 +730,7 @@ export class BrainScene {
     this.fibres = new THREE.LineSegments(geo, this.fibreMat)
     this.fibres.renderOrder = 1
     this.group.add(this.fibres)
-    this.wake()
+    this.tween(0, 1, 220, (v) => (this.uniforms.uLines.value = v), undefined, 'lines')
     return chain
   }
 
@@ -872,8 +750,45 @@ export class BrainScene {
     return { needs, chain }
   }
 
-  /** Bring some topics forward and dim the rest; null puts them all back. */
+  /** Which topics show though they aren't started, eased from what showed before. */
+  private showWanted() {
+    const show = this.topicGeo.getAttribute('aShow') as THREE.BufferAttribute
+    const was = this.topicGeo.getAttribute('aWas') as THREE.BufferAttribute
+    const u = this.uniforms.uShow
+    this.brain.placed.forEach((p, i) => {
+      was.setX(i, was.getX(i) + (show.getX(i) - was.getX(i)) * u.value)
+      show.setX(i, this.focused?.has(p.id) || this.joined.has(p.id) || this.revealed === `${p.side}:${p.lobe}` ? 1 : 0)
+    })
+    was.needsUpdate = show.needsUpdate = true
+    u.value = 0
+    this.tween(0, 1, 260, (v) => (u.value = v), undefined, 'show')
+  }
+
+  /** Show what isn't started yet in a track's region, which it may share with another track (null: in none). */
+  reveal(track: string | null) {
+    const l = track ? this.brain.lobeOfTrack.get(track) : undefined
+    const lobe = l ? `${l.side}:${l.lobe}` : null
+    if (lobe === this.revealed) return
+    this.revealed = lobe
+    this.showWanted()
+  }
+
+  /** The track whose region is under a point of the window (one of them, where two share it), or null off the brain. */
+  regionAt(clientX: number, clientY: number): string | null {
+    this.raycaster.setFromCamera(new THREE.Vector2((clientX / innerWidth) * 2 - 1, 1 - (clientY / innerHeight) * 2), this.camera)
+    const ray = this.raycaster.ray.clone().applyMatrix4(this.group.matrixWorld.clone().invert())
+    const u = struck(ray.origin.toArray(), ray.direction.toArray())
+    if (!u) return null
+    const side = u[0] < 0 ? -1 : 1
+    const lobe = lobeOf(u, side)
+    for (const [track, l] of this.brain.lobeOfTrack) if (l.side === side && l.lobe === lobe) return track
+    return null
+  }
+
+  /** Bring some topics forward (showing those not started) and dim the rest; null puts them all back. */
   focus(ids: Set<string> | null) {
+    this.focused = ids
+    this.showWanted()
     if (ids) {
       const dim = this.topicGeo.getAttribute('aDim') as THREE.BufferAttribute
       this.ids.forEach((id, i) => dim.setX(i, ids.has(id) ? 0 : 1))
@@ -892,7 +807,7 @@ export class BrainScene {
     const rand = seeded(31)
     const per = Math.floor(pos.count / Math.max(1, ids.length))
     ids.forEach((id, n) => {
-      const p = this.brain.byId.get(id)?.pos ?? [0, 0, 0]
+      const p = this.at[this.ids.indexOf(id)] ?? [0, 0, 0]
       for (let i = n * per; i < (n + 1) * per; i++) {
         const d = sphereDir(rand)
         const sp = 0.25 + 0.75 * rand()
@@ -1013,11 +928,9 @@ export class BrainScene {
         this.camera.lookAt(look)
       }
     } else {
-      // Side on, the way a brain is drawn, from a little above: the front faces right, toward the content.
       // (Its distance also follows how far Today is scrolled: setRecede.)
-      const dir = new THREE.Vector3(-1, 0.32, 0.08).normalize()
-      const look = new THREE.Vector3(0, -0.12, 0.02)
-      const end = dir.clone().multiplyScalar(f.distance).add(look)
+      const look = new THREE.Vector3(...SIDE_LOOK)
+      const end = new THREE.Vector3(...sideEye(f.distance))
       if (animate) this.flyCamera(this.camera.position.clone(), end, look, 900)
       else {
         this.camera.position.copy(end)
@@ -1061,42 +974,42 @@ export class BrainScene {
    * in the part of the window left clear: `inset` is what panels cover at the left and right, in CSS
    * px, and the brain slides over to centre in the rest. Turning then circles the chain. */
   flyTo(id: string, inset = { left: 0, right: 0 }, animate = true) {
-    const p = this.brain.byId.get(id)
-    if (!p) return
+    const n = this.ids.indexOf(id)
+    if (n < 0) return
     const W = innerWidth
-    const clear = Math.max(W * 0.3, W - inset.left - inset.right)
-    this.glide((inset.left + W - inset.right) / 2 / W, 0.5, animate ? 900 : 0)
-    // The chain's middle, and how far its farthest topic reaches from it.
-    const pts = [...this.chainOf(id).chain].flatMap((x) => {
-      const q = this.brain.byId.get(x)
-      return q ? [new THREE.Vector3(...q.pos).applyMatrix4(this.group.matrixWorld)] : []
-    })
-    const mid = pts.reduce((a, q) => a.add(q), new THREE.Vector3()).divideScalar(pts.length)
-    // From outside the brain on the topic's side, a little above.
-    const world = new THREE.Vector3(...p.pos).applyMatrix4(this.group.matrixWorld)
-    const out = world.clone().sub(new THREE.Vector3(0, 0.05, 0)).normalize()
-    out.y += 0.25
-    out.normalize()
-    // As near as lets the chain fill most of the clear part (with room for the HUD above and below):
-    // look from a first guess, see how far out its topics land on screen, and scale the distance.
     const H = innerHeight
     const cx = (inset.left + W - inset.right) / 2
-    const look = this.camera.clone()
-    look.setViewOffset(W, H, W / 2 - cx, 0, W, H)
-    const at = (d: number) => {
-      look.position.copy(mid).addScaledVector(out, d)
+    const clear = Math.max(W * 0.3, W - inset.left - inset.right)
+    this.glide(cx / W, 0.5, animate ? 900 : 0)
+    // From outside the brain on the topic's side, a little above; or, if another part of the brain hides it from
+    // there, the nearest way round to that from which it can be seen. (The Map's brain isn't tilted, so the
+    // brain's own frame is the world's.)
+    const chain = [...this.chainOf(id).chain].map((x) => this.ids.indexOf(x)).filter((i) => i >= 0)
+    const from = (way: Vec3) => {
+      const out = new THREE.Vector3(...way)
+      // The part of its chain on the side seen from there, and its middle.
+      const pts = chain.filter((i) => i === n || out.dot(new THREE.Vector3(...this.out[i])) > 0.2).map((i) => new THREE.Vector3(...this.at[i]))
+      const mid = pts.reduce((a, q) => a.add(q), new THREE.Vector3()).divideScalar(pts.length)
+      // As near as lets the chain fill most of the clear part (with room for the HUD above and below):
+      // look from a first guess, see how far out its topics land on screen, and scale the distance.
+      const guess = 4
+      const look = this.camera.clone()
+      look.setViewOffset(W, H, W / 2 - cx, 0, W, H)
+      look.position.copy(mid).addScaledVector(out, guess)
       look.lookAt(mid)
       look.updateMatrixWorld()
+      let spread = 0.05
+      for (const q of pts) {
+        const v = q.clone().project(look)
+        spread = Math.max(spread, Math.abs(((v.x + 1) / 2) * W - cx) / (clear / 2), Math.abs(v.y) / 0.78)
+      }
+      return { mid, eye: mid.clone().addScaledVector(out, Math.min(7, Math.max(2.4, (guess * spread) / 0.85))) }
     }
-    const guess = 4
-    at(guess)
-    let spread = 0.05
-    for (const q of pts) {
-      const v = q.clone().project(look)
-      spread = Math.max(spread, Math.abs(((v.x + 1) / 2) * W - cx) / (clear / 2), Math.abs(v.y) / 0.78)
-    }
-    const distance = Math.min(7, Math.max(2.4, (guess * spread) / 0.85))
-    this.flyCamera(this.camera.position.clone(), mid.clone().addScaledVector(out, distance), mid, animate ? 1100 : 0)
+    const { dir } = this.brain.placed[n]
+    const ideal: Vec3 = [dir[0], dir[1] + 0.25, dir[2]]
+    const ways = waysToSee(ideal, this.out[n])
+    const { mid, eye } = from(ways.find((w) => inView(from(w).eye.toArray(), this.at[n], this.out[n])) ?? ways[0])
+    this.flyCamera(this.camera.position.clone(), eye, mid, animate ? 1100 : 0)
   }
 
   /** Fly round to face a track's lobe, near enough to tell its topics apart. */
@@ -1133,30 +1046,24 @@ export class BrainScene {
 
   // ------------------------------------------------------------------ picking and projection
 
-  /** The topic nearest the pointer on screen, within `reach` CSS px (a lit ember wins over a dark
-   * speck beside it), or null. On screen, so it's as easy to hit at any zoom. */
-  pick(clientX: number, clientY: number, reach = 14): string | null {
-    const v = new THREE.Vector3()
-    let best: string | null = null
-    let bestD = reach * reach
-    this.brain.placed.forEach((p, i) => {
-      v.set(...p.pos).applyMatrix4(this.group.matrixWorld).project(this.camera)
-      if (v.z > 1) return
-      const dx = ((v.x + 1) / 2) * innerWidth - clientX
-      const dy = ((1 - v.y) / 2) * innerHeight - clientY
-      const d = (dx * dx + dy * dy) * ((this.heats.get(p.id)?.edge ?? 0) > 0 ? 1 : 1.8)
-      if (d < bestD) {
-        bestD = d
-        best = this.ids[i]
-      }
-    })
-    return best
+  /** Whether a topic can be seen now: it isn't one kept out of sight, and its spot is in view. */
+  private seen(i: number): boolean {
+    if (this.topicGeo.getAttribute('aKind').getX(i) === 2 && !this.topicGeo.getAttribute('aShow').getX(i)) return false
+    return inView(this.group.worldToLocal(this.camera.position.clone()).toArray(), this.at[i], this.out[i])
   }
 
-  /** Where a topic is on the window now (CSS px), or null if the brain has no such topic. */
+  /** The topic nearest the pointer on screen, within `reach` CSS px, or null: only one you can see. On screen,
+   * so it's as easy to hit at any zoom. */
+  pick(clientX: number, clientY: number, reach = 14): string | null {
+    const kind = this.topicGeo.getAttribute('aKind')
+    const marks = this.at.map((p, i) => ({ ...this.toScreen(p), lit: kind.getX(i) === 1 }))
+    return this.ids[nearestMark(marks, clientX, clientY, reach, (i) => this.seen(i))] ?? null
+  }
+
+  /** Where a topic is on the window now (CSS px), and whether it can be seen there; null if the brain has no such topic. */
   screenOf(id: string): { x: number; y: number; front: boolean } | null {
-    const p = this.brain.byId.get(id)
-    return p ? this.toScreen(p.pos, BRAIN_CENTRE) : null
+    const i = this.ids.indexOf(id)
+    return i < 0 ? null : { ...this.toScreen(this.at[i]), front: this.seen(i) }
   }
 
   /** Screen position (CSS px) of a point in brain space; `front` is false when it faces away. */
@@ -1194,7 +1101,6 @@ export class BrainScene {
     if (!this.running && !document.hidden) {
       this.running = true
       this.onIdle?.(false)
-      this.clock.getDelta()
       requestAnimationFrame(this.frame)
     }
   }
@@ -1215,8 +1121,8 @@ export class BrainScene {
       requestAnimationFrame(this.frame)
       return
     }
+    const dt = Math.min(0.05, (now - this.lastDraw) / 1000)
     this.lastDraw = now
-    const dt = Math.min(0.05, this.clock.getDelta())
     if (this.live) {
       this.uniforms.uTime.value += dt
       if (this.uniforms.uIgnite.value > -5) this.uniforms.uIgnite.value += dt

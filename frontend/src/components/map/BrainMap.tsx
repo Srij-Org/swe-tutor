@@ -1,7 +1,8 @@
 // The Map in 3D: your brain, free to turn. Each topic is a mark in its track's lobe: a disc as hot as
-// you remember it, ringed by how deep you've gone. Click one (or find it) to fly to it: its prerequisites and what it unlocks light up as
-// pulsing filaments and a card beside it says where you stand. A region flies to its lobe and lists
-// its topics; "since last week" scrubs the brain back a week to show what you've lit since.
+// you remember it, ringed by how deep you've gone. Point at one to see its lines (its prerequisites and
+// what it unlocks, as pulsing filaments); click it (or find it) to fly to it, with a card beside it that
+// says where you stand. Topics not started show in the region you point at. A region flies to its lobe and
+// lists its topics; "since last week" scrubs the brain back a week to show what you've lit since.
 //
 // The brain is BrainStage's, behind every page. This page holds it (claimBrain), so it takes the
 // pointer and frames itself whole, and drives it through the scene. Everything here is plain DOM
@@ -20,8 +21,6 @@ import { claimBrain, useBrainScene, useLightTheme } from '../../brain/stage'
 import { useReplay } from '../../brain/useReplay'
 import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, PAGE_TITLE, ProgressBar } from '../ui'
 import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
-
-/** Keys typed into a field are text, not shortcuts. */
 
 /** The topic card's width (w-96), and the gap kept between it and the brain. */
 const CARD_PX = 384
@@ -43,7 +42,7 @@ export function BrainMap({
   view: ReactNode
 }) {
   const scene = useBrainScene()
-  const light = useLightTheme() // Ash draws the brain as dust, without seams or fibres
+  const light = useLightTheme() // Ash draws the brain as dust, without seams
   const navigate = useNavigate()
   const brain = useQuery({
     queryKey: ['brain'],
@@ -93,15 +92,18 @@ export function BrainMap({
     () => (onlyNew ? new Set(fresh.map((t) => t.id)) : region ? new Set(region.topics.map((t) => t.id)) : null),
     [onlyNew, fresh, region],
   )
+  // The lines are the picked topic's, or else those of the one you're pointing at (which dims nothing).
+  const drawn = selected ?? hovered
   useEffect(() => {
     if (!scene) return
-    const chain = scene.select(selected)
+    const chain = scene.select(drawn)
     scene.focus(selected ? chain : focusIds)
-  }, [scene, selected, focusIds])
+  }, [scene, drawn, selected, focusIds])
   useEffect(
     () => () => {
       scene?.select(null)
       scene?.focus(null)
+      scene?.reveal(null)
     },
     [scene],
   )
@@ -153,13 +155,19 @@ export function BrainMap({
   })
 
   // The brain under the pointer: a click picks a topic (a drag turns the brain), a double-click
-  // opens it, and resting on one names it. Picking flies the brain to the topic, so by the second click
-  // of a double-click something else is under the pointer: what opens is what the first one picked.
+  // opens it, and resting on one names it. Pointing at a region shows what isn't started in it. Picking
+  // flies the brain to the topic, so by the second click of a double-click something else is under the
+  // pointer: what opens is what the first one picked.
   useEffect(() => {
     if (!scene) return
     const el = scene.renderer.domElement
     let down: { x: number; y: number } | null = null
     let picked: string | null = null
+    const turned = (e: MouseEvent) => !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5
+    const clear = () => {
+      setHovered(null)
+      scene.reveal(null)
+    }
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY }
       el.style.cursor = 'grabbing'
@@ -168,20 +176,23 @@ export function BrainMap({
       el.style.cursor = ''
     }
     const onClick = (e: MouseEvent) => {
-      if (e.detail > 1 || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return
+      if (e.detail > 1 || turned(e)) return
       picked = scene.pick(e.clientX, e.clientY)
       if (picked) pick(picked)
       else setSelected(null)
     }
     const onMove = (e: PointerEvent) => {
-      if (e.buttons) return setHovered(null)
+      if (e.buttons) {
+        if (turned(e)) clear() // (a hand that isn't quite still as it clicks changes nothing)
+        return
+      }
+      scene.reveal(scene.regionAt(e.clientX, e.clientY))
       const id = scene.pick(e.clientX, e.clientY)
       setHovered(id)
       el.style.cursor = id ? 'pointer' : ''
       const r = root.current?.getBoundingClientRect()
       if (tag.current && r) tag.current.style.transform = `translate(${e.clientX - r.left + 14}px, ${e.clientY - r.top + 16}px)`
     }
-    const onLeave = () => setHovered(null)
     const onOpen = () => {
       if (picked) navigate(`/topic/${picked}`)
     }
@@ -189,20 +200,21 @@ export function BrainMap({
     el.addEventListener('pointerup', onUp)
     el.addEventListener('click', onClick)
     el.addEventListener('pointermove', onMove)
-    el.addEventListener('pointerleave', onLeave)
+    el.addEventListener('pointerleave', clear)
     el.addEventListener('dblclick', onOpen)
     return () => {
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointerup', onUp)
       el.removeEventListener('click', onClick)
       el.removeEventListener('pointermove', onMove)
-      el.removeEventListener('pointerleave', onLeave)
+      el.removeEventListener('pointerleave', clear)
       el.removeEventListener('dblclick', onOpen)
       el.style.cursor = ''
     }
   }, [scene, pick, navigate])
 
-  // A ring round the picked ember and a leader across to its card, following it as the brain turns.
+  // A ring round the picked ember and a leader across to its card, following it as the brain turns (faint
+  // while it's out of sight).
   useLayoutEffect(() => {
     if (!scene || !selected) return
     const place = () => {
@@ -219,6 +231,7 @@ export function BrainMap({
       ring.setAttribute('cx', String(x))
       ring.setAttribute('cy', String(y))
       line.setAttribute('points', x + 15 < left - 24 ? `${x + 15},${y} ${left - 24},${level} ${left},${level}` : '')
+      svg.style.opacity = p.front ? '1' : '0.25'
     }
     place()
     return scene.addFrameListener(place)
@@ -289,23 +302,21 @@ export function BrainMap({
             <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
               <circle r="1.6" fill="var(--faint)" />
             </svg>
-            not started
+            not started: point to see
+          </span>
+          <span className="flex items-center gap-2">
+            <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+              <path d="M-5 4 Q0 -6 5 4" fill="none" stroke="var(--heat-3)" strokeWidth="1" />
+            </svg>
+            lines: prerequisites
           </span>
           {!light && (
-            <>
-              <span className="mt-1 flex items-center gap-2">
-                <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
-                  <path d="M-5 2 C-2 -3 1 4 5 -2" fill="none" stroke="var(--heat-3)" strokeWidth="1.3" />
-                </svg>
-                seams glow where you remember
-              </span>
-              <span className="flex items-center gap-2">
-                <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
-                  <path d="M-5 4 Q0 -6 5 4" fill="none" stroke="var(--heat-2)" strokeWidth="0.8" />
-                </svg>
-                lines: prerequisites
-              </span>
-            </>
+            <span className="mt-1 flex items-center gap-2">
+              <svg aria-hidden viewBox="-6 -6 12 12" className="h-3 w-3">
+                <path d="M-5 2 C-2 -3 1 4 5 -2" fill="none" stroke="var(--heat-3)" strokeWidth="1.3" />
+              </svg>
+              seams glow where you remember
+            </span>
           )}
         </div>
       </div>
@@ -398,7 +409,7 @@ export function BrainMap({
       )}
 
       {selected && (
-        <svg ref={lead} aria-hidden className="pointer-events-none absolute inset-0 z-[5] h-full w-full">
+        <svg ref={lead} aria-hidden className="pointer-events-none absolute inset-0 z-[5] h-full w-full transition-opacity duration-200">
           <polyline fill="none" stroke="var(--heat-4)" strokeOpacity={0.55} strokeWidth={1} />
           <circle r={15} fill="none" stroke="var(--heat-5)" strokeOpacity={0.85} strokeWidth={1} />
         </svg>
@@ -422,6 +433,7 @@ export function BrainMap({
 
       <dl className="absolute right-6 bottom-6 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 font-mono text-xs text-muted max-lg:hidden">
         {[
+          ['point', 'name and lines'],
           ['drag', 'turn'],
           ['scroll', 'zoom'],
           ['click', 'topic card'],

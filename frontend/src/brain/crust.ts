@@ -1,12 +1,14 @@
-// The brain's Molten look, drawn on the cortex as a surface (cortex.ts): a dark crust, lit so each fold
-// reads as a lump, glowing along its creases where the learner knows the topics beneath. Light
-// is rationed (most of the surface stays dark) and stops at orange: nothing here goes yellow, and
+// The brain's Molten look, drawn on the cortex as a surface (cortex.ts): obsidian, near-black volcanic glass,
+// lit so each fold reads as a ridge, glowing along its creases where the learner knows the topics beneath.
+// Light is rationed (most of the surface stays dark) and stops at orange: nothing here goes yellow, and
 // nothing blooms. Still one pass, with no post-processing. Only scene.ts imports this (it pulls in
 // three.js).
 
 import * as THREE from 'three'
-import { PILLOW, RELIEF, type Cortex, type HeatField } from './cortex'
+import { ARCH, type Cortex, type HeatField } from './cortex'
+import { FOLD } from './folds'
 import { BOOT_AT } from './framing'
+import type { Vec3 } from './layout'
 
 /** The boot's stages (framing.ts), so the crust keeps step with the checklist. */
 const FORMS = BOOT_AT.cortex
@@ -15,15 +17,33 @@ const LIGHTS = BOOT_AT.recall
 
 type Uniforms = Record<string, THREE.IUniform>
 
-/** Where the light comes from, as you look at the brain: above, to the left, a little in front. It
- * stays there as the brain turns, so the folds always read. */
+/** The lights, as you look at the brain: the main one above, to the left, a little in front; a long strip
+ * overhead that draws a line of light along each fold; and embers behind, below and to the right, that catch
+ * its edge. They stay there as the brain turns, so the folds always read. */
 const LIGHT = new THREE.Vector3(-0.45, 0.7, 0.55).normalize()
-/** The app's folds are tighter than the sketch the shading was tuned on: seams scale to match. */
-const SEAM = 1.34
+const STRIP = new THREE.Vector3(-0.2, 0.72, 0.66).normalize()
+const STRIP_ACROSS = new THREE.Vector3(0.12, -0.66, 0.74).normalize()
+const EMBERS = new THREE.Vector3(0.55, -0.2, -0.6).normalize()
+/** What it is made of, as it reaches the screen (0..1 for red, green and blue): the folds, and the wine red down
+ * in the creases between them. */
+const BODY: Vec3 = [0.03, 0.019, 0.02]
+const CREASE: Vec3 = [0.17, 0.012, 0.02]
+/** How far the light wraps round to the folds' shaded sides (0 hard, 1 soft). */
+const SOFT = 0.15
+/** The highlights along the folds: their colour, how thin they are (higher is thinner), and how much more it
+ * mirrors where it turns away from you, as glass does. */
+const SHINE: Vec3 = [0.8, 0.6, 0.52]
+const THIN = 110
+const GLASS = 0.8
+/** The embers' light on its edge. */
+const RIM: Vec3 = [1.1, 0.28, 0.05]
+/** How deep the folds are lit as being: more than the surface is pressed in (cortex.ts), whose steps would show. */
+const DEEP = 0.036
 /** Seam colour stops here on the temperature ramp (orange), however hot the seam. */
 const HOTTEST = 0.75
 
 const f = (x: number) => x.toFixed(4)
+const v3 = (v: THREE.Vector3 | Vec3) => `vec3(${(v instanceof THREE.Vector3 ? v.toArray() : v).map(f).join(', ')})`
 
 /** Smoothstep that also runs backwards (a > b), a hash and gradient noise: no textures needed. */
 export const NOISE_GLSL = /* glsl */ `
@@ -83,7 +103,7 @@ vec3 bb(float t) {
   return mix(c, vec3(1.0, 0.55, 0.12), sm(0.55, 0.85, t));
 }
 vec3 glow(float t) {
-  return toned(bb(min(t, ${f(HOTTEST)})) * pow(max(t, 0.0), 2.1) * 3.2);
+  return toned(bb(min(t, ${f(HOTTEST)})) * pow(max(t, 0.0), 1.5) * 2.7);
 }`
 
 /** The map the crust reads the learner's heat from; `fillHeat` (cortex.ts) writes into its data. */
@@ -95,7 +115,7 @@ export function heatTexture(field: HeatField): THREE.DataTexture {
   return t
 }
 
-/** The crust: the cortex as rock. */
+/** The crust: the cortex, in obsidian. */
 export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(cortex.position, 3))
@@ -109,14 +129,13 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
     vertexShader: /* glsl */ `
       uniform vec3 uCentre;
       attribute vec3 aGrad; attribute float aFold, aRift;
-      varying vec3 vPos, vN0, vGrad, vView, vUp; varying float vFold, vRift, vDeep;
+      varying vec3 vPos, vN0, vGrad, vView; varying float vFold, vRift, vDeep;
       void main() {
         vPos = position;
         vFold = aFold;
         vRift = aRift;
         vN0 = normalMatrix * normal;
         vGrad = normalMatrix * aGrad;
-        vUp = normalMatrix * vec3(0.0, 1.0, 0.0);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vView = mv.xyz;
         vDeep = mv.z - (modelViewMatrix * vec4(uCentre, 1.0)).z; // nearer you than the brain's middle: above 0
@@ -126,58 +145,43 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
       ${NOISE_GLSL}
       ${HEAT_GLSL}
       ${GLOW_GLSL}
-      uniform float uDepth, uGrain, uIgnite;
+      uniform float uDepth, uGrain, uIgnite, uFocus;
       uniform vec3 uCentre, uBg;
       uniform vec4 uRip[4]; // a session's end: where each ripple starts (direction) and when (w, s after uIgnite's 0)
-      varying vec3 vPos, vN0, vGrad, vView, vUp; varying float vFold, vRift, vDeep;
-
-      // Hairline cracks: how much farther the second-nearest cell centre is than the nearest (small
-      // along the borders between cells).
-      float crack(vec3 p) {
-        vec3 i = floor(p);
-        vec3 q = fract(p);
-        float d1 = 8.0;
-        float d2 = 8.0;
-        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
-          vec3 g = vec3(float(x), float(y), float(z));
-          vec3 r = g + 0.5 + 0.5 * h3(i + g) - q;
-          float d = dot(r, r);
-          if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-        }
-        return sqrt(d2) - sqrt(d1);
-      }
+      varying vec3 vPos, vN0, vGrad, vView; varying float vFold, vRift, vDeep;
 
       void main() {
         vec3 u = normalize(vPos - uCentre);
         // The boot: the crust forms in patches, a burning edge spreading, before any heat shows.
-        float forming = (uBoot - ${f(FORMS)}) / ${f(FORMED - FORMS)} * 1.3 - 0.15 - (0.5 + 0.5 * gn(u * 3.3 + 17.0));
-        if (uBoot < 0.999 && forming < 0.0) discard;
+        float forming = 1.0;
+        if (uBoot < 0.999) {
+          forming = (uBoot - ${f(FORMS)}) / ${f(FORMED - FORMS)} * 1.3 - 0.15 - (0.5 + 0.5 * gn(u * 3.3 + 17.0));
+          if (forming < 0.0) discard;
+        }
 
         vec2 heat = heatAt(u);
         float Hh = heat.x;
         float cooling = heat.y;
-        float an = abs(vFold);
-        // The fold as a pillow: flat in the crease, steepest half way up, flat on top.
-        float x = clamp(an / ${f(PILLOW)}, 0.0, 1.0);
-        float hg = x * x * (3.0 - 2.0 * x);
+        // The fold: 0 in the crease, rising to 1 along its rounded top.
+        float an = min(abs(vFold), 1.0);
+        float hg = pow(an, ${f(ARCH)});
+        // How far along the surface to its crease. (Where three creases meet the fold value barely climbs, and
+        // read as a distance as it is they would melt into a blob.)
+        float off = an / max(length(vGrad), ${f((0.3 * Math.PI) / FOLD)});
         vec3 n0 = normalize(vN0);
-        vec3 n = normalize(n0 - ${f((RELIEF * 6) / PILLOW)} * x * (1.0 - x) * sign(vFold) * vGrad);
+        vec3 n = normalize(n0 - ${f(DEEP * ARCH)} * pow(max(an, 0.05), ${f(ARCH - 1)}) * sign(vFold) * vGrad);
 
         // Seams: only some stretches are alive, wider and hotter the more is known beneath; a hot
         // core with a cooler edge. What is due for review narrows and dims.
-        float Hb = Hh * (0.72 + 0.5 * wave(u));
+        float Hb = pow(Hh, 0.75) * (0.72 + 0.5 * wave(u)); // (what is known a little shows as a dull red)
         float pn = patchy(u);
         float P = alive(Hh, pn);
-        float w = ${f(SEAM * 0.024)} * (0.3 + Hh) * (0.6 + 0.9 * pn) * (1.0 - 0.45 * cooling);
-        float m = 1.0 - sm(0.6 * w, w, an);
-        float core = clamp(1.0 - an / w, 0.0, 1.0);
+        float w = 0.008 * (0.35 + 1.05 * Hh) * (0.6 + 0.9 * pn) * (1.0 - 0.35 * cooling);
+        float m = 1.0 - sm(0.6 * w, w, off);
+        float core = clamp(1.0 - off / w, 0.0, 1.0);
         float T = Hb * P * (0.38 + 0.52 * core) * m;
         // The great fissures, as rifts.
-        T = max(T, 0.55 * Hb * sm(0.35, 0.85, vRift) * sm(0.1, 0.35, Hh) * (0.6 + 0.4 * core));
-        if (Hh > 0.3 && P > 0.02) {
-          float hair = sm(0.05, 0.012, crack(u * 13.0)) * sm(0.3, 0.6, Hh) * P * (1.0 - m);
-          T = max(T, 0.45 * Hb * hair);
-        }
+        T = max(T, 0.55 * Hb * sm(0.35, 0.85, vRift) * sm(0.1, 0.35, Hh) * (0.6 + 0.4 * core) * (1.0 - hg));
 
         // A session's end: from each topic just learned, a ripple of heat runs out along the creases.
         if (uIgnite > -5.0) for (int i = 0; i < 4; i++) {
@@ -185,23 +189,33 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
           if (t < 0.0 || t > 2.2) continue;
           float d = acos(clamp(dot(u, uRip[i].xyz), -1.0, 1.0));
           float band = exp(-pow((d - t * 0.7) / 0.06, 2.0)) * (1.0 - t / 2.2);
-          T = max(T, 0.72 * band * (1.0 - sm(0.0, 0.1, an)));
+          T = max(T, 0.72 * band * (1.0 - sm(0.0, 0.022, off)));
         }
+        T *= (1.0 - 0.3 * cooling) * (1.0 - 0.35 * uFocus); // (and dimmer while some topics are brought forward)
 
-        // The rock: lit from above and to the left, dark where folds meet, ash settled on what faces up.
-        vec3 rd = normalize(vView);
-        float dif = max(dot(n, vec3(${f(LIGHT.x)}, ${f(LIGHT.y)}, ${f(LIGHT.z)})), 0.0);
-        float ao = 0.25 + 0.75 * sm(0.0, 0.14, an);
-        float up = max(dot(n, normalize(vUp)), 0.0);
-        float ash = sm(0.45, 0.75, (0.5 + 0.5 * gn(u * 34.0) + 0.25 * gn(u * 71.0)) * 0.5 + hg * 0.3 + up * 0.3 - Hh * 0.3);
-        ash = min(1.0, ash * 0.22 + 0.3 * cooling * hg) * (1.0 - m);
-        T *= 1.0 - 0.3 * cooling;
-
-        vec3 rock = vec3(0.078, 0.051, 0.043) * (0.3 + 2.0 * dif) * ao;
-        rock = mix(rock, vec3(0.56, 0.53, 0.5) * (0.1 + 0.8 * dif) * ao, ash);
-        rock += vec3(0.1, 0.085, 0.075) * 0.6 * pow(1.0 - max(dot(n0, -rd), 0.0), 3.0); // the brain's edge
-        rock += bb(0.38) * Hb * Hb * P * 0.14 * exp(-max(an - w, 0.0) / ${f(SEAM * 0.03)}) * (1.0 - m); // heat spilling beside a seam
-        vec3 col = (1.0 - exp(-1.35 * rock)) * (1.0 - 0.9 * m) + glow(T);
+        // The material: its body lit from above and to the left, darkest down in the creases.
+        vec3 eye = -normalize(vView);
+        float open = 0.12 + 0.88 * sm(0.0, 0.85, hg); // how much light finds its way down here
+        float key = max((dot(n, ${v3(LIGHT)}) + ${f(SOFT)}) / ${f(1 + SOFT)}, 0.0);
+        vec3 body = mix(${v3(CREASE)}, ${v3(BODY)}, sm(0.05, 0.7, hg));
+        vec3 lit = body * (0.22 + 1.9 * key) * open;
+        // Its highlights: the main light, and the strip overhead as a line along each fold. They widen and dim
+        // where the surface turns quickly from one pixel to the next, or they would glitter (most of all when small).
+        vec3 r = reflect(-eye, n);
+        vec3 turn = fwidth(n);
+        float calm = 1.0 / (1.0 + ${f(THIN)} * 0.6 * dot(turn, turn));
+        float thin = ${f(THIN)} * calm;
+        float across = dot(r, ${v3(STRIP_ACROSS)});
+        float shine = 0.55 * exp(thin * (dot(r, ${v3(LIGHT)}) - 1.0));
+        shine += 0.6 * exp(-thin * across * across) * sm(0.1, 0.8, dot(r, ${v3(STRIP)}));
+        shine *= sqrt(calm) * (1.0 + ${f(4 * GLASS)} * pow(1.0 - max(dot(n, eye), 0.0), 4.0));
+        lit += ${v3(SHINE)} * shine * open * open;
+        // Embers behind it: its edge, and the far sides of the folds there, catch their light.
+        float edge = 1.0 - max(dot(n0, eye), 0.0);
+        lit += ${v3(RIM)} * pow(edge, 2.4) * sm(-0.35, 0.85, dot(n, ${v3(EMBERS)})) * open;
+        // Heat climbs the walls beside a seam, farther up the more is known here.
+        lit += bb(0.4) * Hb * Hb * P * 0.3 * exp(-max(off - w, 0.0) / (0.005 + 0.016 * Hb * Hb)) * (1.0 - m) * (1.0 - 0.6 * cooling);
+        vec3 col = (1.0 - exp(-1.35 * lit)) * (1.0 - 0.9 * m) + glow(T);
         if (uBoot < 0.999) col += glow(0.62) * sm(0.07, 0.0, forming);
 
         // Depth: what is farther off than the brain's middle sinks toward the page.
@@ -214,10 +228,11 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
   return new THREE.Mesh(geo, mat)
 }
 
-/** Small flames standing on the hot seams: a quad at each crease point, facing you and rising
+/** Small flames standing on the hottest seams: a quad at each crease point, facing you and rising
  * straight up, cut to tongues by noise that scrolls upward through all of them at once (so
  * neighbours join into one flickering fringe). They take the brighter of themselves and what is
- * behind rather than adding to it, so however many overlap, the colour stays inside the ramp. */
+ * behind rather than adding to it, and are never as bright as a seam, so they only show above one.
+ * On a small brain they would be specks, so there are none. */
 export function licks(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
   const count = cortex.seams.length / 6
   const at = new Float32Array(count * 3)
@@ -248,23 +263,24 @@ export function licks(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
     vertexShader: /* glsl */ `
       ${NOISE_GLSL}
       ${HEAT_GLSL}
-      uniform vec3 uCentre;
+      uniform vec3 uCentre; uniform float uScale, uDpr;
       attribute vec3 aSeam, aOut; attribute float aSeed;
       varying vec2 vQuad; varying vec3 vObj; varying float vPower;
       void main() {
         vec3 u = normalize(aSeam - uCentre);
         vec2 heat = heatAt(u);
         float Hb = heat.x * (0.72 + 0.5 * wave(u));
-        vPower = Hb * Hb * alive(heat.x, patchy(u)) * (1.0 - 0.6 * heat.y);
-        float lit = step(0.06, vPower); // a cold seam's quad collapses to nothing
+        float wide = 0.026 * uScale / uDpr / -(modelViewMatrix * vec4(aSeam, 1.0)).z; // on the window, in CSS px
+        vPower = sm(0.25, 0.8, Hb * Hb * alive(heat.x, patchy(u)) * (1.0 - 0.6 * heat.y)) * sm(5.0, 9.0, wide);
+        float lit = step(0.01, vPower); // a cold seam's quad collapses to nothing
         // In the brain's own frame: straight up in the world, and across your view.
         mat3 turn = transpose(mat3(modelMatrix));
         vec3 up = turn * vec3(0.0, 1.0, 0.0);
         vec3 eye = turn * (cameraPosition - modelMatrix[3].xyz) - aSeam;
         vec3 across = normalize(cross(up, eye) + vec3(1e-5, 0.0, 0.0)); // (still a direction seen from straight above)
-        // Much smaller than the gap between creases, so a lick is a tongue, not a flake.
-        float tall = 0.024 * (0.4 + 0.7 * Hb) * (0.7 + 0.6 * aSeed);
-        vec3 p = aSeam + aOut * 0.003 + (across * position.x * 0.008 + up * position.y * tall) * lit;
+        // Smaller than the gap between creases, so a lick is a tongue, not a flake.
+        float tall = 0.046 * (0.5 + 0.5 * vPower) * (0.6 + 0.8 * aSeed);
+        vec3 p = aSeam + aOut * 0.003 + (across * position.x * 0.013 + up * position.y * tall) * lit;
         vQuad = position.xy;
         vObj = p;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -279,15 +295,15 @@ export function licks(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
       uniform float uTime;
       varying vec2 vQuad; varying vec3 vObj; varying float vPower;
       float rising(vec3 p) {
-        p.y -= uTime * 2.4;
+        p.y -= uTime * 1.6;
         return 0.5 + 0.8 * gn(p + 1.3 * vec3(gn(p * 0.55), gn(p * 0.55 + vec3(5.2, 1.3, 2.8)), 0.0));
       }
       void main() {
         float h = vQuad.y; // height above the seam
-        float fk = (1.0 - h) * (1.0 - vQuad.x * vQuad.x) * vPower * 1.8;
-        if (fk < 0.03) discard;
-        float v = clamp(fk * sm(0.35 + 0.45 * h, 0.6 + 0.35 * h, rising(vObj * 130.0)), 0.0, 1.0);
-        vec3 c = toned(mix(vec3(0.72, 0.09, 0.0), vec3(1.0, 0.42, 0.04), sm(0.25, 0.55, v)) * sm(0.05, 0.18, v) * (0.45 + 1.5 * v));
+        float fk = (1.0 - h) * (1.0 - vQuad.x * vQuad.x) * vPower;
+        if (fk < 0.02) discard;
+        float v = fk * sm(0.3 + 0.4 * h, 0.75 + 0.35 * h, rising(vObj * vec3(75.0, 48.0, 75.0)));
+        vec3 c = toned(mix(vec3(0.62, 0.07, 0.0), vec3(1.0, 0.27, 0.02), sm(0.15, 0.6, v)) * sm(0.0, 0.3, v) * (0.3 + 1.1 * v));
         if (c.r < 0.004) discard;
         gl_FragColor = vec4(c, 1.0);
       }`,
@@ -361,12 +377,14 @@ export function adrift(uniforms: Uniforms, rand: () => number, count = 46): THRE
         vec3 p = position + 0.07 * vec3(sin(uTime * 0.11 + aSeed * 40.0), sin(uTime * 0.09 + aSeed * 23.0), cos(uTime * 0.07 + aSeed * 31.0));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float blur = abs(mv.z - (modelViewMatrix * vec4(uCentre, 1.0)).z);
-        float px = clamp((0.006 + 0.045 * blur) * uScale / -mv.z, 2.0 * uDpr, 64.0 * uDpr);
+        float wide = (0.006 + 0.045 * blur) * uScale / -mv.z;
+        float px = clamp(wide, 2.0 * uDpr, 64.0 * uDpr);
         gl_PointSize = px;
         gl_Position = projectionMatrix * mv;
-        // The same light spread over a wider disc is fainter.
+        // The same light spread over a wider disc is fainter; and one drawn larger than it is (round a small
+        // brain) fades instead of standing out.
         float css = px / uDpr;
-        vAlpha = (0.2 + 0.5 * aSeed) * min(1.0, 9.0 / (css * css)) * smoothstep(0.7, 1.0, uBoot);
+        vAlpha = (0.2 + 0.5 * aSeed) * min(1.0, 9.0 / (css * css)) * min(1.0, pow(uScale / -mv.z / uDpr / 260.0, 2.0)) * smoothstep(0.7, 1.0, uBoot);
         vSoft = clamp(css / 24.0, 0.08, 0.45);
       }`,
     fragmentShader: /* glsl */ `

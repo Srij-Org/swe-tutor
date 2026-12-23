@@ -1,5 +1,6 @@
 // Where the brain sits on each page. Kept apart from the scene so pages and tests can use it without
 // loading three.js.
+import type { Vec3 } from './layout'
 import type { Framing } from './scene'
 
 /** Today (and Progress) on a wide window: brain forward, its front reaching under the column on the right. */
@@ -16,6 +17,14 @@ export const ORBIT: Framing = { mode: 'orbit', centreX: 0.5, distance: 5.4 }
 export const IGNITE: Framing = { mode: 'side', centreX: 0.5, centreY: 0.31, distance: 6.4 }
 /** The boot: centre stage while it assembles, then it moves to the page's place. */
 export const BOOT: Framing = { mode: 'side', centreX: 0.5, centreY: 0.5, distance: 4.6 }
+
+/** Side on, the way a brain is drawn, from the left and a little above: its front faces right, toward the content.
+ * What a side view is aimed at, and where it is looked at from, `distance` away. */
+export const SIDE_LOOK: Vec3 = [0, -0.12, 0.02]
+export function sideEye(distance: number): Vec3 {
+  const from: Vec3 = [-1, 0.32, 0.08]
+  return [0, 1, 2].map((k) => SIDE_LOOK[k] + (from[k] / Math.hypot(...from)) * distance) as Vec3
+}
 
 export const WIDE = 1024
 

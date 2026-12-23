@@ -34,4 +34,10 @@ describe('the brain sketch', () => {
     expect(s.dust.length).toBeGreaterThan(500)
     expect(Math.max(...s.dust.map((p) => p.o))).toBeGreaterThan(0.5)
   })
+
+  it('draws one edge underneath: the lowest part of the brain, not the flat middle it hides', () => {
+    const under = s.dust.filter((p) => Math.abs(p.x) < 0.25 && p.y > 0.1 && p.o > 0.5)
+    expect(under.length).toBeGreaterThan(5)
+    expect(Math.min(...under.map((p) => p.y))).toBeGreaterThan(0.38)
+  })
 })

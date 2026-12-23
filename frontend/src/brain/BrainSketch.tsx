@@ -5,7 +5,7 @@
 import { useMemo } from 'react'
 import type { BrainData } from '../api'
 import { rampAt } from '../components/charts'
-import { cerebrum, cerebrumNormal, fissures, place, seeded, sphereDir } from './layout'
+import { cerebrum, cerebrumNormal, fissures, place, seeded, sphereDir, struck } from './layout'
 
 const DUST = 900
 
@@ -30,7 +30,7 @@ export function sketch(d: BrainData): { dots: SketchDot[]; dust: { x: number; y:
     }
   })
   // Dust on the near half, strongest where the surface turns away from the eye (the brain's edge),
-  // left out of its great fissures.
+  // left out of its great fissures and of the part of its underside that the temporal lobe hides.
   const rand = seeded(17)
   const dust = []
   for (let i = 0; i < DUST * 3 && dust.length < DUST; i++) {
@@ -39,6 +39,8 @@ export function sketch(d: BrainData): { dots: SketchDot[]; dust: { x: number; y:
     const f = fissures(u)
     if (f.longitudinal > 0.25 || f.lateral > 0.45) continue
     const p = cerebrum(u)
+    const front = u[1] < -0.2 && struck([-2, p[1], p[2]], [1, 0, 0])
+    if (front && p[0] - cerebrum(front, false)[0] > 0.12) continue
     const edge = 1 - Math.abs(cerebrumNormal(u)[0])
     dust.push({ x: p[2], y: -p[1], o: 0.12 + 0.6 * edge * edge })
   }
