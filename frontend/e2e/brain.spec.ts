@@ -67,6 +67,30 @@ test('the brain fills the space beside your plan in any window, over labels that
   }
 })
 
+// Three tracks on each half of the brain (brain/layout.ts), for Today's labels to be about.
+for (const [half, hot, due, next] of [['left', 'backend', 'ml', 'networking'], ['right', 'databases', 'ai-eng', 'systems']])
+  test(`Today’s labels end on what they’re about when that’s on the brain’s ${half} half`, async ({ page }) => {
+    let start = ''
+    await page.route('**/api/brain', async (route) => {
+      const response = await route.fetch()
+      const brain = await response.json()
+      for (const t of brain.topics)
+        Object.assign(t, t.track_id === hot ? { edge: 3, heat: 0.9, cooling: false } : t.track_id === due ? { edge: 2, heat: 0.3, cooling: true } : { edge: 0, heat: 0, cooling: false })
+      start = brain.topics.findLast((t: { track_id: string }) => t.track_id === next).id
+      await route.fulfill({ response, json: brain })
+    })
+    await page.route('**/api/today*', async (route) => {
+      const response = await route.fetch()
+      const today = await response.json()
+      await expect.poll(() => start).not.toBe('')
+      await route.fulfill({ response, json: { ...today, frontier: [{ ...today.frontier[0], topic_id: start }] } })
+    })
+    await openToday(page)
+    // (A line to something out of sight is dashed, and stops at the brain's edge.)
+    const lines = page.getByRole('list', { name: 'On your brain' }).locator('xpath=preceding-sibling::*').locator('line:not([stroke-dasharray])')
+    await expect.poll(() => lines.count()).toBeGreaterThanOrEqual(2)
+  })
+
 test('the brain glides to the Map and back, never by way of the corner', async ({ page }) => {
   const across = async (ms: number) => (await watch(page, ms)).map(({ left, right }) => (left + right) / 2)
   const atRest = async () => {

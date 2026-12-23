@@ -702,7 +702,9 @@ in `api.ts`.
     each a link to its track on the Map with a leader up to a topic: the best in clear view
     (`marks.leadTo`), or, when the brain hides them all, a dashed one that stops at the brain's edge.
     They're placed for where the brain comes to rest, so they hold still while it moves, in the order
-    that crosses no leaders (`calloutSlots`). The boot keeps step with its checklist through
+    that crosses no leaders (`calloutSlots`). The brain shows whichever half most of them are about
+    (`stage.faceLabels`), from the boot on and the same one on every page, the Map's first view included:
+    it turns only when the labels do, never for changing page. The boot keeps step with its checklist through
     `framing.BOOT_AT` (crust forms with *cortex*, seams light with
     *recall*); idle, the side view sways slowly and eases still before the 20 s stop; at a session's
     end the brain turns until what you learned faces you, and a ripple runs out along the seams from

@@ -6,17 +6,18 @@
 //
 // three.js loads only where WebGL works, in either theme (glowing obsidian on charcoal, or rust and
 // charcoal dust on paper in Ash); elsewhere (and in tests) a still warm glow stands in.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { api, type BrainData, type Pulse, type StatusData } from '../api'
+import { api, type BrainData, type Pulse, type StatusData, type Today } from '../api'
 import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
+import { pickCallouts } from './callouts'
 import { bootFraming, FORWARD, framingFor, GLIDE_MS } from './framing'
 import type { BrainScene } from './scene'
-import { heatsOf, placeBrain, publishBooting, publishRetry, publishScene, useBrainClaim, useBrainDrawable, useBrainRoom, useLightTheme } from './stage'
+import { faceLabels, heatsOf, placeBrain, publishBooting, publishRetry, publishScene, useBrainClaim, useBrainDrawable, useBrainHalf, useBrainRoom, useLightTheme } from './stage'
 
 /** The boot plays once each time the app opens (not on every page). */
 let booted = false
@@ -39,7 +40,9 @@ export function BrainStage() {
   const light = useLightTheme() // the scene is built for a theme (light on charcoal, or colour on paper)
   const claim = useBrainClaim()
   const room = useBrainRoom()
+  const half = useBrainHalf()
   const { pathname } = useLocation()
+  const qc = useQueryClient()
   const brain = useQuery({
     queryKey: ['brain'],
     queryFn: () => api.get<BrainData>('/brain'),
@@ -111,6 +114,8 @@ export function BrainStage() {
       made = new BrainScene(canvas.current, place(d.tracks, d.topics, d.edges), heatsOf(d), d.edges)
       setScene(made)
       publishScene(made)
+      // (Asked again once Today shows them, BrainRoom: this is so that it needn't turn round as the start-up ends.)
+      faceLabels(pickCallouts(d, qc.getQueryData<Today>(['today'])))
     }).catch(() => {
       if (!gone) setUnbuilt(true)
     })
@@ -122,7 +127,7 @@ export function BrainStage() {
       setScene(null)
       publishScene(null)
     }
-  }, [shape, light, attempt, enter])
+  }, [shape, light, attempt, enter, qc])
 
   // New heat from the server: embers cool or light where they are.
   useEffect(() => {
@@ -143,7 +148,8 @@ export function BrainStage() {
 
   // Its place on each page (after the boot): the brain moves, it doesn't cut. A page holding the brain (the Map)
   // gives its own, and the brain takes the pointer: main lets it through (index.css). Settled before anything is
-  // drawn, so a page that says where a moment later (BrainRoom, the Map) doesn't show it going elsewhere first.
+  // drawn, so a page that says where a moment later (BrainRoom, the Map) doesn't show it going elsewhere first. Placed
+  // again when the other half is wanted (placeBrain shows it).
   const size = useRef('')
   useLayoutEffect(() => {
     const el = canvas.current
@@ -189,7 +195,7 @@ export function BrainStage() {
       window.removeEventListener('resize', place)
       main?.removeEventListener('scroll', onScroll)
     }
-  }, [scene, booting, pathname, claim, room])
+  }, [scene, booting, pathname, claim, room, half])
 
   // Sound, if it's on: the crackle of embers while Today is open (and the window is in front).
   useEffect(() => {

@@ -19,8 +19,8 @@ import { cortexMesh, fillHeat, fillSpot, heatField, spotOn, type HeatField } fro
 import { adrift, crust, haze, heatTexture, licks } from './crust'
 import { fibre } from './fibres'
 import { ANGLE, eyeFrom, fitIn, projector, swing, type Room, type View } from './fit'
-import { GLIDE_MS, SIDE_FROM, SIDE_LOOK } from './framing'
-import { BEHIND, FACING, facing, inView, leadTo, nearestMark, waysToSee } from './marks'
+import { GLIDE_MS, onHalf, SIDE_FROM, SIDE_LOOK, type Half } from './framing'
+import { BEHIND, FACING, facing, inView, leads, leadTo, nearestMark, waysToSee } from './marks'
 import { Tweens } from './tweens'
 import {
   BRAIN_CENTRE,
@@ -112,7 +112,7 @@ const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
 
 /** Where the brain sits: side on in a part of the window (Today, a corner elsewhere; `facing`, turned so those topics
  * can be seen), or free to turn about the middle of it (the Map; `lobe` goes to that track's region instead). */
-export type Framing = { mode: 'side'; room: Room; facing?: string[] } | { mode: 'orbit'; lobe?: string }
+export type Framing = ({ mode: 'side'; room: Room; facing?: string[] } | { mode: 'orbit'; lobe?: string }) & { half?: Half }
 
 export class BrainScene {
   readonly renderer: THREE.WebGLRenderer
@@ -181,6 +181,7 @@ export class BrainScene {
   /** The place it has on the page, side on, once it gets there; null while it is free to turn (or has none yet). */
   resting: View | null = null
   private restingKey = ''
+  private half: Half = 'left'
   private placed = false
   /** Where on the window what it's aimed at is now (fractions of it), and how much it is enlarged. */
   private centre = new THREE.Vector2(0.5, 0.5)
@@ -983,6 +984,7 @@ export class BrainScene {
   setFraming(f: Framing, ms = GLIDE_MS) {
     if (!this.placed) ms = 0
     this.placed = true
+    this.half = f.half ?? 'left'
     if (f.mode === 'side') {
       const view = this.sideView(f)
       const key = [innerWidth, innerHeight, view.x, view.y, view.zoom, ...view.eye].map((v) => v.toFixed(2)).join()
@@ -1007,12 +1009,12 @@ export class BrainScene {
   /** Side on in a part of the window, or turned so that as many of some topics as can be are in clear view. */
   private sideView({ room, facing: ids }: Framing & { mode: 'side' }): View {
     const spots = (ids ?? []).map((id) => this.ids.indexOf(id)).filter((i) => i >= 0).map((i) => ({ at: this.at[i], out: this.out[i] }))
-    return fitIn(room, innerHeight, facing(spots, SIDE_FROM, (from) => eyeFrom(from, SIDE_LOOK)), SIDE_LOOK)
+    return fitIn(room, innerHeight, facing(spots, onHalf(this.half, SIDE_FROM), (from) => eyeFrom(from, SIDE_LOOK)), SIDE_LOOK)
   }
 
   /** The Map's resting place: three-quarter, the whole brain in view (from farther off on a narrow window). */
   private orbitHome(): THREE.Vector3 {
-    return new THREE.Vector3(...HOME_FROM).setLength(Math.max(HOME, (4.6 * innerHeight) / innerWidth))
+    return new THREE.Vector3(...onHalf(this.half, HOME_FROM)).setLength(Math.max(HOME, (4.6 * innerHeight) / innerWidth))
   }
 
   /** Move where the brain is centred on the window (fractions of its width and height), and how much it is
@@ -1154,6 +1156,15 @@ export class BrainScene {
     const { n, at } = leadTo(this.resting.eye, mine.map((i) => this.brain.placed[i].dir))
     const topic = n < 0 ? null : this.ids[mine[n]]
     return { topic, ...projector(this.resting, innerHeight)(at), now: () => (topic && this.screenOf(topic)) || { ...this.toScreen(at), front: true } }
+  }
+
+  /** The half of the brain to show for the most of these labels (each, the topics it's about) to end on one of theirs:
+   * `now`, unless more would on the other. */
+  halfOf(labels: string[][], now: Half): Half {
+    const dirs = labels.map((topics) => topics.map((id) => this.ids.indexOf(id)).filter((i) => i >= 0).map((i) => this.brain.placed[i].dir))
+    const on = (half: Half) => leads(eyeFrom(onHalf(half, SIDE_FROM), SIDE_LOOK), dirs)
+    const other = now === 'left' ? 'right' : 'left'
+    return on(other) > on(now) ? other : now
   }
 
   /** Where a topic is on the window now (CSS px), and whether it can be seen there; null if the brain has no such topic. */
