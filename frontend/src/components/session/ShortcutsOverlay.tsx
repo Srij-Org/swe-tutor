@@ -8,7 +8,8 @@ const groups = (): { title: string; keys: { keys: string[]; label: string }[] }[
     title: 'Answering',
     keys: [
       { keys: ['A', '–', 'E'], label: 'Pick an option' },
-      { keys: ['↑', '↓'], label: 'On an option: the one above or below' },
+      { keys: ['↑', '↓'], label: 'On an option, or a line to put in order: the one above or below' },
+      { keys: [altChord('↑'), altChord('↓')], label: 'On a line to put in order: move it' },
       { keys: ['Esc'], label: 'Two-tier: back to changing the answer' },
       { keys: [modKey(), '↵'], label: 'Leave the answer box' },
     ],
@@ -25,7 +26,8 @@ const groups = (): { title: string; keys: { keys: string[]; label: string }[] }[
     title: 'Help and moving on',
     keys: [
       { keys: ['H'], label: 'Hint (up to 4)' },
-      { keys: ['↵'], label: 'Continue to the next step' },
+      { keys: ['↵'], label: 'Continue to the next step; at the end, back to Today' },
+      { keys: ['K'], label: 'At the end: keep going' },
       { keys: ['P'], label: 'The rest of this session' },
       { keys: [altChord('←')], label: 'Go back a step (read it again, add a note)' },
       { keys: ['←', '→'], label: 'Looking back: the step before or after' },

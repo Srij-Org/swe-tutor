@@ -1,9 +1,9 @@
 // The session page: header, going back a step, ending a session and its recap, and a session that doesn't exist.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PastStep, Step } from '../api'
+import type { ItemPayload, PastStep, Step } from '../api'
 import { parkedKey, readDraft, writeDraft } from '../drafts'
 import { expectAccessible } from '../test/axe'
 import { item, itemStep, result } from '../test/fixtures'
@@ -573,13 +573,115 @@ describe('the layout follows the step', () => {
     expect(document.activeElement).toBe(answer)
   })
 
-  it('works on a design question in a wide workspace, the tutor docked beside it', async () => {
+  it('works on a design question in a wide workspace', async () => {
     wide(true)
     routes.push([/\/current$/, () => itemStep(item('design'))])
     open()
     await screen.findByText('About 20 min left')
     expect(document.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('workspace')
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Tutor$/ })).toBeNull()) // open beside the question
+  })
+})
+
+describe('the tutor', () => {
+  const screenIs = (isWide: boolean) => {
+    const heard = new Set<(e: MediaQueryListEvent) => void>()
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          get matches() {
+            return isWide && query === '(min-width: 1024px)'
+          },
+          media: query,
+          addEventListener: (_: string, on: (e: MediaQueryListEvent) => void) => query === '(min-width: 1024px)' && heard.add(on),
+          removeEventListener: (_: string, on: (e: MediaQueryListEvent) => void) => heard.delete(on),
+        }) as unknown as MediaQueryList,
+    )
+    return (now: boolean) =>
+      act(() => {
+        isWide = now
+        heard.forEach((on) => on({ matches: now } as MediaQueryListEvent))
+      })
+  }
+  const panel = () => screen.queryByPlaceholderText('Ask the tutor…')
+  /** A session of these questions: Continue goes to the next. */
+  const questions = (...kinds: ItemPayload['kind'][]) => {
+    let at = 0
+    const step = () => itemStep(item(kinds[at], { id: 7 + at, prompt: `Question ${at + 1}` }))
+    routes.push([/\/current$/, step], [/\/next$/, () => (at++, step())], [/\/answer$/, () => result(1, { item_id: 7 + at })])
+  }
+  const goOn = async (to: number) => {
+    fireEvent.keyDown(document.body, { key: '0' })
+    fireEvent.keyDown(document.body, { key: '0' })
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
+    await screen.findByText(`Question ${to}`)
+  }
+
+  it('never opens by itself, whatever the question', async () => {
+    screenIs(true)
+    questions('code', 'design')
+    open()
+    await screen.findByText('Question 1')
+    expect(panel()).toBeNull()
+    await goOn(2)
+    expect(panel()).toBeNull()
+  })
+
+  it('stays as you left it from one question to the next, and the next time you study', async () => {
+    screenIs(true)
+    questions('design', 'short', 'sql', 'design')
+    open()
+    await screen.findByText('Question 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Tutor' }))
+    await goOn(2) // one you read: it stays there too, beside the question
+    expect(panel()).toBeTruthy()
+    expect(panel()!.closest('aside')!.className).not.toMatch(/(^| )fixed/)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Your answer' }))) // and the question has the keyboard
+    cleanup()
+    open()
+    await screen.findByText('Question 2')
+    expect(panel()).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close tutor' }))
+    await goOn(3)
+    expect(panel()).toBeNull()
+  })
+
+  it('opens for a hint, for that question only', async () => {
+    screenIs(true)
+    questions('mcq', 'mcq')
+    open()
+    await screen.findByText('Question 1')
+    fireEvent.keyDown(document.body, { key: 'h' })
+    expect(panel()).toBeTruthy()
+    await goOn(2)
+    expect(panel()).toBeNull()
+  })
+
+  it('goes from over the question in a narrow window, and is back once there is room', async () => {
+    const resize = screenIs(true)
+    questions('design', 'design')
+    open()
+    await screen.findByText('Question 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Tutor' }))
+    resize(false)
+    expect(panel()).toBeNull()
+    await goOn(2)
+    expect(panel()).toBeNull()
+    resize(true)
+    expect(panel()).toBeTruthy()
+  })
+
+  it('offers H for a hint only where that is what it does', async () => {
+    screenIs(true)
+    routes.push([/\/current$/, () => itemStep(item('short'))])
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tutor' }))
+    expect(screen.getByText(/for a hint/).textContent).toBe('Stuck? Ask a question or press H for a hint. The tutor guides you step by step instead of giving the answer away: working it out is what makes it stick.')
+    cleanup()
+    routes.unshift([/\/current$/, () => itemStep(item('short'), 'diagnostic')]) // it measures you: no hints
+    open()
+    await screen.findByText('What happens?')
+    if (!panel()) fireEvent.click(screen.getByRole('button', { name: 'Tutor' }))
+    expect(screen.getByText(/^Stuck\?/).textContent).toMatch(/^Stuck\? Ask a question\. The tutor guides you/)
   })
 })
 

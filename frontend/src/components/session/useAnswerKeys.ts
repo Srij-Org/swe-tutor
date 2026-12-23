@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { ItemPayload } from '../../api'
 import { typing, usePageKeys } from '../../focus'
+import { LEAVE_ANSWER } from '../ui'
+import type { Ways } from './AnswerBar'
 import type { Draft } from './ItemInputs'
 
 const LETTERS = 'abcde'
@@ -10,17 +12,12 @@ const LETTERS = 'abcde'
  * don't know", N "new to me" and H a hint. In an answer box those are just typing: ⌘↵ leaves the box
  * (⌘1-4 would switch browser tabs, which the page can't stop). Clicks go through `change` too, so the
  * letters know which part you're on. */
-export function useAnswerKeys({ on, item, draft, setDraft, onSure, onDontKnow, onNew, onHint, onLeftBox }: {
+export function useAnswerKeys({ on, item, draft, setDraft, onSure, onDontKnow, onNew, onHint }: Ways & {
   /** Whether the question is there to be answered now (not marked, being marked, or behind something). */
   on: boolean
   item: ItemPayload
   draft: Draft
   setDraft: (d: Draft) => void
-  onSure: (confidence: number) => void
-  onDontKnow: () => void
-  onNew?: () => void
-  onHint?: () => void
-  onLeftBox?: () => void
 }) {
   // A two-part question: the letters pick the answer until there is one, then the reason.
   const [pickingReason, setPickingReason] = useState(() => item.kind === 'two_tier' && draft.choice !== undefined)
@@ -34,7 +31,7 @@ export function useAnswerKeys({ on, item, draft, setDraft, onSure, onDontKnow, o
       if (mod && e.key === 'Enter') {
         e.preventDefault()
         ;(e.target as HTMLElement).blur()
-        onLeftBox?.()
+        window.dispatchEvent(new Event(LEAVE_ANSWER)) // the answer bar lights up (AnswerBar.tsx)
       }
       return
     }

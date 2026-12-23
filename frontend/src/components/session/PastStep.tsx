@@ -121,6 +121,7 @@ export function PastStepView({ data, backLabel, onCurrent }: { data: PastStep; b
       />
       <FeedbackView
         result={full}
+        response={data.response}
         kind={item.kind}
         language={item.language}
         level={item.level}

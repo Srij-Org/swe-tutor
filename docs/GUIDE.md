@@ -133,10 +133,10 @@ differently:
    fix a small bug, change some code or work through a short scenario, instead of just recalling it.
 8. Before a new topic, you may get a quick review of something it builds on that you learned
    recently but haven't been tested on since.
-9. At the end, **Keep going** gives you another 15 minutes of whatever is most useful next. There's
-   always something: if nothing new is ready, a topic goes a level deeper, or reviews come early.
-   After a codebase session it's **Keep going on <the codebase>**: its next batch, without going back
-   to its page (Something else gives you the daily plan instead).
+9. At the end, **Back to Today** (`Enter`) finishes. **Keep going** (`K`) gives you another 15 minutes of
+   whatever is most useful next. There's always something: if nothing new is ready, a topic goes a level
+   deeper, or reviews come early. After a codebase session it's **Keep going on <the codebase>**: its next
+   batch, without going back to its page (Something else gives you the daily plan instead).
 
 **Depth plan** (Plan → Depth and open topics): pick the areas you want to know deeply. They're taken to level 4 or 5;
 everything else stops at level 3 (apply). To stop your learning spreading thin, new topics wait
@@ -163,6 +163,8 @@ you were more sure than right.
 ### When you're stuck
 
 - **Hint** (`H`) opens the tutor, who guides you one step at a time without giving the answer away.
+  The **Tutor** button opens the same panel whenever you like, and it stays the way you leave it: open beside
+  the questions that follow, or closed until you open it again.
 - **I don't know** (`0`) is an honest answer, and better than a guess. If you have a vague idea, a
   hint first is often better still: working the answer out yourself sticks more than reading it.
   Either way you see the answer, and the idea comes back to re-test later in the session and the next day.
@@ -203,6 +205,7 @@ you were more sure than right.
   - **Keyboard shortcuts** lists every key.
 - Code counts as right only when every test passes, including code an agent writes from your spec. If one fails,
   the mark stops at 75% however many pass, and the page says so.
+- What you wrote in code, SQL or the shell is shown beside the model answer, with the lines that differ marked.
 - **Dispute** a mark you think is wrong, and it's checked again. Say where your answer already makes the point: it's
   marked again exactly as you wrote it, so anything new in your note can't earn marks. The new mark counts as if it
   had been given in the first place: a won dispute counts towards learning the level like any right answer.
@@ -216,11 +219,14 @@ you were more sure than right.
 ### Keyboard
 
 `A`-`E` pick an option (on one, the arrow keys move to the next) · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
-`H` hint (on a lesson part: help, then `1`-`8` to pick the kind, `Esc` closes) · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `⌥←` (`Alt+←` on Windows) back a step, to read it again · `?` every shortcut ·
+`H` hint (on a lesson part: help, then `1`-`8` to pick the kind, `Esc` closes) · `Enter` continue (at the end of a session, back to Today; `K` keeps going) · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `⌥←` (`Alt+←` on Windows) back a step, to read it again · `?` every shortcut ·
 `⌘K` (`Ctrl+K` on Windows) jump to any page or topic, starting with the last few you had open · `1`-`7` the pages in
 the rail, in order.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
+
+Lines to put in order can be dragged, or moved by keys: `↑` `↓` go from line to line, `⌥↑` `⌥↓` (`Alt` on Windows)
+move the one you're on, and `⌫` takes it out.
 
 Interview drills take the same keys. Submitting, skipping and ending a session take two presses, so a stray click
 does nothing (nor does a key held down: that counts as one press).
@@ -346,7 +352,7 @@ In Plan, pick up to four areas to know deeply; everything else stops at level 3.
 
 ### Breaks and Keep going
 
-At the end of a session, Keep going gives you another 15 minutes of whatever is most useful next. There’s always something. Stopping is fine too: nothing is lost.
+At the end of a session, Enter finishes and takes you back to Today. Keep going (or K) gives you another 15 minutes of whatever is most useful next: there’s always something. Stopping is fine too: nothing is lost.
 
 *Why it works:* A level that keeps going wrong rests for a couple of days and then comes back with a lesson that explains it another way: a short break often does more than more practice that day.
 

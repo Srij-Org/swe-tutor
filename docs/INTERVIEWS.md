@@ -199,7 +199,7 @@ questions:
 ## Break it down: when you're stuck on a design question
 
 Stuck on a system design question because you can't recall what a section needs (the
-non-functional requirements that sound right, say)? Press **Break it down**, beside Hint. The app
+non-functional requirements that sound right, say)? Press **Break it down**, under the question. The app
 writes 4-6 small questions on the section you're on, each asking for one thing its model answer
 needs: one requirement, one number and why, one table or component. They're asked straight away,
 then the design question comes back with your draft as you left it, so you put the parts together.
