@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { HelpChart as Chart, HelpTrace } from '../../api'
 import { expectAccessible } from '../../test/axe'
-import { HelpChart, TraceStepper } from './HelpVisuals'
+import HelpChart from './HelpChart'
+import { TraceStepper } from './HelpVisuals'
 
 const trace: HelpTrace = {
   title: 'Two appends',

@@ -2,7 +2,12 @@
 // whole file is highlighted at once (so a docstring or template string spanning lines keeps its
 // colour) and the HTML is then cut into lines, closing the spans still open at each line end and
 // reopening them on the next line.
-import hljs from 'highlight.js/lib/common'
+import hljs from 'highlight.js/lib/core'
+import { common } from 'lowlight'
+
+// The languages lessons are coloured with (Markdown.tsx), from the same files: highlight.js's own list of them is a
+// second copy of each.
+for (const [name, language] of Object.entries(common)) hljs.registerLanguage(name, language)
 
 export type CodeSymbol = { name: string; kind: 'function' | 'class'; line: number; depth: number }
 

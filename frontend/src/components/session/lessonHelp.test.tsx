@@ -198,6 +198,15 @@ describe('help on a lesson part', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(3)
   })
 
+  it('draws a chart, whose code comes when there is one to draw', async () => {
+    stored = [card({ id: 7, kind: 'chart', title: 'How it grows', chart: { kind: 'line', x_label: 'n', y_label: 'steps', log_y: false,
+      series: [{ name: 'O(n)', points: [[1, 1], [10, 10]] }], notice: 'Ten times the input, ten times the steps.' } })]
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: /Help me get this \(1\)/ }))
+    expect(await within(helpPanel()).findByRole('img', { name: /steps against n: O\(n\)/ })).toBeTruthy()
+    expect(within(helpPanel()).getByText('Ten times the input, ten times the steps.')).toBeTruthy()
+  })
+
   it('asks the tutor about a card, with the card in the message', async () => {
 
     const { onAsk } = show()

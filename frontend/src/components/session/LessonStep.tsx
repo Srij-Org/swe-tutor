@@ -871,7 +871,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
       ) : (
         <div className="flex justify-center gap-3">
           <BackToToday />
-          <LinkButton to="/map">See your map</LinkButton>
+          {CLOUD ? <LinkButton to="/topics">See your topics</LinkButton> : <LinkButton to="/map">See your map</LinkButton>}
         </div>
       )}
     </div>

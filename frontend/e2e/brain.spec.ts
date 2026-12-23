@@ -52,8 +52,8 @@ async function misplaced(page: Page) {
 }
 
 async function openToday(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('tutor.subject', 'swe')) // not a new device, which asks for everything twice
   await page.goto('/')
+  await expect(page.getByRole('status', { name: 'Starting up' })).toBeAttached()
   await page.keyboard.press('Escape') // no need to see it start up
   await expect(labels(page)).toHaveCount(3)
 }

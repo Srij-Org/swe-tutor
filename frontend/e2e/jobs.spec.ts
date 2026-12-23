@@ -11,7 +11,6 @@ const idea = (id: number) => ({
 })
 
 test('the header takes you to the part of a page a long job is on, and it stays there while what’s above it loads', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('tutor.subject', 'swe')) // not a new device, which asks for everything twice
   let seen = false
   await page.route('**/api/jobs**', (route) => {
     seen ||= route.request().method() === 'POST'

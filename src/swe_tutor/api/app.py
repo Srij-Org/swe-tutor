@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 
 from swe_tutor.api import codebases, content, interviews, jobs, learn, meta, pocket, subjects
 from swe_tutor.capabilities import MacOnly, cloud
@@ -189,6 +190,17 @@ async def lifespan(_app: FastAPI):
 SLOW_PAGE_QUERIES = 60
 
 
+class Assets(StaticFiles):
+    """The app's own files. One that's gone isn't to be kept as missing: a later build may bring it back, and
+    vercel.json has a phone keep whatever it's told about these for a year."""
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as e:
+            raise HTTPException(e.status_code, e.detail, {"Cache-Control": "no-store"}) from e
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Personal Tutor", lifespan=lifespan)
     app.add_middleware(SubjectScope)  # the subject the request is in (scope.py)
@@ -248,7 +260,7 @@ def create_app() -> FastAPI:
 
     dist = get_settings().frontend_dist
     if (dist / "index.html").exists():
-        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+        app.mount("/assets", Assets(directory=dist / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str):

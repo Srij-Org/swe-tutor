@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { send } from '../../api'
 import { subjectHeader } from '../../subjectStore'
 import { IDLE_AFTER_MS, INPUT_EVENTS } from './useActiveTime'
 
@@ -24,7 +25,7 @@ export function useStudyClock(sessionId: number, running: boolean) {
     pending.current = 0
     try {
       // keepalive: a report sent as the page closes still arrives.
-      const res = await fetch(`/api/sessions/${sessionId}/active`, {
+      const res = await send(`/api/sessions/${sessionId}/active`, {
         method: 'POST',
         headers: { ...subjectHeader(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ seconds }),

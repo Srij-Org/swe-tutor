@@ -20,10 +20,25 @@ export function signInAgain() {
 
 type Sending = { headers?: Record<string, string>; signal?: AbortSignal; keepalive?: boolean }
 
+// When this window last changed something in the app, or set about it: what it fetched before may be out of date
+// (queryClient.ts).
+let changed = -Infinity
+export const lastChange = () => changed
+
+/** `fetch`, for a request to the app: it notes when one changes something. */
+export async function send(url: string, how: RequestInit): Promise<Response> {
+  if (how.method !== 'GET') changed = Date.now()
+  try {
+    return await fetch(url, how)
+  } finally {
+    if (how.method !== 'GET') changed = Date.now() // or it may have: a reply that's lost doesn't say
+  }
+}
+
 async function request<T>(method: string, path: string, body?: unknown, { headers: subject = subjectHeader(), ...how }: Sending = {}): Promise<T> {
   // Every request says which subject this device is in (subjectStore.ts): the server answers for it alone.
   const headers = { ...subject, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }
-  const res = await fetch(`/api${path}`, {
+  const res = await send(`/api${path}`, {
     method,
     headers: Object.keys(headers).length ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -66,14 +81,14 @@ function readable(detail: unknown): string | undefined {
  * "Failed to fetch", "Load failed") says so in plain words. */
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) return error.message || 'Something went wrong.'
-  if (error instanceof Error && MISSING_FILE.test(error.message)) return "This part didn't load. Personal Tutor may have been updated while this window was open: reload it to get the new version."
+  if (isMissingFile(error)) return "This part didn't load. Personal Tutor may have been updated while this window was open: reload it to get the new version."
   if (error instanceof TypeError && /fetch|load failed|network/i.test(error.message)) return UNREACHABLE
   if (error instanceof Error) return error.message || 'Something went wrong.'
   return typeof error === 'string' && error ? error : 'Something went wrong.'
 }
 
 /** One of the app's own files, fetched when it's first needed, couldn't be: as Chrome, Firefox, Safari and Vite say it. */
-const MISSING_FILE = /dynamically imported module|importing a module script|preload CSS/i
+export const isMissingFile = (error: unknown) => error instanceof Error && /dynamically imported module|importing a module script|preload CSS/i.test(error.message)
 
 /** The request never reached the app (it isn't running, or the connection is down). */
 export const isUnreachable = (error: unknown) => errorText(error) === UNREACHABLE
@@ -105,7 +120,7 @@ export async function streamChat(
   signal?: AbortSignal,
 ): Promise<{ message_id?: number }> {
   const out: { message_id?: number } = {}
-  const res = await fetch('/api/tutor/chat', {
+  const res = await send('/api/tutor/chat', {
     method: 'POST',
     headers: { ...subjectHeader(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

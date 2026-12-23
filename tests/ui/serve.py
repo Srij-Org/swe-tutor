@@ -1,12 +1,13 @@
 """The app the browser tests drive (`make test-ui`, frontend/e2e/): this checkout's frontend, freshly built, over a
-made-up learner, all in a temp folder that goes when it stops.
+made-up learner, all in a temp folder that goes when it stops. The phone's app runs beside it, over the same learner.
 
 Nothing of yours is read or written: not the database, the data folder, the vault, `.env` or `frontend/dist`. Claude is
-switched off. What was made for the tests (session ids, by name) is at /seed.json.
+switched off. What was made for the tests (session ids, by name, and the phone's port) is at /seed.json.
 """
 
 import importlib.util
 import json
+import logging
 import os
 import signal
 import socket
@@ -19,6 +20,7 @@ from pathlib import Path
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[2]
+PHONE_PASSWORD = "made up for the tests"  # frontend/e2e/phone.spec.ts signs in with it
 COUNT_WORDS = """def count_words(text):
     counts = {{}}
     for w in {}.split():
@@ -27,13 +29,13 @@ COUNT_WORDS = """def count_words(text):
 """
 
 
-def isolate(home: Path) -> None:
+def isolate(home: Path, **other: str) -> None:
     """Move every place the app reads or writes under `home`. Before anything else of the app is imported."""
     os.environ.update({
         "ANTHROPIC_API_KEY": "", "SUPABASE_SESSION_URL": "", "TUTOR_DATABASE_URL": "", "TUTOR_MODE": "local",
         "TUTOR_DATA_DIR": str(home / "data"), "TUTOR_VAULT_DIR": str(home / "vault"),
         "TUTOR_VAULT_GIT_DIR": str(home / "vault.git"), "TUTOR_VAULT_SYNC_ON_START": "false",
-        "TUTOR_FRONTEND_DIST": str(home / "dist"),
+        "TUTOR_FRONTEND_DIST": str(home / "dist"), **other,
     })
     from swe_tutor import config
 
@@ -53,7 +55,8 @@ def seed() -> dict[str, int]:
     from swe_tutor.config import get_settings
     from swe_tutor.db.base import session_scope
     from swe_tutor.db.models import Item, LeetCodeProblem, StudySession
-    from swe_tutor.engine import leetcode
+    from swe_tutor.engine import leetcode, session
+    from swe_tutor.engine.graph import load_graph
 
     now = datetime.now(UTC)
     learned = [{"topic_id": t, "level": 1} for t in ("py-values-types", "net-tcp-udp", "math-vectors")]
@@ -87,8 +90,12 @@ def seed() -> dict[str, int]:
             "order": asking(db.scalars(select(Item).where(Item.kind == "parsons")).first()),
         }
         db.add_all(made.values())
+        for unit in session.pocket_units(db, load_graph(db))[0]:  # what's due that a phone can ask
+            db.add(Item(topic_id=unit.topic_id, level=unit.level, kind="mcq", model="dev-seed", prompt="Which of these is true?",
+                        data={"format": "phone", "choices": ["This one", "Not this one", "Nor this one"], "answer_index": 0,
+                              "explanation": "The first one is.", "reference_answer": "This one"}))
         db.flush()
-        return {name: session.id for name, session in made.items()}
+        return {name: s.id for name, s in made.items()}
 
 
 class Server(uvicorn.Server):
@@ -99,22 +106,47 @@ class Server(uvicorn.Server):
         print(f"ready on port {sockets[0].getsockname()[1]}", flush=True)
 
 
+def build(dist: Path, **env: str) -> subprocess.Popen:
+    return subprocess.Popen(["pnpm", "-C", "frontend", "exec", "vite", "build", "--outDir", str(dist), "--logLevel", "error"],
+                            cwd=ROOT, env={**os.environ, **env})
+
+
+def phone(home: Path, port: int) -> None:
+    """The phone's app (docs/PHONE.md), in a process of its own since its settings are. `port`: an open socket's number."""
+    isolate(home, TUTOR_MODE="cloud", TUTOR_DATABASE_URL=f"sqlite:///{home / 'data/tutor.db'}",
+            TUTOR_DATA_DIR=str(home / "phone"), TUTOR_FRONTEND_DIST=str(home / "phone-dist"), TUTOR_AUTH_USERNAME="me",
+            TUTOR_SESSION_SECRET="made up too")
+    from swe_tutor.api.auth import hash_password
+
+    os.environ["TUTOR_AUTH_PASSWORD_HASH"] = hash_password(PHONE_PASSWORD)
+    from swe_tutor.api.app import app
+
+    logging.disable(logging.WARNING)  # that it can't write questions ahead, with Claude switched off
+    uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[socket.socket(fileno=port)])
+
+
 def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # stopping still clears the temp folder
     with tempfile.TemporaryDirectory(prefix="tutor-ui-") as tmp:
         home = Path(tmp)
         isolate(home)
-        build = subprocess.Popen(["pnpm", "-C", "frontend", "exec", "vite", "build", "--outDir", str(home / "dist"),
-                                  "--logLevel", "error"], cwd=ROOT)
-        made = seed()  # while it builds
-        if build.wait():
+        builds = [build(home / "dist"), build(home / "phone-dist", VITE_TUTOR_MODE="cloud")]
+        made = seed()  # while they build
+        if any([b.wait() for b in builds]):
             sys.exit("the frontend didn't build")
+        for_phone = socket.create_server(("127.0.0.1", 0))  # a request that comes before it's ready waits
+        beside = subprocess.Popen([sys.executable, __file__, tmp, str(for_phone.fileno())], pass_fds=[for_phone.fileno()])
+        made["phone"] = for_phone.getsockname()[1]
         (home / "dist/seed.json").write_text(json.dumps(made), encoding="utf-8")
         from swe_tutor.api.app import create_app
 
         free = socket.create_server(("127.0.0.1", 0))
-        Server(uvicorn.Config(create_app(), log_level="warning")).run(sockets=[free])
+        try:
+            Server(uvicorn.Config(create_app(), log_level="warning")).run(sockets=[free])
+        finally:
+            beside.terminate()
+            beside.wait()
 
 
 if __name__ == "__main__":
-    main()
+    phone(Path(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 1 else main()

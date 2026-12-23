@@ -90,7 +90,8 @@ Ruff checks but `make check` doesn't enforce `ruff format`; keep diffs to the li
 
 `make test-ui` (Playwright in the Chrome on this Mac, under a minute; run it before merging UI work) is for what
 jsdom can't show: the brain, the Graph, real keys and scrolling. Its tests are in `frontend/e2e/`; `tests/ui/serve.py`
-gives them a fresh build over a made-up learner in a temp folder, and makes the sessions they open (`seed`).
+gives them a fresh build over a made-up learner in a temp folder, makes the sessions they open (`seed`), and runs the
+phone's app beside it in its real mode (`seed.phone`, its port).
 
 The default branch is `initial-build` (no `main`); branch from it and open PRs against it.
 CI is local: run `make check`, then open the pull request and merge it as soon as it passes.
@@ -250,6 +251,10 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   opened there is `useKept` (`kept.ts`; a fold is a `Fold`), so Back finds it.
 - A page scrolls in `main` (a panel beside it is `sticky`): one with a scroller of its own loses your place on Back
   and ignores Page Down. A part whose code is loaded when it's shown (`lazy`) goes inside `OnDemand`.
+- Each page is its own download, loaded by its route in `main.tsx` (`lazy={page(…)}`): nothing in `components/` imports a
+  page, or it comes with all of them. A big library (charts, Mermaid, the editor) goes in the file that draws with it.
+- What was fetched in the last 10 s is shown without asking again unless something has changed since (`queryClient.ts`), so
+  a request that changes something goes through `api` or `send` (`api.ts`), which note it, never a bare `fetch`.
 - Something that waits on Claude says so with `Waiting` and is `timed` under the same kind (`waits.ts`). One that takes a
   minute or more is a job instead (`jobs.start`, then `useJob` and `JobNote`; a line in `jobs.ts` `JOB_KINDS`), which carries
   on when you leave: it commits before it asks Claude, and pressing again joins it.

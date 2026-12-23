@@ -41,20 +41,14 @@ const PAGES: [RegExp, (m: RegExpExecArray) => Fetch[]][] = [
   [/^\/more$/, () => [status, settings]],
 ]
 
-// Fetched in the last few seconds: pointing again doesn't fetch again.
-const FRESH_MS = 10_000
-
-/** Fetch what the page at `path` shows first. A promise while anything is being fetched. */
+/** Fetch what the page at `path` shows first, but for what was fetched only just now (queryClient.ts). A promise while
+ * anything is being fetched. */
 export function prefetchPage(path: string): Promise<unknown> | undefined {
   const clean = path.split(/[?#]/)[0]
   for (const [pattern, fetches] of PAGES) {
     const m = pattern.exec(clean)
     if (!m) continue
-    return Promise.all(
-      fetches(m).map(([queryKey, url]) =>
-        queryClient.prefetchQuery({ queryKey, queryFn: () => api.get(url), staleTime: FRESH_MS }),
-      ),
-    )
+    return Promise.all(fetches(m).map(([queryKey, url]) => queryClient.prefetchQuery({ queryKey, queryFn: () => api.get(url) })))
   }
   return undefined
 }
@@ -68,17 +62,18 @@ function internalPath(target: EventTarget | null): string | null {
   return href && href.startsWith('/') && !href.startsWith('//') ? href : null
 }
 
-/** Listen for the pointer resting on (or focus reaching, or a finger touching) a link in the app. */
-export function prefetchOnIntent(): () => void {
+/** Listen for the pointer resting on (or focus reaching, or a finger touching) a link in the app, and `prepare` the
+ * page it leads to. */
+export function prefetchOnIntent(prepare: (path: string) => unknown = prefetchPage): () => void {
   let timer = 0
   const over = (e: Event) => {
     const path = internalPath(e.target)
     window.clearTimeout(timer)
-    if (path) timer = window.setTimeout(() => prefetchPage(path), INTENT_MS)
+    if (path) timer = window.setTimeout(() => prepare(path), INTENT_MS)
   }
   const now = (e: Event) => {
     const path = internalPath(e.target)
-    if (path) prefetchPage(path)
+    if (path) prepare(path)
   }
   document.addEventListener('pointerover', over, { passive: true })
   document.addEventListener('focusin', now)
