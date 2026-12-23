@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type LessonSuggestion } from '../api'
 import { plural } from '../text'
+import { Fold } from './Fold'
 import { useFeatures } from './nav'
 import { Badge, Button, Card, ErrorBox, SectionHeader } from './ui'
 import { WhyLink } from './WhyLink'
@@ -91,14 +92,14 @@ export function LessonSuggestionsCard() {
         ))}
       </ul>
       {studied.length > 0 && (
-        <details className="mt-4 text-sm">
+        <Fold name="studied" className="mt-4 text-sm">
           <summary className="cursor-pointer font-medium">Studied ({studied.length})</summary>
           <ul className="divide-y divide-border">
             {studied.map((s) => (
               <Suggestion key={s.id} s={s} why={s.sources[s.sources.length - 1].why} from />
             ))}
           </ul>
-        </details>
+        </Fold>
       )}
       <AskForLesson />
     </Card>

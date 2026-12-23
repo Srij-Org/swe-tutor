@@ -4,9 +4,9 @@
 import { useMutation } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Map as MapIcon, Play, Target, Timer } from 'lucide-react'
-import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, type CodebaseDetail, type CodebasePatch, type CodebasePrep, type CodebaseTally, type CodebaseTaskType } from '../../api'
+import { useKept } from '../../kept'
 import { plural } from '../../text'
 import { TopUpButton, WRITABLE_TASKS } from './TopUp'
 import { Button, Card, ErrorBox, LevelDots, ProgressBar, SectionHeader, Segmented, Toggle } from '../ui'
@@ -60,7 +60,7 @@ export function PastWorkLink({ r, onLink }: { r: CodebaseDetail; onLink: (applic
 export function InterviewPrep({ r, onPatch, onLink }: { r: CodebaseDetail; onPatch: (body: CodebasePatch) => void; onLink: (applicationId: number) => void }) {
   const navigate = useNavigate()
   const p = r.prep
-  const [minutes, setMinutes] = useState<number>(p.lengths.includes(30) ? 30 : (p.lengths[0] ?? 30))
+  const [minutes, setMinutes] = useKept<number>('prep minutes', p.lengths.includes(30) ? 30 : (p.lengths[0] ?? 30))
   const start = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>(`/codebases/${r.slug}/prep/session`, { minutes }),
@@ -164,11 +164,9 @@ function MockCard({ r }: { r: CodebaseDetail }) {
   const navigate = useNavigate()
   const p = r.prep
   const available = p.task_types.filter((t) => t.questions > 0)
-  const [minutes, setMinutes] = useState<number>(p.mock_lengths.includes(45) ? 45 : (p.mock_lengths[0] ?? 45))
-  const [tasks, setTasks] = useState<CodebaseTaskType[]>(() => {
-    const picked = available.filter((t) => p.tasks.includes(t.id)).map((t) => t.id)
-    return picked.length > 0 ? picked : available.map((t) => t.id)
-  })
+  const [minutes, setMinutes] = useKept<number>('mock minutes', p.mock_lengths.includes(45) ? 45 : (p.mock_lengths[0] ?? 45))
+  const chosen = available.filter((t) => p.tasks.includes(t.id))
+  const [tasks, setTasks] = useKept<CodebaseTaskType[]>('mock tasks', (chosen.length > 0 ? chosen : available).map((t) => t.id))
   const start = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>(`/codebases/${r.slug}/mock`, { minutes, tasks }),

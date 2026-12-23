@@ -67,7 +67,7 @@ export function SubjectSwitcher() {
           role="menu"
           aria-label="Your subjects"
           onKeyDown={onKey}
-          className="absolute top-full left-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] border border-border-strong bg-bg py-1 shadow-card"
+          className="absolute top-full left-0 z-50 mt-1.5 w-max max-w-[min(24rem,calc(100vw-2rem))] min-w-72 border border-border-strong bg-bg py-1 shadow-card"
         >
           {active.map((s) => (
             <button

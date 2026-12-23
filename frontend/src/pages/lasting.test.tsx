@@ -1,6 +1,7 @@
 // "Do your levels last?" on Progress: the first written review of each level, for ones learned since the
 // rules for learning a level got stricter, beside the ones from before.
 import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { ProgressData } from '../api'
 import { shortDay } from '../components/charts'
@@ -13,7 +14,7 @@ const LASTING = {
   aim: 0.7, enough: 40, since: '2026-12-18', before: { right: 0.64, count: 25 }, after: none,
   levels: [level(1, { right: 0.786, count: 14 }), level(2, { right: 0.5, count: 8 }), level(3, { right: 0.333, count: 3 }), level(4), level(5)],
 }
-const show = (lasting: object) => render(<Lasting lasting={{ ...LASTING, ...lasting } as unknown as ProgressData['lasting']} />)
+const show = (lasting: object) => render(<Lasting lasting={{ ...LASTING, ...lasting } as unknown as ProgressData['lasting']} />, { wrapper: MemoryRouter })
 const day = shortDay('2026-12-18')
 
 describe('do your levels last', () => {

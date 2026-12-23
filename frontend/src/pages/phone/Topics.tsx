@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { api, type GraphData } from '../../api'
 import { ErrorBox, LevelDots, Loading } from '../../components/ui'
+import { useKept } from '../../kept'
 
 const STATE_LABEL: Record<string, string> = {
   done: 'At target',
@@ -17,8 +18,8 @@ const STATE_LABEL: Record<string, string> = {
  * Mac's map. Tap one for its page. */
 export function TopicsPage() {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const [query, setQuery] = useState('')
-  const [startedOnly, setStartedOnly] = useState(true)
+  const [query, setQuery] = useKept('typed', '')
+  const [startedOnly, setStartedOnly] = useKept('started', true)
   const tracks = useMemo(() => {
     const data = graph.data
     if (!data) return []

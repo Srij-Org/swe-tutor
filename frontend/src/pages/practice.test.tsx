@@ -2,8 +2,8 @@
 // second row of tabs inside it. Inside each, what you'd act on comes first: the Library shows quick
 // reads or deep dives one at a time (finished ones folded away), and LeetCode's patterns fold.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LeetCodeLock, LeetCodeProblem, LeetCodeSubmission, Resource } from '../api'
 import { expectAccessible } from '../test/axe'
@@ -38,6 +38,11 @@ beforeEach(() => {
   }))
 })
 
+function Back() {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(-1)}>Back</button>
+}
+
 function show(at: string) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -46,6 +51,7 @@ function show(at: string) {
           <Route path="/practice/:tab" element={<PracticePage />} />
           <Route path="/topic/:id" element={<p>Topic page</p>} />
         </Routes>
+        <Back />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -66,6 +72,30 @@ describe('Practice', () => {
     expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Library', 'LeetCode', 'Projects', 'Codebases', 'Labs'])
     expect(within(tabs).getByRole('link', { name: 'LeetCode' }).getAttribute('aria-current')).toBe('page')
     await expectAccessible()
+  })
+
+  it('is found as you left it when you come Back: the patterns you opened, and what the Library showed', async () => {
+    leetcode.problems = [problem('two-sum', 'Arrays', true), problem('course-schedule', 'Graphs', false)]
+    leetcode.locked = { Graphs: { topic_id: 'dsa-graphs', done: 1, total: 2, steps: [{ id: 'dsa-graphs', name: 'Graph search', track: 'Algorithms', needed: 1, edge: 0, ready: true, shelved: false }] } }
+    show('/practice/leetcode')
+    const graphs = async () => (await screen.findByText('Graphs')).closest('details')!
+    fireEvent.click((await graphs()).querySelector('summary')!)
+    fireEvent.click(await screen.findByRole('link', { name: /Graph search/ }))
+    await screen.findByText('Topic page')
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect((await graphs()).open).toBe(true)
+    expect((await screen.findByText('Arrays')).closest('details')!.open).toBe(false)
+    cleanup()
+
+    resources = [resource(1, 'A video', 9, 'todo', 'video'), { ...resource(2, 'An old article', 9), current: false }]
+    show('/practice/library')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Everything' }))
+    fireEvent.click(screen.getByRole('button', { name: 'article' }))
+    fireEvent.click(screen.getByRole('link', { name: 'LeetCode' }))
+    await screen.findByRole('heading', { name: 'LeetCode', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('An old article')).toBeTruthy()
+    expect(screen.queryByText('A video')).toBeNull()
   })
 
   it('keeps the Library to resources, with no tabs of its own', async () => {

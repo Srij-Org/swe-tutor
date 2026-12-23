@@ -3,6 +3,7 @@
 // going best and needing work, each with a next step. On the Mac its first screen replays the brain
 // lighting up (BrainReplay), and the charts follow below it.
 
+import { useKept } from '../kept'
 import { CLOUD } from '../mode'
 import { plural } from '../text'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -237,7 +238,7 @@ function savedHours(): string {
  * at your weekly target, and at hours a week you type. Uses your recent minutes per level. */
 function TrackFinish({ p, names }: { p: ProgressData; names: Map<string, string> }) {
   const f = p.forecast
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useKept<string | null>('finish', null)
   const [typed, setTyped] = useState(savedHours)
   const row = f.tracks.find((t) => t.track_id === (picked ?? f.default_track)) ?? f.tracks[0]
   if (!row) return null
@@ -415,7 +416,7 @@ function GrowthChart({ p }: { p: ProgressData }) {
 function EndLabel({ x, y, index, count, text, dy }: { x?: number; y?: number; index?: number; count: number; text: string; dy: number }) {
   if (index !== count - 1 || x === undefined || y === undefined) return null
   return (
-    <text x={x + 12} y={y + dy} fill="var(--muted)" fontSize={11}>
+    <text x={x + 12} y={y + dy} fill="var(--muted)" fontSize={12}>
       {text}
     </text>
   )
@@ -452,7 +453,7 @@ function AccuracyChart({ p }: { p: ProgressData }) {
                 format={(v, row) => `${v}% of ${plural(Number(row.count), 'question')}`} />}
             />
             <ReferenceLine y={target} stroke="var(--border-strong)" strokeDasharray="4 4"
-              label={{ value: 'right', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
+              label={{ value: 'right', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
             {/* Hotter the more you got right. */}
             <Bar dataKey="value" name="Right first time" maxBarSize={28} isAnimationActive={false}>
               {data.map((w) => (
@@ -545,7 +546,7 @@ export function Lasting({ lasting }: { lasting: ProgressData['lasting'] }) {
                 )}
                 <Bar dataKey="after" name={compare ? 'Since' : 'Right'} fill="var(--accent)" maxBarSize={24} isAnimationActive={false} />
                 <ReferenceLine y={target} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="6 4"
-                  label={{ value: `aim ${target}%`, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 }} />
+                  label={{ value: `aim ${target}%`, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
               </BarChart>
             </ResponsiveContainer>
           </ChartBox>
@@ -609,8 +610,11 @@ function Consistency({ p }: { p: ProgressData }) {
       </div>
       {bw.minutes > 0 && (
         <p className="mt-4 flex items-center gap-2 border-l border-heat-4 bg-surface-2/60 px-3 py-2 text-sm">
-          <Trophy className="h-4 w-4 shrink-0 text-heat-5" /> Best week: <span className="font-medium">{shortDay(bw.week)}</span>, {hours(bw.minutes)} over {bw.days} day
-          {bw.days === 1 ? '' : 's'}, {bw.questions} questions.
+          <Trophy className="h-4 w-4 shrink-0 text-heat-5" />
+          <span>
+            Best week: <span className="font-medium">{shortDay(bw.week)}</span>, {hours(bw.minutes)} over {plural(bw.days, 'day')},{' '}
+            {plural(bw.questions, 'question')}.
+          </span>
         </p>
       )}
     </Card>

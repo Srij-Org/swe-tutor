@@ -15,6 +15,7 @@ import { TopicList } from '../components/map/TopicList'
 import { DecodeTitle, ErrorBox, Loading, PAGE_TITLE, PageError, Segmented } from '../components/ui'
 import { typing, usePageKeys } from '../focus'
 import { useKept } from '../kept'
+import { useTitle } from '../title'
 
 type View = 'brain' | 'graph' | 'list'
 const NAMES: Record<View, string> = { brain: 'Brain', graph: 'Graph', list: 'List' }
@@ -74,11 +75,15 @@ export function MapPage() {
     see(views[(views.indexOf(view) + 1) % views.length])
   })
 
+  // A region of the brain or of the graph is somewhere you've gone into; in the list it's one of those you've opened.
+  const inside = tracks.find((r) => r.id === track)
+  useTitle(view === 'list' ? null : inside?.name, { up: view === views[0] ? '/map' : `/map?view=${view}` })
+
   if (graph.isLoading) return <Loading shape="full" label="Loading the map…" />
   if (!g) return <PageError error={graph.error} onRetry={() => graph.refetch()} />
   const added = g.topics.filter((t) => isNew(t)).length
   const onlyNew = only.includes('new')
-  const here = tracks.some((r) => r.id === track) ? track : null
+  const here = inside?.id ?? null
   const region = (id: string | null) => {
     if (id) setOnly([])
     go({ track: id, topic: null }, true)

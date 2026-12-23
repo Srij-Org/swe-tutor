@@ -243,7 +243,7 @@ export function CatchupPlanCard({ plan, onStart }: { plan: CatchupPlan; onStart:
                   <p className="font-medium">
                     {st.topic}
                     {st.kind === 'new' && (
-                      <span className="ml-2 rounded-md bg-accent px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wide text-accent-fg">
+                      <span className="ml-2 rounded-md bg-accent px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent-fg">
                         new topic
                       </span>
                     )}

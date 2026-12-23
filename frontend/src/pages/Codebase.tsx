@@ -12,6 +12,7 @@ import { useBrainScene } from '../brain/stage'
 import { CodeLink } from '../components/codebase/CodeViewer'
 import { InterviewPrep, PastWorkLink } from '../components/codebase/InterviewPrep'
 import { TopUpButton } from '../components/codebase/TopUp'
+import { Fold } from '../components/Fold'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
 import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
@@ -75,7 +76,6 @@ export function CodebasePage() {
     <div className={PAGE}>
       <PageHeader
         icon={FolderGit2}
-        back={{ to: '/codebases', label: 'codebases' }}
         title={r.name}
         subtitle={r.headline}
         telemetry={
@@ -255,7 +255,7 @@ function Architecture({ r }: { r: CodebaseDetail }) {
               </ul>
             )}
             {(m.deep_dive || m.snippets.length > 0) && (
-              <details className="mt-3 text-sm">
+              <Fold name={`inside ${m.name}`} className="mt-3 text-sm">
                 <summary className="cursor-pointer text-muted">Inside it</summary>
                 <div className="mt-2 space-y-3">
                   {m.deep_dive && <Markdown>{m.deep_dive}</Markdown>}
@@ -266,7 +266,7 @@ function Architecture({ r }: { r: CodebaseDetail }) {
                     </div>
                   ))}
                 </div>
-              </details>
+              </Fold>
             )}
           </Card>
         ))}
@@ -426,14 +426,14 @@ function Commit({ c, url }: { c: CodebaseCommit; url: string | null }) {
           </a>
         )}
         {c.files.length > 0 && (
-          <details className="text-faint">
+          <Fold name={`files ${c.sha}`} className="text-faint">
             <summary className="cursor-pointer">{plural(c.files.length, 'file')}</summary>
             <ul className="mt-1 font-mono">
               {c.files.map((f) => (
                 <li key={f}>{f}</li>
               ))}
             </ul>
-          </details>
+          </Fold>
         )}
       </div>
     </li>

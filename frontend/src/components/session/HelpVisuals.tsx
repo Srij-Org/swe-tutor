@@ -154,7 +154,7 @@ export function HelpChart({ chart }: { chart: Chart }) {
   )
   return (
     <figure className="space-y-2">
-      <p className="text-micro text-muted" aria-hidden>
+      <p className="text-xs text-muted" aria-hidden>
         {chart.y_label}{chart.log_y ? ' (log scale)' : ''} by {chart.x_label}
       </p>
       <ChartBox summary={summary} className="h-48">

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BookMarked, BookOpen, Bot, Check, Code2, Crosshair, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
+import { BookMarked, BookOpen, Bot, Check, ChevronLeft, ChevronRight, Code2, Crosshair, ExternalLink, FastForward, FolderKanban, GitFork, History, Layers, Lock, MessageSquareQuote, NotebookPen, Play, RotateCcw, Route, Search, Sparkles, Target, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useKept } from '../kept'
 import { useTitle } from '../title'
 import { kindLabel } from '../labels'
 import { api, CORRECT_SCORE, PARTLY_SCORE, type LearnerNote, type LevelNeed, type TopicDetail } from '../api'
@@ -39,13 +40,35 @@ export function nextLevelText({ level, shown, ideas, needs }: NonNullable<TopicD
   return [`To learn L${level}:`, done, rest && `${ideas > 0 ? 'Also needs' : 'needs'} a right answer: ${rest}.`].filter(Boolean).join(' ')
 }
 
+/** The topics before and after this one, so you can walk through a track without going back to the Map. */
+function Neighbours({ t }: { t: TopicDetail }) {
+  const { previous, next } = t.in_track
+  const link = 'inline-flex min-w-0 items-center gap-1 transition-colors duration-150 hover:text-text'
+  return (
+    <nav aria-label={`More in ${t.track}`} className="flex h-5 items-center justify-between gap-6 text-compact text-muted">
+      {previous && (
+        <Link to={`/topic/${previous.id}`} className={link}>
+          <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="truncate"><span className="sr-only">Previous:</span> {previous.name}</span>
+        </Link>
+      )}
+      {next && (
+        <Link to={`/topic/${next.id}`} className={clsx(link, 'ml-auto')}>
+          <span className="truncate"><span className="sr-only">Next:</span> {next.name}</span>
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+        </Link>
+      )}
+    </nav>
+  )
+}
+
 export function TopicPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const topic = useQuery({ queryKey: ['topic', id], queryFn: () => api.get<TopicDetail>(`/topics/${id}`) })
-  useTitle(topic.data?.name)
-  const [askOpen, setAskOpen] = useState(false)
+  useTitle(topic.data?.name, { within: topic.data && { to: `/map?track=${topic.data.track_id}`, label: topic.data.track } })
+  const [askOpen, setAskOpen] = useKept('ask', false)
   const tutor = useTutor(id && !CLOUD ? `topic:${id}` : null) // no tutor on the phone
   const study = useMutation({
     meta: { inline: true },
@@ -76,8 +99,8 @@ export function TopicPage() {
     return (
       <div className="space-y-3 p-8">
         <ErrorBox error={topic.error} onRetry={() => topic.refetch()} />
-        <Link to="/map" className="text-sm text-accent underline">
-          Back to the map
+        <Link to={CLOUD ? '/topics' : '/map'} className="text-sm text-accent underline">
+          {CLOUD ? 'All topics' : 'Back to the map'}
         </Link>
       </div>
     )
@@ -90,17 +113,22 @@ export function TopicPage() {
     <div className={CLOUD ? '' : 'flex'}>
       <div className={CLOUD ? '' : 'min-w-0 flex-1'}>
         <div className={CLOUD ? 'py-4' : PAGE_NARROW}>
-          {/* (A tall target on the phone, where it's tapped.) */}
-          <p className={CLOUD ? 'flex min-h-11 items-center' : undefined}>
-            <BackLink to={CLOUD ? '/topics' : '/map'}>{CLOUD ? 'topics' : 'map'}</BackLink>
-          </p>
+          {CLOUD ? (
+            <p className="flex min-h-11 items-center">
+              <BackLink to="/topics">topics</BackLink>
+            </p>
+          ) : (
+            <Neighbours t={t} />
+          )}
           <div className={'mt-3 flex flex-wrap items-start justify-between gap-4'}>
             <div className="flex min-w-0 items-start gap-4">
               <Ring value={t.target ? t.edge / t.target : 0} size={60} stroke={5} tone={complete ? 'good' : 'accent'} label={`Level ${t.edge} of ${t.target}`}>
                 <span className="text-sm font-semibold tabular-nums">L{t.edge}</span>
               </Ring>
               <div className="min-w-0">
-                <p className="eyebrow mb-1 text-muted">{t.track.toLowerCase()}</p>
+                <p className="eyebrow mb-1 text-muted">
+                  {t.track.toLowerCase()} · {t.in_track.nth} of {t.in_track.of}
+                </p>
                 <h1 className={clsx('title-in', PAGE_TITLE)}>{t.name}</h1>
                 <p className="title-in title-in-2 mt-1 max-w-2xl text-muted">{t.summary}</p>
                 {t.added_from && (
@@ -246,7 +274,7 @@ export function TopicPage() {
                 ))}
               </div>
             )}
-            {t.next_level && <p className="mt-2 text-micro text-muted">{nextLevelText(t.next_level)}</p>}
+            {t.next_level && <p className="mt-2 text-xs text-muted">{nextLevelText(t.next_level)}</p>}
           </Card>
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">

@@ -4,10 +4,12 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../../api'
 import { Ambience } from '../../components/Ambience'
 import { Button, Logo } from '../../components/ui'
+import { useTitle } from '../../title'
 
 /** Sign in to the phone's deployment. A plain username + password form, so iCloud Keychain offers
  * to save it and Face ID fills it next time; the cookie then lasts a year on this phone. */
 export function LoginPage() {
+  useTitle('Sign in')
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const qc = useQueryClient()

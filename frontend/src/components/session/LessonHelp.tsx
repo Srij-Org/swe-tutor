@@ -189,7 +189,7 @@ export function PartHelp({
               <HelpCircle className="h-4 w-4" /> Help me get this{cards.length ? ` (${cards.length})` : ''}
               {shortcut && <kbd>H</kbd>}
             </Button>
-            <span className="text-micro text-muted">Select a bit of the part first to ask about just that.</span>
+            <span className="text-xs text-muted">Select a bit of the part first to ask about just that.</span>
           </div>
         )}
       </div>
@@ -248,7 +248,7 @@ export function PartHelp({
                   {shortcut && <kbd>{i + 1}</kbd>}
                   {k.label}
                 </span>
-                {cards.length === 0 && <span className="mt-0.5 block text-micro text-muted">{k.blurb}</span>}
+                {cards.length === 0 && <span className="mt-0.5 block text-xs text-muted">{k.blurb}</span>}
 
               </button>
             ))}

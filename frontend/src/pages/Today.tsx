@@ -351,7 +351,7 @@ export function TodayPage() {
                           {f.track.toLowerCase()} · level {f.level}
                           {f.in_progress && ' · in progress'}{' '}
                           {f.toward_goal && (
-                            <Badge tone="accent" className="px-1.5 py-0 align-middle text-micro">
+                            <Badge tone="accent" className="px-1.5 py-0 align-middle">
                               <Target className="h-3 w-3" /> goal
                             </Badge>
                           )}

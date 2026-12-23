@@ -9,6 +9,7 @@ import { useTitle } from '../title'
 import { api, CORRECT_SCORE, PARTLY_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
 import { useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
+import { Fold } from '../components/Fold'
 import { useStartDrill } from '../components/today/DrillCard'
 import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
 import { localDay, plural } from '../text'
@@ -43,7 +44,6 @@ export function ApplicationPage() {
     <div className={PAGE}>
       <PageHeader
         icon={Briefcase}
-        back={{ to: '/interviews', label: 'interviews' }}
         title={a.company}
         subtitle={`${a.role} · ${PROVENANCE_SOURCE[a.source]}`}
         actions={
@@ -107,10 +107,10 @@ export function ApplicationPage() {
           <Research a={a} />
           {a.job_description.trim() && (
             <Card className="p-5">
-              <details>
+              <Fold name="posting">
                 <summary className="cursor-pointer font-medium">Job description</summary>
                 <p className="mt-3 whitespace-pre-wrap text-sm text-muted">{a.job_description}</p>
-              </details>
+              </Fold>
             </Card>
           )}
         </div>
@@ -224,7 +224,7 @@ function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p
         </ul>
       )}
       {(p.sources ?? []).length > 0 && (
-        <details className="mt-4 text-sm">
+        <Fold name="sources" className="mt-4 text-sm">
           <summary className="cursor-pointer text-muted">Sources ({p.sources!.length})</summary>
           <ul className="mt-2 space-y-1">
             {p.sources!.map((s) => (
@@ -236,7 +236,7 @@ function ProfileEditor({ a, onSave, saving }: { a: ApplicationDetail; onSave: (p
               </li>
             ))}
           </ul>
-        </details>
+        </Fold>
       )}
     </Card>
   )

@@ -7,6 +7,7 @@
   three.js scene need literal colours for both themes when they load, and the logo mark is fixed.
 - Sizes come from the theme: the small end of the type scale is text-micro / text-label /
   text-compact, never text-[Npx], and other arbitrary px values may only become fewer.
+- Text you read is 12px or more. Only tick marks and key labels are smaller.
 
 When a count falls, lower its ceiling here so it can't creep back.
 """
@@ -20,6 +21,7 @@ TAG = re.compile(r"<([A-Za-z][\w.]*)\b")
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}(?![\w-])")
 TEXT_PX = re.compile(r"\btext-\[\d+(?:\.\d+)?px\]")
 ARBITRARY_PX = re.compile(r"-\[-?\d+(?:\.\d+)?px\]")
+DRAWN_TEXT = re.compile(r"\bfontSize\s*[:=]\s*[{\"']?\s*(\d+(?:\.\d+)?)")  # a chart's
 
 MAX_TITLES = 8
 # Components that pass `title` on to the page; theirs is `tip` (a Tip), so `title=` on them is never right.
@@ -32,6 +34,11 @@ HEX_ALLOWED = {
     "components/Ambience.tsx": 1,  # a fallback when a variable can't be read
 }
 MAX_ARBITRARY_PX = 14
+SMALLEST_READ = 12
+# Marks, not text: a symbol's letter in an outline, a tick box's number, the weekdays beside the study calendar.
+TICKS = {"components/codebase/CodeViewer.tsx": 1, "components/session/Catchup.tsx": 1, "pages/Progress.tsx": 1}
+# Folds that are gone when you come Back: what an import just did, and a past review in its dialog.
+PASSING_FOLDS = {"pages/Codebases.tsx": 1, "pages/Interviews.tsx": 1, "pages/Library.tsx": 1}
 
 
 def _sources() -> dict[str, str]:
@@ -98,7 +105,25 @@ def test_colours_are_variables_outside_the_few_that_need_literals():
 
 def test_text_sizes_come_from_the_type_scale():
     offenders = {path: TEXT_PX.findall(text) for path, text in _sources().items() if TEXT_PX.search(text)}
-    assert offenders == {}, "use text-micro (10px), text-label (11px) or text-compact (13px)"
+    assert offenders == {}, "use text-label (12px) or text-compact (13px)"
+
+
+def test_text_you_read_is_at_least_12px():
+    ticks = {path: n for path, text in _sources().items() if (n := text.count("text-micro"))}
+    assert ticks == TICKS, "text-micro (10px) is for tick marks and key labels: use text-xs or text-label"
+    drawn = {path: small for path, text in _sources().items()
+             if (small := [n for n in DRAWN_TEXT.findall(text) if float(n) < SMALLEST_READ])}
+    assert drawn == {"components/charts.tsx": ["11"]}, "only a chart's axis ticks (axisTick) are smaller"
+    css = re.sub(r"/\*.*?\*/", "", (FRONTEND / "index.css").read_text(encoding="utf-8"), flags=re.S)
+    rules = re.findall(r"([^{}]+)\{[^{}]*?\bfont-size: ([\d.]+)rem", css)
+    assert [rule.strip() for rule, rem in rules if float(rem) * 16 < SMALLEST_READ] == ["kbd"], "only a key's label is smaller"
+    scale = re.findall(r"--text-([a-z]+): ([\d.]+)rem", css)
+    assert [name for name, rem in scale if float(rem) * 16 < SMALLEST_READ] == ["micro"]
+
+
+def test_a_pages_folds_are_found_as_you_left_them():
+    found = {path: n for path, text in _sources().items() if path.startswith("pages/") and (n := text.count("<details"))}
+    assert found == PASSING_FOLDS, "use Fold (components/Fold.tsx), which Back finds as it was left"
 
 
 def test_arbitrary_pixel_sizes_only_become_fewer():

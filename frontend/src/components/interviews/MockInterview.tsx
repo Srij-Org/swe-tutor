@@ -4,9 +4,9 @@
 import { useMutation } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Timer } from 'lucide-react'
-import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, ROUND_NAMES, type ApplicationSummary, type InterviewRound } from '../../api'
+import { useKept } from '../../kept'
 import { Button, Card, ErrorBox, SectionHeader, Segmented } from '../ui'
 
 const LENGTHS = [45, 60, 90] // interview_mock.MOCK_LENGTHS
@@ -18,9 +18,9 @@ const ROUND_LABEL: Record<MockRound, string> = { ...ROUND_NAMES, ai: 'AI-allowed
 export function MockInterview({ applications }: { applications: ApplicationSummary[] }) {
   const navigate = useNavigate()
   const ready = applications.filter((a) => a.status === 'active' && a.reviewed && !a.experience)
-  const [appId, setAppId] = useState<number | null>(ready[0]?.id ?? null)
-  const [minutes, setMinutes] = useState(60)
-  const [rounds, setRounds] = useState<MockRound[]>(['knowledge', 'coding'])
+  const [appId, setAppId] = useKept<number | null>('mock application', ready[0]?.id ?? null)
+  const [minutes, setMinutes] = useKept('mock minutes', 60)
+  const [rounds, setRounds] = useKept<MockRound[]>('mock rounds', ['knowledge', 'coding'])
   const start = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<{ session_id: number }>('/interviews/mock', { application_id: appId, minutes, rounds }),

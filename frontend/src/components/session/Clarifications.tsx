@@ -75,7 +75,7 @@ function ClarificationItem({ c }: { c: Clarification }) {
       <summary className="cursor-pointer font-medium">
         <MessageCircleQuestion className="mr-1.5 inline h-4 w-4 text-accent" />
         {c.question}
-        <span className="ml-2 text-micro font-normal text-muted">Kept from the tutor</span>
+        <span className="ml-2 text-xs font-normal text-muted">Kept from the tutor</span>
       </summary>
       <div className="mt-2 space-y-2">
         {editing ? (

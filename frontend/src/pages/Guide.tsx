@@ -1,11 +1,13 @@
 // How to use it well (/guide): each part of the tutor, how to use it, and (folded) why it works. The
 // sections are data (guide/sections.ts); "Why?" links beside features open one here (/guide#<id>).
 import { ChevronRight, Lightbulb } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useLocation } from 'react-router'
+import { Fold } from '../components/Fold'
 import { useFeatures } from '../components/nav'
 import { Card, PAGE_NARROW, PageHeader, Segmented } from '../components/ui'
 import { markGuideSeen, SECTIONS, type GuideSection } from '../guide/sections'
+import { useKept } from '../kept'
 import { useCurrentSubject } from '../subject'
 
 /** The sections for the subject you're in: ones for a style (theory, problems) in a subject of that style, feature ones where it
@@ -21,15 +23,18 @@ export function GuidePage() {
   const { hash } = useLocation()
   const target = decodeURIComponent(hash.slice(1))
   const sections = useGuideSections()
-  const [scope, setScope] = useState<'start' | 'all'>(() => (SECTIONS.find((s) => s.id === target && !s.start) ? 'all' : 'start'))
+  const [scope, setScope] = useKept<'start' | 'all'>('scope', SECTIONS.find((s) => s.id === target && !s.start) ? 'all' : 'start')
+  const [went, setWent] = useKept('went', '')
   const shown = scope === 'start' ? sections.filter((s) => s.start) : sections
 
   useEffect(markGuideSeen, [])
 
-  // A "Why?" link opens its section: scrolled to, with its why unfolded.
+  // A "Why?" link opens its section: scrolled to, with its why unfolded. (Not on coming Back: you'd read on from there.)
   useEffect(() => {
-    if (target) document.getElementById(target)?.scrollIntoView?.({ block: 'start' })
-  }, [target])
+    if (!target || went === target) return
+    document.getElementById(target)?.scrollIntoView?.({ block: 'start' })
+    setWent(target)
+  }, [target, went, setWent])
 
   return (
     <div className={PAGE_NARROW}>
@@ -58,14 +63,14 @@ export function GuidePage() {
                 {s.title}
               </h2>
               <p className="mt-1.5 text-sm">{s.how}</p>
-              <details className="group mt-3 border-t border-border pt-3" open={s.id === target || undefined}>
+              <Fold key={s.id === target ? 'why' : ''} name={s.id} className="group mt-3 border-t border-border pt-3" open={s.id === target}>
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm text-accent">
                   <ChevronRight className="h-4 w-4 transition-transform duration-150 group-open:rotate-90" aria-hidden />
                   Why it works
                 </summary>
                 <p className="mt-2 text-sm text-muted">{s.why}</p>
                 {s.source && <p className="mt-1.5 text-compact text-faint">{s.source}</p>}
-              </details>
+              </Fold>
             </section>
           </Card>
         ))}

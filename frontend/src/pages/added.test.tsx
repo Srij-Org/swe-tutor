@@ -75,7 +75,8 @@ describe('added topics in Plan', () => {
 
 const detail = (extra: Partial<TopicDetail> = {}): TopicDetail => ({
   id: 'sys-roofline', name: 'The roofline model', summary: 'Memory- or compute-bound?', track_id: 'systems',
-  track: 'Computer systems', key_concepts: [], next_level: null, target: 3, edge: 0,
+  track: 'Computer systems', in_track: { nth: 4, of: 12, previous: { id: 'sys-gpus', name: 'GPUs and accelerators' }, next: null },
+  key_concepts: [], next_level: null, target: 3, edge: 0,
   levels: [1, 2, 3, 4, 5].map((level) => ({ level, description: `L${level}`, p: null, status: 'not started', hard_reason: null, inferred: false,
     next_review: null, confirmed: false })),
   prereqs: [{ id: 'sys-gpus', name: 'GPUs and accelerators', required: 2, edge: 0 }],
@@ -109,6 +110,23 @@ describe('a locked topic', () => {
     fireEvent.click(within(organise).getByRole('button', { name: /Make it a goal/ }))
     expect(await screen.findByRole('button', { name: /Your goal/ })).toBeTruthy()
     expect(screen.getByText(/Your goal: daily sessions take these first/)).toBeTruthy()
+  })
+})
+
+describe("a topic's place in its track", () => {
+  it('is said, with a way to the topic before and the one after, so you can walk through the track', async () => {
+    const [first, last] = [{ id: 'sys-cpus', name: 'How a CPU runs code' }, { id: 'sys-gpus', name: 'GPUs and accelerators' }]
+    routes.push([/\/topics\/sys-cpus$/, () => detail({ ...first, in_track: { nth: 1, of: 2, previous: null, next: last } })])
+    routes.push([/\/topics\/sys-gpus$/, () => detail({ ...last, in_track: { nth: 2, of: 2, previous: first, next: null } })])
+    show(<TopicPage />, '/topic/sys-cpus')
+    await screen.findByRole('heading', { name: 'How a CPU runs code' })
+    expect(screen.getByText('computer systems · 1 of 2')).toBeTruthy()
+    const beside = () => within(screen.getByRole('navigation', { name: 'More in Computer systems' }))
+    expect(beside().getAllByRole('link')).toHaveLength(1)
+    fireEvent.click(beside().getByRole('link', { name: 'Next: GPUs and accelerators' }))
+    await screen.findByRole('heading', { name: 'GPUs and accelerators' })
+    expect(screen.getByText('computer systems · 2 of 2')).toBeTruthy()
+    expect(beside().getByRole('link').textContent).toBe('Previous: How a CPU runs code')
   })
 })
 

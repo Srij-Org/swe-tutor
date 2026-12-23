@@ -6,6 +6,7 @@ import { BookOpen, Copy, FolderGit2, FolderInput, Lock } from 'lucide-react'
 import { Link } from 'react-router'
 import { plural } from '../text'
 import { api, type CodebasesList, type CodebaseSummary, type ReadingPath } from '../api'
+import { Fold } from '../components/Fold'
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, useCopy } from '../components/ui'
 
 export type ImportReport = {
@@ -59,14 +60,14 @@ export function CodebasesPage() {
             active.map((c) => <CodebaseRow key={c.slug} c={c} />)
           )}
           {archived.length > 0 && (
-            <details className="pt-2">
+            <Fold name="archived" className="pt-2">
               <summary className="cursor-pointer text-sm text-muted">Archived ({archived.length})</summary>
               <div className="mt-3 space-y-3">
                 {archived.map((c) => (
                   <CodebaseRow key={c.slug} c={c} />
                 ))}
               </div>
-            </details>
+            </Fold>
           )}
         </section>
         <AddCodebase command={commands.add} folder={folder} />
@@ -105,14 +106,14 @@ function ReadingPathSection({ path }: { path: ReadingPath }) {
           ))}
         </ol>
       )}
-      <details className="mt-3">
+      <Fold name="chapters" className="mt-3">
         <summary className="cursor-pointer text-sm text-muted">The other chapters ({path.chapters.length - now.length})</summary>
         <ol className="mt-3 space-y-3">
           {numbered.filter((x) => !now.includes(x)).map(({ ch, n }) => (
             <ChapterCard key={ch.id} ch={ch} n={n} />
           ))}
         </ol>
-      </details>
+      </Fold>
     </section>
   )
 }

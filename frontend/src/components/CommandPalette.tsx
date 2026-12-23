@@ -1,18 +1,20 @@
-// Cmd K: jump to any page or topic by typing a few letters of its name.
+// Cmd K: jump to any page or topic by typing a few letters of its name. It opens on the last few you had open, so
+// Cmd K then Enter goes back to the one before.
 
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeftRight, CornerDownLeft, Crosshair, Play, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { api, type GraphData, type GraphTopic, type Pulse } from '../api'
 import { goalText } from '../customSession'
+import { recentPlaces } from '../recents'
 import { savedLength } from '../sessionLength'
 import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
 import { typing, useDismiss, useFocusTrap, useRestoreFocus, useResults } from '../focus'
 import { islandError } from './Island'
-import { NAV, TAB_PAGES, useFeatures } from './nav'
+import { NAV, placeAt, TAB_PAGES, useFeatures } from './nav'
 import { LevelDots } from './ui'
 
 const STATE_DOT: Record<GraphTopic['state'], string> = {
@@ -23,7 +25,8 @@ const STATE_DOT: Record<GraphTopic['state'], string> = {
   locked: 'border border-dashed border-muted bg-transparent',
 }
 
-const GROUPS = ['Actions', 'Pages', 'Topics'] as const
+const GROUPS = ['Recent', 'Actions', 'Pages', 'Topics'] as const
+const FEW = 5 // recent places, and topics ready to learn, with nothing typed
 const NOTE = 'px-3 py-6 text-center text-sm text-muted'
 
 type Entry = {
@@ -71,6 +74,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (o: 
 
 function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [query, setQuery] = useState('')
   const [starting, setStarting] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
@@ -128,21 +132,30 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
           },
         })),
       ...NAV.filter(shows).map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
-      ...TAB_PAGES.filter(shows).map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: n.hint, icon: n.icon, run: go(n.to) })),
+      ...TAB_PAGES.filter(shows).map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: [n.under?.label, n.hint].filter(Boolean).join(' · '), icon: n.icon, run: go(n.to) })),
     ]
     const tracks = new Map(graph.data?.tracks.map((t) => [t.id, t.name]))
-    for (const t of graph.data?.topics ?? [])
-      all.push({ id: `topic:${t.id}`, group: 'Topics', label: t.name, hint: tracks.get(t.track_id), topic: t, run: go(`/topic/${t.id}`) })
+    const topics: Entry[] = (graph.data?.topics ?? []).map((t) => (
+      { id: `topic:${t.id}`, group: 'Topics', label: t.name, hint: tracks.get(t.track_id), topic: t, run: go(`/topic/${t.id}`) }))
 
     const q = query.trim().toLowerCase()
-    if (!q) return all.filter((e) => e.group !== 'Topics' || e.topic?.state === 'frontier').slice(0, 20)
-    return all
+    if (!q) {
+      const recent = recentPlaces(pathname).flatMap(({ at, name, under }): Entry[] => {
+        const id = /^\/topic\/(.+)/.exec(at.split('?')[0])?.[1]
+        const topic = topics.find((e) => e.topic!.id === id)?.topic
+        if (id && graph.data && !topic) return [] // it's gone
+        const icon = id ? undefined : placeAt(at.split('?')[0]).trail.findLast((step) => step.icon)?.icon
+        return [{ id: `recent:${at}`, group: 'Recent', label: name, hint: under, icon, topic, run: go(at) }]
+      })
+      return [...recent.slice(0, FEW), ...all, ...topics.filter((e) => e.topic!.state === 'frontier').slice(0, FEW)]
+    }
+    return [...all, ...topics]
       .map((e) => ({ e, s: score(e.label, q) ?? (e.hint ? (score(e.hint, q) ?? -Infinity) - 600 : -Infinity) }))
       .filter((x) => x.s > -Infinity)
       .sort((a, b) => GROUPS.indexOf(a.e.group) - GROUPS.indexOf(b.e.group) || b.s - a.s)
       .slice(0, 40)
       .map((x) => x.e)
-  }, [graph.data, today.data, query, navigate, setOpen, shows, subjects, subject?.id, switchTo, starting])
+  }, [graph.data, today.data, query, pathname, navigate, setOpen, shows, subjects, subject?.id, switchTo, starting])
   const results = useResults(entries.length, (i) => entries[i].run())
 
   // No opening animation, and the highlight moves instantly: you open this from the keyboard many

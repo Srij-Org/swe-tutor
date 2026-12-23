@@ -217,7 +217,8 @@ you were more sure than right.
 
 `A`-`E` pick an option (on one, the arrow keys move to the next) · `1`-`4` submit with your confidence · `0` I don't know · `N` new to me (on a question or a lesson part) ·
 `H` hint (on a lesson part: help, then `1`-`8` to pick the kind, `Esc` closes) · `Enter` continue · `⌘↵` (`Ctrl+Enter` on Windows) leave an answer box so those keys work · `⌥←` (`Alt+←` on Windows) back a step, to read it again · `?` every shortcut ·
-`⌘K` (`Ctrl+K` on Windows) jump to any page or topic · `1`-`7` the pages in the rail, in order.
+`⌘K` (`Ctrl+K` on Windows) jump to any page or topic, starting with the last few you had open · `1`-`7` the pages in
+the rail, in order.
 
 On a "which and why" question, `A`-`E` pick the answer and then the reason (`Esc` goes back).
 
@@ -412,6 +413,11 @@ bottom. **Guide** at the top opens [how to use it well](#how-to-use-it-well-and-
 them in that order, and search (`⌘K`) finds any page, tab or topic by name. Each thing you might
 look for lives in one place: your goals in Plan, your spending in Settings, your streak on Today.
 
+The top of the window says where you are, such as Map / Databases and data modelling / Indexes, and
+each step takes you back up. `⌘K` starts with the last few places you had open in this subject, so
+`⌘K` then `Enter` goes back to the one before. Your browser's Back returns to a page as you left it: at
+the same spot, with what you'd typed, chosen and opened.
+
 | Page | What it's for |
 |---|---|
 | **Today** | Start a session, see what's due, your frontier, this week's study and streak, your next LeetCode problem and active project, and the brain of what you know, with links to its hottest part, what's cooling and what's next on the Map |
@@ -429,7 +435,8 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 
 Each topic also has its own page (from the Map or `⌘K`): its levels, your notes, lessons, and
 **Test out** if you think you already know it (two hard questions; get both right and it's marked
-known, up to level 4).
+known, up to level 4). The topics before and after it in its track are at the top, so you can walk
+through a track without going back to the Map.
 
 **Goals.** On a topic's page, **Make it a goal** and daily sessions take the topics on the way to it
 first (reviews carry on as usual). Plan → **Your goals** lists them, how far each is, and
