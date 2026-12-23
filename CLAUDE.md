@@ -222,9 +222,12 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 ## The ember brain (`engine/brain.py` heat, `frontend/src/brain/`)
 
 - three.js loads only where `webglAvailable()` (never in jsdom), so tests see the still fallback.
-  Geometry is pure (`brain/layout.ts`, `folds.ts`, `cortex.ts`, `fibres.ts`) and tested on its own.
+  Geometry is pure (`brain/layout.ts`, `folds.ts`, `cortex.ts`, `fibres.ts`, `fit.ts`) and tested on its own.
 - Pages drive it through `brain/stage.ts`; import `brain/scene` only dynamically (it pulls in
   three.js). A page test mocks `useBrainDrawable` to see its 3D view.
+- A page gives the brain its place by leaving it an empty `BrainRoom` (in its skeleton too), which `fit.ts` fills;
+  one that takes it over calls `claimBrain` in a layout effect, before its data loads (else the brain sets off for the
+  corner). What moves is a tween (`tweens.ts`), whose clock passes only as frames are drawn.
 - What shows and what a click finds are one rule (`brain/marks.ts`): topics on the far side wait until the
   brain is turned, ones not started until their region is pointed at (`scene.reveal`) or a line reaches them.
 - Ember draws it Molten (`crust.ts`), in the obsidian the owner picked; Ash draws Instrument dust. The owner

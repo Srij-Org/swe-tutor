@@ -73,12 +73,11 @@ export function ProgressHub() {
 
 export function ProgressPage() {
   const progress = useQuery({ queryKey: ['progress'], queryFn: () => api.get<ProgressData>('/progress') })
-  const drawable = useBrainDrawable()
-  if (progress.isLoading) return <Loading width={PAGE_WIDE} />
+  const replay = useBrainDrawable() && !CLOUD
+  if (progress.isLoading) return <Loading shape={replay ? 'split' : 'page'} width={PAGE_WIDE} />
   if (progress.error) return <PageError error={progress.error} onRetry={() => progress.refetch()} />
   const p = progress.data!
   const h = p.hero
-  const replay = !CLOUD && drawable
   const tiles = (
     <div className={clsx('stagger grid grid-cols-2 gap-4', replay ? '[&>:last-child]:col-span-2' : 'md:grid-cols-3')}>
       <StatTile icon={GraduationCap} label="Levels learned" value={String(h.learned)} note={`${h.confirmed} confirmed by a spaced review`} />

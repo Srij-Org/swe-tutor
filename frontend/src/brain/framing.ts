@@ -1,37 +1,33 @@
 // Where the brain sits on each page. Kept apart from the scene so pages and tests can use it without
 // loading three.js.
+import type { Room } from './fit'
 import type { Vec3 } from './layout'
 import type { Framing } from './scene'
 
-/** Today (and Progress) on a wide window: brain forward, its front reaching under the column on the right. */
-const TODAY: Framing = { mode: 'side', centreX: 0.36, centreY: 0.53, distance: 4.4 }
-/** Today on a narrow window: centred and dim, behind the plan. */
-const TODAY_NARROW: Framing = { mode: 'side', centreX: 0.5, centreY: 0.42, distance: 5 }
-/** Every other page: a small glyph in the bottom-right corner. */
-const GLYPH: Framing = { mode: 'side', centreX: 0.93, centreY: 0.9, distance: 4.4 }
-/** An interview application's page: larger in the corner, with the topics its interviews ask lit. */
-const APPLICATION: Framing = { mode: 'side', centreX: 0.86, centreY: 0.78, distance: 5.2 }
-/** The Map: the whole window, free to turn. */
-export const ORBIT: Framing = { mode: 'orbit', centreX: 0.5, distance: 5.4 }
-/** A session's end: the brain above the recap, where what you learned ignites. */
-export const IGNITE: Framing = { mode: 'side', centreX: 0.5, centreY: 0.31, distance: 6.4 }
-/** The boot: centre stage while it assembles, then it moves to the page's place. */
-export const BOOT: Framing = { mode: 'side', centreX: 0.5, centreY: 0.5, distance: 4.6 }
-
 /** Side on, the way a brain is drawn, from the left and a little above: its front faces right, toward the content.
- * What a side view is aimed at, and where it is looked at from, `distance` away. */
+ * Which way that is seen from, what it is aimed at, and how wide the brain is for its height, seen so. */
+export const SIDE_FROM: Vec3 = [-1, 0.32, 0.08]
 export const SIDE_LOOK: Vec3 = [0, -0.12, 0.02]
-export function sideEye(distance: number): Vec3 {
-  const from: Vec3 = [-1, 0.32, 0.08]
-  return [0, 1, 2].map((k) => SIDE_LOOK[k] + (from[k] / Math.hypot(...from)) * distance) as Vec3
-}
+export const SIDE_SHAPE = 1.55
 
+/** How long it takes from its place on one page to the next. */
+export const GLIDE_MS = 500
+
+/** From here up the brain stands beside a page's column (Tailwind's `lg`); below, there is only room behind it. */
 export const WIDE = 1024
 
+/** A part of the window, as fractions of it. */
+const part = (W: number, H: number, left: number, top: number, right: number, bottom: number): Room => ({
+  left: W * left, top: H * top, right: W * right, bottom: H * bottom,
+})
+const side = (room: Room): Framing => ({ mode: 'side', room })
+
+/** The boot: centre stage while it assembles, then it moves to the page's place. */
+export const bootFraming = (W: number, H: number): Framing => side(part(W, H, 0.26, 0.18, 0.74, 0.68))
+
 /** The boot, as fractions of its length: when each stage begins, so the checklist's lines (BootSequence)
- * and what the brain does (scene.ts) stay in step. The crust forms with `cortex`, the fibres draw in
- * with `wiring`, the seams light with `recall`. */
-export const BOOT_AT: Record<string, number> = { cortex: 0.04, wiring: 0.24, recall: 0.42, cooling: 0.56 }
+ * and what the brain does (scene.ts) stay in step. The crust forms with `cortex` and the seams light with `recall`. */
+export const BOOT_AT: Record<string, number> = { cortex: 0.04, recall: 0.36, cooling: 0.52 }
 
 /** When each checklist line shows: a stage's line as its stage begins, the rest spread over what's left. */
 export function bootTimes(keys: string[]): number[] {
@@ -44,9 +40,33 @@ export function bootTimes(keys: string[]): number[] {
  * down their second layer draws it back. */
 export const FORWARD = new Set(['/', '/progress'])
 
-/** The brain's framing on `path`, and how strongly it shows there. */
-export function framingFor(path: string, width: number): { framing: Framing; opacity: number } {
-  if (FORWARD.has(path)) return width >= WIDE ? { framing: TODAY, opacity: 1 } : { framing: TODAY_NARROW, opacity: 0.3 }
-  if (/^\/interviews\/\d+$/.test(path) && width >= WIDE) return { framing: APPLICATION, opacity: 0.8 }
-  return { framing: GLYPH, opacity: 0.55 }
+/** The rail's width (Rail.tsx) and the scrollbar's; the width of a page's text (PAGE, components/ui.tsx), which is
+ * centred between them. */
+const RAIL = 176
+const SCROLLBAR = 8
+const TEXT = 976
+/** The brain in a corner keeps this far from the text and the window's edges, and isn't drawn smaller than this. */
+const GAP = 14
+const LEAST = 72
+
+/** The bottom-right corner, right of the page's text (`wide`: of one with charts side by side): the brain about `share`
+ * of the window wide, or as wide as fits there. */
+function corner(W: number, H: number, share: number, wide = false): { room: Room; fits: boolean } {
+  const right = W - SCROLLBAR - GAP
+  const strip = (text: number) => right - GAP - (RAIL + (W - SCROLLBAR - RAIL + text) / 2)
+  const width = Math.max(LEAST, Math.min(W * share, strip(TEXT)))
+  const bottom = H - 20
+  return { room: { left: right - width, top: bottom - width / SIDE_SHAPE, right, bottom }, fits: strip(wide ? TEXT + 128 : TEXT) >= width }
+}
+
+/** The brain's place on `path`, and how strongly it shows there. `room` is the space the page leaves it (BrainRoom), on
+ * the pages that have it forward. */
+export function framingFor(path: string, W: number, H: number, room: Room | null = null): { framing: Framing; opacity: number } {
+  if (FORWARD.has(path) && W < WIDE) return { framing: side(part(W, H, 0.1, 0.13, 0.9, 0.58)), opacity: 0.3 } // dim, behind the column
+  if (FORWARD.has(path) && room) return { framing: side(room), opacity: 1 }
+  // Every other page (and one of those that didn't load): small, in the corner. An application's page: larger, with the
+  // topics its interviews ask lit. The flat graph takes the whole window.
+  const [share, strong] = /^\/interviews\/\d+$/.test(path) ? [0.17, 0.8] : [0.1, 0.55]
+  const { room: at, fits } = corner(W, H, share, path === '/progress/memory')
+  return { framing: side(at), opacity: fits && path !== '/map' ? strong : 0 }
 }

@@ -15,11 +15,13 @@ export function useReplay(brain: BrainData | undefined, history: BrainHistory | 
   const timer = useRef(0)
   const at = pick === null ? last : Math.min(pick, last)
 
+  // From one day to the next the heat eases, but is there before the day after is due.
+  const ms = Math.min(stepMs, 200)
   useEffect(() => {
     if (!scene || !brain || !history || at < 0 || at >= last) return
-    scene.setHeats(heatsOn(brain, history, days[at]))
-    return () => scene.setHeats(heatsOf(brain))
-  }, [scene, brain, history, days, at, last])
+    scene.setHeats(heatsOn(brain, history, days[at]), ms)
+    return () => scene.setHeats(heatsOf(brain), ms)
+  }, [scene, brain, history, days, at, last, ms])
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const stop = useCallback(() => {

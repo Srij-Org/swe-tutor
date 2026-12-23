@@ -590,8 +590,8 @@ in `api.ts`.
     review a diff, prompt, delegate) get a wide workspace with the tutor docked beside; lessons,
     explanations and the rest are read, in a column of about 68 characters a size up, with the
     tutor sliding over when asked for. The end of a session is the brain's moment
-    (`brain/IgniteBrain.tsx`): it gathers above the recap and what you learned ignites in turn,
-    with a soft chime if sound is on. No GPU shader library: the phone's light is a still gradient.
+    (`brain/IgniteBrain.tsx`): it gathers above the recap as it turns to what you learned, which then
+    ignites in turn, with a soft chime if sound is on. No GPU shader library: the phone's light is a still gradient.
     How the app behaves, in shared pieces rather than per page:
     - **Failures are never silent or blank.** A page that throws shows `pages/Crashed.tsx` (inside
       its layout, so the frame and rail stay). A mutation that fails raises an island message
@@ -648,7 +648,8 @@ in `api.ts`.
 
 19. **The ember brain** (`engine/brain.py`, `GET /api/brain`, `frontend/src/brain/`): every topic
     is an ember in a brain drawn behind the Mac's pages, one lobe per track on alternate hemispheres
-    (so neighbours face each other). The brain is one cerebrum (`layout.cerebrum`) at a real brain's
+    (so neighbours face each other); a subject with fewer tracks spreads them over the whole brain
+    (`layout.lobes`), so finishing it lights everything. The brain is one cerebrum (`layout.cerebrum`) at a real brain's
     proportions, about 167 × 140 × 93 mm: an egg from above, widest over the parietal lobes; temporal
     lobes hanging beneath the lateral fissure; the hemispheres parted only by a narrow longitudinal
     fissure, not two separate shapes. In Ember it is drawn **Molten** (`brain/crust.ts`): the cortex as
@@ -665,13 +666,16 @@ in `api.ts`.
     as one colour and capped at orange, so it never goes yellow; anything that overlaps (flames, sparks)
     takes the brightest rather than adding up. Small flames stand on the hottest seams (instanced quads
     at crease points); a few out-of-focus embers drift round it and a faint haze sits behind it.
-    On Today, three callouts (`brain/callouts.ts`: the hottest region, the one with most due for review,
-    the next frontier topic) stand on a line under the brain, each with a leader up to a topic: the best
-    in clear view (`marks.leadTo`), or, when the brain hides them all, a dashed one that stops at the
-    brain's edge. The boot keeps step with its checklist through
+    On Today, three labels (`brain/callouts.ts`: the hottest region, the one with most due for review,
+    the next frontier topic) stand side by side under the brain, or in rows where there isn't the width,
+    each a link to its track on the Map with a leader up to a topic: the best in clear view
+    (`marks.leadTo`), or, when the brain hides them all, a dashed one that stops at the brain's edge.
+    They're placed for where the brain comes to rest, so they hold still while it moves, in the order
+    that crosses no leaders (`calloutSlots`). The boot keeps step with its checklist through
     `framing.BOOT_AT` (crust forms with *cortex*, seams light with
     *recall*); idle, the side view sways slowly and eases still before the 20 s stop; at a session's
-    end a ripple runs out along the seams from each topic learned. In Ash it keeps
+    end the brain turns until what you learned faces you, and a ripple runs out along the seams from
+    each topic as it lights, all within 2.5 s. In Ash it keeps
     the **Instrument** look: pin-point
     dust over the surface, left out of the great fissures so they read as dark lines, and brightest
     where it turns away so the edge shows without an outline. Either way, each topic is a mark on the
@@ -683,12 +687,19 @@ in `api.ts`.
     same ones, so it never picks one you can't see. The phone's still sketch (`BrainSketch`) uses the same
     marks. Its heat is depth times recall:
     `(0.3 + 0.7·edge/5) × mean FSRS retrievability of the levels it's lit by`, so it cools as its
-    reviews fall due and lights again after one; started but unmastered is kindling (0.12),
-    unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
+    reviews fall due and lights again after one (easing there, never a jump); started but unmastered is
+    kindling (0.12), unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
     lobe, so adding one barely moves the rest. One canvas lives for the whole visit (BrainStage in
-    Layout): forward beside Today's plan, a small dim glyph elsewhere; it boots once when the app
-    opens onto Today (a checklist of the real systems, any key skips; it ends by 2.5 s whatever the
-    frame rate, and opening onto another page goes straight in). three.js loads only where WebGL
+    Layout). A page with the brain forward (Today, Progress, and their skeletons) leaves it an empty box,
+    `BrainRoom`, and it's drawn as large as fits there (`fit.fitIn`): enlarged rather than brought nearer,
+    so its shape is the same in a small window and on a big monitor. Elsewhere it's a small dim glyph in
+    the corner, left out where it would touch the text (`framing.framingFor`). From one page to the next
+    it glides in half a second, round itself and never through (`fit.swing`). All that moves is one list
+    of movements (`tweens.ts`) whose clock passes only as frames are drawn, so a page that keeps the
+    window busy as it opens holds the brain up rather than have it skip the way. It boots once when the
+    app opens onto Today: the surface forms, then lights where you know things, beside a checklist of
+    the real systems (1.7 s; any key skips it, the page opens without it if the brain isn't ready in
+    1.5 s, and opening onto another page goes straight in). three.js loads only where WebGL
     works, in either theme (the throwaway lab, `frontend/lab.html` on the dev server, draws it on the
     real curriculum with a made-up learner and no API calls): light added to the charcoal in Ember, colour laid on the paper in Ash
     (`BrainScene.look`: normal blending and an `ASH` shader define, so the marks read as rust and
@@ -703,7 +714,9 @@ in `api.ts`.
     and dims the rest, and a card (the 2D graph's `TopicDetails`, plus recall) docks on the right with a leader to its
     mark, while the brain slides into the part of the window left clear, as near as lets the
     whole chain show there. Regions (tracks, also
-    from `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,
+    from `?track=`) fly to their lobe and list its topics; pointing at one in the list lights that part of
+    the brain with its topics and dims the rest (`scene.spotlight`), and resting there turns the whole
+    brain to it. T switches to the flat ELK graph,
     the only view without WebGL. "Since last week" scrubs the brain back up to
     seven days: `GET /api/brain/history` lists levels learned, lost and forgotten (inferred by the
     diagnostic, then given up: counted by nothing else) by day, and `brain/replay.ts` rebuilds a

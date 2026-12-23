@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { Pause, Play } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { api, type BrainData, type ProgressData } from '../../api'
+import { BrainRoom } from '../../brain/BrainRoom'
 import { daysBefore, edgesOn, type BrainHistory } from '../../brain/replay'
 import { useReplay } from '../../brain/useReplay'
 import { DecodeTitle, ErrorBox, Frame, HERO_TITLE } from '../ui'
@@ -72,9 +73,7 @@ export function BrainReplay({ milestones, children }: { milestones: ProgressData
 
   return (
     <section className="grid min-h-[calc(100dvh-3.5rem)] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:px-10">
-      <div className="relative hidden lg:block">
-        <div className="absolute bottom-2 left-0">{readout}</div>
-      </div>
+      <BrainRoom>{readout}</BrainRoom>
       <div className="flex flex-col justify-center gap-6">
         <header>
           <h1 className={HERO_TITLE}>

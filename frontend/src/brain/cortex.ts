@@ -176,6 +176,7 @@ export type HeatField = {
 }
 
 const NEAR = 40 // a topic warms about ten degrees round itself
+const PLENTY = 216 // with fewer topics than this to cover the brain each warms more of it, so that they still can
 const WIDE = 7 // and, faintly, its whole region
 const NEAR_FLOOR = 0.25 // far from every topic the cortex stays cold
 const WIDE_FLOOR = 2
@@ -207,6 +208,7 @@ export function heatField(topics: { dir: Vec3; side: number }[], width = 96, hei
   const topic: number[] = []
   const warm: number[] = []
   const near: number[] = []
+  const reach = Math.max(10, Math.min(NEAR, (NEAR * topics.length) / PLENTY))
   const w1 = new Float64Array(topics.length)
   const w2 = new Float64Array(topics.length)
   for (let j = 0; j < height; j++)
@@ -217,7 +219,7 @@ export function heatField(topics: { dir: Vec3; side: number }[], width = 96, hei
       let s2 = 0
       topics.forEach((t, n) => {
         const d = t.side === side ? u[0] * t.dir[0] + u[1] * t.dir[1] + u[2] * t.dir[2] : -1
-        s1 += w1[n] = d > 0.5 ? Math.exp(NEAR * (d - 1)) : 0
+        s1 += w1[n] = d > 0.5 ? Math.exp(reach * (d - 1)) : 0
         s2 += w2[n] = d > 0 ? Math.exp(WIDE * (d - 1)) : 0
       })
       for (let n = 0; n < topics.length; n++) {
@@ -236,9 +238,9 @@ export function heatField(topics: { dir: Vec3; side: number }[], width = 96, hei
   return field
 }
 
-/** Write the map for these topic heats into `out` (RGBA bytes: heat, how much of what is known there
- * is cooling, 0, 255). Returns the mean heat over the whole cortex, 0..1. */
-export function fillHeat(field: HeatField, heat: ArrayLike<number>, cooling: ArrayLike<number | boolean>, out: Uint8Array): number {
+/** Write the map for these topic heats into `out` (RGBA bytes: heat, and how much of what is known there
+ * is cooling; blue is the spotlight's, `fillSpot`). Returns the mean heat over the whole cortex, 0..1. */
+export function fillHeat(field: HeatField, heat: ArrayLike<number>, cooling: ArrayLike<number>, out: Uint8Array): number {
   const { width, height, start, topic, warm, near, rowArea } = field
   const full = Math.tanh(GAIN)
   let sum = 0
@@ -252,17 +254,26 @@ export function fillHeat(field: HeatField, heat: ArrayLike<number>, cooling: Arr
       if (!(x > 0)) continue
       h += warm[e] * x
       lit += near[e]
-      if (cooling[topic[e]]) cool += near[e]
+      cool += near[e] * cooling[topic[e]]
     }
     // Quick to warm, slow to saturate: a little learning shows, and more still reads as more.
     const level = Math.min(1, Math.tanh(GAIN * h) / full)
     out[k * 4] = Math.round(255 * level)
     out[k * 4 + 1] = lit > 1e-4 ? Math.round((255 * cool) / lit) : 0
-    out[k * 4 + 2] = 0
-    out[k * 4 + 3] = 255
     const a = rowArea[Math.floor(k / width)]
     sum += level * a
     area += a
   }
   return area ? sum / area : 0
+}
+
+/** How each part of the map is lit with one region brought forward: 1 there, -1 everywhere else (0 all over for none). */
+export function spotOn(field: { width: number; height: number }, inRegion: ((u: Vec3) => boolean) | null): Float32Array {
+  const { width, height } = field
+  return Float32Array.from({ length: width * height }, (_, k) => (inRegion ? (inRegion(texelDir(k % width, Math.floor(k / width), width, height)) ? 1 : -1) : 0))
+}
+
+/** Write that into the map, `t` of the way from one to another. */
+export function fillSpot(from: Float32Array, to: Float32Array, t: number, out: Uint8Array) {
+  for (let k = 0; k < to.length; k++) out[k * 4 + 2] = Math.round(127.5 + 127.5 * (from[k] + (to[k] - from[k]) * t))
 }

@@ -1,8 +1,9 @@
 // Which topics can be seen on the brain, and which one a click means: the nearest you can see, never one the brain hides.
 import { describe, expect, it } from 'vitest'
-import { sideEye } from './framing'
+import { eyeFrom } from './fit'
+import { SIDE_FROM, SIDE_LOOK } from './framing'
 import { cerebrum, cerebrumNormal, place, struck, type BrainTopicRef, type Vec3 } from './layout'
-import { inView, leadTo, nearestMark, waysToSee, type Mark } from './marks'
+import { facing, inView, leadTo, nearestMark, waysToSee, type Mark } from './marks'
 
 const mark = (x: number, y: number, lit = true): Mark => ({ x, y, lit })
 const all = () => true
@@ -56,7 +57,7 @@ describe('what can be seen of the brain', () => {
   })
 
   it('gives a label a topic you can see to end on, or else the brain’s edge below it', () => {
-    const eye = sideEye(4.4) // Today's: from the left, a little above
+    const eye = eyeFrom(SIDE_FROM, SIDE_LOOK) // Today's: from the left, a little above
     const [near, far, farther]: Vec3[] = [unit([-0.9, 0.3, 0.2]), unit([0.9, 0.2, 0.3]), unit([0.8, 0.1, -0.5])]
     expect(leadTo(eye, [near, far])).toEqual({ n: 0, at: cerebrum(near, false) })
     expect(leadTo(eye, [far, near])).toEqual({ n: 1, at: cerebrum(near, false) }) // the best you can see
@@ -94,5 +95,33 @@ describe('what can be seen of the brain', () => {
     }
     expect(straight).toBeGreaterThan(50)
     expect(straight).toBeLessThan(200)
+  })
+})
+
+describe('turning to what you learned', () => {
+  const unit = (v: Vec3): Vec3 => v.map((x) => x / Math.hypot(...v)) as Vec3
+  const spot = (u: Vec3) => ({ at: cerebrum(unit(u), false), out: cerebrumNormal(unit(u)) })
+  const eyeAt = (from: Vec3) => eyeFrom(from, SIDE_LOOK)
+  const turn = (us: Vec3[]) => {
+    const spots = us.map(spot)
+    const eye = eyeAt(facing(spots, SIDE_FROM, eyeAt))
+    return { eye, seen: spots.map(({ at, out }) => inView(eye, at, out, 0.3)) }
+  }
+
+  it('shows topics on the far side as well as the near', () => {
+    expect(turn([[-0.9, 0.3, 0.2]]).seen).toEqual([true])
+    expect(turn([[0.9, 0.3, 0.2]]).seen).toEqual([true])
+    expect(turn([[0.7, 0.4, 0.5], [-0.7, 0.4, 0.5]]).seen).toEqual([true, true]) // either half, from in front
+  })
+
+  it('shows as many as it can when they can’t all be seen at once', () => {
+    const { seen } = turn([[-0.9, 0.1, -0.3], [-0.8, 0.3, 0.1], [-0.9, -0.1, 0.4], [0.95, -0.2, -0.1]])
+    expect(seen).toEqual([true, true, true, false])
+  })
+
+  it('hardly turns when it needn’t, and stays put for nothing', () => {
+    const { eye } = turn([[-0.95, 0.25, 0.1]])
+    expect(eye[0]).toBeLessThan(-3.5) // still from the left
+    expect(facing([], SIDE_FROM, eyeAt)).toEqual(unit(SIDE_FROM))
   })
 })

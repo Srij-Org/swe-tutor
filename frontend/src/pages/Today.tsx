@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Code2, Crosshair, FastForward, FolderKanban, Puzzle, Radar, Target, TrendingUp } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
+import { BrainRoom } from '../brain/BrainRoom'
 import { Markdown } from '../components/Markdown'
 import { useFeatures } from '../components/nav'
 import { SessionReadiness, useWriteAhead } from '../components/Preparation'
@@ -211,13 +212,11 @@ export function TodayPage() {
   return (
     <div>
       {/* The first screen: the brain forward on the left (BrainStage draws it behind the page), the
-          plan on the right, overlapping its front. */}
+          plan on the right. */}
       <section className="grid min-h-[calc(100dvh-3.5rem)] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:px-10">
-        <div className="relative hidden lg:block">
-          <div className="absolute bottom-2 left-0">
-            <BrainCounter b={brain.data} ready={t.frontier.length} />
-          </div>
-        </div>
+        <BrainRoom brain={brain.data} today={t}>
+          <BrainCounter b={brain.data} ready={t.frontier.length} />
+        </BrainRoom>
         <div className="flex flex-col justify-center gap-6">
           <header>
             <p className="eyebrow text-muted">{todayLabel()}</p>

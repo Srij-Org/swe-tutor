@@ -2,7 +2,7 @@
 // what they show, old addresses that still work, warnings raised once as island messages, and the
 // brain moving only where it carries information.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StatusData } from '../api'
@@ -291,6 +291,21 @@ describe('warnings', () => {
     const host = await import('./Island')
     show('/map', fresh.Layout, host.IslandHost)
     await waitFor(() => expect(screen.getByText('No API key. Add one in Settings.')).toBeTruthy())
+  })
+
+  it('wait until the brain has finished starting up in front of the page', async () => {
+    vi.resetModules()
+    status = { ...STATUS, api_key: false }
+    const fresh = await import('./Layout')
+    const host = await import('./Island')
+    const { publishBooting } = await import('../brain/stage')
+    show('/map', fresh.Layout, host.IslandHost)
+    act(() => publishBooting(true))
+    await waitFor(() => expect(urls.some((u) => u.endsWith('/status'))).toBe(true))
+    await act(async () => {}) // the status is in
+    expect(screen.queryByText('No API key. Add one in Settings.')).toBeNull()
+    act(() => publishBooting(false))
+    expect(await screen.findByText('No API key. Add one in Settings.')).toBeTruthy()
   })
 
   it('list what needs attention, worst first only when it is worst', () => {

@@ -1,124 +1,34 @@
 <!doctype html>
-<html lang="en" data-display="unbounded">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ember brain lab</title>
   </head>
-  <body data-comp="a" data-view="today" class="booting">
-    <!-- Throwaway lab: the app's renderer with a made-up learner, to compare the brain's looks. Delete once the look is chosen. -->
+  <body>
+    <!-- The app's brain on its own, with a made-up learner (lab/main.ts). -->
     <canvas id="stage"></canvas>
-    <div id="labels"></div>
-    <header class="top">
-      <div class="wordmark">Personal Tutor</div>
-      <div class="right">
-        <span class="mono" id="clock"></span>
-        <button class="menu-btn" id="menu-btn">Menu</button>
-      </div>
-    </header>
-
-    <main id="today">
-      <div class="frame bare window">
-        <span class="mono tl">cortex · left and right</span>
-        <span class="mono tr" id="win-time"></span>
-      </div>
-      <div class="counter">
-        <div class="big" id="lit"></div>
-        <div class="row mono"><span><b id="cooling"></b> cooling</span><span><b id="frontier-n"></b> ready</span></div>
-        <div class="ramp"></div>
-        <div class="legend mono"><span>ash</span><span>white-hot</span></div>
-      </div>
-      <section class="plan">
-        <span class="mono date" id="date"></span>
-        <h1 class="display">Good evening</h1>
-        <p class="sub" id="sub"></p>
-        <div class="frame launch">
-          <button class="go" id="start">
-            <span class="display">Start session</span>
-            <span class="arrow">↗</span>
-          </button>
-          <div class="meta" id="launch-meta"></div>
-          <div class="chips">
-            <button class="chip">15</button><button class="chip on">30</button><button class="chip">45</button><button class="chip">Full</button>
-            <span class="mono kbd" style="margin-left: auto; align-self: center">enter</span>
-          </div>
-        </div>
-        <div>
-          <div class="section-head"><span>Your frontier</span><span class="mono">ready to start</span></div>
-          <div class="frame frontier"><ul id="frontier"></ul></div>
-        </div>
-        <div>
-          <div class="section-head"><span>This week</span><span class="mono">3h 10m of 5h</span></div>
-          <div class="frame week" id="week"></div>
-        </div>
-      </section>
-    </main>
-
-    <div class="maponly maptitle"><h1 class="display">Map</h1></div>
-    <div class="maponly maphint mono">drag to orbit · scroll to zoom · click a topic · m for menu</div>
-    <div class="frame card" id="card" hidden></div>
-    <div class="tip mono" id="tip" hidden></div>
-
-    <div class="frame complete" id="complete">
-      <span class="mono" style="color: var(--muted)">session complete</span>
-      <h2 class="display">3 levels learned</h2>
-      <div class="learned" id="learned"></div>
-      <div class="stats">
-        <div><b>24</b>questions</div>
-        <div><b>83%</b>right</div>
-        <div><b>31</b>minutes</div>
-      </div>
-    </div>
-
-    <div class="menu" id="menu">
-      <nav>
-        <h3 class="mono">pages</h3>
-        <div class="pages" id="pages"></div>
-      </nav>
-      <div>
-        <h3 class="mono">regions</h3>
-        <div class="regions" id="regions"></div>
-      </div>
-      <div class="status">
-        <h3 class="mono">status</h3>
-        <div class="frame"><span class="mono" style="color: var(--muted)">streak</span><span class="v">12 days</span></div>
-        <div class="frame"><span class="mono" style="color: var(--muted)">this week</span><span class="v">3h 10m <span class="mono" style="color: var(--faint)">of 5h</span></span></div>
-        <div class="frame"><span class="mono" style="color: var(--muted)">spent this month</span><span class="v">$3.20 <span class="mono" style="color: var(--faint)">of $20</span></span></div>
-        <div class="mono" style="color: var(--good)">vault synced · api key set</div>
-      </div>
-    </div>
-
-    <div class="boot" id="boot">
-      <div class="name">SWE TUTOR</div>
-      <span class="mono skip">any key to skip</span>
-      <div class="list mono" id="boot-list"></div>
-      <div class="progress mono"><span id="boot-pct">0%</span><div class="track"><div class="fill" id="boot-fill"></div></div></div>
-    </div>
+    <div class="tip" id="tip" hidden></div>
 
     <aside class="lab" id="lab">
       <button class="fold" id="fold">lab controls · hide</button>
-      <span class="h more">look</span>
-      <div class="seg more" data-group="look">
-        <button data-v="instrument">instrument</button><button data-v="molten">molten</button>
+      <span>place</span>
+      <div data-group="view">
+        <button data-v="today">today</button><button data-v="map">map</button><button data-v="corner">corner</button><button data-v="end">session end</button>
       </div>
-      <span class="h">layers</span>
-      <div class="seg" data-group="layer">
-        <button data-v="licks">flames</button><button data-v="depth">depth</button><button data-v="atmosphere">atmosphere</button>
-      </div>
-      <span class="mono more" id="look-note" style="color: var(--faint)"></span>
-      <span class="h">learned <span id="learned-pct"></span></span>
-      <input type="range" id="learned-level" min="0" max="100" step="1" />
-      <span class="h">view</span>
-      <div class="seg" data-group="view">
-        <button data-v="a" class="on">today A</button><button data-v="b">today B</button><button data-v="c">today C</button><button data-v="map">map</button><button data-v="corner">corner</button><button data-v="complete">session end</button>
-      </div>
-      <span class="h more">memory</span>
-      <div class="seg more"><button id="weeks">let two weeks pass</button><button id="reviews">do the reviews</button></div>
-      <span class="h more">motion</span>
-      <div class="seg more"><button id="reboot">replay boot</button><button id="calm">fewer animations: off</button><span class="mono" id="render" style="color: var(--faint); align-self: center">live</span></div>
-      <span class="h more">theme and cost</span>
-      <div class="seg more"><button id="theme">theme: ember</button><button id="measure">measure a frame</button></div>
-      <span class="mono more" id="cost" style="color: var(--faint)"></span>
+      <span>learned <span id="learned-pct"></span></span>
+      <input type="range" id="learned-level" min="0" max="100" step="1" aria-label="How much is learned" />
+      <span>look</span>
+      <div data-group="look"><button data-v="instrument">instrument</button><button data-v="molten">molten</button></div>
+      <span>layers</span>
+      <div data-group="layer"><button data-v="licks">flames</button><button data-v="depth">depth</button><button data-v="atmosphere">atmosphere</button></div>
+      <span>memory</span>
+      <div><button id="weeks">let two weeks pass</button><button id="reviews">do the reviews</button></div>
+      <span>motion</span>
+      <div><button id="reboot">replay boot</button><button id="calm">fewer animations: off</button><span id="render">live</span></div>
+      <span>theme and cost</span>
+      <div><button id="theme">theme: ember</button><button id="measure">measure a frame</button></div>
+      <span id="cost"></span>
     </aside>
 
     <script type="module" src="/lab/main.ts"></script>

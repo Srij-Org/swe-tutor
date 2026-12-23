@@ -25,9 +25,9 @@ describe('Today’s callouts', () => {
 
   it('points at the hottest region, the one most due elsewhere, and what comes next', () => {
     expect(pickCallouts(b, { frontier: [next('ds3')] })).toEqual([
-      { kind: 'hot', topics: ['py1', 'py2'], label: 'PYTHON', detail: 'hottest · 2/2 lit' },
-      { kind: 'cooling', topics: ['ds1', 'ds2'], label: 'DSA', detail: 'cooling · 2 topics due' },
-      { kind: 'next', topics: ['ds3'], label: 'Next ds3', detail: 'next · ready to start' },
+      { kind: 'hot', track: 'python', topics: ['py1', 'py2'], label: 'PYTHON', detail: 'hottest · 2/2 lit' },
+      { kind: 'cooling', track: 'dsa', topics: ['ds1', 'ds2'], label: 'DSA', detail: 'cooling · 2 topics due' },
+      { kind: 'next', track: 'dsa', topics: ['ds3'], label: 'Next ds3', detail: 'next · ready to start' },
     ])
   })
 
@@ -62,18 +62,43 @@ describe('Today’s callouts', () => {
   })
 })
 
-describe('where the callouts stand', () => {
-  it('are numbered 01, 02, 03 from left to right, whatever kind each is', () => {
-    // The third callout points furthest left, the first in the middle.
-    const { xs, rank } = calloutSlots([500, 700, 200], 1440)
-    expect(rank).toEqual([1, 2, 0])
-    const byPlace = [0, 1, 2].sort((a, b) => xs[a] - xs[b])
-    expect(byPlace.map((i) => rank[i])).toEqual([0, 1, 2])
+describe('where the labels stand', () => {
+  const at = (...xs: number[]) => xs.map((x, i) => ({ x, y: 100 + 60 * i }))
+
+  it('is under what each points at, in the same order from left to right', () => {
+    // The third points furthest left, the first in the middle.
+    const { xs, order } = calloutSlots(at(500, 760, 200), 1000, 500)!
+    expect(order).toEqual([2, 0, 1])
+    expect(xs).toEqual([500 - 24, 760 - 24, 200 - 24])
   })
-  it('keeps each a slot apart and clear of the plan column', () => {
-    const { xs } = calloutSlots([400, 410, 420], 1440)
-    const sorted = [...xs].sort((a, b) => a - b)
-    expect(sorted[1] - sorted[0]).toBeGreaterThanOrEqual(210)
-    expect(sorted[2] + 210).toBeLessThanOrEqual(1440 * 0.6)
+
+  it('never overlaps, and never runs past either end', () => {
+    for (const width of [520, 640, 700, 1100])
+      for (const points of [at(5, 8, 11), at(width, width - 4, width - 9), at(300, 310, 320), at(0, width, width / 2)]) {
+        const { xs, slot } = calloutSlots(points, width, 500)!
+        const sorted = xs.toSorted((a, b) => a - b)
+        expect(sorted[0]).toBeGreaterThanOrEqual(0)
+        expect(sorted[1] - sorted[0]).toBeGreaterThanOrEqual(slot - 1e-6)
+        expect(sorted[2] - sorted[1]).toBeGreaterThanOrEqual(slot - 1e-6)
+        expect(sorted[2] + slot).toBeLessThanOrEqual(width + 1e-6)
+        expect(slot).toBeGreaterThanOrEqual(168)
+      }
+  })
+
+  it('crosses no lines, even to topics close together at different heights', () => {
+    // By where they are from left to right alone, the second line would run through the third's topic.
+    const points = [{ x: 300, y: 60 }, { x: 410, y: 80 }, { x: 420, y: 420 }]
+    const base = 500
+    const { xs } = calloutSlots(points, 700, base)!
+    const x = (i: number, y: number) => points[i].x + ((xs[i] - points[i].x) * (y - points[i].y)) / (base - points[i].y)
+    for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+      const y = Math.max(points[i].y, points[j].y)
+      expect(Math.sign(x(i, y) - x(j, y))).toBe(Math.sign(xs[i] - xs[j]))
+    }
+  })
+
+  it('is in rows instead where they don’t fit side by side', () => {
+    expect(calloutSlots(at(100, 200, 300), 400, 500)).toBeNull()
+    expect(calloutSlots(at(100, 200), 400, 500)).not.toBeNull()
   })
 })

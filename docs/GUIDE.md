@@ -334,7 +334,7 @@ Work problems on paper first, then type the answer: a number, an expression or y
 
 ### The Map and the brain
 
-The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn. Point at a region to see its topics you haven’t started, and at a topic to see what it needs and what it opens up; click it to see what’s missing before you can start it. T switches to a flat graph.
+The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn. Point at a region, on the brain or in the list beside it, to see its topics you haven’t started, and at a topic to see what it needs and what it opens up; click it to see what’s missing before you can start it. T switches to a flat graph. The labels under the brain on Today open the part of the Map they’re about.
 
 *Why it works:* Seeing how ideas build on one another helps you know why you’re learning something now, and what it opens next.
 
@@ -414,7 +414,7 @@ look for lives in one place: your goals in Plan, your spending in Settings, your
 
 | Page | What it's for |
 |---|---|
-| **Today** | Start a session, see what's due, your frontier, this week's study and streak, your next LeetCode problem and active project, and the brain of what you know |
+| **Today** | Start a session, see what's due, your frontier, this week's study and streak, your next LeetCode problem and active project, and the brain of what you know, with links to its hottest part, what's cooling and what's next on the Map |
 | **Map** | Every topic and what it needs. The 3D brain lights up what you know; `T` switches to a flat graph. Click a topic to see what's missing before you can start it |
 | **Practice → Library** | Videos and articles the tutor found for topics you're studying: **Quick** (15 minutes or less) or **Deep dives**, one switch apart, with what you've finished folded away. Mark one done and you get a few questions on it later |
 | **Practice → LeetCode** | The problems due to re-solve from scratch and what to try next, then every pattern as one row you open to see its problems (Easy ones open first, harder ones as you go deeper); a locked pattern lists the topics still to learn before it opens, each linked to its page, with how far along you are and a **Study these** button; **Past reviews** on a solved problem shows every solution you've pasted, with its score, review and code |
