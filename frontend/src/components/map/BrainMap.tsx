@@ -11,16 +11,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { typing, usePageKeys } from '../../focus'
 import clsx from 'clsx'
-import { Pause, Play, Search, Sparkles } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Pause, Play } from 'lucide-react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, isNew, type BrainData, type GraphData } from '../../api'
-import { sharedRegion } from '../../brain/regions'
 import { daysBefore, since, type BrainHistory } from '../../brain/replay'
-import { useBrainScene, useLightTheme } from '../../brain/stage'
+import { useBrainFree, useBrainScene, useLightTheme } from '../../brain/stage'
 import { useReplay } from '../../brain/useReplay'
-import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, PAGE_TITLE, ProgressBar } from '../ui'
-import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
+import { Frame, HEAT_RAMP, LevelDots, ProgressBar } from '../ui'
+import { useDoubleClick } from './doubleClick'
+import { detailsOf, Glyph, TopicDetails, topicLinks, type TrackTopics } from './TopicDetails'
 
 /** The topic card's width (w-96), and the gap kept between it and the brain. */
 const CARD_PX = 384
@@ -28,22 +28,30 @@ const CARD_GAP = 48
 /** How long to rest on a region in the list before the brain turns to it (sweeping down the list doesn't spin it). */
 const TURN_AFTER_MS = 300
 
-const CHIP = 'inline-flex h-8 items-center gap-2 border px-2.5 text-compact transition-colors duration-150'
-
 export function BrainMap({
   g,
+  regions,
   track,
   onRegion,
-  view,
+  topic: selected,
+  onPick,
+  onlyNew,
+  setOnlyNew,
 }: {
   g: GraphData
-  /** The region (track) in view, from the URL. */
+  regions: TrackTopics[]
+  /** The region (track) in view. */
   track: string | null
   onRegion: (id: string | null) => void
-  /** The 3D / 2D switch. */
-  view: ReactNode
+  /** The topic picked. */
+  topic: string | null
+  onPick: (id: string | null) => void
+  /** Showing what was added lately. */
+  onlyNew: boolean
+  setOnlyNew: (on: boolean) => void
 }) {
   const scene = useBrainScene()
+  const free = useBrainFree()
   const light = useLightTheme() // Ash draws the brain as dust, without seams
   const navigate = useNavigate()
   const brain = useQuery({
@@ -57,10 +65,8 @@ export function BrainMap({
     staleTime: 60_000,
   })
   const links = useMemo(() => topicLinks(g), [g])
-  const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [pointed, setPointed] = useState<string | null>(null) // a region, in the list
-  const [onlyNew, setOnlyNew] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const tag = useRef<HTMLDivElement>(null)
@@ -68,20 +74,6 @@ export function BrainMap({
   const lead = useRef<SVGSVGElement>(null)
 
   const fresh = useMemo(() => g.topics.filter((t) => isNew(t)).sort((a, b) => (b.added_on ?? '').localeCompare(a.added_on ?? '')), [g])
-  const regions = useMemo(
-    () =>
-      [...g.tracks]
-        .sort((a, b) => a.order - b.order)
-        .map((r) => {
-          const mine = g.topics.filter((t) => t.track_id === r.id).sort((a, b) => a.order - b.order)
-          return {
-            ...r,
-            topics: mine,
-            lit: mine.filter((t) => t.edge > 0).length,
-          }
-        }),
-    [g],
-  )
   const region = regions.find((r) => r.id === track) ?? null
 
   // What's lit up: a picked topic's chain, else the region pointed at in the list, what was added recently, or the
@@ -131,12 +123,10 @@ export function BrainMap({
 
   // A picked topic's card docks on the right, and the brain flies to the part of the window left
   // clear (right of the regions, left of the card), far enough out to show the topic's whole chain.
-  const pick = useCallback(
+  const fly = useCallback(
     (id: string) => {
-      setSelected(id)
-      const box = root.current?.getBoundingClientRect()
+      const box = root.current!.getBoundingClientRect()
       const nav = regionsNav.current?.getBoundingClientRect()
-      if (!box) return scene?.flyTo(id)
       scene?.flyTo(id, {
         left: nav?.width ? nav.right - box.left + 16 : 0,
         right: Math.min(CARD_PX + CARD_GAP, box.width / 2),
@@ -144,20 +134,18 @@ export function BrainMap({
     },
     [scene],
   )
+  useEffect(() => {
+    if (free && selected) fly(selected)
+  }, [free, selected, fly])
   const wasPicked = useRef(false)
   useEffect(() => {
     if (wasPicked.current && !selected) scene?.recentre()
     wasPicked.current = !!selected
   }, [scene, selected])
-  const chooseRegion = (id: string) => {
-    setSelected(null)
-    setOnlyNew(false)
-    onRegion(id === track ? null : id)
-  }
   // Esc steps back out: from a topic to its region (or the whole brain), then out of the region.
   const back = () => {
     if (selected) {
-      setSelected(null)
+      onPick(null)
       if (track) scene?.flyToLobe(track)
       else scene?.home()
     } else if (onlyNew) setOnlyNew(false)
@@ -170,13 +158,18 @@ export function BrainMap({
 
   // The brain under the pointer: a click picks a topic (a drag turns the brain), a double-click
   // opens it, and resting on one names it. Pointing at a region shows what isn't started in it. Picking
-  // flies the brain to the topic, so by the second click of a double-click something else is under the
-  // pointer: what opens is what the first one picked.
+  // flies the brain to the topic, so what a double-click opens is what its first click picked (doubleClick.ts).
+  const clicked = useDoubleClick((id) => navigate(`/topic/${id}`))
+  const pickAt = useEffectEvent((e: MouseEvent) => {
+    const id = scene!.pick(e.clientX, e.clientY)
+    if (id) clicked(id, e)
+    if (id && id === selected) fly(id) // (you'd turned away from it)
+    else onPick(id)
+  })
   useEffect(() => {
     if (!scene) return
     const el = scene.renderer.domElement
     let down: { x: number; y: number } | null = null
-    let picked: string | null = null
     const turned = (e: MouseEvent) => !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5
     const clear = () => {
       setHovered(null)
@@ -190,10 +183,7 @@ export function BrainMap({
       el.style.cursor = ''
     }
     const onClick = (e: MouseEvent) => {
-      if (e.detail > 1 || turned(e)) return
-      picked = scene.pick(e.clientX, e.clientY)
-      if (picked) pick(picked)
-      else setSelected(null)
+      if (e.detail < 2 && !turned(e)) pickAt(e)
     }
     const onMove = (e: PointerEvent) => {
       if (e.buttons) {
@@ -207,25 +197,20 @@ export function BrainMap({
       const r = root.current?.getBoundingClientRect()
       if (tag.current && r) tag.current.style.transform = `translate(${e.clientX - r.left + 14}px, ${e.clientY - r.top + 16}px)`
     }
-    const onOpen = () => {
-      if (picked) navigate(`/topic/${picked}`)
-    }
     el.addEventListener('pointerdown', onDown)
     el.addEventListener('pointerup', onUp)
     el.addEventListener('click', onClick)
     el.addEventListener('pointermove', onMove)
     el.addEventListener('pointerleave', clear)
-    el.addEventListener('dblclick', onOpen)
     return () => {
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointerup', onUp)
       el.removeEventListener('click', onClick)
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerleave', clear)
-      el.removeEventListener('dblclick', onOpen)
       el.style.cursor = ''
     }
-  }, [scene, pick, navigate])
+  }, [scene])
 
   // A ring round the picked ember and a leader across to its card, following it as the brain turns (faint
   // while it's out of sight).
@@ -251,26 +236,23 @@ export function BrainMap({
     return scene.addFrameListener(place)
   }, [scene, selected])
 
-  const lit = g.topics.filter((t) => t.edge > 0).length
   const shown = hovered ? links.byId.get(hovered) : undefined
   const heat = selected ? brain.data?.topics.find((t) => t.id === selected) : undefined
   const list = onlyNew ? { title: 'Recently added', topics: fresh } : region ? { title: region.name, topics: region.topics } : null
 
   return (
-    <div ref={root} className="relative h-full overflow-hidden">
-      {/* Shade under the panels at the edges, so their text reads over the embers. */}
+    <div ref={root} className="absolute inset-0">
+      {/* Shade under the panels at the edges, so their text reads over the embers: more of it once you've gone in to a
+          region or a topic, when the brain and its lines run on behind the list. */}
       <div aria-hidden className="absolute inset-y-0 left-0 w-80 bg-gradient-to-r from-bg/80 to-transparent max-lg:hidden" />
+      <div
+        aria-hidden
+        className={clsx(
+          'absolute inset-y-0 left-0 w-80 bg-gradient-to-r from-bg/90 from-70% to-transparent transition-opacity duration-500 max-lg:hidden',
+          whole && 'opacity-0',
+        )}
+      />
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-bg/80 to-transparent" />
-      <div className="pointer-events-auto absolute top-6 left-6">
-        <h1 className={PAGE_TITLE}>
-          <DecodeTitle text="Map" />
-        </h1>
-        <p className="mt-1.5 font-mono text-xs text-muted">
-          {/* (Regions are the brain's lobes: a track sharing one, such as interview technique, isn't another.) */}
-          <span className="text-text">{lit}</span> of {g.topics.length} topics lit, in {g.tracks.filter((t) => !sharedRegion(t.id)).length} regions
-        </p>
-      </div>
-
       {/* The region list and the legend share one column: the list takes what height is left and scrolls, so on a
           short window (or with many tracks) it never runs into the legend. */}
       <div className="pointer-events-none absolute top-28 bottom-6 left-6 flex w-56 flex-col gap-6 max-lg:hidden">
@@ -282,7 +264,7 @@ export function BrainMap({
                 <button
                   type="button"
                   aria-pressed={r.id === track}
-                  onClick={() => chooseRegion(r.id)}
+                  onClick={() => onRegion(r.id === track ? null : r.id)}
                   onPointerEnter={() => setPointed(r.id)}
                   onPointerLeave={() => setPointed(null)}
                   onFocus={() => setPointed(r.id)}
@@ -339,40 +321,6 @@ export function BrainMap({
         </div>
       </div>
 
-      <div className="pointer-events-auto absolute top-6 right-6 flex flex-wrap items-center justify-end gap-2 max-lg:top-24 max-lg:left-6 max-lg:justify-start">
-        <MapSearch g={g} onPick={pick} />
-        {/* Below lg the region list folds away: the same choice as a menu, so it never needs a click on the brain. */}
-        <label className="lg:hidden">
-          <span className="sr-only">Region</span>
-          <select
-            value={track ?? ''}
-            onChange={(e) => (e.target.value ? chooseRegion(e.target.value) : onRegion(null))}
-            className="field h-8 bg-bg/85 px-2 text-sm"
-          >
-            <option value="">All regions</option>
-            {regions.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} ({r.lit}/{r.topics.length})
-              </option>
-            ))}
-          </select>
-        </label>
-        {fresh.length > 0 && (
-          <button
-            type="button"
-            aria-pressed={onlyNew}
-            onClick={() => {
-              setSelected(null)
-              setOnlyNew(!onlyNew)
-            }}
-            className={clsx(CHIP, onlyNew ? 'border-accent text-text' : 'border-border bg-bg/85 text-muted hover:text-text')}
-          >
-            <Sparkles className="h-4 w-4" /> Recently added {fresh.length}
-          </button>
-        )}
-        {view}
-      </div>
-
       {list && !selected && (
         <Frame className="pointer-events-auto absolute top-20 right-6 w-80 !p-0 max-lg:top-40">
           <div className="max-h-[calc(100vh-17rem)] overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] p-4">
@@ -391,7 +339,7 @@ export function BrainMap({
                 <li key={t.id}>
                   <button
                     type="button"
-                    onClick={() => pick(t.id)}
+                    onClick={() => onPick(t.id)}
                     className="flex w-full items-center gap-2 px-1 py-1 text-left transition-colors hover:bg-surface-2"
                   >
                     <Glyph state={t.state} className="h-3.5 w-3.5" />
@@ -411,8 +359,8 @@ export function BrainMap({
             <div className="max-h-[calc(100vh-15rem)] overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] p-5">
               <TopicDetails
                 {...detailsOf(g, links, selected)}
-                onPick={pick}
-                onClose={() => setSelected(null)}
+                onPick={onPick}
+                onClose={() => onPick(null)}
                 extra={
                   heat && heat.edge > 0 ? (
                     <p className="mt-2 font-mono text-xs text-muted">
@@ -457,7 +405,7 @@ export function BrainMap({
           ['click', 'topic card'],
           ['double-click', 'open topic'],
           ['/', 'find'],
-          ['t', 'flat graph'],
+          ['t', 'graph and list'],
           ['esc', 'back out'],
         ].map(([k, v]) => (
           <div key={k} className="contents">
@@ -466,74 +414,6 @@ export function BrainMap({
           </div>
         ))}
       </dl>
-    </div>
-  )
-}
-
-/** Find a topic by name (/ to focus); choosing one flies to it. */
-function MapSearch({ g, onPick }: { g: GraphData; onPick: (id: string) => void }) {
-  const [q, setQ] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  const s = q.trim().toLowerCase()
-  const matches = s ? g.topics.filter((t) => t.name.toLowerCase().includes(s)).slice(0, 8) : []
-  usePageKeys((e) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || typing(e.target)) return
-    e.preventDefault()
-    input.current?.focus()
-  })
-  // The result the arrow keys are on (Enter flies to it); back to the first whenever what you typed changes.
-  const [at, setAt] = useState(0)
-  useEffect(() => setAt(0), [q])
-  const choose = (id: string) => {
-    setQ('')
-    input.current?.blur()
-    onPick(id)
-  }
-  return (
-    <div className="relative">
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted" />
-      <input
-        ref={input}
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            if (matches.length) setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length)
-          }
-          if (e.key === 'Enter' && matches.length) choose((matches[at] ?? matches[0]).id)
-          if (e.key === 'Escape') {
-            setQ('')
-            e.currentTarget.blur()
-          }
-        }}
-        placeholder="Find a topic"
-        aria-label="Find a topic in the brain"
-        role="combobox"
-        aria-expanded={matches.length > 0}
-        aria-controls="map-search-results"
-        aria-activedescendant={matches[at] ? `map-search-${matches[at].id}` : undefined}
-        className="field h-8 w-56 bg-bg/85 pr-7 pl-8 text-sm"
-      />
-      <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">/</kbd>
-      {matches.length > 0 && (
-        <ul id="map-search-results" role="listbox" aria-label="Topics found" className="absolute right-0 z-30 mt-1 w-72 border border-border bg-surface">
-          {matches.map((t, i) => (
-            <li key={t.id} id={`map-search-${t.id}`} role="option" aria-selected={i === at}>
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => choose(t.id)}
-                onMouseEnter={() => setAt(i)}
-                className={clsx('flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm', i === at && 'bg-surface-2')}
-              >
-                <Glyph state={t.state} className="h-3.5 w-3.5" /> <span className="truncate">{t.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   )
 }

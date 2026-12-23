@@ -21,7 +21,7 @@ HEX = re.compile(r"#[0-9a-fA-F]{3,8}(?![\w-])")
 TEXT_PX = re.compile(r"\btext-\[\d+(?:\.\d+)?px\]")
 ARBITRARY_PX = re.compile(r"-\[-?\d+(?:\.\d+)?px\]")
 
-MAX_TITLES = 10
+MAX_TITLES = 8
 # Components that pass `title` on to the page; theirs is `tip` (a Tip), so `title=` on them is never right.
 TITLE_PASSING = {"Button", "LinkButton"}
 HEX_ALLOWED = {
@@ -31,7 +31,7 @@ HEX_ALLOWED = {
     "components/ui.tsx": 2,  # the logo mark's gradient
     "components/Ambience.tsx": 1,  # a fallback when a variable can't be read
 }
-MAX_ARBITRARY_PX = 21
+MAX_ARBITRARY_PX = 14
 
 
 def _sources() -> dict[str, str]:

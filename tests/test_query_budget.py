@@ -33,6 +33,7 @@ BUDGETS = {
     "/api/lesson-suggestions": 8,  # load_graph, levels known, and the suggestions
     "/api/curriculum/added": 2,  # which added topics are in use, in one query however many there are
     "/api/brain": 10,
+    "/api/frontier": 16,  # Today's list of what's next (goals, applications, levels resting), for the Map's graph
     "/api/brain/history": 4,
     "/api/subjects": 5,  # subjects, settings (active, weights), topic counts, tracks
     "/api/interviews": 5,

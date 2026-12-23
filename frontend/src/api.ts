@@ -1252,6 +1252,8 @@ export type BrainTopic = {
   heat: number
   recall: number
   cooling: boolean
+  /** When its next review falls due (null: nothing learned in it yet). */
+  next_review: string | null
   added_on: string | null
 }
 export type BrainData = {

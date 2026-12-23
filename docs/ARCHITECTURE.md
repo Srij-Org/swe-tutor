@@ -526,16 +526,26 @@ in `api.ts`.
     `MathsNotation` context) and `notes.latex_matrices` in the vault. Code and existing `$…$` are
     never touched.
 
-17. **The knowledge map's graph** (`components/map/KnowledgeGraph.tsx`): laid out by ELK layered
-    (`elkjs`, loaded only when the graph opens; network-simplex layering, layer-sweep crossing
-    reduction, orthogonal routes with fan-outs merged into trunks), cached per scope; topic states
-    only restyle it. It opens on "Your progress": topics you've started or can start, plus what
-    they unlock next, centred on your frontier (the whole map is about 5,000px square, legible
-    only zoomed in). Clicking a topic lights up everything it needs (unmet requirements dashed,
-    with the level) and everything it unlocks, and a side panel shows what's missing, the path to
-    unlock it in dependency order, what it unlocks, and Study. Nodes show state by an icon as well
-    as colour; zoomed out they collapse to bars. Search (`/`), `F` frontier, `0` whole map,
-    state filters that dim rather than hide, a minimap.
+17. **The Map's graph and list** (`components/map/`). **`KnowledgeGraph.tsx`** draws what
+    `graphLayout.ts` works out (no drawing of its own, so tested on its own): where each topic goes, by
+    ELK layered (`elkjs`, loaded only when the graph opens), cached per scope; what the frame looks at;
+    and where an arrow key goes. It opens on what's next: the best of the topics ready to start
+    (`GET /api/frontier`, in Today's order), as many as the frame holds at full size, each with what it
+    builds on, in columns filled across the frame (`columnsOf`, given to ELK as partitions). What
+    you've started, one track (with what it needs from others, in grey) and the whole map (about 5,000 px
+    square) are a press away. Topic states only restyle it. Clicking a topic lights up everything it
+    needs (what's in its way dashed, in amber) and everything it unlocks, and a card shows what's
+    missing, the path to unlock it in dependency order, what it unlocks, and Study. Topics show state by
+    an icon as well as colour; from farther off by their name alone, then by a bar of colour. Chips by
+    state dim rather than hide, and the search at the top finds a topic wherever it is. To the keyboard
+    the graph is one thing (`role="application"`, with `aria-activedescendant`): arrows along its links
+    and through its columns, Enter to open, `F` what's next, `0` the whole map.
+    **`TopicList.tsx`** is a line for each track, which folds, and one for each topic, with its level and
+    next review (`next_review` in `GET /api/brain`, asked for only while the list is open).
+    All three views share the top of `MapPage.tsx` and its address: `view`, `track` (a region of the
+    brain, what the graph shows, one open in the list), `show` and `topic`. Choosing a region is a step
+    Back undoes; anything else changes the address in place. A double-click opens the topic its first
+    click picked, whatever the second lands on (`doubleClick.ts`): picking one moves the view.
 
 18. **Design rules** (`frontend/src/index.css`, `components/ui.tsx`, `components/nav.ts`): the
     "ember brain" look. Smoked charcoal with hairline frames whose corners are drawn brighter
@@ -622,7 +632,8 @@ in `api.ts`.
       the keyboard; it's plain CSS and not a View Transition, which takes no clicks while it's captured.
       A page scrolls in `main`, never in a box of its own
       (a panel beside it is `sticky`): that is whose place is remembered and what Page Down moves. A
-      tab within a page is in its address (`?tab=`), so Back comes back to it.
+      tab within a page is in its address (`?tab=`), so Back comes back to it; what you'd typed, ticked
+      or opened there is kept with that place in the history (`useKept`, `kept.ts`).
     - **Code that comes later** (the editor, the brain) may not come. Drawn inside `OnDemand`, only
       that part says so, with Reload, and what you typed round it stays; without the brain's, the Map
       shows the Graph and a Try again.
@@ -716,8 +727,8 @@ in `api.ts`.
     whole chain show there. Regions (tracks, also
     from `?track=`) fly to their lobe and list its topics; pointing at one in the list lights that part of
     the brain with its topics and dims the rest (`scene.spotlight`), and resting there turns the whole
-    brain to it. T switches to the flat ELK graph,
-    the only view without WebGL. "Since last week" scrubs the brain back up to
+    brain to it. T goes on to the graph and the list (17),
+    all there is of the Map without WebGL. "Since last week" scrubs the brain back up to
     seven days: `GET /api/brain/history` lists levels learned, lost and forgotten (inferred by the
     diagnostic, then given up: counted by nothing else) by day, and `brain/replay.ts` rebuilds a
     past day from today's by undoing what came after (depth only; today's recall stays).

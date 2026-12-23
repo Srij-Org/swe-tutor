@@ -17,6 +17,13 @@ export function daysUntil(iso: string, now = new Date()): number {
   return Math.round((midnight(new Date(iso)) - midnight(now)) / 86_400_000) // (rounded: a day the clocks change isn't 24 hours)
 }
 
+/** When a review falls due, as you'd say it. */
+export function when(iso: string): string {
+  if (new Date(iso).getTime() <= Date.now()) return 'due now'
+  const days = daysUntil(iso)
+  return days === 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`
+}
+
 /** A question's words on one line, for a list of them: its code left out, its maths drawn in the line. */
 export function oneLine(markdown: string): string {
   return markdown

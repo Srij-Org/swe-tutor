@@ -54,7 +54,7 @@ test('the Map shows the graph when the brain can’t load, and the brain once it
   await page.route('**/assets/scene-*.js', (r) => r.abort())
   await page.goto('/map')
   await expect(page.getByRole('alert')).toContainText("The brain didn't load")
-  await expect(page.getByRole('searchbox', { name: 'Find a topic on the graph' })).toBeVisible()
+  await expect(page.getByRole('application', { name: 'Topics, and what each needs' })).toBeVisible()
   await page.unroute('**/assets/scene-*.js')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('html[data-brain-held]')).toBeAttached() // drawn, and yours to turn

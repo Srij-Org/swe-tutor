@@ -860,7 +860,7 @@ export function Segmented<T extends string | number | boolean | null>({
   const [marker, setMarker] = useState<{ left: number; width: number } | null>(null)
   const index = options.findIndex((o) => o.value === value)
   useLayoutEffect(() => {
-    const el = group.current?.children[index + 1] as HTMLElement | undefined // [0] is the marker
+    const el = index < 0 ? undefined : (group.current?.children[index + 1] as HTMLElement | undefined) // [0] is the marker
     setMarker(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
   }, [index, options.length])
   return (
@@ -957,11 +957,7 @@ export function LevelDots({ edge, target }: { edge: number; target: number }) {
       {[1, 2, 3, 4, 5].map((l) => (
         <span
           key={l}
-          className={clsx(
-            'h-2 w-2 border',
-            l <= edge ? 'border-heat-4 bg-heat-4' : 'border-border-strong',
-            l === target && l > edge && 'border-accent',
-          )}
+          className={clsx('h-2 w-2 border', l <= edge ? 'border-heat-4 bg-heat-4' : l === target ? 'border-accent' : 'border-border-strong')}
         />
       ))}
     </span>

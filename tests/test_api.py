@@ -83,6 +83,23 @@ def test_graph_and_topic(client):
     assert d["obsidian_uri"].startswith("obsidian://open?vault=SWE%20Brain")
 
 
+def test_the_graph_opens_on_the_topics_today_lists(client):
+    """/api/frontier is what the Map's graph opens on: Today's own list in its order (a goal moves up both),
+    then the rest of what's ready."""
+    def ready():
+        return client.get("/api/frontier").json()["topics"]
+
+    before = ready()
+    goal = before[-1]
+    client.put(f"/api/topics/{goal}/goal", json={"on": True})
+    listed = [f["topic_id"] for f in client.get("/api/today").json()["frontier"]]
+    after = ready()
+    assert after.index(goal) < before.index(goal)
+    assert listed and after[: len(listed)] == listed
+    states = {t["id"]: t["state"] for t in client.get("/api/graph").json()["topics"]}
+    assert {states[t] for t in after} == {"frontier"} and len(set(after)) == len(after)
+
+
 def test_daily_session_flow(client):
     sid = client.post("/api/sessions/daily", json={"new_topics": 1}).json()["session_id"]
     step = client.get(f"/api/sessions/{sid}/current").json()
@@ -663,7 +680,8 @@ def test_progress_over_http(client):
 
 
 
-READ_ENDPOINTS = ["/api/status", "/api/today", "/api/graph", "/api/resources", "/api/leetcode", "/api/projects",
+READ_ENDPOINTS = ["/api/status", "/api/today", "/api/graph", "/api/frontier", "/api/brain", "/api/resources",
+                  "/api/leetcode", "/api/projects",
                   "/api/projects/path", "/api/progression", "/api/settings", "/api/stats", "/api/progress",
                   "/api/prepare/status", "/api/catchups", "/api/catchups?status=pending",
                   "/api/tutor/history?thread=general"]

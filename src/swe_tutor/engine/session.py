@@ -65,7 +65,7 @@ from swe_tutor.engine import (
     stats,
 )
 from swe_tutor.engine import notes as learner_notes
-from swe_tutor.engine.frontier import compute_frontier, on_the_way, pick_spaced
+from swe_tutor.engine.frontier import FrontierItem, compute_frontier, on_the_way, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, open_book, prompts, tutor
 from swe_tutor.llm.client import llm
@@ -818,6 +818,23 @@ def open_topics(db: Session, frontier: list) -> tuple[int, int] | None:
     if not plan:
         return None
     return sum(f.in_progress for f in frontier), plan["wip_limit"]
+
+
+def whats_next(db: Session, graph: Graph, edges: dict[str, int], beliefs: dict[tuple[str, int], Any], applications: list,
+               now: datetime) -> tuple[list[FrontierItem], list[FrontierItem], dict[tuple[str, int], pace.Rest]]:
+    """(offered, held, resting): what's ready to learn, best first, as Today lists it; what's ready but held back for
+    now, as its level is resting (engine/pace.py) or `applications` ask other things first; and the levels resting.
+    A codebase's own topics are started from its page, so they're in neither list."""
+    from swe_tutor.engine import interview
+
+    steer = interview.steering(db, graph, edges, applications)
+    resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db, beliefs=beliefs)))
+    ready = [f for f in compute_frontier(graph, edges, _in_progress_topics(db), goals=steer.goals)
+             if not is_repo_track(f.track_id)]
+    offered = [f for f in ready if (f.topic_id, f.level) not in resting
+               and (f.in_progress or f.topic_id not in steer.held_back)]
+    listed = {f.topic_id for f in offered}
+    return offered, [f for f in ready if f.topic_id not in listed], resting
 
 
 def prerequisite_reviews(db: Session, graph: Graph, topic_id: str, now: datetime, queued: set[tuple[str, int]],

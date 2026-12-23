@@ -59,6 +59,16 @@ def test_a_topic_cools_as_its_review_falls_due_and_lights_again_after_it(db):
     assert again["heat"] > stale["heat"]
 
 
+def test_a_topic_says_when_its_next_review_is(db):
+    _learn(db, "py-loops", 1, NOW)
+    _learn(db, "py-loops", 2, NOW - timedelta(days=30))  # learned long ago: its review is the sooner
+    due = {u.level: scheduler._as_utc(u.due) for u in db.query(scheduler.ReviewUnit)}
+    assert due[2] < due[1]
+    data = brain.brain(db, NOW)
+    assert _topic(data, "py-loops")["next_review"] == due[2].isoformat()
+    assert _topic(data, "py-functions")["next_review"] is None  # nothing learned: nothing to review
+
+
 def test_unstarted_is_ash_and_the_tracks_count_what_is_lit(db):
     _learn(db, "py-loops", 1, NOW)
     data = brain.brain(db, NOW)

@@ -14,13 +14,7 @@ import { CLOUD } from '../mode'
 import { isDrillTrack } from '../brain/regions'
 import { MathsNotation } from '../components/math/notation'
 import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
-import { daysUntil, oneLine, plural } from '../text'
-
-function when(iso: string) {
-  if (new Date(iso).getTime() <= Date.now()) return 'due now'
-  const days = daysUntil(iso)
-  return days === 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`
-}
+import { oneLine, plural, when } from '../text'
 
 const NEED_TEXT: Partial<Record<LevelNeed, string>> = {
   applied: 'one that uses the idea',
