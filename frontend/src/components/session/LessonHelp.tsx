@@ -13,9 +13,11 @@ import { acting, typing, usePageKeys } from '../../focus'
 import { HELP_KINDS, helpLabel } from '../../labels'
 import { CLOUD } from '../../mode'
 import { plural } from '../../text'
+import { timed } from '../../waits'
 
 import { Markdown } from '../Markdown'
-import { ARMED, ArmedNote, Button, useTwoStep, useWaitSeconds, waitingText } from '../ui'
+import { ARMED, ArmedNote, Button, useTwoStep } from '../ui'
+import { MARKING, Waiting } from '../Waiting'
 import { WhyLink } from '../WhyLink'
 import { HelpChart, TraceStepper } from './HelpVisuals'
 import { CONTEXT_LABEL } from './labels'
@@ -119,19 +121,18 @@ export function PartHelp({
   const write = useMutation({
     meta: { inline: true },
     mutationFn: (body: { kind: HelpKind; unclear?: string; previous?: HelpCard }) =>
-      api.post<HelpCard>(`/lessons/${lessonId}/help`, {
+      timed(`help:${body.kind}`, () => api.post<HelpCard>(`/lessons/${lessonId}/help`, {
         part,
         kind: body.kind,
         focus: body.previous ? body.previous.focus : focus.trim(),
         unclear: body.unclear ?? '',
         previous_id: body.previous?.id ?? null,
-      }),
+      })),
     onSuccess: (card) => {
       qc.setQueryData<HelpCard[]>(keyOf(topicId, level), (now) => [...(now ?? []), card])
       setShown(card.id)
     },
   })
-  const waited = useWaitSeconds(write.isPending)
 
   const show = (o: boolean) => {
     if (o) {
@@ -254,14 +255,18 @@ export function PartHelp({
             ))}
           </div>
           {write.isPending && (
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <Loader2 className="h-4 w-4 animate-spin text-accent" />{' '}
-              {waitingText(waited, {
-                now: `Writing ${helpLabel(write.variables?.kind ?? '').toLowerCase()}…`,
-                slow: 'Still writing: a worked example or diagram takes a little while.',
-                long: 'Still writing. It can take a minute or two when Claude is busy; the lesson stays here.',
-              })}
-            </p>
+            <div className="flex items-center gap-2 text-sm text-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
+              <Waiting
+                className=""
+                kind={`help:${write.variables.kind}`}
+                say={{
+                  now: HELP_KINDS.find((k) => k.kind === write.variables.kind)?.doing ?? 'Writing it',
+                  slow: 'Still writing: a worked example or diagram takes a little while.',
+                  long: 'Still writing. It can take a minute or two when Claude is busy; the lesson stays here.',
+                }}
+              />
+            </div>
           )}
           {write.error != null && <p className="text-xs text-bad">{errorText(write.error)}</p>}
           {cards.length > 0 && (
@@ -486,7 +491,7 @@ function RewriteOffer({ lessonId, topicId, level, part, asked }: { lessonId: num
   const qc = useQueryClient()
   const rewrite = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post(`/lessons/${lessonId}/parts/${part}/rewrite`),
+    mutationFn: () => timed('rewrite', () => api.post(`/lessons/${lessonId}/parts/${part}/rewrite`)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['session'] })
       qc.invalidateQueries({ queryKey: ['lesson', topicId, level] })
@@ -499,6 +504,7 @@ function RewriteOffer({ lessonId, topicId, level, part, asked }: { lessonId: num
       <Button size="sm" loading={rewrite.isPending} onClick={() => rewrite.mutate()}>
         <PenLine className="h-3.5 w-3.5" /> Rewrite this part with that built in
       </Button>
+      {rewrite.isPending && <Waiting kind="rewrite" say={{ now: 'Rewriting this part' }} className="text-xs text-muted" />}
       {rewrite.error != null && <span className="text-xs text-bad">{errorText(rewrite.error)}</span>}
     </div>
   )
@@ -521,11 +527,11 @@ function CheckQuestion({ card, item, sessionId }: { card: HelpCard; item: NonNul
   const answer = useMutation({
     meta: { inline: true },
     mutationFn: (dontKnow: boolean) =>
-      api.post<AnswerResult>(`/lesson-help/${card.id}/check`, {
+      timed(`mark:${item.kind}`, () => api.post<AnswerResult>(`/lesson-help/${card.id}/check`, {
         response: dontKnow ? {} : toResponse(item, draft),
         dont_know: dontKnow,
         session_id: sessionId ?? null,
-      }),
+      })),
     onSuccess: (result) =>
       qc.setQueryData<HelpCard[]>(keyOf(card.topic_id, card.level), (now) =>
         (now ?? []).map((c) => (c.id === card.id ? { ...c, checked: result } : c)),
@@ -569,6 +575,7 @@ function CheckQuestion({ card, item, sessionId }: { card: HelpCard; item: NonNul
           </button>
         </div>
       )}
+      {answer.isPending && answer.variables === false && <Waiting kind={`mark:${item.kind}`} say={MARKING} className="text-xs text-muted" />}
       {answer.error != null && <p className="text-xs text-bad">{errorText(answer.error)}</p>}
     </div>
   )

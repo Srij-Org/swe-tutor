@@ -9,14 +9,16 @@ source the search never returned loses its source (it shows as unverified), and 
 missing skills are checked against the map as curriculum research's are.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from swe_tutor.curriculum.loader import is_drill_track
+from swe_tutor.db.base import session_scope
 from swe_tutor.db.models import JobApplication
 from swe_tutor.engine import interview
-from swe_tutor.engine.graph import Graph
+from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.resources import WEB_SEARCH_TOOL, _collect_urls
@@ -82,3 +84,20 @@ def research(db: Session, graph: Graph, app: JobApplication) -> tuple[dict[str, 
     proposals = curriculum_research.fit(graph, draft.proposals, concept_ids)
     fitted.profile["proposals"] = [{**p.model_dump(), "status": "proposed"} for p in proposals]
     return fitted.profile, warnings + fitted.warnings
+
+
+def update(app_id: int) -> dict[str, Any]:
+    """Research an application and give it the new profile, to check before drills use it. What was left out is returned."""
+    with session_scope() as db:
+        app = db.get(JobApplication, app_id)
+        profile, warnings = research(db, load_graph(db), app)
+        db.refresh(app)  # you may have drilled for it meanwhile
+        old = {p.get("id"): p.get("status") for p in (app.profile or {}).get("proposals", [])}
+        profile["proposals"] = [{**p, "status": old.get(p["id"]) or "proposed"} for p in profile.get("proposals", [])]
+        app.profile = profile
+        app.researched_at = datetime.now(UTC)
+        app.reviewed_at = None
+        app.source = "researched"
+        # Researched here: a changed import file won't overwrite it.
+        app.state = {**(app.state or {}), "edited_in_app": True}
+    return {"warnings": warnings}

@@ -9,6 +9,7 @@ from swe_tutor.curriculum.check import check_subject
 from swe_tutor.curriculum.loader import read_tracks
 from swe_tutor.db.models import Subject, Track
 from swe_tutor.db.settings_store import get_setting
+from swe_tutor.engine import jobs
 from swe_tutor.llm import subject_builder as builder
 from swe_tutor.llm.client import LLMError, llm
 from swe_tutor.llm.schemas import (
@@ -100,11 +101,6 @@ def draft(cycle: bool = False) -> SubjectDraft:
     )
 
 
-@pytest.fixture
-def no_thread(monkeypatch):
-    monkeypatch.setattr(builder, "RUN_IN_THREAD", False)
-
-
 def fake_claude(monkeypatch, *replies):
     """Claude returns these drafts in turn (an exception is raised instead); returns the calls."""
     calls = []
@@ -158,7 +154,7 @@ def test_the_check_lists_everything_wrong(tmp_path):
 # ---------------------------------------------------------------- drafting
 
 
-def test_a_draft_is_tidied_into_a_subject_that_fits(monkeypatch, no_thread):
+def test_a_draft_is_tidied_into_a_subject_that_fits(monkeypatch):
     calls = fake_claude(monkeypatch, draft())
     data_dir, curriculum_dir = dirs()
     slug = builder.start(data_dir, curriculum_dir, "Astronomy", why="Stargazing", depth="light")
@@ -175,7 +171,7 @@ def test_a_draft_is_tidied_into_a_subject_that_fits(monkeypatch, no_thread):
     assert check_subject(folder, curriculum_dir, data_dir) == []
 
 
-def test_what_tidying_cant_fix_goes_back_to_claude_once(monkeypatch, no_thread):
+def test_what_tidying_cant_fix_goes_back_to_claude_once(monkeypatch):
     calls = fake_claude(monkeypatch, draft(cycle=True), draft())
     data_dir, curriculum_dir = dirs()
     slug = builder.start(data_dir, curriculum_dir, "Astronomy")
@@ -183,7 +179,7 @@ def test_what_tidying_cant_fix_goes_back_to_claude_once(monkeypatch, no_thread):
     assert len(calls) == 2 and "cycle" in calls[1].lower()
 
 
-def test_a_draft_claude_cant_fix_is_repaired_by_rule(monkeypatch, no_thread):
+def test_a_draft_claude_cant_fix_is_repaired_by_rule(monkeypatch):
     calls = fake_claude(monkeypatch, draft(cycle=True))
     data_dir, curriculum_dir = dirs()
     slug = builder.start(data_dir, curriculum_dir, "Astronomy")
@@ -191,12 +187,14 @@ def test_a_draft_claude_cant_fix_is_repaired_by_rule(monkeypatch, no_thread):
     assert len(calls) == 2  # asked once to fix it, then prerequisites kept only on earlier topics
 
 
-def test_a_failed_call_says_why(monkeypatch, no_thread):
+def test_a_failed_call_says_why(monkeypatch):
     fake_claude(monkeypatch, LLMError("Claude is busy. Try again."))
     data_dir, curriculum_dir = dirs()
     slug = builder.start(data_dir, curriculum_dir, "Astronomy")
     shown = builder.preview(builder.drafts_dir(data_dir) / slug)
     assert shown["state"] == "failed" and shown["error"] == "Claude is busy. Try again." and shown["subject"] is None
+    [job] = jobs.listing()  # the header says so too, wherever you've gone
+    assert (job["about"], job["title"], job["state"], job["error"]) == (slug, "Astronomy", "failed", shown["error"])
 
 
 def test_the_cost_is_estimated_before_starting(db):
@@ -209,7 +207,7 @@ def test_the_cost_is_estimated_before_starting(db):
 # ---------------------------------------------------------------- the learner's changes, then adding it
 
 
-def test_a_draft_is_trimmed_then_added_and_studied(db, monkeypatch, no_thread):
+def test_a_draft_is_trimmed_then_added_and_studied(db, monkeypatch):
     fake_claude(monkeypatch, draft())
     data_dir, curriculum_dir = dirs()
     folder = builder.drafts_dir(data_dir) / builder.start(data_dir, curriculum_dir, "Astronomy")
@@ -231,7 +229,7 @@ def test_a_draft_is_trimmed_then_added_and_studied(db, monkeypatch, no_thread):
     assert get_setting(db, "active_subjects") == ["swe", folder.name]
 
 
-def test_removing_the_last_topic_is_refused(monkeypatch, no_thread):
+def test_removing_the_last_topic_is_refused(monkeypatch):
     fake_claude(monkeypatch, draft())
     data_dir, curriculum_dir = dirs()
     folder = builder.drafts_dir(data_dir) / builder.start(data_dir, curriculum_dir, "Astronomy")
@@ -259,7 +257,7 @@ def client(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
 
-def test_adding_a_subject_through_the_api(client, monkeypatch, no_thread):
+def test_adding_a_subject_through_the_api(client, monkeypatch):
     fake_claude(monkeypatch, draft())
     assert client.get("/api/subjects/estimate", params={"depth": "light"}).json()["usd"] > 0
     started = client.post("/api/subjects/drafts", json={"what": "Astronomy", "depth": "light"}).json()
@@ -282,7 +280,7 @@ def test_adding_a_subject_through_the_api(client, monkeypatch, no_thread):
     assert client.put("/api/subjects/astrology", json={"active": True}).status_code == 400
 
 
-def test_a_draft_can_be_thrown_away(client, monkeypatch, no_thread):
+def test_a_draft_can_be_thrown_away(client, monkeypatch):
     fake_claude(monkeypatch, draft())
     slug = client.post("/api/subjects/drafts", json={"what": "Astronomy"}).json()["slug"]
     assert client.delete(f"/api/subjects/drafts/{slug}").json() == {"ok": True}

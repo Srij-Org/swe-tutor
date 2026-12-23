@@ -1698,6 +1698,30 @@ export type CodebasePatch = Partial<Pick<CodebaseDetail, 'status' | 'modes' | 'p
   skeptical?: boolean
 }
 
+/** What each long job is (engine/jobs.py; what the app says of each: jobs.ts). */
+export type JobKind = 'curriculum_research' | 'interview_research' | 'lesson_build' | 'milestone_review' | 'project_ideas' | 'subject_draft'
+
+/** A long job you can leave running (GET /jobs lists the last one about each thing). */
+export type Job<R = unknown> = {
+  id: string
+  kind: JobKind
+  /** The id of what it's about; the subject's, for one about all of it. */
+  about: string
+  subject: string | null
+  title: string
+  started: string
+  finished: string | null
+  /** What it gave is kept nowhere else, until it's used. */
+  keep: boolean
+  /** `stopped`: the app was closed before it finished. */
+  state: 'running' | 'done' | 'failed' | 'stopped'
+  seen: boolean
+  error: string
+  code: string
+  /** From the last run that gave one. */
+  result: R | null
+}
+
 /** Topics started and not finished, and those parked (GET /open-topics). */
 export type OpenTopic = { topic_id: string; name: string; track: string; edge: number; target: number }
 export type OpenTopics = { open: OpenTopic[]; parked: OpenTopic[]; counted: number; limit: number | null }

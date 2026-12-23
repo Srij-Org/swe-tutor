@@ -8,7 +8,8 @@ import { CORRECT_SCORE, PARTLY_SCORE, type MockDebrief as Debrief } from '../../
 import { item, itemStep } from '../../test/fixtures'
 import type { TutorThread } from '../Tutor'
 import { ItemStep } from './ItemStep'
-import { clockText, MockClock, MockDebrief } from './Mock'
+import { clockText } from '../../text'
+import { MockClock, MockDebrief } from './Mock'
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -48,7 +49,7 @@ describe('a timed mock', () => {
     expect(await screen.findByText(/Answer recorded/)).toBeTruthy()
     expect(screen.queryByText('Correct')).toBeNull()
     const next = screen.getByRole('button', { name: 'Next question' })
-    expect(document.activeElement).toBe(next) // Enter moves on, as it does from a marked answer
+    await waitFor(() => expect(document.activeElement).toBe(next)) // Enter moves on, as it does from a marked answer
     fireEvent.click(next)
     await waitFor(() => expect(onContinue).toHaveBeenCalled())
   })

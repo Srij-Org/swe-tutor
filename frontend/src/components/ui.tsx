@@ -84,6 +84,10 @@ export function Button({
   return tip ? <Tip text={tip} focusable={false}>{button}</Tip> : button
 }
 
+/** A button in the app's header. */
+export const HUD_BUTTON =
+  'inline-flex h-8 items-center gap-2 border border-border px-2.5 text-compact text-muted transition-colors duration-150 hover:border-border-strong hover:text-text'
+
 /** Hover for anything clickable that looks like a panel: its frame and fill brighten a little.
  * Nothing moves (hover is something you do all day: it should answer, not perform). */
 export const LIFT = 'transition-[border-color,background-color] duration-150 hover:border-border-strong hover:bg-surface'
@@ -91,12 +95,14 @@ export const LIFT = 'transition-[border-color,background-color] duration-150 hov
 /** A HUD panel: a hairline frame with brighter corner brackets, over a near-opaque charcoal (so it
  * stays readable over whatever light is behind it). `bracket` colours the corners. */
 export function Frame({
+  id,
   className,
   children,
   interactive,
   style,
   bracket,
 }: {
+  id?: string
   className?: string
   children: ReactNode
   interactive?: boolean
@@ -105,6 +111,7 @@ export function Frame({
 }) {
   return (
     <div
+      id={id}
       className={clsx('frame bg-bg/85 p-5', interactive && LIFT, className)}
       style={bracket ? ({ ...style, '--bracket': `var(--${bracket})` } as CSSProperties) : style}
     >
@@ -230,33 +237,6 @@ export function NumberField({
       className={className}
     />
   )
-}
-
-/** Whole seconds since `active` turned on (0 while it's off): for saying more as a wait goes on. */
-export function useWaitSeconds(active: boolean, restart: unknown = 0): number {
-  const [seconds, setSeconds] = useState(0)
-  // A new `restart` counts again from 0 (a request sent again).
-  useEffect(() => {
-    setSeconds(0)
-    if (!active) return
-    const start = Date.now()
-    const t = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
-    return () => clearInterval(t)
-  }, [active, restart])
-  return active ? seconds : 0
-}
-
-/** What a wait on Claude says as it goes on (NN/g's limits: past about 10 s people need to hear
- * it's still working, and past a minute what happens to what they gave it). */
-export function waitingText(seconds: number, say: { now: string; slow: string; long: string }): string {
-  return seconds >= 60 ? say.long : seconds >= 10 ? say.slow : say.now
-}
-
-/** Marking an answer: what the wait says as it goes on. */
-export const MARKING = {
-  now: 'Marking your answer…',
-  slow: 'Still marking: longer answers and close calls take a little while.',
-  long: 'Still marking. Your answer is kept here: it can take a minute or two when Claude is busy.',
 }
 
 /** A quiet text button that copies `text` (code, a path, a file:lines reference), saying so briefly. */

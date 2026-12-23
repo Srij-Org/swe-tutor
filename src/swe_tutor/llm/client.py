@@ -103,23 +103,26 @@ NON_ESSENTIAL = {"misconception_match", "resources", "resources_extract", "proje
 
 
 class LLMError(Exception):
-    """Something the UI should show to the user."""
+    """Something the UI should show to the user. `code` tells the page which it is (its link to Settings or billing), in a
+    request's reply (with `status`) and in a job that failed (engine/jobs.py)."""
+
+    code, status = "llm", 502
 
 
 class NoAPIKey(LLMError):
-    pass
+    code, status = "no_api_key", 400
 
 
 class BudgetExceeded(LLMError):
-    pass
+    code, status = "budget", 402
 
 
 class Refused(LLMError):
-    pass
+    code, status = "refused", 422
 
 
 class NoCredits(LLMError):
-    pass
+    code, status = "billing", 402
 
 
 class RateLimited(LLMError):

@@ -10,6 +10,7 @@ import type { BrainScene } from '../brain/scene'
 import { ApplicationPage } from './Application'
 import { InterviewsPage } from './Interviews'
 import { expectAccessible } from '../test/axe'
+import { fakeJobs } from '../test/fakeJobs'
 
 let calls: { url: string; method: string; body?: Record<string, unknown> }[]
 let list: InterviewsList
@@ -17,6 +18,7 @@ let app: ApplicationDetail
 let ladder: LadderSummary
 let own: OwnList
 let ownFails: boolean
+let jobs: ReturnType<typeof fakeJobs>
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -26,6 +28,7 @@ beforeEach(() => {
   localStorage.clear()
   own = { application_id: null, questions: [], pending: [], open_session_id: null, due: 0 }
   ownFails = false
+  jobs = fakeJobs()
   const rungs = (names: string[]) => names.map((name, i) => ({ rung: i + 1, name }))
   ladder = {
     design: { rung: 1, name: 'One section at a time', good: 0, poor: 0, up_after: 2, down_after: 2, marks: [0.9],
@@ -71,6 +74,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    const job = jobs.reply(url)
+    if (job) return job
     calls.push({ url, method, body })
     if (/\/interviews$/.test(url) && method === 'GET') return json(list)
     if (/\/interviews$/.test(url) && method === 'POST') return json({ ...list.applications[0], id: 7, company: body.company })
@@ -109,8 +114,7 @@ beforeEach(() => {
     }
     if (/\/interviews\/1\/drill$/.test(url)) return json({ session_id: 42 })
     if (/\/interviews\/1\/research$/.test(url)) {
-      app = { ...app, source: 'researched', researched_at: '2026-11-05', profile: { ...app.profile, summary: 'Researched summary' } }
-      return json({ ...app, warnings: ["'Invented one': its source wasn't among the search results"] })
+      return json(jobs.begin('interview_research', 1, { title: app.company }))
     }
     if (/\/interviews\/1\/proposals$/.test(url)) {
       app = { ...app, profile: { ...app.profile, proposals: [{ ...app.profile.proposals![0], status: 'added' }] } }
@@ -531,7 +535,13 @@ describe('researching in the app', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Research' }))
     expect(calls.some((c) => c.url.endsWith('/research'))).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: /Click again: replaces the profile/ }))
+    expect(await screen.findByText(/^Searching for how they interview now/)).toBeTruthy()
+    cleanup() // you needn't wait for it
+    app = { ...app, source: 'researched', researched_at: '2026-11-05', profile: { ...app.profile, summary: 'Researched summary' } }
+    jobs.end('interview_research', { result: { warnings: ["'Invented one': its source wasn't among the search results"] } })
+    show('/interviews/1')
     expect(await screen.findByText(/Invented one/)).toBeTruthy()
     expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe('Researched summary')
+    expect(screen.getByRole('button', { name: 'Research again' })).toBeTruthy() // asks twice again
   })
 })

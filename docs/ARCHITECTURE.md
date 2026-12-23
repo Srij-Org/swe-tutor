@@ -670,6 +670,16 @@ in `api.ts`.
       LeetCode solution, your CV, an application and its profile, a lesson or a subject you ask for. A
       form in the page that was open when you left is open again with it (a `Dialog` waits for its
       button, so closing one asks nothing), and Cancel lets it go.
+    - **Waiting on Claude** says what it's doing and how long that usually takes here, then that it's
+      running late (`components/Waiting.tsx`). The usual time is the middle one of your last 20 waits of that
+      kind, kept on the device by `timed` (`waits.ts`), which leaves out what came back at once: a question
+      written ahead says nothing of one that has to be written.
+    - **Long jobs carry on when you leave** (`jobs.ts`): the page that starts one uses `useJob`, and
+      `JobNote` says how it's going or why it stopped. The header's `JobsMenu` is there only while one runs or
+      has something to show, and a message that's a button says when one is done (`island(…, go)`). Both open
+      the page at the result: a `#part` at the end of an address scrolls to it once, and holds it there while
+      what's above it loads (`anchor.ts` `useAnchor`).
+      A message sits beside the trail and never over it: below the top line if there's no room.
     - **Two presses are for what nothing brings back** (Quit, End session, forgetting a study plan,
       dismissing a proposal, a topic out of a draft Claude was paid to write): `SureButton`, or
       `useTwoStep` where the button says more. What has its own way back takes one.
@@ -1004,7 +1014,7 @@ question kinds and pages a subject gets. Learner's view: [SUBJECTS.md](SUBJECTS.
   (`subjects.features`), which hides the pages and tabs no active subject has. Software
   engineering's coding, build and LeetCode steps check its tracks aren't idle.
 - **Adding a subject.** `llm/subject_builder.py` (purpose `subject_builder`, Opus) drafts one in a
-  single structured call from what, why, what you know and how deep, in a background thread; the
+  single structured call from what, why, what you know and how deep, as a long job (`engine/jobs.py`); the
   draft is files in `data/subject-drafts/<slug>/` with a `status.json` the page polls. It's tidied
   by rule (ids into the subject's prefix, links to missing topics dropped, names that clash with
   another subject's renamed), checked by `curriculum/check.check_subject`, sent back to Claude once
@@ -1105,6 +1115,15 @@ Code is signed out, `subscription_fallback` uses the API if there's a key, else 
 `RateLimited`/`SubscriptionUnavailable` and the writers pause. Calls with server tools (web
 search) stay on the API, whose result blocks their callers read, and the Mac's overnight batch
 isn't sent (the phone's still is).
+
+**Long jobs** (`engine/jobs.py`, `GET /api/jobs`, Mac only). Curriculum and interview research, a milestone's
+review, a lesson to build, project ideas and a subject's draft take a minute or more, so `jobs.start`
+gives each a thread of its own and its request returns at once. What came of one is a small file in
+`data/jobs/`, one for each thing a job can be about, until you've seen it (or used it, for research, whose
+result is kept nowhere else). Pressing again joins the one running, so nothing is paid for twice, and a
+file still saying "running" after a restart was cut short and says so. The list never reads the database:
+the header asks for it every second while one runs. A job commits before it asks Claude, since a
+transaction left open for a minute would hold up every answer given meanwhile.
 
 Question kinds by track and level are in `generate.kinds_for`. Maths is quizzed by doing, never
 by prose: numbers and expressions to produce (checked with sympy, `runner/numeric.py`; the

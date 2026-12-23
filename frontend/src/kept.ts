@@ -26,9 +26,9 @@ export function forgetKept() {
   opened = false
 }
 
-/** Scrolls `el` to `top`, trying again while its page is still too short (what's on it hasn't loaded yet), until
- * you move it yourself or a few seconds have gone. Returns a way to stop. */
-function scrollBack(el: Element, top: number): () => void {
+/** Scrolls a page that's still loading: `go` puts it where it should be and says if that's settled. Until it is, it's
+ * put there again each frame, unless you move it yourself or a few seconds have gone. Returns a way to stop. */
+export function untilSettled(go: () => boolean): () => void {
   const yours = ['wheel', 'touchstart', 'pointerdown', 'keydown']
   const giveUp = performance.now() + 5000
   let frame = 0
@@ -36,15 +36,21 @@ function scrollBack(el: Element, top: number): () => void {
     cancelAnimationFrame(frame)
     for (const type of yours) window.removeEventListener(type, stop, true)
   }
-  const go = () => {
-    el.scrollTop = top
-    if (el.scrollTop < top - 1 && performance.now() < giveUp) frame = requestAnimationFrame(go)
-    else stop()
+  const again = () => {
+    if (go() || performance.now() > giveUp) stop()
+    else frame = requestAnimationFrame(again)
   }
   for (const type of yours) window.addEventListener(type, stop, { capture: true, passive: true })
-  go()
+  again()
   return stop
 }
+
+/** (Not there yet: its page is still too short, as what's on it hasn't loaded.) */
+const scrollBack = (el: Element, top: number) =>
+  untilSettled(() => {
+    el.scrollTop = top
+    return el.scrollTop >= top - 1
+  })
 
 /** A layout's part: a new page opens at its top and takes the keyboard (Tab starts in it, not back at the frame); Back
  * and Forward return to where you were on that page. `main` holds every page in turn, so without this each opened

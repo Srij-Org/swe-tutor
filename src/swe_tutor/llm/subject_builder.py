@@ -12,24 +12,23 @@ The same files can be written in Claude Code with the `subject-profile` skill.
 """
 
 import json
-import logging
 import re
 import shutil
-import threading
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import yaml
 from sqlalchemy.orm import Session
 
+from swe_tutor import scope
 from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.check import _others, check_subject
+from swe_tutor.engine import jobs
 from swe_tutor.llm import prompts
 from swe_tutor.llm.client import PRICES, LLMError, llm, subscription_on
 from swe_tutor.llm.schemas import DraftConcept, DraftPrereq, SubjectDraft
-
-log = logging.getLogger(__name__)
 
 DRAFTS_DIR = "subject-drafts"
 STATUS = "status.json"
@@ -41,8 +40,7 @@ DEPTHS = {
     "deep": ("10-14 tracks and 70-90 topics", 36000),
 }
 REQUEST_TOKENS = 3000
-# Tests run the build inline; the app runs it in a thread so the request returns at once.
-RUN_IN_THREAD = True
+JOB = "subject_draft"  # drafting one is a long job you can leave (engine/jobs.py)
 
 
 class DraftError(ValueError):
@@ -85,7 +83,10 @@ def read_status(folder: Path) -> dict[str, Any]:
     path = _status_path(folder)
     if not path.exists():
         raise DraftError("No such draft")
-    return json.loads(path.read_text(encoding="utf-8"))
+    status = json.loads(path.read_text(encoding="utf-8"))
+    if status.get("state") == "writing" and not jobs.running(JOB, folder.name):
+        status |= {"state": "failed", "error": jobs.STOPPED}
+    return status
 
 
 def _set_status(folder: Path, **changes: Any) -> dict[str, Any]:
@@ -134,12 +135,8 @@ def start(
         problems=[],
         started=datetime.now(UTC).isoformat(),
     )
-    if RUN_IN_THREAD:
-        threading.Thread(
-            target=build, args=(folder, curriculum_dir, data_dir), name=f"subject-{slug}", daemon=True
-        ).start()
-    else:
-        build(folder, curriculum_dir, data_dir)
+    with scope.use(None):  # it isn't about the subject you're in
+        jobs.start(JOB, partial(build, folder, curriculum_dir, data_dir), about=slug, title=what)
     return slug
 
 
@@ -169,9 +166,10 @@ def build(folder: Path, curriculum_dir: Path, data_dir: Path) -> None:
         )
     except LLMError as e:
         _set_status(folder, state="failed", error=str(e))
+        raise
     except Exception as e:  # the page must never wait on a thread that died
-        log.exception("drafting subject %s failed", folder.name)
         _set_status(folder, state="failed", error=f"Drafting failed: {e}")
+        raise
 
 
 def _write_checked(folder: Path, draft: SubjectDraft, curriculum_dir: Path, data_dir: Path) -> list[str]:

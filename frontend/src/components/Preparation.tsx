@@ -2,11 +2,12 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Loader2, Moon, PenLine } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { api, type PrepStatus, type Today } from '../api'
 import { CLOUD } from '../mode'
-import { ProgressBar, Skeleton, TypingDots } from './ui'
+import { ProgressBar, Skeleton } from './ui'
+import { useWaiting } from './Waiting'
 
 const POLL_MS = 2500
 
@@ -100,25 +101,21 @@ export function SessionReadiness({ sessionId }: { sessionId: number | null }) {
 /** For the Session page, while the next step loads. */
 export function WaitingForStep({ sessionId, first }: { sessionId: number; first: boolean }) {
   const p = usePrepStatus(sessionId).data
-  const [slow, setSlow] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setSlow(true), 8000)
-    return () => clearTimeout(t)
-  }, [])
   const diagnostic = p?.kind === 'diagnostic'
 
-  let title = 'Writing your next question…'
+  let now = 'Writing your next question'
   let note = ''
   if (first && diagnostic) {
-    title = 'Preparing your diagnostic…'
-    note = 'The first question takes a few seconds. The next ones are written while you answer, so they should appear straight away.'
+    now = 'Preparing your diagnostic'
+    note = 'The next questions are written while you answer, so they should appear straight away.'
   } else if (first) {
-    title = p ? 'Preparing your session…' : 'Getting ready…'
+    now = p ? 'Preparing your session' : 'Getting ready'
   } else if (p && p.ready_steps > 0) {
     note = diagnostic
       ? `${p.ready_steps} of ${p.total_steps} remaining topics already have a question ready.`
       : `${plural(p.ready_steps, 'more step is', 'more steps are')} ready after this one.`
   }
+  const wait = useWaiting(true, 'next-step', { now, slow: 'Still writing: coding questions are only shown once their reference solution passes its tests.' })
 
   return (
     <div className="animate-page-in space-y-5" role="status">
@@ -140,15 +137,9 @@ export function WaitingForStep({ sessionId, first }: { sessionId: number; first:
       <div className="flex flex-col items-center gap-2 pt-2 text-center">
         <p className="flex items-center gap-2.5 text-sm font-medium text-muted">
           <PenLine className="h-4 w-4 animate-[flicker_1.2s_ease-in-out_infinite] text-accent" />
-          {title}
-          <TypingDots />
+          {p?.last_error ? `${now}…` : wait.text}
         </p>
         {note && <p className="max-w-md text-xs text-muted">{note}</p>}
-        {slow && !p?.last_error && (
-          <p className="max-w-md text-xs text-muted">
-            Still checking: coding questions are only shown once their reference solution passes its tests.
-          </p>
-        )}
         {p?.last_error && (
           <p className="flex max-w-md items-start gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-left text-sm text-warn">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

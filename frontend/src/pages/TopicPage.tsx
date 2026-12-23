@@ -15,7 +15,9 @@ import { CLOUD } from '../mode'
 import { isDrillTrack } from '../brain/regions'
 import { MathsNotation } from '../components/math/notation'
 import { BackLink, Badge, Button, Card, ErrorBox, LEVEL_NAMES, LinkButton, Loading, PAGE_NARROW, PAGE_TITLE, ProgressBar, Ring, SectionHeader } from '../components/ui'
+import { Waiting } from '../components/Waiting'
 import { oneLine, plural, when } from '../text'
+import { timed } from '../waits'
 
 const NEED_TEXT: Partial<Record<LevelNeed, string>> = {
   applied: 'one that uses the idea',
@@ -82,7 +84,7 @@ export function TopicPage() {
   })
   const find = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post(`/topics/${id}/resources/find`),
+    mutationFn: () => timed('resources', () => api.post(`/topics/${id}/resources/find`)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['topic', id] }),
   })
   const goal = useMutation({
@@ -337,7 +339,7 @@ export function TopicPage() {
                 </Button>
               }
             />
-            {find.isPending && <p className="mt-2 text-sm text-muted">Searching the web and checking links (about 30 seconds)…</p>}
+            {find.isPending && <Waiting kind="resources" say={{ now: 'Searching the web and checking links' }} guess={30} className="mt-2 text-sm text-muted" />}
             {find.error && <div className="mt-2"><ErrorBox error={find.error} /></div>}
             <div className="mt-3 space-y-2">
               {t.resources.map((r) => (

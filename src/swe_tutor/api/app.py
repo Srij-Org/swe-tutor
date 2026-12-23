@@ -9,13 +9,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from swe_tutor.api import codebases, content, interviews, learn, meta, pocket, subjects
+from swe_tutor.api import codebases, content, interviews, jobs, learn, meta, pocket, subjects
 from swe_tutor.capabilities import MacOnly, cloud
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum.loader import CurriculumError, load_curriculum
 from swe_tutor.db.base import init_engine, session_scope
 from swe_tutor.engine import gates, prepare, scheduler, switch_on
-from swe_tutor.llm.client import BudgetExceeded, LLMError, NoAPIKey, NoCredits, Refused
+from swe_tutor.llm.client import LLMError
 from swe_tutor.scope import SubjectScope
 
 log = logging.getLogger(__name__)
@@ -50,6 +50,9 @@ def startup() -> None:
                 lesson_help.prune_expired(db)  # help cards past their 30 days, never kept
         except Exception:
             log.exception("clearing old lesson help failed; nothing was changed")
+        from swe_tutor.engine import jobs as long_jobs
+
+        long_jobs.tidy()
 
     try:
         with session_scope() as db:
@@ -219,30 +222,15 @@ def create_app() -> FastAPI:
     app.include_router(interviews.router, prefix="/api")
     app.include_router(codebases.router, prefix="/api")
     app.include_router(subjects.router, prefix="/api")
+    app.include_router(jobs.router, prefix="/api")
 
     @app.exception_handler(MacOnly)
     async def mac_only(_r: Request, e: MacOnly):
         return JSONResponse({"detail": str(e), "code": "mac_only"}, status_code=403)
 
-    @app.exception_handler(NoAPIKey)
-    async def no_key(_r: Request, e: NoAPIKey):
-        return JSONResponse({"detail": str(e), "code": "no_api_key"}, status_code=400)
-
-    @app.exception_handler(NoCredits)
-    async def no_credits(_r: Request, e: NoCredits):
-        return JSONResponse({"detail": str(e), "code": "billing"}, status_code=402)
-
-    @app.exception_handler(BudgetExceeded)
-    async def budget(_r: Request, e: BudgetExceeded):
-        return JSONResponse({"detail": str(e), "code": "budget"}, status_code=402)
-
-    @app.exception_handler(Refused)
-    async def refused(_r: Request, e: Refused):
-        return JSONResponse({"detail": str(e), "code": "refused"}, status_code=422)
-
     @app.exception_handler(LLMError)
     async def llm_error(_r: Request, e: LLMError):
-        return JSONResponse({"detail": str(e), "code": "llm"}, status_code=502)
+        return JSONResponse({"detail": str(e), "code": e.code}, status_code=e.status)
 
     @app.exception_handler(CurriculumError)
     async def curriculum_error(_r: Request, e: CurriculumError):

@@ -33,6 +33,7 @@ import { clearDrafts, itemDraftKey, moveDraft, parkedKey, sessionScope, stepScop
 import { MockClock } from '../components/session/Mock'
 import { useStudyClock } from '../components/session/useStudyClock'
 import { plural } from '../text'
+import { timed } from '../waits'
 
 // A short quiet rest after a stretch of study helps it consolidate (Dewar et al., 2012), and two
 // shorter stretches beat one long one.
@@ -221,7 +222,7 @@ export function SessionPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const key = ['session', sessionId]
-  const current = useQuery({ queryKey: key, queryFn: () => api.get<Step>(`/sessions/${sessionId}/current`), retry: false })
+  const current = useQuery({ queryKey: key, queryFn: () => timed('next-step', () => api.get<Step>(`/sessions/${sessionId}/current`)), retry: false })
   const [advancing, setAdvancing] = useState(false)
   const [ending, setEnding] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
@@ -391,7 +392,7 @@ export function SessionPage() {
     setFailed(null)
     try {
       const url = path === 'later' ? `/sessions/${sessionId}/skip?retire=false` : `/sessions/${sessionId}/${path}`
-      const next = await api.post<Step>(url)
+      const next = await timed('next-step', () => api.post<Step>(url))
       if (path === 'later') park()
       if (skipped) clearDrafts(skipped)
       qc.setQueryData(key, next)

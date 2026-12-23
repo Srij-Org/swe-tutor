@@ -783,10 +783,14 @@ mark.concept-mark.is-active {
 .island-wrap {
   position: fixed;
   top: max(env(safe-area-inset-top), 0.6rem);
-  left: 50%;
+  left: var(--island-x, 50%); /* clear of the header's trail and buttons (Island.tsx) */
+  width: max-content; /* (what's left of the window to its right would have it wrap) */
   z-index: 60;
   translate: -50% 0;
   pointer-events: none;
+}
+.island-under {
+  top: 4.1rem; /* no room beside them: under the header */
 }
 /* On a narrow window under the Mac frame there's no room up top (the wordmark, Menu, a page's tabs):
  * messages rise from the bottom edge instead. */
@@ -794,6 +798,7 @@ mark.concept-mark.is-active {
   body:has(.top-frame) .island-wrap {
     top: auto;
     bottom: 1rem;
+    left: 50%;
   }
 }
 /* Focus is never hidden (WCAG 2.4.11): scrolling to a focused control clears the session's sticky
@@ -816,6 +821,15 @@ mark.concept-mark.is-active {
   white-space: nowrap;
   box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border-strong);
   animation: island-in 0.5s var(--ease-smooth) both;
+}
+.island-go {
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+.island-go:hover {
+  background: var(--surface-2);
 }
 .island-text,
 .island-icon {

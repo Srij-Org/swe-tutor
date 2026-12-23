@@ -3,9 +3,9 @@
 // The phone has it too, without Add and Manage: adding and arranging subjects is done on the Mac.
 import clsx from 'clsx'
 import { BookPlus, Check, ChevronDown, Settings2 } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useDismiss } from '../focus'
+import { onMenuKeys, useDismiss } from '../focus'
 import { CLOUD } from '../mode'
 import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
@@ -26,17 +26,6 @@ export function SubjectSwitcher() {
   if (!subject) return null
   if (active.length < 2) return <span className="truncate text-sm text-muted">{subject.name}</span>
 
-  const onKey = (e: KeyboardEvent) => {
-    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
-    const at = all.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      all[e.key === 'Home' ? 0 : all.length - 1]?.focus()
-    } else if (e.key === 'Tab') setOpen(false)
-  }
   const go = (to: () => void) => {
     setOpen(false)
     to()
@@ -66,7 +55,7 @@ export function SubjectSwitcher() {
           ref={menu}
           role="menu"
           aria-label="Your subjects"
-          onKeyDown={onKey}
+          onKeyDown={(e) => onMenuKeys(e, () => setOpen(false))}
           className="absolute top-full left-0 z-50 mt-1.5 w-max max-w-[min(24rem,calc(100vw-2rem))] min-w-72 border border-border-strong bg-bg py-1 shadow-card"
         >
           {active.map((s) => (

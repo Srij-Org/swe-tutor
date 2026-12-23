@@ -348,6 +348,13 @@ describe('break it down', () => {
     expect(brokenDown).toEqual([{ answer: { text: 'Card payments, 3PL' } }])
   })
 
+  it('says what it is doing while they are written', async () => {
+    vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
+    show(item('short', { prompt: 'Design the order pipeline: requirements.' }), design())
+    fireEvent.click(screen.getByRole('button', { name: /Break it down/ }))
+    expect(screen.getByText('Writing smaller questions on this section…')).toBeTruthy()
+  })
+
   it('is only for system design, and not at the top rung', () => {
     show(item('short'), info())
     expect(screen.queryByRole('button', { name: /Break it down/ })).toBeNull()

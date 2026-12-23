@@ -62,8 +62,9 @@ def test_research_writes_a_profile_to_check(client, monkeypatch):
     _fake(monkeypatch, asked)
     app_id = client.post("/api/interviews", json={"company": "Beta", "role": "SWE", "job_description": "Graphs"}).json()["id"]
     r = client.post(f"/api/interviews/{app_id}/research")
-    assert r.status_code == 200, r.text
-    body = r.json()
+    assert r.status_code == 200 and r.json()["state"] == "done", r.text
+    assert (r.json()["about"], r.json()["title"]) == (str(app_id), "Beta")
+    body = client.get(f"/api/interviews/{app_id}").json()
     assert [p for p, _ in asked] == ["interview_research", "interview_structure"]
     assert asked[0][1][0]["max_uses"] == 8  # with web search
     assert body["source"] == "researched" and not body["reviewed"] and body["edited_in_app"]
@@ -75,7 +76,8 @@ def test_research_writes_a_profile_to_check(client, monkeypatch):
     assert [s["url"] for s in body["profile"]["sources"]] == ["https://example.test/seen"]
     assert body["profile"]["proposals"][0]["status"] == "proposed"
     assert body["profile"]["rounds"][0]["format"] == {"can_run_code": False, "ai_allowed": True, "editor": "Google Doc"}
-    assert any("unverified" in w for w in body["warnings"]) and any("made-up-topic" in w for w in body["warnings"])
+    warnings = r.json()["result"]["warnings"]
+    assert any("unverified" in w for w in warnings) and any("made-up-topic" in w for w in warnings)
 
 
 def test_research_stops_when_the_budget_is_spent(client, monkeypatch):
@@ -85,8 +87,9 @@ def test_research_stops_when_the_budget_is_spent(client, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     get_settings.cache_clear()
     app_id = client.post("/api/interviews", json={"company": "Beta", "role": "SWE"}).json()["id"]
-    r = client.post(f"/api/interviews/{app_id}/research")
-    assert r.status_code == 402 and r.json()["code"] == "budget"
+    job = client.post(f"/api/interviews/{app_id}/research").json()
+    assert job["state"] == "failed" and job["code"] == "budget"
+    assert client.get(f"/api/interviews/{app_id}").json()["source"] == "manual"  # its profile is as it was
 
 
 def test_research_is_non_essential():

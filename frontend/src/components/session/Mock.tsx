@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { CheckCircle2, Clock, Timer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CORRECT_SCORE, PARTLY_SCORE, type MockClock as Clock_, type MockDebrief as Debrief } from '../../api'
+import { clockText } from '../../text'
 import { Badge, Button } from '../ui'
 
 export const TASK_LABEL: Record<string, string> = {
@@ -21,15 +22,6 @@ export const TASK_LABEL: Record<string, string> = {
   coding: 'Coding',
   ai: 'AI-allowed coding',
   design: 'System design',
-}
-
-/** mm:ss, or h:mm:ss over an hour. */
-export function clockText(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = String(s % 60).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
 export function MockClock({ mock, now: fixedNow }: { mock: Clock_; now?: number }) {

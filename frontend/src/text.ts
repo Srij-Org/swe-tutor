@@ -24,6 +24,15 @@ export function when(iso: string): string {
   return days === 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`
 }
 
+/** A length of time as a clock shows it: m:ss, or h:mm:ss over an hour. */
+export function clockText(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
+}
+
 /** A question's words on one line, for a list of them: its code left out, its maths drawn in the line. */
 export function oneLine(markdown: string): string {
   return markdown

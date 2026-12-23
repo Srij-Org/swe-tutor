@@ -7,8 +7,10 @@ import clsx from 'clsx'
 import { Check, MessageCircleQuestion, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type Clarification } from '../../api'
+import { timed } from '../../waits'
 import { Markdown } from '../Markdown'
 import { ARMED, ArmedNote, Button, useTwoStep } from '../ui'
+import { Waiting } from '../Waiting'
 
 /** Where a reply can be kept: the lesson on screen. `partIndex` is the part being read; null
  * means choose (a lesson reopened above a question shows every part), or, with no `parts`, a
@@ -130,11 +132,11 @@ export function KeepCard({ target, messageId, onDone }: { target: KeepTarget; me
   const draft = useQuery({
     queryKey: ['clarify-draft', messageId],
     queryFn: () =>
-      api.post<{ question: string; answer: string }>('/clarifications/draft', {
+      timed('clarify', () => api.post<{ question: string; answer: string }>('/clarifications/draft', {
         message_id: messageId,
         lesson_id: target.lessonId,
         part: target.partIndex,
-      }),
+      })),
     staleTime: Infinity,
     retry: false,
   })
@@ -160,7 +162,8 @@ export function KeepCard({ target, messageId, onDone }: { target: KeepTarget; me
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-accent/30 bg-surface p-3" aria-label="Keep this in the lesson">
       <p className="text-label text-muted">Keep in the lesson{part && target.partIndex !== null ? `, under ‘${part}’` : ''}</p>
-      {draft.isLoading && <div className="shimmer h-20" aria-label="Tidying the answer" />}
+      {draft.isLoading && <div className="shimmer h-20" aria-hidden />}
+      {draft.isLoading && <Waiting kind="clarify" say={{ now: 'Tidying the answer' }} className="text-xs text-muted" />}
       {draft.error != null && <p className="text-xs text-bad">{errorText(draft.error)}</p>}
       {draft.data && (
         <>

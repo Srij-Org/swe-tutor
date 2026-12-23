@@ -5,13 +5,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, Briefcase, Check, ExternalLink, Gauge, Globe, History, Lightbulb, ListChecks, MessageSquarePlus, Play, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useAnchor } from '../anchor'
 import { useTitle } from '../title'
 import { api, CORRECT_SCORE, PARTLY_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
 import { readDraft, useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { Fold } from '../components/Fold'
+import { JobNote } from '../components/JobNote'
 import { useStartDrill } from '../components/today/DrillCard'
 import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, SureButton, Toggle } from '../components/ui'
+import { useJob } from '../jobs'
 import { localDay, plural } from '../text'
 
 const PROVENANCE_SOURCE: Record<ApplicationDetail['source'], string> = {
@@ -513,19 +516,16 @@ function Debrief({ a }: { a: ApplicationDetail }) {
 
 /** The optional in-app research: costs API credits, so it asks twice and says so. */
 function Research({ a }: { a: ApplicationDetail }) {
-  const qc = useQueryClient()
   const [armed, setArmed] = useState(false)
-  const run = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.post<ApplicationDetail>(`/interviews/${a.id}/research`),
-    onSuccess: (next) => {
-      qc.setQueryData(['interview', String(a.id)], next)
-      qc.invalidateQueries({ queryKey: ['interviews'], exact: true })
-      setArmed(false)
-    },
-  })
+  const run = useJob<{ warnings: string[] }>('interview_research', { about: a.id })
+  const press = () => {
+    setArmed(!armed)
+    if (armed) run.start(`/interviews/${a.id}/research`)
+  }
+  const left = (run.news?.state === 'done' && run.result?.warnings) || [] // what it found and left out
+  useAnchor('research')
   return (
-    <Card className="p-5">
+    <Card id="research" className="p-5">
       <SectionHeader
         icon={Globe}
         title="Research on the web"
@@ -536,24 +536,23 @@ function Research({ a }: { a: ApplicationDetail }) {
         }
       />
       <div className="mt-3 flex items-center gap-2">
-        <Button size="sm" onClick={() => (armed ? run.mutate() : setArmed(true))} loading={run.isPending}>
+        <Button size="sm" onClick={press} loading={run.running}>
           {armed ? 'Click again: replaces the profile' : a.researched_at ? 'Research again' : 'Research'}
         </Button>
-        {armed && !run.isPending && (
+        {armed && (
           <Button size="sm" variant="ghost" onClick={() => setArmed(false)}>
             Cancel
           </Button>
         )}
       </div>
-      {run.isPending && <p className="mt-2 text-xs text-muted">Searching and reading: this takes a minute or two.</p>}
-      {(run.data?.warnings ?? []).length > 0 && (
+      <JobNote of={run} className="mt-3" />
+      {left.length > 0 && (
         <ul className="mt-3 list-disc pl-5 text-xs text-muted">
-          {run.data!.warnings!.map((w) => (
+          {left.map((w) => (
             <li key={w}>{w}</li>
           ))}
         </ul>
       )}
-      {run.error && <ErrorBox error={run.error} />}
     </Card>
   )
 }

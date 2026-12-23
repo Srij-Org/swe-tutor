@@ -46,7 +46,9 @@ def offline(request, monkeypatch, tmp_path):
         monkeypatch.setattr(quality, "CHECK", False)  # nor written questions to judge
         monkeypatch.setattr(open_book, "JUDGE", False)  # nor anything to judge open-book
     from swe_tutor import desktop
+    from swe_tutor.engine import jobs
 
+    monkeypatch.setattr(jobs, "RUN_IN_THREAD", False)  # a long job is finished when its request is
     monkeypatch.setattr(desktop, "OBSIDIAN_CONFIG", tmp_path / "obsidian.json")  # not this computer's Obsidian
     get_settings.cache_clear()
     llm.reset()

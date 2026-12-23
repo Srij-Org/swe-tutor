@@ -47,7 +47,11 @@ def propose(db: Session, graph: Graph, hours_per_week: int = 20) -> list[Project
         f"Projects already proposed or done (don't repeat): {', '.join(past) or 'none'}\n\n"
         "Propose 3 projects of increasing ambition. The first should be finishable in about a week."
     )
+    db.commit()  # never hold the database during a Claude call
     proposals = llm.structured("projects", prompts.PROJECT_PLANNER, prompt, ProjectProposals)
+    # They take the place of the last ones you didn't start, so the list stays short.
+    for stale in db.scalars(select(Project).where(Project.status == "proposed")):
+        db.delete(stale)
     rows = []
     for spec in proposals.projects:
         valid_topics = [t for t in spec.topic_ids if t in graph.topics]
@@ -157,7 +161,10 @@ def review_milestone(db: Session, graph: Graph, milestone: Milestone, repo_path:
         + f"Learner's notes on what they did:\n{notes or '(none)'}\n\n"
         f"Commit messages, newest first:\n{commits or '(none: not a git repo, or no commits yet)'}\n\nCode:\n{code}"
     )
+    db.commit()  # never hold the database during a Claude call
     review = llm.structured("code_review", prompts.CODE_REVIEWER, prompt, CodeReview)
+    for m in project.milestones:  # you may have marked others done meanwhile
+        db.refresh(m)
     # reviewed_at tells this review from the milestone's last one (llm/lesson_suggestions.py).
     milestone.review = review.model_dump() | {"reviewed_at": datetime.now(UTC).isoformat()}
     milestone.notes = notes

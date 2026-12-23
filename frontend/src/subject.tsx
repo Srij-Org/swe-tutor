@@ -3,7 +3,7 @@
 // pages the subject itself, and switching reloads the app into another.
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, type NavigateOptions } from 'react-router'
 import { api, type SubjectInfo, type SubjectsData } from './api'
 import { currentSubject, onSubjectChange, setCurrentSubject } from './subjectStore'
 
@@ -20,16 +20,16 @@ export function useCurrentSubject(): { id: string | null; subject: SubjectInfo |
   return { id, subject: active.find((s) => s.id === id), active }
 }
 
-/** Go into another subject: everything cached was the last one's, so it's all fetched again, from Today. */
+/** Go into another subject, at its Today or at `to`: everything cached was the last one's, so it's all fetched again. */
 export function useSwitchSubject() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   return useCallback(
-    (id: string) => {
+    (id: string, to = '/', how?: NavigateOptions) => {
       if (id === currentSubject()) return
       setCurrentSubject(id)
       void qc.resetQueries()
-      navigate('/')
+      navigate(to, how)
       // Start at the top: the phone scrolls the page itself, the computer the page's own column.
       document.scrollingElement?.scrollTo?.(0, 0)
       document.getElementById('content')?.scrollTo?.(0, 0)

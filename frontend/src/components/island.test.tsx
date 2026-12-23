@@ -1,7 +1,7 @@
 // Island messages: one at a time, in order, each gone after a few seconds.
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { island, IslandHost, LEAVE_MS, PROBLEM_MS, SHOW_MS } from './Island'
+import { island, IslandHost, LEAVE_MS, place, PROBLEM_MS, SHOW_MS } from './Island'
 
 afterEach(() => vi.useRealTimers())
 
@@ -22,6 +22,53 @@ describe('island messages', () => {
     expect(screen.getByText('Loops: level 2 learned')).toBeTruthy()
     act(() => vi.advanceTimersByTime(SHOW_MS + LEAVE_MS))
     expect(screen.getByRole('status').textContent).toBe('')
+  })
+})
+
+describe('one about something you can go to', () => {
+  it('takes you there, and the next comes up', () => {
+    vi.useFakeTimers()
+    const go = vi.fn()
+    render(<IslandHost />)
+    act(() => {
+      island('Your project ideas are ready', 'info', go)
+      island('Note saved', 'saved')
+    })
+    act(() => vi.advanceTimersByTime(SHOW_MS + LEAVE_MS))
+    fireEvent.click(screen.getByRole('button', { name: 'Your project ideas are ready' })) // still there: it takes longer to reach than to read
+    expect(go).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Your project ideas are ready')).toBeNull()
+    expect(screen.getByText('Note saved')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(SHOW_MS + LEAVE_MS))
+    expect(screen.queryByText('Note saved')).toBeNull()
+  })
+
+  it('stays while the pointer is on it, even as it was leaving', () => {
+    vi.useFakeTimers()
+    render(<IslandHost />)
+    act(() => island('Your project ideas are ready', 'info', () => {}))
+    act(() => vi.advanceTimersByTime(PROBLEM_MS + 10))
+    const it_ = screen.getByRole('button')
+    expect(it_.className).toMatch(/island-leaving/)
+    fireEvent.pointerEnter(it_)
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.getByRole('button').className).not.toMatch(/island-leaving/)
+    fireEvent.pointerLeave(screen.getByRole('button'))
+    act(() => vi.advanceTimersByTime(PROBLEM_MS + LEAVE_MS))
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('where a message goes along the header', () => {
+  it('in the middle of the window, when that is clear', () => {
+    expect(place(300, 1440, 500, 1200)).toEqual({ x: 720, under: false })
+  })
+  it('clear of a long trail, or of the buttons', () => {
+    expect(place(300, 1440, 700, 1200)).toEqual({ x: 862, under: false })
+    expect(place(300, 1440, 100, 800)).toEqual({ x: 638, under: false })
+  })
+  it('under it, when there is no room between them', () => {
+    expect(place(480, 1024, 500, 900)).toEqual({ x: 512, under: true })
   })
 })
 

@@ -5,11 +5,12 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
+import { JobsMenu } from './JobsMenu'
 import { pageOf, useNav } from './nav'
 import { Rail } from './Rail'
 import { SubjectSwitcher } from './SubjectSwitcher'
 import { Trail } from './Trail'
-import { PageIn } from './ui'
+import { HUD_BUTTON, PageIn } from './ui'
 import { SubjectKeeper, useChooseFirst } from '../subject'
 import { warnings } from './warnings'
 import { pollEvery } from './egress'
@@ -60,8 +61,8 @@ export function Layout() {
   useEffect(() => {
     if (warned || booting || !status.data) return
     warned = true
-    for (const w of warnings(status.data)) island(w.text, w.tone)
-  }, [status.data, booting])
+    for (const w of warnings(status.data)) island(w.text, w.tone, () => navigate(w.to))
+  }, [status.data, booting, navigate])
 
   return (
     <div className="flex h-full flex-col">
@@ -83,6 +84,7 @@ export function Layout() {
           <Trail />
         </div>
         <div className="flex items-center gap-2">
+          <JobsMenu />
           <Link to="/guide" className={HUD_BUTTON}>
             <Lightbulb className="h-4 w-4" aria-hidden />
             <span className="max-md:sr-only">Guide</span>
@@ -118,9 +120,6 @@ export function Layout() {
     </div>
   )
 }
-
-const HUD_BUTTON =
-  'inline-flex h-8 items-center gap-2 border border-border px-2.5 text-compact text-muted transition-colors duration-150 hover:border-border-strong hover:text-text'
 
 /** The local time, as on an instrument panel. */
 function Clock() {

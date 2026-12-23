@@ -12,7 +12,7 @@ from swe_tutor.api.meta import obsidian_uri
 from swe_tutor.config import get_settings
 from swe_tutor.curriculum import subjects
 from swe_tutor.curriculum.loader import CurriculumError, is_drill_topic, is_repo_track
-from swe_tutor.db.base import get_db
+from swe_tutor.db.base import get_db, session_scope
 from swe_tutor.db.models import (
     Attempt,
     Explanation,
@@ -32,6 +32,7 @@ from swe_tutor.engine import (
     gates,
     hard,
     interview,
+    jobs,
     leetcode,
     lesson_build,
     mastery,
@@ -447,13 +448,13 @@ def start_path_project(key: str, db: Session = Depends(get_db)) -> dict[str, Any
 
 
 @router.post("/projects/propose")
-def propose_projects(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    g = load_graph(db)
-    # Clear stale proposals so the list stays focused.
-    for p in db.scalars(select(Project).where(Project.status == "proposed")):
-        db.delete(p)
-    db.flush()
-    return [_project(p, g) for p in projects.propose(db, g)]
+def propose_projects() -> dict[str, Any]:
+    """Have Claude design projects around your frontier: a job you can leave (engine/jobs.py), like the other long ones here."""
+    def work() -> dict[str, Any]:
+        with session_scope() as db:
+            return {"projects": len(projects.propose(db, load_graph(db)))}
+
+    return jobs.start("project_ideas", work)
 
 
 class ProjectStatus(BaseModel):
@@ -485,10 +486,15 @@ def review_milestone(milestone_id: int, body: MilestoneReview, db: Session = Dep
     m = db.get(Milestone, milestone_id)
     if m is None:
         raise HTTPException(404, "Milestone not found")
-    g = load_graph(db)
-    review = projects.review_milestone(db, g, m, body.repo_path, body.notes)
-    notes.write_project_note(db, g, m.project)
-    return {"review": review.model_dump(), "project": _project(m.project, g)}
+
+    def work() -> dict[str, Any]:
+        with session_scope() as db:
+            m, g = db.get(Milestone, milestone_id), load_graph(db)
+            projects.review_milestone(db, g, m, body.repo_path, body.notes)
+            notes.write_project_note(db, g, m.project)
+            return {"reviewed_at": m.review["reviewed_at"]}
+
+    return jobs.start("milestone_review", work, about=milestone_id, title=m.title)
 
 
 class MilestoneStatus(BaseModel):
@@ -549,12 +555,16 @@ class BuildLesson(BaseModel):
 
 
 @router.post("/lesson-suggestions/{suggestion_id}/build")
-def build_lesson(suggestion_id: int, body: BuildLesson, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+def build_lesson(suggestion_id: int, body: BuildLesson) -> dict[str, Any]:
     """Write a suggestion's lesson, as edited, adding its topic if it's a new one (engine/lesson_build.py)."""
-    row = lesson_build.build(db, suggestion_id, body.title, body.covers)
-    g = load_graph(db)
-    _write_notes(db, {row.topic_id} | {e.prereq_id for e in g.prereqs.get(row.topic_id, [])})
-    return lesson_suggestions.as_dicts(db, g)
+    def work() -> dict[str, Any]:
+        with session_scope() as db:
+            row = lesson_build.build(db, suggestion_id, body.title, body.covers)
+            g = load_graph(db)
+            _write_notes(db, {row.topic_id} | {e.prereq_id for e in g.prereqs.get(row.topic_id, [])})
+            return {"topic_id": row.topic_id}
+
+    return jobs.start("lesson_build", work, about=suggestion_id, title=body.title)
 
 
 @router.post("/lesson-suggestions/{suggestion_id}/extend")
@@ -597,9 +607,21 @@ def _concepts() -> list:
 
 
 @router.post("/curriculum/research")
-def research(body: ResearchBody, db: Session = Depends(get_db)) -> dict[str, Any]:
-    proposal = curriculum_research.research(load_graph(db), body.focus, _concepts())
-    return proposal.model_dump()
+def research(body: ResearchBody) -> dict[str, Any]:
+    """Search for what the curriculum is missing. What it finds is kept until you add some of it, or search again."""
+    def work() -> dict[str, Any]:
+        with session_scope() as db:
+            g = load_graph(db)
+        return {"focus": body.focus, **curriculum_research.research(g, body.focus, _concepts()).model_dump()}
+
+    return jobs.start("curriculum_research", work, title=body.focus, keep=True)
+
+
+@router.delete("/curriculum/research")
+def drop_research() -> dict[str, Any]:
+    """You want none of what it found."""
+    jobs.forget("curriculum_research")
+    return {}
 
 
 class ApproveBody(BaseModel):
@@ -624,6 +646,7 @@ def approve(body: ApproveBody, db: Session = Depends(get_db)) -> dict[str, Any]:
                                              settings.added_topics_path, body.focus)
     except CurriculumError as e:
         raise HTTPException(400, str(e)) from e
+    jobs.forget("curriculum_research")
     touched = {t.id for t in body.topics} | {r.id for t in body.topics for r in t.required_by} \
         | {p for t in body.topics for p in t.prereq_ids}
     _write_notes(db, touched)

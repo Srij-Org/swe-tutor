@@ -4,6 +4,7 @@
 import clsx from 'clsx'
 import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { onMenuKeys } from '../../focus'
 import { ARMED } from '../ui'
 
 export type MoreItem = {
@@ -23,11 +24,10 @@ export function MoreMenu({ items, onOpen }: { items: MoreItem[]; onOpen?: () => 
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const all = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
 
   useEffect(() => {
     if (!open) return
-    all()[0]?.focus()
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     const away = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false)
     }
@@ -40,21 +40,12 @@ export function MoreMenu({ items, onOpen }: { items: MoreItem[]; onOpen?: () => 
     setOpen(false)
     button.current?.focus()
   }
-  const onKey = (e: KeyboardEvent) => {
-    const list = all()
-    const at = list.indexOf(document.activeElement as HTMLElement)
+  const onKey = (e: KeyboardEvent<HTMLElement>) => {
     // The menu's keys are its own: the page's shortcuts (⌥← back, P plan) wait until it's closed.
     e.stopPropagation()
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      close()
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      list[(at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus()
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      list[e.key === 'Home' ? 0 : list.length - 1]?.focus()
-    } else if (e.key === 'Tab') setOpen(false)
+    if (e.key !== 'Escape') return onMenuKeys(e, () => setOpen(false))
+    e.preventDefault()
+    close()
   }
 
   return (

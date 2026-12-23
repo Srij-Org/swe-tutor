@@ -2,10 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, BookMarked, Check, ChevronRight, Circle, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
 import { Link } from 'react-router'
+import { useAnchor } from '../anchor'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
 import { useDraft } from '../drafts'
+import { useJob } from '../jobs'
 import { useKept } from '../kept'
 import { Fold } from '../components/Fold'
+import { JobNote } from '../components/JobNote'
 import { Markdown } from '../components/Markdown'
 import { ReviewLessons } from '../components/LessonSuggestions'
 import { WriteItDown } from '../components/projects/WriteItDown'
@@ -14,11 +17,8 @@ import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, PAGE, PageEr
 export function ProjectsPage() {
   const qc = useQueryClient()
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<Project[]>('/projects') })
-  const propose = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.post<Project[]>('/projects/propose'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
-  })
+  const ideas = useJob<{ projects: number }>('project_ideas')
+  useAnchor('ideas')
   const setStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) => api.post(`/projects/${id}/status`, { status }),
     onSuccess: () => {
@@ -40,14 +40,13 @@ export function ProjectsPage() {
         title="Projects"
         subtitle="Build real things with what you're learning. Proposals are matched to your frontier and grow with you."
         actions={
-          <Button variant="primary" onClick={() => propose.mutate()} loading={propose.isPending}>
+          <Button variant="primary" onClick={() => ideas.start('/projects/propose')} loading={ideas.running}>
             <Sparkles className="h-4 w-4" /> {proposed.length ? 'New proposals' : 'Propose projects'}
           </Button>
         }
       />
 
-      {propose.isPending && <p className="mb-4 text-sm text-muted">Designing projects around your frontier (about a minute)…</p>}
-      {propose.error && <div className="mb-4"><ErrorBox error={propose.error} /></div>}
+      <JobNote of={ideas} className="mb-4" />
 
       {active.map((p) => (
         <ActiveProject key={p.id} p={p} onStatus={(status) => setStatus.mutate({ id: p.id, status })} />
@@ -56,7 +55,7 @@ export function ProjectsPage() {
       <PathSection hasActive={active.length > 0} />
 
       {proposed.length > 0 && (
-        <section className="mt-10">
+        <section id="ideas" className="mt-10">
           <SectionHeader className="mb-4" icon={Lightbulb} title="Proposals" subtitle="Designed around your current frontier." />
           <div className="stagger grid gap-4 lg:grid-cols-3">
             {proposed.map((p, i) => (
@@ -273,24 +272,20 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
   const [open, setOpen] = useKept(`milestone ${m.id}`, m.status !== 'done' && !m.review.summary)
   const [repo, setRepo, forgetRepo] = useDraft(`milestone:${m.id}:repo`, () => defaultRepo || '~/code/')
   const [notes, setNotes, forgetNotes] = useDraft(`milestone:${m.id}:notes`, () => m.notes)
-  const sent = () => {
-    forgetRepo()
-    forgetNotes()
-    return qc.invalidateQueries({ queryKey: ['projects'] })
-  }
-  const review = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.post<{ review: Milestone['review'] }>(`/milestones/${m.id}/review`, { repo_path: repo, notes }),
-    onSuccess: sent,
-  })
+  const review = useJob<{ reviewed_at: string }>('milestone_review', { about: m.id, shown: open })
+  useAnchor(`milestone-${m.id}`, { onArrive: () => setOpen(true) })
   const status = useMutation({
     mutationFn: (s: string) => api.post(`/milestones/${m.id}/status`, { status: s, notes }),
-    onSuccess: sent,
+    onSuccess: () => {
+      forgetRepo()
+      forgetNotes()
+      return qc.invalidateQueries({ queryKey: ['projects'] })
+    },
   })
   const done = useTwoStep()
   const r = m.review
   return (
-    <li className={clsx('relative rounded-xl border bg-surface p-4 transition-shadow', open && 'shadow-card', m.status === 'done' ? 'border-good/40' : 'border-border')}>
+    <li id={`milestone-${m.id}`} className={clsx('relative rounded-xl border bg-surface p-4 transition-shadow', open && 'shadow-card', m.status === 'done' ? 'border-good/40' : 'border-border')}>
       <button className="flex w-full items-start gap-3 text-left" onClick={() => setOpen(!open)}>
         <span
           className={clsx(
@@ -366,7 +361,7 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
               kind="milestone"
               id={m.id}
               checked={r.lessons_checked}
-              fresh={!!r.reviewed_at && review.data?.review?.reviewed_at === r.reviewed_at}
+              fresh={!!r.reviewed_at && review.result?.reviewed_at === r.reviewed_at}
               version={r.reviewed_at}
             />
           )}
@@ -393,16 +388,15 @@ function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: 
                 placeholder="What did you build, and what would you tell yourself before starting? (LOG.md has the details.)"
                 className="field w-full p-3 text-sm"
               />
-              {review.error && <ErrorBox error={review.error} />}
               <div className="flex gap-2">
-                <Button size="sm" variant="primary" onClick={() => review.mutate()} loading={review.isPending}>
+                <Button size="sm" variant="primary" onClick={() => review.start(`/milestones/${m.id}/review`, { repo_path: repo, notes })} loading={review.running}>
                   Review my code
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => done.press('done', () => status.mutate('done'))} className={done.armed ? ARMED : undefined}>
                   {done.armed ? 'Click again to mark it done' : 'Mark done without review'}
                 </Button>
               </div>
-              {review.isPending && <p className="text-xs text-muted">Reading your code and reviewing it (a minute or two)…</p>}
+              <JobNote of={review} />
             </div>
           )}
         </div>
