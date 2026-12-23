@@ -6,7 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookmarkCheck, BookmarkPlus, HelpCircle, ListChecks, Loader2, Maximize2, Minimize2, PenLine, RotateCcw, Send, Trash2, X } from 'lucide-react'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, type AnswerResult, type HelpCard, type HelpKind, type Step } from '../../api'
 
 import { acting, typing, usePageKeys } from '../../focus'
@@ -16,16 +16,19 @@ import { plural } from '../../text'
 import { timed } from '../../waits'
 
 import { Markdown } from '../Markdown'
+import { OnDemand } from '../OnDemand'
 import { ARMED, ArmedNote, Button, useTwoStep } from '../ui'
 import { MARKING, Waiting } from '../Waiting'
 import { WhyLink } from '../WhyLink'
-import { HelpChart, TraceStepper } from './HelpVisuals'
+import { TraceStepper } from './HelpVisuals'
 import { CONTEXT_LABEL } from './labels'
 import { hasAnswer, initialDraft, ItemInput, toResponse, type Draft } from './ItemInputs'
 
 
 import { ModelAnswer, onlyLines } from './ModelAnswer'
 import { StepPaused } from './paused'
+
+const HelpChart = lazy(() => import('./HelpChart'))
 
 const keyOf = (topicId: string, level: number) => ['lesson-help', topicId, level]
 const MAX_ROUNDS = 2 // "Still not clear" rewrites of one card (lesson_help.MAX_ROUNDS)
@@ -328,7 +331,11 @@ function CardBody({ card }: { card: HelpCard }) {
       {card.focus && <p className="border-l-2 border-accent/40 pl-2 text-xs text-muted">On: {card.focus}</p>}
       <Markdown>{card.body_md}</Markdown>
       {card.trace && card.trace.steps.length > 0 && <TraceStepper trace={card.trace} />}
-      {card.chart && card.chart.series.length > 0 && <HelpChart chart={card.chart} />}
+      {card.chart && card.chart.series.length > 0 && (
+        <OnDemand waiting={<div className="h-64" />}>
+          <HelpChart chart={card.chart} />
+        </OnDemand>
+      )}
     </>
   )
 }

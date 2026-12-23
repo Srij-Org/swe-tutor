@@ -19,6 +19,35 @@ test('changing page loads the app again only once a newer build is being served'
   expect(await reloadsOnTheWayToTheMap(page)).toBe(true)
 })
 
+test('a page’s code comes when you point at a link to it, and no sooner', async ({ page }) => {
+  const code: string[] = []
+  page.on('request', (r) => code.push(/assets\/([A-Z]\w+)-[^/]+\.js$/.exec(r.url())?.[1] ?? ''))
+  await page.goto('/practice/leetcode')
+  const map = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Map', exact: true })
+  await expect(map).toBeVisible()
+  await expect(page.locator('main details').first()).toBeVisible()
+  expect(code).toContain('Practice')
+  expect(code.filter((name) => ['MapPage', 'Today', 'Session', 'Settings', 'Plan'].includes(name))).toEqual([])
+  await map.hover()
+  await expect.poll(() => code).toContain('MapPage')
+  await expect(page).toHaveURL(/\/practice\/leetcode$/)
+})
+
+test('a page whose file has gone since an update loads the new version, at the page you asked for', async ({ page }) => {
+  await page.goto('/practice/leetcode')
+  const rail = page.getByRole('navigation', { name: 'Main' })
+  await expect(page.locator('main details').first()).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { sameWindow: true }))
+  await page.route('**/assets/Plan-*.js', (r) => r.fulfill({ status: 404 }))
+  await rail.getByRole('link', { name: 'Plan', exact: true }).click()
+  await expect(page.getByRole('heading', { name: "This page didn't load" })).toBeVisible() // still gone after a reload: it says so, once
+  await expect(page).toHaveURL(/\/plan\/rhythm$/)
+  expect(await page.evaluate(() => 'sameWindow' in window)).toBe(false)
+  await page.unroute('**/assets/Plan-*.js')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.getByLabel(/Weekly study target/)).toBeVisible()
+})
+
 test('a page rises in, and a click while it does still counts', async ({ page }) => {
   const middle = async (name: string) => {
     const link = page.getByRole('link', { name, exact: true }).first()
@@ -26,7 +55,6 @@ test('a page rises in, and a click while it does still counts', async ({ page })
     const box = (await link.boundingBox())!
     return [box.x + box.width / 2, box.y + box.height / 2] as const
   }
-  await page.addInitScript(() => localStorage.setItem('tutor.subject', 'swe')) // not a new device, which asks for everything twice
   await page.goto('/practice/library')
   await middle('Interviews') // the last of the rail to come: nothing in it moves after
   const [inPage, inRail] = [await middle('LeetCode'), await middle('Plan')]

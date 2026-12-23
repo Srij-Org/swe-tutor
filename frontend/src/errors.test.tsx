@@ -2,11 +2,11 @@
 // message, unless it draws the error beside its button), a page that throws shows the crash page,
 // and what's said is a sentence, not a status line or JSON.
 import { QueryClientProvider, useMutation } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { lazy } from 'react'
 import { createMemoryRouter, createRoutesFromElements, MemoryRouter, Outlet, Route, Routes } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, errorText } from './api'
 import { IslandHost } from './components/Island'
 import { OnDemand } from './components/OnDemand'
@@ -106,6 +106,48 @@ describe('a part whose code loads when it’s needed', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/This part didn't load.*updated/)
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
     expect(screen.getByText('The question')).toBeTruthy()
+  })
+})
+
+describe('a page whose code can’t be had', () => {
+  const reload = vi.fn()
+  const goThere = async () => {
+    const gone = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: http://127.0.0.1:8765/assets/MapPage-abc.js'))
+    const router = createMemoryRouter(
+      createRoutesFromElements(
+        <Route errorElement={<CrashedPage reload={reload} />}>
+          <Route path="/" element={<p>Today</p>} />
+          <Route path="/map" lazy={gone} />
+        </Route>,
+      ),
+    )
+    render(<RouterProvider router={router} />)
+    await act(() => router.navigate('/map'))
+    expect(router.state.location.pathname).toBe('/map') // what a reload opens
+  }
+  beforeEach(() => {
+    reload.mockClear()
+    sessionStorage.clear()
+  })
+
+  it('comes with the new version, which loads by itself; but once, in case that isn’t what it needs', async () => {
+    await goThere()
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('heading')).toBeNull()
+    cleanup()
+    await goThere()
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { name: "This page didn't load" })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits for your connection when that’s what has gone', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await goThere()
+    expect(reload).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: "This page didn't load" })).toBeTruthy()
+    expect(screen.getByText(/Check your connection/)).toBeTruthy()
   })
 })
 

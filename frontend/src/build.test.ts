@@ -2,7 +2,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { freshAfterUpdate } from './build'
+import { freshAfterUpdate, thisBuild } from './build'
 
 type Router = ReturnType<typeof createBrowserRouter>
 let qc: QueryClient
@@ -20,7 +20,7 @@ beforeEach(() => {
 })
 afterEach(() => (document.head.innerHTML = ''))
 
-const router = () => freshAfterUpdate({ navigate } as unknown as Router, qc, load)
+const router = () => freshAfterUpdate({ navigate } as unknown as Router, qc, load, thisBuild())
 
 describe('changing page', () => {
   it('is an ordinary one while this window is on the build being served, or it isn’t known', async () => {

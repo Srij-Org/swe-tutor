@@ -298,6 +298,20 @@ def test_status_names_the_build_being_served(client):
         assert client.get("/api/status").json()["build"] == f"/assets/index-{built}.js /assets/index-{built}.css"
 
 
+def test_a_file_that_is_missing_is_not_kept_as_missing(client):
+    # vercel.json has a phone keep everything under /assets for a year, and a later deploy may bring the file back.
+    from swe_tutor.api.app import create_app
+
+    dist = get_settings().frontend_dist
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<title>Personal Tutor</title>", encoding="utf-8", newline="\n")
+    (dist / "assets/here.js").write_text("1", encoding="utf-8", newline="\n")
+    with TestClient(create_app()) as c:
+        assert c.get("/assets/here.js").status_code == 200 and "Cache-Control" not in c.get("/assets/here.js").headers
+        gone = c.get("/assets/gone.js")
+        assert gone.status_code == 404 and gone.headers["Cache-Control"] == "no-store"
+
+
 def test_today_warms_up_the_start_of_the_planned_session(client):
     from swe_tutor.engine.prepare import WARM_STEPS, preparer
 

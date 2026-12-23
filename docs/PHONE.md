@@ -26,6 +26,10 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
   - Every call needs the sign-in cookie (`api/auth.py`): one password, a year per device.
   - It never runs code, writes the vault or migrates the database. The Mac migrates; the phone
     waits for that (503 "start your Mac") when its code is newer than the database.
+  - It opens with the code of the page you're on, and fetches the other pages' once that has settled
+    (`frontend/src/pageCode.ts`), so a slow connection waits for one page rather than all of them.
+  - `make test-ui` runs it beside the Mac's app, on made-up data: it signs in and does a review
+    (`frontend/e2e/phone.spec.ts`).
 - **Phone sessions** are their own session kind (`pocket`):
   - They take due reviews the phone can do: Python, DSA, tooling, codebase and maths up to L2;
     other tracks up to L4. Deeper levels stay due for the Mac.

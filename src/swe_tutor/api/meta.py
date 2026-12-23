@@ -56,7 +56,7 @@ def served_build() -> str | None:
     them. A window open since before a rebuild finds it's on another (frontend/src/build.ts)."""
     try:
         page = (get_settings().frontend_dist / "index.html").read_text(encoding="utf-8")
-    except OSError:  # none built, or served by someone else (the phone's)
+    except OSError:  # none built
         return None
     return " ".join(re.findall(r'(?:src|href)="(/assets/[^"]+)"', page))
 

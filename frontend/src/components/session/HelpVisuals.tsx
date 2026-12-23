@@ -1,15 +1,12 @@
 // The pictures a lesson help card can carry (engine/lesson_help.py): a trace you step through, and
-// a small chart. Both are drawn from data the model wrote (schemas.Trace, schemas.Chart), never from
-// code it wrote. A trace asks you to guess the next state first where that teaches most: engaging
+// a small chart (HelpChart.tsx). Both are drawn from data the model wrote (schemas.Trace, schemas.Chart),
+// never from code it wrote. A trace asks you to guess the next state first where that teaches most: engaging
 // with a visualisation matters more than watching one (Hundhausen, Douglas & Stasko, 2002).
 
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight, ListOrdered } from 'lucide-react'
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { HelpChart as Chart, HelpTrace } from '../../api'
-import { motionAllowed } from '../../calm'
-import { axisTick, ChartBox, ChartTooltip, DataTable, GRADUATION, GRID, seamHalo } from '../charts'
+import type { HelpTrace } from '../../api'
 import { Button } from '../ui'
 
 /** A trace, one step at a time: the states so far as rows, what changed in the newest marked, and its
@@ -117,76 +114,5 @@ export function TraceStepper({ trace }: { trace: HelpTrace }) {
         )}
       </div>
     </div>
-  )
-}
-
-// Series colours along the heat ramp, hottest first, stopping at orange (charts.tsx).
-const SERIES = ['var(--heat-4)', 'var(--heat-2)', 'var(--heat-3)']
-
-const num = (v: number) => (Number.isInteger(v) ? v.toLocaleString() : Number(v.toPrecision(4)).toLocaleString())
-
-/** A small line or bar chart, its numbers in a table under it, and what to notice. */
-export function HelpChart({ chart }: { chart: Chart }) {
-  // On a log scale only positive values can be drawn.
-  const usable = (y: number) => Number.isFinite(y) && (!chart.log_y || y > 0)
-  const names = chart.series.map((s) => s.name)
-  const xs = [...new Set(chart.series.flatMap((s) => s.points.filter(([, y]) => usable(y)).map(([x]) => x)))].sort((a, b) => a - b)
-  const data = xs.map((x) => {
-    const row: Record<string, number> = { x }
-    for (const s of chart.series) {
-      const hit = s.points.find(([px, py]) => px === x && usable(py))
-      if (hit) row[s.name] = hit[1]
-    }
-    return row
-  })
-  const summary = `${chart.y_label} against ${chart.x_label}: ${names.join(' and ')}. ${chart.notice}`
-  const animate = motionAllowed()
-  const axes = (
-    <>
-      <CartesianGrid {...GRID} />
-      <XAxis dataKey="x" tick={axisTick} axisLine={false} tickLine={GRADUATION} tickSize={4} tickFormatter={num} />
-
-      <YAxis tick={axisTick} axisLine={false} tickLine={false} width={44} tickFormatter={num}
-        scale={chart.log_y ? 'log' : 'auto'} domain={chart.log_y ? ['auto', 'auto'] : [0, 'auto']} allowDataOverflow={chart.log_y} />
-      <Tooltip content={<ChartTooltip format={num} labelFormat={(l) => `${chart.x_label} = ${num(Number(l))}`} />} />
-      {names.length > 1 && <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: 'var(--muted)' }} />}
-    </>
-  )
-  return (
-    <figure className="space-y-2">
-      <p className="text-xs text-muted" aria-hidden>
-        {chart.y_label}{chart.log_y ? ' (log scale)' : ''} by {chart.x_label}
-      </p>
-      <ChartBox summary={summary} className="h-48">
-
-        <ResponsiveContainer>
-          {chart.kind === 'bar' ? (
-            <BarChart data={data} barCategoryGap={4}>
-              {axes}
-              {names.map((n, i) => (
-                <Bar key={n} dataKey={n} fill={SERIES[i % SERIES.length]} maxBarSize={18} isAnimationActive={animate} />
-              ))}
-            </BarChart>
-          ) : (
-            <LineChart data={data}>
-              {axes}
-              {names.map((n, i) => (
-                <Line key={`${n}-halo`} dataKey={n} type="monotone" connectNulls {...seamHalo(SERIES[i % SERIES.length])} />
-              ))}
-              {names.map((n, i) => (
-                <Line key={n} dataKey={n} type="monotone" connectNulls stroke={SERIES[i % SERIES.length]} strokeWidth={1.5}
-                  dot={false} isAnimationActive={animate} />
-              ))}
-            </LineChart>
-          )}
-        </ResponsiveContainer>
-      </ChartBox>
-      <figcaption className="text-sm">{chart.notice}</figcaption>
-      <DataTable
-        caption={summary}
-        head={[chart.x_label, ...names]}
-        rows={data.map((r) => [num(r.x), ...names.map((n) => (n in r ? num(r[n]) : ''))])}
-      />
-    </figure>
   )
 }

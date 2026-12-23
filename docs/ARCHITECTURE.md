@@ -361,7 +361,7 @@ in `api.ts`.
    stable system prompt (`prompts.LESSON_HELPER`), the kind's instructions in the user message
    (`HELP_KINDS`), purpose `lesson_help` (Sonnet) or `lesson_help_trace` (Opus). A card
    (`schemas.HelpCard`) is markdown plus, for its kind, a `Trace` or `Chart` drawn by our own
-   components (`HelpVisuals.tsx`), never code from the model. Cards are keyed by topic, level and
+   components (`HelpVisuals.tsx`, `HelpChart.tsx`), never code from the model. Cards are keyed by topic, level and
    part skill, last 30 days unless kept, and "Still not clear" rewrites one twice (`round`) before
    pointing to a catch-up. Each card's check question is an ordinary `Item`
    (`data.lesson_help`); its answers (`POST /lesson-help/{id}/check`) have context `lesson_help` and
@@ -651,9 +651,16 @@ in `api.ts`.
       (a panel beside it is `sticky`): that is whose place is remembered and what Page Down moves. A
       tab within a page is in its address (`?tab=`), so Back comes back to it; what you'd typed, ticked
       or opened there is kept with that place in the history (`useKept`; a fold is a `Fold`).
-    - **Code that comes later** (the editor, the brain) may not come. Drawn inside `OnDemand`, only
+    - **Each page is a download of its own** (`pageCode.ts`, a route's `lazy` in `main.tsx`), so the app
+      opens with the code of the page you open it at. A page's code and data are fetched when you point at a
+      link to it or, failing that, as you go there, with the page you're on staying up: it still comes in
+      whole. The phone fetches the rest by itself, once its first page has settled. What was fetched in the
+      last few seconds is shown as it is, unless something has been changed since (`queryClient.ts`;
+      `api.ts` `send` notes every change), so a page doesn't ask again for what pointing at it just fetched.
+    - **Code that comes later** (a page, the editor, the brain) may not come. Drawn inside `OnDemand`, only
       that part says so, with Reload, and what you typed round it stays; without the brain's, the Map
-      shows the Graph and a Try again.
+      shows the Graph and a Try again. A page whose code has gone, usually with an update, loads the new
+      version by itself, at the page you asked for; if that doesn't bring it, it says so (`Crashed.tsx`).
     - **A rebuild with a window open** (`build.ts`, `keepOldFiles.ts`): the window goes on with its own
       build, whose files stay for two weeks or ten builds. `/status` names the build being served, and
       once that's another the next change of page is a full load, unless something is being saved.
@@ -1308,6 +1315,6 @@ move); sessions from before it count activity, with gaps over 15 minutes counted
 - A new question kind: `generate.kinds_for` (which tracks and levels get it), a grader in
   `llm/grade.py`, its rules in `prompts.ITEM_RULES`, and `labels.kindLabel` plus a step test in
   the frontend.
-- A new page: a file in `frontend/src/pages/`, its route in `main.tsx`, its place in `components/nav.ts`
+- A new page: a file in `frontend/src/pages/`, its route in `main.tsx` (`lazy={page(…)}`), its place in `components/nav.ts`
   (`NAV` if it belongs in the rail, `TAB_PAGES` for a tab, so ⌘K finds it, else a line in `PLACES`), and a page
   test beside it.

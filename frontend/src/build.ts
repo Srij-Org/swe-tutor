@@ -9,15 +9,15 @@ type Router = ReturnType<typeof createBrowserRouter>
 
 /** The files this window's page asked for, which name its build; the server names the one it serves the same way
  * (api/meta.py served_build). Empty in development, where nothing is built. */
-const thisBuild = () =>
+export const thisBuild = () =>
   [...document.head.querySelectorAll('[src^="/assets/"], [href^="/assets/"]')].map((el) => el.getAttribute('src') ?? el.getAttribute('href')).join(' ')
+const BUILD = thisBuild() // before anything loaded later adds to the page
 
 const loadPage = (to: string, replace: boolean) => (replace ? window.location.replace(to) : window.location.assign(to))
 
 /** Changing page is a full load once another build is being served, unless something is still being saved. (Back and
  * Forward are the browser's own, and return to a page as it was.) */
-export function freshAfterUpdate(router: Router, qc: QueryClient, load = loadPage): Router {
-  const mine = thisBuild() // before anything loaded later adds to the page
+export function freshAfterUpdate(router: Router, qc: QueryClient, load = loadPage, mine = BUILD): Router {
   const navigate = router.navigate.bind(router)
   router.navigate = ((to: Parameters<Router['navigate']>[0], opts?: Parameters<Router['navigate']>[1]) => {
     const path = typeof to === 'string' ? to : typeof to === 'object' && to ? createPath(to) : ''
