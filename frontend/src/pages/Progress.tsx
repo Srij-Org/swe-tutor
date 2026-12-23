@@ -62,7 +62,7 @@ const PROGRESS_TABS = [
 export function ProgressHub() {
   const { tab } = useParams()
   const page = tab === undefined ? <ProgressPage /> : tab === 'memory' ? <StatsPage part="memory" /> : null
-  if (tab === 'spend') return <Navigate to="/settings" replace /> // spend moved beside the budget
+  if (tab === 'spend') return <Navigate to="/settings/spending" replace /> // spend moved beside the budget
   if (!page) return <Navigate to="/progress" replace />
   return (
     <>
@@ -280,7 +280,7 @@ function TrackFinish({ p, names }: { p: ProgressData; names: Map<string, string>
           <p className="eyebrow text-muted">at your weekly target</p>
           <p className="mt-1 font-display text-xl font-medium">{horizon(weeksAt(row.levels_left, f.minutes_per_level, f.weekly_minutes))}</p>
           <p className="text-xs text-muted">
-            {f.weekly_minutes % 60 ? hours(f.weekly_minutes) : `${f.weekly_minutes / 60} h`} a week{!CLOUD && <> · <Link to="/plan" className="underline">change</Link></>}
+            {f.weekly_minutes % 60 ? hours(f.weekly_minutes) : `${f.weekly_minutes / 60} h`} a week{!CLOUD && <> · <Link to="/plan/rhythm" className="underline">change</Link></>}
           </p>
         </div>
         <div>

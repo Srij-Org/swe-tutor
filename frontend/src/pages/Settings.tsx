@@ -1,113 +1,329 @@
+// Settings: how the app runs and looks, a section at a time (components/Sections.tsx). Each setting saves itself as you
+// change it. What you're learning toward is in Plan.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BadgeCheck, Lightbulb, CheckCircle2, ChevronRight, Cpu, KeyRound, NotebookPen, Palette, Power, RefreshCw, Settings, SlidersHorizontal, Wallet } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { api, type ClaudeCodeStatus, type SettingsData, type Stats, type StatusData } from '../api'
+import { api, type ClaudeCodeStatus, type Stats, type StatusData } from '../api'
 import { PURPOSES } from '../labels'
 import { Fold } from '../components/Fold'
-import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
+import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, NumberField, ProgressBar, SectionHeader, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
-import { island } from '../components/Island'
-import { clearDraft, readDraft, writeDraft } from '../drafts'
+import { SETTINGS_SECTIONS } from '../components/nav'
+import { SectionsPage } from '../components/Sections'
+import { SavedNote, SaveError, SettingNumber, SettingToggle, WithSettings } from '../components/Setting'
 import { isMac } from '../platform'
+import { SETTLE_MS, useSetting, useSettings } from '../settings'
+import { useCurrentSubject } from '../subject'
 import { plural } from '../text'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { SpendCharts } from './Stats'
 import { SubjectsCard } from '../components/SubjectsCard'
 import { EgressCard } from '../components/EgressCard'
 import { ThisSubjectCard } from '../components/ThisSubjectCard'
+import { warnings } from '../components/warnings'
 
+const useStatus = () => useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') }).data
 
-/** Settings edits not yet saved are kept under this draft key. */
-const UNSAVED = 'settings'
-/** The settings Save sends (About you saves itself; appearance is this browser's own). */
-const SAVED_KEYS = ['models', 'monthly_budget_usd', 'server_side_fallbacks', 'claude_backend', 'subscription_fallback', 'vault_git_autocommit', 'auto_find_resources', 'overnight_batches', 'generation_concurrency'] as const
-
-/** What differs between the form and what's saved (models count once, however many changed). */
-function unsaved(draft: SettingsData['settings'], saved: SettingsData['settings']): Partial<SettingsData['settings']> {
-  const out: Record<string, unknown> = {}
-  for (const k of SAVED_KEYS) if (JSON.stringify(draft[k]) !== JSON.stringify(saved[k])) out[k] = draft[k]
-  return out as Partial<SettingsData['settings']>
+const PARTS = {
+  claude: () => <><ApiKeyCard /><WithSettings><SubscriptionCard /></WithSettings></>,
+  spending: () => <WithSettings><BudgetCard /><SpentCard /></WithSettings>,
+  tutor: () => <WithSettings><TutorCard /></WithSettings>,
+  obsidian: () => <WithSettings><VaultCard /></WithSettings>,
+  subjects: () => <><WithSettings><ThisSubjectCard /></WithSettings><SubjectsCard /></>,
+  appearance: AppearanceCard,
+  about: AboutPart,
 }
 
 export function SettingsPage() {
-  const qc = useQueryClient()
-  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status') })
-  const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
-  const [draft, setDraftState] = useState<SettingsData['settings'] | null>(null)
-  const [newKey, setNewKey] = useState(false)
-  // Edits you haven't saved are kept if you leave the page (drafts.ts, as answers are): they're here
-  // when you come back, with the bar that says so.
-  useEffect(() => {
-    if (settings.data && !draft) setDraftState({ ...settings.data.settings, ...(readDraft<Partial<SettingsData['settings']>>(UNSAVED) ?? {}) })
-  }, [settings.data, draft])
-  const saved = settings.data?.settings
-  const changes = draft && saved ? unsaved(draft, saved) : {}
-  const dirty = Object.keys(changes).length > 0
-  const setDraft = (next: SettingsData['settings']) => {
-    setDraftState(next)
-    if (saved) writeDraft(UNSAVED, unsaved(next, saved))
-  }
-  const discard = () => {
-    clearDraft(UNSAVED)
-    if (saved) setDraftState(saved)
-  }
+  return (
+    <SectionsPage
+      icon={Settings}
+      title="Settings"
+      subtitle={
+        <>
+          How the app runs and looks, for all your subjects. What you're learning toward is in{' '}
+          <Link to="/plan/rhythm" className="text-accent hover:underline">Plan</Link>.
+        </>
+      }
+      sections={SETTINGS_SECTIONS}
+      parts={PARTS}
+      marks={new Map(warnings(useStatus()).map((w) => [w.to, w.tone]))}
+    />
+  )
+}
 
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: () =>
-      api.put('/settings', {
-        settings: {
-          models: draft!.models,
-          monthly_budget_usd: Number(draft!.monthly_budget_usd),
-          server_side_fallbacks: draft!.server_side_fallbacks,
-          claude_backend: draft!.claude_backend,
-          subscription_fallback: draft!.subscription_fallback,
-          vault_git_autocommit: draft!.vault_git_autocommit,
-          auto_find_resources: draft!.auto_find_resources,
-          overnight_batches: draft!.overnight_batches,
-          generation_concurrency: Number(draft!.generation_concurrency),
-        },
-      }),
-    onSuccess: () => {
-      clearDraft(UNSAVED)
-      // What's shown is now what's saved (at once: the refetch only confirms it).
-      qc.setQueryData<SettingsData>(['settings'], (d) => (d && draft ? { ...d, settings: { ...d.settings, ...draft } } : d))
-      qc.invalidateQueries({ queryKey: ['settings'] })
-      qc.invalidateQueries({ queryKey: ['status'] })
-      island('Settings saved', 'saved')
-    },
-  })
+function ApiKeyCard() {
+  const qc = useQueryClient()
+  const s = useStatus()
+  const [newKey, setNewKey] = useState(false)
   const reload = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<{ api_key: boolean }>('/settings/reload-key'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['status'] }),
   })
+  if (!s) return <Loading shape="section" />
+  return (
+    <Card>
+      <SectionHeader
+        icon={KeyRound}
+        title="Claude API"
+        action={s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>}
+      />
+      {s.api_key && !newKey ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="flex items-center gap-2 text-sm text-good">
+            <CheckCircle2 className="h-4 w-4" /> API key saved (in <code>.env</code>)
+          </p>
+          <Button size="sm" variant="ghost" onClick={() => setNewKey(true)}>
+            Use a different key
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-4">
+          {!s.api_key && <ApiKeySteps />}
+          <ApiKeyForm onSaved={() => setNewKey(false)} />
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button size="sm" onClick={() => reload.mutate()} loading={reload.isPending}>
+          <RefreshCw className="h-4 w-4" /> Reload key from .env
+        </Button>
+        {reload.data && (
+          <span role="status" className={clsx('text-sm', reload.data.api_key ? 'text-good' : 'text-bad')}>
+            {reload.data.api_key ? 'Found a key in .env.' : 'No key in .env yet.'}
+          </span>
+        )}
+      </div>
+      {reload.error && <div className="mt-3"><ErrorBox error={reload.error} /></div>}
+    </Card>
+  )
+}
+
+/** The most Claude may cost in a month: across every subject, and in this one alone. */
+function BudgetCard() {
+  const s = useStatus()
+  const { subject } = useCurrentSubject()
+  const budget = useSetting('monthly_budget_usd', { wait: SETTLE_MS, affects: [['status'], ['stats']] })
+  const limit = useSetting('subject_budget_usd', { wait: SETTLE_MS, affects: [['status']] })
+  const own = s?.budget.subject
+  return (
+    <Card>
+      <SectionHeader
+        icon={Wallet}
+        title="Budget"
+        subtitle="The most you'll spend on Claude each month. At the limit, extras (resources, projects, reviews) pause; studying keeps working."
+      />
+      <div className="mt-5 grid gap-6 text-sm sm:grid-cols-2">
+        <div>
+          <p className="font-medium">Monthly budget (USD)</p>
+          <p className="text-xs text-muted">Across all your subjects.</p>
+          <div className="mt-2 flex items-center gap-3">
+            <SettingNumber of={budget} label="Monthly budget (USD)" min={0} step="any" className="field w-32 px-3 py-2" />
+            <SavedNote of={budget} />
+          </div>
+          <SaveError of={budget} className="mt-1.5" />
+          {budget.value === 0 && (
+            <p className="mt-1 text-xs text-warn">At $0 the budget is already reached: Claude does only what a session can't go without.</p>
+          )}
+          {s && budget.value > 0 && (
+            <ProgressBar
+              className="mt-3"
+              value={Math.min(1, s.budget.spent / budget.value)}
+              tone={s.budget.exceeded ? 'bad' : s.budget.warn ? 'warn' : 'accent'}
+              label="Budget used this month"
+            />
+          )}
+          {s && <p className="mt-2 text-xs text-muted">Spent ${s.budget.spent.toFixed(2)} this month.</p>}
+        </div>
+        {subject && (
+          <div>
+            <p className="font-medium">{subject.name}'s own limit (USD)</p>
+            <p className="text-xs text-muted">Inside the budget. Empty: no limit of its own.</p>
+            <div className="mt-2 flex items-center gap-3" onBlur={limit.settle}>
+              <NumberField
+                label={`${subject.name}'s own limit (USD)`}
+                min={0.01}
+                max={10_000}
+                step="any"
+                placeholder="No limit"
+                value={limit.value}
+                onChange={limit.set}
+                onEmpty={() => limit.set(null)}
+                onUnfinished={limit.pause}
+                className="field w-32 px-3 py-2"
+              />
+              <SavedNote of={limit} />
+            </div>
+            <SaveError of={limit} className="mt-1.5" />
+            {own && (
+              <>
+                {own.budget != null && (
+                  <ProgressBar className="mt-3" value={Math.min(1, own.spent / own.budget)} label={`${subject.name} budget used this month`}
+                    tone={own.exceeded ? 'bad' : own.warn ? 'warn' : 'accent'} />
+                )}
+                <p className="mt-2 text-xs text-muted">Spent ${own.spent.toFixed(2)} on {subject.name} this month.</p>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+/** What it went on. */
+function SpentCard() {
+  const stats = useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/stats') })
+  if (stats.data) return <Card><SpendCharts s={stats.data} stacked /></Card>
+  return stats.error ? <ErrorBox error={stats.error} onRetry={() => stats.refetch()} /> : <Loading shape="section" />
+}
+
+function TutorCard() {
+  const s = useStatus()
+  const fallbacks = useSetting('server_side_fallbacks')
+  const find = useSetting('auto_find_resources')
+  const overnight = useSetting('overnight_batches')
+  const parallel = useSetting('generation_concurrency', { wait: SETTLE_MS })
+  const offered = useSettings().data!.models_available
+  return (
+    <Card>
+      <SectionHeader icon={SlidersHorizontal} title="How the tutor works" subtitle="Which model does what, and what it does by itself." />
+      {s?.shell === false && s.features?.includes('labs') && (
+        <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">
+          Shell questions are off: there's no bash on this computer to run them in. On Windows, install Git for
+          Windows (it includes Git Bash), then quit and reopen the tutor.
+        </p>
+      )}
+      {/* A long list that rarely changes: folded away so the settings you do change are easy to find. */}
+      <Fold name="models" className="group mt-4 border border-border p-4">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+          <Cpu className="h-4 w-4 text-muted" /> Model per task (advanced)
+          <ChevronRight className="ml-auto h-4 w-4 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
+        </summary>
+        <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
+        <div className="mt-3 grid gap-2">
+          {PURPOSES.map(([key, label]) => <ModelMenu key={key} purpose={key} label={label} offered={offered} />)}
+        </div>
+      </Fold>
+
+      <div className="mt-4 grid gap-1 sm:grid-cols-2">
+        <SettingToggle
+          of={fallbacks}
+          label="Refusal fallbacks"
+          description="If Claude's safety checks decline a request (e.g. a security topic flagged by mistake), retry it automatically on another model."
+        />
+        <SettingToggle
+          of={find}
+          label="Find resources automatically"
+          description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic). Off: use Find resources on a topic's page when you want them."
+        />
+        <SettingToggle
+          of={overnight}
+          label="Overnight stock-up"
+          description="When a session ends, write the next session's questions and lessons with the Batch API at half price. They're usually ready within the hour and collected automatically."
+        />
+      </div>
+
+      <div className="mt-4 p-2 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="font-medium">Questions written in parallel</p>
+          <SettingNumber of={parallel} label="Questions written in parallel" whole min={1} max={8} className="field w-20 px-2 py-1" />
+          <SavedNote of={parallel} />
+        </div>
+        <SaveError of={parallel} className="mt-1.5" />
+        <p className="mt-1 text-xs text-muted">
+          How many questions and lessons are prepared at once, ahead of when you need them. Higher is faster but may hit
+          API rate limits. Takes effect after restarting the app.
+        </p>
+      </div>
+    </Card>
+  )
+}
+
+/** Which model does one task. */
+function ModelMenu({ purpose, label, offered }: { purpose: string; label: string; offered: string[] }) {
+  const id = useId()
+  const models = useSetting('models')
+  return (
+    <div>
+      <div className="flex items-center gap-4 text-sm">
+        <label htmlFor={id} className="mr-auto">{label}</label>
+        <SavedNote of={models} />
+        <select id={id} value={models.value[purpose]} onChange={(e) => models.set({ ...models.value, [purpose]: e.target.value })} className="field px-2 py-1.5">
+          {offered.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </div>
+      <SaveError of={models} />
+    </div>
+  )
+}
+
+function VaultCard() {
+  const s = useStatus()
+  const commit = useSetting('vault_git_autocommit')
   const sync = useMutation({ mutationFn: () => api.post<{ topics: number; concepts: number }>('/vault/sync'), meta: { inline: true } })
   const open = useMutation({ mutationFn: () => api.post('/vault/open', {}), meta: { inline: true } })
-
-  if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
-  if (settings.isLoading || status.isLoading || !draft) return <Loading width={PAGE_NARROW} />
-  const s = status.data
-
   return (
-    <div className={PAGE_NARROW}>
-      <PageHeader
-        icon={Settings}
-        title="Settings"
-        subtitle={
-          <>
-            The subject you're in first, then what's shared by all of them: Claude, spending, models, your vault and how
-            the app looks. What you're learning toward is in <Link to="/plan" className="text-accent hover:underline">Plan</Link>.
-          </>
-        }
+    <Card>
+      <SectionHeader
+        icon={NotebookPen}
+        title="Obsidian vault"
+        subtitle={<code className="text-xs">{s?.vault_dir}</code>}
+        action={s && (s.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>)}
       />
+      {s?.vault_error && (
+        <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_error}</p>
+      )}
+      {s?.vault_obsidian && (
+        <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_obsidian}</p>
+      )}
+      <p className="mt-2 text-sm text-muted">
+        First time: in Obsidian choose <em>Open folder as vault</em> and pick this folder. After that, "Open in
+        Obsidian" links work everywhere.
+      </p>
+      <div className="mt-4 flex gap-2">
+        <Button size="sm" onClick={() => sync.mutate()} loading={sync.isPending}>
+          Rewrite all notes now
+        </Button>
+        <Button size="sm" onClick={() => open.mutate()}>
+          Open in Obsidian
+        </Button>
+        {sync.data && (
+          <span className="self-center text-sm text-good">
+            Updated {plural(sync.data.topics, 'topic note')} and {plural(sync.data.concepts, 'concept note')}
+          </span>
+        )}
+      </div>
+      {(sync.error || open.error) && <div className="mt-3"><ErrorBox error={sync.error ?? open.error} /></div>}
+      <div className="mt-4 border-t border-border pt-3">
+        <SettingToggle of={commit} label="Commit the vault to Git" description="After each session, for a free history and backup of your notes." />
+      </div>
+    </Card>
+  )
+}
 
-      {s?.mode !== 'cloud' && <ThisSubjectCard status={s} limit={saved?.subject_budget_usd ?? null} />}
-      <p className="eyebrow mb-3 text-faint">Across all your subjects</p>
-      <Card className="mb-6">
+function AppearanceCard() {
+  return (
+    <Card>
+      <SectionHeader icon={Palette} title="Appearance" subtitle="How the app looks and sounds in this browser." />
+      <div className="mt-4 grid gap-1 sm:grid-cols-2">
+        <AppearanceToggles />
+      </div>
+    </Card>
+  )
+}
+
+function AboutPart() {
+  const s = useStatus()
+  return (
+    <>
+      <Card>
         <SectionHeader
           icon={Lightbulb}
           title="How to use this app well"
@@ -115,229 +331,9 @@ export function SettingsPage() {
           action={<LinkButton to="/guide" size="sm">Open the guide</LinkButton>}
         />
       </Card>
-
-      <Card>
-        <SectionHeader
-          icon={KeyRound}
-          title="Claude API"
-          action={
-            s && (s.api_key ? <Badge tone="good">connected</Badge> : <Badge tone="warn">no key</Badge>)
-          }
-        />
-        {s?.api_key && !newKey ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <p className="flex items-center gap-2 text-sm text-good">
-              <CheckCircle2 className="h-4 w-4" /> API key saved (in <code>.env</code>)
-            </p>
-            <Button size="sm" variant="ghost" onClick={() => setNewKey(true)}>
-              Use a different key
-            </Button>
-          </div>
-        ) : (
-          <div className="mt-3 space-y-4">
-            {!s?.api_key && <ApiKeySteps />}
-            <ApiKeyForm onSaved={() => setNewKey(false)} />
-          </div>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button size="sm" onClick={() => reload.mutate()} loading={reload.isPending}>
-            <RefreshCw className="h-4 w-4" /> Reload key from .env
-          </Button>
-          {reload.data && (
-            <span role="status" className={clsx('text-sm', reload.data.api_key ? 'text-good' : 'text-bad')}>
-              {reload.data.api_key ? 'Found a key in .env.' : 'No key in .env yet.'}
-            </span>
-          )}
-        </div>
-        {reload.error && <div className="mt-3"><ErrorBox error={reload.error} /></div>}
-      </Card>
-
-      {s?.mode !== 'cloud' && (
-        <SubscriptionCard
-          on={draft.claude_backend === 'subscription'}
-          fallback={draft.subscription_fallback}
-          onChange={(on, fallback) => setDraft({ ...draft, claude_backend: on ? 'subscription' : 'api', subscription_fallback: fallback })}
-        />
-      )}
-
-      {s?.mode !== 'cloud' && <SubjectsCard />}
-
-      <Card className="mt-6">
-        <SectionHeader icon={Wallet} title="Spending" subtitle="What Claude costs, and the most you'll spend on it each month." />
-        <label className="mt-4 block border border-border p-4 text-sm">
-          <span className="font-medium">Monthly budget (USD)</span>
-          <NumberField
-            label="Monthly budget (USD)"
-            min={0}
-            value={draft.monthly_budget_usd}
-            onChange={(n) => setDraft({ ...draft, monthly_budget_usd: n })}
-            className="field mt-1 w-full px-3 py-2"
-          />
-          {draft.monthly_budget_usd === 0 && (
-            <span className="mt-1 block text-xs text-warn">At $0 the budget is already reached: Claude does only what a session can't go without.</span>
-          )}
-          {s && draft.monthly_budget_usd > 0 && (
-            <ProgressBar
-              className="mt-3"
-              value={Math.min(1, s.budget.spent / draft.monthly_budget_usd)}
-              tone={s.budget.exceeded ? 'bad' : s.budget.warn ? 'warn' : 'accent'}
-              label="Budget used this month"
-            />
-          )}
-          <span className="mt-2 block text-xs text-muted">
-            Spent ${s?.budget.spent.toFixed(2)} this month. At the cap, extras (resources, projects, reviews) pause;
-            studying keeps working.
-          </span>
-        </label>
-        {stats.data && <SpendCharts s={stats.data} stacked />}
-      </Card>
-
-      <Card className="mt-6">
-        <SectionHeader icon={SlidersHorizontal} title="How the tutor works" subtitle="Which model does what, and what it does by itself." />
-        {s?.shell === false && s.features?.includes('labs') && (
-          <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">
-            Shell questions are off: there's no bash on this computer to run them in. On Windows, install Git for
-            Windows (it includes Git Bash), then quit and reopen the tutor.
-          </p>
-        )}
-        {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
-        <Fold name="models" className="group mt-4 border border-border p-4">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
-            <Cpu className="h-4 w-4 text-muted" /> Model per task (advanced)
-            <ChevronRight className="ml-auto h-4 w-4 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
-          </summary>
-          <p className="mt-1 text-xs text-muted">Opus 5.5 is the strongest ($4/$20 per million tokens); Sonnet 5.5 is half the price.</p>
-          <div className="mt-3 grid gap-2">
-            {PURPOSES.map(([key, label]) => (
-              <label key={key} className="flex items-center justify-between gap-4 text-sm">
-                <span>{label}</span>
-                <select
-                  value={draft.models[key]}
-                  onChange={(e) => setDraft({ ...draft, models: { ...draft.models, [key]: e.target.value } })}
-                  className="field px-2 py-1.5"
-                >
-                  {settings.data!.models_available.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-        </Fold>
-
-        <div className="mt-4 grid gap-1 sm:grid-cols-2">
-          <Toggle
-            checked={draft.server_side_fallbacks}
-            onChange={(v) => setDraft({ ...draft, server_side_fallbacks: v })}
-            label="Refusal fallbacks"
-            description="If Claude's safety checks decline a request (e.g. a security topic flagged by mistake), retry it automatically on another model."
-          />
-          <Toggle
-            checked={draft.auto_find_resources}
-            onChange={(v) => setDraft({ ...draft, auto_find_resources: v })}
-            label="Find resources automatically"
-            description="When you start a new topic, search the web for videos and articles in the background (roughly $0.05-0.10 per topic). Off: use Find resources on a topic's page when you want them."
-          />
-          <Toggle
-            checked={draft.overnight_batches}
-            onChange={(v) => setDraft({ ...draft, overnight_batches: v })}
-            label="Overnight stock-up"
-            description="When a session ends, write the next session's questions and lessons with the Batch API at half price. They're usually ready within the hour and collected automatically."
-          />
-          <Toggle
-            checked={draft.vault_git_autocommit}
-            onChange={(v) => setDraft({ ...draft, vault_git_autocommit: v })}
-            label="Commit the vault to Git"
-            description="After each session, for a free history and backup of your notes."
-          />
-        </div>
-
-        <label className="mt-4 block p-2 text-sm">
-          <span className="font-medium">Questions written in parallel</span>
-          <NumberField
-            label="Questions written in parallel"
-            min={1}
-            max={8}
-            value={draft.generation_concurrency}
-            onChange={(n) => setDraft({ ...draft, generation_concurrency: n })}
-            className="field ml-3 w-20 px-2 py-1"
-          />
-          <span className="mt-1 block text-xs text-muted">
-            How many questions and lessons are prepared at once, ahead of when you need them. Higher is faster but may hit
-            API rate limits. Takes effect after restarting the app.
-          </span>
-        </label>
-
-      </Card>
-
-      <Card className="mt-6">
-        <SectionHeader
-          icon={NotebookPen}
-          title="Obsidian vault"
-          subtitle={<code className="text-xs">{s?.vault_dir}</code>}
-          action={s && (s.vault_exists ? <Badge tone="good">exists</Badge> : <Badge tone="warn">not created yet</Badge>)}
-        />
-        {s?.vault_error && (
-          <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_error}</p>
-        )}
-        {s?.vault_obsidian && (
-          <p className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm text-warn">{s.vault_obsidian}</p>
-        )}
-        <p className="mt-2 text-sm text-muted">
-          First time: in Obsidian choose <em>Open folder as vault</em> and pick this folder. After that, "Open in
-          Obsidian" links work everywhere.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <Button size="sm" onClick={() => sync.mutate()} loading={sync.isPending}>
-            Rewrite all notes now
-          </Button>
-          <Button size="sm" onClick={() => open.mutate()}>
-            Open in Obsidian
-          </Button>
-          {sync.data && (
-            <span className="self-center text-sm text-good">
-              Updated {plural(sync.data.topics, 'topic note')} and {plural(sync.data.concepts, 'concept note')}
-            </span>
-          )}
-        </div>
-        {(sync.error || open.error) && <div className="mt-3"><ErrorBox error={sync.error ?? open.error} /></div>}
-      </Card>
-
-      {s?.egress && s.mode !== 'cloud' && <EgressCard egress={s.egress} />}
-
-      <Card className="mt-6">
-        <SectionHeader icon={Palette} title="Appearance" subtitle="How the app looks and sounds in this browser. Applies at once." />
-        <div className="mt-4 grid gap-1 sm:grid-cols-2">
-          <AppearanceToggles />
-        </div>
-      </Card>
-
+      {s?.egress && <EgressCard egress={s.egress} />}
       <QuitCard />
-      {/* Only when something is different from what's saved: what it will save is everything above. */}
-      {(dirty || save.isPending || save.error != null) && (
-        <div role="region" aria-label="Unsaved changes" className="sticky bottom-0 z-20 -mx-6 mt-6 border-t border-accent/50 bg-bg/95 px-6 py-3 backdrop-blur-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="mr-auto text-sm">
-              <span className="font-medium">Unsaved changes</span>
-              <span className="text-muted"> to {plural(Object.keys(changes).length || 1, 'setting')}</span>
-            </p>
-            <Button variant="ghost" onClick={discard} disabled={save.isPending || !dirty}>
-              Discard
-            </Button>
-            <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!dirty}>
-              Save settings
-            </Button>
-          </div>
-          {save.error != null && (
-            <div className="mt-3">
-              <ErrorBox error={save.error} />
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+    </>
   )
 }
 
@@ -346,7 +342,7 @@ function QuitCard() {
   const quit = useMutation({
     meta: { inline: true }, mutationFn: () => api.post<{ stopping: boolean }>('/shutdown', { confirm: true }) })
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={Power}
         title="Quit"
@@ -377,12 +373,14 @@ function QuitCard() {
 }
 
 /** "Use my Claude subscription": Claude Code, signed in to your Claude account, answers instead of
- * API credits (llm/claude_code.py). Saved with the page's Save, like the toggles below it. */
-export function SubscriptionCard({ on, fallback, onChange }: { on: boolean; fallback: boolean; onChange: (on: boolean, fallback: boolean) => void }) {
+ * API credits (llm/claude_code.py). */
+function SubscriptionCard() {
+  const backend = useSetting('claude_backend', { affects: [['status']] })
+  const fallback = useSetting('subscription_fallback')
   const cli = useQuery({ queryKey: ['claude-code'], queryFn: () => api.get<ClaudeCodeStatus>('/settings/claude-code') })
   const c = cli.data
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={BadgeCheck}
         title="Your Claude subscription"
@@ -408,15 +406,13 @@ export function SubscriptionCard({ on, fallback, onChange }: { on: boolean; fall
         <p className="mt-3 text-sm text-warn">Your usage limit was reached: the subscription is tried again in about {plural(c.limited_minutes, 'minute')}.</p>
       )}
       <div className="mt-3 grid gap-1 sm:grid-cols-2">
-        <Toggle
-          checked={on}
-          onChange={(v) => onChange(v, fallback)}
+        <SettingToggle
+          of={{ ...backend, value: backend.value === 'subscription', set: (on) => backend.set(on ? 'subscription' : 'api') }}
           label="Use my Claude subscription"
           description="Each answer takes a few seconds longer than the API. Web searches for resources still use API credits."
         />
-        <Toggle
-          checked={fallback}
-          onChange={(v) => onChange(on, v)}
+        <SettingToggle
+          of={fallback}
           label="Use API credits when it can't answer"
           description="At your usage limit, or if Claude Code signs out. Off: writing ahead pauses until the subscription answers again."
         />

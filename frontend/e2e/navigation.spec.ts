@@ -4,7 +4,7 @@ import { expect, test } from './app.ts'
 /** Opens a page and goes on to the Map: whether that loaded the app again, rather than only changing page. */
 async function reloadsOnTheWayToTheMap(page: Page) {
   const known = page.waitForResponse('**/api/status')
-  await page.goto('/plan')
+  await page.goto('/plan/rhythm')
   await known
   const before = await page.evaluateHandle(() => document)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Map', exact: true }).click() // (Plan links to it too)
@@ -31,12 +31,35 @@ test('a page rises in, and a click while it does still counts', async ({ page })
   await middle('Interviews') // the last of the rail to come: nothing in it moves after
   const [inPage, inRail] = [await middle('LeetCode'), await middle('Plan')]
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(page).toHaveURL(/\/settings$/)
-  for (const [link, tab, then, end] of [['Practice', '/practice/leetcode', inPage, /leetcode$/], ['Progress', '/progress/memory', inRail, /plan$/]] as const) {
+  await expect(page).toHaveURL(/\/settings\/claude$/)
+  for (const [link, tab, then, end] of [['Practice', '/practice/leetcode', inPage, /leetcode$/], ['Progress', '/progress/memory', inRail, /plan\/rhythm$/]] as const) {
     await page.getByRole('link', { name: link, exact: true }).click()
     await page.waitForSelector(`main a[href="${tab}"]`, { state: 'attached' }) // the next page is there, and still rising
     await page.mouse.click(...then)
     await expect(page).toHaveURL(end)
+  }
+})
+
+test('a number just typed into a setting is saved, even if you reload before it says so', async ({ page }) => {
+  await page.goto('/plan/rhythm')
+  const target = page.getByLabel(/Weekly study target/)
+  await target.fill('455')
+  await page.reload()
+  await expect(target).toHaveValue('455')
+  await target.fill('460')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(target).toHaveValue('460')
+})
+
+test('a section opens from its address, with its place in the menu in view in any window', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [600, 800]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/settings/about')
+    const menu = page.getByRole('navigation', { name: 'Settings sections' })
+    await expect(menu.getByRole('link', { name: 'About' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('heading', { name: 'Quit', exact: true })).toBeVisible()
+    expect(await page.locator('main#content').evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0) // only the menu goes sideways
   }
 })
 

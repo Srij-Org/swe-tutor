@@ -58,8 +58,8 @@ in `api.ts`.
 3. **Frontier** (`engine/frontier.py`): topics whose prerequisites have reached their required
    level but which aren't at target depth yet. Ranked by track priority, how many topics they
    unlock, and whether you've started them. A topic's target comes from its `Topic` row, which
-   the learner's **depth plan** (`curriculum/depth.py`, setting `depth_plan`, Settings → Depth
-   plan) rewrites on every curriculum sync: a T-shape, with deep tracks lifted to L4/L5 and
+   the learner's **depth plan** (`curriculum/depth.py`, setting `depth_plan`, Plan → Depth and
+   open topics) rewrites on every curriculum sync: a T-shape, with deep tracks lifted to L4/L5 and
    weighted up, every other topic capped at L3 but never below what a topic built on it needs.
 4. **Diagnostic** (`engine/diagnostic.py`): asks about the topic that best splits the uncertain
    part of the graph, so a right answer settles all its ancestors and a wrong one its descendants.
@@ -175,7 +175,7 @@ in `api.ts`.
      idea is a right one (it left out a detail); two goes at one question in a session are one sighting;
      and a follow-up on the same idea counts as its check (`link_follow_ups`). Codebase and interview answers are left out.
    - **Shelved tracks and parked topics** (`Graph.shelved`/`parked`, read by `load_graph` from the
-     `shelved_tracks` and `parked_topics` settings; Plan → Shelved for now, Open topics): a shelved
+     `shelved_tracks` and `parked_topics` settings; Plan → Shelved, Depth and open topics): a shelved
      track is frozen, so `Graph.active` keeps it out of the frontier and every review path (daily,
      keep going, the phone, the overnight stock-up, prerequisite pull-forwards, follow-ups, tracing,
      misconception checks). A parked topic leaves the frontier and the depth plan's open-topic
@@ -193,7 +193,7 @@ in `api.ts`.
      everything that needs them lose their priority boost (`frontier.compute_frontier`). With a
      depth plan, new topics wait while its `wip_limit` topics are open (started, below target),
      ones toward a goal too (the `goals` setting, set from a topic's page, listed with the
-     ones codebases and applications add by `GET /api/goals` in Plan → Your goals): sessions
+     ones codebases and applications add by `GET /api/goals` in Plan → Goals): sessions
      finish the open ones, those toward a goal first and then the nearest their target. One new
      topic still opens when none has in a week (`session.new_topic_due`), and one whenever every
      open topic rests. A plan names at most `depth.MAX_DEEP_TRACKS` deep tracks (one saved with
@@ -295,7 +295,7 @@ in `api.ts`.
      question), 30 or 45 minutes, or the full plan. Re-tests and recall questions are always
      kept, reviews take up to a third of the time, then one whole new-topic block, then the
      coding block's stages in order. A LeetCode problem, when planned, goes in right after the
-     new-topic block, before reviews. The target is weekly (Settings), and the session screen
+     new-topic block, before reviews. The target is weekly (Plan → Rhythm), and the session screen
      suggests a 5-minute break after 40 minutes. While you study it shows about how many minutes
      are left (`session.minutes_left`), and starting a new daily session ends an open one (its
      answers are kept), so there's only ever one. `session.study_progress` adds, to the step and
@@ -312,8 +312,8 @@ in `api.ts`.
    it no longer meets a level's needs (`mastery.attempt_evidence`). The
    tutor sees the question's reference answer as hidden context, to steer one step at a time and
    never reveal it before you answer (a tutor with the worked solution: Kestin et al., 2025).
-6. **Preparation** (`engine/prepare.py`): a pool of worker threads (Settings: *generation
-   concurrency*, default 3) takes jobs from a priority queue and writes questions and lessons
+6. **Preparation** (`engine/prepare.py`): a pool of worker threads (Settings → How the tutor works,
+   default 3) takes jobs from a priority queue and writes questions and lessons
    before they're needed: the whole of an active session (nearest steps first), the next three
    answers' worth of a diagnostic (both outcomes of each), and, while the Today page is open,
    the first `WARM_STEPS` steps of the session Start would create (the rest once you start, or
@@ -573,26 +573,30 @@ in `api.ts`.
     ⌘K, the time) and a slim **rail** (`components/Rail.tsx` drawing `nav.ts` `NAV`: Today, Map,
     Practice, Progress, Interviews, Plan, Settings; icons only below `lg`, at every width) carry
     navigation: hidden navigation is found far less often (NN/g). The rail is the only list of pages
-    (keys 1-7 jump to them, in `Layout`); ⌘K searches those, the tabs inside them (`nav.ts`
-    `TAB_PAGES`) and topics, and starts with the last few places you were (`recents.ts`: kept on the
+    (keys 1-7 jump to them, in `Layout`); ⌘K searches those, the tabs and sections inside them (`nav.ts`
+    `TAB_PAGES`, `SECTIONS`) and topics, and starts with the last few places you were (`recents.ts`: kept on the
     device, each subject's its own). Each thing lives in one place: Library, LeetCode, Projects, Codebases and
     Labs are tabs of **Practice** (`/practice/:tab`), **Interviews** has Applications
     (`/interviews`; Add application is a `Dialog`), Practice (`/interviews/practice`: ladder, mock
     interview, My questions) and CV and scope (`/interviews/cv`), Stats is Progress's *Memory and calibration* tab
-    (`/progress/memory`; topics needing work only on Growth), **Plan** (`/plan`) holds what you're
-    learning toward (About you, goals, the depth plan, weekly target and reminder, curriculum
-    research), and **Settings** how the app runs (Claude, spending beside the budget, models, the
-    vault, appearance, Quit). Today keeps the streak and the week; Plan lists goals. The old
-    addresses redirect (`Moved`; `/progress/spend` to Settings, `?tab=leetcode` to its tab). Pages other than Today read `GET /api/pulse` (streak, minutes, the
+    (`/progress/memory`; topics needing work only on Growth), **Plan** holds what you're learning
+    toward and **Settings** how the app runs. Those two are pages in sections (`components/Sections.tsx`),
+    one at a time beside a menu, each with its own address: `/plan/` `rhythm` (weekly target, reminder),
+    `about-you`, `goals`, `depth` (the depth plan, open topics), `shelved`, `research` (curriculum
+    research, topics added, lessons worth building); `/settings/` `claude`, `spending` (the budget, the
+    subject's own limit, what it went on), `tutor` (models, writing ahead), `obsidian`, `subjects`,
+    `appearance`, `about` (the guide, the shared database, Quit). A link goes to the section, and one that
+    needs you has a dot in the menu. Today keeps the streak and the week; Plan lists goals. The old
+    addresses redirect (`Moved`; `/progress/spend` to Settings → Spending, `?tab=leetcode` to its tab). Pages other than Today read `GET /api/pulse` (streak, minutes, the
     open session, the next topic), never `/today`, which works out all of that page.
     The brain is live only on Today, the Map and Progress (`BrainStage.liveHere`), a still frame
     elsewhere. Warnings (`components/warnings.ts`) go up once as island messages when the app
-    opens, and each shows beside its setting in Settings. Motion outside sessions is one orchestrated moment per
+    opens, and each shows beside its setting, in the section it links to. Motion outside sessions is one orchestrated moment per
     page (a title decodes once: `DecodeTitle`) plus what answers your input; motion plays once
     (loops are for waiting only, WCAG 2.2.2), a wrong answer doesn't shake (errors are framed as
     information, Keith & Frese, 2008), the session counts right answers without a resetting
-    streak, and Settings → *Fewer animations* turns motion off (count-ups and chart animations
-    included) as macOS's Reduce motion does.
+    streak, and *Fewer animations* (Settings → Appearance) turns motion off (count-ups and chart
+    animations included) as macOS's Reduce motion does.
     Inside a session nothing moves unless you act (`SessionLight`): a still, low warm glow; when an
     answer is marked, one flare of the window's edge under a second (warm when right, cooling to
     ash when not, gold for a level learned); a quiet tally in plain Geist, no HUD (right answers and
@@ -654,11 +658,21 @@ in `api.ts`.
       a `LinkButton`, never a button inside a link.
     - **Changes that save as you make them** (`save.ts` `useSave`; `useSubjectSwitch` for subjects)
       show at once, and the next is built on them, so two quick ones both count. The server takes them
-      one at a time and has the last word: one it refuses is put back, with the reason beside it.
-    - **Nothing typed is lost**: unsaved Settings, a pasted LeetCode solution and an interview
-      profile's edits are kept with `drafts.ts`, as answers are; Settings shows a bar only while
-      something differs from what's saved. Anything drastic (Quit, End session, removing things)
-      takes two presses (`useTwoStep`).
+      one at a time and has the last word: one it refuses is put back, with the reason beside it (or in
+      an island message, if you've left).
+    - **Settings save themselves** (`settings.ts` `useSetting`; `components/Setting.tsx` draws them): a
+      switch or a menu at once; a number, a time or a row of picks 0.8 s after the last change, or as you
+      leave the field, the page or the window (a `keepalive` request, in the subject the change was made
+      in). A small "Saved" says so, for a moment. Only long text has a Save button: About you goes into
+      every request to Claude, so half a sentence of it shouldn't.
+    - **Nothing typed is lost**: what you write is a draft (`drafts.ts` `useDraft`) until it's saved or
+      sent, as answers are: About you, a note, a milestone's notes and folder, a debrief, a pasted
+      LeetCode solution, your CV, an application and its profile, a lesson or a subject you ask for. A
+      form in the page that was open when you left is open again with it (a `Dialog` waits for its
+      button, so closing one asks nothing), and Cancel lets it go.
+    - **Two presses are for what nothing brings back** (Quit, End session, forgetting a study plan,
+      dismissing a proposal, a topic out of a draft Claude was paid to write): `SureButton`, or
+      `useTwoStep` where the button says more. What has its own way back takes one.
     - **Wording**: counts through `text.plural`, the server's codes through `labels.kindLabel`, days
       as you'd count them on a calendar where you are (`text.localDay`, `text.daysUntil`), and a
       question in a list as `text.oneLine`.
@@ -722,8 +736,8 @@ in `api.ts`.
     (`BrainScene.look`: normal blending and an `ASH` shader define, so the marks read as rust and
     charcoal; topics are laid on in their own colours in both). It draws one multisampled pass at up to
     2× pixel density, no post-processing, at 30 fps unless the
-    camera moves, a still frame after 20 s idle, nothing while hidden. Settings → *Sound* adds a
-    quiet crackle on Today (WebAudio, no files).
+    camera moves, a still frame after 20 s idle, nothing while hidden. *Sound* (Settings →
+    Appearance) adds a quiet crackle on Today (WebAudio, no files).
     The Map holds the brain (`brain/stage.ts`: `claimBrain`), so it turns whole under the pointer
     (main lets the pointer through while it's held). Pointing at a topic draws its lines
     (`brain/fibres.ts`): what it needs and what it unlocks next, each pulled tight over the surface like
@@ -1074,7 +1088,7 @@ shares MLOps's lobe (`sharedRegion`, `frontend/src/brain/regions.ts`), since eve
 ## Talking to Claude
 
 `llm/client.py` is the only place that calls the Anthropic SDK. Each call names a *purpose*
-(e.g. `grade_deep`), which picks the model (Settings page) and effort level. Every call's
+(e.g. `grade_deep`), which picks the model (Settings → How the tutor works) and effort level. Every call's
 tokens and cost go into `llm_calls`, which powers Settings → Spending and the monthly budget.
 
 **On the learner's Claude subscription** (`claude_backend: "subscription"`, Mac only): the same
@@ -1142,7 +1156,7 @@ after that level's previous one: fewer, and py-fsrs returns its defaults, which 
 fitted), it fits its parameters to your own memory on start (`scheduler.fit_parameters`).
 Progress shows the overdue backlog (`stats.retention`), how long until every target at your
 recent pace and at your weekly target (`engine/forecast.py`), and a daily calendar reminder is
-served as `GET /api/reminder.ics` (Settings → Daily reminder): it works with the app closed. A passed review of a level also counts for the
+served as `GET /api/reminder.ics` (Plan → Rhythm): it works with the app closed. A passed review of a level also counts for the
 levels below it, and a topic is reviewed once per session, at its highest due level.
 
 ## Data ownership
@@ -1257,7 +1271,7 @@ move); sessions from before it count activity, with gaps over 15 minutes counted
 
 ## Changing things
 
-- New topics: edit the YAML (see `curriculum/README.md`) or use curriculum research in Settings.
+- New topics: edit the YAML (see `curriculum/README.md`) or use curriculum research in Plan.
   `tests/test_curriculum.py` validates tracks and concepts.
 - Schema changes: edit `db/models.py`, then `uv run alembic revision --autogenerate -m "..."`.
   Migrations run automatically on the Mac's start. They only add things (the phone may run a

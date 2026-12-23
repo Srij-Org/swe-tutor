@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { ArrowLeft, Check, CircleAlert, Copy, Flame, Loader2 } from 'lucide-react'
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentProps, ComponentType, CSSProperties, ReactNode, TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import type { Tone } from './tones'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorText, isUnreachable } from '../api'
 import { BrainRoom } from '../brain/BrainRoom'
 import { CLOUD } from '../mode'
@@ -114,45 +114,38 @@ export function Frame({
 }
 
 /** A layer over the page for one job (submit a solution, read a file). It takes the keyboard and holds
- * Tab while it's open, Esc or a click outside closes it, and focus goes back to where it was. With
- * `dirty` (something typed), Esc or a click outside asks before throwing it away; its own buttons close
- * it as they say. */
+ * Tab while it's open, Esc or a click outside closes it, and focus goes back to where it was. What you
+ * type in one is a draft (drafts.ts), so a stray click throws nothing away. */
 export function Dialog({
   label,
   onClose,
-  dirty = false,
   className,
   children,
 }: {
   label: string
   onClose: () => void
-  dirty?: boolean
   className?: string
   children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [asking, setAsking] = useState(false)
   useRestoreFocus()
   useFocusTrap(box)
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus()
   }, [])
-  const leave = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose])
   useEffect(() => {
-    // Caught first: Esc here closes this, not whatever the page under it does with Esc. Esc while
-    // asking means keep it.
+    // Caught first: Esc here closes this, not whatever the page under it does with Esc.
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
-      if (asking) setAsking(false)
-      else leave()
+      onClose()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [leave, asking])
+  }, [onClose])
   return createPortal(
     // (mousedown, so a drag that starts in a field and ends outside doesn't close it)
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && leave()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={box}
         tabIndex={-1}
@@ -161,17 +154,6 @@ export function Dialog({
         aria-label={label}
         className={clsx('max-h-[90vh] w-full overflow-y-auto border border-border-strong bg-bg outline-none', className)}
       >
-        {asking && (
-          <div role="alert" className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border-strong bg-surface px-4 py-2.5 text-sm">
-            <span className="mr-auto">Discard what you typed?</span>
-            <Button size="sm" autoFocus onClick={() => setAsking(false)}>
-              Keep editing
-            </Button>
-            <Button size="sm" variant="danger" onClick={onClose}>
-              Discard
-            </Button>
-          </div>
-        )}
         {children}
       </div>
     </div>,
@@ -180,31 +162,41 @@ export function Dialog({
 }
 
 /** A number box that lets you type: what you type stays as typed, a number in range is taken at
- * once, and on leaving the box a blank goes back to the last number and one out of range is brought
- * into it. (A box that clamps on every key turns "4" of "45" into the minimum.) */
+ * once, and on leaving the box a blank goes back to the number it had when you came to it and one out
+ * of range is brought into it. (A box that clamps on every key turns "4" of "45" into the minimum.) */
 export function NumberField({
   label,
   value,
   onChange,
+  onUnfinished,
+  onEmpty,
   min,
   max,
   step,
+  placeholder,
   className = 'field w-20 px-2 py-1 text-sm tabular-nums',
 }: {
   label: string
-  value: number
+  value: number | null
   onChange: (n: number) => void
+  /** What's typed isn't one it can take, so far. */
+  onUnfinished?: () => void
+  /** For a number you may leave out (`value` null, and what that means as its `placeholder`): it's been emptied. */
+  onEmpty?: () => void
   min: number
   max?: number
-  step?: number
+  step?: number | 'any'
+  placeholder?: string
   className?: string
 }) {
-  const [text, setText] = useState(String(value))
-  // A change from outside (Discard, a reload) shows at once; one that came from this box is already shown.
+  const shown = value === null ? '' : String(value)
+  const [text, setText] = useState(shown)
+  const [before, setBefore] = useState(value)
+  // A change from outside (a reload) shows at once; one that came from this box is already shown.
   const [seen, setSeen] = useState(value)
   if (seen !== value) {
     setSeen(value)
-    if (Number(text) !== value || text.trim() === '') setText(String(value))
+    if (Number(text) !== value || text.trim() === '') setText(shown)
   }
   const inRange = (n: number) => Number.isFinite(n) && n >= min && (max === undefined || n <= max)
   return (
@@ -215,18 +207,25 @@ export function NumberField({
       min={min}
       max={max}
       step={step}
+      placeholder={placeholder}
       value={text}
+      onFocus={() => setBefore(value)}
       onChange={(e) => {
         setText(e.target.value)
         const n = Number(e.target.value)
-        if (e.target.value.trim() !== '' && inRange(n)) onChange(n)
+        const blank = e.target.value.trim() === ''
+        if (blank && onEmpty && !e.target.validity.badInput) onEmpty()
+        else if (!blank && inRange(n)) onChange(n)
+        else onUnfinished?.()
       }}
       onBlur={() => {
         const n = Number(text)
-        if (text.trim() === '' || !Number.isFinite(n)) return setText(String(value))
-        const kept = Math.min(max ?? Infinity, Math.max(min, n))
+        const blank = text.trim() === '' || !Number.isFinite(n)
+        if (blank && (onEmpty || before === null)) return setText(shown)
+        const kept = blank ? before! : Math.min(max ?? Infinity, Math.max(min, n))
         setText(String(kept))
-        if (kept !== value) onChange(kept)
+        const unfinished = onUnfinished && (blank || !inRange(n)) // and said so: this is what it came to
+        if (kept !== value || unfinished) onChange(kept)
       }}
       className={className}
     />
@@ -444,9 +443,9 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 /** Round the page you're on (keyed by its address): it rises in if you came by a click, a tap or Back, which is
- * settled as it opens (transitions.ts). */
-export function PageIn({ className, children }: { className?: string; children: ReactNode }) {
-  const [rises] = useState(risesIn)
+ * settled as it opens (transitions.ts). `still`: not this time, since what it's in does. */
+export function PageIn({ still = false, className, children }: { still?: boolean; className?: string; children: ReactNode }) {
+  const [rises] = useState(() => !still && risesIn())
   return <div className={clsx(className, rises && 'animate-page-in')}>{children}</div>
 }
 
@@ -525,7 +524,7 @@ export function Loading({
 }
 
 /** True once `ms` have passed since mounting. */
-function useAfter(ms: number) {
+export function useAfter(ms: number) {
   const [after, setAfter] = useState(false)
   useEffect(() => {
     const timer = window.setTimeout(() => setAfter(true), ms)
@@ -651,8 +650,13 @@ export function ErrorBox({ error, onRetry, children }: { error: unknown; onRetry
         </a>
       )}
       {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
-        <Link to="/settings" className="mt-2 block underline">
+        <Link to="/settings/claude" className="mt-2 block underline">
           Add your API key in Settings
+        </Link>
+      )}
+      {error instanceof ApiError && error.code === 'budget' && !CLOUD && (
+        <Link to="/settings/spending" className="mt-2 block underline">
+          Change your budget in Settings
         </Link>
       )}
       {children}
@@ -998,6 +1002,23 @@ export function useTwoStep() {
 
 /** The ring an armed two-step button wears. */
 export const ARMED = 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
+
+/** A button for what nothing brings back: the first press asks (`again` is what it says meanwhile), the second does it.
+ * Esc, or going on to something else, lets it be. */
+export function SureButton({ again, onSure, children, className, 'aria-label': label, ...props }: Omit<ComponentProps<typeof Button>, 'onClick' | 'onBlur'> & {
+  again: string
+  onSure: () => void
+}) {
+  const { armed, press, reset } = useTwoStep()
+  return (
+    <>
+      <Button {...props} aria-label={armed ? undefined : label} className={clsx(className, armed && ARMED)} onClick={() => press('sure', onSure)} onBlur={reset}>
+        {armed ? again : children}
+      </Button>
+      <ArmedNote armed={armed} />
+    </>
+  )
+}
 
 /** Says out loud that a two-step action is armed: a polite live region, empty while nothing is. */
 export function ArmedNote({ armed, children = 'Press it again to confirm, or Esc to cancel.' }: { armed: unknown; children?: ReactNode }) {

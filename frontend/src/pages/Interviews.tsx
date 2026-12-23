@@ -3,9 +3,10 @@
 // questions), and your CV with what today's interviews don't ask.
 // Each application's page (pages/Application.tsx) holds its profile and starts drills.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useDraft } from '../drafts'
 import { useSave } from '../save'
 import { Briefcase, CheckCircle2, CircleDashed, Dumbbell, FileText, FolderInput, History, Plus, Trash2, TrendingUp, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { plural } from '../text'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type GraphData, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
@@ -264,19 +265,19 @@ function ApplicationRow({ a }: { a: ApplicationSummary }) {
 function NewApplication({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [company, setCompany] = useState('')
-  const [role, setRole] = useState('')
-  const [jd, setJd] = useState('')
+  const [typed, set, forget] = useDraft('new-application', () => ({ company: '', role: '', jd: '' }))
+  const { company, role, jd } = typed
   const create = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<ApplicationSummary>('/interviews', { company, role, job_description: jd }),
     onSuccess: (a) => {
+      forget()
       qc.invalidateQueries({ queryKey: ['interviews'] })
       navigate(`/interviews/${a.id}`)
     },
   })
   return (
-    <Dialog label="Add an application" dirty={!!(company + role + jd).trim()} onClose={onClose} className="max-w-2xl p-6">
+    <Dialog label="Add an application" onClose={onClose} className="max-w-2xl p-6">
       <SectionHeader icon={Plus} title="Add an application" subtitle="A company and role; paste the job description if you have it." />
       <form
         className="mt-4 space-y-3"
@@ -286,21 +287,28 @@ function NewApplication({ onClose }: { onClose: () => void }) {
         }}
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          <input aria-label="Company" placeholder="Company" value={company} onChange={(e) => setCompany(e.target.value)} className="field px-3 py-2 text-sm" />
-          <input aria-label="Role" placeholder="Role, e.g. Backend Engineer" value={role} onChange={(e) => setRole(e.target.value)} className="field px-3 py-2 text-sm" />
+          <input aria-label="Company" placeholder="Company" value={company} onChange={(e) => set({ ...typed, company: e.target.value })} className="field px-3 py-2 text-sm" />
+          <input aria-label="Role" placeholder="Role, e.g. Backend Engineer" value={role} onChange={(e) => set({ ...typed, role: e.target.value })} className="field px-3 py-2 text-sm" />
         </div>
         <textarea
           aria-label="Job description"
           placeholder="Job description (optional)"
           value={jd}
-          onChange={(e) => setJd(e.target.value)}
+          onChange={(e) => set({ ...typed, jd: e.target.value })}
           rows={5}
           className="field w-full px-3 py-2 text-sm"
           {...AS_TYPED}
         />
         {create.error && <ErrorBox error={create.error} />}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              forget()
+              onClose()
+            }}
+          >
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={!company.trim() || !role.trim()} loading={create.isPending}>
@@ -315,12 +323,12 @@ function NewApplication({ onClose }: { onClose: () => void }) {
 function CV({ hasCv }: { hasCv: boolean }) {
   const qc = useQueryClient()
   const cv = useQuery({ queryKey: ['interviews', 'cv'], queryFn: () => api.get<{ text: string; updated_at: string | null }>('/interviews/cv') })
-  const [text, setText] = useState<string | null>(null)
-  useEffect(() => setText(null), [cv.data?.updated_at])
+  const [text, setText] = useDraft<string | null>('cv', () => null) // changed, not saved yet
   const value = text ?? cv.data?.text ?? ''
   const save = useMutation({
-    mutationFn: () => api.put('/interviews/cv', { text: value }),
-    onSuccess: () => {
+    mutationFn: () => api.put<{ text: string; updated_at: string | null }>('/interviews/cv', { text: value }),
+    onSuccess: (saved) => {
+      qc.setQueryData(['interviews', 'cv'], saved)
       qc.invalidateQueries({ queryKey: ['interviews'] })
       setText(null)
     },
@@ -339,8 +347,8 @@ function CV({ hasCv }: { hasCv: boolean }) {
       <>
       <textarea
         aria-label="CV"
-        // Until the saved CV is here: anything typed sooner would be replaced when it arrives.
-        disabled={cv.isLoading}
+        // Until the saved CV is here, or while this one is going: what you typed meanwhile would be replaced.
+        disabled={cv.isLoading || save.isPending}
         value={value}
         onChange={(e) => setText(e.target.value)}
         rows={8}
@@ -352,6 +360,7 @@ function CV({ hasCv }: { hasCv: boolean }) {
         <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => save.mutate()} disabled={text === null} loading={save.isPending}>
           Save CV
         </Button>
+        {text !== null && <span className="shrink-0 text-xs text-muted">Not saved yet</span>}
         <span className="text-xs text-faint">Kept on your computer's side of the app, never shown on the phone.</span>
       </div>
       </>

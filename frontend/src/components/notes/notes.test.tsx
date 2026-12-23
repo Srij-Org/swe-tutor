@@ -1,12 +1,12 @@
-// A note in your own words: a failed save keeps what you typed, and its check says plainly whether it's
-// coming, done, or never ran (and asks the server again only while it's coming).
+// A note in your own words: one you're part way through is there when you come back, a failed save keeps what you typed,
+// and its check says plainly whether it's coming, done, or never ran (and asks the server again only while it's coming).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LearnerNote } from '../../api'
 import { expectAccessible } from '../../test/axe'
 import { fakeServer, json } from '../../test/fakeServer'
-import { NoteCard } from './Notes'
+import { NoteCard, NoteComposer } from './Notes'
 
 const NOTE: LearnerNote = {
   id: 1, topic_id: 'tool-shell', level: 2, text: '`>` replaces the file', part: '', attempt_id: null, item_id: null, question: '',
@@ -52,6 +52,28 @@ describe('editing a note', () => {
     expect(box().value).toBe('`>` replaces the file')
   })
 
+  it('keeps an edit you left half done, open as it was, until you save or cancel it', async () => {
+    fakeServer([[/\/notes\/1$/, (body) => ({ ...NOTE, ...body })]])
+    show(NOTE)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(box(), { target: { value: 'half a tho' } })
+    cleanup()
+    show(NOTE)
+    expect(box().value).toBe('half a tho')
+    fireEvent.change(box(), { target: { value: 'half a thought' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    cleanup()
+    show(NOTE)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(box(), { target: { value: 'no, not that' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    cleanup()
+    show(NOTE)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
   it('says a note is archived, and puts it back', async () => {
     const server = fakeServer([[/\/notes\/1$/, (body) => ({ ...NOTE, ...body })]])
     show(NOTE)
@@ -59,6 +81,36 @@ describe('editing a note', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Put it back' }))
     expect(await screen.findByRole('button', { name: 'Archive' })).toBeTruthy()
     expect(server.sent(/\/notes\/1$/)).toEqual([{ archived: true }, { archived: false }])
+  })
+})
+
+describe('writing a new note', () => {
+  const compose = (part: string) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <NoteComposer topic={{ id: 'tool-shell', track_id: 'tooling' }} level={2} part={part} title="Add a note" />
+      </QueryClientProvider>,
+    )
+
+  it("keeps one you left half written, for the part it's about, until it's saved", async () => {
+    const server = fakeServer([[/\/notes$/, (body) => ({ ...NOTE, ...body, id: 2 })]])
+    compose('Redirects')
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }))
+    expect(document.activeElement).toBe(box())
+    fireEvent.change(box(), { target: { value: '`>>` adds to the end' } })
+    cleanup()
+    compose('Pipes')
+    expect(screen.queryByRole('textbox')).toBeNull() // another part's own
+    cleanup()
+    compose('Redirects')
+    expect(box().value).toBe('`>>` adds to the end')
+    expect(document.activeElement).not.toBe(box()) // you didn't ask for it just now
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => expect(server.sent(/\/notes$/)).toMatchObject([{ text: '`>>` adds to the end', part: 'Redirects' }]))
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    cleanup()
+    compose('Redirects')
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })
 

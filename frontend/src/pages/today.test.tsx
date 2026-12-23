@@ -165,7 +165,7 @@ describe('Today without an API key', () => {
     show()
     const start = (await screen.findByText('Start session')).closest('button')!
     expect(start.disabled).toBe(true)
-    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings')
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings/claude')
     fireEvent.keyDown(window, { key: 'Enter' })
     await new Promise((r) => setTimeout(r, 20))
     expect(posted).toEqual([])

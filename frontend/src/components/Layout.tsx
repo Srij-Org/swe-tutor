@@ -5,7 +5,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
-import { useNav } from './nav'
+import { pageOf, useNav } from './nav'
 import { Rail } from './Rail'
 import { SubjectSwitcher } from './SubjectSwitcher'
 import { Trail } from './Trail'
@@ -109,7 +109,7 @@ export function Layout() {
       <div className="flex min-h-0 flex-1">
       <Rail />
       <main ref={main} id="content" tabIndex={-1} className="page-backdrop relative z-10 min-w-0 flex-1 overflow-y-auto outline-none [scrollbar-gutter:stable] has-[[data-docked]]:[scrollbar-color:var(--border-strong)_var(--surface)]">
-        <PageIn key={location.pathname} className="h-full">
+        <PageIn key={pageOf(location.pathname)} className="h-full">
           {chooseFirst ? <Navigate to="/welcome" replace /> : <Outlet />}
         </PageIn>
       </main>

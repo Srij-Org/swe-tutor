@@ -51,6 +51,24 @@ def test_the_page_starts_in_the_theme_the_app_will_show():
     assert set(re.findall(r"content = '(#\w+)'", page)) == {grounds[2]}
 
 
+def test_every_place_named_in_settings_or_plan_is_there():
+    """Messages and guides say where to go as "Settings → Spending", which has to be a section by that name (nav.ts).
+    (The vault's notes mean Obsidian's own Settings; a few guides mean macOS's or another site's.)"""
+    nav, root = (FRONTEND / "components" / "nav.ts").read_text(), FRONTEND.parents[1]
+    sections = {page: re.findall(rf"^  {page.lower()}\('[\w-]+', '([^']+)'", nav, re.M) for page in ("Settings", "Plan")}
+    assert all(sections.values())
+    files = [root / "README.md", root / "START-HERE.md", root / ".env.example", *(root / "docs").glob("*.md"),
+             *(root / "scripts").glob("*.sh"), *FRONTEND.rglob("*.ts*"),
+             *(f for f in (root / "src").rglob("*.py") if f.parent.name != "vault")]
+    strays = []
+    for file in files:
+        text = re.sub(r"[\s*]+", " ", file.read_text())
+        for page, place in re.findall(r"(?<!System )(?<!Project )(?<!→ )\b(Settings|Plan) → (.{,40})", text):
+            if not re.match(rf"(?:{'|'.join(sections[page])})\b(?! [A-Z])", place):
+                strays.append(f"{file.name}: {page} → {place}")
+    assert strays == []
+
+
 def test_every_question_kind_has_a_name_on_screen():
     """Without one, a question shows its raw code ("planted bug", "two tier")."""
     assert KINDS - _ts_record_keys(FRONTEND / "labels.ts", "KIND_LABEL") == set()

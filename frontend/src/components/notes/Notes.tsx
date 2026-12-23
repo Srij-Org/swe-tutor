@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { Archive, CheckCircle2, NotebookPen, Pencil, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, type LearnerNote } from '../../api'
+import { readDraft, useDraft } from '../../drafts'
 import { INLINE, Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
 import { Fold } from '../Fold'
@@ -68,13 +69,17 @@ function NoteCheckLine({ note, editable }: { note: LearnerNote; editable: boolea
 export function NoteCard({ note: initial, topic, editable = true }: { note: LearnerNote; topic?: { id: string; track_id: string }; editable?: boolean }) {
   const qc = useQueryClient()
   const note = useNote(initial).data
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState(note.text)
+  const draft = `note:${note.id}`
+  const [editing, setEditing] = useState(() => editable && readDraft(draft) !== undefined) // an edit you began
+  const [text, setText, forget] = useDraft(draft, () => note.text)
   const save = useMutation({
     mutationFn: (body: { text?: string; archived?: boolean }) => api.patch<LearnerNote>(`/notes/${note.id}`, body),
     onSuccess: (updated, body) => {
       qc.setQueryData(['note', note.id], updated)
-      if (body.text !== undefined) void qc.invalidateQueries({ queryKey: ['notes', note.topic_id] })
+      if (body.text !== undefined) {
+        forget()
+        void qc.invalidateQueries({ queryKey: ['notes', note.topic_id] })
+      }
       setEditing(false)
     },
     meta: { inline: true },
@@ -98,7 +103,16 @@ export function NoteCard({ note: initial, topic, editable = true }: { note: Lear
             className="w-full rounded-md border border-border bg-surface p-2 pr-9 text-sm outline-none focus:border-accent" />
           <div className="flex gap-2">
             <Button size="sm" variant="primary" onClick={() => save.mutate({ text })} loading={save.isPending} disabled={!text.trim()}>Save</Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                forget()
+                setEditing(false)
+              }}
+            >
+              Cancel
+            </Button>
           </div>
         </>
       ) : (
@@ -182,8 +196,9 @@ export function NoteComposer({
   onSaved?: (note: LearnerNote) => void
 }) {
   const qc = useQueryClient()
-  const [open, setOpen] = useState(false)
-  const [text, setText] = useState('')
+  const draft = `new-note:${topic.id}:${level}:${attemptId ?? part}`
+  const [open, setOpen] = useState(() => (readDraft(draft) === undefined ? false : 'left')) // one you began is as you left it
+  const [text, setText, forget] = useDraft(draft, () => '')
   const [saved, setSaved] = useState<LearnerNote | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -200,7 +215,7 @@ export function NoteComposer({
     )
   if (!open)
     return (
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} tip={tip}>
+      <Button variant="ghost" size="sm" onClick={() => setOpen('now')} tip={tip}>
         <NotebookPen className="h-4 w-4" /> {title}
       </Button>
     )
@@ -209,6 +224,7 @@ export function NoteComposer({
     setError(null)
     try {
       const note = await api.post<LearnerNote>('/notes', { topic_id: topic.id, level, text, attempt_id: attemptId, part })
+      forget()
       if (showSaved) setSaved(note)
       else {
         setText('')
@@ -234,7 +250,7 @@ export function NoteComposer({
           </ul>
         </div>
       )}
-      <MathTextarea value={text} onChange={setText} topic={topic} compact rows={3} autoFocus
+      <MathTextarea value={text} onChange={setText} topic={topic} compact rows={3} autoFocus={open === 'now'}
         placeholder="- One point per line, the way you'd explain it to yourself"
         className="w-full rounded-md border border-border bg-surface p-2 pr-9 text-sm outline-none focus:border-accent" />
       <div className="flex items-center gap-3">

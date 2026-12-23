@@ -271,6 +271,14 @@ describe('a codebase', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/proposals') && (c.body?.approve as string[])[0] === 'be-idem')).toBe(true))
   })
+  it('dismisses a missing concept on the second press: nothing brings it back', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Idempotent order creation' }))
+    expect(calls.some((c) => c.url.endsWith('/proposals'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss for good?' }))
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/proposals'))?.body).toEqual({ dismiss: ['be-idem'] }))
+  })
   it('is on the tab you left when you come back to it', async () => {
     show('/codebases/tinyshop')
     fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))

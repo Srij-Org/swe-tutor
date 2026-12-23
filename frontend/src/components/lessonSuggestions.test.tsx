@@ -18,6 +18,7 @@ const suggestion = (extra: Partial<LessonSuggestion> = {}): LessonSuggestion => 
 let list: LessonSuggestion[]
 let posts: { url: string; body: unknown }[]
 let fail: boolean
+let writing: Promise<void> // a lesson, held back
 let features: string[]
 const asked: string[] = []
 
@@ -27,6 +28,7 @@ beforeEach(() => {
   list = [suggestion()]
   posts = []
   fail = false
+  writing = Promise.resolve()
   setCurrentSubject('swe')
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     asked.push(url)
@@ -36,6 +38,7 @@ beforeEach(() => {
       posts.push({ url, body })
       if (fail) return new Response(JSON.stringify({ detail: 'Claude is busy' }), { status: 503 })
       if (url.endsWith('/study')) return new Response(JSON.stringify({ session_id: 12 }), { headers: { 'Content-Type': 'application/json' } })
+      if (url.endsWith('/build')) await writing
       if (url.endsWith('/build')) list = list.map((s) => ({ ...s, title: body.title, status: 'built', checks_first: 2 }))
       if (url.endsWith('/extend')) list = [...list.map((s) => ({ ...s, extended: true })), suggestion({ id: 20, title: 'Mocking', best_after: ['Fixtures'], sources: [{ kind: 'follow_on', id: 1, title: 'Structuring tests', why: 'The next step.', points: [1] }] })]
       if (url.endsWith('/ask')) list = [...list, suggestion({ id: 9, title: 'Fixtures', sources: [{ kind: 'request', id: 5, title: body.text, why: 'You asked.', points: [1] }] })]
@@ -46,9 +49,9 @@ beforeEach(() => {
   }))
 })
 
-function show(ui: React.ReactNode) {
+function show(ui: React.ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter><Routes><Route path="/" element={ui} /><Route path="/session/:id" element={<p>The session</p>} /></Routes></MemoryRouter>
     </QueryClientProvider>,
   )
@@ -130,6 +133,39 @@ describe('building one', () => {
     expect(await screen.findByText(/Claude is busy/)).toBeTruthy()
     expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Mine')
   })
+
+  it('is as you left it if you go and come back, being written or not', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }) // the app's: one for every page
+    const again = () => {
+      cleanup()
+      show(<ReviewLessons kind="milestone" id={7} checked />, qc)
+    }
+    again()
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } })
+    again()
+    expect(((await screen.findByLabelText('Title')) as HTMLInputElement).value).toBe('Mine')
+    let done = () => {}
+    writing = new Promise((resolve) => (done = resolve))
+    fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
+    expect(await screen.findByText(/Writing your lesson/)).toBeTruthy()
+    again()
+    expect(await screen.findByText(/Writing your lesson/)).toBeTruthy()
+    fireEvent.submit(screen.getByLabelText('Title').closest('form')!) // it isn't written, and paid for, twice
+    done()
+    expect(await screen.findByRole('button', { name: 'Study Mine' })).toBeTruthy()
+    expect(screen.queryByLabelText('Title')).toBeNull()
+    expect(posts.filter((p) => p.url.endsWith('/build'))).toHaveLength(1)
+  })
+
+  it('lets go of what you typed when you cancel', async () => {
+    show(<ReviewLessons kind="milestone" id={7} checked />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Structuring tests')
+  })
 })
 
 describe('on Plan', () => {
@@ -157,14 +193,18 @@ describe('on Plan', () => {
     expect(screen.queryByRole('button', { name: 'Build on Structuring tests', hidden: true })).toBeNull()
   })
 
-  it('takes a lesson you ask for in your own words', async () => {
+  it('takes a lesson you ask for in your own words, kept until you do', async () => {
     list = []
     show(<LessonSuggestionsCard />)
     fireEvent.change(await screen.findByLabelText('Something else you want a lesson on'), { target: { value: 'pytest fixtures' } })
+    cleanup()
+    show(<LessonSuggestionsCard />)
+    await screen.findByDisplayValue('pytest fixtures')
     fireEvent.click(screen.getByRole('button', { name: 'Suggest a lesson' }))
     expect(await screen.findByText('Fixtures')).toBeTruthy()
     expect(screen.getByText(/from your request/)).toBeTruthy()
     expect(posts).toEqual([{ url: '/api/lesson-suggestions/ask', body: { text: 'pytest fixtures' } }])
+    expect(screen.queryByDisplayValue('pytest fixtures')).toBeNull()
     await expectAccessible()
   })
 

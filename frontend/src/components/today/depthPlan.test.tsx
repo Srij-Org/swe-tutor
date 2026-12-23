@@ -4,18 +4,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionSummary } from '../../api'
+import type { DepthPlan, SessionSummary } from '../../api'
 import { DepthPlanCard } from '../../pages/Plan'
+import { WithSettings } from '../Setting'
 import { CompleteView } from '../session/LessonStep'
 import { PaceLine } from './PaceLine'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 let calls: { url: string; method: string; body: unknown }[]
+let plan: DepthPlan | null
 
 beforeEach(() => {
   calls = []
+  plan = null
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })
+    const body = init?.body ? JSON.parse(String(init.body)) : null
+    calls.push({ url, method: init?.method ?? 'GET', body })
+    if (url.endsWith('/settings')) {
+      if (body) plan = body.settings.depth_plan
+      return json({ settings: { depth_plan: plan }, models_available: [] })
+    }
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'ai-eng', name: 'AI and LLM engineering' }, { id: 'python', name: 'Python' }, { id: 'repo-x', name: 'X' }], topics: [], edges: [] })
     if (url.endsWith('/sessions/daily')) return json({ session_id: 42, steps: 5 })
     if (url.includes('/codebases/')) return json({ session_id: 43, steps: 4 })
@@ -40,36 +48,45 @@ function wrap(ui: React.ReactNode, at = '/') {
 const isOff = (el: HTMLElement) => (el as HTMLButtonElement).disabled
 
 describe('the depth plan in Plan', () => {
-  it('saves the deep areas and the open-topic limit', async () => {
-    wrap(<DepthPlanCard plan={null} />)
-    fireEvent.click(screen.getByText('Use a depth plan'))
+  const PLAN: DepthPlan = { deep_tracks: ['ai-eng'], deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 8 }
+  const show = () => wrap(<WithSettings><DepthPlanCard /></WithSettings>)
+  const saved = () => calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { settings: { depth_plan: DepthPlan | null } }).settings.depth_plan)
+
+  it("saves the deep areas and the open-topic limit, once you've finished with them", async () => {
+    show()
+    fireEvent.click(await screen.findByText('Use a depth plan'))
     fireEvent.click(await screen.findByRole('button', { name: 'AI and LLM engineering' }))
     expect(screen.queryByRole('button', { name: 'X' })).toBeNull() // a codebase you study isn't an area
     fireEvent.change(screen.getByLabelText('Open topics at most'), { target: { value: '6' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save depth plan' }))
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
-    const put = calls.find((c) => c.method === 'PUT')!
-    expect(put.body).toEqual({ settings: { depth_plan: { deep_tracks: ['ai-eng'], deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 6 } } })
+    expect(saved()).toEqual([])
+    await waitFor(() => expect(saved()).toEqual([{ ...PLAN, wip_limit: 6 }]))
+    expect(await screen.findByText('Saved')).toBeTruthy()
+    // What topics aim at has changed, so every page asks again.
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/graph'))).toHaveLength(2))
   })
 
   it('holds deep areas to four: more chosen before must come down first', async () => {
-    const five = ['python', 'b', 'c', 'd', 'e']
-    wrap(<DepthPlanCard plan={{ deep_tracks: five, deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 8 }} />)
+    plan = { ...PLAN, deep_tracks: ['python', 'b', 'c', 'd', 'e'] }
+    show()
     const ai = await screen.findByRole('button', { name: 'AI and LLM engineering' })
     expect(isOff(ai)).toBe(true)
     screen.getByText(/5 chosen: pick up to 4/)
     fireEvent.change(screen.getByLabelText('Open topics at most'), { target: { value: '6' } })
-    expect(isOff(screen.getByRole('button', { name: 'Save depth plan' }))).toBe(true)
+    fireEvent.blur(screen.getByLabelText('Open topics at most'))
+    expect(saved()).toEqual([]) // five can't be saved
     fireEvent.click(screen.getByRole('button', { name: 'Python' }))
-    expect(isOff(screen.getByRole('button', { name: 'Save depth plan' }))).toBe(false)
     expect(isOff(ai)).toBe(true) // four are chosen: one goes out before another comes in
+    await waitFor(() => expect(saved()).toEqual([{ ...PLAN, deep_tracks: ['b', 'c', 'd', 'e'], wip_limit: 6 }]))
   })
 
-  it('turns it off again', async () => {
-    wrap(<DepthPlanCard plan={{ deep_tracks: ['ai-eng'], deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 8 }} />)
+  it('turns off, and on again as it was', async () => {
+    plan = { ...PLAN, deep_level: 5 }
+    show()
+    fireEvent.click(await screen.findByText('Use a depth plan'))
+    expect(screen.queryByLabelText('Open topics at most')).toBeNull()
+    await waitFor(() => expect(saved()).toEqual([null]))
     fireEvent.click(screen.getByText('Use a depth plan'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save depth plan' }))
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ settings: { depth_plan: null } }))
+    await waitFor(() => expect(saved()[1]).toEqual({ ...PLAN, deep_level: 5 }))
   })
 })
 

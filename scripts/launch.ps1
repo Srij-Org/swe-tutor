@@ -1,6 +1,6 @@
 # Start Personal Tutor (if it isn't running) and open it in your browser: what the Start menu and Desktop
 # shortcuts run (scripts/install.ps1 makes them). The Windows twin of the Mac's Personal Tutor.app
-# (scripts/make_launcher.sh). Quit stays in the app: Settings, Quit.
+# (scripts/make_launcher.sh). Quit stays in the app: Settings, About, Quit.
 #
 # Starting takes a few seconds (longer the first time, or with antivirus scanning), so a "starting"
 # page opens at once and switches to the app when it answers. A second click while it starts just waits for the same start.

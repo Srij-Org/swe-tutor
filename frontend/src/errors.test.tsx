@@ -68,7 +68,7 @@ describe('what an error says', () => {
       <MemoryRouter>
         <Routes>
           <Route path="/" element={<ErrorBox error={new ApiError('No API key yet.', 400, 'no_api_key')} onRetry={again} />} />
-          <Route path="/settings" element={<p>Settings page</p>} />
+          <Route path="/settings/claude" element={<p>Settings page</p>} />
         </Routes>
       </MemoryRouter>,
     )
@@ -77,6 +77,11 @@ describe('what an error says', () => {
     expect(again).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('link', { name: /Add your API key in Settings/ }))
     expect(screen.getByText('Settings page')).toBeTruthy()
+  })
+
+  it('offers the way to the budget when that is what stopped it', () => {
+    render(<ErrorBox error={new ApiError('Monthly budget of $40 reached.', 402, 'budget')} />, { wrapper: MemoryRouter })
+    expect(screen.getByRole('link', { name: 'Change your budget in Settings' }).getAttribute('href')).toBe('/settings/spending')
   })
 })
 

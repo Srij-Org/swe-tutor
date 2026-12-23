@@ -91,7 +91,7 @@ export function SubjectSwitcher() {
             className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-muted hover:bg-surface hover:text-text focus:bg-surface focus:text-text focus:outline-none">
             <BookPlus className="h-4 w-4" aria-hidden /> Add a subject
           </button>
-          <button type="button" role="menuitem" tabIndex={-1} onClick={() => go(() => navigate('/settings#subjects'))}
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => go(() => navigate('/settings/subjects'))}
             className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-muted hover:bg-surface hover:text-text focus:bg-surface focus:text-text focus:outline-none">
             <Settings2 className="h-4 w-4" aria-hidden /> Manage subjects
           </button>

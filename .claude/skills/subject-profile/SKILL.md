@@ -51,7 +51,7 @@ Arguments: what to learn (add), or `update <id>` (change one you made).
    ```
 
 9. **Tell the user** how many tracks and topics it has, to restart Personal Tutor (or wait for the next
-   start) so it's loaded, and to switch it on in Settings → Your subjects.
+   start) so it's loaded, and to switch it on in Settings → Subjects.
 
 ## Update
 

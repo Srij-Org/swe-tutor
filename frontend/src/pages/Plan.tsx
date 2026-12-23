@@ -1,112 +1,107 @@
-// Plan: what you're learning toward, and how. Who you are (About you), the goals steering daily
-// sessions, how deep each area goes (the depth plan), how much and when you study, and what's in the
+// Plan: what you're learning toward, and how, a section at a time (components/Sections.tsx): when and how much you study,
+// who you are (About you), the goals steering daily sessions, how deep each area goes, what's set aside, and what's in the
 // curriculum. How the app itself runs (Claude, spending, models, the vault) is in Settings.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient, type MutationState } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, CalendarClock, FlaskConical, Layers, PauseCircle, Target, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, MAX_DEEP_TRACKS, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics, type SettingsData } from '../api'
+import { api, MAX_DEEP_TRACKS, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
 import { LessonSuggestionsCard } from '../components/LessonSuggestions'
-import { ARMED, Badge, Button, Card, Chip, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, SectionHeader, Tip, Toggle, useTwoStep } from '../components/ui'
+import { PLAN_SECTIONS } from '../components/nav'
+import { SectionsPage } from '../components/Sections'
+import { SavedNote, SaveError, SettingNumber, WithSettings } from '../components/Setting'
+import { Badge, Button, Card, Chip, ErrorBox, SectionHeader, SureButton, Tip, Toggle } from '../components/ui'
+import { inSubject, useDraft } from '../drafts'
+import { useKept } from '../kept'
+import { EVERYTHING, SETTLE_MS, useSetting } from '../settings'
+import { currentSubject } from '../subjectStore'
 import { plural } from '../text'
 
+const PARTS = {
+  rhythm: () => <WithSettings><StudyRhythmCard /></WithSettings>,
+  'about-you': () => <WithSettings><AboutYouCard /></WithSettings>,
+  goals: GoalsCard,
+  depth: () => <WithSettings><DepthPlanCard /><OpenTopicsCard /></WithSettings>,
+  shelved: () => <WithSettings><ShelfCard /></WithSettings>,
+  research: () => <><LessonSuggestionsCard /><CurriculumResearch /></>,
+}
+
 export function PlanPage() {
-  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings') })
-  if (settings.error) return <PageError error={settings.error} onRetry={() => settings.refetch()} />
-  if (settings.isLoading) return <Loading width={PAGE_NARROW} />
-  const s = settings.data!.settings
   return (
-    <div className={PAGE_NARROW}>
-      <PageHeader icon={Target} title="Plan" subtitle="What you're learning toward: who you are, your goals, how deep to go, when you study, and what's in the curriculum." />
-      <AboutYouCard profile={s.learner_profile} strong={s.strong_tracks} />
-      <GoalsCard />
-      {/* Compared with what the server holds, so it shows Saved once the save has landed. */}
-      <DepthPlanCard plan={s.depth_plan ?? null} />
-      <LessonSuggestionsCard />
-      <OpenTopicsCard />
-      <ShelfCard shelved={s.shelved_tracks ?? []} />
-      <StudyRhythmCard target={s.weekly_target_minutes} time={s.reminder_time ?? '19:00'} />
-      <CurriculumResearch />
-    </div>
+    <SectionsPage
+      icon={Target}
+      title="Plan"
+      subtitle={
+        <>
+          What you're learning toward, and how you get there. How the app runs and looks is in{' '}
+          <Link to="/settings/claude" className="text-accent hover:underline">Settings</Link>.
+        </>
+      }
+      sections={PLAN_SECTIONS}
+      parts={PARTS}
+    />
   )
 }
 
 /** How much you aim to study each week, and a daily reminder in your calendar: it goes off with the
- * app closed, and reaches your phone if your calendar syncs. Each saves on its own. */
-export function StudyRhythmCard({ target, time }: { target: number; time: string }) {
-  const qc = useQueryClient()
-  const [minutes, setMinutes] = useState(target)
-  const [at, setAt] = useState(time)
-  const saveTarget = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.put('/settings', { settings: { weekly_target_minutes: minutes } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['settings'] })
-      qc.invalidateQueries({ queryKey: ['today'] })
-      qc.invalidateQueries({ queryKey: ['pulse'] })
-    },
-  })
-  const saveTime = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.put('/settings', { settings: { reminder_time: at } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
-  })
+ * app closed, and reaches your phone if your calendar syncs. */
+function StudyRhythmCard() {
+  const target = useSetting('weekly_target_minutes', { wait: SETTLE_MS, affects: [['today'], ['pulse']] })
+  const time = useSetting('reminder_time', { wait: SETTLE_MS })
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader icon={CalendarClock} title="Study rhythm" subtitle="How much you aim to study each week, and a daily nudge to do it." />
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-2">
-          Weekly study target (minutes)
-          <NumberField
-            label="Weekly study target (minutes)"
-            min={30}
-            step={30}
-            className="field w-24 px-2 py-1"
-            value={minutes}
-            onChange={(n) => {
-              setMinutes(n)
-              saveTarget.reset() // "Saved" was about the last value
-            }}
-          />
-        </label>
-        <Button size="sm" onClick={() => saveTarget.mutate()} loading={saveTarget.isPending} disabled={minutes === target}>
-          Save target
-        </Button>
-        {saveTarget.isSuccess && <span className="text-good">Saved</span>}
+        <p>Weekly study target (minutes)</p>
+        <SettingNumber of={target} label="Weekly study target (minutes)" whole min={30} step={30} className="field w-24 px-2 py-1" />
+        <SavedNote of={target} />
       </div>
-      <p className="mt-1 text-xs text-muted">About {Math.round(minutes / 7)} minutes a day. The week strip on Today fills toward it.</p>
-      {saveTarget.error && <ErrorBox error={saveTarget.error} />}
+      <SaveError of={target} className="mt-1.5" />
+      <p className="mt-1 text-xs text-muted">About {Math.round(target.value / 7)} minutes a day. The week strip on Today fills toward it.</p>
 
       <div className="mt-5 flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-2">
-          Remind me at
-          <input
-            type="time"
-            className="field px-2 py-1"
-            value={at}
-            onChange={(e) => {
-              setAt(e.target.value)
-              saveTime.reset()
-            }}
-          />
-        </label>
-        <Button size="sm" onClick={() => saveTime.mutate()} loading={saveTime.isPending} disabled={at === time}>
-          Save time
-        </Button>
-        {saveTime.isSuccess && <span className="text-good">Saved</span>}
-        <a className="text-accent underline-offset-4 hover:underline" href="/api/reminder.ics" download="personal-tutor-reminder.ics">
+        <p>Remind me at</p>
+        <span onBlur={time.settle}>
+          <TimeField label="Remind me at" value={time.value} onChange={time.set} onUnfinished={time.pause} />
+        </span>
+        <SavedNote of={time} />
+        {/* The time that's in the box, which may not have been saved yet. */}
+        <a className="text-accent underline-offset-4 hover:underline" href={`/api/reminder.ics?at=${time.value}`} download="personal-tutor-reminder.ics">
           Add to Calendar
         </a>
       </div>
+      <SaveError of={time} className="mt-1.5" />
       <p className="mt-1 text-xs text-muted">
         An event in your calendar each day, with an alert, even when the tutor isn't open. Changed the time? Add it again,
         and delete the old event from your calendar.
       </p>
-      {saveTime.error && <ErrorBox error={saveTime.error} />}
     </Card>
+  )
+}
+
+/** A time box that lets you type: half a time isn't one yet, and on leaving it goes back to the last whole one. */
+function TimeField({ label, value, onChange, onUnfinished }: { label: string; value: string; onChange: (time: string) => void; onUnfinished: () => void }) {
+  const [half, setHalf] = useState(false)
+  return (
+    <input
+      type="time"
+      aria-label={label}
+      className="field px-2 py-1"
+      value={half ? '' : value}
+      onChange={(e) => {
+        setHalf(!e.target.value)
+        if (e.target.value) onChange(e.target.value)
+        else onUnfinished()
+      }}
+      onBlur={() => {
+        if (!half) return
+        setHalf(false)
+        onChange(value)
+      }}
+    />
   )
 }
 
@@ -127,34 +122,25 @@ type Proposal = {
   }[]
 }
 
-export type AboutYou = { learner_profile: string; strong_tracks: string[] }
-
 /** Who's learning: in your own words, and the tracks you already know well. Lessons, questions,
  * grading and the tutor all read the first; the second has those tracks' lessons start with a try.
  * `onEdit` hears what's written and not saved yet (null once it is), for a page whose own button
  * takes you away. */
-export function AboutYouCard({ profile, strong, title = 'About you', onEdit }: {
-  profile: string
-  strong: string[]
-  title?: string
-  onEdit?: (unsaved: AboutYou | null) => void
-}) {
-  const qc = useQueryClient()
+export function AboutYouCard({ title = 'About you', onEdit }: { title?: string; onEdit?: (unsaved: string | null) => void }) {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const [text, setText] = useState(profile)
-  const [tracks, setTracks] = useState<string[]>(strong)
-  // As it would be saved: a space at the end, or a track taken out and put back, is no change.
-  const changed = text.trim() !== profile.trim() || tracks.toSorted().join() !== strong.toSorted().join()
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.put('/settings', { settings: { learner_profile: text.trim(), strong_tracks: tracks } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
+  const profile = useSetting('learner_profile')
+  const strong = useSetting('strong_tracks', { wait: SETTLE_MS })
+  const [text, setText, forget] = useDraft(inSubject('about-you'), () => profile.value)
+  const changed = text.trim() !== profile.value.trim() // (a space at the end is no change)
+  const saved = !changed && profile.state !== 'saving' // all of it: you may have typed on since you pressed Save
+  useEffect(() => {
+    if (saved) forget()
   })
   useEffect(() => {
-    onEdit?.(changed ? { learner_profile: text.trim(), strong_tracks: tracks } : null)
+    onEdit?.(changed ? text.trim() : null)
     return () => onEdit?.(null)
-  }, [onEdit, changed, text, tracks])
-  const toggle = (id: string) => setTracks((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]))
+  }, [onEdit, changed, text])
+  const toggle = (id: string) => strong.set(strong.value.includes(id) ? strong.value.filter((x) => x !== id) : [...strong.value, id])
   return (
     <Card>
       <SectionHeader
@@ -165,28 +151,33 @@ export function AboutYouCard({ profile, strong, title = 'About you', onEdit }: {
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
-        rows={4}
+        rows={6}
         maxLength={2000}
         aria-label="About you"
         placeholder="e.g. what you've studied or worked on, what you want to get better at, and how many hours a week you have."
         className="field mt-4 w-full p-3 text-sm"
       />
       <p className="mt-1 text-xs text-muted">Left empty, the tutor assumes no particular background.</p>
-      <p className="mt-4 text-sm font-medium">Tracks you already know well</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button variant="primary" onClick={() => profile.set(text.trim())} loading={profile.state === 'saving'} disabled={!changed}>
+          Save about you
+        </Button>
+        {changed ? <span className="text-xs text-muted">Not saved yet</span> : <SavedNote of={profile} />}
+        <SaveError of={profile} />
+      </div>
+
+      <div className="mt-6 flex items-center gap-3">
+        <p className="text-sm font-medium">Tracks you already know well</p>
+        <SavedNote of={strong} />
+      </div>
       <p className="text-xs text-muted">Their lessons have you try first, before the worked example, from level 2 up.</p>
+      <SaveError of={strong} />
       <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Tracks you already know well">
         {(graph.data?.tracks ?? []).map((t) => (
-          <Chip key={t.id} active={tracks.includes(t.id)} onClick={() => toggle(t.id)}>
+          <Chip key={t.id} active={strong.value.includes(t.id)} onClick={() => toggle(t.id)}>
             {t.name}
           </Chip>
         ))}
-      </div>
-      <div className="mt-4 flex items-center gap-3">
-        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
-          Save about you
-        </Button>
-        {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
-        {save.error && <ErrorBox error={save.error} />}
       </div>
     </Card>
   )
@@ -195,82 +186,76 @@ export function AboutYouCard({ profile, strong, title = 'About you', onEdit }: {
 const PLAN_DEFAULTS: DepthPlan = { deep_tracks: [], deep_level: 4, breadth_level: 3, deep_weight: 1.5, wip_limit: 8 }
 
 /** The T-shape: which tracks go deep, and how many topics may be open before new ones wait. */
-export function DepthPlanCard({ plan }: { plan: DepthPlan | null }) {
-  const qc = useQueryClient()
+export function DepthPlanCard() {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const [on, setOn] = useState(plan !== null)
-  const [draft, setDraft] = useState<DepthPlan>(plan ?? PLAN_DEFAULTS)
-  const value = on ? draft : null
-  const changed = JSON.stringify(value) !== JSON.stringify(plan)
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.put('/settings', { settings: { depth_plan: value } }),
-    // Every topic's target follows the plan: the map, Today and progress all change.
-    onSuccess: () => qc.invalidateQueries(),
-  })
+  const plan = useSetting('depth_plan', { wait: SETTLE_MS, affects: EVERYTHING }) // every topic's target follows it
+  const on = plan.value !== null
+  const [last, setLast] = useState(plan.value ?? PLAN_DEFAULTS) // switched off and on again, it's as it was
+  const shown = plan.value ?? last
+  const change = (part: Partial<DepthPlan>) => {
+    const next = { ...shown, ...part }
+    setLast(next)
+    plan.set(next)
+    if (next.deep_tracks.length > MAX_DEEP_TRACKS) plan.pause()
+  }
   const toggle = (id: string) =>
-    setDraft((d) => ({ ...d, deep_tracks: d.deep_tracks.includes(id) ? d.deep_tracks.filter((x) => x !== id) : [...d.deep_tracks, id] }))
+    change({ deep_tracks: shown.deep_tracks.includes(id) ? shown.deep_tracks.filter((x) => x !== id) : [...shown.deep_tracks, id] })
   const tracks = (graph.data?.tracks ?? []).filter((t) => !isRepoTrack(t.id) && t.id !== 'interviewing')
-  const chosen = draft.deep_tracks.length
+  const chosen = shown.deep_tracks.length
   const tooMany = on && chosen > MAX_DEEP_TRACKS
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={Layers}
         title="Depth plan"
         subtitle="A few areas you take deep, and every other one as far as using it: a T shape. Started topics are finished before many new ones open."
+        action={<SavedNote of={plan} />}
       />
+      <SaveError of={plan} className="mt-2" />
       <div className="mt-3">
-        <Toggle checked={on} onChange={setOn} label="Use a depth plan" description="Off: each topic aims at the depth the curriculum gives it." />
+        <Toggle checked={on} onChange={(v) => (v ? change(last) : plan.set(null))} label="Use a depth plan" description="Off: each topic aims at the depth the curriculum gives it." />
       </div>
       {on && (
         <>
           <p className="mt-4 text-sm font-medium">Deep areas</p>
-          <p className="text-xs text-muted">Taken to level {draft.deep_level} (analyse{draft.deep_level === 5 ? ', then design' : ''}) and put first. The rest stop at level {draft.breadth_level}, or deeper where a topic built on them needs it.</p>
+          <p className="text-xs text-muted">Taken to level {shown.deep_level} (analyse{shown.deep_level === 5 ? ', then design' : ''}) and put first. The rest stop at level {shown.breadth_level}, or deeper where a topic built on them needs it.</p>
           <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Deep areas">
             {tracks.map((t) => (
-              <Chip key={t.id} active={draft.deep_tracks.includes(t.id)} onClick={() => toggle(t.id)}
-                disabled={chosen >= MAX_DEEP_TRACKS && !draft.deep_tracks.includes(t.id)}>
+              <Chip key={t.id} active={shown.deep_tracks.includes(t.id)} onClick={() => toggle(t.id)}
+                disabled={chosen >= MAX_DEEP_TRACKS && !shown.deep_tracks.includes(t.id)}>
                 {t.name}
               </Chip>
             ))}
           </div>
           <p className={clsx('mt-2 text-xs', tooMany ? 'text-warn' : 'text-muted')}>
             {tooMany
-              ? `${chosen} chosen: pick up to ${MAX_DEEP_TRACKS} to go deep in now. Nothing you've learned is lost, and you can swap them later.`
+              ? `${chosen} chosen: pick up to ${MAX_DEEP_TRACKS} to go deep in now. A change here is saved once you have. Nothing you've learned is lost, and you can swap them later.`
               : `${chosen} of up to ${MAX_DEEP_TRACKS} chosen. Swap them whenever you like.`}
           </p>
           <div className="mt-4 flex flex-wrap gap-6 text-sm">
             <label className="flex items-center gap-2">
               Deep to level
-              <select className="field px-2 py-1" value={draft.deep_level} onChange={(e) => setDraft({ ...draft, deep_level: Number(e.target.value) })}>
+              <select className="field px-2 py-1" value={shown.deep_level} onChange={(e) => change({ deep_level: Number(e.target.value) })}>
                 <option value={4}>4: analyse</option>
                 <option value={5}>5: design</option>
               </select>
             </label>
-            <label className="flex items-center gap-2">
-              Open topics at most
-              <NumberField label="Open topics at most" min={1} max={30} step={1} className="field w-16 px-2 py-1" value={draft.wip_limit}
-                onChange={(n) => setDraft({ ...draft, wip_limit: Math.round(n) })} />
-            </label>
+            <div className="flex items-center gap-2">
+              <p>Open topics at most</p>
+              <SettingNumber of={{ ...plan, value: shown.wip_limit, set: (n) => change({ wip_limit: n }) }} label="Open topics at most" whole min={1} max={30}
+                className="field w-16 px-2 py-1" />
+            </div>
           </div>
           <p className="mt-1 text-xs text-muted">At the limit, sessions finish started topics instead, ones toward your goals first, and open one new topic a week. Studying more is never blocked: Keep going, at the end of a session, always has something next.</p>
         </>
       )}
-      <div className="mt-4 flex items-center gap-3">
-        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed || tooMany}>
-          Save depth plan
-        </Button>
-        {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
-        {save.error && <ErrorBox error={save.error} />}
-      </div>
     </Card>
   )
 }
 
 /** Topics started and not finished, each of which can be parked: set aside, off the next sessions
  * and out of the open-topic limit, its reviews still coming. Parked ones can be picked up again. */
-export function OpenTopicsCard() {
+function OpenTopicsCard() {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['open-topics'], queryFn: () => api.get<OpenTopics>('/open-topics') })
   const park = useMutation({
@@ -280,7 +265,7 @@ export function OpenTopicsCard() {
   })
   if (list.error)
     return (
-      <Card className="mt-6">
+      <Card>
         <SectionHeader icon={PauseCircle} title="Open topics" subtitle="Started and not finished." />
         <div className="mt-3"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div>
       </Card>
@@ -301,7 +286,7 @@ export function OpenTopicsCard() {
     </li>
   )
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={PauseCircle}
         title="Open topics"
@@ -324,38 +309,26 @@ export function OpenTopicsCard() {
 }
 
 /** Tracks set aside for now: no lessons and no reviews until taken off the shelf. */
-export function ShelfCard({ shelved }: { shelved: string[] }) {
-  const qc = useQueryClient()
+function ShelfCard() {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const [draft, setDraft] = useState<string[]>(shelved)
-  const changed = JSON.stringify([...draft].sort()) !== JSON.stringify([...shelved].sort())
-  const save = useMutation({
-    meta: { inline: true },
-    mutationFn: () => api.put('/settings', { settings: { shelved_tracks: draft } }),
-    onSuccess: () => qc.invalidateQueries(),
-  })
+  const shelved = useSetting('shelved_tracks', { wait: SETTLE_MS, affects: EVERYTHING }) // the map, Today and progress leave them out
   const tracks = (graph.data?.tracks ?? []).filter((t) => !isRepoTrack(t.id) && t.id !== 'interviewing')
-  const toggle = (id: string) => setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]))
+  const toggle = (id: string) => shelved.set(shelved.value.includes(id) ? shelved.value.filter((x) => x !== id) : [...shelved.value, id])
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={Archive}
         title="Shelved for now"
         subtitle="A shelved track is frozen: no new lessons and no reviews, until you take it off the shelf. What you learned there stays learned."
+        action={<SavedNote of={shelved} />}
       />
+      <SaveError of={shelved} className="mt-2" />
       <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Shelved tracks">
         {tracks.map((t) => (
-          <Chip key={t.id} active={draft.includes(t.id)} onClick={() => toggle(t.id)}>
+          <Chip key={t.id} active={shelved.value.includes(t.id)} onClick={() => toggle(t.id)}>
             {t.name}
           </Chip>
         ))}
-      </div>
-      <div className="mt-4 flex items-center gap-3">
-        <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
-          Save shelf
-        </Button>
-        {save.isSuccess && !changed && <span className="text-sm text-good">Saved</span>}
-        {save.error && <ErrorBox error={save.error} />}
       </div>
     </Card>
   )
@@ -363,30 +336,37 @@ export function ShelfCard({ shelved }: { shelved: string[] }) {
 
 function CurriculumResearch() {
   const qc = useQueryClient()
-  const [focus, setFocus] = useState('')
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const research = useMutation({
+  const [focus, setFocus] = useDraft(inSubject('research'), () => '')
+  const [without, setWithout] = useKept<Set<string>>('without', new Set()) // the topics you've unticked
+  // It takes minutes and is paid for, so it goes on, and what it found stays, while you're elsewhere in the app.
+  const mutationKey = ['curriculum-research', currentSubject()]
+  const { mutate: start } = useMutation({
+    mutationKey,
+    gcTime: Infinity,
     meta: { inline: true },
-    mutationFn: () => api.post<Proposal>('/curriculum/research', { focus }),
-    onSuccess: (p) => setSelected(new Set(p.new_topics.map((t) => t.id))),
+    mutationFn: (focus: string) => api.post<Proposal>('/curriculum/research', { focus }),
   })
+  const research = useMutationState({ filters: { mutationKey }, select: (m) => m.state as MutationState<Proposal, Error, string> }).at(-1)
+  const found = research?.data
+  const chosen = found?.new_topics.filter((t) => !without.has(t.id)) ?? []
   const approve = useMutation({
     meta: { inline: true },
-    mutationFn: () =>
-      api.post('/curriculum/approve', { focus, topics: research.data!.new_topics.filter((t) => selected.has(t.id)) }),
+    mutationFn: () => api.post('/curriculum/approve', { focus: research?.variables, topics: chosen }),
     onSuccess: () => {
+      setFocus('')
       qc.invalidateQueries({ queryKey: ['graph'] })
       qc.invalidateQueries({ queryKey: ['added-topics'] })
-      research.reset()
+      const all = qc.getMutationCache()
+      for (const m of all.findAll({ mutationKey })) all.remove(m)
     },
   })
   // Names, not ids: a proposal's own topics, then the curriculum's topics and tracks.
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
-  const proposed = new Map((research.data?.new_topics ?? []).map((t) => [t.id, t.name]))
+  const proposed = new Map((found?.new_topics ?? []).map((t) => [t.id, t.name]))
   const known = new Map([...(graph.data?.topics ?? []), ...(graph.data?.tracks ?? [])].map((x) => [x.id, x.name]))
   const named = (id: string) => proposed.get(id) ?? known.get(id) ?? id
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={FlaskConical}
         title="Curriculum research"
@@ -399,32 +379,38 @@ function CurriculumResearch() {
           placeholder="Optional focus: an area you'd like more on"
           className="field flex-1 px-3 py-2 text-sm"
         />
-        <Button onClick={() => research.mutate()} loading={research.isPending}>
+        <Button
+          loading={research?.status === 'pending'}
+          onClick={() => {
+            setWithout(new Set())
+            start(focus)
+          }}
+        >
           Research
         </Button>
       </div>
-      {research.isPending && <p className="mt-2 text-sm text-muted">Researching (this can take a couple of minutes)…</p>}
-      {research.error && <div className="mt-3"><ErrorBox error={research.error} /></div>}
-      {research.data && (
+      {research?.status === 'pending' && <p className="mt-2 text-sm text-muted">Researching (this can take a couple of minutes)…</p>}
+      {research?.error && <div className="mt-3"><ErrorBox error={research.error} /></div>}
+      {found && (
         <div className="mt-4 space-y-3">
-          <p className="text-sm">{research.data.summary}</p>
-          {research.data.new_topics.map((t) => (
+          <p className="text-sm">{found.summary}</p>
+          {found.new_topics.map((t) => (
             <label
               key={t.id}
               className={clsx(
                 'flex cursor-pointer gap-3 rounded-lg border p-3 text-sm transition-colors',
-                selected.has(t.id) ? 'border-accent/50 bg-accent-soft/50' : 'border-border',
+                without.has(t.id) ? 'border-border' : 'border-accent/50 bg-accent-soft/50',
               )}
             >
               <input
                 type="checkbox"
                 className="mt-1 accent-(--accent)"
-                checked={selected.has(t.id)}
+                checked={!without.has(t.id)}
                 onChange={(e) => {
-                  const next = new Set(selected)
-                  if (e.target.checked) next.add(t.id)
-                  else next.delete(t.id)
-                  setSelected(next)
+                  const next = new Set(without)
+                  if (e.target.checked) next.delete(t.id)
+                  else next.add(t.id)
+                  setWithout(next)
                 }}
               />
               <span>
@@ -442,10 +428,10 @@ function CurriculumResearch() {
               </span>
             </label>
           ))}
-          {research.data.new_topics.length === 0 && <p className="text-sm text-muted">No gaps found.</p>}
-          {research.data.new_topics.length > 0 && (
-            <Button variant="primary" onClick={() => approve.mutate()} loading={approve.isPending} disabled={selected.size === 0}>
-              Add {plural(selected.size, 'topic')}
+          {found.new_topics.length === 0 && <p className="text-sm text-muted">No gaps found.</p>}
+          {found.new_topics.length > 0 && (
+            <Button variant="primary" onClick={() => approve.mutate()} loading={approve.isPending} disabled={chosen.length === 0}>
+              Add {plural(chosen.length, 'topic')}
             </Button>
           )}
           {approve.error && <ErrorBox error={approve.error} />}
@@ -478,7 +464,6 @@ export function AddedTopics() {
       qc.invalidateQueries({ queryKey: ['graph'] })
     },
   })
-  const confirm = useTwoStep()
   const groups = new Map<string, AddedTopic[]>()
   for (const t of added.data ?? []) groups.set(t.because, [...(groups.get(t.because) ?? []), t])
   if (!groups.size) return null
@@ -499,15 +484,9 @@ export function AddedTopics() {
                     {t.name}
                   </Link>
                   {t.removable ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => confirm.press(`remove:${t.id}`, () => remove.mutate(t.id))}
-                      loading={remove.isPending && remove.variables === t.id}
-                      className={clsx(confirm.armed === `remove:${t.id}` && ARMED)}
-                    >
-                      {confirm.armed === `remove:${t.id}` ? 'Remove for good?' : 'Remove'}
-                    </Button>
+                    <SureButton size="sm" variant="ghost" again="Remove for good?" onSure={() => remove.mutate(t.id)} loading={remove.isPending && remove.variables === t.id}>
+                      Remove
+                    </SureButton>
                   ) : (
                     <Tip className="shrink-0 text-xs text-muted" text="You've started it, so your history with it stays">
                       started

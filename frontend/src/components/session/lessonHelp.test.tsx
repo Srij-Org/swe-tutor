@@ -172,17 +172,18 @@ describe('help on a lesson part', () => {
     expect(await screen.findByRole('button', { name: /File descriptors/ })).toBeTruthy() // "New to me" opened
   })
 
-  it("shows this part's earlier cards, not other parts', and removes one", async () => {
+  it("shows this part's earlier cards, not other parts', and removes one on the second press", async () => {
     stored = [card({ id: 7, title: 'Pictured', kind: 'picture' }), card({ id: 8, part: 'Appending with >>', title: 'Other part' })]
     show()
     fireEvent.click(await screen.findByRole('button', { name: /Help me get this \(1\)/ }))
     const panel = helpPanel()
     expect(within(panel).getByText('Pictured', { selector: 'h3' })).toBeTruthy()
     expect(within(panel).queryByText('Other part')).toBeNull()
-    fireEvent.click(within(panel).getByRole('button', { name: /Remove/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove' }))
+    expect(server.sent(/\/lesson-help\/7/)).toEqual([]) // it took a call to write, and nothing brings it back
+    fireEvent.click(within(panel).getByRole('button', { name: 'Press again to remove it' }))
     await vi.waitFor(() => expect(server.sent(/\/lesson-help\/7/)).toEqual([{ archived: true }]))
     await vi.waitFor(() => expect(within(panel).queryByText('Pictured')).toBeNull())
-
   })
 
   it('steps through a trace, asked for with its number key', async () => {

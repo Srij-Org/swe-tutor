@@ -116,7 +116,7 @@ The tasks ship in `curriculum/interview/practice/ai-round.yaml`: a coding questi
 `reference_files`, hidden `tests` (run beside the files as `test_debug.py`) that the project fails
 and the solution passes, and visible `interview.example_tests`. Check them with
 `uv run python -m swe_tutor.engine.method_import --check curriculum/interview`. They're marked by
-the `grade_ai_round` model purpose (Settings → Models).
+the `grade_ai_round` model purpose (Settings → How the tutor works).
 
 ## Key terms: the subject before the question
 

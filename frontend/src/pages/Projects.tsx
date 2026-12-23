@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, BookMarked, Check, ChevronRight, Circle, Code2, FolderKanban, Hammer, Lightbulb, Lock, Route, Sparkles, TrendingUp } from 'lucide-react'
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
+import { useDraft } from '../drafts'
 import { useKept } from '../kept'
 import { Fold } from '../components/Fold'
 import { Markdown } from '../components/Markdown'
@@ -271,16 +271,21 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
 function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: number; defaultRepo: string; asked: string[] }) {
   const qc = useQueryClient()
   const [open, setOpen] = useKept(`milestone ${m.id}`, m.status !== 'done' && !m.review.summary)
-  const [repo, setRepo] = useState(defaultRepo || '~/code/')
-  const [notes, setNotes] = useState(m.notes)
+  const [repo, setRepo, forgetRepo] = useDraft(`milestone:${m.id}:repo`, () => defaultRepo || '~/code/')
+  const [notes, setNotes, forgetNotes] = useDraft(`milestone:${m.id}:notes`, () => m.notes)
+  const sent = () => {
+    forgetRepo()
+    forgetNotes()
+    return qc.invalidateQueries({ queryKey: ['projects'] })
+  }
   const review = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<{ review: Milestone['review'] }>(`/milestones/${m.id}/review`, { repo_path: repo, notes }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: sent,
   })
   const status = useMutation({
     mutationFn: (s: string) => api.post(`/milestones/${m.id}/status`, { status: s, notes }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: sent,
   })
   const done = useTwoStep()
   const r = m.review

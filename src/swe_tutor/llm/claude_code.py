@@ -1,6 +1,6 @@
 """Claude through Claude Code, on the learner's own Claude subscription instead of API credits.
 
-Settings → "Use my Claude subscription" (the `claude_backend` setting) routes `llm/client.py`'s
+Settings → Claude's "Use my Claude subscription" (the `claude_backend` setting) routes `llm/client.py`'s
 calls here. Each one runs the `claude` command in print mode, signed in to the learner's account
 (`claude auth login`, which they run themselves), with the app's own system prompt, no tools, no
 settings, hooks, plugins or MCP servers, and an empty working folder, so it is a plain answer and

@@ -15,7 +15,7 @@ import { CLOUD } from '../../mode'
 import { plural } from '../../text'
 
 import { Markdown } from '../Markdown'
-import { Button, useWaitSeconds, waitingText } from '../ui'
+import { ARMED, ArmedNote, Button, useTwoStep, useWaitSeconds, waitingText } from '../ui'
 import { WhyLink } from '../WhyLink'
 import { HelpChart, TraceStepper } from './HelpVisuals'
 import { CONTEXT_LABEL } from './labels'
@@ -382,6 +382,7 @@ function CardView({
   onCatchUp?: () => void
 }) {
   const qc = useQueryClient()
+  const removal = useTwoStep() // nothing brings a removed one back
   const [again, setAgain] = useState(false)
   const [unclear, setUnclear] = useState('')
   const [question, setQuestion] = useState('')
@@ -429,9 +430,11 @@ function CardView({
               <RotateCcw className="h-3.5 w-3.5" /> Still not clear
             </button>
           ))}
-        <button type="button" className="inline-flex items-center gap-1 hover:text-accent" onClick={() => save.mutate({ archived: true })}>
-          <Trash2 className="h-3.5 w-3.5" /> Remove
+        <button type="button" className={clsx('inline-flex items-center gap-1 rounded-sm hover:text-accent', removal.armed && ARMED)}
+          onClick={() => removal.press('remove', () => save.mutate({ archived: true }))}>
+          <Trash2 className="h-3.5 w-3.5" /> {removal.armed ? 'Press again to remove it' : 'Remove'}
         </button>
+        <ArmedNote armed={removal.armed} />
       </div>
       {save.error != null && <p className="text-xs text-bad">{errorText(save.error)}</p>}
       {again && !lastRound && (

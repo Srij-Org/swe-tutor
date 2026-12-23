@@ -253,6 +253,7 @@
   --animate-press: press 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-celebrate: celebrate 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-wait-dot: wait-dot 1.2s ease-in-out infinite;
+  --animate-saved: saved-out 0.5s ease-in 2.5s forwards;
 
   @keyframes wait-dot {
     0%,
@@ -296,6 +297,11 @@
   }
   @keyframes lead-in {
     from {
+      opacity: 0;
+    }
+  }
+  @keyframes saved-out {
+    to {
       opacity: 0;
     }
   }

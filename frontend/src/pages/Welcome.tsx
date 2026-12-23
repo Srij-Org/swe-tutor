@@ -6,9 +6,10 @@ import { Link, useNavigate } from 'react-router'
 import { api, type SettingsData, type StatusData, type SubjectsData } from '../api'
 import { ApiKeyForm, ApiKeySteps } from '../components/ApiKeyForm'
 import { Button, Card, ErrorBox, IconTile, PAGE_NARROW, PageHeader, SectionHeader, Segmented } from '../components/ui'
+import { clearDraft, inSubject } from '../drafts'
 import { useCurrentSubject, useSubjectSwitch } from '../subject'
 import { plural } from '../text'
-import { AboutYouCard, type AboutYou } from './Plan'
+import { AboutYouCard } from './Plan'
 
 const METHOD_ICON = [Radar, Compass, Repeat, Waypoints, Hammer]
 
@@ -55,8 +56,8 @@ export function WelcomePage() {
   const [picked, setPicked] = useState<Record<string, Start>>({})
   const choice = (id: string) => picked[id] ?? starts.find((t) => t.id === id)?.recommended ?? 'scratch'
   const switches = useSubjectSwitch()
-  const about = useRef<AboutYou | null>(null) // written, but not saved with its own button
-  const onAbout = useCallback((unsaved: AboutYou | null) => {
+  const about = useRef<string | null>(null) // written, but not saved with its own button
+  const onAbout = useCallback((unsaved: string | null) => {
     about.current = unsaved
   }, [])
   const hours = useMutation({
@@ -72,8 +73,9 @@ export function WelcomePage() {
     meta: { inline: true },
     mutationFn: async () => {
       // First, since the questions written next are written with it in mind.
-      if (about.current) {
-        await api.put('/settings', { settings: about.current })
+      if (about.current !== null) {
+        await api.put('/settings', { settings: { learner_profile: about.current } })
+        clearDraft(inSubject('about-you'))
         await qc.invalidateQueries({ queryKey: ['settings'] })
       }
       // "Start from scratch" tracks are recorded now; the first diagnostic starts immediately and
@@ -211,8 +213,6 @@ export function WelcomePage() {
           <AboutYouCard
             key={subject.id}
             title={`${n('about')}. About you${!firstRun ? ` for ${subject.name}` : ''}`}
-            profile={settings.data.settings.learner_profile}
-            strong={settings.data.settings.strong_tracks}
             onEdit={onAbout}
           />
         </div>
