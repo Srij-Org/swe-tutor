@@ -1,8 +1,9 @@
-// The boot (each time the app opens onto Today): the brain assembles out of scattered embers while a short
-// checklist reads the real systems behind it. About two seconds; any key or click skips it.
+// The boot (each time the app opens onto Today): the brain's surface forms and lights up where you know things, while a
+// short checklist reads the real systems behind it. Under two seconds once it starts; any key or click skips it.
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { BrainData, Pulse, StatusData } from '../api'
+import { Logo } from '../components/ui'
 import { bootTimes } from './framing'
 import { sharedRegion } from './regions'
 
@@ -13,7 +14,6 @@ export function bootLines(b?: BrainData, t?: Pick<Pulse, 'ready'>, s?: StatusDat
   const lines: BootLine[] = []
   if (b) {
     lines.push({ key: 'cortex', text: `mapping ${b.summary.total} topics into ${b.tracks.filter((t) => !sharedRegion(t.id)).length} regions`, tone: 'ok' })
-    lines.push({ key: 'wiring', text: `${b.edges.length} prerequisites`, tone: 'ok' })
     lines.push({ key: 'recall', text: `${b.summary.lit} topics lit`, tone: 'ok' })
     lines.push({
       key: 'cooling',
@@ -38,10 +38,12 @@ export function bootLines(b?: BrainData, t?: Pick<Pulse, 'ready'>, s?: StatusDat
 const VERDICT = { ok: 'ok', warm: 'warm', warn: 'check' }
 const TONE = { ok: 'text-good', warm: 'text-heat-4', warn: 'text-warn' }
 
-export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; onSkip: () => void; ms?: number }) {
+/** `started`: the brain is ready, and has begun to form (over `ms`). */
+export function BootSequence({ lines, onSkip, ms, started }: { lines: BootLine[]; onSkip: () => void; ms: number; started: boolean }) {
   const [k, setK] = useState(0)
   const at = bootTimes(lines.map((l) => l.key))
   useEffect(() => {
+    if (!started) return
     const start = performance.now()
     const timer = window.setInterval(() => {
       const v = Math.min(1, (performance.now() - start) / ms)
@@ -49,7 +51,7 @@ export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; 
       if (v >= 1) window.clearInterval(timer)
     }, 40)
     return () => window.clearInterval(timer)
-  }, [ms])
+  }, [ms, started])
   useEffect(() => {
     // Caught first and kept: the key that skips the boot doesn't also start a session or jump to a page.
     const skip = (e: Event) => {
@@ -68,6 +70,8 @@ export function BootSequence({ lines, onSkip, ms = 2000 }: { lines: BootLine[]; 
   }, [onSkip])
   return (
     <div role="status" aria-label="Starting up" className="pointer-events-none fixed inset-0 z-50">
+      {/* The logo the page opened with (index.html, whose #boot this is) breathes on until the brain begins to form. */}
+      {!started && <div id="boot"><Logo size={104} className="border-none bg-transparent" /></div>}
       <p className="absolute inset-x-0 top-10 text-center font-display text-sm tracking-[0.08em]">PERSONAL TUTOR</p>
       <p className="absolute top-10 right-10 font-mono text-xs text-faint">any key to skip</p>
       <div className="absolute bottom-10 left-10 grid w-[28rem] max-w-[calc(100vw-5rem)] gap-1 font-mono text-xs">

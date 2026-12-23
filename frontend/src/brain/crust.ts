@@ -12,8 +12,8 @@ import type { Vec3 } from './layout'
 
 /** The boot's stages (framing.ts), so the crust keeps step with the checklist. */
 const FORMS = BOOT_AT.cortex
-const FORMED = BOOT_AT.wiring + 0.12
 const LIGHTS = BOOT_AT.recall
+const FORMED = LIGHTS - 0.06
 
 type Uniforms = Record<string, THREE.IUniform>
 
@@ -68,16 +68,18 @@ float gn(vec3 p) {
     u.z);
 }`
 
-/** The learner's heat at a direction from the brain's centre (x: heat, y: how much of it is cooling),
- * read from the map the way cortex.ts writes it; and which stretches of crease are alive there. The
- * crust and the flames standing on it share these, so a flame only stands on a seam that glows. */
+/** The learner's heat at a direction from the brain's centre (x: heat, y: how much of it is cooling, z: 1 in a region
+ * brought forward, -1 elsewhere, or 0 where none is), read from the map the way cortex.ts writes it; and which
+ * stretches of crease are alive there. The crust and the flames standing on it share these, so a flame only stands
+ * on a seam that glows. */
 const HEAT_GLSL = /* glsl */ `
 uniform sampler2D uHeat;
 uniform float uTime, uBoot;
-vec2 heatAt(vec3 u) {
+vec3 heatAt(vec3 u) {
   vec2 uv = vec2(atan(u.x, u.z) / 6.2831853 + 0.5, acos(clamp(u.y, -1.0, 1.0)) / 3.14159265);
-  vec2 h = texture2D(uHeat, uv).rg;
-  return vec2(h.x * sm(${f(LIGHTS)}, ${f(LIGHTS + 0.4)}, uBoot), h.y); // the seams light when the checklist reads "recall"
+  vec3 h = texture2D(uHeat, uv).rgb;
+  // (The seams light when the checklist reads "recall".)
+  return vec3(h.x * sm(${f(LIGHTS)}, ${f(LIGHTS + 0.4)}, uBoot), h.y, clamp(h.z * 2.0 - 1.004, -1.0, 1.0));
 }
 // Slow waves of heat drifting over the cortex: the seams breathe.
 float wave(vec3 u) {
@@ -159,9 +161,11 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
           if (forming < 0.0) discard;
         }
 
-        vec2 heat = heatAt(u);
+        vec3 heat = heatAt(u);
         float Hh = heat.x;
         float cooling = heat.y;
+        float fore = max(heat.z, 0.0);
+        float back = max(-heat.z, 0.0);
         // The fold: 0 in the crease, rising to 1 along its rounded top.
         float an = min(abs(vFold), 1.0);
         float hg = pow(an, ${f(ARCH)});
@@ -191,7 +195,8 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
           float band = exp(-pow((d - t * 0.7) / 0.06, 2.0)) * (1.0 - t / 2.2);
           T = max(T, 0.72 * band * (1.0 - sm(0.0, 0.022, off)));
         }
-        T *= (1.0 - 0.3 * cooling) * (1.0 - 0.35 * uFocus); // (and dimmer while some topics are brought forward)
+        T *= (1.0 - 0.3 * cooling) * (1.0 - 0.35 * uFocus * (1.0 - fore)); // (and dimmer while some topics are brought forward)
+        T *= 1.0 + 0.3 * fore - 0.6 * back;
 
         // The material: its body lit from above and to the left, darkest down in the creases.
         vec3 eye = -normalize(vView);
@@ -215,6 +220,8 @@ export function crust(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
         lit += ${v3(RIM)} * pow(edge, 2.4) * sm(-0.35, 0.85, dot(n, ${v3(EMBERS)})) * open;
         // Heat climbs the walls beside a seam, farther up the more is known here.
         lit += bb(0.4) * Hb * Hb * P * 0.3 * exp(-max(off - w, 0.0) / (0.005 + 0.016 * Hb * Hb)) * (1.0 - m) * (1.0 - 0.6 * cooling);
+        // A region brought forward shows even where nothing is known: its folds warm through, and the rest goes dark.
+        lit = lit * (1.0 - 0.55 * back) + bb(0.3) * fore * (0.1 + 0.3 * key) * open;
         vec3 col = (1.0 - exp(-1.35 * lit)) * (1.0 - 0.9 * m) + glow(T);
         if (uBoot < 0.999) col += glow(0.62) * sm(0.07, 0.0, forming);
 
@@ -268,10 +275,10 @@ export function licks(cortex: Cortex, uniforms: Uniforms): THREE.Mesh {
       varying vec2 vQuad; varying vec3 vObj; varying float vPower;
       void main() {
         vec3 u = normalize(aSeam - uCentre);
-        vec2 heat = heatAt(u);
+        vec3 heat = heatAt(u);
         float Hb = heat.x * (0.72 + 0.5 * wave(u));
         float wide = 0.026 * uScale / uDpr / -(modelViewMatrix * vec4(aSeam, 1.0)).z; // on the window, in CSS px
-        vPower = sm(0.25, 0.8, Hb * Hb * alive(heat.x, patchy(u)) * (1.0 - 0.6 * heat.y)) * sm(5.0, 9.0, wide);
+        vPower = sm(0.25, 0.8, Hb * Hb * alive(heat.x, patchy(u)) * (1.0 - 0.6 * heat.y)) * sm(5.0, 9.0, wide) * (1.0 - 0.7 * max(-heat.z, 0.0));
         float lit = step(0.01, vPower); // a cold seam's quad collapses to nothing
         // In the brain's own frame: straight up in the world, and across your view.
         mat3 turn = transpose(mat3(modelMatrix));

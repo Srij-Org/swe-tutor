@@ -1,9 +1,9 @@
 // The cortex as a surface (for the fire looks): one closed sheet with its creases pressed in, and the
 // learner's heat laid over it from the topics near each spot.
 import { describe, expect, it } from 'vitest'
-import { RELIEF, cortexMesh, fillHeat, heatField, pillow, texelAt, texelDir } from './cortex'
+import { RELIEF, cortexMesh, fillHeat, fillSpot, heatField, pillow, spotOn, texelAt, texelDir } from './cortex'
 import { foldAt } from './folds'
-import { BRAIN_CENTRE, cerebrum, place, type BrainTopicRef, type Vec3 } from './layout'
+import { BRAIN_CENTRE, cerebrum, lobeKey, place, type BrainTopicRef, type Vec3 } from './layout'
 
 const C = BRAIN_CENTRE
 const from = (a: Float32Array, i: number): Vec3 => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]
@@ -103,6 +103,21 @@ describe('heat on the cortex', () => {
     const m = map(none)
     expect(m.mean).toBe(0)
     for (const p of brain.placed) expect(m.at(p.dir)).toBe(0)
+  })
+
+  it('brings one region forward and lets the rest go dark, whatever the heat does meanwhile', () => {
+    const bytes = new Uint8Array(field.width * field.height * 4)
+    const all = brain.placed.map(() => 1)
+    const [none, t4] = [spotOn(field, null), spotOn(field, (u) => lobeKey(brain.lobeAt(u)) === lobeKey(brain.lobeOfTrack.get('t4')!))]
+    /** How the middle topic of a track is lit, -1 to 1. (One right at its lobe's edge can fall in a texel that's mostly the next one's.) */
+    const lit = (track: string) => brain.placed.filter((p) => p.track === track).map((p) => bytes[texelAt(field, p.dir) * 4 + 2] / 127.5 - 1).sort((a, b) => a - b)[6]
+    fillSpot(none, none, 1, bytes)
+    expect([lit('t4'), lit('t9')].map((v) => Math.round(v * 20) / 20)).toEqual([0, 0])
+    fillSpot(none, t4, 0.5, bytes) // on its way
+    expect([lit('t4'), lit('t9')].map((v) => Math.round(v * 20) / 20)).toEqual([0.5, -0.5])
+    fillSpot(none, t4, 1, bytes)
+    fillHeat(field, all, all, bytes) // new heat leaves it be
+    expect([lit('t4'), lit('t9')]).toEqual([1, -1])
   })
 
   it('warms the cortex round a learned topic, on its own half only', () => {

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, GraphData, GraphTopic } from '../api'
 import type { BrainHistory } from '../brain/replay'
 import type { BrainScene } from '../brain/scene'
-import { publishRetry, publishScene } from '../brain/stage'
+import { publishRetry, publishScene, useBrainClaim } from '../brain/stage'
 import { MapPage } from './MapPage'
 import { expectAccessible } from '../test/axe'
 
@@ -219,17 +219,64 @@ describe('the Map', () => {
   })
 })
 
+describe('holding the brain', () => {
+  function Held() {
+    const framing = useBrainClaim()?.framing
+    return <p data-testid="held">{framing ? [framing.mode, framing.mode === 'orbit' && framing.lobe].filter(Boolean).join(' ') : 'nowhere'}</p>
+  }
+  const open = (at: string, answer: () => Promise<Response> = () => new Promise(() => {})) => {
+    vi.stubGlobal('fetch', vi.fn(answer)) // (or the map is still loading)
+    return render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[at]}>
+          <MapPage />
+          <Held />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+  const held = () => screen.getByTestId('held').textContent
+
+  it('starts as the page opens, not once its topics have loaded, so the brain comes straight here', () => {
+    open('/map')
+    expect(screen.getByRole('status').textContent).toContain('Loading the map')
+    expect(held()).toBe('orbit')
+  })
+
+  it('goes straight to the region in the address', () => {
+    open('/map?track=maths')
+    expect(held()).toBe('orbit maths')
+  })
+
+  it('ends if the map can’t load, so the brain isn’t behind the words that say so', async () => {
+    open('/map', async () => new Response('{}', { status: 500 }))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
+    expect(held()).toBe('nowhere')
+  })
+
+  it('ends with the brain put away, for the graph', () => {
+    open('/map')
+    fireEvent.keyDown(document.body, { key: 't' })
+    expect(held()).toBe('nowhere')
+  })
+})
+
 describe('pointing at the brain', () => {
   // A stand-in for the scene: it says what is under the pointer, and keeps what it was asked to show.
   const brain = document.createElement('div')
   const under = { topic: null as string | null, region: null as string | null }
-  const shows = { lines: null as string | null, focus: null as Set<string> | null, region: null as string | null, inView: true }
+  const shows = {
+    lines: null as string | null, focus: null as Set<string> | null, region: null as string | null, inView: true,
+    lit: null as string | null, turnedTo: [] as string[],
+  }
   let nextFrame = () => {}
   const scene = {
     renderer: { domElement: brain },
     pick: () => under.topic,
     regionAt: () => under.region,
     reveal: (track: string | null) => (shows.region = track),
+    spotlight: (track: string | null) => (shows.lit = track),
+    turnTo: (track: string) => shows.turnedTo.push(track),
     select: (id: string | null) => {
       shows.lines = id
       return new Set(id ? [id, 'sys-roofline'] : [])
@@ -252,7 +299,7 @@ describe('pointing at the brain', () => {
   }
 
   beforeEach(async () => {
-    Object.assign(shows, { lines: null, focus: null, region: null, inView: true })
+    Object.assign(shows, { lines: null, focus: null, region: null, inView: true, lit: null, turnedTo: [] })
     publishScene(scene)
     show()
     await screen.findByRole('navigation', { name: 'Regions' })
@@ -288,6 +335,43 @@ describe('pointing at the brain', () => {
     expect(shows).toMatchObject({ region: 'systems', lines: 'sys-old' })
     point('sys-old', 'systems', { clientX: 340, clientY: 210 }, 1)
     expect(shows).toMatchObject({ region: null, lines: null })
+  })
+
+  describe('from the list of regions', () => {
+    const row = (name: string) => within(screen.getByRole('navigation', { name: 'Regions' })).getByRole('button', { name: new RegExp(name) })
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
+
+    it('lights that part of the brain and shows its topics, and turns to it once you rest there', () => {
+      fireEvent.pointerEnter(row('Computer systems'))
+      expect(shows.lit).toBe('systems')
+      expect([...shows.focus!]).toEqual(['sys-gpus', 'sys-roofline', 'sys-old'])
+      vi.advanceTimersByTime(200)
+      fireEvent.pointerLeave(row('Computer systems'))
+      fireEvent.pointerEnter(row('Maths for ML'))
+      expect(shows.lit).toBe('maths')
+      vi.advanceTimersByTime(400)
+      expect(shows.turnedTo).toEqual(['maths']) // passing over the other one didn't turn it
+      fireEvent.pointerLeave(row('Maths for ML'))
+      expect(shows).toMatchObject({ lit: null, focus: null })
+    })
+
+    it('does the same for the keyboard', () => {
+      act(() => row('Maths for ML').focus())
+      vi.advanceTimersByTime(400)
+      expect(shows).toMatchObject({ lit: 'maths', turnedTo: ['maths'] })
+      act(() => row('Maths for ML').blur())
+      expect(shows.lit).toBeNull()
+    })
+
+    it('doesn’t turn away from a topic you’ve picked', () => {
+      point('sys-gpus', 'systems')
+      fireEvent.pointerDown(brain, { clientX: 300, clientY: 200 })
+      fireEvent.click(brain, { clientX: 300, clientY: 200 })
+      fireEvent.pointerEnter(row('Maths for ML'))
+      vi.advanceTimersByTime(400)
+      expect(shows).toMatchObject({ lit: 'maths', turnedTo: [] })
+    })
   })
 
   it('fades the ring round a picked topic, and the line to its card, while the topic is out of sight', () => {

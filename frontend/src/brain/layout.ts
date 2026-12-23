@@ -37,10 +37,51 @@ const SEEDS: [number, number][] = [
   [0.55, 0.55], [1.5, 0.42], [0.05, 1.05], [1.35, 1.15], [2.45, 0.55],
   [-0.55, 1.2], [2.75, 1.15], [-1.4, 1.3], [-2.4, 1.05],
 ]
+/** The lobes' centres on the right half (mirrored on the left). */
+const LOBES: Vec3[] = SEEDS.map(([a, phi]) => [Math.sin(phi), Math.cos(phi) * Math.sin(a), Math.cos(phi) * Math.cos(a)])
 
-function seedDir(i: number, side: number): Vec3 {
-  const [a, phi] = SEEDS[i]
-  return [side * Math.sin(phi), Math.cos(phi) * Math.sin(a), Math.cos(phi) * Math.cos(a)]
+const SPREAD = new Map<number, Vec3[]>()
+
+/** The centres of `n` lobes that share a half between them: with fewer than nine, the first `n` move apart until
+ * each has about as much of it as the others, so a subject with few tracks still covers the whole brain. */
+export function lobes(n: number): Vec3[] {
+  if (n >= LOBES_PER_SIDE) return LOBES
+  const known = SPREAD.get(n)
+  if (known) return known
+  // The half, as points spread evenly over its surface.
+  const rand = seeded(41)
+  const half: Vec3[] = []
+  while (half.length < 1200) {
+    const d = sphereDir(rand)
+    d[0] = Math.abs(d[0])
+    const s = cerebrum(d, false)
+    if (rand() < (s[0] - BRAIN_CENTRE[0]) ** 2 + (s[1] - BRAIN_CENTRE[1]) ** 2 + (s[2] - BRAIN_CENTRE[2]) ** 2) half.push(d)
+  }
+  let centres = LOBES.slice(0, Math.max(1, n))
+  for (let round = 0; round < 40; round++) {
+    const sum: Vec3[] = centres.map(() => [0, 0, 0])
+    for (const d of half) {
+      const c = sum[nearest(d, 1, centres)]
+      for (let k = 0; k < 3; k++) c[k] += d[k]
+    }
+    centres = sum.map(norm)
+  }
+  SPREAD.set(n, centres)
+  return centres
+}
+
+/** The nearest of some lobe centres to a direction on half `side`. */
+function nearest(d: Vec3, side: number, centres: Vec3[]): number {
+  let best = 0
+  let bestDot = -Infinity
+  centres.forEach((s, i) => {
+    const near = side * s[0] * d[0] + s[1] * d[1] + s[2] * d[2]
+    if (near > bestDot) {
+      bestDot = near
+      best = i
+    }
+  })
+  return best
 }
 
 // Improved Perlin noise (3D). Its zero contours meander like the folds of a brain.
@@ -188,24 +229,13 @@ export function struck(from: Vec3, way: Vec3): Vec3 | null {
   return null
 }
 
-/** Lobe index 0..8 for a direction from hemisphere `side`'s centre: the nearest lobe centre. */
-export function lobeOf(d: Vec3, side: number): number {
-  let best = 0
-  let bestDot = -Infinity
-  for (let i = 0; i < SEEDS.length; i++) {
-    const s = seedDir(i, side)
-    const dot = s[0] * d[0] + s[1] * d[1] + s[2] * d[2]
-    if (dot > bestDot) {
-      bestDot = dot
-      best = i
-    }
-  }
-  return best
-}
+/** The lobe a direction falls in, on half `side` of a brain with `count` lobes a side. */
+export const lobeOf = (d: Vec3, side: number, count = LOBES_PER_SIDE): number => nearest(d, side, lobes(count))
 
 /** Unit direction inside a lobe: a point in a cap round its centre (`u` radial, `v` round). */
-export function lobeDirection(lobe: number, u: number, v: number, side: number): Vec3 {
-  const s = seedDir(lobe, side)
+function lobeDirection(lobe: number, u: number, v: number, side: number, count: number): Vec3 {
+  const [x, y, z] = lobes(count)[lobe]
+  const s: Vec3 = [side * x, y, z]
   const up: Vec3 = Math.abs(s[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]
   const t1 = norm(cross(s, up))
   const t2 = cross(s, t1)
@@ -228,7 +258,11 @@ const norm = (a: Vec3): Vec3 => {
 
 /** A topic in the brain: `dir` is the direction it was placed along (which decides its lobe), `pos` the point. */
 export type Placed = { id: string; track: string; dir: Vec3; pos: Vec3; side: number; lobe: number; depth: number; layer: number }
-export type Brain = { placed: Placed[]; byId: Map<string, Placed>; lobeOfTrack: Map<string, { side: number; lobe: number }> }
+export type Lobe = { side: number; lobe: number }
+/** `lobeAt` is the lobe a direction falls in: a brain with few tracks has fewer, larger ones. */
+export type Brain = { placed: Placed[]; byId: Map<string, Placed>; lobeOfTrack: Map<string, Lobe>; lobeAt: (d: Vec3) => Lobe }
+/** A lobe's name, to compare lobes by. */
+export const lobeKey = (l: Lobe) => `${l.side}:${l.lobe}`
 
 /** Prerequisite layer of every topic: 0 with none, else one more than its deepest prerequisite. */
 export function layers(topics: BrainTopicRef[], edges: BrainEdgeRef[]): Map<string, number> {
@@ -252,26 +286,27 @@ export function layers(topics: BrainTopicRef[], edges: BrainEdgeRef[]): Map<stri
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /** Where a topic sits by its id alone: a repeatable spot on the outer face of its lobe. */
-function home(id: string, side: number, lobe: number, cluster?: string): Vec3 {
+function home(id: string, side: number, lobe: number, count: number, cluster?: string): Vec3 {
   const rand = seeded(Math.floor(hash(id, 5) * 2 ** 31))
   if (cluster) {
     // A track sharing a lobe (a codebase, interview technique, machine learning) gathers round a spot of its own in it.
-    const anchor = lobeDirection(lobe, 0.15 + 0.7 * hash(cluster, 1), hash(cluster, 2), side)
+    const anchor = lobeDirection(lobe, 0.15 + 0.7 * hash(cluster, 1), hash(cluster, 2), side, count)
     for (let tries = 0; tries < 200; tries++) {
       const r = sphereDir(rand)
       const d = norm([anchor[0] + 0.18 * r[0], anchor[1] + 0.18 * r[1], anchor[2] + 0.18 * r[2]])
-      if (lobeOf(d, side) === lobe && d[0] * side >= OFF_MIDLINE) return d
+      if (lobeOf(d, side, count) === lobe && d[0] * side >= OFF_MIDLINE) return d
     }
     return anchor
   }
   for (let tries = 0; tries < 800; tries++) {
     const d = sphereDir(rand)
-    if (lobeOf(d, side) === lobe && d[0] * side >= OFF_MIDLINE) return d
+    if (lobeOf(d, side, count) === lobe && d[0] * side >= OFF_MIDLINE) return d
   }
-  return lobeDirection(lobe, hash(id, 1), hash(id, 2), side)
+  return lobeDirection(lobe, hash(id, 1), hash(id, 2), side, count)
 }
 
 const MIN_GAP = 0.22 // radians: closer than this, two topics of a lobe push apart
+const SPARSE = 0.85 // in a brain with few, large lobes, up to this share of the way to being spread evenly over them
 const OFF_MIDLINE = 0.15 // topics keep this far round from the fissure, so none sits in it
 const PUSH_ROUNDS = 24
 
@@ -281,16 +316,20 @@ const PUSH_ROUNDS = 24
  * Foundations sit a little deeper than what builds on them. */
 export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: BrainEdgeRef[]): Brain {
   const order = [...tracks].sort((a, b) => a.order - b.order)
-  const lobeOfTrack = new Map<string, { side: number; lobe: number }>()
-  order.filter((t) => !sharedRegion(t.id)).forEach((t, i) => {
+  const lobeOfTrack = new Map<string, Lobe>()
+  const own = order.filter((t) => !sharedRegion(t.id))
+  // How many lobes each half has: nine, or as many as there are tracks to take them.
+  const count = (side: number) => Math.min(LOBES_PER_SIDE, Math.max(1, side < 0 ? Math.ceil(own.length / 2) : Math.floor(own.length / 2)))
+  own.forEach((t, i) => {
     // Alternate sides: neighbouring tracks face each other across the fissure, and learning
     // spreads over both halves instead of lighting one.
-    lobeOfTrack.set(t.id, { side: i % 2 ? 1 : -1, lobe: Math.floor(i / 2) % LOBES_PER_SIDE })
+    const side = i % 2 ? 1 : -1
+    lobeOfTrack.set(t.id, { side, lobe: Math.floor(i / 2) % count(side) })
   })
   // Codebases you study, interview technique and machine learning share the lobe of the track they belong with.
   for (const t of order) {
     const shared = sharedRegion(t.id)
-    if (shared) lobeOfTrack.set(t.id, lobeOfTrack.get(shared) ?? { side: 1, lobe: LOBES_PER_SIDE - 1 })
+    if (shared) lobeOfTrack.set(t.id, lobeOfTrack.get(shared) ?? { side: 1, lobe: count(1) - 1 })
   }
   const layer = layers(topics, edges)
   const span = new Map<string, [number, number]>()
@@ -302,33 +341,36 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
   // Topics that share a lobe push apart together (only shared regions hold more than one track).
   const byLobe = new Map<string, BrainTopicRef[]>()
   for (const t of topics) {
-    const { side, lobe } = lobeOfTrack.get(t.track_id) ?? { side: 1, lobe: 0 }
-    byLobe.set(`${side}:${lobe}`, [...(byLobe.get(`${side}:${lobe}`) ?? []), t])
+    const key = lobeKey(lobeOfTrack.get(t.track_id) ?? { side: 1, lobe: 0 })
+    byLobe.set(key, [...(byLobe.get(key) ?? []), t])
   }
 
   const placed: Placed[] = []
   for (const list of byLobe.values()) {
     const { side, lobe } = lobeOfTrack.get(list[0].track_id) ?? { side: 1, lobe: 0 }
+    const n = count(side)
+    // (Half a sphere is 2π; a lobe has an nth of it, shared between its topics.)
+    const room = n < LOBES_PER_SIDE ? Math.max(MIN_GAP, SPARSE * Math.sqrt((2 * Math.PI) / n / list.length)) : MIN_GAP
     const sorted = [...list].sort((a, b) => (a.id < b.id ? -1 : 1))
-    const dirs = sorted.map((t) => home(t.id, side, lobe, sharedRegion(t.track_id) ? t.track_id : undefined))
+    const dirs = sorted.map((t) => home(t.id, side, lobe, n, sharedRegion(t.track_id) ? t.track_id : undefined))
     for (let round = 0; round < PUSH_ROUNDS; round++)
       dirs.forEach((d, i) => {
         const push: Vec3 = [0, 0, 0]
         dirs.forEach((q, j) => {
           if (i === j) return
           const gap = Math.acos(Math.min(1, Math.max(-1, dot(d, q))))
-          if (gap >= MIN_GAP) return
+          if (gap >= room) return
           // Away from the neighbour by as much as they overlap, however close they start (two that
           // land on the same spot part along a repeatable sideways direction).
           let away: Vec3 = [d[0] - q[0], d[1] - q[1], d[2] - q[2]]
           if (Math.hypot(...away) < 1e-4) away = cross(d, i < j ? [0, 1, 0] : [0, -1, 0])
           away = norm(away)
-          for (let c = 0; c < 3; c++) push[c] += away[c] * (MIN_GAP - gap)
+          for (let c = 0; c < 3; c++) push[c] += away[c] * (room - gap)
         })
         // Step out of the crowd; at the lobe's edge, take as much of the step as stays inside.
         for (const k of [0.5, 0.25, 0.1]) {
           const moved = norm([d[0] + push[0] * k, d[1] + push[1] * k, d[2] + push[2] * k])
-          if (lobeOf(moved, side) === lobe && moved[0] * side >= OFF_MIDLINE) {
+          if (lobeOf(moved, side, n) === lobe && moved[0] * side >= OFF_MIDLINE) {
             dirs[i] = moved
             break
           }
@@ -346,7 +388,11 @@ export function place(tracks: BrainTrackRef[], topics: BrainTopicRef[], edges: B
       placed.push({ id: t.id, track, dir: dirs[i], pos, side, lobe, depth, layer: l })
     })
   }
-  return { placed, byId: new Map(placed.map((p) => [p.id, p])), lobeOfTrack }
+  const lobeAt = (d: Vec3): Lobe => {
+    const side = d[0] < 0 ? -1 : 1
+    return { side, lobe: lobeOf(d, side, count(side)) }
+  }
+  return { placed, byId: new Map(placed.map((p) => [p.id, p])), lobeOfTrack, lobeAt }
 }
 
 /** Random-but-repeatable unit vector. */

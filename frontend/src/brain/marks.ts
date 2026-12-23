@@ -62,6 +62,30 @@ export function waysToSee(ideal: Vec3, out: Vec3): Vec3[] {
   return ways
 }
 
+/** Which way to see the brain from so that as many of these spots as can be are in clear view at once: as square on as
+ * they come, and no farther round from `resting` than that takes. */
+export function facing(spots: { at: Vec3; out: Vec3 }[], resting: Vec3, eyeAt: (from: Vec3) => Vec3): Vec3 {
+  const home = unit(resting)
+  let best = home
+  let most = -Infinity
+  const consider = (way: Vec3) => {
+    const eye = eyeAt(way)
+    let score = 0.35 * dot(way, home)
+    for (const { at, out } of spots) if (inView(eye, at, out, 2 * FACING.full)) score += 1 - dot(unit(minus(at, eye)), out) / 2
+    if (score <= most + 1e-9) return
+    most = score
+    best = way
+  }
+  consider(home)
+  // From a little below its middle to well above it, all the way round: never from underneath or straight down.
+  for (const up of [-0.05, 0.2, 0.45, 0.7, 0.95])
+    for (let k = 0; k < 24; k++) {
+      const round = (k / 24) * 2 * Math.PI
+      consider([Math.cos(up) * Math.sin(round), Math.sin(up), Math.cos(up) * Math.cos(round)])
+    }
+  return best
+}
+
 /** Where a mark is on the window, and whether its topic has been begun (a disc in its heat, not a speck). */
 export type Mark = { x: number; y: number; lit: boolean }
 

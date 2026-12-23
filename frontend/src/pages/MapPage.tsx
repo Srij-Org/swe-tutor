@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import '@xyflow/react/dist/style.css'
-import { useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type GraphData } from '../api'
-import { useBrainDrawable, useBrainRetry } from '../brain/stage'
+import { claimBrain, useBrainDrawable, useBrainRetry } from '../brain/stage'
 import { BrainMap } from '../components/map/BrainMap'
 import { typing, usePageKeys } from '../focus'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
@@ -20,6 +20,12 @@ export function MapPage() {
   const [params, setParams] = useSearchParams()
   const track = params.get('track')
   const retry = useBrainRetry()
+
+  // Hold the brain while it's the view: whole and free to turn, or in at the region asked for. From the moment the
+  // page opens (not once its topics have loaded), so the brain comes straight here from the page before.
+  const inBrain = drawable && !flat && !retry && !graph.error
+  const hold = useEffectEvent(() => claimBrain({ framing: { mode: 'orbit', lobe: track ?? undefined } }))
+  useLayoutEffect(() => (inBrain ? hold() : undefined), [inBrain])
 
   usePageKeys((e) => {
     if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
@@ -45,7 +51,7 @@ export function MapPage() {
       <kbd className="max-sm:hidden">T</kbd>
     </span>
   )
-  if (drawable && !flat && !retry) return <BrainMap g={g} track={track} onRegion={(id) => setParams(id ? { track: id } : {})} view={view} />
+  if (inBrain) return <BrainMap g={g} track={track} onRegion={(id) => setParams(id ? { track: id } : {})} view={view} />
   return (
     <div className="px-6 py-8">
       <PageHeader

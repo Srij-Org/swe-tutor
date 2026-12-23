@@ -1,7 +1,8 @@
 // The brain's geometry: every topic sits in its own track's lobe, just under the surface, kept apart
 // from its neighbours, in the same place every time, and barely moved when a topic is added.
 import { describe, expect, it } from 'vitest'
-import { BRAIN_CENTRE, cerebrum, cerebrumNormal, lateralAt, lobeOf, place, struck, type BrainTopicRef, type Vec3 } from './layout'
+import { fillHeat, heatField } from './cortex'
+import { BRAIN_CENTRE, cerebrum, cerebrumNormal, lateralAt, lobeKey, lobeOf, place, seeded, sphereDir, struck, type BrainTopicRef, type Vec3 } from './layout'
 
 const tracks = Array.from({ length: 18 }, (_, i) => ({ id: `t${i}`, order: i }))
 const topics: BrainTopicRef[] = tracks.flatMap((t) => Array.from({ length: 12 }, (_, k) => ({ id: `${t.id}-topic-${k}`, track_id: t.id })))
@@ -61,6 +62,54 @@ describe('placing topics in the brain', () => {
     // Widest over the parietal lobes, behind the middle; narrower at the front.
     const half = (z: number) => at([Math.SQRT1_2, 0, z].map((v, _, a) => v / Math.hypot(...a)) as Vec3)[0]
     expect(half(-0.3)).toBeGreaterThan(half(0.6))
+  })
+})
+
+describe('a subject with fewer tracks', () => {
+  const made = (n: number, each = 9) => {
+    const few = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, order: i }))
+    return place(few, few.flatMap((t) => Array.from({ length: each }, (_, k) => ({ id: `${t.id}-topic-${k}`, track_id: t.id }))), [])
+  }
+  /** How much of the brain is lit once every topic is learned and fresh, 0..1. */
+  const finished = (b: ReturnType<typeof place>) => {
+    const field = heatField(b.placed)
+    return fillHeat(field, b.placed.map(() => 1), b.placed.map(() => 0), new Uint8Array(field.width * field.height * 4))
+  }
+
+  it('leaves software engineering, with a track for every lobe, exactly where it was', () => {
+    // (From before subjects with few tracks were spread out.)
+    const at = (b: ReturnType<typeof place>, id: string) => b.byId.get(id)!.dir.map((v) => Number(v.toFixed(4)))
+    expect(at(place(tracks, topics, edges), 't0-topic-3')).toEqual([-0.5648, 0.1711, 0.8073])
+    const full = made(19, 12) // one more track than there are lobes
+    expect(at(full, 't0-topic-3')).toEqual([-0.522, 0.2388, 0.8188])
+    expect(at(full, 't11-topic-7')).toEqual([0.6498, -0.6081, 0.4561])
+    expect(at(full, 't17-topic-0')).toEqual([0.8627, -0.3195, -0.392])
+  })
+
+  it.each([2, 3, 7, 10, 11, 15])('covers the whole brain with %i, each with about its share of it', (n) => {
+    const b = made(n)
+    const rand = seeded(5)
+    const share = new Map<string, number>()
+    for (let i = 0; i < 6000; i++) {
+      const key = lobeKey(b.lobeAt(sphereDir(rand)))
+      share.set(key, (share.get(key) ?? 0) + 1 / 6000)
+    }
+    expect([...share.keys()].sort()).toEqual([...b.lobeOfTrack.values()].map(lobeKey).sort()) // no lobe is left without a track
+    for (const s of share.values()) {
+      expect(s).toBeGreaterThan(0.5 / n)
+      expect(s).toBeLessThan(1.8 / n)
+    }
+    for (const p of b.placed) {
+      expect(lobeKey(b.lobeAt(p.dir))).toBe(lobeKey(p))
+      expect(p.dir[0] * p.side).toBeGreaterThan(0.1)
+    }
+  })
+
+  it('lights as much of the brain as software engineering does when it’s finished', () => {
+    const full = finished(made(18, 12))
+    expect(full).toBeGreaterThan(0.8)
+    expect(finished(made(10))).toBeGreaterThan(0.93 * full) // mathematics
+    expect(finished(made(11))).toBeGreaterThan(0.93 * full) // psychology
   })
 })
 

@@ -443,6 +443,8 @@ export function SessionPage() {
   const onAnswered = (r: AnswerResult, response?: Record<string, unknown>) => {
     setAnswered(true)
     qc.invalidateQueries({ queryKey: ['status'] })
+    qc.invalidateQueries({ queryKey: ['brain'] }) // its new heat, once a page shows it again
+    qc.invalidateQueries({ queryKey: ['brain-history'] })
     // Kept with the step, so leaving now and coming back shows these marks, not a blank question.
     qc.setQueryData<Step>(key, (s) =>
       s?.type === 'item' && s.item.id === r.item_id

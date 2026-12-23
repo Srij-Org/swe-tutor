@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import type { Tone } from './tones'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorText, isUnreachable } from '../api'
+import { BrainRoom } from '../brain/BrainRoom'
 import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
 import { onRadioArrows, radioStop, useFocusTrap, useRestoreFocus } from '../focus'
@@ -455,7 +456,7 @@ export const PAGE_WIDE = 'mx-auto max-w-6xl px-6 py-8'
 export const PAGE_NARROW = 'mx-auto max-w-4xl px-6 py-8'
 
 /** A placeholder in the shape of what's loading, so nothing jumps when it arrives: a page (at that
- * page's `width`), Today's `split` (the brain on the left, the plan on the right), the Map's `full`
+ * page's `width`), Today's and Progress's `split` (the brain on the left, a column on the right), the Map's `full`
  * window, or a `section` inside a page that is already there. It waits a moment before showing: most
  * loads finish first, and a skeleton that flashes for 80ms reads as flicker. */
 export function Loading({
@@ -495,7 +496,7 @@ export function Loading({
     return (
       <div className={clsx('grid min-h-[calc(100dvh-3.5rem)] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:px-10', fade)} role="status">
         <span className="sr-only">{label}</span>
-        <div className="hidden lg:block" />
+        <BrainRoom />
         <div className="flex flex-col justify-center gap-6">
           <div>
             <Skeleton className="h-3 w-40" />

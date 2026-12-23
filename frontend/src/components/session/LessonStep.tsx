@@ -744,10 +744,9 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
 
   return (
     <div className="space-y-8 text-center">
-      {brain && <IgniteBrain ids={ignite} onFail={brainFailed} />}
       <div className="flex flex-col items-center">
         {brain ? (
-          <div className="h-[38vh]" aria-hidden />
+          <IgniteBrain ids={ignite} onFail={brainFailed} />
         ) : (
           <div className="animate-pop-big grid h-20 w-20 place-items-center rounded-full bg-good-soft text-good">
             {learned.length ? <Sparkles className="h-9 w-9" /> : <CheckCircle2 className="h-9 w-9" />}

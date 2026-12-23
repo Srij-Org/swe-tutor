@@ -1,9 +1,10 @@
-// The brain's stage, shared between BrainStage (which draws the one brain behind every page) and a
-// page that takes the brain over: the Map flies it about and picks its topics. Nothing here loads
-// three.js, so pages and tests can use it freely.
+// The brain's stage, shared between BrainStage (which draws the one brain behind every page) and the pages:
+// one that leaves it a space of its own (BrainRoom), and one that takes it over (the Map flies it about and
+// picks its topics). Nothing here loads three.js, so pages and tests can use it freely.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { BrainData } from '../api'
 import { isLight } from '../theme'
+import type { Room } from './fit'
 import type { BrainScene, Framing, Heat } from './scene'
 
 /** WebGL2, and not a test browser (jsdom has no canvas). */
@@ -26,6 +27,8 @@ export type Claim = { framing: Framing }
 let scene: BrainScene | null = null
 let claim: Claim | null = null
 let retry: (() => void) | null = null
+let room: Room | null = null
+let booting = false
 const subs = new Set<() => void>()
 const changed = () => subs.forEach((f) => f())
 const subscribe = (f: () => void) => {
@@ -55,7 +58,56 @@ export function claimBrain(c: Claim): () => void {
   }
 }
 
+/** Where a box is on the window (CSS px) while its page is at the top: not where it is scrolled to, nor where it is
+ * as its page rises in. Null while it isn't shown. */
+export function roomOf(box: HTMLElement): Room | null {
+  let [left, top] = [0, 0]
+  for (let el: Element | null = box; el instanceof HTMLElement; el = el.offsetParent) {
+    left += el.offsetLeft
+    top += el.offsetTop
+  }
+  const [width, height] = [box.offsetWidth, box.offsetHeight]
+  return width && height ? { left, top, right: left + width, bottom: top + height } : null
+}
+
+/** Leave the brain the place of this box, wherever the window's size puts it, until the returned function is called. */
+export function giveRoom(box: HTMLElement): () => void {
+  const give = (r: Room | null) => {
+    if (r?.left === room?.left && r?.top === room?.top && r?.right === room?.right && r?.bottom === room?.bottom) return
+    room = r
+    changed()
+  }
+  const measure = () => give(roomOf(box))
+  const watch = new ResizeObserver(measure)
+  watch.observe(box)
+  window.addEventListener('resize', measure)
+  measure()
+  return () => {
+    watch.disconnect()
+    window.removeEventListener('resize', measure)
+    give(null)
+  }
+}
+
+/** Send the brain to its place on the page, over `ms` (BrainStage), and tell what stands round it there. */
+export function placeBrain(framing: Framing, ms?: number) {
+  scene?.setFraming(framing, ms)
+  changed()
+}
+
+/** Whether the app is starting up, the brain assembling in front of the page (BrainStage). */
+export function publishBooting(on: boolean) {
+  if (on === booting) return
+  booting = on
+  changed()
+}
+
 export const useBrainScene = () => useSyncExternalStore(subscribe, () => scene)
+/** The space the page leaves the brain (null: none of its own). */
+export const useBrainRoom = () => useSyncExternalStore(subscribe, () => room)
+/** The brain's place on the page, side on; null while it is free to turn, or not there yet. */
+export const useBrainRest = () => useSyncExternalStore(subscribe, () => scene?.resting ?? null)
+export const useBrainBooting = () => useSyncExternalStore(subscribe, () => booting)
 export const useBrainClaim = () => useSyncExternalStore(subscribe, () => claim)
 /** Set only while the brain didn't load (publishRetry): a page about it shows something else, and offers this. */
 export const useBrainRetry = () => useSyncExternalStore(subscribe, () => retry)

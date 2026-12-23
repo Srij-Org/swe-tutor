@@ -147,7 +147,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'map',
     title: 'The Map and the brain',
-    how: 'The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn. Point at a region to see its topics you haven’t started, and at a topic to see what it needs and what it opens up; click it to see what’s missing before you can start it. T switches to a flat graph.',
+    how: 'The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn. Point at a region, on the brain or in the list beside it, to see its topics you haven’t started, and at a topic to see what it needs and what it opens up; click it to see what’s missing before you can start it. T switches to a flat graph. The labels under the brain on Today open the part of the Map they’re about.',
     why: 'Seeing how ideas build on one another helps you know why you’re learning something now, and what it opens next.',
   },
   {

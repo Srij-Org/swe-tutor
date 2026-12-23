@@ -13,19 +13,22 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { motionAllowed } from '../calm'
 import { isLight } from '../theme'
-import { cortexMesh, fillHeat, heatField, type HeatField } from './cortex'
+import { cortexMesh, fillHeat, fillSpot, heatField, spotOn, type HeatField } from './cortex'
 import { adrift, crust, haze, heatTexture, licks } from './crust'
 import { fibre } from './fibres'
-import { SIDE_LOOK, sideEye } from './framing'
-import { BEHIND, FACING, inView, nearestMark, waysToSee } from './marks'
+import { ANGLE, eyeFrom, fitIn, projector, swing, type Room, type View } from './fit'
+import { GLIDE_MS, SIDE_FROM, SIDE_LOOK } from './framing'
+import { BEHIND, FACING, facing, inView, leadTo, nearestMark, waysToSee } from './marks'
+import { Tweens } from './tweens'
 import {
   BRAIN_CENTRE,
   cerebrum,
   cerebrumNormal,
   fissures,
   gyri,
-  lobeOf,
+  lobeKey,
   seeded,
   sphereDir,
   struck,
@@ -93,15 +96,23 @@ const EMBERS = 14 // on a fire surface the motes thin to a few sparks
 /** How far up the ramp moving light goes on a fire surface: orange (those looks never go yellow). */
 const FIRE_CAP = 0.62
 
+/** How long new heat takes to show. */
+const WARM_MS = 700
+/** A session's end: how long each topic's flare takes, the most time between two, and how long its sparks and its
+ * ripple along the seams go on. */
+const FLARE_MS = 900
+const FLARE_GAP_MS = 450
+const EMBERS_MS = 2300
+/** The Map: how far off the whole brain is looked at from, and from which side: the left, above and in front. */
+const HOME = 5.4
+const HOME_FROM: Vec3 = [-1, 0.45, 0.5]
+const UPRIGHT = new THREE.Vector2()
+
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
 
-/** A value eased over time. A keyed tween replaces any running tween with the same key (a new flight
- * takes over from the last one where it is). */
-type Tween = { from: number; to: number; start: number; ms: number; set: (v: number) => void; done?: () => void; key?: string }
-
-/** Where the brain sits: side-on at a point of the window (Today, a corner glyph elsewhere), or
- * free to orbit (the Map; `lobe` flies in to face that track's lobe rather than the whole brain). */
-export type Framing = { mode: 'side' | 'orbit'; centreX: number; centreY?: number; distance: number; tilt?: number; lobe?: string }
+/** Where the brain sits: side on in a part of the window (Today, a corner elsewhere; `facing`, turned so those topics
+ * can be seen), or free to turn about the middle of it (the Map; `lobe` goes to that track's region instead). */
+export type Framing = { mode: 'side'; room: Room; facing?: string[] } | { mode: 'orbit'; lobe?: string }
 
 export class BrainScene {
   readonly renderer: THREE.WebGLRenderer
@@ -161,15 +172,25 @@ export class BrainScene {
   private drawn: string | null = null
   private joined = new Set<string>()
   private revealed: string | null = null
-  private tissueLink: { topic: number; factor: number }[] = []
+  /** The region brought forward (`spotlight`), and how each part of the map (or each speck of dust) is lit for it now. */
+  private spotlit: string | null = null
+  private spot = new Float32Array()
+  private tissueLink: { topic: number; factor: number; lobe: string }[] = []
   private ids: string[]
-  private tweens: Tween[] = []
-  private framing: Framing = { mode: 'side', centreX: 0.3, distance: 4.2 }
-  /** Where on the window the brain is centred now (it glides between framings rather than cutting). */
-  private centre = new THREE.Vector2(0.3, 0.5)
+  private tweens = new Tweens()
+  /** The place it has on the page, side on, once it gets there; null while it is free to turn (or has none yet). */
+  resting: View | null = null
+  private restingKey = ''
+  private placed = false
+  /** Where on the window what it's aimed at is now (fractions of it), and how much it is enlarged. */
+  private centre = new THREE.Vector2(0.5, 0.5)
+  private zoom = 1
   private recede = 0
   private abort = new AbortController()
   private heats: Map<string, Heat> = new Map()
+  /** The heat that shows now, topic by topic, and how much of it is due for review (0 or 1, but for a moment). */
+  private heat: Float32Array
+  private cool: Float32Array
   private tilt = new THREE.Vector2()
   /** How much of the idle sway is showing, 0..1 (eased, so it never jumps). */
   private sway = 0
@@ -179,6 +200,7 @@ export class BrainScene {
   private running = false
   private raycaster = new THREE.Raycaster()
   private frameListeners = new Set<() => void>()
+  /** Whether it moves by itself (its seams breathe, it leans with the pointer). It still goes where it's sent. */
   live = true
   onIdle: ((still: boolean) => void) | null = null
 
@@ -203,7 +225,7 @@ export class BrainScene {
     // own background, so the canvas reads as the page.
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.renderer.setClearColor(token('--bg', '#0d0b0a'))
-    this.camera = new THREE.PerspectiveCamera(32, 1, 0.05, 60)
+    this.camera = new THREE.PerspectiveCamera(ANGLE, 1, 0.05, 60)
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.08
@@ -213,7 +235,8 @@ export class BrainScene {
     this.controls.enabled = false
     this.scene.add(this.group)
     this.ids = brain.placed.map((p) => p.id)
-    this.heats = heats
+    this.heat = new Float32Array(this.ids.length)
+    this.cool = new Float32Array(this.ids.length)
 
     if (!this.fire) this.buildTissue()
     this.buildTopics()
@@ -223,19 +246,24 @@ export class BrainScene {
     if (this.style.atmosphere) this.group.add(haze(this.uniforms))
     if (this.style.depth) this.group.add(adrift(this.uniforms, seeded(53)))
     this.fibreMat = this.fibreMaterial()
-    this.applyHeat()
+    this.spot = new Float32Array(this.heatField ? this.heatField.width * this.heatField.height : DUST)
+    this.light(this.spot, this.spot, 1)
+    this.setHeats(heats, 0)
 
     this.resize()
     const signal = this.abort.signal
     addEventListener('resize', () => this.resize(), { signal })
     addEventListener('pointermove', (e) => this.pointer(e), { signal })
-    addEventListener('keydown', () => this.wake(), { signal })
-    addEventListener('wheel', () => this.wake(), { passive: true, signal })
+    // (Where it is a still frame, nothing you do on the page changes it, so there is nothing to draw.)
+    const stir = () => {
+      if (this.live) this.wake()
+    }
+    addEventListener('keydown', stir, { signal })
+    addEventListener('wheel', stir, { passive: true, signal })
     document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.wake()), { signal })
     this.controls.addEventListener('change', () => this.wake())
     // A drag takes over from a flight under way.
-    this.controls.addEventListener('start', () => (this.tweens = this.tweens.filter((t) => t.key !== 'camera')))
-    this.setFraming(this.framing, false)
+    this.controls.addEventListener('start', () => this.tweens.drop('camera'))
   }
 
   /** Whether the cortex is drawn as a surface (Molten) rather than as dust. */
@@ -259,11 +287,8 @@ export class BrainScene {
     const start = new Float32Array(N * 3)
     const size = new Float32Array(N)
     const seed = new Float32Array(N)
-    const slot = new Map<string, number[]>() // "side:lobe" -> topic indices
-    this.brain.placed.forEach((p, i) => {
-      const k = `${p.side}:${p.lobe}`
-      slot.set(k, [...(slot.get(k) ?? []), i])
-    })
+    const slot = new Map<string, number[]>() // a lobe -> the topics in it
+    this.brain.placed.forEach((p, i) => slot.set(lobeKey(p), [...(slot.get(lobeKey(p)) ?? []), i]))
     for (let i = 0; i < N; i++) {
       let u = sphereDir(rand)
       let s = cerebrum(u)
@@ -276,7 +301,6 @@ export class BrainScene {
         u = sphereDir(rand)
         s = cerebrum(u)
       }
-      const side = u[0] < 0 ? -1 : 1
       const r = 0.995 + 0.025 * rand()
       const p: Vec3 = [C[0] + (s[0] - C[0]) * r, C[1] + (s[1] - C[1]) * r, C[2] + (s[2] - C[2]) * r]
       pos.set(p, i * 3)
@@ -286,7 +310,8 @@ export class BrainScene {
       start.set([far[0] * R, far[1] * R, far[2] * R], i * 3)
       size[i] = 0.016 + 0.008 * rand()
       seed[i] = rand()
-      const near = slot.get(`${side}:${lobeOf(u, side)}`) ?? []
+      const lobe = lobeKey(this.brain.lobeAt(u))
+      const near = slot.get(lobe) ?? []
       let best = 0
       let bestD = Infinity
       for (const ti of near) {
@@ -298,7 +323,7 @@ export class BrainScene {
         }
       }
       const falloff = Math.exp(-Math.sqrt(bestD) * 3.2)
-      this.tissueLink.push({ topic: near.length ? best : -1, factor: (0.45 + 0.25 * rand()) * (0.45 + 0.55 * falloff) })
+      this.tissueLink.push({ topic: near.length ? best : -1, factor: (0.45 + 0.25 * rand()) * (0.45 + 0.55 * falloff), lobe })
     }
     this.tissueGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     this.tissueGeo.setAttribute('aNormal', new THREE.BufferAttribute(nrm, 3))
@@ -306,6 +331,7 @@ export class BrainScene {
     this.tissueGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
     this.tissueGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
     this.tissueGeo.setAttribute('aHeat', new THREE.BufferAttribute(new Float32Array(N), 1))
+    this.tissueGeo.setAttribute('aSpot', new THREE.BufferAttribute(new Float32Array(N), 1))
     this.group.add(new THREE.Points(this.tissueGeo, this.dustMaterial()))
   }
 
@@ -501,7 +527,7 @@ export class BrainScene {
       vertexShader: /* glsl */ `
         ${RAMP_GLSL}
         uniform float uBoot, uScale, uDpr; uniform vec3 uPointer, uAsh;
-        attribute vec3 aStart, aNormal; attribute float aHeat, aSize, aSeed;
+        attribute vec3 aStart, aNormal; attribute float aHeat, aSize, aSeed, aSpot;
         varying vec3 vColor; varying float vAlpha, vPx;
         void main() {
           float b = clamp((uBoot - aSeed * 0.35) / 0.65, 0.0, 1.0);
@@ -520,7 +546,9 @@ export class BrainScene {
           vColor = mix(uAsh * 1.5 * (1.0 + 2.2 * rim), ramp(h * 0.8) * (1.0 + 1.4 * rim), warm);
           vAlpha = mix(0.5, 0.3 + 0.4 * h, warm);
 #endif
-          vAlpha *= b;
+          // One region brought forward (aSpot: 1 there, -1 elsewhere): it takes on the heat's red, and the rest thins.
+          vColor = mix(vColor, ramp(0.5), 0.6 * max(aSpot, 0.0) * (1.0 - warm));
+          vAlpha *= b * (1.0 + 0.9 * max(aSpot, 0.0) + 0.6 * min(aSpot, 0.0));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = max(1.6 * uDpr, aSize * uScale * mix(0.3, 0.45, warm) / -mv.z);
@@ -631,14 +659,15 @@ export class BrainScene {
 
   // ------------------------------------------------------------------ state
 
-  /** Push the learner's heat into the buffers (tissue warms with its nearest topic and its lobe). */
-  applyHeat(override?: Map<string, number>, reseedMotes = true) {
-    const heat = this.ids.map((id) => override?.get(id) ?? this.heats.get(id)?.heat ?? 0)
+  /** Show these heats, a topic each, and how much of them is due for review: in the buffers (tissue warms with its
+   * nearest topic and its lobe), and, once they've `settled`, in where the motes rise from. */
+  private showHeat(heat: Float32Array, cool: Float32Array, settled: boolean) {
+    this.heat = heat
+    this.cool = cool
     const lobeSum = new Map<string, [number, number]>()
     this.brain.placed.forEach((p, i) => {
-      const k = `${p.side}:${p.lobe}`
-      const [s, n] = lobeSum.get(k) ?? [0, 0]
-      lobeSum.set(k, [s + heat[i], n + 1])
+      const [s, n] = lobeSum.get(lobeKey(p)) ?? [0, 0]
+      lobeSum.set(lobeKey(p), [s + heat[i], n + 1])
     })
     const attr = (name: string) => this.topicGeo.getAttribute(name) as THREE.BufferAttribute
     const [topicHeat, kind, depth, target] = ['aHeat', 'aKind', 'aEdge', 'aTarget'].map(attr)
@@ -655,25 +684,24 @@ export class BrainScene {
 
     // A fire surface reads its heat from a map over the cortex (and dims round what is cooling).
     if (this.heatField && this.heatMap) {
-      const cooling = this.ids.map((id) => (this.heats.get(id)?.cooling ? 1 : 0))
-      this.uniforms.uMean.value = fillHeat(this.heatField, heat, cooling, this.heatMap.image.data as Uint8Array)
+      this.uniforms.uMean.value = fillHeat(this.heatField, heat, cool, this.heatMap.image.data as Uint8Array)
       this.heatMap.needsUpdate = true
     } else {
       const tissue = this.tissueGeo.getAttribute('aHeat') as THREE.BufferAttribute
       this.tissueLink.forEach((l, i) => {
         if (l.topic < 0) return tissue.setX(i, 0)
         const p = this.brain.placed[l.topic]
-        const [s, n] = lobeSum.get(`${p.side}:${p.lobe}`) ?? [0, 1]
+        const [s, n] = lobeSum.get(lobeKey(p)) ?? [0, 1]
         tissue.setX(i, l.factor * (0.6 * heat[l.topic] + 0.6 * (s / n)))
       })
       tissue.needsUpdate = true
       this.uniforms.uMean.value = Math.min(1, (1.6 * heat.reduce((a, b) => a + b, 0)) / Math.max(1, heat.length))
     }
 
-    if (reseedMotes) {
+    if (settled) {
       // Motes rise from what is hot: each picks a source weighted by heat, a few for each hot topic,
       // so they grow with what you know.
-      const w = heat.map((h) => Math.max(0, h - 0.3) ** 1.5)
+      const w = Array.from(heat, (h) => Math.max(0, h - 0.3) ** 1.5)
       const total = w.reduce((a, b) => a + b, 0)
       const active = 5 * w.filter((x) => x > 0).length
       const mPos = this.moteGeo.getAttribute('position') as THREE.BufferAttribute
@@ -730,7 +758,7 @@ export class BrainScene {
     this.fibres = new THREE.LineSegments(geo, this.fibreMat)
     this.fibres.renderOrder = 1
     this.group.add(this.fibres)
-    this.tween(0, 1, 220, (v) => (this.uniforms.uLines.value = v), undefined, 'lines')
+    this.tween(220, (t) => (this.uniforms.uLines.value = t), 'lines')
     return chain
   }
 
@@ -757,20 +785,50 @@ export class BrainScene {
     const u = this.uniforms.uShow
     this.brain.placed.forEach((p, i) => {
       was.setX(i, was.getX(i) + (show.getX(i) - was.getX(i)) * u.value)
-      show.setX(i, this.focused?.has(p.id) || this.joined.has(p.id) || this.revealed === `${p.side}:${p.lobe}` ? 1 : 0)
+      show.setX(i, this.focused?.has(p.id) || this.joined.has(p.id) || this.revealed === lobeKey(p) ? 1 : 0)
     })
     was.needsUpdate = show.needsUpdate = true
     u.value = 0
-    this.tween(0, 1, 260, (v) => (u.value = v), undefined, 'show')
+    this.tween(260, (t) => (u.value = t), 'show')
   }
 
-  /** Show what isn't started yet in a track's region, which it may share with another track (null: in none). */
+  /** A track's region, which it may share with another track. */
+  private regionOf(track: string | null): string | null {
+    const lobe = track ? this.brain.lobeOfTrack.get(track) : undefined
+    return lobe ? lobeKey(lobe) : null
+  }
+
+  /** Show what isn't started yet in a track's region (null: in none). */
   reveal(track: string | null) {
-    const l = track ? this.brain.lobeOfTrack.get(track) : undefined
-    const lobe = l ? `${l.side}:${l.lobe}` : null
+    const lobe = this.regionOf(track)
     if (lobe === this.revealed) return
     this.revealed = lobe
     this.showWanted()
+  }
+
+  /** Bring a track's region forward: it brightens, and the rest of the brain sinks back (null puts it all back). */
+  spotlight(track: string | null) {
+    const lobe = this.regionOf(track)
+    if (lobe === this.spotlit) return
+    this.spotlit = lobe
+    const from = this.spot
+    const to = this.heatField
+      ? spotOn(this.heatField, lobe ? (u) => lobeKey(this.brain.lobeAt(u)) === lobe : null)
+      : Float32Array.from(this.tissueLink, (l) => (lobe ? (l.lobe === lobe ? 1 : -1) : 0))
+    this.tween(220, (t) => this.light(from, to, t), 'spot')
+  }
+
+  /** How each part of the brain is lit for the region brought forward: `t` of the way from one to another. */
+  private light(from: Float32Array, to: Float32Array, t: number) {
+    this.spot = to.map((v, k) => from[k] + (v - from[k]) * t)
+    if (this.heatMap) {
+      fillSpot(from, to, t, this.heatMap.image.data as Uint8Array)
+      this.heatMap.needsUpdate = true
+    } else {
+      const spot = this.tissueGeo.getAttribute('aSpot') as THREE.BufferAttribute
+      spot.copyArray(this.spot)
+      spot.needsUpdate = true
+    }
   }
 
   /** The track whose region is under a point of the window (one of them, where two share it), or null off the brain. */
@@ -779,9 +837,8 @@ export class BrainScene {
     const ray = this.raycaster.ray.clone().applyMatrix4(this.group.matrixWorld.clone().invert())
     const u = struck(ray.origin.toArray(), ray.direction.toArray())
     if (!u) return null
-    const side = u[0] < 0 ? -1 : 1
-    const lobe = lobeOf(u, side)
-    for (const [track, l] of this.brain.lobeOfTrack) if (l.side === side && l.lobe === lobe) return track
+    const lobe = lobeKey(this.brain.lobeAt(u))
+    for (const [track, l] of this.brain.lobeOfTrack) if (lobeKey(l) === lobe) return track
     return null
   }
 
@@ -795,12 +852,15 @@ export class BrainScene {
       dim.needsUpdate = true
     }
     const u = this.uniforms.uFocus
-    this.tween(u.value, ids ? 1 : 0, 450, (v) => (u.value = v), undefined, 'focus')
+    const from = u.value
+    this.tween(450, (t) => (u.value = from + ((ids ? 1 : 0) - from) * t), 'focus')
   }
 
-  /** The end-of-session moment: each topic flares white-hot in turn, throws sparks, then settles. */
-  ignite(ids: string[]) {
-    if (!ids.length) return
+  /** The end-of-session moment: dark until `after` ms from now, each topic then flares in turn, throws sparks and
+   * settles, all of them within `ms`. Returns the time between two flares, in ms. */
+  ignite(ids: string[], after = 0, ms = 1600): number {
+    if (!ids.length) return 0
+    const gap = ids.length > 1 ? Math.min(FLARE_GAP_MS, (ms - FLARE_MS) / (ids.length - 1)) : 0
     const pos = this.sparkGeo.getAttribute('position') as THREE.BufferAttribute
     const vel = this.sparkGeo.getAttribute('aVel') as THREE.BufferAttribute
     const delay = this.sparkGeo.getAttribute('aDelay') as THREE.BufferAttribute
@@ -813,52 +873,54 @@ export class BrainScene {
         const sp = 0.25 + 0.75 * rand()
         pos.setXYZ(i, p[0], p[1], p[2])
         vel.setXYZ(i, d[0] * sp, Math.abs(d[1]) * sp + 0.45, d[2] * sp)
-        delay.setX(i, n * 0.45 + rand() * 0.08)
+        delay.setX(i, (n * gap) / 1000 + rand() * 0.08)
       }
     })
     pos.needsUpdate = vel.needsUpdate = delay.needsUpdate = true
     // On a fire surface each of the first four also sends a ripple out along the seams as it flares.
     this.uniforms.uRip.value.forEach((r, n) => {
       const p = n < ids.length ? this.brain.byId.get(ids[n]) : undefined
-      if (p) r.set(p.dir[0], p.dir[1], p.dir[2], n * 0.45 + 0.15)
+      if (p) r.set(p.dir[0], p.dir[1], p.dir[2], (n * gap) / 1000 + 0.15)
       else r.set(0, 1, 0, 99)
     })
-    this.uniforms.uIgnite.value = 0
-    const flare = new Map<string, number>()
-    ids.forEach((id) => flare.set(id, 0))
-    // Each topic's flare takes 1.3 s and starts 0.45 s after the last one's: long enough for them all.
-    const ms = 1300 + 450 * Math.max(0, ids.length - 1)
-    this.tween(
-      0,
-      1,
-      ms,
-      (t) => {
-        ids.forEach((id, n) => {
-          const settle = this.heats.get(id)?.heat ?? 0.6
-          const local = Math.min(1, Math.max(0, (t * ms - n * 450) / 1300))
-          flare.set(id, local < 0.25 ? local * 4 : 1 - (1 - settle) * ease((local - 0.25) / 0.75))
-        })
-        this.applyHeat(flare, false)
-      },
-      () => this.applyHeat(),
-    )
+    const at = ids.map((id) => this.ids.indexOf(id))
+    const { heat, cool } = this.known()
+    const flares = (now: number) => {
+      const shown = heat.slice()
+      at.forEach((i, n) => {
+        if (i < 0) return
+        const t = (now - n * gap) / FLARE_MS
+        shown[i] = t <= 0 ? 0 : t < 0.25 ? t * 4 : 1 - (1 - heat[i]) * ease((t - 0.25) / 0.75)
+      })
+      return shown
+    }
+    // The sparks and ripples keep the same clock, and outlast the flares.
+    const flaring = gap * (ids.length - 1) + FLARE_MS
+    const all = after + flaring + EMBERS_MS - FLARE_MS
+    let settled = false
+    const show = (now: number) => {
+      this.uniforms.uIgnite.value = now / 1000
+      if (settled) return
+      settled = now >= flaring
+      this.showHeat(settled ? heat : flares(now), cool, settled)
+    }
+    show(-after)
+    this.tween(all, (t) => show(t * all - after), 'ignite', () => (this.uniforms.uIgnite.value = -10))
+    return gap
   }
 
   /** The boot: points start scattered and converge into the brain, then embers come on. */
-  boot(ms = 1900, done?: () => void) {
+  boot(ms: number, done?: () => void) {
     this.uniforms.uBoot.value = 0
-    this.tween(0, 1, ms, (v) => (this.uniforms.uBoot.value = v), done, 'boot')
+    this.tween(ms, (t) => (this.uniforms.uBoot.value = t), 'boot', done)
   }
 
   skipBoot() {
-    const t = this.tweens.find((x) => x.key === 'boot')
-    this.tweens = this.tweens.filter((x) => x !== t)
-    this.uniforms.uBoot.value = 1
-    t?.done?.()
+    this.tweens.finish('boot')
     this.wake()
   }
 
-  /** Called after every frame is drawn, to move what follows the brain (lobe labels, the Map's card)
+  /** Called after every frame is drawn, to move what follows the brain (Today's lines, the Map's card)
    * until the returned function is called. */
   addFrameListener(fn: () => void): () => void {
     this.frameListeners.add(fn)
@@ -866,16 +928,30 @@ export class BrainScene {
     return () => this.frameListeners.delete(fn)
   }
 
-  /** New heat from the server (a review lit a topic, time cooled another). */
-  setHeats(heats: Map<string, Heat>) {
-    this.heats = heats
-    this.applyHeat()
+  /** The heat each topic should show, and whether it's due for review (1 or 0). */
+  private known(): { heat: Float32Array; cool: Float32Array } {
+    const of = (f: (h: Heat | undefined) => number) => Float32Array.from(this.ids, (id) => f(this.heats.get(id)))
+    return { heat: of((h) => h?.heat ?? 0), cool: of((h) => (h?.cooling ? 1 : 0)) }
   }
 
-  /** 0..1: how far Today is scrolled; the brain draws back and dims as its second layer comes up. */
-  setRecede(p: number) {
-    this.recede = Math.max(0, Math.min(1, p))
-    this.resize()
+  /** New heat from the server (a review lit a topic, time cooled another): it warms or cools to it, over `ms`. */
+  setHeats(heats: Map<string, Heat>, ms = WARM_MS) {
+    this.heats = heats
+    const [heat0, cool0] = [this.heat, this.cool]
+    const { heat, cool } = this.known()
+    const same = heat.every((h, i) => Math.abs(h - heat0[i]) < 0.002 && cool[i] === cool0[i])
+    const between = (a: Float32Array, b: Float32Array, t: number) => b.map((v, i) => a[i] + (v - a[i]) * t)
+    this.tween(same ? 0 : ms, (t) => (t < 1 ? this.showHeat(between(heat0, heat, t), between(cool0, cool, t), false) : this.showHeat(heat, cool, true)), 'heat')
+  }
+
+  /** 0..1: how far Today is scrolled; the brain draws back as its second layer comes up. At once, as you scroll, or
+   * over `ms` as it leaves for another page. */
+  setRecede(p: number, ms = 0) {
+    const from = this.recede
+    this.tween(from === p ? 0 : ms, (t) => {
+      this.recede = from + (p - from) * ease(t)
+      this.applyView()
+    }, 'recede')
   }
 
   /** Stop drawing and let the GPU memory go (React unmounts, StrictMode remounts). */
@@ -897,77 +973,66 @@ export class BrainScene {
 
   // ------------------------------------------------------------------ camera
 
-  /** Camera distance: size follows window height, but the figure (the brain about 1.8 units long, with
-   * room for its rising embers and the cursor tilt) must also fit the width either side of where it is centred. */
-  private fit(f: Framing): number {
-    const width = 2.5 * (1 + this.recede * 0.3)
-    const room = 1.9 * Math.min(f.centreX, 1 - f.centreX) * (innerWidth / innerHeight)
-    return Math.max(f.distance, width / (0.573 * room))
-  }
-
-  setFraming(f: Framing, animate = true) {
-    this.framing = f
-    this.controls.enabled = f.mode === 'orbit'
-    f = { ...f, distance: this.fit(f) }
-    // The controls clamp the camera every frame, even when disabled: give Today the room it needs.
-    this.controls.maxDistance = f.mode === 'orbit' ? Math.max(9, f.distance * 1.6) : 100
-    this.glide(f.mode === 'orbit' ? 0.5 : f.centreX, f.mode === 'orbit' ? 0.5 : (f.centreY ?? 0.5), animate ? 900 : 0)
-    if (f.mode === 'orbit') {
-      this.group.rotation.set(0, 0, 0)
-      this.group.updateMatrixWorld()
-      this.tilt.set(0, 0)
-      const home = this.orbitHome()
-      const { pos: end, look } = (f.lobe && this.lobeView(f.lobe)) || { pos: home, look: new THREE.Vector3() }
-      // The fly-in: from far out and above, slowing as it arrives; then it holds still.
-      const startPos = home.clone().multiplyScalar(2.4).add(new THREE.Vector3(0, 2.2, 0))
-      this.controls.target.set(0, 0, 0)
-      if (animate) this.flyCamera(startPos, end, look, 1400)
-      else {
-        this.controls.target.copy(look)
-        this.camera.position.copy(end)
-        this.camera.lookAt(look)
-      }
+  /** Send the brain to its place on a page: it glides there from where it is, over `ms` (or, the first time, starts
+   * there). */
+  setFraming(f: Framing, ms = GLIDE_MS) {
+    if (!this.placed) ms = 0
+    this.placed = true
+    if (f.mode === 'side') {
+      const view = this.sideView(f)
+      const key = [innerWidth, innerHeight, view.x, view.y, view.zoom, ...view.eye].map((v) => v.toFixed(2)).join()
+      if (key === this.restingKey) return // there already, or on its way
+      this.restingKey = key
+      this.resting = view
+      this.controls.enabled = false
+      this.glide(view.x / innerWidth, view.y / innerHeight, view.zoom, ms)
+      this.flyCamera(new THREE.Vector3(...view.eye), new THREE.Vector3(...view.look), ms)
     } else {
-      // (Its distance also follows how far Today is scrolled: setRecede.)
-      const look = new THREE.Vector3(...SIDE_LOOK)
-      const end = new THREE.Vector3(...sideEye(f.distance))
-      if (animate) this.flyCamera(this.camera.position.clone(), end, look, 900)
-      else {
-        this.camera.position.copy(end)
-        this.camera.lookAt(look)
-      }
-      this.controls.target.copy(look)
+      this.restingKey = ''
+      this.resting = null
+      this.controls.enabled = true
+      this.controls.maxDistance = Math.max(9, this.orbitHome().length() * 1.6)
+      const { pos, look } = (f.lobe && this.lobeView(f.lobe)) || { pos: this.orbitHome(), look: new THREE.Vector3() }
+      this.glide(0.5, 0.5, 1, ms)
+      this.flyCamera(pos, look, ms)
     }
-    this.resize()
+    this.wake()
   }
 
-  /** The orbit's resting place: three-quarter, from the left and above, the whole brain in view. */
+  /** Side on in a part of the window, or turned so that as many of some topics as can be are in clear view. */
+  private sideView({ room, facing: ids }: Framing & { mode: 'side' }): View {
+    const spots = (ids ?? []).map((id) => this.ids.indexOf(id)).filter((i) => i >= 0).map((i) => ({ at: this.at[i], out: this.out[i] }))
+    return fitIn(room, innerHeight, facing(spots, SIDE_FROM, (from) => eyeFrom(from, SIDE_LOOK)), SIDE_LOOK)
+  }
+
+  /** The Map's resting place: three-quarter, the whole brain in view (from farther off on a narrow window). */
   private orbitHome(): THREE.Vector3 {
-    return new THREE.Vector3(-1, 0.45, 0.5).normalize().multiplyScalar(this.fit(this.framing))
+    return new THREE.Vector3(...HOME_FROM).setLength(Math.max(HOME, (4.6 * innerHeight) / innerWidth))
   }
 
-  /** Move where the brain is centred on the window (fractions of its width and height), gliding. */
-  private glide(x: number, y: number, ms: number) {
+  /** Move where the brain is centred on the window (fractions of its width and height), and how much it is
+   * enlarged, gliding. */
+  private glide(x: number, y: number, zoom: number, ms: number) {
     const from = this.centre.clone()
     const to = new THREE.Vector2(x, y)
-    const step = (t: number) => {
+    const zoom0 = this.zoom
+    this.tween(ms, (t) => {
       this.centre.lerpVectors(from, to, ease(t))
+      this.zoom = zoom0 * (zoom / zoom0) ** ease(t)
       this.applyView()
-    }
-    if (ms > 0) this.tween(0, 1, ms, step, undefined, 'centre')
-    else step(1)
+    }, 'centre')
   }
 
   /** Centre the brain on the window again (a card beside it has closed). */
   recentre(animate = true) {
-    if (this.framing.mode === 'orbit') this.glide(0.5, 0.5, animate ? 700 : 0)
+    if (!this.resting) this.glide(0.5, 0.5, 1, animate ? 700 : 0)
   }
 
   /** Back out to the whole brain (the Map's Esc). */
   home(animate = true) {
-    if (this.framing.mode !== 'orbit') return
+    if (this.resting) return
     this.recentre(animate)
-    this.flyCamera(this.camera.position.clone(), this.orbitHome(), new THREE.Vector3(), animate ? 900 : 0)
+    this.flyCamera(this.orbitHome(), new THREE.Vector3(), animate ? 900 : 0)
   }
 
   /** Fly round to a topic, far enough out to show its whole chain (what it needs, what it unlocks)
@@ -980,7 +1045,7 @@ export class BrainScene {
     const H = innerHeight
     const cx = (inset.left + W - inset.right) / 2
     const clear = Math.max(W * 0.3, W - inset.left - inset.right)
-    this.glide(cx / W, 0.5, animate ? 900 : 0)
+    this.glide(cx / W, 0.5, 1, animate ? 900 : 0)
     // From outside the brain on the topic's side, a little above; or, if another part of the brain hides it from
     // there, the nearest way round to that from which it can be seen. (The Map's brain isn't tilted, so the
     // brain's own frame is the world's.)
@@ -994,6 +1059,7 @@ export class BrainScene {
       // look from a first guess, see how far out its topics land on screen, and scale the distance.
       const guess = 4
       const look = this.camera.clone()
+      look.zoom = 1
       look.setViewOffset(W, H, W / 2 - cx, 0, W, H)
       look.position.copy(mid).addScaledVector(out, guess)
       look.lookAt(mid)
@@ -1009,15 +1075,25 @@ export class BrainScene {
     const ideal: Vec3 = [dir[0], dir[1] + 0.25, dir[2]]
     const ways = waysToSee(ideal, this.out[n])
     const { mid, eye } = from(ways.find((w) => inView(from(w).eye.toArray(), this.at[n], this.out[n])) ?? ways[0])
-    this.flyCamera(this.camera.position.clone(), eye, mid, animate ? 1100 : 0)
+    this.flyCamera(eye, mid, animate ? 1100 : 0)
   }
 
   /** Fly round to face a track's lobe, near enough to tell its topics apart. */
   flyToLobe(track: string, animate = true) {
     const v = this.lobeView(track)
-    if (!v) return
+    if (!v || this.resting) return
     this.recentre(animate)
-    this.flyCamera(this.camera.position.clone(), v.pos, v.look, animate ? 1100 : 0)
+    this.flyCamera(v.pos, v.look, animate ? 1100 : 0)
+  }
+
+  /** Turn the brain, no nearer, until a track's region faces you, unless it does. */
+  turnTo(track: string) {
+    const v = this.lobeView(track)
+    if (!v || this.resting) return
+    const { target } = this.controls
+    const from = this.camera.position.clone().sub(target)
+    if (from.clone().normalize().dot(v.pos.clone().normalize()) > 0.5) return
+    this.flyCamera(v.pos.setLength(from.length()).add(target), target.clone(), 900)
   }
 
   /** Where to look at a lobe from: outside it and a little above, aimed just inside its middle. */
@@ -1026,22 +1102,26 @@ export class BrainScene {
     if (!ps.length) return null
     const c = new THREE.Vector3()
     for (const p of ps) c.add(new THREE.Vector3(...p.pos))
-    c.divideScalar(ps.length).applyMatrix4(this.group.matrixWorld)
+    c.divideScalar(ps.length)
     const out = c.clone().sub(new THREE.Vector3(0, 0.05, 0)).normalize()
     out.y += 0.3
     return { pos: c.clone().add(out.setLength(3.1)), look: c.clone().multiplyScalar(0.8) }
   }
 
-  private flyCamera(from: THREE.Vector3, to: THREE.Vector3, look: THREE.Vector3, ms: number) {
-    const target0 = this.controls.target.clone()
-    const set = (t: number) => {
-      const e = ease(t)
-      this.camera.position.lerpVectors(from, to, e)
-      this.controls.target.lerpVectors(target0, look, e)
+  /** Take the camera to a place, looking at a point: round the brain, never through it. */
+  private flyCamera(to: THREE.Vector3, look: THREE.Vector3, ms: number) {
+    // What's left of a turn by hand ends here (undamped, an update drops it).
+    this.controls.enableDamping = false
+    this.controls.update()
+    this.controls.enableDamping = true
+    const look0 = this.controls.target.clone()
+    const from = this.camera.position.clone().sub(look0).toArray()
+    const away = to.clone().sub(look).toArray()
+    this.tween(ms, (t) => {
+      this.controls.target.lerpVectors(look0, look, ease(t))
+      this.camera.position.set(...swing(from, away, ease(t))).add(this.controls.target)
       this.camera.lookAt(this.controls.target)
-    }
-    if (ms <= 0) return set(1)
-    this.tween(0, 1, ms, set, undefined, 'camera')
+    }, 'camera')
   }
 
   // ------------------------------------------------------------------ picking and projection
@@ -1060,24 +1140,33 @@ export class BrainScene {
     return this.ids[nearestMark(marks, clientX, clientY, reach, (i) => this.seen(i))] ?? null
   }
 
+  /** What a label's line runs up to: the first of some topics that can be seen from the brain's place on the page, or
+   * (`topic` null) the brain's edge below the first. `x` and `y` are where that is on the window at rest, and `now`
+   * where it has got to. Null while it has no such place. */
+  lead(topics: string[]): { topic: string | null; x: number; y: number; now: () => { x: number; y: number; front: boolean } } | null {
+    const mine = topics.map((id) => this.ids.indexOf(id)).filter((i) => i >= 0)
+    if (!this.resting || !mine.length) return null
+    const { n, at } = leadTo(this.resting.eye, mine.map((i) => this.brain.placed[i].dir))
+    const topic = n < 0 ? null : this.ids[mine[n]]
+    return { topic, ...projector(this.resting, innerHeight)(at), now: () => (topic && this.screenOf(topic)) || { ...this.toScreen(at), front: true } }
+  }
+
   /** Where a topic is on the window now (CSS px), and whether it can be seen there; null if the brain has no such topic. */
   screenOf(id: string): { x: number; y: number; front: boolean } | null {
     const i = this.ids.indexOf(id)
     return i < 0 ? null : { ...this.toScreen(this.at[i]), front: this.seen(i) }
   }
 
-  /** Screen position (CSS px) of a point in brain space; `front` is false when it faces away. */
-  toScreen(p: Vec3, centre: Vec3 = [0, 0, 0]): { x: number; y: number; front: boolean } {
-    const v = new THREE.Vector3(...p).applyMatrix4(this.group.matrixWorld)
-    const c = new THREE.Vector3(...centre).applyMatrix4(this.group.matrixWorld)
-    const facing = v.clone().sub(c).normalize().dot(this.camera.position.clone().sub(v).normalize()) > 0.05
-    v.project(this.camera)
-    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, front: facing && v.z < 1 }
+  /** Where a point in brain space is on the window (CSS px). */
+  toScreen(p: Vec3): { x: number; y: number } {
+    const v = new THREE.Vector3(...p).applyMatrix4(this.group.matrixWorld).project(this.camera)
+    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }
   }
 
   // ------------------------------------------------------------------ loop
 
   private pointer(e: PointerEvent) {
+    if (!this.live) return
     this.wake()
     const nx = (e.clientX / innerWidth) * 2 - 1
     const ny = (e.clientY / innerHeight) * 2 - 1
@@ -1089,16 +1178,16 @@ export class BrainScene {
     if (this.raycaster.ray.intersectPlane(plane, hit)) this.uniforms.uPointer.value.copy(this.group.worldToLocal(hit))
   }
 
-  private tween(from: number, to: number, ms: number, set: (v: number) => void, done?: () => void, key?: string) {
-    if (key) this.tweens = this.tweens.filter((t) => t.key !== key)
-    if (!this.live) ms = 1 // Fewer animations: straight to the end
-    this.tweens.push({ from, to, start: performance.now(), ms, set, done, key })
+  /** Start a movement (`set` is given how far along it is, 0..1), in place of any of the same kind. */
+  private tween(ms: number, set: (t: number) => void, key: string, done?: () => void) {
+    this.tweens.still = !motionAllowed() // Fewer animations: straight to the end
+    this.tweens.start(ms, set, { key, done })
     this.wake()
   }
 
   wake() {
     this.lastInput = performance.now()
-    if (!this.running && !document.hidden) {
+    if (!this.running && !document.hidden && this.placed) {
       this.running = true
       this.onIdle?.(false)
       requestAnimationFrame(this.frame)
@@ -1116,39 +1205,21 @@ export class BrainScene {
 
   private frame = (now: number) => {
     if (!this.running) return
-    const busy = this.tweens.length > 0 || this.framing.mode === 'orbit'
+    const busy = this.tweens.running || !this.resting
     if (this.live && now - this.lastDraw < 1000 / (busy ? 60 : 30) - 2) {
       requestAnimationFrame(this.frame)
       return
     }
     const dt = Math.min(0.05, (now - this.lastDraw) / 1000)
     this.lastDraw = now
-    if (this.live) {
-      this.uniforms.uTime.value += dt
-      if (this.uniforms.uIgnite.value > -5) this.uniforms.uIgnite.value += dt
-    }
-    for (const t of [...this.tweens]) {
-      if (!this.tweens.includes(t)) continue // one that has just started took its place
-      const k = Math.min(1, (performance.now() - t.start) / t.ms)
-      t.set(t.from + (t.to - t.from) * k)
-      if (k < 1) continue
-      this.tweens = this.tweens.filter((x) => x !== t) // before `done`, which may start another (the boot starts the flare)
-      t.done?.()
-    }
-    if (this.framing.mode === 'side') {
-      this.tilt.lerp(this.tiltTarget, this.live ? 0.08 : 1)
-      // A slow sway while you're about, easing to stillness before the brain stops drawing (20 s idle).
-      const idleFor = performance.now() - this.lastInput
-      const want = this.live ? 1 - Math.min(1, Math.max(0, (idleFor - 10000) / 8000)) : 0
-      this.sway += (want - this.sway) * (this.live ? 0.03 : 1)
-      const swing = this.sway * 0.07 * Math.sin(this.uniforms.uTime.value * 0.22)
-      this.group.rotation.set(this.tilt.x + (this.framing.tilt ?? 0), this.tilt.y + swing, 0)
-    }
-    this.controls.update()
+    if (this.live) this.uniforms.uTime.value += dt
+    this.tweens.step()
+    this.lean()
+    if (!this.resting && !this.tweens.has('camera')) this.controls.update()
     this.render()
     for (const f of this.frameListeners) f()
-    const idle = performance.now() - this.lastInput > 20000 && this.tweens.length === 0
-    if ((!this.live && this.tweens.length === 0) || idle) {
+    const idle = performance.now() - this.lastInput > 20000
+    if (!this.tweens.running && (idle || !this.live)) {
       this.running = false
       this.onIdle?.(true)
       return
@@ -1156,39 +1227,35 @@ export class BrainScene {
     requestAnimationFrame(this.frame)
   }
 
+  /** Side on, it leans with the pointer, and sways a little while you're about (easing to stillness before it stops
+   * drawing, 20 s idle). Free to turn, or where it is a still frame, it stands straight. */
+  private lean() {
+    const moves = this.live && !!this.resting
+    const still = !this.live && !this.tweens.running // nothing more is drawn: it has to be there
+    const idleFor = performance.now() - this.lastInput
+    const want = moves ? 1 - Math.min(1, Math.max(0, (idleFor - 10000) / 8000)) : 0
+    this.tilt.lerp(moves ? this.tiltTarget : UPRIGHT, still ? 1 : moves ? 0.08 : 0.15)
+    this.sway += (want - this.sway) * (still ? 1 : moves ? 0.03 : 0.15)
+    this.group.rotation.set(this.tilt.x, this.tilt.y + this.sway * 0.07 * Math.sin(this.uniforms.uTime.value * 0.22), 0)
+  }
+
+  /** Draw at the window's size now. (Its place on the page, if that changed too, is set by `setFraming`.) */
   resize() {
     const dpr = Math.min(devicePixelRatio, 2) // crisp on a Retina screen
-    const W = innerWidth
-    const H = innerHeight
     this.renderer.setPixelRatio(dpr)
-    this.renderer.setSize(W, H, false)
-    this.camera.aspect = W / H
-    if (this.framing.mode === 'side' && this.tweens.length === 0) {
-      const off = this.camera.position.clone().sub(this.controls.target)
-      this.camera.position.copy(this.controls.target).add(off.setLength(this.fit(this.framing)))
-    }
-    this.applyView()
-    this.uniforms.uScale.value = (H * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)))
+    this.renderer.setSize(innerWidth, innerHeight, false)
     this.uniforms.uDpr.value = dpr
+    this.applyView()
     this.wake()
   }
 
-  /** Centre the brain at `centre` on the window (an offset view, so perspective stays natural). */
+  /** Centre the brain at `centre` on the window (an offset view, so perspective stays natural), `zoom` times
+   * enlarged, or a little less as the page scrolls up over it. */
   private applyView() {
-    const W = innerWidth
-    const H = innerHeight
-    this.camera.setViewOffset(W, H, W / 2 - this.centre.x * W, H / 2 - this.centre.y * H, W, H)
-    this.camera.updateProjectionMatrix()
+    const [W, H] = [innerWidth, innerHeight]
+    const { camera, centre } = this
+    camera.zoom = this.zoom / (1 + 0.3 * this.recede)
+    camera.setViewOffset(W, H, W / 2 - centre.x * W, H / 2 - centre.y * H, W, H)
+    this.uniforms.uScale.value = (H * this.uniforms.uDpr.value * camera.zoom) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
   }
-}
-
-/** A point just outside a track's lobe, and the brain's centre (for facing tests). */
-export const lobeAnchor = (brain: Brain, track: string): { pos: Vec3; centre: Vec3 } => {
-  const ps = brain.placed.filter((p) => p.track === track)
-  const c = ps.reduce<Vec3>((a, p) => [a[0] + p.pos[0], a[1] + p.pos[1], a[2] + p.pos[2]], [0, 0, 0])
-  const n = Math.max(1, ps.length)
-  const m: Vec3 = [c[0] / n, c[1] / n, c[2] / n]
-  const o = BRAIN_CENTRE
-  const pos: Vec3 = [o[0] + (m[0] - o[0]) * 1.45, o[1] + (m[1] - o[1]) * 1.45, o[2] + (m[2] - o[2]) * 1.45]
-  return { pos, centre: o }
 }

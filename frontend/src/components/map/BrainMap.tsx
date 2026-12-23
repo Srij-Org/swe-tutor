@@ -1,11 +1,12 @@
 // The Map in 3D: your brain, free to turn. Each topic is a mark in its track's lobe: a disc as hot as
 // you remember it, ringed by how deep you've gone. Point at one to see its lines (its prerequisites and
 // what it unlocks, as pulsing filaments); click it (or find it) to fly to it, with a card beside it that
-// says where you stand. Topics not started show in the region you point at. A region flies to its lobe and
-// lists its topics; "since last week" scrubs the brain back a week to show what you've lit since.
+// says where you stand. Topics not started show in the region you point at. Pointing at a region in the list
+// lights that part of the brain; choosing it flies to its lobe and lists its topics. "Since last week" scrubs the
+// brain back a week to show what you've lit since.
 //
-// The brain is BrainStage's, behind every page. This page holds it (claimBrain), so it takes the
-// pointer and frames itself whole, and drives it through the scene. Everything here is plain DOM
+// The brain is BrainStage's, behind every page. MapPage holds it (claimBrain), so it takes the
+// pointer and frames itself whole, and this drives it through the scene. Everything here is plain DOM
 // over the canvas, so it works without the brain too (in tests).
 import { useQuery } from '@tanstack/react-query'
 import { typing, usePageKeys } from '../../focus'
@@ -14,10 +15,9 @@ import { Pause, Play, Search, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { api, isNew, type BrainData, type GraphData } from '../../api'
-import { ORBIT } from '../../brain/framing'
 import { sharedRegion } from '../../brain/regions'
 import { daysBefore, since, type BrainHistory } from '../../brain/replay'
-import { claimBrain, useBrainScene, useLightTheme } from '../../brain/stage'
+import { useBrainScene, useLightTheme } from '../../brain/stage'
 import { useReplay } from '../../brain/useReplay'
 import { DecodeTitle, Frame, HEAT_RAMP, LevelDots, PAGE_TITLE, ProgressBar } from '../ui'
 import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
@@ -25,6 +25,8 @@ import { detailsOf, Glyph, TopicDetails, topicLinks } from './TopicDetails'
 /** The topic card's width (w-96), and the gap kept between it and the brain. */
 const CARD_PX = 384
 const CARD_GAP = 48
+/** How long to rest on a region in the list before the brain turns to it (sweeping down the list doesn't spin it). */
+const TURN_AFTER_MS = 300
 
 const CHIP = 'inline-flex h-8 items-center gap-2 border px-2.5 text-compact transition-colors duration-150'
 
@@ -57,18 +59,13 @@ export function BrainMap({
   const links = useMemo(() => topicLinks(g), [g])
   const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
+  const [pointed, setPointed] = useState<string | null>(null) // a region, in the list
   const [onlyNew, setOnlyNew] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const tag = useRef<HTMLDivElement>(null)
   const regionsNav = useRef<HTMLElement>(null)
   const lead = useRef<SVGSVGElement>(null)
-
-  // Hold the brain while the map is open: whole and free to turn, flying in to the region asked for.
-  const [claim] = useState(() => ({
-    framing: { ...ORBIT, lobe: track ?? undefined },
-  }))
-  useEffect(() => claimBrain(claim), [claim])
 
   const fresh = useMemo(() => g.topics.filter((t) => isNew(t)).sort((a, b) => (b.added_on ?? '').localeCompare(a.added_on ?? '')), [g])
   const regions = useMemo(
@@ -87,10 +84,12 @@ export function BrainMap({
   )
   const region = regions.find((r) => r.id === track) ?? null
 
-  // What's lit up: a picked topic's chain, else what was added recently, else the region; the rest dims.
+  // What's lit up: a picked topic's chain, else the region pointed at in the list, what was added recently, or the
+  // region chosen; the rest dims.
+  const aimed = regions.find((r) => r.id === pointed) ?? (onlyNew ? null : region)
   const focusIds = useMemo(
-    () => (onlyNew ? new Set(fresh.map((t) => t.id)) : region ? new Set(region.topics.map((t) => t.id)) : null),
-    [onlyNew, fresh, region],
+    () => (aimed ? new Set(aimed.topics.map((t) => t.id)) : onlyNew ? new Set(fresh.map((t) => t.id)) : null),
+    [onlyNew, fresh, aimed],
   )
   // The lines are the picked topic's, or else those of the one you're pointing at (which dims nothing).
   const drawn = selected ?? hovered
@@ -107,6 +106,19 @@ export function BrainMap({
     },
     [scene],
   )
+
+  // A region pointed at in the list: that part of the brain brightens and the rest goes dark. Rest there, and the whole
+  // brain turns until it faces you.
+  const whole = !track && !selected
+  useEffect(() => {
+    if (!scene || !pointed) return
+    scene.spotlight(pointed)
+    const turn = whole ? window.setTimeout(() => scene.turnTo(pointed), TURN_AFTER_MS) : 0
+    return () => {
+      window.clearTimeout(turn)
+      scene.spotlight(null)
+    }
+  }, [scene, pointed, whole])
 
   // A region chosen after opening (the claim flew in to the first): fly round to it, or back out.
   const shownTrack = useRef(track)
@@ -132,8 +144,10 @@ export function BrainMap({
     },
     [scene],
   )
+  const wasPicked = useRef(false)
   useEffect(() => {
-    if (!selected) scene?.recentre()
+    if (wasPicked.current && !selected) scene?.recentre()
+    wasPicked.current = !!selected
   }, [scene, selected])
   const chooseRegion = (id: string) => {
     setSelected(null)
@@ -269,6 +283,10 @@ export function BrainMap({
                   type="button"
                   aria-pressed={r.id === track}
                   onClick={() => chooseRegion(r.id)}
+                  onPointerEnter={() => setPointed(r.id)}
+                  onPointerLeave={() => setPointed(null)}
+                  onFocus={() => setPointed(r.id)}
+                  onBlur={() => setPointed(null)}
                   className={clsx(
                     'flex w-full items-baseline justify-between gap-3 border-l py-1 pl-2.5 text-left text-compact transition-colors duration-150',
                     r.id === track ? 'border-accent text-text' : 'border-transparent text-muted hover:border-border-strong hover:text-text',

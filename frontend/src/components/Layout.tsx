@@ -16,8 +16,9 @@ import { typing, usePageKeys } from '../focus'
 import { useBaseTitle } from '../title'
 import { modKey } from '../platform'
 import { BrainStage } from '../brain/BrainStage'
+import { useBrainBooting } from '../brain/stage'
 
-/** Warnings go up as island messages once each time the app opens. */
+/** Warnings go up as island messages once each time the app opens (after the brain's boot, if it has one). */
 let warned = false
 
 const SCROLL_KEYS = [' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp']
@@ -98,11 +99,12 @@ export function Layout() {
     navigate(to)
   }, !paletteOpen)
 
+  const booting = useBrainBooting()
   useEffect(() => {
-    if (warned || !status.data) return
+    if (warned || booting || !status.data) return
     warned = true
     for (const w of warnings(status.data)) island(w.text, w.tone)
-  }, [status.data])
+  }, [status.data, booting])
 
   return (
     <div className="flex h-full flex-col">

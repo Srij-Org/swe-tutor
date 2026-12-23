@@ -26,9 +26,9 @@ beforeEach(() => {
   }))
 })
 
-function open(path = '/session/1') {
+function open(path = '/session/1', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/session/:id" element={<SessionPage />} />
@@ -629,6 +629,20 @@ describe('leaving while an answer is still showing its marks', () => {
     await screen.findByText('What happens?')
     shownMarked()
     expect(screen.getByText('It overwrites').closest('button')!.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('finds the brain with the heat the answer gave it, and its last week with what you learned, however short the session was', async () => {
+    routes.push([/\/current$/, () => question], [/\/answer$/, () => result(1)])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['brain'], { topics: [] }) // from Today and the Map, moments ago
+    client.setQueryData(['brain-history'], { events: [] })
+    open('/session/1', client)
+    await screen.findByText('What happens?')
+    fireEvent.keyDown(document.body, { key: 'b' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    fireEvent.keyDown(document.body, { key: '3' })
+    await screen.findByText('Correct')
+    for (const key of ['brain', 'brain-history']) expect(client.getQueryState([key])!.isInvalidated, key).toBe(true)
   })
 
   it('shows them at once, before the server has answered, and when it was left while being marked', async () => {
