@@ -51,6 +51,16 @@ def obsidian_problem() -> str | None:
     return desktop.obsidian_problem(s.vault_dir)
 
 
+def served_build() -> str | None:
+    """Which build of the pages is being served: the files index.html asks for, whose names change with what's in
+    them. A window open since before a rebuild finds it's on another (frontend/src/build.ts)."""
+    try:
+        page = (get_settings().frontend_dist / "index.html").read_text(encoding="utf-8")
+    except OSError:  # none built, or served by someone else (the phone's)
+        return None
+    return " ".join(re.findall(r'(?:src|href)="(/assets/[^"]+)"', page))
+
+
 @router.get("/status")
 def status(db: Session = Depends(get_db)) -> dict[str, Any]:
     from swe_tutor.vault.writer import vault_error
@@ -77,6 +87,7 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
         "vault_sync": catchup_sync.waiting(db),
         # The shared database's free reading allowance this month (db/meter.py); None on this computer's own file.
         "egress": meter.usage(db),
+        "build": served_build(),
         # Shell questions need a bash (Git Bash on Windows): Settings says why they're off without one.
         "shell": not cloud() and shell_runner.available(),
         # Pages only some subjects use (interviews, codebases, ...): the ones the subjects you study have.
@@ -85,7 +96,9 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 
 @router.get("/today")
-def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+def today(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Today's page. Reading it starts nothing: it's fetched when you only point at a link to it. Once it's open, it
+    asks for its session's questions to be written (POST /prepare)."""
     graph = load_graph(db)
     beliefs = mastery.mastery_map(db)
     edges, reach = mastery.topic_edges_and_reach(db, beliefs)
@@ -120,11 +133,6 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
         .order_by(StudySession.started_at.desc()),
         graph,
     )).first()
-    # Get the session you're about to resume or start ready while you look at this page.
-    if open_session is not None:
-        bg.add_task(prepare.prepare_session, open_session.id)
-    else:
-        bg.add_task(prepare.prepare_planned)
     diagnosed = sorted(
         {
             s.track_id
@@ -237,9 +245,8 @@ def today(bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
 
 @router.get("/pulse")
 def pulse(db: Session = Depends(get_db)) -> dict[str, Any]:
-    """The few numbers every page shows (the menu, the brain's callouts, the palette), without
-    /today's side effect: that starts writing the session's questions ahead, which costs money and
-    only Today needs."""
+    """The few numbers every page shows (the menu, the brain's callouts, the palette), without the rest
+    of /today, which only Today needs."""
     graph = load_graph(db)
     edges = mastery.topic_edges(db)
     now = datetime.now(UTC)

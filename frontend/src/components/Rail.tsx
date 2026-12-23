@@ -21,7 +21,7 @@ export function Rail() {
   const item = (active: boolean) =>
     clsx(ITEM, active ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text')
   return (
-    <nav aria-label="Main" className="vt-rail relative z-20 flex w-44 shrink-0 flex-col border-r border-border bg-bg py-3 max-lg:w-14">
+    <nav aria-label="Main" className="relative z-20 flex w-44 shrink-0 flex-col border-r border-border bg-bg py-3 max-lg:w-14">
       {nav.map((r, i) => {
         const active = r.match(pathname)
         return (

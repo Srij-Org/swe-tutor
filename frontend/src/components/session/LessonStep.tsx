@@ -13,6 +13,7 @@ import { CLOUD } from '../../mode'
 import { acting, usePageKeys } from '../../focus'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
+import { useWriteAhead } from '../Preparation'
 import { stepScope, textKey, useDraft } from '../../drafts'
 import { StepPaused } from './paused'
 import { MockDebrief } from './Mock'
@@ -720,8 +721,9 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   // The phone has no /today (it plans a whole Mac session): its own Today has the streak too.
   const today = useQuery({
     queryKey: [CLOUD ? 'pocket-today' : 'today'],
-    queryFn: () => api.get<Pick<Today, 'streak'> & Partial<Pick<Today, 'due_reviews' | 'due_tomorrow'>>>(CLOUD ? '/pocket/today' : '/today'),
+    queryFn: () => api.get<Pick<Today, 'streak'> & Partial<Pick<Today, 'due_reviews' | 'due_tomorrow' | 'open_session'>>>(CLOUD ? '/pocket/today' : '/today'),
   })
+  useWriteAhead(today)
   // Said only once the vault has written (never on the phone, which doesn't write it).
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), enabled: !CLOUD })
   const dueNext = CLOUD || today.data?.due_reviews === undefined ? null : dueNextText(today.data as Pick<Today, 'due_reviews' | 'due_tomorrow'>)

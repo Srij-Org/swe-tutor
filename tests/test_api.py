@@ -257,11 +257,24 @@ def test_a_silly_mistake_is_erased_over_http(client):
     assert topic["slips"] == 1 and missed["attempt_id"] not in [a["id"] for a in topic["attempts"]]
 
 
+def test_status_names_the_build_being_served(client):
+    dist = get_settings().frontend_dist
+    assert client.get("/api/status").json()["build"] is None  # none built
+    dist.mkdir()
+    page = '<link rel="icon" href="/favicon.svg"><script type="module" crossorigin src="/assets/index-{0}.js"></script>' \
+           '<link rel="stylesheet" crossorigin href="/assets/index-{0}.css">'
+    for built in ("a", "b"):  # the names as a window finds them in its own page (frontend/src/build.ts)
+        (dist / "index.html").write_text(page.format(built))
+        assert client.get("/api/status").json()["build"] == f"/assets/index-{built}.js /assets/index-{built}.css"
+
+
 def test_today_warms_up_the_start_of_the_planned_session(client):
     from swe_tutor.engine.prepare import WARM_STEPS, preparer
 
     assert client.get("/api/prepare/status").json()["ready_steps"] == 0
-    client.get("/api/today")
+    assert client.get("/api/today").json()["open_session"] is None
+    assert preparer.drain() == 0  # its data is fetched when you only point at a link to it: nothing is written, or paid for
+    assert client.post("/api/prepare", json={}).status_code == 200  # the page is open
     assert preparer.drain() >= 2
     status = client.get("/api/prepare/status").json()
     # The first steps are written now, so Start is instant; the rest once you start (full price) or
@@ -710,8 +723,8 @@ def test_labs_lists_each_lab_and_a_session_needs_a_topic_started(client):
 
 
 def test_pulse_has_what_every_page_shows_and_starts_no_writing(client):
-    """The menu, the brain's callouts and the palette read /pulse: unlike /today it never queues
-    the session's questions to be written ahead (that costs money, and only Today needs it)."""
+    """The menu, the brain's callouts and the palette read /pulse, which never queues the session's
+    questions to be written ahead (that costs money, and only Today needs it)."""
     from swe_tutor.engine.prepare import preparer
 
     before = preparer.status()["queued"]
@@ -719,8 +732,8 @@ def test_pulse_has_what_every_page_shows_and_starts_no_writing(client):
     assert {"streak", "minutes_today", "minutes_this_week", "weekly_target_minutes", "onboarded", "open_session",
             "frontier"} <= p.keys()
     assert len(p["frontier"]) <= 1 and preparer.status()["queued"] == before
-    client.get("/api/today")
-    assert preparer.status()["queued"] > before  # Today does start it
+    client.post("/api/prepare", json={})
+    assert preparer.status()["queued"] > before  # Today, once open, does start it
 
 
 def test_goals_lists_yours_and_the_ones_applications_add(client):

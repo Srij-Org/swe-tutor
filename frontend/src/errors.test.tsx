@@ -3,11 +3,13 @@
 // and what's said is a sentence, not a status line or JSON.
 import { QueryClientProvider, useMutation } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMemoryRouter, createRoutesFromElements, Outlet, Route } from 'react-router'
+import { lazy } from 'react'
+import { createMemoryRouter, createRoutesFromElements, MemoryRouter, Outlet, Route, Routes } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, errorText } from './api'
 import { IslandHost } from './components/Island'
+import { OnDemand } from './components/OnDemand'
 import { ErrorBox } from './components/ui'
 import { CrashedPage } from './pages/Crashed'
 import { queryClient } from './queryClient'
@@ -60,13 +62,45 @@ describe('what an error says', () => {
     expect(errorText(new TypeError('Failed to fetch'))).toMatch(/Can't reach Personal Tutor/)
   })
 
-  it('offers the way to the fix, and to try again', async () => {
+  it('offers the way to the fix, without loading the app again, and to try again', async () => {
     const again = vi.fn()
-    render(<ErrorBox error={new ApiError('No API key yet.', 400, 'no_api_key')} onRetry={again} />)
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<ErrorBox error={new ApiError('No API key yet.', 400, 'no_api_key')} onRetry={again} />} />
+          <Route path="/settings" element={<p>Settings page</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
     expect(screen.getByRole('alert').textContent).toContain('No API key yet.')
-    expect(screen.getByRole('link', { name: /Add your API key in Settings/ }).getAttribute('href')).toBe('/settings')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(again).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('link', { name: /Add your API key in Settings/ }))
+    expect(screen.getByText('Settings page')).toBeTruthy()
+  })
+})
+
+describe('a part whose code loads when it’s needed', () => {
+  it.each([
+    'Failed to fetch dynamically imported module: http://127.0.0.1:8765/assets/CodeEditor-abc.js', // Chrome
+    'error loading dynamically imported module: http://127.0.0.1:8765/assets/CodeEditor-abc.js', // Firefox
+    'Importing a module script failed.', // Safari
+    'Unable to preload CSS for /assets/CodeEditor-abc.css', // Vite
+  ])('says only that it didn’t load, and the page round it stays: %s', async (message) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs what the part threw
+    const Editor = lazy(() => Promise.reject(new TypeError(message)))
+    render(
+      <>
+        <p>The question</p>
+        <OnDemand waiting={<p>Loading the editor</p>}>
+          <Editor />
+        </OnDemand>
+      </>,
+    )
+    expect(screen.getByText('Loading the editor')).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toMatch(/This part didn't load.*updated/)
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
+    expect(screen.getByText('The question')).toBeTruthy()
   })
 })
 

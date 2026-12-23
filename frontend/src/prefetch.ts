@@ -12,7 +12,8 @@ const status: Fetch = [['status'], '/status']
 const settings: Fetch = [['settings'], '/settings']
 
 /** What each page loads first: the same query keys the pages use. Sessions are left out (asking
- * for the current step has effects: it starts the clock on a question). */
+ * for the current step has effects: it starts the clock on a question). All of these only read, but the phone's Today,
+ * which has its reviews written too: there, touching a link to it is opening it. */
 const PAGES: [RegExp, (m: RegExpExecArray) => Fetch[]][] = [
   [/^\/$/, () => (CLOUD ? [[['pocket-today'], '/pocket/today']] : [[['today'], '/today'], graph, [['progress'], '/progress']])],
   [/^\/(map|topics)$/, () => [graph]],

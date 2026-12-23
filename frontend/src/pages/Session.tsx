@@ -336,19 +336,25 @@ export function SessionPage() {
     setTutorByHand(false)
   }, [stepId, working, setTutorOpen])
 
-  // A new step takes the keyboard: its answer box if it has one (so you can type straight away),
-  // otherwise the step itself, so Tab starts there. Unless the step focused something of its own.
+  // The step takes the keyboard: its answer box if it has one (so you can type straight away), otherwise
+  // the step itself, so Tab starts there.
   const stepBox = useRef<HTMLDivElement>(null)
+  const focusStep = useCallback(() => {
+    const field = stepBox.current?.querySelector<HTMLElement>('textarea:not([disabled]):not(.inputarea), input[type="text"]:not([disabled])')
+    field?.focus({ preventScroll: true })
+    // (A field that didn't take it is hidden: you're looking back at an earlier step.)
+    if (!field || document.activeElement !== field) stepBox.current?.focus({ preventScroll: true })
+  }, [])
+  // A new step does, unless it focused something of its own.
   useEffect(() => {
     const box = stepBox.current
     if (CLOUD || !stepId || !box) return // on the phone a focused box would bring the keyboard up
     const id = requestAnimationFrame(() => {
       if (document.activeElement !== box && box.contains(document.activeElement)) return
-      const field = box.querySelector<HTMLElement>('textarea:not([disabled]):not(.inputarea), input[type="text"]:not([disabled])')
-      ;(field ?? box).focus({ preventScroll: true })
+      focusStep()
     })
     return () => cancelAnimationFrame(id)
-  }, [stepId, turn])
+  }, [stepId, turn, focusStep])
   useEffect(() => {
     // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
     // leaving it over the question.
@@ -520,7 +526,7 @@ export function SessionPage() {
     <div className={CLOUD ? 'page-backdrop min-h-dvh' : clsx('flex h-full', helpSheet && 'lg:pr-[50vw]')} data-focus={focus || undefined}>
       <SessionLight />
       <div className="focus-vignette" aria-hidden />
-      <div className={CLOUD ? 'vt-page' : 'page-backdrop vt-page flex min-w-0 flex-1 flex-col'}>
+      <div className={CLOUD ? undefined : 'page-backdrop flex min-w-0 flex-1 flex-col'}>
         {CLOUD ? (
           <PhoneHeader
             progress={progress}
@@ -776,7 +782,10 @@ export function SessionPage() {
             tutor={tutor}
             draft={draft.text}
             hintLevel={draft.hintLevel}
-            onClose={() => tutor.setOpen(false)}
+            onClose={() => {
+              tutor.setOpen(false)
+              focusStep()
+            }}
             takeFocus={tutorByHand}
             keep={keep}
             topic={looked?.topic ?? step.topic}

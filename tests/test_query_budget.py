@@ -206,14 +206,13 @@ def test_planning_a_session_reads_what_you_know_once(client):
     event.listen(get_engine(), "before_cursor_execute", listener)
     try:
         read = {}
-        for path in ("/api/prepare/status", "/api/today"):
+        for method, path in (("GET", "/api/prepare/status"), ("GET", "/api/today"), ("POST", "/api/prepare")):
             seen.clear()
-            assert client.get(path).status_code == 200
+            assert client.request(method, path, json={} if method == "POST" else None).status_code == 200
             read[path] = sum("FROM mastery" in s and "WHERE" not in s for s in seen)
     finally:
         event.remove(get_engine(), "before_cursor_execute", listener)
-    # (Today's own, and the plan it gets ready behind the page, in a database session of its own.)
-    assert read == {"/api/prepare/status": 1, "/api/today": 2}
+    assert read == {"/api/prepare/status": 1, "/api/today": 1, "/api/prepare": 1}
 
 
 def test_studied_lessons_sees_new_and_open_sessions_after_caching(client):

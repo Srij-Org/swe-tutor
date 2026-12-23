@@ -777,7 +777,7 @@ mark.concept-mark.is-active {
 /* On a narrow window under the Mac frame there's no room up top (the wordmark, Menu, a page's tabs):
  * messages rise from the bottom edge instead. */
 @media (max-width: 639.98px) {
-  body:has(.vt-frame) .island-wrap {
+  body:has(.top-frame) .island-wrap {
     top: auto;
     bottom: 1rem;
   }
@@ -857,35 +857,6 @@ mark.concept-mark.is-active {
   from {
     opacity: 0;
     filter: blur(4px);
-  }
-}
-
-/* Page transitions (transitions.ts): the old page fades out quickly while the new one fades in and
- * rises a few pixels, slower and on a long ease-out, so it settles rather than snaps. Opacity and
- * transform only (no blur): those run on the compositor, so the transition stays smooth while the
- * new page is still rendering. The top frame stays put. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-.vt-page { view-transition-name: page; }
-.vt-frame { view-transition-name: frame; }
-.vt-rail { view-transition-name: rail; } /* every name once on a page, or the transition aborts */
-::view-transition-old(page) {
-  animation: vt-out 0.26s cubic-bezier(0.33, 0, 0.67, 1) both;
-}
-::view-transition-new(page) {
-  animation: vt-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
-}
-@keyframes vt-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
   }
 }
 
@@ -1108,12 +1079,9 @@ mark.concept-mark.is-active {
   font-weight: 600;
 }
 
-/* Motion off (Reduce motion, or Fewer animations): no page transitions, and titles are simply there
- * (a delayed entrance would leave them blank for a moment). */
+/* Motion off (Reduce motion, or Fewer animations): titles are simply there (a delayed entrance would
+ * leave them blank for a moment). */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*),
   .title-in {
     animation: none !important;
   }

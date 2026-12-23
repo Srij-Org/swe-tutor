@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrainData, Today } from '../api'
+import { api, type BrainData, type Today } from '../api'
 import { TodayPage } from './Today'
 import { expectAccessible } from '../test/axe'
 
@@ -23,11 +23,13 @@ const BRAIN = { tracks: [], topics: [], edges: [], summary: { lit: 61, total: 22
 let graphWaits = false
 let features: string[]
 let posted: string[]
+let written: unknown[] // which sessions it had written ahead
 let today: Today
 const fetchToday = (t: Today) => (today = t)
 
 beforeEach(() => {
   posted = []
+  written = []
   today = TODAY
   graphWaits = false
   features = ['leetcode', 'projects']
@@ -35,7 +37,8 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
-        posted.push(url)
+        if (url.endsWith('/prepare')) written.push(JSON.parse(String(init.body)))
+        else posted.push(url)
         return json({ session_id: 42 })
       }
       if (url.endsWith('/status')) return json({ features })
@@ -50,9 +53,9 @@ beforeEach(() => {
   )
 })
 
-function show() {
+function show(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route path="/" element={<TodayPage />} />
@@ -198,7 +201,7 @@ describe('starting from the frontier', () => {
   const hang = (fail?: boolean) => {
     const usual = vi.mocked(fetch).getMockImplementation()!
     vi.mocked(fetch).mockImplementation(async (url, init) => {
-      if (init?.method === 'POST') {
+      if (init?.method === 'POST' && !String(url).endsWith('/prepare')) {
         posted.push(String(url))
         if (fail) return new Response(JSON.stringify({ detail: 'No questions ready for Generators' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
         return new Promise(() => {})
@@ -235,6 +238,36 @@ describe('starting from the frontier', () => {
     show()
     fireEvent.click(await screen.findByRole('button', { name: /^Study/ }))
     expect(await screen.findByText(/No questions ready for Generators/)).toBeTruthy()
+  })
+})
+
+describe("writing today's session ahead", () => {
+  it('is asked for once the page has its data, for the session it shows', async () => {
+    show()
+    await screen.findByRole('button', { name: /Start session/ })
+    await waitFor(() => expect(written).toEqual([{ session_id: null }]))
+    cleanup()
+    fetchToday({ ...TODAY, open_session: { id: 7, kind: 'daily', done: 1, total: 9 } } as Today)
+    show()
+    await waitFor(() => expect(written).toEqual([{ session_id: null }, { session_id: 7 }]))
+  })
+
+  it('is asked for by the page, though a look ahead at its data was under way when it opened', async () => {
+    let arrive = () => {}
+    const here = new Promise<void>((r) => (arrive = r))
+    const usual = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/today')) await here
+      return usual(url, init)
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    void qc.prefetchQuery({ queryKey: ['today'], queryFn: () => api.get('/today') }) // you pointed at the link
+    await new Promise((r) => setTimeout(r, 20))
+    show(qc)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(written).toEqual([])
+    arrive()
+    await waitFor(() => expect(written).toEqual([{ session_id: null }]))
   })
 })
 

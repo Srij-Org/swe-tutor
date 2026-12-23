@@ -81,6 +81,7 @@ def seed() -> dict[str, int]:
             "choices": asking(choices),
             "untouched": asking(choices),  # by the test that answers the one above
             "change": asking(change),
+            "editor": asking(change),  # only looked at
         }
         db.add_all(made.values())
         db.flush()

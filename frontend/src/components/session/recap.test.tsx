@@ -62,6 +62,11 @@ describe('the end of a session', () => {
     expect(screen.getByRole('link', { name: 'Two Sum' }).getAttribute('href')).toBe('/practice/leetcode')
     expect(screen.queryByText(/0 of 0/)).toBeNull()
   })
+  it('has what you would do next written while you read it', async () => {
+    wrap(base)
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/prepare')).map(([, init]) => init?.body)
+    await waitFor(() => expect(asked()).toEqual(['{"session_id":null}']))
+  })
   it('says when the next reviews fall due', async () => {
     wrap(base)
     expect(await screen.findByText('Due next: 3 reviews tomorrow.')).toBeTruthy()

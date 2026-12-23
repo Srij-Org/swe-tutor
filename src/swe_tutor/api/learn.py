@@ -396,6 +396,21 @@ def session_active(session_id: int, body: ActiveTime, db: Session = Depends(get_
     return {"active_seconds": s.active_seconds}
 
 
+class Prepare(BaseModel):
+    session_id: int | None = None
+
+
+@router.post("/prepare")
+def prepare_ahead(body: Prepare, bg: BackgroundTasks) -> dict[str, bool]:
+    """Write what you're about to do while you look at Today, so it starts at once: the rest of the session you left
+    open, or (without one) the start of the one Start would make. It costs money, so only an open page asks."""
+    if body.session_id is None:
+        bg.add_task(prepare.prepare_planned)
+    else:
+        bg.add_task(prepare.prepare_session, body.session_id)
+    return {"ok": True}
+
+
 @router.get("/prepare/status")
 def prepare_status(session_id: int | None = None) -> dict[str, Any]:
     """How much of a session (or, without one, the session Start would create) is ready to serve."""

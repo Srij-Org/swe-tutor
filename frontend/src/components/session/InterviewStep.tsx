@@ -5,10 +5,11 @@
 // guide or checklist sits beside the question, and the top rung is one timed sitting with no help.
 import clsx from 'clsx'
 import { Bot, CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCircleQuestion, Play, RotateCcw, XCircle } from 'lucide-react'
-import { lazy, Suspense, useContext, useEffect, useState } from 'react'
+import { lazy, useContext, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
 import { Markdown } from '../Markdown'
+import { OnDemand } from '../OnDemand'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
 import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep, useWaitSeconds, waitingText } from '../ui'
@@ -341,6 +342,7 @@ export function InterviewStep({
               placeholder="Ask a clarifying question…"
               note="Clarifying questions are free: the interviewer answers about the problem, never with hints."
               onClose={() => setAskOpen(false)}
+              takeFocus
             />
           </div>
         )}
@@ -731,9 +733,9 @@ function CodeAnswer({
   return (
     <div className="space-y-3">
       {field('approach', 'Approach', 'The brute force, then the better idea, before you code', 3)}
-      <Suspense fallback={<div className="h-[300px] border border-border bg-surface-2" />}>
+      <OnDemand waiting={<div className="h-[300px] border border-border bg-surface-2" />}>
         <CodeEditor value={code} onChange={(typed) => setAnswer({ ...answer, code: typed })} readOnly={disabled} height={300} language={item.language ?? 'python'} />
-      </Suspense>
+      </OnDemand>
       <div className="grid gap-3 sm:grid-cols-2">
         {field('complexity', 'Complexity', 'Time and space, of what you wrote')}
         {field('edge_cases', 'Edge cases and tests', 'What could break it, and a test you walked through')}

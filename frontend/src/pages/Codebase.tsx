@@ -4,8 +4,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { AlertTriangle, Archive, ArchiveRestore, BookOpen, Boxes, Check, FlaskConical, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lightbulb, ListChecks, Lock, Play, Route as RouteIcon, Scale, Stethoscope, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useMemo } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useTitle } from '../title'
 import { api, type CodebaseCommit, type CodebaseDetail, type CodebasePath, type CodebaseTests, type CodebaseMode, type CodebasePatch, type CodeEvidence, type Provenance } from '../api'
 import { useBrainScene } from '../brain/stage'
@@ -42,7 +42,10 @@ export function CodebasePage() {
   const { slug } = useParams()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [tab, setTab] = useState<Tab>('overview')
+  // The tab is in the address, so Back from a topic returns to the one you left.
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.value === params.get('tab'))?.value ?? 'overview'
+  const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true })
   const repo = useQuery({ queryKey: ['codebase', slug], queryFn: () => api.get<CodebaseDetail>(`/codebases/${slug}`) })
   useTitle(repo.data?.name)
   const patch = useSave({

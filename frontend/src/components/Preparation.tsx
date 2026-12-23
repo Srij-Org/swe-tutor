@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Loader2, Moon, PenLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { api, type PrepStatus } from '../api'
+import { api, type PrepStatus, type Today } from '../api'
+import { CLOUD } from '../mode'
 import { ProgressBar, Skeleton, TypingDots } from './ui'
 
 const POLL_MS = 2500
@@ -30,6 +31,17 @@ function usePrepStatus(sessionId: number | null, enabled = true) {
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`
+}
+
+/** Has what you're about to do written while you look at this page: the session you left open, or the one Start would
+ * make. It costs money, so a page asks once it's open and `today` is in, and fetching that early asks for nothing
+ * (prefetch.ts). The phone's Today does it for itself. */
+export function useWriteAhead(today: { isSuccess: boolean; isFetching: boolean; data?: Partial<Pick<Today, 'open_session'>> }) {
+  const ready = today.isSuccess && !today.isFetching && !CLOUD
+  const session_id = today.data?.open_session?.id ?? null
+  useEffect(() => {
+    if (ready) api.post('/prepare', { session_id }).catch(() => {}) // it's written as you go instead
+  }, [ready, session_id])
 }
 
 /** For the Today card: "Preparing your session… 7/12 ready", then "Ready". */

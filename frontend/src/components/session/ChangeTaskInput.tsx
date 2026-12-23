@@ -4,9 +4,10 @@
 // checks on your change in a sandbox (runner/repo_runner.py); it doesn't submit.
 import clsx from 'clsx'
 import { FilePlus, Play } from 'lucide-react'
-import { lazy, Suspense, useState, type InputHTMLAttributes } from 'react'
+import { lazy, useState, type InputHTMLAttributes } from 'react'
 import { api, type ChangeRun, type ItemPayload } from '../../api'
 import { islandError } from '../Island'
+import { OnDemand } from '../OnDemand'
 import { AS_TYPED, Badge, Button } from '../ui'
 import type { Draft } from './ItemInputs'
 import { Ran, useRun } from './useRun'
@@ -181,9 +182,9 @@ export function FilesEditor({ files, changed, open, onOpen, onChange, disabled }
         ))}
       </div>
       {open && (
-        <Suspense fallback={<div className="h-[420px] rounded-lg border border-border bg-surface-2" />}>
+        <OnDemand waiting={<div className="h-[420px] rounded-lg border border-border bg-surface-2" />}>
           <CodeEditor key={open} value={files[open] ?? ''} language={language(open)} onChange={(text) => onChange(open, text)} readOnly={disabled} height={420} />
-        </Suspense>
+        </OnDemand>
       )}
     </>
   )

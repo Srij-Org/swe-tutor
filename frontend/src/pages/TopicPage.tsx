@@ -93,8 +93,8 @@ export function TopicPage() {
 
   return (
     <MathsNotation.Provider value={!!t.maths}>
-    <div className={CLOUD ? '' : 'flex h-full'}>
-      <div className={CLOUD ? '' : 'min-w-0 flex-1 overflow-y-auto'}>
+    <div className={CLOUD ? '' : 'flex'}>
+      <div className={CLOUD ? '' : 'min-w-0 flex-1'}>
         <div className={CLOUD ? 'py-4' : PAGE_NARROW}>
           {/* (A tall target on the phone, where it's tapped.) */}
           <p className={CLOUD ? 'flex min-h-11 items-center' : undefined}>
@@ -177,7 +177,7 @@ export function TopicPage() {
                   </Button>
                 )}
                 {!CLOUD && (
-                  <Button onClick={() => setAskOpen(!askOpen)}>
+                  <Button onClick={() => setAskOpen(!askOpen)} aria-expanded={askOpen}>
                     <Bot className="h-4 w-4" /> Ask
                   </Button>
                 )}
@@ -377,8 +377,10 @@ export function TopicPage() {
         </div>
       </div>
       {askOpen && !CLOUD && (
-        <aside className="w-96 shrink-0 animate-rise border-l border-border bg-surface">
-          <TutorPanel tutor={tutor} placeholder={`Ask about ${t.name}…`} onClose={() => setAskOpen(false)} />
+        // Beside the page as it scrolls: as tall as the window under the top frame (h-14), and out to its edge
+        // (data-docked: the scrollbar's track takes the panel's colour, not the brain behind it).
+        <aside data-docked className="sticky top-0 h-[calc(100dvh-3.5rem)] w-96 shrink-0 animate-rise border-l border-border bg-surface">
+          <TutorPanel tutor={tutor} placeholder={`Ask about ${t.name}…`} onClose={() => setAskOpen(false)} takeFocus />
         </aside>
       )}
     </div>

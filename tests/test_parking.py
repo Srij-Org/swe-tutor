@@ -4,7 +4,6 @@ starts: not toward a goal, no answer for two weeks, and at least ten days of stu
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi import BackgroundTasks
 
 from swe_tutor.api import content, meta
 from swe_tutor.db.models import Attempt, Item
@@ -52,7 +51,7 @@ def _parked(db):
 
 
 def _today(db):
-    return meta.today(BackgroundTasks(), db)
+    return meta.today(db)
 
 
 def test_open_topics_gone_quiet_are_parked_until_youre_at_the_limit(db, topics):
