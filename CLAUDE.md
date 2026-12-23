@@ -14,7 +14,7 @@ know well. Write prompts, code and tests for any learner, with no one person's b
 | Where | What |
 |---|---|
 | `src/swe_tutor/api/` | FastAPI routers: `learn` (sessions, answers), `content`, `meta`, `interviews`, `codebases`, `pocket`/`cloud`/`auth` (phone) |
-| `src/swe_tutor/engine/` | Learning logic, no model calls: `mastery`, `frontier`, `diagnostic`, `scheduler` (FSRS), `session` (step queue), `prepare` (writes ahead); `lesson_help` ("Help me get this" cards, which do call Claude, on request) |
+| `src/swe_tutor/engine/` | Learning logic, no model calls: `mastery`, `frontier`, `diagnostic`, `scheduler` (FSRS), `session` (step queue), `prepare` (writes ahead), `jobs` (long calls you can leave running); `lesson_help` ("Help me get this" cards, which do call Claude, on request) |
 | `src/swe_tutor/llm/` | All Claude calls via `client.py`; `prompts.py`, `schemas.py`, `generate.py` (kinds, checks, bank), `grade.py`, `batch.py` |
 | `src/swe_tutor/runner/` | Runs Python/shell answers sandboxed, checks maths with sympy |
 | `src/swe_tutor/vault/` | Obsidian notes (`notes.py` templates, `writer.py` marker blocks) |
@@ -250,6 +250,10 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   opened there is `useKept` (`kept.ts`; a fold is a `Fold`), so Back finds it.
 - A page scrolls in `main` (a panel beside it is `sticky`): one with a scroller of its own loses your place on Back
   and ignores Page Down. A part whose code is loaded when it's shown (`lazy`) goes inside `OnDemand`.
+- Something that waits on Claude says so with `Waiting` and is `timed` under the same kind (`waits.ts`). One that takes a
+  minute or more is a job instead (`jobs.start`, then `useJob` and `JobNote`; a line in `jobs.ts` `JOB_KINDS`), which carries
+  on when you leave: it commits before it asks Claude, and pressing again joins it.
+- An address that ends in `#part` opens the page there: the part calls `useAnchor` (`anchor.ts`).
 - A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count; a setting uses `useSetting`
   (`settings.ts`) with `SavedNote` and `SaveError` beside it. Only long text gets a Save button, and is a draft
   (`useDraft`, `drafts.ts`) until it's saved. What nothing brings back takes two presses (`SureButton`).

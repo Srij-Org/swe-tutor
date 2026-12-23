@@ -1,23 +1,25 @@
 // Plan: what you're learning toward, and how, a section at a time (components/Sections.tsx): when and how much you study,
 // who you are (About you), the goals steering daily sessions, how deep each area goes, what's set aside, and what's in the
 // curriculum. How the app itself runs (Claude, spending, models, the vault) is in Settings.
-import { useMutation, useMutationState, useQuery, useQueryClient, type MutationState } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, CalendarClock, FlaskConical, Layers, PauseCircle, Target, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { useAnchor } from '../anchor'
 import { api, MAX_DEEP_TRACKS, type AddedTopic, type DepthPlan, type GraphData, type OpenTopic, type OpenTopics } from '../api'
 import { isRepoTrack } from '../brain/regions'
 import { GoalsCard } from '../components/GoalsCard'
+import { JobNote } from '../components/JobNote'
 import { LessonSuggestionsCard } from '../components/LessonSuggestions'
 import { PLAN_SECTIONS } from '../components/nav'
 import { SectionsPage } from '../components/Sections'
 import { SavedNote, SaveError, SettingNumber, WithSettings } from '../components/Setting'
 import { Badge, Button, Card, Chip, ErrorBox, SectionHeader, SureButton, Tip, Toggle } from '../components/ui'
 import { inSubject, useDraft } from '../drafts'
+import { useJob } from '../jobs'
 import { useKept } from '../kept'
 import { EVERYTHING, SETTLE_MS, useSetting } from '../settings'
-import { currentSubject } from '../subjectStore'
 import { plural } from '../text'
 
 const PARTS = {
@@ -106,6 +108,7 @@ function TimeField({ label, value, onChange, onUnfinished }: { label: string; va
 }
 
 type Proposal = {
+  focus: string
   summary: string
   new_topics: {
     track_id: string
@@ -338,35 +341,30 @@ function CurriculumResearch() {
   const qc = useQueryClient()
   const [focus, setFocus] = useDraft(inSubject('research'), () => '')
   const [without, setWithout] = useKept<Set<string>>('without', new Set()) // the topics you've unticked
-  // It takes minutes and is paid for, so it goes on, and what it found stays, while you're elsewhere in the app.
-  const mutationKey = ['curriculum-research', currentSubject()]
-  const { mutate: start } = useMutation({
-    mutationKey,
-    gcTime: Infinity,
-    meta: { inline: true },
-    mutationFn: (focus: string) => api.post<Proposal>('/curriculum/research', { focus }),
-  })
-  const research = useMutationState({ filters: { mutationKey }, select: (m) => m.state as MutationState<Proposal, Error, string> }).at(-1)
-  const found = research?.data
+  const research = useJob<Proposal>('curriculum_research')
+  // What it found stays until you add some of it or clear it. (That it found nothing is only news.)
+  const found = research.result?.new_topics.length || research.news?.state === 'done' ? research.result : null
   const chosen = found?.new_topics.filter((t) => !without.has(t.id)) ?? []
+  const used = () => qc.invalidateQueries({ queryKey: ['jobs'] })
   const approve = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post('/curriculum/approve', { focus: research?.variables, topics: chosen }),
+    mutationFn: () => api.post('/curriculum/approve', { focus: found!.focus, topics: chosen }),
     onSuccess: () => {
       setFocus('')
       qc.invalidateQueries({ queryKey: ['graph'] })
       qc.invalidateQueries({ queryKey: ['added-topics'] })
-      const all = qc.getMutationCache()
-      for (const m of all.findAll({ mutationKey })) all.remove(m)
+      return used()
     },
   })
+  const clear = useMutation({ meta: { inline: true }, mutationFn: () => api.delete('/curriculum/research'), onSuccess: used })
+  useAnchor('curriculum')
   // Names, not ids: a proposal's own topics, then the curriculum's topics and tracks.
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const proposed = new Map((found?.new_topics ?? []).map((t) => [t.id, t.name]))
   const known = new Map([...(graph.data?.topics ?? []), ...(graph.data?.tracks ?? [])].map((x) => [x.id, x.name]))
   const named = (id: string) => proposed.get(id) ?? known.get(id) ?? id
   return (
-    <Card>
+    <Card id="curriculum">
       <SectionHeader
         icon={FlaskConical}
         title="Curriculum research"
@@ -380,17 +378,16 @@ function CurriculumResearch() {
           className="field flex-1 px-3 py-2 text-sm"
         />
         <Button
-          loading={research?.status === 'pending'}
+          loading={research.running}
           onClick={() => {
-            setWithout(new Set())
-            start(focus)
+            approve.reset()
+            research.start('/curriculum/research', { focus })
           }}
         >
           Research
         </Button>
       </div>
-      {research?.status === 'pending' && <p className="mt-2 text-sm text-muted">Researching (this can take a couple of minutes)…</p>}
-      {research?.error && <div className="mt-3"><ErrorBox error={research.error} /></div>}
+      <JobNote of={research} className="mt-3" />
       {found && (
         <div className="mt-4 space-y-3">
           <p className="text-sm">{found.summary}</p>
@@ -430,11 +427,16 @@ function CurriculumResearch() {
           ))}
           {found.new_topics.length === 0 && <p className="text-sm text-muted">No gaps found.</p>}
           {found.new_topics.length > 0 && (
-            <Button variant="primary" onClick={() => approve.mutate()} loading={approve.isPending} disabled={chosen.length === 0}>
-              Add {plural(chosen.length, 'topic')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={() => approve.mutate()} loading={approve.isPending} disabled={chosen.length === 0}>
+                Add {plural(chosen.length, 'topic')}
+              </Button>
+              <SureButton variant="ghost" again="Clear them for good?" onSure={() => clear.mutate()} loading={clear.isPending}>
+                Clear these
+              </SureButton>
+            </div>
           )}
-          {approve.error && <ErrorBox error={approve.error} />}
+          {(approve.error ?? clear.error) && <ErrorBox error={approve.error ?? clear.error} />}
         </div>
       )}
       {approve.isSuccess && (

@@ -14,16 +14,16 @@ export const KIND_LABEL: Record<string, string> = {
   critique: 'Judge the argument', argue: 'Build an argument',
 }
 
-/** The kinds of help on a lesson part, in menu order (their number keys): engine/lesson_help.py. */
-export const HELP_KINDS: { kind: HelpKind; label: string; blurb: string }[] = [
-  { kind: 'picture', label: 'Picture it', blurb: 'A diagram of how it fits together' },
-  { kind: 'example', label: 'Another example', blurb: 'Same skill, a different setting' },
-  { kind: 'deeper', label: 'Go deeper', blurb: 'Why it works, one layer down' },
-  { kind: 'differently', label: 'Say it differently', blurb: 'Plainer words or an analogy' },
-  { kind: 'compare', label: 'Compare it', blurb: "How it differs from what it's confused with" },
-  { kind: 'breaks', label: 'When it breaks', blurb: 'Edge cases and the common mistake' },
-  { kind: 'trace', label: 'Step through it', blurb: 'Watch the state change, guessing each step' },
-  { kind: 'chart', label: 'Chart it', blurb: 'The numbers behind it, drawn' },
+/** The kinds of help on a lesson part, in menu order (their number keys): engine/lesson_help.py. `doing`: while it's written. */
+export const HELP_KINDS: { kind: HelpKind; label: string; blurb: string; doing: string }[] = [
+  { kind: 'picture', label: 'Picture it', blurb: 'A diagram of how it fits together', doing: 'Drawing it' },
+  { kind: 'example', label: 'Another example', blurb: 'Same skill, a different setting', doing: 'Writing another example' },
+  { kind: 'deeper', label: 'Go deeper', blurb: 'Why it works, one layer down', doing: 'Going a layer deeper' },
+  { kind: 'differently', label: 'Say it differently', blurb: 'Plainer words or an analogy', doing: 'Saying it differently' },
+  { kind: 'compare', label: 'Compare it', blurb: "How it differs from what it's confused with", doing: 'Comparing it' },
+  { kind: 'breaks', label: 'When it breaks', blurb: 'Edge cases and the common mistake', doing: 'Working out when it breaks' },
+  { kind: 'trace', label: 'Step through it', blurb: 'Watch the state change, guessing each step', doing: 'Working through its steps' },
+  { kind: 'chart', label: 'Chart it', blurb: 'The numbers behind it, drawn', doing: 'Charting it' },
 ]
 
 

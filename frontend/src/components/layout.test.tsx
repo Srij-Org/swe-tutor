@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { StatusData } from '../api'
+import type { Job, StatusData } from '../api'
 import { liveHere } from '../brain/BrainStage'
 import { Moved, PracticePage } from '../pages/Practice'
 import { ProgressHub } from '../pages/Progress'
@@ -13,6 +13,7 @@ import { IslandHost } from './Island'
 import { Layout } from './Layout'
 import { warnings } from './warnings'
 import { expectAccessible } from '../test/axe'
+import { fakeJobs } from '../test/fakeJobs'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
@@ -29,10 +30,12 @@ const STATUS: StatusData = {
 let status: StatusData
 let urls: string[]
 let subjects: { id: string; active: boolean }[] | null
+let jobs: Job[]
 
 beforeEach(() => {
   urls = []
   subjects = null
+  jobs = []
   status = STATUS
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     urls.push(url)
@@ -40,6 +43,7 @@ beforeEach(() => {
     if (url.endsWith('/pulse')) return json({ streak: 1, minutes_today: 0, minutes_this_week: 0, weekly_target_minutes: 840, onboarded: true, open_session: null, frontier: [], ready: 0 })
     if (url.endsWith('/graph')) return json({ tracks: [], topics: [], edges: [] })
     if (url.endsWith('/subjects') && subjects) return json({ subjects, drafts: [] })
+    if (url.endsWith('/jobs')) return json(jobs)
     return json({})
   }))
 })
@@ -127,6 +131,19 @@ describe('the shell', () => {
   it('passes axe: the frame, the rail and the skip link', async () => {
     show('/map')
     await screen.findByTestId('where')
+    await expectAccessible()
+  })
+
+  it('says what is going on in the background, only while something is', async () => {
+    const list = fakeJobs()
+    list.begin('project_ideas', 'swe')
+    show('/map')
+    await screen.findByTestId('where')
+    expect(screen.queryByRole('button', { name: /^In the background/ })).toBeNull()
+    cleanup()
+    jobs = list.all
+    show('/map')
+    expect(await screen.findByRole('button', { name: 'In the background: 1 running' })).toBeTruthy()
     await expectAccessible()
   })
 
@@ -370,7 +387,9 @@ describe('warnings', () => {
     const fresh = await import('./Layout')
     const host = await import('./Island')
     show('/map', fresh.Layout, host.IslandHost)
-    await waitFor(() => expect(screen.getByText('No API key. Add one in Settings.')).toBeTruthy())
+    // Clicked, it opens the setting that puts it right.
+    fireEvent.click(await screen.findByRole('button', { name: 'No API key. Add one in Settings.' }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/claude'))
   })
 
   it('wait until the brain has finished starting up in front of the page', async () => {

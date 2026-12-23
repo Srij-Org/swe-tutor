@@ -3,6 +3,7 @@
 import { ChevronRight, Lightbulb } from 'lucide-react'
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
+import { useAnchor } from '../anchor'
 import { Fold } from '../components/Fold'
 import { useFeatures } from '../components/nav'
 import { Card, PAGE_NARROW, PageHeader, Segmented } from '../components/ui'
@@ -24,17 +25,11 @@ export function GuidePage() {
   const target = decodeURIComponent(hash.slice(1))
   const sections = useGuideSections()
   const [scope, setScope] = useKept<'start' | 'all'>('scope', SECTIONS.find((s) => s.id === target && !s.start) ? 'all' : 'start')
-  const [went, setWent] = useKept('went', '')
   const shown = scope === 'start' ? sections.filter((s) => s.start) : sections
 
   useEffect(markGuideSeen, [])
 
-  // A "Why?" link opens its section: scrolled to, with its why unfolded. (Not on coming Back: you'd read on from there.)
-  useEffect(() => {
-    if (!target || went === target) return
-    document.getElementById(target)?.scrollIntoView?.({ block: 'start' })
-    setWent(target)
-  }, [target, went, setWent])
+  useAnchor(target) // a "Why?" link opens its section: scrolled to, with its why unfolded
 
   return (
     <div className={PAGE_NARROW}>

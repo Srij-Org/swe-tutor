@@ -8,7 +8,9 @@ import { lazy, useState, type InputHTMLAttributes } from 'react'
 import { api, type ChangeRun, type ItemPayload } from '../../api'
 import { islandError } from '../Island'
 import { OnDemand } from '../OnDemand'
+import { timed } from '../../waits'
 import { AS_TYPED, Badge, Button } from '../ui'
+import { THINKING, Waiting } from '../Waiting'
 import type { Draft } from './ItemInputs'
 import { Ran, useRun } from './useRun'
 
@@ -40,7 +42,7 @@ function PlanStage({ item, draft, setDraft, answered }: { item: ItemPayload; dra
   const tell = async (nextAnswered: { question: string; answer: string }[]) => {
     setBusy(true)
     try {
-      const r = await api.post<{ follow_up: string | null }>(`/codebases/change/${item.id}/plan`, { plan: draft.plan ?? '', answered: nextAnswered })
+      const r = await timed('change-plan', () => api.post<{ follow_up: string | null }>(`/codebases/change/${item.id}/plan`, { plan: draft.plan ?? '', answered: nextAnswered }))
       setDraft({ ...draft, answered: nextAnswered, asking: r.follow_up ?? undefined, reply: '', stage: r.follow_up ? 'plan' : 'code' })
     } catch (e) {
       islandError(e)
@@ -97,6 +99,7 @@ function PlanStage({ item, draft, setDraft, answered }: { item: ItemPayload; dra
           Tell the interviewer
         </Button>
       )}
+      {busy && <Waiting kind="change-plan" say={THINKING} />}
     </div>
   )
 }

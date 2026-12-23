@@ -7,7 +7,9 @@ import { ArrowRight, BookOpen, Check, ListChecks, Puzzle, RotateCcw, Sparkles } 
 import { useContext, useEffect, useState } from 'react'
 import { api, type CatchupInfo, type CatchupPlan, type Concept } from '../../api'
 import { acting, typing, usePageKeys } from '../../focus'
+import { timed } from '../../waits'
 import { Button, ErrorBox, ProgressBar } from '../ui'
+import { Waiting } from '../Waiting'
 import { StepPaused } from './paused'
 
 /** What the catch-up comes back to: a question you answered, or one part of a lesson (part
@@ -48,11 +50,11 @@ export function NewToMePanel({
   const breakdown = useQuery({
     queryKey: lesson ? ['lesson-breakdown', source.lessonId, source.part] : ['breakdown', source.itemId],
     queryFn: () =>
-      api.get<{ concepts: Concept[] }>(
+      timed('breakdown', () => api.get<{ concepts: Concept[] }>(
         lesson
           ? `/lesson-breakdown/${source.lessonId}${source.part === null ? '' : `?part=${source.part}`}`
           : `/items/${source.itemId}/breakdown`,
-      ),
+      )),
     staleTime: Infinity,
   })
   const concepts = breakdown.data?.concepts ?? []
@@ -78,11 +80,11 @@ export function NewToMePanel({
     setError(null)
     try {
       onPlanned(
-        await api.post<CatchupPlan>(`/sessions/${sessionId}/catchup`, {
+        await timed('catchup', () => api.post<CatchupPlan>(`/sessions/${sessionId}/catchup`, {
           ...(lesson ? { lesson_id: source.lessonId, part: source.part } : { attempt_id: source.attemptId }),
           unknown: [...selected],
           extra,
-        }),
+        })),
       )
     } catch (e) {
       setError(e)
@@ -128,7 +130,7 @@ export function NewToMePanel({
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="shimmer h-16" />
           ))}
-          <p className="text-xs text-muted sm:col-span-2">Breaking the {lesson ? 'part' : 'question'} into its ideas…</p>
+          <Waiting kind="breakdown" say={{ now: `Breaking the ${lesson ? 'part' : 'question'} into its ideas` }} className="text-xs text-muted sm:col-span-2" />
         </div>
       )}
       {breakdown.error != null && <ErrorBox error={breakdown.error} onRetry={() => breakdown.refetch()} />}
@@ -183,8 +185,7 @@ export function NewToMePanel({
 
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" onClick={build} disabled={!count} loading={building}>
-          {building ? 'Planning your catch-up…' : `Build my catch-up${count ? ` (${count})` : ''}`}
-          {!building && <kbd className="border-current/30 bg-transparent text-current">↵</kbd>}
+          Build my catch-up{count ? ` (${count})` : ''} <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
         </Button>
         {onShowAnswer && (
           <Button variant="ghost" size="sm" onClick={() => show.mutate()} disabled={building} loading={show.isPending}>
@@ -197,6 +198,7 @@ export function NewToMePanel({
           </Button>
         )}
       </div>
+      {building && <Waiting kind="catchup" say={{ now: 'Planning your catch-up' }} />}
     </div>
   )
 }

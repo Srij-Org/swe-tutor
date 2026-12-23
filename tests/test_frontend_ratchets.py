@@ -137,6 +137,17 @@ def test_the_day_is_the_one_where_you_are():
     assert found == [], "use localDay() (text.ts)"
 
 
+def test_every_wait_that_says_how_long_is_timed():
+    """One shown (components/Waiting.tsx) but never timed (waits.ts) would never learn how long it takes here."""
+    kind = r"['\"`]([a-z-]+:?)[^'\"`]*['\"`]"  # `mark:${item.kind}` is "mark:"
+    shown, timed = set(), set()
+    for text in _sources().values():
+        shown |= {k for name, attrs in _tags(text) if name == "Waiting" for k in re.findall(r"\bkind=\{?" + kind, attrs)}
+        shown |= {k for call in re.findall(r"useWaiting\([^\n]+", text) for k in re.findall(kind + r"(?=,| :)", call)}
+        timed |= set(re.findall(r"\b(?:timed|noteWait)\(\s*" + kind, text))
+    assert len(timed) > 10 and shown - {"unmarked"} == timed  # ("I don't know": nobody marks it)
+
+
 def test_the_heat_ramp_stops_at_orange():
     """Light stays red and orange, never yellow: the ramp's last stop is --heat-4."""
     ui = (FRONTEND / "components" / "ui.tsx").read_text()

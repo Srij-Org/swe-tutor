@@ -12,8 +12,10 @@ import { Markdown } from '../Markdown'
 import { OnDemand } from '../OnDemand'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
-import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep, useWaitSeconds, waitingText } from '../ui'
+import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep } from '../ui'
+import { THINKING, Waiting } from '../Waiting'
 import { clearDraft, isBlank, itemDraftKey, readDraft, useDraft, writeDraft } from '../../drafts'
+import { timed } from '../../waits'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
 import { useAnswerKeys } from './useAnswerKeys'
@@ -138,7 +140,6 @@ export function InterviewStep({
   const [submitting, setSubmitting] = useState(false)
   // Submitting takes two presses of the same button: a stray click only highlights it.
   const twoStep = useTwoStep()
-  const waited = useWaitSeconds(submitting)
   const [error, setError] = useState<string | null>(null)
   const [hints, setHints] = useState(0)
   const [askOpen, setAskOpen] = useState(false)
@@ -170,13 +171,13 @@ export function InterviewStep({
     setSubmitting(true)
     setError(null)
     try {
-      const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
+      const r = await timed(`interview:${kind}`, () => api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
         response,
         confidence: conf,
         duration_ms: Math.max(activeMs.current, 1000),
         dont_know: dontKnow,
         hints_used: hints,
-      })
+      }))
       activeMs.current = 0
       clearAnswer()
       clearFollowText()
@@ -210,7 +211,7 @@ export function InterviewStep({
     setBreaking(true)
     setError(null)
     try {
-      const next = await api.post<Step>(`/sessions/${sessionId}/break-down`, { answer })
+      const next = await timed('break-down', () => api.post<Step>(`/sessions/${sessionId}/break-down`, { answer }))
       clearAnswer()
       onReplaced?.(next)
     } catch (e) {
@@ -328,11 +329,12 @@ export function InterviewStep({
             )}
             {info.round === 'design' && info.ladder?.tutor !== false && !inFollowUp && !data.step.answered && (
               <Button size="sm" variant="ghost" onClick={breakDown} loading={breaking} tip="Small questions on this section first, then this question again with your draft">
-                <ListTree className="h-4 w-4" /> {breaking ? 'Writing smaller questions…' : 'Break it down'}
+                <ListTree className="h-4 w-4" /> Break it down
               </Button>
             )}
           </div>
         )}
+        {breaking && <Waiting kind="break-down" say={{ now: 'Writing smaller questions on this section' }} />}
         {askOpen && (
           <div className="h-72 border border-border">
             <TutorPanel
@@ -423,15 +425,7 @@ export function InterviewStep({
             <ArmedNote armed={twoStep.armed}>Press it again to submit, or Esc to cancel.</ArmedNote>
           </div>
         )}
-        {submitting && !result && (
-          <p role="status" className="text-sm text-muted">
-            {waitingText(waited, {
-              now: 'The interviewer is thinking…',
-              slow: 'Still thinking: a long answer takes a little while to read.',
-              long: 'Still thinking. Your answer is kept here: it can take a minute or two when Claude is busy.',
-            })}
-          </p>
-        )}
+        {submitting && !result && <Waiting kind={`interview:${kind}`} say={THINKING} />}
         {error && <p className="text-sm text-bad">{error}</p>}
         {result?.held && <HeldAnswer onContinue={onContinue} />}
         {result && !result.held && <InterviewMarks result={result} info={info} kind={kind} language={item.language} midway={data.step.unit_end === false} onContinue={onContinue} />}

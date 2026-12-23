@@ -70,7 +70,7 @@ your progress is there when you switch it back on.
    shown before you start: about $0.35, $0.55 or $0.75 of Claude credit (at most double), or nothing
    extra on your Claude subscription.
 4. **Draft my subject.** Claude writes the whole map in about two minutes. You can leave the page:
-   the draft waits under Settings → Subjects.
+   a message says when it's done, and the draft waits under Settings → Subjects.
 5. **Check it.** You see each track and its topics, and how deep each topic goes. Remove what you
    don't want, rename the subject, or make the whole thing **Lighter** or **Deeper**. If the app
    finds a problem it can't fix itself (it fixes most), it says what, and adding waits until it's

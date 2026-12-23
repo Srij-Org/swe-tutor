@@ -1,12 +1,14 @@
 // Lessons worth building: a fresh review is read for them by itself, an older one when you ask, and
 // each can be dismissed and brought back. Plan lists the open ones.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LessonSuggestion } from '../api'
 import { expectAccessible } from '../test/axe'
+import { fakeJobs, lookAgain } from '../test/fakeJobs'
 import { setCurrentSubject } from '../subjectStore'
+import { readDraft } from '../drafts'
 import { LessonSuggestionsCard, ReviewLessons } from './LessonSuggestions'
 
 const suggestion = (extra: Partial<LessonSuggestion> = {}): LessonSuggestion => ({
@@ -18,7 +20,8 @@ const suggestion = (extra: Partial<LessonSuggestion> = {}): LessonSuggestion => 
 let list: LessonSuggestion[]
 let posts: { url: string; body: unknown }[]
 let fail: boolean
-let writing: Promise<void> // a lesson, held back
+let jobs: ReturnType<typeof fakeJobs>
+let written: { id: number; title: string } | undefined // the lesson asked for
 let features: string[]
 const asked: string[] = []
 
@@ -28,18 +31,23 @@ beforeEach(() => {
   list = [suggestion()]
   posts = []
   fail = false
-  writing = Promise.resolve()
+  jobs = fakeJobs()
+  written = undefined
   setCurrentSubject('swe')
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     asked.push(url)
+    const job = jobs.reply(url)
+    if (job) return job
     if (url.endsWith('/status') && init?.method !== 'POST') return new Response(JSON.stringify({ features }), { headers: { 'Content-Type': 'application/json' } })
     if (init?.method === 'POST') {
       const body = init.body ? JSON.parse(String(init.body)) : undefined
       posts.push({ url, body })
       if (fail) return new Response(JSON.stringify({ detail: 'Claude is busy' }), { status: 503 })
       if (url.endsWith('/study')) return new Response(JSON.stringify({ session_id: 12 }), { headers: { 'Content-Type': 'application/json' } })
-      if (url.endsWith('/build')) await writing
-      if (url.endsWith('/build')) list = list.map((s) => ({ ...s, title: body.title, status: 'built', checks_first: 2 }))
+      if (url.endsWith('/build')) {
+        written ??= { id: Number(url.split('/').at(-2)), title: body.title }
+        return new Response(JSON.stringify(jobs.begin('lesson_build', written.id, { title: body.title })), { headers: { 'Content-Type': 'application/json' } })
+      }
       if (url.endsWith('/extend')) list = [...list.map((s) => ({ ...s, extended: true })), suggestion({ id: 20, title: 'Mocking', best_after: ['Fixtures'], sources: [{ kind: 'follow_on', id: 1, title: 'Structuring tests', why: 'The next step.', points: [1] }] })]
       if (url.endsWith('/ask')) list = [...list, suggestion({ id: 9, title: 'Fixtures', sources: [{ kind: 'request', id: 5, title: body.text, why: 'You asked.', points: [1] }] })]
       if (url.endsWith('/status')) list = list.map((s) => ({ ...s, status: body.status }))
@@ -48,6 +56,14 @@ beforeEach(() => {
     return new Response(JSON.stringify(list), { headers: { 'Content-Type': 'application/json' } })
   }))
 })
+
+/** The lesson's written. */
+async function write() {
+  await waitFor(() => expect(written).toBeTruthy())
+  list = list.map((s) => (s.id === written!.id ? { ...s, title: written!.title, status: 'built', checks_first: 2 } : s))
+  jobs.end('lesson_build', { about: String(written!.id), result: { topic_id: 'tool-test-design' } })
+  await lookAgain()
+}
 
 function show(ui: React.ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
@@ -116,6 +132,7 @@ describe('building one', () => {
     fireEvent.change(screen.getByLabelText('What it covers, one per line'), { target: { value: 'Arrange, act, assert\nFixtures' } })
     await expectAccessible()
     fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
+    await write()
     const study = await screen.findByRole('button', { name: 'Study Structuring my tests' })
     expect(posts).toEqual([{ url: '/api/lesson-suggestions/1/build',
       body: { title: 'Structuring my tests', covers: ['Arrange, act, assert', 'Fixtures'] } }])
@@ -124,14 +141,31 @@ describe('building one', () => {
     expect(await screen.findByText('The session')).toBeTruthy()
   })
 
-  it('keeps what you typed when the build fails', async () => {
+  it("keeps what you typed when it can't be started, or doesn't finish", async () => {
     show(<ReviewLessons kind="milestone" id={7} checked />)
     fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } })
     fail = true
     fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
     expect(await screen.findByText(/Claude is busy/)).toBeTruthy()
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
+    expect(await screen.findByText(/^Writing your lesson/)).toBeTruthy()
+    expect(screen.queryByText(/Claude is busy/)).toBeNull()
+    jobs.end('lesson_build', { state: 'failed', error: 'Monthly budget reached.', code: 'budget' })
+    await lookAgain()
+    expect(await screen.findByText('Monthly budget reached.')).toBeTruthy()
     expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Mine')
+  })
+
+  it("opens on one that didn't finish while you were away, and shuts when you cancel it", async () => {
+    jobs.begin('lesson_build', 1, { title: 'Structuring tests' })
+    jobs.end('lesson_build', { state: 'stopped', error: 'Personal Tutor was closed before this finished. Start it again.' })
+    show(<ReviewLessons kind="milestone" id={7} checked />)
+    expect(await screen.findByText(/closed before this finished/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('button', { name: 'Build Structuring tests' })).toBeTruthy()
+    expect(screen.queryByText(/closed before this finished/)).toBeNull()
   })
 
   it('is as you left it if you go and come back, being written or not', async () => {
@@ -145,17 +179,27 @@ describe('building one', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } })
     again()
     expect(((await screen.findByLabelText('Title')) as HTMLInputElement).value).toBe('Mine')
-    let done = () => {}
-    writing = new Promise((resolve) => (done = resolve))
     fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
     expect(await screen.findByText(/Writing your lesson/)).toBeTruthy()
     again()
     expect(await screen.findByText(/Writing your lesson/)).toBeTruthy()
     fireEvent.submit(screen.getByLabelText('Title').closest('form')!) // it isn't written, and paid for, twice
-    done()
+    await write()
     expect(await screen.findByRole('button', { name: 'Study Mine' })).toBeTruthy()
     expect(screen.queryByLabelText('Title')).toBeNull()
     expect(posts.filter((p) => p.url.endsWith('/build'))).toHaveLength(1)
+    expect(readDraft('build-lesson:1')).toBeUndefined()
+  })
+
+  it("can't be asked for again in the moment between its lesson being written and the list saying so", async () => {
+    show(<ReviewLessons kind="milestone" id={7} checked />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Build Structuring tests' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Build this lesson' }))
+    await screen.findByText(/^Writing your lesson/)
+    jobs.end('lesson_build', { about: '1', result: { topic_id: 'tool-test-design' } }) // the list is still as it was
+    await lookAgain()
+    await act(async () => {})
+    expect((screen.getByRole('button', { name: 'Build this lesson' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('lets go of what you typed when you cancel', async () => {

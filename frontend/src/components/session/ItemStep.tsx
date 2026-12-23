@@ -8,7 +8,8 @@ import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, PARTLY_SCORE, SLIP_STEPS, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { INLINE, Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, MARKING, Tip, useCountUp, useWaitSeconds, useTwoStep, waitingText } from '../ui'
+import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, Tip, useCountUp, useTwoStep } from '../ui'
+import { MARKING, useWaiting, Waiting } from '../Waiting'
 import { island } from '../Island'
 import { plural } from '../../text'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
@@ -28,6 +29,7 @@ import { CLOUD } from '../../mode'
 import { acting, typing, usePageKeys } from '../../focus'
 import { useKeyboardInset } from '../phone/useKeyboardInset'
 import { clearDraft, isBlank, itemDraftKey, parkedKey, useDraft } from '../../drafts'
+import { timed } from '../../waits'
 import { ChangeResult } from './ChangeTaskInput'
 import { HeldAnswer } from './Mock'
 import { answeredDraft, draftText, expectedSql, hasAnswer, initialDraft, ItemInput, markedFor, PromptCases, ShellOutput, SqlTable, TestList, toResponse, type Draft } from './ItemInputs'
@@ -135,13 +137,13 @@ export function ItemStep({
   // once however often it arrives: api/learn.py answer).
   const sending = useRef<{ body: Record<string, unknown>; confidence: number | null; dontKnow: boolean; unfamiliar: boolean; ctl?: AbortController } | null>(null)
   const [tries, setTries] = useState(0)
-  const waited = useWaitSeconds(submitting, tries)
   useEffect(() => {
     onMarking?.(submitting)
     return () => onMarking?.(false)
   }, [submitting])
   /** The button that sent the answer being marked (`c3`, `dk`, `new`): only it shows the spinner. */
   const [sentWith, setSentWith] = useState<string | null>(null)
+  const wait = useWaiting(submitting, sentWith?.startsWith('c') ? `mark:${item.kind}` : 'unmarked', MARKING, { restart: tries })
   // Submitting takes two presses of the same button (or key): a stray click only highlights it.
   const twoStep = useTwoStep()
   const [error, setError] = useState<unknown>(null)
@@ -230,7 +232,7 @@ export function ItemStep({
     s.ctl = ctl
     const { confidence, dontKnow, unfamiliar } = s
     try {
-      const r = await api.post<AnswerResult>(`/sessions/${sessionId}/answer`, s.body, ctl.signal)
+      const r = await timed(`mark:${item.kind}`, () => api.post<AnswerResult>(`/sessions/${sessionId}/answer`, s.body, ctl.signal))
       sending.current = null
       setResult(r)
       setHeld(isMiss(r))
@@ -497,7 +499,7 @@ export function ItemStep({
           canAnswer={hasAnswer(item, draft)}
           submitting={submitting}
           sentWith={sentWith}
-          waited={waited}
+          wait={wait.text}
           onConfidence={(value) => twoStep.press(`c${value}`, () => submit(value))}
           onDontKnow={() => twoStep.press('dk', () => submit(null, true))}
         />
@@ -506,10 +508,10 @@ export function ItemStep({
           <p className="text-sm text-muted" aria-live="polite">
             {submitting ? (
               <span className="font-medium text-text">
-                {waitingText(waited, MARKING)}
+                {wait.text}
                 {/* After a minute, send it again: the server marks it once, so this can't count it twice.
                     (Not on the phone, whose server instances don't share the lock that waits for the first.) */}
-                {waited >= 60 && !CLOUD && (
+                {wait.seconds >= 60 && !CLOUD && (
                   <Button size="sm" variant="ghost" className="ml-2 align-middle" onClick={tryAgain}>
                     Try again
                   </Button>
@@ -702,7 +704,7 @@ function PhoneAnswerBar({
   canAnswer,
   submitting,
   sentWith,
-  waited,
+  wait,
   onConfidence,
   onDontKnow,
 }: {
@@ -711,8 +713,8 @@ function PhoneAnswerBar({
   submitting: boolean
   /** The button that sent the answer being marked: it shows the spinner (`armed` is cleared on sending). */
   sentWith: string | null
-  /** Seconds the answer has been out being marked. */
-  waited: number
+  /** What the wait says while the answer is out being marked. */
+  wait: string
   onConfidence: (value: number) => void
   onDontKnow: () => void
 }) {
@@ -728,7 +730,7 @@ function PhoneAnswerBar({
       <div className="mx-auto max-w-xl space-y-2 px-4">
       <p className="text-center text-sm text-muted" aria-live="polite">
         {submitting ? (
-          waitingText(waited, MARKING)
+          wait
         ) : armed ? (
           <span className="font-medium text-accent">{ARMED_LABEL[armed] ?? 'Tap it again'}: tap again to confirm.</span>
         ) : canAnswer ? (
@@ -931,7 +933,7 @@ export function FeedbackView({
     setSendingDispute(true)
     setDisputeError(null)
     try {
-      const r = await api.post<Regraded>(`/attempts/${result.attempt_id}/dispute`, { reason })
+      const r = await timed('dispute', () => api.post<Regraded>(`/attempts/${result.attempt_id}/dispute`, { reason }))
       setDisputeResult(r)
       setDisputing(false)
       onRegraded?.(r)
@@ -1160,6 +1162,7 @@ export function FeedbackView({
           <Button size="sm" onClick={dispute} disabled={!reason.trim()} loading={sendingDispute}>
             Ask for a re-grade
           </Button>
+          {sendingDispute && <Waiting kind="dispute" say={{ now: 'Marking it again' }} />}
           {disputeError != null && <ErrorBox error={disputeError} />}
         </div>
       )}

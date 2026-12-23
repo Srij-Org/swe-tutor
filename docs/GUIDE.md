@@ -206,9 +206,10 @@ you were more sure than right.
 - **Dispute** a mark you think is wrong, and it's checked again. Say where your answer already makes the point: it's
   marked again exactly as you wrote it, so anything new in your note can't earn marks. The new mark counts as if it
   had been given in the first place: a won dispute counts towards learning the level like any right answer.
-- Marking usually takes a few seconds, or about 15 when an answer is close to right and is marked twice. If it takes
-  longer, the page says it's still marking, and your answer stays on screen. After a minute, **Try again** sends the
-  same answer once more; it still counts only once.
+- Marking usually takes a few seconds, or about 15 when an answer is close to right and is marked twice. The page says
+  how long it usually takes you, once it has marked a few, and does the same wherever else you wait for Claude. If it
+  takes longer, it says so, and your answer stays on screen. After a minute, **Try again** sends the same answer once
+  more; it still counts only once.
 - After a wrong or partly right answer, **Continue** (and `Enter`) wait a second and a half, so you read why before
   moving on. A right answer moves on at once.
 
@@ -422,6 +423,12 @@ waits for its Save button. That writing, your notes and your answers are still t
 to them unsaved, even if you closed the window. What can't be brought back, like removing a topic from
 a draft, asks for a second press.
 
+**Long jobs.** Curriculum and interview research, a review of your code, a lesson you asked for, project
+ideas and a new subject's draft each take a minute or more. Start one and carry on: it runs while
+you're elsewhere in the app. The top of the window shows what's running and what's ready, and a message
+says when one is done. Click either to go to it. Pressing the button again while one runs doesn't start,
+or pay for, a second. If you quit the app halfway, it says so, and you can start it again.
+
 | Page | What it's for |
 |---|---|
 | **Today** | Start a session, see what's due, your frontier, this week's study and streak, your next LeetCode problem and active project, and the brain of what you know, with links to its hottest part, what's cooling and what's next on the Map |
@@ -585,5 +592,5 @@ your Obsidian notes.
 the most urgent ones first.
 
 **Can I change what it teaches?** Plan → Research and lessons has curriculum research: describe an area and the tutor
-proposes topics for you to approve. Topics added for you live in your own data, not in the app's
-files.
+searches the web and proposes topics for you to approve. They wait there until you add them or clear them. Topics
+added for you live in your own data, not in the app's files.

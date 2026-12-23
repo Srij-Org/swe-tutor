@@ -10,7 +10,7 @@ shows only while that subject is on.
 To save API credits, an application's research and its first questions are written **outside the
 app**, by a Claude Code session, into a file the app imports with no model calls. Only marking and
 the interviewer's follow-ups use the API, since they react to your answers. The in-app research
-button exists but costs credits.
+button exists but costs credits; it carries on if you leave the page, and a message says when it's done.
 
 ## The workflow
 

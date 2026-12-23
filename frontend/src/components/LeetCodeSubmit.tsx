@@ -2,9 +2,11 @@ import { useMutation } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { LeetCodeProblem } from '../api'
 import { useDraft } from '../drafts'
+import { timed } from '../waits'
 import { ReviewLessons } from './LessonSuggestions'
 import { Markdown } from './Markdown'
 import { Button, ErrorBox } from './ui'
+import { Waiting } from './Waiting'
 
 export type LeetCodeBody = { code: string; minutes: number | null; used_help: boolean }
 /** What's been filled in so far. */
@@ -35,7 +37,7 @@ export function LeetCodeSubmit({
   const set = (part: Partial<Typed>) => setKept({ ...typed, ...part })
   const submit = useMutation({
     meta: { inline: true },
-    mutationFn: () => post({ code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp }),
+    mutationFn: () => timed('leetcode', () => post({ code, minutes: minutes ? Number(minutes) : null, used_help: usedHelp })),
     onSuccess: () => {
       forget()
       onReviewed?.()
@@ -75,6 +77,7 @@ export function LeetCodeSubmit({
         </Button>
         {actions}
       </div>
+      {submit.isPending && <Waiting kind="leetcode" say={{ now: 'Reviewing your solution' }} />}
     </div>
   )
 }

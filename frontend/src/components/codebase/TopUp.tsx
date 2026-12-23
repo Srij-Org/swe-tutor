@@ -5,7 +5,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { PenLine } from 'lucide-react'
 import { api, type CodebaseDetail } from '../../api'
 import { plural } from '../../text'
+import { timed } from '../../waits'
 import { Button, ErrorBox } from '../ui'
+import { Waiting } from '../Waiting'
 
 /** Task types the app can write for (change tasks are Claude Code's: their hidden tests can't be checked here). */
 export const WRITABLE_TASKS = ['review', 'defend', 'authorship', 'history', 'navigate']
@@ -16,7 +18,7 @@ export function TopUpButton({ slug, body, label }: { slug: string; body: { topic
   const qc = useQueryClient()
   const write = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<CodebaseDetail & { topup: Topup }>(`/codebases/${slug}/topup`, body),
+    mutationFn: () => timed('topup', () => api.post<CodebaseDetail & { topup: Topup }>(`/codebases/${slug}/topup`, body)),
     onSuccess: ({ topup: _topup, ...detail }) => qc.setQueryData(['codebase', slug], detail),
   })
   const t = write.data?.topup
@@ -25,6 +27,7 @@ export function TopUpButton({ slug, body, label }: { slug: string; body: { topic
       <Button size="sm" variant="ghost" onClick={() => write.mutate()} loading={write.isPending} aria-label={label} tip="A few questions written in the app, each checked against the code">
         <PenLine className="h-3.5 w-3.5" /> Write more
       </Button>
+      {write.isPending && <Waiting kind="topup" say={{ now: 'Writing questions and checking them against the code' }} className="text-xs text-muted" />}
       {t && (
         <span className="text-xs text-muted">
           {t.added > 0 ? `${plural(t.added, 'question')} added` : 'None passed the checks'}

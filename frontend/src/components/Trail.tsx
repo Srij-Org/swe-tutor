@@ -13,7 +13,7 @@ export function Trail() {
         {trail.map((step, i) => {
           const last = i === trail.length - 1
           return (
-            <li key={i} className={clsx('flex min-w-0 items-center gap-2', !last && 'shrink-[3]', i > 0 && !last && 'max-lg:hidden')}>
+            <li key={i} className={clsx('flex min-w-0 items-center gap-2', !last && (i ? 'shrink-[3] max-lg:hidden' : 'shrink-0'))}>
               <span className="text-faint" aria-hidden>/</span>
               {last ? (
                 <span aria-current="page" className="truncate">{step.label}</span>

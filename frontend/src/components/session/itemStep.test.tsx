@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnswerResult, ItemPayload } from '../../api'
 import { item, itemStep, result } from '../../test/fixtures'
+import { noteWait, usualWait } from '../../waits'
 import type { TutorThread } from '../Tutor'
 import { ItemStep, MISS_HOLD_MS } from './ItemStep'
 
@@ -171,6 +172,27 @@ describe('a slow marking', () => {
     await act(() => vi.advanceTimersByTimeAsync(50_000))
     expect(screen.getByText(/Still marking\. Your answer is kept here/)).toBeTruthy()
     vi.useRealTimers()
+  })
+
+  it('says how long yours usually take, by the kind of question, and learns from this one', async () => {
+    for (const took of [7000, 7000, 20_000, 20_000]) noteWait('mark:short', took)
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    vi.mocked(fetch).mockImplementation(() => new Promise((ok) => setTimeout(() => ok(new Response(JSON.stringify(result(1)))), 6000)))
+    show(item('short'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'It overwrites the file.' } })
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
+    expect(screen.getByText('Marking your answer, usually about 20 seconds.')).toBeTruthy()
+    await act(() => vi.advanceTimersByTimeAsync(6100))
+    expect(screen.getByText('Correct')).toBeTruthy()
+    expect(usualWait('mark:short')).toBe(7)
+  })
+
+  it("says nothing of how long for an \"I don't know\", which nobody marks", async () => {
+    for (let i = 0; i < 3; i++) noteWait('mark:short', 8000)
+    vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
+    show(item('short'))
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: /I don't know/ }))
+    expect(screen.getByText('Marking your answer…')).toBeTruthy()
   })
 
   it('after a minute, sends the same answer again and shows the mark that comes back', async () => {

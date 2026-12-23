@@ -3,8 +3,10 @@ import clsx from 'clsx'
 import { BookPlus, Loader2, Minus, Plus, Sparkles, X } from 'lucide-react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type DraftDepth, type DraftEstimate, type SubjectDraft } from '../api'
+import { JobNote } from '../components/JobNote'
 import { ARMED, ArmedNote, Button, Card, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, SectionHeader, Segmented, SureButton, useTwoStep } from '../components/ui'
 import { useDraft } from '../drafts'
+import { useJob } from '../jobs'
 import { plural } from '../text'
 import { useTitle } from '../title'
 
@@ -133,6 +135,7 @@ function DraftView({ slug }: { slug: string }) {
     queryFn: () => api.get<SubjectDraft>(`/subjects/drafts/${slug}`),
     refetchInterval: (q) => (q.state.data?.state === 'writing' ? 3000 : false),
   })
+  const job = useJob('subject_draft', { about: slug })
   useTitle(draft.data && (draft.data.subject?.name ?? `Drafting ${draft.data.request.what}`))
   const [name, setName] = useDraft<string | null>(`subject-name:${slug}`, () => null) // typed, not saved yet
   const set = (d: SubjectDraft) => qc.setQueryData(['subject-draft', slug], d)
@@ -153,7 +156,10 @@ function DraftView({ slug }: { slug: string }) {
       await api.delete(`/subjects/drafts/${slug}`)
       return fresh
     },
-    onSuccess: (d) => navigate(`/subjects/drafts/${d.slug}?next=${encodeURIComponent(next)}`, { replace: true }),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ['jobs'] }) // this page is the new one's too
+      navigate(`/subjects/drafts/${d.slug}?next=${encodeURIComponent(next)}`, { replace: true })
+    },
   })
   const add = useMutation({
     meta: { inline: true },
@@ -191,9 +197,10 @@ function DraftView({ slug }: { slug: string }) {
           <p role="status" className="flex items-center gap-3 text-sm">
             <Loader2 className="h-5 w-5 animate-spin text-accent" aria-hidden />
             Claude is drafting your map of {d.request.what}: tracks, topics, the big ideas that link them and the
-            common misconceptions lessons will clear up. This takes about two minutes.
+            common misconceptions lessons will clear up.
           </p>
-          <p className="mt-3 text-xs text-muted">You can leave this page: the draft waits under Settings → Subjects.</p>
+          <JobNote of={job} className="mt-3" />
+          <p className="mt-3 text-xs text-muted">The draft waits under Settings → Subjects.</p>
         </Card>
       </div>
     )

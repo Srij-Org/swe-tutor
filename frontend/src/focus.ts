@@ -97,6 +97,18 @@ export function useResults(count: number, take: (index: number) => void) {
   }
 }
 
+/** The keys in an open menu (its items are out of the Tab order): the arrows, Home and End go between its items, and Tab
+ * closes it on the way out. */
+export function onMenuKeys(e: ReactKeyboardEvent<HTMLElement>, close: () => void) {
+  if (e.key === 'Tab') return close()
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const to = { ArrowDown: at + 1, ArrowUp: Math.max(at, 0) - 1, Home: 0, End: -1 }[e.key]
+  if (to === undefined || !items.length) return
+  e.preventDefault()
+  items[(to + items.length) % items.length].focus()
+}
+
 /** Something open over the page (a menu, a picker) closes on a press anywhere else, or on Esc: that press
  * of Esc is spent, and the keyboard goes back to the button that opened it. `box` holds them both. */
 export function useDismiss(box: RefObject<HTMLElement | null>, open: boolean, close: () => void) {

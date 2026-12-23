@@ -4,9 +4,11 @@ import { lazy, useId, type InputHTMLAttributes } from 'react'
 import { api, type ItemPayload, type PromptCaseResult, type SqlRun } from '../../api'
 import { onRadioArrows, radioStop } from '../../focus'
 import { plural } from '../../text'
+import { timed } from '../../waits'
 import { INLINE, Markdown } from '../Markdown'
 import { OnDemand } from '../OnDemand'
 import { AS_TYPED, Button } from '../ui'
+import { Waiting } from '../Waiting'
 import { MathTextarea } from '../math/MathTextarea'
 import { ChangeTaskInput, changedFiles, DebugInput } from './ChangeTaskInput'
 import { Ran, useRun } from './useRun'
@@ -696,12 +698,13 @@ function PromptInput({ item, draft, setDraft, disabled }: { item: ItemPayload; d
       />
       {!disabled && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => run.run(() => api.post('/prompt/run', { item_id: item.id, prompt }))} loading={run.running} disabled={!prompt.trim()}>
+          <Button size="sm" onClick={() => run.run(() => timed('prompt-run', () => api.post('/prompt/run', { item_id: item.id, prompt })))} loading={run.running} disabled={!prompt.trim()}>
             <Play className="h-3.5 w-3.5" /> Try it on the examples
           </Button>
           <span className="text-xs text-muted">{CHECK_HELP[item.check ?? 'label']} Trying doesn't submit; hidden cases decide the score.</span>
         </div>
       )}
+      {run.running && <Waiting kind="prompt-run" say={{ now: 'Running your prompt on each example' }} />}
       {!disabled && <Ran run={run}>{({ results }) => <PromptCases cases={results} />}</Ran>}
     </div>
   )

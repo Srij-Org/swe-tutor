@@ -90,6 +90,15 @@ def test_build_writes_one_lesson_as_edited_on_the_topic_that_teaches_it(db, less
     assert len(lessons) == 1 and row.title == "Structuring my tests"
 
 
+def test_built_from_the_page_its_done_when_the_lesson_is_there(db, lessons):
+    row = suggestion(db)
+    db.commit()
+    job = content.build_lesson(row.id, content.BuildLesson(title="Arranging tests", covers=["Arrange, act, assert"]))
+    assert (job["state"], job["about"], job["title"], job["result"]) == ("done", str(row.id), "Arranging tests", {"topic_id": TOPIC})
+    db.refresh(row)
+    assert row.status == "built" and len(lessons) == 1
+
+
 def test_a_new_topic_joins_the_curriculum(db, lessons):
     row = proposed(db)
     lesson_build.build(db, row.id, row.title, row.covers)

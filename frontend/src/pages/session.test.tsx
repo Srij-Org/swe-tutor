@@ -7,6 +7,7 @@ import type { PastStep, Step } from '../api'
 import { parkedKey, readDraft, writeDraft } from '../drafts'
 import { expectAccessible } from '../test/axe'
 import { item, itemStep, result } from '../test/fixtures'
+import { noteWait } from '../waits'
 import { NotFoundPage } from './NotFound'
 import { SessionPage } from './Session'
 
@@ -263,8 +264,16 @@ describe('moving on', () => {
     routes.push([/\/current$/, () => answered], [/\/next$/, () => new Promise(() => {})])
     open()
     fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
-    expect(await screen.findByText(/Writing your next question/)).toBeTruthy()
+    expect(await screen.findByText('Writing your next question…')).toBeTruthy()
     expect(screen.queryByText('What happens?')).toBeNull()
+  })
+
+  it('says how long that usually takes, by the ones you waited for', async () => {
+    for (const took of [30, 14_000, 40, 16_000, 15_000]) noteWait('next-step', took)
+    routes.push([/\/current$/, () => answered], [/\/next$/, () => new Promise(() => {})])
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/ }))
+    expect(await screen.findByText('Writing your next question, usually about 15 seconds.')).toBeTruthy()
   })
 
   it('moves on once, however many times you press Continue', async () => {

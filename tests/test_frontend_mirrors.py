@@ -69,6 +69,16 @@ def test_every_place_named_in_settings_or_plan_is_there():
     assert strays == []
 
 
+def test_every_long_job_has_a_name_on_screen():
+    """The header leaves out a kind it hasn't heard of (jobs.ts), so what came of it would never show."""
+    from swe_tutor.llm import subject_builder
+
+    sources = "\n".join(f.read_text(encoding="utf-8") for f in (FRONTEND.parents[1] / "src").rglob("*.py"))
+    started = {*re.findall(r"jobs\.start\(\s*\"(\w+)\"", sources), subject_builder.JOB}
+    named = re.search(r"export type JobKind = (.*)", (FRONTEND / "api.ts").read_text(encoding="utf-8"))
+    assert len(started) > 5 and started == set(re.findall(r"'(\w+)'", named[1]))
+
+
 def test_every_question_kind_has_a_name_on_screen():
     """Without one, a question shows its raw code ("planted bug", "two tier")."""
     assert KINDS - _ts_record_keys(FRONTEND / "labels.ts", "KIND_LABEL") == set()

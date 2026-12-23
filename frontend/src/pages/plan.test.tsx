@@ -2,13 +2,14 @@
 // background in your own words, which waits for Save, and the tracks you know well), your goals, the depth plan and open
 // topics, what's shelved, and what research adds. All but the writing saves itself (settings.test.tsx).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PLAN_SECTIONS } from '../components/nav'
 import { inSubject, readDraft } from '../drafts'
 import { setCurrentSubject } from '../subjectStore'
 import { expectAccessible } from '../test/axe'
+import { fakeJobs, lookAgain } from '../test/fakeJobs'
 import { PlanPage } from './Plan'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -18,7 +19,7 @@ let puts: unknown[]
 let posts: { url: string; body: unknown }[]
 let answer: Promise<void> // to a change, held back
 let broken: boolean
-let research: Promise<unknown>
+let jobs: ReturnType<typeof fakeJobs>
 
 const OPEN = {
   open: [{ topic_id: 'tool-shell', name: 'The shell', track: 'Tooling', edge: 2, target: 3 }],
@@ -36,9 +37,11 @@ beforeEach(() => {
   posts = []
   answer = Promise.resolve()
   broken = false
-  research = Promise.resolve(FOUND)
+  jobs = fakeJobs()
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    const job = jobs.reply(url)
+    if (job) return job
     if (init?.method === 'PUT') {
       puts.push(body)
       await answer
@@ -48,7 +51,13 @@ beforeEach(() => {
     }
     if (init?.method === 'POST') {
       posts.push({ url, body })
-      return json(url.endsWith('/curriculum/research') ? await research : { topics: 1 })
+      if (url.endsWith('/curriculum/research')) return json(jobs.begin('curriculum_research', 'swe', { title: body.focus, keep: true }))
+      if (url.endsWith('/curriculum/approve')) jobs.forget('curriculum_research')
+      return json({ topics: 1 })
+    }
+    if (init?.method === 'DELETE') {
+      if (url.endsWith('/curriculum/research')) jobs.forget('curriculum_research')
+      return json({})
     }
     if (url.endsWith('/graph')) return json({ tracks: [{ id: 'maths', name: 'Maths for ML' }, { id: 'python', name: 'Python' }], topics: [], edges: [] })
     if (url.endsWith('/settings')) return json({ settings: kept, models_available: [] })
@@ -173,16 +182,15 @@ describe('About you', () => {
 
 describe('Curriculum research', () => {
   it("is still there if you leave while it runs, and adds only what's ticked", async () => {
-    let come = (_found: unknown) => {}
-    research = new Promise((done) => (come = done))
     show('research')
     const focus = async () => (await screen.findByPlaceholderText(/Optional focus/)) as HTMLInputElement
     fireEvent.change(await focus(), { target: { value: 'databases' } })
     fireEvent.click(screen.getByRole('button', { name: 'Research' }))
-    expect(await screen.findByText(/Researching/)).toBeTruthy()
+    expect(await screen.findByText(/Searching the web for what your map is missing/)).toBeTruthy()
     go('Goals')
     await screen.findByRole('heading', { name: 'Your goals' })
-    await act(async () => come(FOUND))
+    jobs.end('curriculum_research', { result: { focus: 'databases', ...FOUND } })
+    await lookAgain()
     go('Research and lessons')
     expect(await screen.findByText('Two gaps.')).toBeTruthy()
     fireEvent.change(await focus(), { target: { value: 'networks' } }) // for the next one, maybe
@@ -190,6 +198,56 @@ describe('Curriculum research', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 topic' }))
     expect(await screen.findByText(/Added to your curriculum: they're marked New/)).toBeTruthy()
     expect(posts.map((p) => p.body)).toEqual([{ focus: 'databases' }, { focus: 'databases', topics: [FOUND.new_topics[0]] }])
-    expect(screen.queryByText('Two gaps.')).toBeNull()
+    await waitFor(() => expect(screen.queryByText('Two gaps.')).toBeNull())
+  })
+
+  it('keeps what it found for another day, and while it looks again', async () => {
+    jobs.begin('curriculum_research', 'swe', { keep: true })
+    jobs.end('curriculum_research', { seen: true, result: { focus: '', ...FOUND } })
+    show('research')
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Backups/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Research' }))
+    await screen.findByText(/Searching the web/)
+    expect((screen.getByRole('checkbox', { name: /Backups/ }) as HTMLInputElement).checked).toBe(false) // still as you'd left it
+    jobs.end('curriculum_research', { state: 'failed', error: 'Monthly budget reached.', code: 'budget' })
+    await lookAgain()
+    expect(await screen.findByText('Monthly budget reached.')).toBeTruthy()
+    expect(screen.getByText('Two gaps.')).toBeTruthy() // the last ones are still good
+    await expectAccessible()
+  })
+
+  it('clears what it found once you say so twice', async () => {
+    jobs.begin('curriculum_research', 'swe', { keep: true })
+    jobs.end('curriculum_research', { seen: true, result: { focus: '', ...FOUND } })
+    show('research')
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear these' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear them for good?' }))
+    await waitFor(() => expect(screen.queryByText('Two gaps.')).toBeNull())
+    expect(screen.queryByText(/Added to your curriculum/)).toBeNull()
+  })
+
+  it('says it found nothing once, as news', async () => {
+    const nothing = { focus: '', summary: 'It covers what matters.', new_topics: [] }
+    jobs.begin('curriculum_research', 'swe', { keep: true })
+    jobs.end('curriculum_research', { result: nothing })
+    show('research')
+    expect(await screen.findByText('No gaps found.')).toBeTruthy()
+    await waitFor(() => expect(jobs.all[0].seen).toBe(true))
+    expect(screen.getByText('It covers what matters.')).toBeTruthy()
+    cleanup()
+    show('research')
+    await screen.findByPlaceholderText(/Optional focus/)
+    await lookAgain()
+    expect(screen.queryByText('No gaps found.')).toBeNull()
+  })
+
+  it('finds what you ticked and typed when you come back, whichever way', async () => {
+    jobs.begin('curriculum_research', 'swe', { keep: true })
+    jobs.end('curriculum_research', { seen: true, result: { focus: '', ...FOUND } })
+    show('research')
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Backups/ }))
+    cleanup()
+    show('research')
+    expect(((await screen.findByRole('checkbox', { name: /Backups/ })) as HTMLInputElement).checked).toBe(false)
   })
 })

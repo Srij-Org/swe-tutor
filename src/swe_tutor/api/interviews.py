@@ -3,6 +3,7 @@ these routes are on the phone's allowlist, so the CV and job descriptions never 
 API)."""
 
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -15,7 +16,7 @@ from swe_tutor.curriculum.subjects import features
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import JobApplication, LearnerDocument
 from swe_tutor.db.settings_store import set_setting
-from swe_tutor.engine import interview, ladder, mastery
+from swe_tutor.engine import interview, jobs, ladder, mastery
 from swe_tutor.engine.graph import load_graph
 
 router = APIRouter()
@@ -368,19 +369,9 @@ def add_debrief(app_id: int, body: DebriefBody, db: Session = Depends(get_db)) -
 
 @router.post("/interviews/{app_id}/research")
 def research(app_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Research the company's current interviews on the web (uses API credits; stops when the
-    monthly budget is spent). The new profile needs checking before drills use it."""
+    """Research the company's current interviews on the web, a job you can leave (engine/jobs.py). It uses API
+    credits and stops when the monthly budget is spent. The new profile needs checking before drills use it."""
     from swe_tutor.llm import interview_research
 
     app = _app(db, app_id)
-    profile, warnings = interview_research.research(db, load_graph(db), app)
-    old = {p.get("id"): p.get("status") for p in (app.profile or {}).get("proposals", [])}
-    profile["proposals"] = [{**p, "status": old.get(p["id"]) or "proposed"} for p in profile.get("proposals", [])]
-    app.profile = profile
-    app.researched_at = datetime.now(UTC)
-    app.reviewed_at = None
-    app.source = "researched"
-    # Researched here: a changed import file won't overwrite it.
-    app.state = {**(app.state or {}), "edited_in_app": True}
-    db.flush()
-    return {**detail(db, app), "warnings": warnings}
+    return jobs.start("interview_research", partial(interview_research.update, app_id), about=app_id, title=app.company)

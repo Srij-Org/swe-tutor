@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubjectDraft } from '../api'
 import { expectAccessible } from '../test/axe'
+import { fakeJobs, lookAgain } from '../test/fakeJobs'
 import { SubjectWizardPage } from './SubjectWizard'
 
 const json = (body: unknown, status = 200) =>
@@ -37,18 +38,26 @@ function ready(): SubjectDraft {
 
 let draft: SubjectDraft
 let calls: { method: string; url: string; body: unknown }[]
+let jobs: ReturnType<typeof fakeJobs>
 
 beforeEach(() => {
   draft = ready()
   calls = []
+  jobs = fakeJobs()
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      const job = jobs.reply(url)
+      if (job) return job
       calls.push({ method, url, body })
       if (url.includes('/subjects/estimate')) return json({ usd: 0.4, high: 0.8, subscription: false })
-      if (method === 'POST' && url.endsWith('/subjects/drafts')) return json({ ...draft, state: 'writing', subject: null, tracks: [] })
+      if (method === 'POST' && url.endsWith('/subjects/drafts')) {
+        jobs.begin('subject_draft', 'astronomy', { title: body.what, subject: null })
+        draft = { ...draft, state: 'writing', subject: null, tracks: [] }
+        return json(draft)
+      }
       if (method === 'PATCH' && body.name) {
         draft = { ...draft, subject: { ...draft.subject!, name: body.name } }
         return json(draft)
@@ -95,6 +104,18 @@ describe('Add a subject', () => {
     expect(await screen.findByText(/Claude is drafting your map of Astronomy/)).toBeTruthy()
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ what: 'Astronomy', why: '', known: '', depth: 'light' })
     await expectAccessible()
+  })
+
+  it("says how long it's taking, and opens on the draft when it's ready", async () => {
+    show('/subjects/new')
+    fireEvent.change(await screen.findByLabelText('What do you want to learn?'), { target: { value: 'Astronomy' } })
+    fireEvent.click(screen.getByText('Draft my subject'))
+    expect((await screen.findByText(/usually about 2 minutes/)).closest('p')!.textContent).toMatch(/0:0\d so far/)
+    draft = ready()
+    jobs.end('subject_draft', { result: null })
+    await lookAgain()
+    expect(await screen.findByText('Phases of the Moon')).toBeTruthy()
+    await waitFor(() => expect(jobs.all[0].seen).toBe(true)) // you're looking at it: nothing to announce
   })
 
   it('keeps what you typed until you draft it', async () => {

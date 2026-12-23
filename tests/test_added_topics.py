@@ -19,7 +19,8 @@ from swe_tutor.db.models import Mastery, Topic
 from swe_tutor.engine.frontier import compute_frontier, path_order, path_to
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import curriculum_research
-from swe_tutor.llm.schemas import RequiredBy, TopicProposal
+from swe_tutor.llm.client import CallResult, llm
+from swe_tutor.llm.schemas import CurriculumProposal, RequiredBy, TopicProposal
 
 
 @pytest.fixture
@@ -169,6 +170,26 @@ def client(tmp_path, monkeypatch, curriculum, request):
     with TestClient(create_app()) as c:
         yield c
     get_settings.cache_clear()
+
+
+def test_what_research_finds_is_kept_until_you_add_some_of_it(client, monkeypatch):
+    found = CurriculumProposal(summary="Two gaps.", new_topics=[_proposal("ml-a", ["ml-pytorch"]), _proposal("ml-b", ["ml-a"])])
+    monkeypatch.setattr(llm, "text", lambda *_a, **_kw: CallResult(text="Proposals", message=None))
+    monkeypatch.setattr(llm, "structured", lambda *_a, **_kw: found)
+    client.post("/api/curriculum/research", json={"focus": "speed"})
+    [job] = client.get("/api/jobs").json()  # as the page finds it, however long after
+    assert (job["kind"], job["state"], job["title"]) == ("curriculum_research", "done", "speed")
+    topics = job["result"]["new_topics"]
+    assert job["result"]["focus"] == "speed" and [t["id"] for t in topics] == ["ml-a", "ml-b"]
+
+    wrong = {**topics[0], "track_id": "no-such-track"}
+    assert client.post("/api/curriculum/approve", json={"topics": [wrong], "focus": "speed"}).status_code == 400
+    assert len(client.get("/api/jobs").json()) == 1  # nothing was added: it's still there to add
+    assert client.post("/api/curriculum/approve", json={"topics": topics[:1], "focus": "speed"}).status_code == 200
+    assert client.get("/api/jobs").json() == []
+    client.post("/api/curriculum/research", json={"focus": "speed"})
+    assert client.delete("/api/curriculum/research").status_code == 200  # none of it is wanted
+    assert client.get("/api/jobs").json() == []
 
 
 def test_the_map_topic_page_and_today_show_new_topics_and_goals(client, curriculum):
