@@ -3,22 +3,23 @@ import '@xyflow/react/dist/style.css'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type GraphData } from '../api'
-import { useBrainDrawable } from '../brain/stage'
+import { useBrainDrawable, useBrainRetry } from '../brain/stage'
 import { BrainMap } from '../components/map/BrainMap'
 import { typing, usePageKeys } from '../focus'
 import { KnowledgeGraph } from '../components/map/KnowledgeGraph'
-import { Loading, PageError, PageHeader, Segmented } from '../components/ui'
+import { ErrorBox, Loading, PageError, PageHeader, Segmented } from '../components/ui'
 
 /** The knowledge map: your brain in 3D where it can be drawn, and the flat prerequisite graph (T
- * switches; the graph is the only view without WebGL or in the light theme). `?track=` is a region
- * picked from its regions: the brain flies to its lobe, the graph opens on that track. */
+ * switches; the graph is the only view without WebGL, and stands in if the brain doesn't load).
+ * `?track=` is a region picked from its regions: the brain flies to its lobe, the graph opens on that
+ * track. */
 export function MapPage() {
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const drawable = useBrainDrawable()
   const [flat, setFlat] = useState(false)
   const [params, setParams] = useSearchParams()
   const track = params.get('track')
-  const brain = drawable && !flat
+  const retry = useBrainRetry()
 
   usePageKeys((e) => {
     if ((e.key !== 't' && e.key !== 'T') || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
@@ -34,7 +35,7 @@ export function MapPage() {
       <Segmented
         label="Map view"
         size="sm"
-        value={brain ? 'brain' : 'graph'}
+        value={flat ? 'graph' : 'brain'}
         onChange={(v) => setFlat(v === 'graph')}
         options={[
           { value: 'brain', label: 'Brain' },
@@ -44,7 +45,7 @@ export function MapPage() {
       <kbd className="max-sm:hidden">T</kbd>
     </span>
   )
-  if (brain) return <BrainMap g={g} track={track} onRegion={(id) => setParams(id ? { track: id } : {})} view={view} />
+  if (drawable && !flat && !retry) return <BrainMap g={g} track={track} onRegion={(id) => setParams(id ? { track: id } : {})} view={view} />
   return (
     <div className="px-6 py-8">
       <PageHeader
@@ -52,6 +53,11 @@ export function MapPage() {
         subtitle="Every topic in your curriculum and what it needs. Click a topic for details."
         actions={view || undefined}
       />
+      {retry && !flat && (
+        <div className="mb-4">
+          <ErrorBox error="The brain didn't load, so here's the graph." onRetry={retry} />
+        </div>
+      )}
       <KnowledgeGraph key={track ?? 'mine'} g={g} track={track} />
     </div>
   )

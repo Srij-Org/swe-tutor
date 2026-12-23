@@ -27,7 +27,7 @@ export function AppearanceToggles() {
           setCalmState(v)
         }}
         label="Fewer animations"
-        description="No moving embers, page morphs, rolling numbers, pops or celebrations: everything appears at once. Takes effect straight away, in this browser."
+        description="No moving embers, pages rising in, rolling numbers, pops or celebrations: everything appears at once. Takes effect straight away, in this browser."
       />
       <Toggle
         checked={sound}

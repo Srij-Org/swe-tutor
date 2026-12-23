@@ -1,9 +1,9 @@
-// The shell: the rail as the one list of pages (the number keys jump to them), pages that don't start
-// paid writing-ahead, old addresses that still work, warnings raised once as island messages, and the
+// The shell: the rail as the one list of pages (the number keys jump to them), pages that ask only for
+// what they show, old addresses that still work, warnings raised once as island messages, and the
 // brain moving only where it carries information.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StatusData } from '../api'
 import { liveHere } from '../brain/BrainStage'
@@ -136,14 +136,34 @@ describe('the shell', () => {
     expect(screen.getByRole('main').id).toBe('content')
   })
 
-  it('gives each part of the frame its own view-transition name (a shared one aborts every page change)', () => {
-    show('/map')
-    const names = [...document.querySelectorAll('[class*="vt-"]')].flatMap((el) => [...el.classList].filter((c) => c.startsWith('vt-')))
-    expect(names.length).toBeGreaterThan(1)
-    expect(new Set(names).size).toBe(names.length)
+  it('has a page rise in as it opens, and not again when Back only changes its query', async () => {
+    const At = () => (
+      <>
+        <Where />
+        <Link to="?track=databases">Databases</Link>
+      </>
+    )
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/map']}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/map" element={<At />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const page = (await screen.findByTestId('where')).closest('#content > *')!
+    expect(page.className).not.toContain('animate-page-in') // opened with the app
+    window.dispatchEvent(new MouseEvent('pointerdown'))
+    window.dispatchEvent(new PopStateEvent('popstate')) // Back, from the mouse
+    fireEvent.click(screen.getByRole('link', { name: 'Databases' }))
+    expect(page.isConnected).toBe(true)
+    expect(page.className).not.toContain('animate-page-in')
   })
 
-  it('reads /pulse on every page and never /today, which starts paid writing-ahead', async () => {
+  it('reads /pulse on every page and never /today, which works out far more', async () => {
     show('/map')
     await waitFor(() => expect(urls.some((u) => u.endsWith('/pulse'))).toBe(true))
     expect(urls.some((u) => u.endsWith('/today'))).toBe(false)
@@ -168,6 +188,39 @@ describe('moving between pages', () => {
     expect(document.activeElement).toBe(page)
     fireEvent.keyDown(window, { key: '6' })
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan'))
+  })
+
+  it('returns to where you were on a page, even if you had only changed its tab since scrolling', () => {
+    function Back() {
+      const navigate = useNavigate()
+      return <button onClick={() => navigate(-1)}>Back</button>
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/tabs']}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/tabs" element={<><Link to="?tab=b" replace>Tab b</Link><Link to="/away">Away</Link></>} />
+              <Route path="/away" element={<Back />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const page = screen.getByRole('main')
+    page.scrollTop = 300
+    fireEvent.scroll(page)
+    fireEvent.click(screen.getByRole('link', { name: 'Tab b' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Away' }))
+    expect(page.scrollTop).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(page.scrollTop).toBe(300)
+  })
+
+  it('gives the page the keys that scroll it when nothing has the keyboard yet', () => {
+    show('/map')
+    fireEvent.keyDown(document.body, { key: 'PageDown' })
+    expect(document.activeElement).toBe(screen.getByRole('main'))
   })
 
   it('leaves a digit typed into a field, or into ⌘K, as text', async () => {

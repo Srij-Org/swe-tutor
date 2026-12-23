@@ -5,6 +5,7 @@ import clsx from 'clsx'
 import { BookPlus, Check, ChevronDown, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { useDismiss } from '../focus'
 import { CLOUD } from '../mode'
 import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
@@ -14,33 +15,21 @@ export function SubjectSwitcher() {
   const switchTo = useSwitchSubject()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-
-  const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
-
+  useDismiss(box, open, () => setOpen(false))
+  // It opens on the subject you're in. (Only as it opens: numbers that change later leave you where you are.)
   useEffect(() => {
-    if (!open) return
-    items()[Math.max(0, active.findIndex((s) => s.id === subject?.id))]?.focus()
-    const away = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open, active, subject?.id])
+    if (open) menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+  }, [open])
 
   if (!subject) return null
   if (active.length < 2) return <span className="truncate text-sm text-muted">{subject.name}</span>
 
-  const close = () => {
-    setOpen(false)
-    button.current?.focus()
-  }
   const onKey = (e: KeyboardEvent) => {
-    const all = items()
+    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
     const at = all.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'Escape') close()
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
     } else if (e.key === 'Home' || e.key === 'End') {
@@ -54,9 +43,8 @@ export function SubjectSwitcher() {
   }
 
   return (
-    <div className="relative min-w-0">
+    <div ref={box} className="relative min-w-0">
       <button
-        ref={button}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}

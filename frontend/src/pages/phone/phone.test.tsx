@@ -73,6 +73,12 @@ describe('the phone app shell', () => {
     expect(screen.queryByText('Map')).toBeNull()
     expect(screen.queryByText('Library')).toBeNull()
   })
+
+  it("keeps messages at the top, clear of the tabs: they rise from the bottom only under the Mac's frame", async () => {
+    open('/progress')
+    expect(await screen.findByRole('navigation', { name: 'Sections' })).toBeTruthy()
+    expect(document.querySelector('.top-frame')).toBeNull() // (index.css .island-wrap)
+  })
 })
 
 describe("the phone's Today", () => {

@@ -111,6 +111,7 @@ def replay_day(
         weigh("GET /api/pulse (every 5 min in view)", view_s / 300, lambda: client.get("/api/pulse")),
         weigh("GET /api/prepare/status (a poll)", 20, lambda: client.get("/api/prepare/status"), warm=True),
         *(weigh(f"GET {page} (a visit)", 2, lambda page=page: client.get(page)) for page in PAGES),
+        weigh("POST /api/prepare (Today, open)", 2, lambda: client.post("/api/prepare", json={})),
         weigh("job: vault catch-up (every 10 min open)", open_s / 600, catchup_sync.run_now, warm=True),
         weigh("job: collect batches (every 10 min open)", open_s / 600, batch.collect_batches, warm=True),
         weigh("phone: cron tick, nothing changed", 144, cloud.cron_tick, warm=True),

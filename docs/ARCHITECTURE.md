@@ -317,7 +317,8 @@ in `api.ts`.
    before they're needed: the whole of an active session (nearest steps first), the next three
    answers' worth of a diagnostic (both outcomes of each), and, while the Today page is open,
    the first `WARM_STEPS` steps of the session Start would create (the rest once you start, or
-   by tonight's batch at half price if you don't). Jobs are keyed by what they make, so nothing is written
+   by tonight's batch at half price if you don't). The open page asks for those (`POST /prepare`);
+   reading its data starts nothing, as that's fetched when you only point at a link to it. Jobs are keyed by what they make, so nothing is written
    twice. If the next step still isn't ready, `session.current()` serves a ready review or
    another topic's block first, and a diagnostic asks a near-best topic (split ≥ 70% of the
    best) whose question is already written.
@@ -571,7 +572,7 @@ in `api.ts`.
     research), and **Settings** how the app runs (Claude, spending beside the budget, models, the
     vault, appearance, Quit). Today keeps the streak and the week; Plan lists goals. The old
     addresses redirect (`Moved`; `/progress/spend` to Settings, `?tab=leetcode` to its tab). Pages other than Today read `GET /api/pulse` (streak, minutes, the
-    open session, the next topic), never `/today`, which starts the session's paid writing-ahead.
+    open session, the next topic), never `/today`, which works out all of that page.
     The brain is live only on Today, the Map and Progress (`BrainStage.liveHere`), a still frame
     elsewhere. Warnings (`components/warnings.ts`) go up once as island messages when the app
     opens, and each shows beside its setting in Settings. Motion outside sessions is one orchestrated moment per
@@ -616,7 +617,18 @@ in `api.ts`.
       code for the kinds whose answer is code).
     - **Navigation** (`Layout.tsx`, `title.ts`, `transitions.ts`): a new page opens at its top and
       takes the keyboard, Back and Forward return to where you were, the tab is titled by the page
-      (or by what it's about: `useTitle`), and `Loading` takes the shape of what's loading.
+      (or by what it's about: `useTitle`), and `Loading` takes the shape of what's loading. Of two
+      clicks close together, the later one wins. A page rises in (`PageIn`), unless you came to it from
+      the keyboard; it's plain CSS and not a View Transition, which takes no clicks while it's captured.
+      A page scrolls in `main`, never in a box of its own
+      (a panel beside it is `sticky`): that is whose place is remembered and what Page Down moves. A
+      tab within a page is in its address (`?tab=`), so Back comes back to it.
+    - **Code that comes later** (the editor, the brain) may not come. Drawn inside `OnDemand`, only
+      that part says so, with Reload, and what you typed round it stays; without the brain's, the Map
+      shows the Graph and a Try again.
+    - **A rebuild with a window open** (`build.ts`, `keepOldFiles.ts`): the window goes on with its own
+      build, whose files stay for two weeks or ten builds. `/status` names the build being served, and
+      once that's another the next change of page is a full load, unless something is being saved.
     - **One header and layout** (`ui.tsx`): `PageHeader` (with `back` and `telemetry`),
       `PAGE_TITLE` everywhere and `HERO_TITLE` for Today and Progress's replay, and three page
       widths (`PAGE`, `PAGE_WIDE`, `PAGE_NARROW`).

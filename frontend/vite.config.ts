@@ -1,9 +1,10 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { keepOldFiles } from './keepOldFiles.ts'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), keepOldFiles()],
   server: {
     port: 5173,
     // In development the API runs separately (`uv run tutor --no-browser`). TUTOR_API points the dev

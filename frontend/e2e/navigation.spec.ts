@@ -1,0 +1,98 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './app.ts'
+
+/** Opens a page and goes on to the Map: whether that loaded the app again, rather than only changing page. */
+async function reloadsOnTheWayToTheMap(page: Page) {
+  const known = page.waitForResponse('**/api/status')
+  await page.goto('/plan')
+  await known
+  const before = await page.evaluateHandle(() => document)
+  await page.getByRole('link', { name: 'Map', exact: true }).click()
+  await expect(page).toHaveURL(/\/map$/)
+  return before.evaluate((d) => d !== document).catch(() => true) // gone with its page
+}
+
+test('changing page loads the app again only once a newer build is being served', async ({ page }) => {
+  expect(await reloadsOnTheWayToTheMap(page)).toBe(false)
+  await page.route('**/api/status', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), build: '/assets/index-newer.js' } })
+  })
+  expect(await reloadsOnTheWayToTheMap(page)).toBe(true)
+})
+
+test('a page rises in, and a click while it does still counts', async ({ page }) => {
+  const middle = async (name: string) => {
+    const link = page.getByRole('link', { name, exact: true }).first()
+    await expect(link).toBeVisible() // (some come once it's known what your subject has)
+    const box = (await link.boundingBox())!
+    return [box.x + box.width / 2, box.y + box.height / 2] as const
+  }
+  await page.addInitScript(() => localStorage.setItem('tutor.subject', 'swe')) // not a new device, which asks for everything twice
+  await page.goto('/practice/library')
+  await middle('Interviews') // the last of the rail to come: nothing in it moves after
+  const [inPage, inRail] = [await middle('LeetCode'), await middle('Plan')]
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings$/)
+  for (const [link, tab, then, end] of [['Practice', '/practice/leetcode', inPage, /leetcode$/], ['Progress', '/progress/memory', inRail, /plan$/]] as const) {
+    await page.getByRole('link', { name: link, exact: true }).click()
+    await page.waitForSelector(`main a[href="${tab}"]`, { state: 'attached' }) // the next page is there, and still rising
+    await page.mouse.click(...then)
+    await expect(page).toHaveURL(end)
+  }
+})
+
+test('a question whose editor can’t load keeps the rest, and offers a reload', async ({ page, seed }) => {
+  await page.route('**/assets/CodeEditor-*.js', (r) => r.abort())
+  await page.goto(`/session/${seed.editor}`)
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+  await expect(page.getByText('so it ignores upper and lower case')).toBeVisible()
+  await page.unroute('**/assets/CodeEditor-*.js')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.locator('.monaco-editor').first()).toBeVisible()
+})
+
+test('the Map shows the graph when the brain can’t load, and the brain once it can', async ({ page }) => {
+  await page.route('**/assets/scene-*.js', (r) => r.abort())
+  await page.goto('/map')
+  await expect(page.getByRole('alert')).toContainText("The brain didn't load")
+  await expect(page.getByRole('searchbox', { name: 'Find a topic on the graph' })).toBeVisible()
+  await page.unroute('**/assets/scene-*.js')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('html[data-brain-held]')).toBeAttached() // drawn, and yours to turn
+  await expect(page.getByRole('navigation', { name: 'Regions' })).toBeVisible()
+})
+
+test('Page Down moves a topic page, and Back returns to your place on it', async ({ page }) => {
+  await page.goto('/practice/leetcode')
+  await page.getByRole('button', { name: 'Jump to a page or topic' }).click()
+  await page.keyboard.type('strings and formatting')
+  await expect(page.getByRole('option', { name: 'Strings and formatting' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Strings and formatting' })).toBeVisible()
+  const place = () => page.locator('main#content').evaluate((m) => m.scrollTop)
+  await page.keyboard.press('PageDown')
+  await expect.poll(place).toBeGreaterThan(300)
+  const needed = page.locator('.frame').filter({ has: page.getByRole('heading', { name: 'Prerequisites' }) }).getByRole('link').first()
+  await needed.scrollIntoViewIfNeeded()
+  const before = await place()
+  await needed.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Strings and formatting' })).toHaveCount(0)
+  await expect.poll(place).toBe(0)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Strings and formatting' })).toBeVisible()
+  await expect.poll(place).toBe(before)
+})
+
+test('the tutor on a topic page has the keyboard while it’s open, and stays in view as you scroll', async ({ page }) => {
+  await page.goto('/topic/py-strings')
+  const open = page.getByRole('button', { name: 'Ask', exact: true })
+  await open.click()
+  const box = page.getByPlaceholder(/Ask about/)
+  await expect(box).toBeFocused()
+  await page.locator('main#content').evaluate((m) => (m.scrollTop = 500))
+  await expect(box).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await expect(open).toBeFocused()
+})

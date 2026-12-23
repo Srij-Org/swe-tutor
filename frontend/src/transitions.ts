@@ -1,17 +1,11 @@
-// Pages flow into each other (the View Transitions API, through react-router's data router): the
-// old page fades out as the new one fades in and settles (index.css), while the top frame stays
-// put (vt-frame, Layout). Where the API is missing, or motion is off,
-// navigation just cuts, as before.
+// Changing page: the next one rises in with its content already there (components/ui.tsx PageIn), and of two
+// clicks the later one is where you go. It isn't a View Transition: while the browser takes its picture of a
+// page nothing on it can be clicked, and a quick second click was lost.
 //
-// Two rules keep it from ever being in the way: a navigation you started from the keyboard doesn't
-// animate (it's something you do fast and often), and a click or key press during a transition
-// finishes it at once.
+// A navigation you started from the keyboard doesn't animate: it's something you do fast and often.
 import type { createBrowserRouter } from 'react-router'
-import { motionAllowed } from './calm'
 
 type Router = ReturnType<typeof createBrowserRouter>
-
-export const canMorph = () => typeof document !== 'undefined' && 'startViewTransition' in document
 
 const WAIT_MS = 350
 // A navigation this soon after a key press (and after any click) came from the keyboard.
@@ -29,48 +23,44 @@ export function fromKeyboard(now = performance.now()): boolean {
   return lastKey > lastPointer && now - lastKey < KEY_WINDOW_MS
 }
 
-// Whether the page just arrived at should rise in by itself (Layout): when nothing morphed it in. A
-// click where View Transitions are missing, and Back or Forward (the browser's own navigation, which
-// never comes through `router.navigate`), unless it came from the keyboard.
-let rises = !canMorph()
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => (rises = !fromKeyboard()), { capture: true })
+let rises = false
+// Counts what you've asked for, so a navigation still waiting for its page's data can tell that you've
+// clicked something else, or pressed Back, since: the last one wins.
+let asked = 0
+if (typeof window !== 'undefined')
+  window.addEventListener(
+    'popstate',
+    () => {
+      asked++
+      rises = !fromKeyboard()
+    },
+    { capture: true },
+  )
 
-/** The page you just arrived at wasn't morphed in, so it plays its own entrance. */
-export const entersAlone = () => rises
+/** The page you just arrived at rises in: you came by a click, a tap, Back or Forward, not from the keyboard. */
+export const risesIn = () => rises
 
-/** Every navigation (links, NavLinks and navigate() alike) runs as a View Transition: one place,
- * instead of `viewTransition` on each of the app's links. `prepare` fetches what the next page
- * shows first (briefly), so the new page fades in with its content, not a loading state. */
-export function morphEveryNavigation(router: Router, prepare?: (path: string) => Promise<unknown> | undefined): Router {
+/** Every navigation (links, NavLinks and navigate() alike). `prepare` fetches what the next page shows first
+ * (briefly), so it comes in with its content, not a loading state. A change to the query alone (a tab, a
+ * region of the page you're on) is made at once. */
+export function openWhenReady(router: Router, prepare?: (path: string) => Promise<unknown> | undefined): Router {
   const navigate = router.navigate.bind(router)
   router.navigate = ((to: Parameters<Router['navigate']>[0], opts?: Parameters<Router['navigate']>[1]) => {
+    const mine = ++asked
     if (typeof to === 'number') return navigate(to as never, opts)
     const path = typeof to === 'string' ? to : (to?.pathname ?? '')
-    const morph = canMorph() && motionAllowed() && !fromKeyboard()
-    rises = !canMorph() && !fromKeyboard()
-    const go = () => navigate(to as never, morph ? { viewTransition: true, ...opts } : opts)
+    const page = path.split(/[?#]/)[0]
+    if (!page || page === window.location.pathname) return navigate(to as never, opts)
+    const moves = !fromKeyboard()
+    const go = () => {
+      rises = moves
+      return navigate(to as never, opts)
+    }
     const ready = prepare?.(path)
     if (!ready) return go()
-    return Promise.race([ready.catch(() => {}), new Promise((r) => setTimeout(r, WAIT_MS))]).then(go)
+    return Promise.race([ready.catch(() => {}), new Promise((r) => setTimeout(r, WAIT_MS))]).then(() => {
+      if (mine === asked) return go()
+    })
   }) as Router['navigate']
   return router
-}
-
-/** A click, tap or key press during a page transition finishes it straight away, so the app is never
- * slower to answer because something is animating (Chrome's and Shopify's guidance for INP). */
-export function cancelOnInteraction() {
-  if (!canMorph()) return
-  const start = document.startViewTransition.bind(document)
-  document.startViewTransition = ((update?: Parameters<typeof start>[0]) => {
-    const transition = start(update)
-    const skip = () => transition.skipTransition()
-    const opts = { capture: true, once: true } as const
-    document.addEventListener('pointerdown', skip, opts)
-    document.addEventListener('keydown', skip, opts)
-    transition.finished.finally(() => {
-      document.removeEventListener('pointerdown', skip, opts)
-      document.removeEventListener('keydown', skip, opts)
-    })
-    return transition
-  }) as typeof document.startViewTransition
 }

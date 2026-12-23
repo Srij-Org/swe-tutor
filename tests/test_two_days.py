@@ -5,7 +5,6 @@ At L5 each of the two is a whole piece of work, a design or an argument, and two
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi import BackgroundTasks
 
 from swe_tutor.api import content, meta
 from swe_tutor.db.models import Attempt, Item, Mastery, ReviewUnit, StudySession, Topic
@@ -314,7 +313,7 @@ def test_the_pages_offer_a_test_out_at_the_level_it_asks(db, graph, target, edge
     if edge:
         mastery.infer_known(db, TOPIC, edge)
     db.commit()
-    today = {f["topic_id"]: f for f in meta.today(BackgroundTasks(), db)["frontier"]}
+    today = {f["topic_id"]: f for f in meta.today(db)["frontier"]}
     assert today[TOPIC]["testout_level"] == content.topic_detail(TOPIC, db)["testout_level"] == asks
 
 

@@ -25,6 +25,7 @@ export type Claim = { framing: Framing }
 
 let scene: BrainScene | null = null
 let claim: Claim | null = null
+let retry: (() => void) | null = null
 const subs = new Set<() => void>()
 const changed = () => subs.forEach((f) => f())
 const subscribe = (f: () => void) => {
@@ -34,6 +35,12 @@ const subscribe = (f: () => void) => {
 
 export function publishScene(s: BrainScene | null) {
   scene = s
+  changed()
+}
+
+/** While the brain can't be drawn because its code or its data didn't load: how to try again. */
+export function publishRetry(again: (() => void) | null) {
+  retry = again
   changed()
 }
 
@@ -50,6 +57,8 @@ export function claimBrain(c: Claim): () => void {
 
 export const useBrainScene = () => useSyncExternalStore(subscribe, () => scene)
 export const useBrainClaim = () => useSyncExternalStore(subscribe, () => claim)
+/** Set only while the brain didn't load (publishRetry): a page about it shows something else, and offers this. */
+export const useBrainRetry = () => useSyncExternalStore(subscribe, () => retry)
 
 /** Whether the brain is drawn at all: where WebGL works (in either theme: embers on charcoal, or
  * rust on paper in Ash). */

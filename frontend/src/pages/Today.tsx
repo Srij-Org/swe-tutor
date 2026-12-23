@@ -6,7 +6,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressData, type Today } from '../api'
 import { Markdown } from '../components/Markdown'
 import { useFeatures } from '../components/nav'
-import { SessionReadiness } from '../components/Preparation'
+import { SessionReadiness, useWriteAhead } from '../components/Preparation'
 import { soYouCan } from '../components/session/Catchup'
 import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
@@ -135,6 +135,7 @@ export function TodayPage() {
   }
   const shows = useFeatures()
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
+  useWriteAhead(today)
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const waiting = useQuery({
     queryKey: ['catchups', 'pending'],

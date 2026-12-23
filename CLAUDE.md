@@ -68,13 +68,14 @@ for the phone). Frontend uses pnpm.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) and "partly right" is `mastery.PARTLY_SCORE` (0.6) everywhere;
   reference them rather than literals (`api.ts` mirrors both; `tests/test_frontend_mirrors.py` checks).
 - Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without
-  threads: queued jobs wait until a test calls `preparer.drain()`; conftest resets the queue.
+  threads: queued jobs wait until a test calls `preparer.drain()`; conftest resets the queue. Pages' data is
+  fetched when you only point at a link (`prefetch.ts`), so reading it starts nothing paid: an open page asks (`POST /prepare`).
 - Any query that picks bank questions filters `Item.application_id.is_(None)` (as
   `generate.load_bank` does), so interview questions stay in drills.
 - Topic-picking code respects drill-only tracks (`loader.is_drill_track`/`is_drill_topic`) and repo
   tracks (`loader.is_repo_track`); see Interviews and Codebases below.
 - The running app (Personal Tutor.app; SWE Tutor.app on installs from before the rename; :8765) serves `frontend/dist`: run `make build` after frontend
-  changes before checking there.
+  changes before checking there. An open window takes the new build at its next change of page (`frontend/src/build.ts`).
 
 ## Commands
 
@@ -236,6 +237,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Overlays use `Dialog` (`components/ui.tsx`), menus close with `useDismiss`; a page's shortcuts are `usePageKeys` (never
   a `keydown` listener added on each render: it misses presses) with `typing()`/`acting()`; radio groups use
   `onRadioArrows`/`radioStop`, and a search field with results under it `useResults` (all `focus.ts`).
+- A page scrolls in `main` (a panel beside it is `sticky`): one with a scroller of its own loses your place on Back
+  and ignores Page Down. A part whose code is loaded when it's shown (`lazy`) goes inside `OnDemand`.
 - A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count.
 - In a session, a question's keys are `useAnswerKeys`, trying an answer is `useRun`/`Ran`, and a model answer is drawn by
   `ModelAnswer` (`components/session/`), never as plain Markdown.

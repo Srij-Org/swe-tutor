@@ -551,6 +551,19 @@ describe('the layout follows the step', () => {
     expect(screen.getByRole('button', { name: /Tutor/ })).toBeTruthy() // closed: the button to open it shows
   })
 
+  it('puts you in the tutor when you open it, and back at your answer when you close it', async () => {
+    wide(true)
+    routes.push([/\/current$/, () => itemStep(item('short'))])
+    open()
+    const answer = await screen.findByRole('textbox')
+    fireEvent.click(screen.getByRole('button', { name: 'Tutor' }))
+    const ask = screen.getByPlaceholderText('Ask the tutor…')
+    expect(document.activeElement).toBe(ask)
+    fireEvent.keyDown(ask, { key: 'Escape' })
+    expect(screen.queryByPlaceholderText('Ask the tutor…')).toBeNull()
+    expect(document.activeElement).toBe(answer)
+  })
+
   it('works on a design question in a wide workspace, the tutor docked beside it', async () => {
     wide(true)
     routes.push([/\/current$/, () => itemStep(item('design'))])

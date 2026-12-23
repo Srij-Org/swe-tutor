@@ -5,7 +5,7 @@ import { Home, ListTree, MoreHorizontal, TrendingUp } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { api, type StatusData } from '../../api'
 import { Ambience } from '../Ambience'
-import { canMorph } from '../../transitions'
+import { PageIn } from '../ui'
 import { SubjectKeeper } from '../../subject'
 import { SubjectSwitcher } from '../SubjectSwitcher'
 import { day, pollEvery } from '../egress'
@@ -30,7 +30,7 @@ export function PhoneLayout() {
     <div className="page-backdrop min-h-dvh">
       <Ambience />
       <SubjectKeeper />
-      <main className="vt-page with-tab-bar pt-safe mx-auto max-w-xl px-4">
+      <main className="with-tab-bar pt-safe mx-auto max-w-xl px-4">
         {/* The subject you're in, on every tab: each is its own space, as on the Mac. */}
         <div className="pt-3">
           <SubjectSwitcher />
@@ -46,13 +46,13 @@ export function PhoneLayout() {
             if it does, answers can't be saved.
           </p>
         )}
-        <div key={location.pathname} className={canMorph() ? undefined : 'animate-page-in'}>
+        <PageIn key={location.pathname}>
           <Outlet />
-        </div>
+        </PageIn>
       </main>
       <nav
         aria-label="Sections"
-        className="glass vt-frame pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
+        className="glass pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
       >
         <div className="mx-auto flex max-w-xl">
           {PHONE_TABS.map(({ to, label, icon: Icon }) => (

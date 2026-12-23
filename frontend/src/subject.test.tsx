@@ -178,6 +178,17 @@ describe('the switcher', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('leaves you where you are in it when the numbers beside your subjects change', async () => {
+    setCurrentSubject('swe')
+    const qc = show(<SubjectSwitcher />)
+    fireEvent.click(await screen.findByRole('button', { name: /Switch subject/ }))
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' })
+    subjects = [subjects[0], { ...subjects[1], due: 13 }]
+    void qc.invalidateQueries({ queryKey: ['subjects'] })
+    await screen.findByText('13 reviews due')
+    expect(document.activeElement?.textContent).toBe('Psychology13 reviews due')
+  })
+
   it('closes with Escape, back on its button, and reaches Add and Manage', async () => {
     setCurrentSubject('swe')
     show(<SubjectSwitcher />)

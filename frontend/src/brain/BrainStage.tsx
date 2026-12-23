@@ -18,7 +18,7 @@ import { calloutSlots, pickCallouts, type Callout } from './callouts'
 import { BOOT, FORWARD, framingFor, WIDE } from './framing'
 import { sharedRegion } from './regions'
 import type { BrainScene } from './scene'
-import { heatsOf, publishScene, useBrainClaim, useBrainDrawable, useLightTheme } from './stage'
+import { heatsOf, publishRetry, publishScene, useBrainClaim, useBrainDrawable, useLightTheme } from './stage'
 
 /** The boot plays once each time the app opens (not on every page). */
 let booted = false
@@ -64,8 +64,23 @@ export function BrainStage() {
     latest.current = brain.data
   }, [brain.data])
   const [scene, setScene] = useState<BrainScene | null>(null)
+  const [unbuilt, setUnbuilt] = useState(false) // its code didn't load
+  const [attempt, setAttempt] = useState(0)
   const [booting, setBooting] = useState(false)
   const shape = brain.data ? `${brain.data.topics.length}:${brain.data.edges.length}` : null
+
+  // It can't be drawn: the still glow stands in, and the Map (stage.ts) shows the Graph and offers another try.
+  const { refetch } = brain
+  const failed = unbuilt || (brain.isError && !brain.data)
+  useEffect(() => {
+    if (!failed) return
+    publishRetry(() => {
+      setUnbuilt(false)
+      setAttempt((n) => n + 1)
+      void refetch()
+    })
+    return () => publishRetry(null)
+  }, [failed, refetch])
 
   // Build the scene (three.js loads here) once the brain's shape is known; rebuild if topics are added
   // or the theme changes.
@@ -80,6 +95,8 @@ export function BrainStage() {
       made.live = motionAllowed() && liveHere(window.location.pathname)
       setScene(made)
       publishScene(made)
+    }).catch(() => {
+      if (!gone) setUnbuilt(true)
     })
     return () => {
       gone = true
@@ -91,7 +108,7 @@ export function BrainStage() {
       setScene(null)
       publishScene(null)
     }
-  }, [shape, light])
+  }, [shape, light, attempt])
 
   // New heat from the server: embers cool or light where they are.
   useEffect(() => {
@@ -297,7 +314,7 @@ export function BrainStage() {
     }
   }, [scene, booting, location.pathname, callouts])
 
-  if (!canDraw) return <div aria-hidden className="brain-still pointer-events-none fixed inset-0" />
+  if (!canDraw || failed) return <div aria-hidden className="brain-still pointer-events-none fixed inset-0" />
   return (
     <>
       <canvas

@@ -9,6 +9,7 @@ import { ApiError, errorText, isUnreachable } from '../api'
 import { CLOUD } from '../mode'
 import { motionAllowed } from '../calm'
 import { onRadioArrows, radioStop, useFocusTrap, useRestoreFocus } from '../focus'
+import { risesIn } from '../transitions'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'good'
 type Size = 'sm' | 'md' | 'lg'
@@ -441,6 +442,13 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={clsx('shimmer', className)} aria-hidden />
 }
 
+/** Round the page you're on (keyed by its address): it rises in if you came by a click, a tap or Back, which is
+ * settled as it opens (transitions.ts). */
+export function PageIn({ className, children }: { className?: string; children: ReactNode }) {
+  const [rises] = useState(risesIn)
+  return <div className={clsx(className, rises && 'animate-page-in')}>{children}</div>
+}
+
 /** A page's width and padding: most pages; the two with charts side by side; the ones you read down. */
 export const PAGE = 'mx-auto max-w-5xl px-6 py-8'
 export const PAGE_WIDE = 'mx-auto max-w-6xl px-6 py-8'
@@ -642,9 +650,9 @@ export function ErrorBox({ error, onRetry, children }: { error: unknown; onRetry
         </a>
       )}
       {error instanceof ApiError && error.code === 'no_api_key' && !CLOUD && (
-        <a href="/settings" className="mt-2 block underline">
+        <Link to="/settings" className="mt-2 block underline">
           Add your API key in Settings
-        </a>
+        </Link>
       )}
       {children}
       {onRetry && (

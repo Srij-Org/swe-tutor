@@ -12,8 +12,9 @@ import { calmSaved, setCalm } from './calm'
 import { applyTheme } from './theme'
 import { IslandHost } from './components/Island'
 import { heldEnter } from './focus'
-import { cancelOnInteraction, morphEveryNavigation } from './transitions'
+import { openWhenReady } from './transitions'
 import './index.css'
+import { freshAfterUpdate } from './build'
 import { ApplicationPage } from './pages/Application'
 import { CrashedPage } from './pages/Crashed'
 import { CodebasePage } from './pages/Codebase'
@@ -104,13 +105,12 @@ const MAC_ROUTES = (
  * a layout or a session takes the whole window. Nothing ever leaves a blank screen. */
 const ROUTES = <Route errorElement={<CrashedPage full />}>{CLOUD ? PHONE_ROUTES : MAC_ROUTES}</Route>
 
-// A data router: it's what runs a navigation inside a View Transition (pages flow into each other).
-// Each page's data is fetched before the transition starts (and when you point at a link to it), so
-// pages fade in with their content rather than a skeleton.
-const router = morphEveryNavigation(createBrowserRouter(createRoutesFromElements(ROUTES)), prefetchPage)
+// A data router: every navigation goes through its one `navigate`. Each page's data is fetched before
+// the page changes (and when you point at a link to it), so pages come in with their content rather
+// than a skeleton.
+const router = freshAfterUpdate(openWhenReady(createBrowserRouter(createRoutesFromElements(ROUTES)), prefetchPage), queryClient)
 prefetchOnIntent()
 window.addEventListener('keydown', heldEnter, true)
-cancelOnInteraction()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

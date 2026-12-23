@@ -1,10 +1,11 @@
 import clsx from 'clsx'
 import { Play, RotateCcw } from 'lucide-react'
-import { lazy, Suspense, useId, type InputHTMLAttributes } from 'react'
+import { lazy, useId, type InputHTMLAttributes } from 'react'
 import { api, type ItemPayload, type PromptCaseResult, type SqlRun } from '../../api'
 import { onRadioArrows, radioStop } from '../../focus'
 import { plural } from '../../text'
 import { INLINE, Markdown } from '../Markdown'
+import { OnDemand } from '../OnDemand'
 import { AS_TYPED, Button } from '../ui'
 import { MathTextarea } from '../math/MathTextarea'
 import { ChangeTaskInput, changedFiles, DebugInput } from './ChangeTaskInput'
@@ -587,9 +588,9 @@ function CodeInput({ item, draft, setDraft, disabled }: { item: ItemPayload; dra
       {item.security && (
         <p className="text-sm text-muted">Hidden tests try the attack on your code and check it still does its job: block the attack without breaking it.</p>
       )}
-      <Suspense fallback={<div className="h-[340px] rounded-lg border border-border bg-surface-2" />}>
+      <OnDemand waiting={<div className="h-[340px] rounded-lg border border-border bg-surface-2" />}>
         <CodeEditor value={code} onChange={(typed) => setDraft({ code: typed })} readOnly={disabled} height={340} language={item.language ?? 'python'} />
-      </Suspense>
+      </OnDemand>
       {!disabled && (
         <div className="flex gap-2">
           <Button size="sm" onClick={() => start(false)} loading={run.running}>

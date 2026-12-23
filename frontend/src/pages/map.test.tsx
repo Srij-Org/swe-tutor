@@ -2,11 +2,12 @@
 // T between them. The brain's own drawing needs WebGL, so here the scene is absent and only what
 // sits over it is driven: regions, finding a topic, its card, Esc, what was added, and the week.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrainData, GraphData, GraphTopic } from '../api'
 import type { BrainHistory } from '../brain/replay'
+import { publishRetry } from '../brain/stage'
 import { MapPage } from './MapPage'
 import { expectAccessible } from '../test/axe'
 
@@ -111,6 +112,22 @@ describe('the Map', () => {
     expect(screen.queryByRole('radio', { name: 'Brain' })).toBeNull()
     fireEvent.keyDown(window, { key: 't' })
     expect(screen.queryByRole('navigation', { name: 'Regions' })).toBeNull()
+  })
+
+  it('shows the graph, and a way to try again, when the brain couldn’t load', async () => {
+    show()
+    await screen.findByRole('navigation', { name: 'Regions' })
+    const again = vi.fn()
+    act(() => publishRetry(again))
+    expect(await screen.findByRole('searchbox', { name: 'Find a topic on the graph' })).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toMatch(/The brain didn't load/)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(again).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('radio', { name: 'Graph' })) // the graph is what you want: nothing's wrong
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(() => publishRetry(null))
+    fireEvent.click(screen.getByRole('radio', { name: 'Brain' }))
+    expect(screen.getByRole('navigation', { name: 'Regions' })).toBeTruthy()
   })
 
   it('lists interview technique as a region but counts only the brain’s lobes', async () => {

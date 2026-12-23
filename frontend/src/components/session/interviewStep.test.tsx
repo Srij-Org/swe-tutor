@@ -242,6 +242,16 @@ describe('the interview ladder', () => {
     expect(screen.getByRole('button', { name: /Ask the interviewer/ })).toBeTruthy() // clarifying is still allowed
   })
 
+  it('puts you in the box to ask the interviewer, and back where you were when you close it', () => {
+    show(item('short'), design(ladder()))
+    const ask = screen.getByRole('button', { name: /Ask the interviewer/ })
+    ask.focus()
+    fireEvent.click(ask)
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Ask a clarifying question…'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close interviewer' }))
+    return waitFor(() => expect(document.activeElement).toBe(ask))
+  })
+
   it('asks a coding question for the plan only: no code, and both boxes before submitting', async () => {
     replies = [result(0.9, { feedback: { verdict: 'correct', points: [], plan_only: true } })]
     const plan = ladder({ kind: 'coding', name: 'Plan only, no code', section: null, section_name: null, mode: 'plan',

@@ -2,7 +2,7 @@
 // and topics, the code viewer).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodebaseDetail, CodebasesList, CodebaseSummary } from '../api'
 import { CodebasePage } from './Codebase'
@@ -130,6 +130,11 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
+function TopicPage() {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(-1)}>Back</button>
+}
+
 function show(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -139,6 +144,7 @@ function show(path: string) {
           <Route path="/codebases" element={<CodebasesPage />} />
           <Route path="/codebases/:slug" element={<CodebasePage />} />
           <Route path="/session/:id" element={<p>Session page</p>} />
+          <Route path="/topic/:id" element={<TopicPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -264,6 +270,14 @@ describe('a codebase', () => {
     expect(screen.getByText('/codebase-profile top-up tinyshop')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/proposals') && (c.body?.approve as string[])[0] === 'be-idem')).toBe(true))
+  })
+  it('is on the tab you left when you come back to it', async () => {
+    show('/codebases/tinyshop')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Learn' }))
+    fireEvent.click(screen.getByRole('link', { name: /^API design/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('radio', { name: 'Learn' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByText('A REST endpoint.')).toBeTruthy()
   })
   it('shows what Study teaches before its first topic opens, and how far each has to go', async () => {
     show('/codebases/tinyshop')
