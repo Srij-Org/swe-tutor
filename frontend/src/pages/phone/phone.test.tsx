@@ -2,7 +2,7 @@
 // session, which has no keyboard shortcuts, tutor or Mac-only controls.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PocketToday, Step, SubjectInfo } from '../../api'
 import { PhoneLayout } from '../../components/phone/PhoneLayout'
@@ -13,6 +13,7 @@ import { SessionPage } from '../Session'
 import { StatsPage } from '../Stats'
 import { LoginPage } from './Login'
 import { MorePage } from './More'
+import { OnYourMacPage } from './OnYourMac'
 import { PocketTodayPage } from './PocketToday'
 import { TopicsPage } from './Topics'
 
@@ -39,6 +40,11 @@ beforeEach(() => {
   }))
 })
 
+function TopicStub() {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(-1)}>Back</button>
+}
+
 function open(path: string) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -50,8 +56,10 @@ function open(path: string) {
             <Route index element={<PocketTodayPage />} />
             <Route path="/progress" element={<p>Progress page</p>} />
             <Route path="/topics" element={<TopicsPage />} />
+            <Route path="/topic/:id" element={<TopicStub />} />
             <Route path="/stats" element={<StatsPage />} />
             <Route path="/more" element={<MorePage />} />
+            <Route path="*" element={<OnYourMacPage />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -63,6 +71,40 @@ const TODAY: PocketToday = {
   due: 4, due_on_mac: 2, early_available: 3, next_due_at: null, open_session: null, lengths: [5, 10, 15],
   streak: 6, minutes_today: 0, minutes_this_week: 90, weekly_target_minutes: 420,
 }
+
+describe('moving between pages', () => {
+  const topic = (id: string, name: string, edge: number) => ({ id, name, track_id: 'databases', order: edge, state: edge ? 'learning' : 'locked', edge, target: 3 })
+
+  it('opens each at its top, and Back finds the list as you left it', async () => {
+    routes.push([/\/graph$/, () => ({ tracks: [{ id: 'databases', name: 'Databases', order: 1 }], topics: [topic('db-indexes', 'Indexes', 1), topic('db-replicas', 'Replication', 0)], edges: [] })])
+    open('/topics')
+    await screen.findByText('Indexes')
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    document.documentElement.scrollTop = 900
+    fireEvent.scroll(document)
+    fireEvent.click(screen.getByRole('link', { name: /Replication/ }))
+    const back = await screen.findByRole('button', { name: 'Back' })
+    expect(document.documentElement.scrollTop).toBe(0)
+    fireEvent.click(back)
+    expect(await screen.findByText('Replication')).toBeTruthy() // still listing them all
+    expect(document.documentElement.scrollTop).toBe(900)
+  })
+})
+
+describe('where you are on the phone', () => {
+  const lit = () => within(screen.getByRole('navigation', { name: 'Sections' })).queryAllByRole('link', { current: 'page' }).map((a) => a.textContent)
+
+  it.each([
+    ['/topic/db-indexes', 'Topics – Personal Tutor', ['Topics']], // (its own name comes first, once it's loaded)
+    ['/stats', 'Stats – More – Personal Tutor', ['More']],
+    ['/settings', 'On your computer – Personal Tutor', []],
+  ])('is said by the title and the tab at %s', async (path, title, tabs) => {
+    open(path)
+    await screen.findByRole('navigation', { name: 'Sections' })
+    expect(document.title).toBe(title)
+    expect(lit()).toEqual(tabs)
+  })
+})
 
 describe('the phone app shell', () => {
   it('has four tabs and none of the Mac-only pages', async () => {

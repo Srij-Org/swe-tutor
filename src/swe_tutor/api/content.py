@@ -138,8 +138,16 @@ def topic_detail(topic_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
                                .order_by(Attempt.created_at.desc()).limit(30)))
     explanation = db.scalars(select(Explanation).where(Explanation.topic_id == topic_id)
                              .order_by(Explanation.created_at.desc())).first()
+    track = g.track_topics(t.track_id)
+    nth = track.index(topic_id)
+
+    def beside(i: int) -> dict[str, str] | None:
+        return {"id": track[i], "name": g.topics[track[i]].name} if 0 <= i < len(track) else None
+
     return {
         "id": t.id, "name": t.name, "summary": t.summary, "track_id": t.track_id, "track": g.tracks[t.track_id].name,
+        # Its place in its track, and the topics either side of it: the order the Map lists them in.
+        "in_track": {"nth": nth + 1, "of": len(track), "previous": beside(nth - 1), "next": beside(nth + 1)},
         "maths": subjects.is_maths(t.track_id),
         "key_concepts": t.key_concepts, "next_level": _next_level(db, g, topic_id, edges.get(topic_id, 0)), "target": t.target_level, "edge": edges.get(topic_id, 0),
         "levels": [{

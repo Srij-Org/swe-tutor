@@ -175,12 +175,12 @@
 
 /* Instrument corners: every rounded-* class in the app comes out (nearly) square, so panels read as
  * hairline frames rather than soft cards. rounded-full still means a circle (rings, dots, pills). */
-/* The small end of the type scale (Tailwind's own runs from text-xs, 12px, up): text-micro for tick
- * labels and dots, text-label for the mono instrument labels, text-compact for dense lists. Use these,
- * never text-[Npx]. */
+/* The small end of the type scale (Tailwind's own runs from text-xs, 12px, up): text-label for the mono
+ * instrument labels, text-compact for dense lists, and text-micro for tick marks and key labels only: text
+ * you read is 12px or more (tests/test_frontend_ratchets.py). Use these, never text-[Npx]. */
 @theme {
   --text-micro: 0.625rem;
-  --text-label: 0.6875rem;
+  --text-label: 0.75rem;
   --text-compact: 0.8125rem;
 }
 
@@ -651,7 +651,7 @@ nav[aria-label="Main"] {
   padding: 0.3rem 0.75rem;
   border-bottom: 1px solid color-mix(in oklab, var(--code-muted) 22%, transparent);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: var(--text-label);
   line-height: 1.2;
   color: var(--code-muted);
   text-transform: lowercase;

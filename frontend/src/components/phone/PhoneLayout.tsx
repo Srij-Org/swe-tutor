@@ -1,36 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
-import { useBaseTitle } from '../../title'
+import { useAddress } from '../../title'
 import clsx from 'clsx'
-import { Home, ListTree, MoreHorizontal, TrendingUp } from 'lucide-react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { useRef } from 'react'
+import { Link, Outlet, useLocation } from 'react-router'
 import { api, type StatusData } from '../../api'
+import { useScrollKept } from '../../kept'
 import { Ambience } from '../Ambience'
 import { PageIn } from '../ui'
 import { SubjectKeeper } from '../../subject'
+import { PHONE_NAV, placeAt } from '../nav'
 import { SubjectSwitcher } from '../SubjectSwitcher'
 import { day, pollEvery } from '../egress'
-
-/** The phone's tabs: four, so each is a wide target (at least 44pt) on a 393pt-wide screen. */
-export const PHONE_TABS: { to: string; label: string; icon: typeof Home }[] = [
-  { to: '/', label: 'Today', icon: Home },
-  { to: '/progress', label: 'Progress', icon: TrendingUp },
-  { to: '/topics', label: 'Topics', icon: ListTree },
-  { to: '/more', label: 'More', icon: MoreHorizontal },
-]
 
 /** The phone's app shell: the page scrolls the document itself (so tapping the status bar goes to
  * the top), with the tab bar pinned above the home indicator. */
 export function PhoneLayout() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: (q) => pollEvery('phone-status', q.state.data) })
   const location = useLocation()
-  useBaseTitle(PHONE_TABS.find((t) => (t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to)))?.label)
+  useAddress()
+  const under = placeAt(location.pathname).trail[0]?.to
+  const main = useRef<HTMLElement>(null)
+  useScrollKept(main, true)
   const budget = status.data?.budget
   const egress = status.data?.egress
   return (
     <div className="page-backdrop min-h-dvh">
       <Ambience />
       <SubjectKeeper />
-      <main className="with-tab-bar pt-safe mx-auto max-w-xl px-4">
+      <main ref={main} tabIndex={-1} className="with-tab-bar pt-safe mx-auto max-w-xl px-4 outline-none">
         {/* The subject you're in, on every tab: each is its own space, as on the Mac. */}
         <div className="pt-3">
           <SubjectSwitcher />
@@ -55,22 +52,20 @@ export function PhoneLayout() {
         className="glass pb-safe fixed inset-x-0 bottom-0 z-30 border-t"
       >
         <div className="mx-auto flex max-w-xl">
-          {PHONE_TABS.map(({ to, label, icon: Icon }) => (
-            <NavLink
+          {PHONE_NAV.map(({ to, label, icon: Icon }) => (
+            <Link
               key={to}
               to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                clsx(
-                  'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-label font-medium transition-colors',
-                  '[&>svg]:transition-transform [&>svg]:duration-150 [&>svg]:ease-settle active:[&>svg]:scale-90',
-                  isActive ? 'text-accent' : 'text-muted',
-                )
-              }
+              aria-current={to === under ? 'page' : undefined}
+              className={clsx(
+                'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-label font-medium transition-colors',
+                '[&>svg]:transition-transform [&>svg]:duration-150 [&>svg]:ease-settle active:[&>svg]:scale-90',
+                to === under ? 'text-accent' : 'text-muted',
+              )}
             >
               <Icon className="h-6 w-6" aria-hidden />
               {label}
-            </NavLink>
+            </Link>
           ))}
         </div>
       </nav>

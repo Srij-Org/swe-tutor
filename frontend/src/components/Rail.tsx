@@ -4,7 +4,7 @@
 // way around); the phone build has its own tabs.
 import clsx from 'clsx'
 import { Link, useLocation } from 'react-router'
-import { useNav } from './nav'
+import { placeAt, useNav } from './nav'
 
 // Icons only: the page's name shows beside its icon on hover or keyboard focus (to the side, where a Tip
 // can't go). Drawn from data-label with empty alt text, so it adds nothing to the link's text or name.
@@ -18,12 +18,13 @@ const ITEM = 'flex items-center gap-3 border-l-2 px-4 py-2.5 text-sm transition-
 export function Rail() {
   const { pathname } = useLocation()
   const nav = useNav()
+  const under = placeAt(pathname).trail[0]?.to
   const item = (active: boolean) =>
     clsx(ITEM, active ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text')
   return (
     <nav aria-label="Main" className="relative z-20 flex w-44 shrink-0 flex-col border-r border-border bg-bg py-3 max-lg:w-14">
       {nav.map((r, i) => {
-        const active = r.match(pathname)
+        const active = r.to === under
         return (
           <Link
             key={r.to}

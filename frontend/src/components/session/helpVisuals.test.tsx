@@ -1,6 +1,7 @@
 // The pictures a help card can carry: a trace you step through (guessing the next state first where
 // it asks), and a small chart with its numbers in a table.
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { HelpChart as Chart, HelpTrace } from '../../api'
 import { expectAccessible } from '../../test/axe'
@@ -80,7 +81,7 @@ describe('a chart', () => {
   }
 
   it('says what it shows, and keeps its numbers in a table by x', async () => {
-    render(<HelpChart chart={chart} />)
+    render(<HelpChart chart={chart} />, { wrapper: MemoryRouter })
     expect(screen.getByRole('img', { name: /steps against n: O\(n\) and O\(n²\)\. The square pulls away fast\./ })).toBeTruthy()
     expect(screen.getByText('The square pulls away fast.')).toBeTruthy()
     const table = screen.getByRole('table')

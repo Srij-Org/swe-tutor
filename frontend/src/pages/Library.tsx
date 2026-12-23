@@ -5,9 +5,11 @@ import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, CORRECT_SCORE, isShortResource, PARTLY_SCORE, type LeetCodeLock, type LeetCodeProblem, type LeetCodeSubmission, type Resource } from '../api'
 import { ReviewLessons } from '../components/LessonSuggestions'
+import { Fold } from '../components/Fold'
 import { LeetCodeSubmit, type LeetCodeReview } from '../components/LeetCodeSubmit'
 import { Markdown } from '../components/Markdown'
 import { ResourceRow } from '../components/ResourceRow'
+import { useKept } from '../kept'
 import { plural } from '../text'
 import { Badge, Button, Card, Chip, Dialog, Empty, ErrorBox, IconTile, LinkButton, Loading, PAGE, PageHeader, ProgressBar, Ring, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, Segmented, Tip } from '../components/ui'
 
@@ -37,8 +39,8 @@ function Resources() {
   // Quick or deep dives, one at a time: in the address (?length=deep), so Back and links keep it.
   const [params, setParams] = useSearchParams()
   const length: 'quick' | 'deep' = params.get('length') === 'deep' ? 'deep' : 'quick'
-  const [kind, setKind] = useState('all')
-  const [now, setNow] = useState(true)
+  const [kind, setKind] = useKept('kind', 'all')
+  const [now, setNow] = useKept('now', true)
   if (res.isLoading) return <Loading shape="section" />
   if (res.error) return <ErrorBox error={res.error} onRetry={() => res.refetch()} />
   if (res.data!.length === 0)
@@ -159,14 +161,14 @@ function Shelf({ label, subtitle, items, empty, onChange }: { label: string; sub
         ))}
       </div>
       {finished.length > 0 && (
-        <details className="mt-4">
+        <Fold name={`finished ${label}`} className="mt-4">
           <summary className="cursor-pointer text-sm text-muted">Done or skipped ({finished.length})</summary>
           <div className="mt-3 space-y-2">
             {finished.map((r) => (
               <ResourceRow key={r.id} r={r} showTopic onChange={onChange} />
             ))}
           </div>
-        </details>
+        </Fold>
       )}
     </section>
   )
@@ -229,12 +231,12 @@ function LeetCode() {
               const lock = unlocked ? undefined : d.locked[pattern]
               return (
                 <li key={pattern}>
-                  <details className="group">
+                  <Fold name={pattern} className="group">
                     <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 text-sm hover:bg-surface-2">
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
                       <IconTile icon={unlocked ? Code2 : Lock} size="sm" tone={unlocked ? undefined : 'muted'} />
                       <span className={clsx('min-w-0 flex-1 truncate font-medium', !unlocked && 'text-muted')}>{pattern}</span>
-                      {lock && <span className="shrink-0 text-micro text-muted max-sm:hidden">{plural(lock.steps.length, 'topic')} to learn</span>}
+                      {lock && <span className="shrink-0 text-xs text-muted max-sm:hidden">{plural(lock.steps.length, 'topic')} to learn</span>}
                       <span className="w-20 shrink-0">
                         <ProgressBar value={done / ps.length} label={`${pattern}: problems done`} />
                       </span>
@@ -246,7 +248,7 @@ function LeetCode() {
                       {lock && <UnlockPath pattern={pattern} lock={lock} />}
                       <ProblemList problems={ps} onOpen={setOpen} onPast={setPast} />
                     </div>
-                  </details>
+                  </Fold>
                 </li>
               )
             })}
@@ -278,7 +280,7 @@ function UnlockPath({ pattern, lock }: { pattern: string; lock: LeetCodeLock }) 
       </div>
       <div className="mt-3 flex items-center gap-3">
         <ProgressBar value={lock.done / lock.total} label={`${pattern}: topics on the way learned`} className="flex-1" />
-        <span className="shrink-0 text-micro text-muted tabular-nums">
+        <span className="shrink-0 text-xs text-muted tabular-nums">
           {lock.done} of {plural(lock.total, 'topic')} learned
         </span>
       </div>

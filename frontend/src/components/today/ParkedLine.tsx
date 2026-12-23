@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, type Today } from '../../api'
 import { plural } from '../../text'
+import { Fold } from '../Fold'
 import { Button, ErrorBox } from '../ui'
 
 export function ParkedLine({ parked }: { parked: NonNullable<Today['parked']> }) {
@@ -14,7 +15,7 @@ export function ParkedLine({ parked }: { parked: NonNullable<Today['parked']> })
   })
   if (!parked.length) return null
   return (
-    <details className="mb-3 text-sm text-muted">
+    <Fold name="parked" className="mb-3 text-sm text-muted">
       <summary className="ml-6 cursor-pointer list-outside">
         {plural(parked.length, 'topic')} parked for you: untouched for two weeks, with too many open. Reviews of what
         you learned keep coming.
@@ -31,6 +32,6 @@ export function ParkedLine({ parked }: { parked: NonNullable<Today['parked']> })
           </li>
         ))}
       </ul>
-    </details>
+    </Fold>
   )
 }

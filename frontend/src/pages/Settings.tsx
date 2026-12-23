@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type ClaudeCodeStatus, type SettingsData, type Stats, type StatusData } from '../api'
 import { PURPOSES } from '../labels'
+import { Fold } from '../components/Fold'
 import { ARMED, Badge, Button, Card, ErrorBox, LinkButton, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ProgressBar, SectionHeader, Toggle, useTwoStep } from '../components/ui'
 import { AppearanceToggles } from '../components/AppearanceToggles'
 import { island } from '../components/Island'
@@ -200,7 +201,7 @@ export function SettingsPage() {
           </p>
         )}
         {/* Fifteen dropdowns that rarely change: folded away so the settings you do change are easy to find. */}
-        <details className="group mt-4 border border-border p-4">
+        <Fold name="models" className="group mt-4 border border-border p-4">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
             <Cpu className="h-4 w-4 text-muted" /> Model per task (advanced)
             <ChevronRight className="ml-auto h-4 w-4 text-muted transition-transform duration-150 group-open:rotate-90" aria-hidden />
@@ -224,7 +225,7 @@ export function SettingsPage() {
               </label>
             ))}
           </div>
-        </details>
+        </Fold>
 
         <div className="mt-4 grid gap-1 sm:grid-cols-2">
           <Toggle

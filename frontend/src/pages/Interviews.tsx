@@ -10,6 +10,7 @@ import { Link, useNavigate } from 'react-router'
 import { plural } from '../text'
 import { api, ROUND_NAMES, type ApplicationSummary, type Exclusion, type GraphData, type InterviewsList, type LadderKind, type LadderSummary } from '../api'
 import clsx from 'clsx'
+import { Fold } from '../components/Fold'
 import { PageTabs } from '../components/PageTabs'
 import { MockInterview } from '../components/interviews/MockInterview'
 import { MyQuestions } from '../components/interviews/MyQuestions'
@@ -92,14 +93,14 @@ function ApplicationsTab({ applications }: { applications: ApplicationSummary[] 
             active.map((a) => <ApplicationRow key={a.id} a={a} />)
           )}
           {archived.length > 0 && (
-            <details className="pt-2">
+            <Fold name="archived" className="pt-2">
               <summary className="cursor-pointer text-sm text-muted">Archived ({archived.length})</summary>
               <div className="mt-3 space-y-3">
                 {archived.map((a) => (
                   <ApplicationRow key={a.id} a={a} />
                 ))}
               </div>
-            </details>
+            </Fold>
           )}
         </section>
         {pastWork.length > 0 && (
@@ -208,7 +209,7 @@ function Ladder() {
                   {k.marks.map((m) => `${Math.round(m * 100)}%`).join(' · ')}
                 </p>
               )}
-              <details className="text-sm">
+              <Fold name={`rungs ${kind}`} className="text-sm">
                 <summary className="cursor-pointer text-muted">Choose a rung</summary>
                 <div className="mt-2 space-y-1">
                   {k.rungs.map((r) => (
@@ -224,7 +225,7 @@ function Ladder() {
                     </button>
                   ))}
                 </div>
-              </details>
+              </Fold>
             </Card>
           )
         })}

@@ -2,6 +2,7 @@
 // the code, plus a README and commit messages. The review reads all three (llm/projects.py).
 import { Check, ChevronDown, Copy, NotebookPen } from 'lucide-react'
 import { useState } from 'react'
+import { useKept } from '../../kept'
 import { localDay } from '../../text'
 import { Button } from '../ui'
 
@@ -63,7 +64,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
 }
 
 export function WriteItDown({ title, first, asked }: { title: string; first: boolean; asked: string[] }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKept(`write ${title}`, false)
   return (
     <div className="rounded-lg border border-border">
       <button className="flex w-full items-center gap-2 p-3 text-left text-sm font-medium" onClick={() => setOpen(!open)} aria-expanded={open}>

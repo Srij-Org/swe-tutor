@@ -82,6 +82,41 @@ test('Page Down moves a topic page, and Back returns to your place on it', async
   await expect.poll(place).toBe(before)
 })
 
+test('Back finds a long list as you left it: what you had opened, and your place in it', async ({ page }) => {
+  await page.goto('/practice/leetcode')
+  const patterns = page.locator('main details')
+  await expect(patterns.nth(5)).toBeAttached()
+  const count = await patterns.count()
+  for (const n of [count - 3, count - 1]) await patterns.nth(n).locator('summary').click()
+  const opened = () => patterns.evaluateAll((all) => all.map((d) => (d as HTMLDetailsElement).open))
+  const place = () => page.locator('main#content').evaluate((m) => m.scrollTop)
+  const topic = patterns.last().locator('a[href^="/topic/"]').last()
+  await topic.scrollIntoViewIfNeeded()
+  const [before, open] = [await place(), await opened()]
+  expect(before).toBeGreaterThan(500)
+  await topic.click()
+  await expect(page).toHaveURL(/\/topic\//)
+  await expect.poll(place).toBe(0)
+  await page.goBack()
+  await expect(patterns).toHaveCount(count)
+  await expect.poll(place).toBe(before)
+  expect(await opened()).toEqual(open)
+})
+
+test('the trail goes back up, and ⌘K starts with where you were', async ({ page }) => {
+  await page.goto('/topic/py-strings')
+  const trail = page.getByRole('navigation', { name: 'Where you are' })
+  await expect(trail).toContainText('Strings and formatting')
+  await expect(page).toHaveTitle(/^Strings and formatting – .+ – Map – Personal Tutor$/)
+  await trail.getByRole('link').last().click() // its track
+  await expect(page).toHaveURL(/\/map\?track=python$/)
+  await expect(trail.locator('[aria-current="page"]')).toHaveText(/Programming foundations/)
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect(page.getByRole('option').first()).toContainText('Strings and formatting')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/topic\/py-strings$/)
+})
+
 test('the tutor on a topic page has the keyboard while it’s open, and stays in view as you scroll', async ({ page }) => {
   await page.goto('/topic/py-strings')
   const open = page.getByRole('button', { name: 'Ask', exact: true })

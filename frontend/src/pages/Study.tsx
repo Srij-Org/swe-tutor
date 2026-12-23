@@ -16,6 +16,7 @@ import { CustomLength } from '../components/CustomLength'
 import { Badge, Button, Card, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
 import { WhyLink } from '../components/WhyLink'
 import { useDismiss, useResults } from '../focus'
+import { useKept } from '../kept'
 import { plural } from '../text'
 
 const PRESETS = [15, 30, 45, 60]
@@ -34,11 +35,11 @@ export function StudyPage() {
   const qc = useQueryClient()
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const saved = useQuery({ queryKey: ['custom-picks'], queryFn: () => api.get<{ recent: CustomPick[]; saved: CustomPick[] }>('/sessions/custom/picks') })
-  const [choice, setChoice] = useState<CustomChoice>({ topics: params.getAll('topic'), tracks: params.getAll('track') })
+  const [choice, setChoice] = useKept<CustomChoice>('choice', { topics: params.getAll('topic'), tracks: params.getAll('track') })
   const [minutes, setMinutes] = useState(savedCustomMinutes)
-  const [style, setStyle] = useState<CustomStyle>('mixed')
-  const [makeGoals, setMakeGoals] = useState(false)
-  const [saveAs, setSaveAs] = useState('')
+  const [style, setStyle] = useKept<CustomStyle>('style', 'mixed')
+  const [makeGoals, setMakeGoals] = useKept('goals', false)
+  const [saveAs, setSaveAs] = useKept('name', '')
   const start = useStartCustom()
   const forget = useMutation({
     meta: { inline: true },
@@ -284,7 +285,7 @@ function Picker({ graph, choice, onChange }: { graph: GraphData; choice: CustomC
 }
 
 function PathPreview({ preview, loading, error }: { preview?: CustomPreview; loading: boolean; error: unknown }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKept('all', false)
   if (error) return <ErrorBox error={error} />
   if (loading || !preview) return <Loading shape="section" />
   if (!preview.path.length) {

@@ -1,19 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import { Lightbulb, Search } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { api, errorText, type Pulse, type StatusData } from '../api'
 import { CommandPalette } from './CommandPalette'
 import { island } from './Island'
-import { NAV, useNav } from './nav'
+import { useNav } from './nav'
 import { Rail } from './Rail'
 import { SubjectSwitcher } from './SubjectSwitcher'
+import { Trail } from './Trail'
 import { PageIn } from './ui'
 import { SubjectKeeper, useChooseFirst } from '../subject'
 import { warnings } from './warnings'
 import { pollEvery } from './egress'
 import { typing, usePageKeys } from '../focus'
-import { useBaseTitle } from '../title'
+import { useScrollKept } from '../kept'
+import { useRecents } from '../recents'
+import { useAddress } from '../title'
 import { modKey } from '../platform'
 import { BrainStage } from '../brain/BrainStage'
 import { useBrainBooting } from '../brain/stage'
@@ -22,26 +25,6 @@ import { useBrainBooting } from '../brain/stage'
 let warned = false
 
 const SCROLL_KEYS = [' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp']
-
-/** Scrolls `el` to `top`, trying again while its page is still too short (what's on it hasn't loaded yet), until
- * you move it yourself or a few seconds have gone. Returns a way to stop. */
-function scrollBack(el: HTMLElement, top: number): () => void {
-  const yours = ['wheel', 'touchstart', 'pointerdown', 'keydown']
-  const giveUp = performance.now() + 5000
-  let frame = 0
-  const stop = () => {
-    cancelAnimationFrame(frame)
-    for (const type of yours) window.removeEventListener(type, stop, true)
-  }
-  const go = () => {
-    el.scrollTop = top
-    if (el.scrollTop < top - 1 && performance.now() < giveUp) frame = requestAnimationFrame(go)
-    else stop()
-  }
-  for (const type of yours) window.addEventListener(type, stop, { capture: true, passive: true })
-  go()
-  return stop
-}
 
 export function Layout() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.get<StatusData>('/status'), refetchInterval: (q) => pollEvery('status', q.state.data) })
@@ -53,39 +36,13 @@ export function Layout() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const arrivedBy = useNavigationType()
   const main = useRef<HTMLElement>(null)
-  const page = NAV.find((n) => n.match(location.pathname))
   const nav = useNav()
   const chooseFirst = useChooseFirst()
 
-  useBaseTitle(page?.label)
-
-  // A new page opens at its top and takes the keyboard (Tab starts in it, not back at the frame); Back
-  // and Forward return to where you were on that page. `main` outlives the pages, so without this a
-  // page opened wherever the last one was scrolled to. (A page scrolls `main`, never a box of its own.
-  // Before it's painted: a browser moves a page that got shorter, and that isn't where you were.)
-  const scrolls = useRef(new Map<string, number>())
-  const last = useRef<string | null>(null)
-  useLayoutEffect(() => {
-    const el = main.current
-    if (!el) return
-    const key = location.key
-    const moved = last.current !== null && last.current !== location.pathname
-    last.current = location.pathname
-    let stop = () => {}
-    if (moved) {
-      el.focus({ preventScroll: true })
-      stop = scrollBack(el, arrivedBy === 'POP' ? (scrolls.current.get(key) ?? 0) : 0)
-    }
-    const save = () => scrolls.current.set(key, el.scrollTop)
-    if (!moved) save() // the same page under a new address (another tab of it): you're still where you were
-    el.addEventListener('scroll', save, { passive: true })
-    return () => {
-      stop()
-      el.removeEventListener('scroll', save)
-    }
-  }, [location.key, location.pathname, arrivedBy])
+  useAddress()
+  useRecents()
+  useScrollKept(main) // (A page scrolls `main`, never a box of its own.)
 
   // The number keys jump to the rail's pages, in its order. Not while you type (a digit is text), and
   // not with ⌘K or another dialog open: its own keys come first.
@@ -116,14 +73,14 @@ export function Layout() {
       <SubjectKeeper />
       {/* The top frame: the wordmark and where you are, then search and the time. */}
       <header className="top-frame relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg px-6">
-        {/* The wordmark, the subject you're in (each its own space: the switcher), then the page. */}
+        {/* The wordmark, the subject you're in (each its own space: the switcher), then the way to this page. */}
         <div className="flex min-w-0 items-center gap-2">
           <NavLink to="/" className="font-display text-sm font-semibold whitespace-nowrap max-sm:hidden">
             Personal Tutor
           </NavLink>
           <span className="text-faint max-sm:hidden" aria-hidden>/</span>
           <SubjectSwitcher />
-          {page && <span className="eyebrow truncate text-faint max-sm:hidden">/ {page.label}</span>}
+          <Trail />
         </div>
         <div className="flex items-center gap-2">
           <Link to="/guide" className={HUD_BUTTON}>

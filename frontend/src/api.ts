@@ -1064,6 +1064,8 @@ export type TopicDetail = {
   summary: string
   track_id: string; maths?: boolean
   track: string
+  /** Its place in its track, and the topics either side of it, in the Map's order. */
+  in_track: { nth: number; of: number; previous: { id: string; name: string } | null; next: { id: string; name: string } | null }
   key_concepts: string[]
   /** The level being learned next: the key concepts right so far, of how many it asks for (`ideas`), and what else
    * it needs (null: its own rules). */

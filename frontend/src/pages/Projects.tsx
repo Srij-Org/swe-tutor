@@ -4,6 +4,8 @@ import { Archive, BookMarked, Check, ChevronRight, Circle, Code2, FolderKanban, 
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Milestone, type PathProject, type Progression, type Project } from '../api'
+import { useKept } from '../kept'
+import { Fold } from '../components/Fold'
 import { Markdown } from '../components/Markdown'
 import { ReviewLessons } from '../components/LessonSuggestions'
 import { WriteItDown } from '../components/projects/WriteItDown'
@@ -268,7 +270,7 @@ function ActiveProject({ p, onStatus }: { p: Project; onStatus: (s: string) => v
 
 function MilestoneCard({ m, index, defaultRepo, asked }: { m: Milestone; index: number; defaultRepo: string; asked: string[] }) {
   const qc = useQueryClient()
-  const [open, setOpen] = useState(m.status !== 'done' && !m.review.summary)
+  const [open, setOpen] = useKept(`milestone ${m.id}`, m.status !== 'done' && !m.review.summary)
   const [repo, setRepo] = useState(defaultRepo || '~/code/')
   const [notes, setNotes] = useState(m.notes)
   const review = useMutation({
@@ -452,7 +454,7 @@ function CodeLadder() {
   return (
     // Background, not something to act on: below your projects, and folded until you want it.
     <Card className="mt-10">
-      <details className="group">
+      <Fold name="harder" className="group">
       <summary className="flex cursor-pointer list-none items-start gap-3">
         <SectionHeader
           className="flex-1"
@@ -476,7 +478,7 @@ function CodeLadder() {
           </li>
         ))}
       </ol>
-      <details className="mt-5 text-sm">
+      <Fold name="how" className="mt-5 text-sm">
         <summary className="cursor-pointer font-medium">How projects work</summary>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted">
           <li>
@@ -498,8 +500,8 @@ function CodeLadder() {
           </li>
           <li>One project at a time. Want something off the path? Propose projects designs three around your frontier.</li>
         </ul>
-      </details>
-      </details>
+      </Fold>
+      </Fold>
     </Card>
   )
 }

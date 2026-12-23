@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { api, errorText, type LearnerNote } from '../../api'
 import { INLINE, Markdown } from '../Markdown'
 import { MathTextarea } from '../math/MathTextarea'
+import { Fold } from '../Fold'
 import { island } from '../Island'
 import { Button, LEVEL_NAMES, Tip } from '../ui'
 
@@ -131,10 +132,10 @@ export function NoteCard({ note: initial, topic, editable = true }: { note: Lear
         )}
       </div>
       {note.question && (
-        <details className="text-xs text-muted">
+        <Fold name={`question ${note.id}`} className="text-xs text-muted">
           <summary className="cursor-pointer">The question it came from</summary>
           <div className="mt-1"><Markdown className="prose-sm!">{note.question}</Markdown></div>
-        </details>
+        </Fold>
       )}
     </div>
   )

@@ -83,6 +83,19 @@ def test_graph_and_topic(client):
     assert d["obsidian_uri"].startswith("obsidian://open?vault=SWE%20Brain")
 
 
+def test_topic_pages_walk_a_track_in_the_maps_order(client):
+    topics = [t for t in client.get("/api/graph").json()["topics"] if t["track_id"] == "databases"]
+    order = [t["id"] for t in sorted(topics, key=lambda t: t["order"])]
+    walked, at, before = [], order[0], None
+    while at:
+        page = client.get(f"/api/topics/{at}").json()["in_track"]
+        walked.append(at)
+        assert (page["nth"], page["of"]) == (len(walked), len(order))
+        assert (page["previous"] or {}).get("id") == before
+        before, at = at, (page["next"] or {}).get("id")
+    assert walked == order
+
+
 def test_the_graph_opens_on_the_topics_today_lists(client):
     """/api/frontier is what the Map's graph opens on: Today's own list in its order (a goal moves up both),
     then the rest of what's ready."""

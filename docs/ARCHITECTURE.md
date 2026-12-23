@@ -559,8 +559,9 @@ in `api.ts`.
     Green, amber and red mean status only (right or at target, in progress, wrong) and
     sit off the ramp; there are no per-page hues (`Tone` is the accent, a quiet grey or a status),
     and `--faint` text is at least 4.5:1 on the page in both themes. Type: Unbounded for titles and big numbers, Geist for UI, Geist Mono for code and
-    for lowercase instrument labels (`eyebrow`, `Telemetry`); below Tailwind's `text-xs` the scale is
-    `text-micro` / `text-label` / `text-compact` (10/11/13 px), never `text-[Npx]`. The heat ramp on
+    for lowercase instrument labels (`eyebrow`, `Telemetry`). Text you read is 12 px or more
+    (`text-label` for instrument labels, `text-xs`, `text-compact` at 13 px; never `text-[Npx]`);
+    `text-micro` (10 px) and a chart's axis ticks are for marks and key labels only. The heat ramp on
     bars (`HEAT_RAMP`) ends at `--heat-4`, orange. Colours live in `index.css` as variables; only
     Monaco's themes, the brain's three.js palette and the logo keep hex (`tests/test_frontend_ratchets.py`
     holds those counts, hover-only `title=` hints and arbitrary px to ceilings that may only fall).
@@ -568,12 +569,13 @@ in `api.ts`.
     with a summary in words (`ChartBox`) and its numbers under "Show as a table" (`DataTable`), hints
     a mouse would hover are `Tip`s (focusable, closed with Esc, never `title=`), two-step actions have
     no time limit (Esc disarms) and say they're armed, and the Map offers its regions as a menu where
-    the list folds away. Page tests run axe-core (`src/test/axe.ts`) on what jsdom can judge. A top frame (wordmark, where you are,
+    the list folds away. Page tests run axe-core (`src/test/axe.ts`) on what jsdom can judge. A top frame (wordmark, the trail to where you are,
     ⌘K, the time) and a slim **rail** (`components/Rail.tsx` drawing `nav.ts` `NAV`: Today, Map,
     Practice, Progress, Interviews, Plan, Settings; icons only below `lg`, at every width) carry
     navigation: hidden navigation is found far less often (NN/g). The rail is the only list of pages
     (keys 1-7 jump to them, in `Layout`); ⌘K searches those, the tabs inside them (`nav.ts`
-    `TAB_PAGES`) and topics. Each thing lives in one place: Library, LeetCode, Projects, Codebases and
+    `TAB_PAGES`) and topics, and starts with the last few places you were (`recents.ts`: kept on the
+    device, each subject's its own). Each thing lives in one place: Library, LeetCode, Projects, Codebases and
     Labs are tabs of **Practice** (`/practice/:tab`), **Interviews** has Applications
     (`/interviews`; Add application is a `Dialog`), Practice (`/interviews/practice`: ladder, mock
     interview, My questions) and CV and scope (`/interviews/cv`), Stats is Progress's *Memory and calibration* tab
@@ -625,15 +627,19 @@ in `api.ts`.
       (`useAnswerKeys`), trying an answer without sending it (`useRun`, `Ran`: the last result stays
       up, marked once the answer has changed since) and the model answer (`ModelAnswer`: laid out as
       code for the kinds whose answer is code).
-    - **Navigation** (`Layout.tsx`, `title.ts`, `transitions.ts`): a new page opens at its top and
-      takes the keyboard, Back and Forward return to where you were, the tab is titled by the page
-      (or by what it's about: `useTitle`), and `Loading` takes the shape of what's loading. Of two
+    - **Where you are** is one list, `nav.ts` `PLACES`: a line for each page, with the pages it's under.
+      The header's trail (`Trail.tsx`: Map / Databases / Indexes), the tab's title, the light on the rail
+      and on the phone's tabs, and ⌘K's recent places all go by it (`title.ts`). A page about one thing
+      adds its name with `useTitle`, and the step before it if that isn't in the address (a topic's track).
+    - **Navigation** (`Layout.tsx`, `kept.ts`, `transitions.ts`): a new page opens at its top and
+      takes the keyboard, Back and Forward return to where you were (`useScrollKept`, on the phone too),
+      and `Loading` takes the shape of what's loading. Of two
       clicks close together, the later one wins. A page rises in (`PageIn`), unless you came to it from
       the keyboard; it's plain CSS and not a View Transition, which takes no clicks while it's captured.
       A page scrolls in `main`, never in a box of its own
       (a panel beside it is `sticky`): that is whose place is remembered and what Page Down moves. A
       tab within a page is in its address (`?tab=`), so Back comes back to it; what you'd typed, ticked
-      or opened there is kept with that place in the history (`useKept`, `kept.ts`).
+      or opened there is kept with that place in the history (`useKept`; a fold is a `Fold`).
     - **Code that comes later** (the editor, the brain) may not come. Drawn inside `OnDemand`, only
       that part says so, with Reload, and what you typed round it stays; without the brain's, the Map
       shows the Graph and a Try again.
@@ -1260,5 +1266,6 @@ move); sessions from before it count activity, with gaps over 15 minutes counted
 - A new question kind: `generate.kinds_for` (which tracks and levels get it), a grader in
   `llm/grade.py`, its rules in `prompts.ITEM_RULES`, and `labels.kindLabel` plus a step test in
   the frontend.
-- A new page: a file in `frontend/src/pages/`, its route in `main.tsx`, an entry in
-  `components/nav.ts` if it belongs in the rail (or `TAB_PAGES` for a tab, so ⌘K finds it), and a page test beside it.
+- A new page: a file in `frontend/src/pages/`, its route in `main.tsx`, its place in `components/nav.ts`
+  (`NAV` if it belongs in the rail, `TAB_PAGES` for a tab, so ⌘K finds it, else a line in `PLACES`), and a page
+  test beside it.

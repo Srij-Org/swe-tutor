@@ -5,6 +5,7 @@
 
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
+import { Fold } from './Fold'
 
 const MONO = "'Geist Mono Variable', ui-monospace, monospace"
 
@@ -108,7 +109,7 @@ export function ChartBox({ summary, className, children }: { summary: string; cl
 export function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   if (!rows.length) return null
   return (
-    <details className="mt-3 text-sm">
+    <Fold name={`table ${caption}`} className="mt-3 text-sm">
       <summary className="cursor-pointer text-xs text-muted">Show as a table</summary>
       <table className="mt-2 w-full text-left">
         <caption className="sr-only">{caption}</caption>
@@ -123,6 +124,6 @@ export function DataTable({ caption, head, rows }: { caption: string; head: stri
           ))}
         </tbody>
       </table>
-    </details>
+    </Fold>
   )
 }

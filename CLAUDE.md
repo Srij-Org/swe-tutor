@@ -242,8 +242,10 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Overlays use `Dialog` (`components/ui.tsx`), menus close with `useDismiss`; a page's shortcuts are `usePageKeys` (never
   a `keydown` listener added on each render: it misses presses) with `typing()`/`acting()`; radio groups use
   `onRadioArrows`/`radioStop`, and a search field with results under it `useResults` (all `focus.ts`).
+- Where a page is in the app is one list, `components/nav.ts` `PLACES` (a new page needs a line): the header's trail,
+  the tab's title, the rail and ⌘K's recent places go by it. A page about one thing adds its name with `useTitle`.
 - Where you are on a page is in its address (a tab; the Map's view, track and topic); what you'd typed, ticked or
-  opened there is `useKept` (`kept.ts`), so Back finds it.
+  opened there is `useKept` (`kept.ts`; a fold is a `Fold`), so Back finds it.
 - A page scrolls in `main` (a panel beside it is `sticky`): one with a scroller of its own loses your place on Back
   and ignores Page Down. A part whose code is loaded when it's shown (`lazy`) goes inside `OnDemand`.
 - A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count.
@@ -256,8 +258,9 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Counts go through `plural()` (`text.ts`), today's date through `localDay()` (never `toISOString`), question kinds through `kindLabel()` (`labels.ts`; every
   `ItemKind` needs a label, `tests/test_frontend_mirrors.py`).
 - Tones are `accent | muted | good | warn | bad` only: green, amber and red mean status.
-- Hints are `Tip`s, not `title=`; small text is `text-micro`/`text-label`/`text-compact`; colours are CSS
-  variables (`tests/test_frontend_ratchets.py`). A new page's test calls `expectAccessible()` (`src/test/axe.ts`).
+- Hints are `Tip`s, not `title=`; text you read is 12 px or more (`text-label`, `text-xs`, `text-compact`; `text-micro`
+  is for tick marks and key labels); colours are CSS variables (`tests/test_frontend_ratchets.py`). A new page's test
+  calls `expectAccessible()` (`src/test/axe.ts`).
 
 ## Installer (START-HERE.md, `scripts/install.sh`)
 

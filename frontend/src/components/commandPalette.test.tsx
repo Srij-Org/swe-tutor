@@ -1,7 +1,7 @@
 // Cmd K as the keyboard and a screen reader meet it: one search box, its results read out as you move, and one
 // session started however often you press Enter.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -84,6 +84,39 @@ describe('the results', () => {
     show()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(await screen.findByText('The page')).toBeTruthy()
+  })
+})
+
+describe('your recent places', () => {
+  const place = (at: string, name: string, under = '') => ({ at, name, under })
+  const recent = async () => within(await screen.findByRole('group', { name: 'Recent' })).getAllByRole('option').map((o) => o.textContent)
+
+  it('come first, the latest at the top, but for ones that are gone; typing searches everything instead', async () => {
+    localStorage.setItem('tutor.recent:', JSON.stringify([
+      place('/', 'Today'), // the page you're on
+      place('/topic/db-joins', 'Joins', 'Map / Databases'),
+      place('/topic/db-gone', 'A topic since removed', 'Map / Databases'),
+      place('/codebases/tinyshop?tab=learn', 'Tinyshop', 'Practice / Codebases'),
+    ]))
+    const search = show()
+    await screen.findByRole('option', { name: /Indexes/ })
+    expect(await recent()).toEqual(['JoinsMap / Databases', 'TinyshopPractice / Codebases'])
+    expect(marked(search).textContent).toContain('Joins')
+    await expectAccessible()
+    fireEvent.change(search, { target: { value: 'joi' } })
+    expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull()
+    expect(marked(search).textContent).toContain('Joins')
+    fireEvent.change(search, { target: { value: '' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(await screen.findByText('Topic page')).toBeTruthy()
+  })
+
+  it('leave room for what comes after them: a few, then your actions, the pages and topics ready to learn', async () => {
+    localStorage.setItem('tutor.recent:', JSON.stringify(Array.from({ length: 12 }, (_, i) => place(`/interviews/${i}`, `Company ${i}`, 'Interviews'))))
+    show()
+    await screen.findByRole('group', { name: 'Ready to learn now' })
+    expect(await recent()).toHaveLength(5)
+    expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Recent', 'Actions', 'Pages', 'Ready to learn now'])
   })
 })
 

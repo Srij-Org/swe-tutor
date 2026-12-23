@@ -190,6 +190,19 @@ describe('moving between pages', () => {
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan'))
   })
 
+  it('starts ⌘K with the last places you were, so Enter goes back to the one before', async () => {
+    show('/map?view=graph')
+    fireEvent.keyDown(window, { key: '1' }) // Today is always a press away: never listed
+    await screen.findByText('Today page')
+    fireEvent.keyDown(window, { key: '6' })
+    await screen.findByTestId('where')
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    const recent = screen.getByRole('group', { name: 'Recent' })
+    expect(within(recent).getAllByRole('option').map((o) => o.textContent)).toEqual(['Map']) // not Plan: you're on it
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/map?view=graph'))
+  })
+
   it('returns to where you were on a page, even if you had only changed its tab since scrolling', () => {
     function Back() {
       const navigate = useNavigate()
@@ -215,6 +228,38 @@ describe('moving between pages', () => {
     expect(page.scrollTop).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(page.scrollTop).toBe(300)
+  })
+
+  it('returns to where you were from a session, which has the window to itself, and when Back only changes the query', () => {
+    const Go = ({ to, name }: { to: string | number; name: string }) => {
+      const navigate = useNavigate()
+      return <button onClick={() => navigate(to as string)}>{name}</button>
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/topic/a']}>
+          <Routes>
+            <Route path="/session/:id" element={<Go to={-1} name="Leave it" />} />
+            <Route element={<Layout />}>
+              <Route path="/topic/:id" element={<><Go to="/session/1" name="Study" /><Go to="?part=2" name="Part 2" /><Go to={-1} name="Back" /></>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const scrollTo = (top: number) => {
+      screen.getByRole('main').scrollTop = top
+      fireEvent.scroll(screen.getByRole('main'))
+    }
+    scrollTo(300)
+    fireEvent.click(screen.getByRole('button', { name: 'Study' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Leave it' }))
+    expect(screen.getByRole('main').scrollTop).toBe(300)
+    fireEvent.click(screen.getByRole('button', { name: 'Part 2' }))
+    expect(screen.getByRole('main').scrollTop).toBe(300) // the same page: you're where you were
+    scrollTo(700)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('main').scrollTop).toBe(300)
   })
 
   it('gives the page the keys that scroll it when nothing has the keyboard yet', () => {

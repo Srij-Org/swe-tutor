@@ -32,7 +32,7 @@ export function LevelCountdown({ progress }: { progress?: LevelProgress | null }
   const total = progress.learned ? 0 : Math.min(progress.streak + progress.needed, 3)
   return (
     <Tip text={progress.level === 5 ? L5_RULE : RULE}>
-      <span className={clsx('inline-flex items-center gap-1.5 text-micro', progress.learned ? 'text-good' : 'text-muted')}>
+      <span className={clsx('inline-flex items-center gap-1.5 text-xs', progress.learned ? 'text-good' : 'text-muted')}>
         <span className="sr-only">Level {progress.level}: </span>
         {total > 0 && (
           <span aria-hidden="true" className="inline-flex gap-0.5" data-testid="countdown-pips">

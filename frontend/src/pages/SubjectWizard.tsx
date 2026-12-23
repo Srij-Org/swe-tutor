@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type DraftDepth, type DraftEstimate, type SubjectDraft } from '../api'
 import { ARMED, ArmedNote, Button, Card, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, SectionHeader, Segmented, useTwoStep } from '../components/ui'
 import { plural } from '../text'
+import { useTitle } from '../title'
 
 /** How deep each size goes, in words a newcomer can choose from. */
 const DEPTHS: { value: DraftDepth; label: string; note: string }[] = [
@@ -133,6 +134,7 @@ function DraftView({ slug }: { slug: string }) {
     queryFn: () => api.get<SubjectDraft>(`/subjects/drafts/${slug}`),
     refetchInterval: (q) => (q.state.data?.state === 'writing' ? 3000 : false),
   })
+  useTitle(draft.data && (draft.data.subject?.name ?? `Drafting ${draft.data.request.what}`))
   const [name, setName] = useState<string | null>(null)
   const set = (d: SubjectDraft) => qc.setQueryData(['subject-draft', slug], d)
   const change = useMutation({

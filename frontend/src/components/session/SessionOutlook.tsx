@@ -51,7 +51,7 @@ export function SessionOutlook({ outlook, custom }: { outlook?: OutlookBlock[]; 
   if (!outlook) return null
   const [first, second] = outlook
   return (
-    <div className="mt-0.5 flex items-center gap-2 text-micro text-muted">
+    <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
       <span className="min-w-0 truncate">
         {first ? (
           <>
@@ -150,7 +150,7 @@ function PlanDialog({ outlook, custom, onClose }: { outlook: OutlookBlock[]; cus
               {b.minutes > 0 && (
                 <div className="shrink-0 pt-0.5 text-right tabular-nums">
                   <p className="text-compact text-text">~{duration(b.minutes)}</p>
-                  <p className="text-micro text-muted">{duration(elapsed)} in</p>
+                  <p className="text-xs text-muted">{duration(elapsed)} in</p>
                 </div>
               )}
             </li>
