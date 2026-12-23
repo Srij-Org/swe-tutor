@@ -222,11 +222,13 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 ## The ember brain (`engine/brain.py` heat, `frontend/src/brain/`)
 
 - three.js loads only where `webglAvailable()` (never in jsdom), so tests see the still fallback.
-  Geometry is pure (`brain/layout.ts`, `cortex.ts`, `fibres.ts`) and tested on its own.
+  Geometry is pure (`brain/layout.ts`, `folds.ts`, `cortex.ts`, `fibres.ts`) and tested on its own.
 - Pages drive it through `brain/stage.ts`; import `brain/scene` only dynamically (it pulls in
   three.js). A page test mocks `useBrainDrawable` to see its 3D view.
-- Ember draws it Molten (`crust.ts`), Ash draws Instrument dust. The owner chose "dimmer": light
-  stays red and orange (never yellow), nothing blooms, overlapping light takes the brightest
+- What shows and what a click finds are one rule (`brain/marks.ts`): topics on the far side wait until the
+  brain is turned, ones not started until their region is pointed at (`scene.reveal`) or a line reaches them.
+- Ember draws it Molten (`crust.ts`), in the obsidian the owner picked; Ash draws Instrument dust. The owner
+  chose "dimmer": light stays red and orange (never yellow), nothing blooms, overlapping light takes the brightest
   (`MaxEquation`). Charts follow it (`charts.rampAt`, `--lvl-*` stop at orange; topic marks keep the
   full ramp). Check looks in `frontend/lab.html` (dev server, no API calls).
 

@@ -25,10 +25,22 @@ describe('Today’s callouts', () => {
 
   it('points at the hottest region, the one most due elsewhere, and what comes next', () => {
     expect(pickCallouts(b, { frontier: [next('ds3')] })).toEqual([
-      { kind: 'hot', track: 'python', label: 'PYTHON', detail: 'hottest · 2/2 lit' },
-      { kind: 'cooling', track: 'dsa', label: 'DSA', detail: 'cooling · 2 topics due' },
-      { kind: 'next', topic: 'ds3', label: 'Next ds3', detail: 'next · ready to start' },
+      { kind: 'hot', topics: ['py1', 'py2'], label: 'PYTHON', detail: 'hottest · 2/2 lit' },
+      { kind: 'cooling', topics: ['ds1', 'ds2'], label: 'DSA', detail: 'cooling · 2 topics due' },
+      { kind: 'next', topics: ['ds3'], label: 'Next ds3', detail: 'next · ready to start' },
     ])
+  })
+
+  it('points at the hottest topics of the hottest region, and the most faded of those due', () => {
+    const [hot, cooling] = pickCallouts(
+      brain([
+        topic('py-cold', 'python', 0, 0), topic('py-warm', 'python', 0.6, 2), topic('py-hot', 'python', 0.9, 4),
+        topic('ds-fresh', 'dsa', 0.4, 2), { ...topic('ds-due', 'dsa', 0.3, 2, true), recall: 0.8 }, { ...topic('ds-faded', 'dsa', 0.2, 2, true), recall: 0.5 },
+      ]),
+      undefined,
+    )
+    expect(hot.topics).toEqual(['py-hot', 'py-warm'])
+    expect(cooling.topics).toEqual(['ds-faded', 'ds-due'])
   })
 
   it('says which level comes next on a topic already begun', () => {
@@ -46,7 +58,7 @@ describe('Today’s callouts', () => {
   it('counts a shared region’s topics (a codebase) with the track whose lobe it shares', () => {
     const shared = brain([topic('cb', 'codebase', 0.2, 1), topic('r1', 'repo-shop', 0.9, 4), topic('r2', 'repo-shop', 0.9, 4)])
     const [hot] = pickCallouts(shared, undefined)
-    expect(hot).toMatchObject({ track: 'codebase', detail: 'hottest · 3/3 lit' })
+    expect(hot).toMatchObject({ label: 'CODEBASE', topics: ['r1', 'r2', 'cb'], detail: 'hottest · 3/3 lit' })
   })
 })
 

@@ -7,17 +7,15 @@ async function reloadsOnTheWayToTheMap(page: Page) {
   await page.goto('/plan')
   await known
   const before = await page.evaluateHandle(() => document)
-  await page.getByRole('link', { name: 'Map', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Map', exact: true }).click() // (Plan links to it too)
   await expect(page).toHaveURL(/\/map$/)
   return before.evaluate((d) => d !== document).catch(() => true) // gone with its page
 }
 
 test('changing page loads the app again only once a newer build is being served', async ({ page }) => {
   expect(await reloadsOnTheWayToTheMap(page)).toBe(false)
-  await page.route('**/api/status', async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { ...(await response.json()), build: '/assets/index-newer.js' } })
-  })
+  const status = await (await page.request.get('/api/status')).json() // (once, so no answer is still being read as the test ends)
+  await page.route('**/api/status', (route) => route.fulfill({ json: { ...status, build: '/assets/index-newer.js' } }))
   expect(await reloadsOnTheWayToTheMap(page)).toBe(true)
 })
 

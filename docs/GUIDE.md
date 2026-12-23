@@ -334,7 +334,7 @@ Work problems on paper first, then type the answer: a number, an expression or y
 
 ### The Map and the brain
 
-The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn; T switches to a flat graph. Click a topic to see what you need before you can start it.
+The Map shows every topic in the subject you’re in and what it needs. Regions light up as you learn. Point at a region to see its topics you haven’t started, and at a topic to see what it needs and what it opens up; click it to see what’s missing before you can start it. T switches to a flat graph.
 
 *Why it works:* Seeing how ideas build on one another helps you know why you’re learning something now, and what it opens next.
 

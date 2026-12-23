@@ -162,7 +162,7 @@ h1 { margin: 0; font-size: 34px; }
 
 /* Map. */
 body:not([data-view='map']) .maponly { display: none; }
-body[data-view='map'] #today { opacity: 0; pointer-events: none; }
+body:is([data-view='map'], [data-view='corner']) #today { opacity: 0; pointer-events: none; }
 body[data-view='map'] #today > * { pointer-events: none; }
 .maphint { position: fixed; left: 32px; bottom: 28px; z-index: 6; color: var(--faint); }
 .maptitle { position: fixed; left: 32px; top: 84px; z-index: 6; }
@@ -232,3 +232,11 @@ body.menu-open .menu { opacity: 1; pointer-events: auto; }
 .lab .seg button.on { color: var(--text); border-color: var(--accent); }
 .lab .fold { color: var(--faint); font-family: var(--font-mono); text-align: right; }
 .lab.min > :not(.fold) { display: none; }
+/* In a narrow window, the few that matter in a strip along the bottom, clear of the brain. */
+@media (max-width: 1300px) {
+  .lab { left: 16px; width: auto; grid-template-columns: auto 1fr; align-items: center; column-gap: 16px; }
+  .lab .fold { grid-column: 1 / -1; }
+  .lab .more { display: none; }
+  .maphint { top: 128px; bottom: auto; }
+  body[data-view='corner'] .lab { top: 80px; bottom: auto; }
+}

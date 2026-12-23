@@ -652,30 +652,36 @@ in `api.ts`.
     proportions, about 167 × 140 × 93 mm: an egg from above, widest over the parietal lobes; temporal
     lobes hanging beneath the lateral fissure; the hemispheres parted only by a narrow longitudinal
     fissure, not two separate shapes. In Ember it is drawn **Molten** (`brain/crust.ts`): the cortex as
-    a solid surface (`brain/cortex.ts`, a cube-sphere mesh of about 200k vertices, built once in about
-    70 ms) whose folds are the zero contours of `layout.gyri`, raised as pillows that meet in creases.
-    The rock is dark and lit so each fold reads as a lump; the creases glow where you know the topics
-    beneath, read per pixel from a 96 × 48 map of heat over every direction (`cortex.heatField` /
-    `fillHeat`, about 0.4 ms to refill), wider and hotter with what you know, dimmer and narrower round
-    what is due for review. Light is rationed (most of the rock stays dark), toned as one colour and
-    capped at orange, so it never goes yellow; anything that overlaps (flames, fibres, sparks) takes
-    the brightest rather than adding up. Small flames stand on the hottest seams (instanced quads at
-    crease points); every prerequisite is a faint fibre (`brain/fibres.ts`) with pulses leaving known
-    topics; a few out-of-focus embers drift round it and a faint haze sits behind it. A graduated ring
-    (a tick every 5°) circles under it in every look. On Today, three callouts (`brain/callouts.ts`:
-    the hottest region, the one with most due for review, the next frontier topic) stand on a line
-    under the brain with leaders up to their places. The boot keeps step with its checklist through
-    `framing.BOOT_AT` (crust forms with *cortex*, fibres draw in with *wiring*, seams light with
+    a solid surface of obsidian (`brain/cortex.ts`, a cube-sphere mesh of about 137k vertices, built
+    once). Its folds (`brain/folds.ts`) are waves of one length laid over it, bent to agree with their
+    neighbours and lined up with the great furrows, as a real brain's are; a crease is where a wave
+    crosses zero. Each pixel works out its own slope and how far it is from the crease, so folds and
+    seams stay crisp at any size. The surface is near-black, wine red down in the creases, under three
+    lights that stay put as the brain turns: one above and to the left, a strip overhead that draws a
+    thin highlight along each fold, and embers behind it that catch its edge. The creases glow where
+    you know the topics beneath, read per pixel from a 96 × 48 map of heat over every direction
+    (`cortex.heatField` / `fillHeat`, about 1 ms to refill), wider and hotter with what you know, dimmer
+    and narrower round what is due for review. Light is rationed (most of the surface stays dark), toned
+    as one colour and capped at orange, so it never goes yellow; anything that overlaps (flames, sparks)
+    takes the brightest rather than adding up. Small flames stand on the hottest seams (instanced quads
+    at crease points); a few out-of-focus embers drift round it and a faint haze sits behind it.
+    On Today, three callouts (`brain/callouts.ts`: the hottest region, the one with most due for review,
+    the next frontier topic) stand on a line under the brain, each with a leader up to a topic: the best
+    in clear view (`marks.leadTo`), or, when the brain hides them all, a dashed one that stops at the
+    brain's edge. The boot keeps step with its checklist through
+    `framing.BOOT_AT` (crust forms with *cortex*, seams light with
     *recall*); idle, the side view sways slowly and eases still before the 20 s stop; at a session's
     end a ripple runs out along the seams from each topic learned. In Ash it keeps
     the **Instrument** look: pin-point
     dust over the surface, left out of the great fissures so they read as dark lines, and brightest
-    where it turns away so the edge shows without an outline. Either way, each topic is a mark on a small cut-out of
-    the background (a disc in its heat ringed by its depth, a segment per level of its target lit to
-    the level reached; an open ring when ready to start; a dim dot when not started). Topics show
-    through the surface, the nearer covering the farther, and those on the far side of the brain are
-    just their disc, fainter. The phone's still sketch (`BrainSketch`) uses the same marks. Its heat is
-    depth times recall:
+    where it turns away so the edge shows without an outline. Either way, each topic is a mark on the
+    surface, on a small cut-out of the background (a disc in its heat ringed by its depth, a segment per
+    level of its target lit to the level reached; an open ring when ready to start; a dim dot when not
+    started), shrinking with the brain to a speck in a corner. The brain is solid: what is on its far
+    side shows when you turn it round, and what isn't started only in the region you point at or pick, or
+    where a line leads. The shader draws by the rules in `brain/marks.ts` and a click finds a topic by the
+    same ones, so it never picks one you can't see. The phone's still sketch (`BrainSketch`) uses the same
+    marks. Its heat is depth times recall:
     `(0.3 + 0.7·edge/5) × mean FSRS retrievability of the levels it's lit by`, so it cools as its
     reviews fall due and lights again after one; started but unmastered is kindling (0.12),
     unstarted is ash. A topic's place comes from its id alone, then a gentle push apart within its
@@ -691,9 +697,10 @@ in `api.ts`.
     camera moves, a still frame after 20 s idle, nothing while hidden. Settings → *Sound* adds a
     quiet crackle on Today (WebAudio, no files).
     The Map holds the brain (`brain/stage.ts`: `claimBrain`), so it turns whole under the pointer
-    (main lets the pointer through while it's held). A click, or `/` to find one, flies to a
-    topic: its prerequisite chain and what it unlocks next pulse as filaments, the rest dims, and
-    a card (the 2D graph's `TopicDetails`, plus recall) docks on the right with a leader to its
+    (main lets the pointer through while it's held). Pointing at a topic draws its lines
+    (`brain/fibres.ts`): what it needs and what it unlocks next, each pulled tight over the surface like
+    a thread, with pulses running along it. A click, or `/` to find one, keeps them, flies to the topic
+    and dims the rest, and a card (the 2D graph's `TopicDetails`, plus recall) docks on the right with a leader to its
     mark, while the brain slides into the part of the window left clear, as near as lets the
     whole chain show there. Regions (tracks, also
     from `?track=`) fly to their lobe and list its topics; T switches to the flat ELK graph,

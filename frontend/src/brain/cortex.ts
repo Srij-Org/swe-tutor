@@ -1,31 +1,18 @@
-// The cortex as a solid surface, for the brain's fire looks (crust.ts): the cerebrum with its folds
-// raised as pillows that meet in creases, and where the learner's heat falls on it. The creases are
-// where `gyri()` crosses zero, so they follow the folds the rest of the brain already has. Pure (no
-// three.js), so it is tested on its own.
-import { BRAIN_CENTRE, cerebrum, fissures, gyri, type Vec3 } from './layout'
+// The cortex as a solid surface (crust.ts draws it): the cerebrum with its folds (folds.ts) raised as
+// rounded ridges that meet in creases, and where the learner's heat falls on it. Pure (no three.js), so
+// it is tested on its own.
+import { foldFace } from './folds'
+import { BRAIN_CENTRE, cerebrum, fissures, type Vec3 } from './layout'
 
-/** `gyri()` in fold units: 0 along a crease, `PILLOW` and above on the flat top of a fold. */
-const FOLD_UNIT = 15
-/** Folds are flat on top from this fold value up. */
-export const PILLOW = 0.2
 /** How far a crease sits below the tops of the folds either side of it. */
-export const RELIEF = 0.0225
+export const RELIEF = 0.024
+/** How round a fold is across: 1 is an even arch; below it, fuller, with a tighter crease. */
+export const ARCH = 0.75
 /** One crease point in this many is kept as a place a flame can stand. */
 const SEAM_STEP = 3
 
-const smooth = (a: number, b: number, t: number) => {
-  const x = Math.min(1, Math.max(0, (t - a) / (b - a)))
-  return x * x * (3 - 2 * x)
-}
-
-/** The fold value in direction `u`. Each hemisphere has folds of its own; along the midline they
- * fade into one crease, so the two halves meet without a jump. */
-export function foldAt(u: Vec3): number {
-  return FOLD_UNIT * gyri(u, u[0] < 0 ? -1 : 1) * smooth(0, 0.03, Math.abs(u[0]))
-}
-
-/** How high a fold stands at fold value `f`: 0 in the crease, 1 on top. */
-export const pillow = (f: number) => smooth(0, PILLOW, Math.abs(f))
+/** How high a fold stands at fold value `f`: 0 in the crease, 1 along its top. */
+export const pillow = (f: number) => Math.min(1, Math.abs(f)) ** ARCH
 
 export type Cortex = {
   /** The surface, every crease pressed in (x, y, z per vertex). */
@@ -57,7 +44,7 @@ const FACES: [Vec3, Vec3, Vec3][] = [
 const MESHES = new Map<number, Cortex>()
 
 /** The cortex as a mesh of 6 (n + 1)^2 vertices. Built once for each `n`. */
-export function cortexMesh(n = 180): Cortex {
+export function cortexMesh(n = 150): Cortex {
   const known = MESHES.get(n)
   if (known) return known
   const C = BRAIN_CENTRE
@@ -73,7 +60,6 @@ export function cortexMesh(n = 180): Cortex {
   // are measured the same way as inside and the faces join without a seam.
   const M = n + 3
   const base = new Float64Array(M * M * 3) // the shape without its folds
-  const f = new Float64Array(M * M)
   const at = (i: number) => Math.tan((((i - 1) / n) * 2 - 1) * (Math.PI / 4))
   let crossings = 0
   let tri = 0
@@ -87,12 +73,10 @@ export function cortexMesh(n = 180): Cortex {
         const y = axis[1] + a * t1[1] + b * t2[1]
         const z = axis[2] + a * t1[2] + b * t2[2]
         const l = Math.hypot(x, y, z)
-        const u: Vec3 = [x / l, y / l, z / l]
-        const k = j * M + i
-        base.set(cerebrum(u, false), k * 3)
-        f[k] = foldAt(u)
+        base.set(cerebrum([x / l, y / l, z / l], false), (j * M + i) * 3)
       }
     }
+    const f = foldFace([axis, t1, t2], M, n, base)
     const nrm: Vec3 = [0, 0, 0]
     for (let j = 0; j <= n; j++)
       for (let i = 0; i <= n; i++) {

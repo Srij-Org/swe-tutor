@@ -97,28 +97,28 @@
 
     <aside class="lab" id="lab">
       <button class="fold" id="fold">lab controls · hide</button>
-      <span class="h">look</span>
-      <div class="seg" data-group="look">
+      <span class="h more">look</span>
+      <div class="seg more" data-group="look">
         <button data-v="instrument">instrument</button><button data-v="molten">molten</button>
       </div>
       <span class="h">layers</span>
       <div class="seg" data-group="layer">
-        <button data-v="licks">licks</button><button data-v="fibres">fibres</button><button data-v="depth">depth</button><button data-v="atmosphere">atmosphere</button>
+        <button data-v="licks">flames</button><button data-v="depth">depth</button><button data-v="atmosphere">atmosphere</button>
       </div>
-      <span class="mono" id="look-note" style="color: var(--faint)"></span>
+      <span class="mono more" id="look-note" style="color: var(--faint)"></span>
       <span class="h">learned <span id="learned-pct"></span></span>
       <input type="range" id="learned-level" min="0" max="100" step="1" />
       <span class="h">view</span>
       <div class="seg" data-group="view">
-        <button data-v="a" class="on">today A</button><button data-v="b">today B</button><button data-v="c">today C</button><button data-v="map">map</button><button data-v="complete">session end</button>
+        <button data-v="a" class="on">today A</button><button data-v="b">today B</button><button data-v="c">today C</button><button data-v="map">map</button><button data-v="corner">corner</button><button data-v="complete">session end</button>
       </div>
-      <span class="h">memory</span>
-      <div class="seg"><button id="weeks">let two weeks pass</button><button id="reviews">do the reviews</button></div>
-      <span class="h">motion</span>
-      <div class="seg"><button id="reboot">replay boot</button><button id="calm">fewer animations: off</button><span class="mono" id="render" style="color: var(--faint); align-self: center">live</span></div>
-      <span class="h">theme and cost</span>
-      <div class="seg"><button id="theme">theme: ember</button><button id="measure">measure a frame</button></div>
-      <span class="mono" id="cost" style="color: var(--faint)"></span>
+      <span class="h more">memory</span>
+      <div class="seg more"><button id="weeks">let two weeks pass</button><button id="reviews">do the reviews</button></div>
+      <span class="h more">motion</span>
+      <div class="seg more"><button id="reboot">replay boot</button><button id="calm">fewer animations: off</button><span class="mono" id="render" style="color: var(--faint); align-self: center">live</span></div>
+      <span class="h more">theme and cost</span>
+      <div class="seg more"><button id="theme">theme: ember</button><button id="measure">measure a frame</button></div>
+      <span class="mono more" id="cost" style="color: var(--faint)"></span>
     </aside>
 
     <script type="module" src="/lab/main.ts"></script>

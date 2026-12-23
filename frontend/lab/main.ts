@@ -1,13 +1,13 @@
 // Throwaway lab. The app's own renderer (src/brain/scene) on the real curriculum, with a made-up
 // learner and no server behind it, to compare the brain's looks: Instrument (the app today), Molten
-// (chosen), each layer on or off. Around it, the Today compositions, the map, the menu, the boot
-// checklist and the session-end ignite. Delete once the look is chosen.
+// (chosen), each layer on or off. Around it, the Today compositions, the map, the corner other pages keep it
+// in, the menu, the boot checklist and the session-end ignite.
 //
 // The address sets where it opens, so a state can be linked to:
-//   /lab.html?look=molten&layers=licks,fibres&learned=60&view=map&theme=ash&boot=0
+//   /lab.html?look=molten&layers=licks,depth&learned=60&view=map&theme=ash&boot=0
 
 import './lab.css'
-import { bootTimes } from '../src/brain/framing'
+import { ORBIT, bootTimes, framingFor } from '../src/brain/framing'
 import { place } from '../src/brain/layout'
 import { BrainScene, lobeAnchor, type Framing, type Look } from '../src/brain/scene'
 import data from './curriculum.json'
@@ -15,7 +15,7 @@ import { LEARNED, fakeLearner, heatOf, letTimePass, review, type Edge, type Topi
 
 const RAMP = ['#3a322e', '#5c1d10', '#a3290f', '#e8501c', '#ff8a2b', '#ffc56e', '#fff1dc']
 const SURFACES = ['instrument', 'molten'] as const
-const LAYERS = ['licks', 'fibres', 'depth', 'atmosphere'] as const
+const LAYERS = ['licks', 'depth', 'atmosphere'] as const
 
 const tracks = data.tracks as Track[]
 const topics = data.topics as Topic[]
@@ -36,7 +36,6 @@ const wanted = new Set((query.get('layers') ?? LAYERS.join(',')).split(','))
 const look: Look = {
   surface: SURFACES.find((s) => s === query.get('look')) ?? 'molten',
   licks: wanted.has('licks'),
-  fibres: wanted.has('fibres'),
   depth: wanted.has('depth'),
   atmosphere: wanted.has('atmosphere'),
 }
@@ -50,7 +49,8 @@ const FRAMES: Record<string, Framing> = {
   b: { mode: 'side', centreX: 0.35, distance: 4.4, tilt: 0 },
   c: { mode: 'side', centreX: 0.27, distance: 6.0, tilt: 0 },
   complete: { mode: 'side', centreX: 0.5, centreY: 0.38, distance: 5.2, tilt: 0 },
-  map: { mode: 'orbit', centreX: 0.5, distance: 5.2 },
+  map: ORBIT,
+  corner: framingFor('/plan', innerWidth).framing,
 }
 let view = query.get('view') ?? 'a'
 if (!(view in FRAMES)) view = 'a'
@@ -71,11 +71,13 @@ function make(): BrainScene {
 let scene = make()
 
 function rebuild() {
+  const from = scene.camera.position.clone()
   scene.dispose()
   scene = make()
   selected = null
   $('card').hidden = true
   scene.setFraming(FRAMES[view], false)
+  if (view === 'map') scene.camera.position.copy(from) // the same side of it, to compare
   showLook()
 }
 
@@ -180,7 +182,7 @@ let selected: string | null = null
 
 /** After every frame: keep the lobe labels and the map's card beside what they point at. */
 function follow() {
-  const showLabels = view === 'map' || view === 'c'
+  const showLabels = view === 'c' // (the app's Map has none)
   labels.style.display = showLabels ? '' : 'none'
   if (showLabels) {
     for (const el of labels.children as HTMLCollectionOf<HTMLElement>) {
@@ -190,7 +192,7 @@ function follow() {
       el.style.left = `${p.x}px`
       el.style.top = `${p.y}px`
       el.classList.toggle('back', !p.front)
-      el.classList.toggle('gone', !p.front && view !== 'map')
+      el.classList.toggle('gone', !p.front)
       const lit = topics.filter((x) => x.track === id && (states.get(x.id)?.edge ?? 0) > 0).length
       ;(el.querySelector('[data-lit]') as HTMLElement).textContent = String(lit)
     }
@@ -237,6 +239,7 @@ canvas.addEventListener('click', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const tip = $('tip')
   if (view !== 'map') return void (tip.hidden = true)
+  scene.reveal(e.buttons ? null : scene.regionAt(e.clientX, e.clientY))
   const id = scene.pick(e.clientX, e.clientY)
   canvas.style.cursor = id ? 'pointer' : 'grab'
   tip.hidden = !id || id === selected
@@ -260,6 +263,7 @@ function setView(v: string, animate = !calm) {
   closeMenu()
   view = v
   const today = v === 'a' || v === 'b' || v === 'c'
+  canvas.style.opacity = v === 'corner' ? String(framingFor('/plan', innerWidth).opacity) : ''
   body.dataset.view = today ? 'today' : v
   if (today) body.dataset.comp = v
   deselect()
@@ -388,7 +392,7 @@ function showLook() {
   document.querySelectorAll<HTMLButtonElement>('[data-group="look"] button').forEach((b) => b.classList.toggle('on', b.dataset.v === look.surface))
   document.querySelectorAll<HTMLButtonElement>('[data-group="layer"] button').forEach((b) => b.classList.toggle('on', look[b.dataset.v as (typeof LAYERS)[number]]))
   $('theme').textContent = `theme: ${ash ? 'ash' : 'ember'}`
-  $('look-note').textContent = ash ? 'Ash keeps the instrument look' : look.licks && look.surface === 'instrument' ? 'licks need a fire surface' : ''
+  $('look-note').textContent = ash ? 'Ash keeps the instrument look' : look.licks && look.surface === 'instrument' ? 'flames need a fire surface' : ''
   $('learned-pct').textContent = `${Math.round(learned * 100)}%`
 }
 

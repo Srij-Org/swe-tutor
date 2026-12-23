@@ -1,7 +1,7 @@
 // The brain's geometry: every topic sits in its own track's lobe, just under the surface, kept apart
 // from its neighbours, in the same place every time, and barely moved when a topic is added.
 import { describe, expect, it } from 'vitest'
-import { BRAIN_CENTRE, cerebrum, lobeOf, place, type BrainTopicRef, type Vec3 } from './layout'
+import { BRAIN_CENTRE, cerebrum, cerebrumNormal, lateralAt, lobeOf, place, struck, type BrainTopicRef, type Vec3 } from './layout'
 
 const tracks = Array.from({ length: 18 }, (_, i) => ({ id: `t${i}`, order: i }))
 const topics: BrainTopicRef[] = tracks.flatMap((t) => Array.from({ length: 12 }, (_, k) => ({ id: `${t.id}-topic-${k}`, track_id: t.id })))
@@ -61,6 +61,68 @@ describe('placing topics in the brain', () => {
     // Widest over the parietal lobes, behind the middle; narrower at the front.
     const half = (z: number) => at([Math.SQRT1_2, 0, z].map((v, _, a) => v / Math.hypot(...a)) as Vec3)[0]
     expect(half(-0.3)).toBeGreaterThan(half(0.6))
+  })
+})
+
+describe('the temporal lobes', () => {
+  const at = (u: Vec3) => cerebrum(u.map((v) => v / Math.hypot(...u)) as Vec3, false)
+  const lowest = (z: [number, number], side = 1) => {
+    let low = Infinity
+    for (let a = 0.2; a < 1.5; a += 0.02) for (let f = -1.4; f < 1.4; f += 0.02) {
+      const p = at([side * Math.cos(a), -Math.sin(a), f])
+      if (p[2] > z[0] && p[2] < z[1]) low = Math.min(low, p[1])
+    }
+    return low
+  }
+
+  it('hang below the rest at the sides, and rise slowly behind', () => {
+    const front = lowest([0.55, 0.75])
+    const lobe = lowest([-0.1, 0.3])
+    const behind = lowest([-0.55, -0.45])
+    expect(lobe).toBeLessThan(front - 0.2)
+    expect(behind).toBeGreaterThan(lobe + 0.05)
+    expect(behind).toBeLessThan(front - 0.1) // a slope up to the back, not a stalk
+    expect(lowest([-0.1, 0.3], -1)).toBeCloseTo(lobe, 5)
+  })
+
+  it('have the lateral fissure along their top, dipping round the front of them', () => {
+    expect(lateralAt(-0.2)).toBeGreaterThan(lateralAt(0.2))
+    expect(lateralAt(0.3) - lateralAt(0.5)).toBeGreaterThan(2 * (lateralAt(0) - lateralAt(0.2)))
+  })
+})
+
+describe('what you are pointing at', () => {
+  const b = place(tracks, topics, edges)
+  const eye: Vec3 = [3.6, 1.2, 1.9]
+  const toward = (p: Vec3): Vec3 => {
+    const w: Vec3 = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]]
+    return w.map((v) => v / Math.hypot(...w)) as Vec3
+  }
+
+  it('is the part of the brain in front, not what is behind it', () => {
+    let front = 0
+    for (const p of b.placed) {
+      const s = cerebrum(p.dir, false)
+      const n = cerebrumNormal(p.dir)
+      const w = toward(s)
+      const hit = struck(eye, w)!
+      expect(hit).not.toBeNull()
+      // Never farther off than the topic it was aimed at, and at the topic itself when that is what's in front.
+      const off = dist(eye, s) - dist(eye, cerebrum(hit, false))
+      expect(off).toBeGreaterThan(-0.03)
+      if (n[0] * w[0] + n[1] * w[1] + n[2] * w[2] > 0.2) expect(off).toBeGreaterThan(0) // it's round the back
+      else if (off < 0.03) {
+        expect(dist(hit, p.dir)).toBeLessThan(0.06)
+        front++
+      }
+    }
+    expect(front).toBeGreaterThan(60)
+  })
+
+  it('is nothing off the brain', () => {
+    expect(struck(eye, toward([0, 2.4, 0]))).toBeNull()
+    expect(struck(eye, [0, 1, 0])).toBeNull()
+    expect(struck(eye, [0.8, 0.3, 0.52])).toBeNull() // straight away from it
   })
 })
 

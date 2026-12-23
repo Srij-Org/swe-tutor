@@ -4,7 +4,7 @@
 // disc whose heat is its depth times your recall (GET /brain), so what you're forgetting cools, ringed
 // by how deep you've gone.
 //
-// three.js loads only where WebGL works, in either theme (molten rock on charcoal, or rust and
+// three.js loads only where WebGL works, in either theme (glowing obsidian on charcoal, or rust and
 // charcoal dust on paper in Ash); elsewhere (and in tests) a still warm glow stands in.
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
@@ -15,7 +15,7 @@ import { motionAllowed } from '../calm'
 import { crackle } from '../sound'
 import { BootSequence, bootLines } from './BootSequence'
 import { calloutSlots, pickCallouts, type Callout } from './callouts'
-import { BOOT, FORWARD, framingFor, WIDE } from './framing'
+import { BOOT, FORWARD, framingFor, sideEye, WIDE } from './framing'
 import { sharedRegion } from './regions'
 import type { BrainScene } from './scene'
 import { heatsOf, publishRetry, publishScene, useBrainClaim, useBrainDrawable, useLightTheme } from './stage'
@@ -34,6 +34,9 @@ export const bootsOn = (path: string) => path === '/'
 
 /** Each callout's colour, from the heat ramp: what's hot, what's cooling, what's next (the accent). */
 const CALLOUT_TONE: Record<Callout['kind'], string> = { hot: 'var(--heat-4)', cooling: 'var(--heat-2)', next: 'var(--accent)' }
+
+/** The ring at the end of a callout's line, round its topic's mark. */
+const RING = 12
 
 /** Lobe labels show while the pointer is over the brain on Today (the left of the window). */
 const overBrain = (x: number, y: number) => x < window.innerWidth * 0.6 && y > 56
@@ -215,7 +218,8 @@ export function BrainStage() {
     }
   }, [location.pathname])
 
-  // Lobe labels on Today: they follow the lobes, and show while the pointer is over the brain.
+  // Lobe labels on Today: they follow the lobes, and show while the pointer is over the brain, with what isn't
+  // started in the region it's on.
   useEffect(() => {
     const layer = labels.current
     if (!scene || !layer || location.pathname !== '/' || window.innerWidth < WIDE) return
@@ -240,34 +244,36 @@ export function BrainStage() {
     const hover = (e: PointerEvent) => {
       const over = overBrain(e.clientX, e.clientY) && !document.documentElement.hasAttribute('data-booting')
       layer.style.opacity = over ? '1' : '0'
+      scene.reveal(over ? scene.regionAt(e.clientX, e.clientY) : null)
       // The callouts make way for the lobe labels.
       if (callLayer.current) callLayer.current.dataset.hidden = over ? 'true' : ''
     }
     window.addEventListener('pointermove', hover)
     return () => {
       unlisten()
+      scene.reveal(null)
       layer.style.opacity = '0'
       window.removeEventListener('pointermove', hover)
     }
   }, [scene, location.pathname])
 
-  // Callouts on Today: each label sits outside the brain beyond what it points at, a leader line
-  // running in to it, and follows the brain as it moves; hidden when what it points at turns away.
+  // Callouts on Today: each label sits under the brain, its leader line running up to a topic's mark (or, dashed,
+  // to the brain's edge when what it points at is on the far side), and follows the brain as it moves.
   useEffect(() => {
     const layer = callLayer.current
     if (!scene || !layer || booting || location.pathname !== '/' || window.innerWidth < WIDE || !callouts.length) return
-    // Each points at the surface over its topic, or over the middle of its region.
-    let anchors: { at: [number, number, number] }[] = []
-    void import('./layout').then(({ cerebrum, place }) => {
+    let ends: { topic?: string; at: [number, number, number] }[] = []
+    void Promise.all([import('./layout'), import('./marks')]).then(([{ place }, { leadTo }]) => {
       const d = latest.current
       if (!d) return
-      const b = place(d.tracks, d.topics, d.edges)
-      anchors = callouts.map((k) => {
-        const ps = k.topic ? [b.byId.get(k.topic)].filter((p) => !!p) : b.placed.filter((p) => b.lobeOfTrack.get(p.track) === b.lobeOfTrack.get(k.track ?? ''))
-        const m = [0, 1, 2].map((i) => ps.reduce((a, p) => a + p.dir[i], 0)) as [number, number, number]
-        const l = Math.hypot(...m) || 1
-        return { at: cerebrum([m[0] / l, m[1] / l, m[2] / l], false) }
+      const { byId } = place(d.tracks, d.topics, d.edges)
+      const eye = sideEye(framingFor('/', window.innerWidth).framing.distance)
+      ends = callouts.map(({ topics }) => {
+        const { n, at } = leadTo(eye, topics.map((id) => byId.get(id)!.dir))
+        return { topic: topics[n], at }
       })
+      ends.forEach(({ topic }, i) => lines[i]?.parentElement?.toggleAttribute('data-behind', !topic))
+      scene.wake()
     })
     const lines = layer.querySelectorAll<SVGLineElement>('[data-leader]')
     const dots = layer.querySelectorAll<SVGCircleElement>('[data-dot]')
@@ -277,16 +283,18 @@ export function BrainStage() {
       const H = window.innerHeight
       // Like annotations on a specimen: the labels stand on a line under the brain, in the order of
       // what they point at from left to right, kept apart and clear of the plan's column; a leader runs
-      // up from each to its place (fainter where that place is on the far side).
-      const pts = anchors.map((a) => scene.toScreen(a.at, [0, 0.05, 0]))
+      // up from each to its place (fainter while that place is turned away).
+      const pts = ends.map((e) => (e.topic && scene.screenOf(e.topic)) || scene.toScreen(e.at))
       const base = Math.min(H - 150, scene.toScreen([0, -0.62, 0]).y + 24)
       const { xs, rank } = calloutSlots(pts.map((p) => p.x), W)
       pts.forEach((p, i) => {
         const lx = xs[i] + 0.5
-        lines[i]?.setAttribute('x1', String(p.x))
-        lines[i]?.setAttribute('y1', String(p.y + 3))
+        const ly = base - 4
+        const short = ends[i].topic ? RING / Math.max(RING, Math.hypot(lx - p.x, ly - p.y)) : 0
+        lines[i]?.setAttribute('x1', String(p.x + (lx - p.x) * short))
+        lines[i]?.setAttribute('y1', String(p.y + (ly - p.y) * short))
         lines[i]?.setAttribute('x2', String(lx))
-        lines[i]?.setAttribute('y2', String(base - 4))
+        lines[i]?.setAttribute('y2', String(ly))
         dots[i]?.setAttribute('cx', String(p.x))
         dots[i]?.setAttribute('cy', String(p.y))
         const tag = tags[i]
@@ -297,7 +305,7 @@ export function BrainStage() {
           const want = `0${rank[i] + 1}`
           if (num && num.textContent !== want) num.textContent = want
         }
-        const far = p.front ? '1' : '0.4'
+        const far = p.front || !ends[i].topic ? '1' : '0.25'
         for (const el of [lines[i], dots[i]]) if (el) el.style.opacity = far
       })
     })
@@ -336,9 +344,9 @@ export function BrainStage() {
       >
         <svg className="absolute inset-0 h-full w-full overflow-visible">
           {callouts.map((c) => (
-            <g key={c.kind} style={{ color: CALLOUT_TONE[c.kind] }}>
-              <line data-leader stroke="currentColor" strokeWidth="1" strokeOpacity="0.55" className="transition-opacity duration-300" />
-              <circle data-dot r="2.5" fill="none" stroke="currentColor" strokeWidth="1" className="transition-opacity duration-300" />
+            <g key={c.kind} className="group" style={{ color: CALLOUT_TONE[c.kind] }}>
+              <line data-leader stroke="currentColor" strokeWidth="1" strokeOpacity="0.55" className="transition-opacity duration-300 group-data-behind:[stroke-dasharray:3_4]" />
+              <circle data-dot r={RING} fill="none" stroke="currentColor" strokeWidth="1" className="transition-opacity duration-300 group-data-behind:hidden" />
             </g>
           ))}
         </svg>
