@@ -20,6 +20,7 @@ let puts: { url: string; body: unknown }[]
 let active: string[]
 let welcomed: string[]
 let settingsFail: boolean
+let kept: Record<string, unknown>
 let subjectSaves: Promise<void> // held to see what the page shows meanwhile
 
 const subject = (id: string, name: string, starts: { id: string; name: string }[]) => ({
@@ -35,6 +36,7 @@ beforeEach(() => {
   active = []
   welcomed = []
   settingsFail = false
+  kept = { learner_profile: '', strong_tracks: [], weekly_target_minutes: 420 }
   subjectSaves = Promise.resolve()
   setCurrentSubject(null)
   vi.stubGlobal(
@@ -44,7 +46,11 @@ beforeEach(() => {
         const body = JSON.parse(String(init.body))
         puts.push({ url, body })
         const id = url.split('/').pop()!
-        if (url.endsWith('/settings') && settingsFail) return json({ detail: 'The database is busy.' }, 500)
+        if (url.endsWith('/settings')) {
+          if (settingsFail) return json({ detail: 'The database is busy.' }, 500)
+          kept = { ...kept, ...body.settings }
+          return json({ settings: kept })
+        }
         if (url.includes('/subjects/')) {
           await subjectSaves
           active = body.active ? [...active, id] : active.filter((a) => a !== id)
@@ -70,7 +76,7 @@ beforeEach(() => {
         return json({ session_id: 5, ended: false })
       }
       if (url.endsWith('/status')) return json({ api_key: hasKey, onboarded: false, budget: { spent: 0, budget: 100 } })
-      if (url.endsWith('/settings')) return json({ settings: { learner_profile: '', strong_tracks: [], weekly_target_minutes: 420 }, models_available: [], defaults: {} })
+      if (url.endsWith('/settings')) return json({ settings: kept, models_available: [], defaults: {} })
       if (url.endsWith('/graph')) return json({ tracks: [{ id: 'python', name: 'Python' }], topics: [], edges: [] })
       return json({})
     }),
@@ -187,7 +193,17 @@ describe('Welcome', () => {
     settingsFail = false
     fireEvent.click(screen.getByText('Start learning'))
     await waitFor(() => expect(posts.map((p) => p.body)).toContainEqual({ track_id: 'maths', from_scratch: false }))
-    expect(puts.at(-1)).toEqual({ url: '/api/settings', body: { settings: { learner_profile: 'New to all of this.', strong_tracks: [] } } })
+    expect(puts.at(-1)).toEqual({ url: '/api/settings', body: { settings: { learner_profile: 'New to all of this.' } } })
+  })
+
+  it('saves a track you ticked just before you started', async () => {
+    hasKey = true
+    show()
+    await choose('Software engineering')
+    fireEvent.click(await screen.findByRole('button', { name: 'Python' }))
+    fireEvent.click(screen.getByText('Start learning'))
+    await waitFor(() => expect(kept.strong_tracks).toEqual(['python']))
+    expect(posts.map((p) => p.body)).toContainEqual({ track_id: 'maths', from_scratch: false })
   })
 
   it('shows what you choose at once, while the server catches up', async () => {

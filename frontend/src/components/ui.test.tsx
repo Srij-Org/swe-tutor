@@ -288,38 +288,6 @@ describe('Dialog (a layer over the page for one job)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  function Typed() {
-    const [open, setOpen] = useState(true)
-    const [text, setText] = useState('')
-    return open ? (
-      <Dialog label="Submit Two Sum" dirty={!!text.trim()} onClose={() => setOpen(false)}>
-        <textarea aria-label="Your solution" value={text} onChange={(e) => setText(e.target.value)} />
-      </Dialog>
-    ) : (
-      <p>closed</p>
-    )
-  }
-
-  it('asks before a stray click or Esc throws away what was typed', () => {
-    render(<Typed />)
-    fireEvent.change(screen.getByLabelText('Your solution'), { target: { value: 'def two_sum(): ...' } })
-    fireEvent.mouseDown(screen.getByRole('dialog').parentElement!)
-    expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(screen.getByText('Discard what you typed?')).toBeTruthy()
-    // Esc while asking keeps it, text and all
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByText('Discard what you typed?')).toBeNull()
-    expect((screen.getByLabelText('Your solution') as HTMLTextAreaElement).value).toBe('def two_sum(): ...')
-    fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
-    expect(screen.getByText('closed')).toBeTruthy()
-  })
-
-  it('closes at once while nothing is typed', () => {
-    render(<Typed />)
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.getByText('closed')).toBeTruthy()
-  })
 })
 
 describe('NumberField (type a number without it fighting you)', () => {

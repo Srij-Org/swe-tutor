@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type SubjectInfo } from './api'
+import { WithSettings } from './components/Setting'
 import { SubjectsCard } from './components/SubjectsCard'
 import { SubjectSwitcher } from './components/SubjectSwitcher'
 import { ThisSubjectCard } from './components/ThisSubjectCard'
@@ -199,7 +200,7 @@ describe('the switcher', () => {
     expect(document.activeElement).toBe(button)
     fireEvent.click(button)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Manage subjects' }))
-    expect(screen.getByTestId('at').textContent).toBe('/settings')
+    expect(screen.getByTestId('at').textContent).toBe('/settings/subjects')
     expect(currentSubject()).toBe('swe')
   })
 })
@@ -209,7 +210,7 @@ describe('Settings', () => {
     const server = fakeServer([
       [/\/subjects$/, () => ({ subjects, drafts: [{ slug: 'astronomy', state: 'ready', what: 'Astronomy' }] })],
     ])
-    show(<SubjectsCard />, '/settings')
+    show(<SubjectsCard />, '/settings/subjects')
     expect(await screen.findByText('Astronomy')).toBeTruthy()
     expect(screen.queryByRole('radiogroup')).toBeNull()
     fireEvent.click(screen.getByRole('checkbox', { name: /Psychology/ }))
@@ -217,19 +218,19 @@ describe('Settings', () => {
     await expectAccessible()
   })
 
-  it("keeps this subject's colour, its own limit and switching it off together", async () => {
+  it("keeps this subject's colour and switching it off together", async () => {
     setCurrentSubject('psychology')
+    let accent: SubjectInfo['accent'] | null = null // none picked: it's the subject's own
     const server = fakeServer([
       [/\/subjects$/, () => ({ subjects, drafts: [] })],
       [/\/settings$/, (body) => {
-        subjects = [subjects[0], { ...subjects[1], ...(body?.settings as Partial<SubjectInfo>) }]
-        return {}
+        accent = (body?.settings as { accent?: SubjectInfo['accent'] })?.accent ?? accent
+        if (accent) subjects = [subjects[0], { ...subjects[1], accent }]
+        return { settings: { accent }, models_available: [] }
       }],
     ])
-    const budget = { spent: 4, budget: 100, warn: false, exceeded: false, subject: { id: 'psychology', spent: 1.25, budget: null, warn: false, exceeded: false } }
-    show(<ThisSubjectCard status={{ budget } as never} limit={null} />, '/settings')
+    show(<WithSettings><ThisSubjectCard /></WithSettings>, '/settings/subjects')
     expect(await screen.findByRole('heading', { name: 'This subject: Psychology' })).toBeTruthy()
-    expect(screen.getByText('Spent $1.25 on Psychology this month.')).toBeTruthy()
     // The colours are one Tab stop, and the arrows move between them (violet is Psychology's).
     const violet = screen.getByRole('radio', { name: 'Violet' })
     expect(screen.getAllByRole('radio').filter((r) => r.tabIndex === 0)).toEqual([violet])
@@ -238,10 +239,9 @@ describe('Settings', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Blue' }).getAttribute('aria-checked')).toBe('true'))
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Blue' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Teal' }))
-    await waitFor(() => expect(server.sent(/\/settings$/)).toEqual([{ settings: { accent: 'blue' } }, { settings: { accent: 'teal' } }]))
-    fireEvent.change(screen.getByPlaceholderText('No limit'), { target: { value: '5' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save limit' }))
-    await waitFor(() => expect(server.sent(/\/settings$/).at(-1)).toEqual({ settings: { subject_budget_usd: 5 } }))
+    const saved = () => server.sent(/\/settings$/).filter((body) => 'settings' in body) // (the rest only asked)
+    await waitFor(() => expect(saved()).toEqual([{ settings: { accent: 'blue' } }, { settings: { accent: 'teal' } }]))
+    expect(await screen.findByText('Saved')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Switch Psychology off' }))
     await waitFor(() => expect(server.sent(/\/subjects\/psychology$/)).toEqual([{ active: false }]))
     await act(async () => {})

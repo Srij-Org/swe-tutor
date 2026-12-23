@@ -52,7 +52,7 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
   iPhone's Obsidian opens it. Its git history stays outside iCloud (`TUTOR_VAULT_GIT_DIR`). When
   it starts, and every 10 minutes, the Mac rewrites the notes for whatever changed on the phone
   (`vault/catchup_sync.py`). If iCloud keeps two copies of a note (you edited it on the phone
-  while the Mac rewrote it), Settings lists the copy; nothing is ever deleted for you.
+  while the Mac rewrote it), Settings → Obsidian lists the copy; nothing is ever deleted for you.
 - **Egress.** Supabase's free plan meters every byte the database sends back (5 GB a month), and
   the Mac reads the same database too. Going over never costs money on the free plan, but Supabase
   restricts the project until the next month (the phone and the Mac stop reaching your data), and
@@ -70,7 +70,7 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
     `uv run python scripts/egress_profile.py` shows where a day's bytes go, on a copy of your
     latest backup.
   - The app keeps its own count (`db/meter.py`, the `egress_meter` setting): the Mac adds what it read
-    every ten minutes, the phone after its requests. Settings → Shared database shows it. It's an
+    every ten minutes, the phone after its requests. Settings → About (Shared database) shows it. It's an
     estimate, so copy the figure from Supabase's Usage page there now and then, and it counts on from it.
   - **Saver mode** starts by itself at 80% until the billing month resets: backups wait, the Mac
     writes notes for phone changes only when it opens, and pages ask for status and pulse less often.

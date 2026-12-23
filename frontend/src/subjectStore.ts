@@ -38,9 +38,10 @@ export function onSubjectChange(listen: () => void): () => void {
   return () => listeners.delete(listen)
 }
 
-/** The header that says which subject a request is in, when there is one. */
-export function subjectHeader(): Record<string, string> {
-  return current ? { [SUBJECT_HEADER]: current } : {}
+/** The header that says which subject a request is in, when there is one: the one you're in now, or the one a change
+ * was made in. */
+export function subjectHeader(id = current): Record<string, string> {
+  return id ? { [SUBJECT_HEADER]: id } : {}
 }
 
 /** For tests: forget the choice, as a fresh device. */

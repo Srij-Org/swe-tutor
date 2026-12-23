@@ -1,7 +1,7 @@
 // Interview prep's pages: the list (import, new application, CV, exclusions) and an application
 // (its profile, focus topics, missing skills, archive).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApplicationDetail, InterviewsList, LadderSummary, OwnList } from '../api'
@@ -188,6 +188,37 @@ describe('the Interviews page', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Add application' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && /\/interviews$/.test(c.url))).toBe(true))
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ company: 'Gamma', role: 'SWE', job_description: '' })
+  })
+
+  it('keeps an application you left half typed, until you add or cancel it', async () => {
+    const open = async () => {
+      cleanup()
+      show('/interviews')
+      await screen.findByText('Acme AI')
+      fireEvent.click(screen.getByRole('button', { name: 'Add application' }))
+      return screen.getByLabelText('Job description') as HTMLTextAreaElement
+    }
+    fireEvent.change(await open(), { target: { value: 'Python, Postgres, queues.' } })
+    fireEvent.keyDown(window, { key: 'Escape' }) // nothing to ask: it isn't thrown away
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect((await open()).value).toBe('Python, Postgres, queues.')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect((await open()).value).toBe('')
+  })
+
+  it('keeps changes to your CV until you save them', async () => {
+    const box = async () => {
+      cleanup()
+      show('/interviews/cv')
+      await waitFor(() => expect((screen.getByLabelText('CV') as HTMLTextAreaElement).disabled).toBe(false))
+      return screen.getByLabelText('CV') as HTMLTextAreaElement
+    }
+    fireEvent.change(await box(), { target: { value: 'Built a notes API' } })
+    expect((await box()).value).toBe('Built a notes API')
+    expect(screen.getByText('Not saved yet')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save CV' }))
+    await waitFor(() => expect(screen.queryByText('Not saved yet')).toBeNull())
+    expect((await box()).value).toBe('') // what the server has (this one keeps nothing)
   })
 
   it("says when the CV couldn't be loaded, rather than offering an empty box that would save over it", async () => {
@@ -394,6 +425,18 @@ describe('an application', () => {
     await waitFor(() => expect(calls.some((c) => c.body?.status === 'archived')).toBe(true))
     expect(await screen.findByRole('button', { name: /Make active/ })).toBeTruthy()
   })
+
+  it('dismisses a missing skill on the second press: nothing brings it back', async () => {
+    show('/interviews/1')
+    const dismiss = await screen.findByRole('button', { name: 'Dismiss Structured outputs' })
+    fireEvent.click(dismiss)
+    fireEvent.keyDown(window, { key: 'Escape' }) // no: let it be
+    expect(await screen.findByRole('button', { name: 'Dismiss Structured outputs' })).toBe(dismiss)
+    fireEvent.click(dismiss)
+    expect(calls.some((c) => c.url.endsWith('/proposals'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss for good?' }))
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/proposals'))?.body).toEqual({ dismiss: ['ai-structured-outputs'] }))
+  })
 })
 
 describe('drilling for an application', () => {
@@ -441,6 +484,26 @@ describe('drilling for an application', () => {
       held_on: '2026-11-04',
       questions: [{ round: 'coding', text: 'Design an LRU cache' }, { round: 'coding', text: 'Merge intervals' }],
     })
+  })
+
+  it('keeps a debrief you left half written, until you save or cancel it', async () => {
+    show('/interviews/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a debrief' }))
+    fireEvent.change(screen.getByLabelText('Held on'), { target: { value: '2026-11-04' } })
+    fireEvent.change(screen.getByLabelText('Question 1 you were asked'), { target: { value: 'Design an LRU cache' } })
+    cleanup()
+    show('/interviews/1')
+    const asked = (await screen.findByLabelText('Question 1 you were asked')) as HTMLInputElement // open, as you left it
+    expect([asked.value, (screen.getByLabelText('Held on') as HTMLInputElement).value]).toEqual(['Design an LRU cache', '2026-11-04'])
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a debrief' }))
+    expect((screen.getByLabelText('Question 1 you were asked') as HTMLInputElement).value).toBe('')
+    fireEvent.change(screen.getByLabelText('Question 1 you were asked'), { target: { value: 'Merge intervals' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save debrief' }))
+    expect(await screen.findByText(/Merge intervals/)).toBeTruthy()
+    cleanup()
+    show('/interviews/1')
+    expect(await screen.findByRole('button', { name: 'Add a debrief' })).toBeTruthy()
   })
 
   it('lights its focus topics on the brain while open, and lets go when you leave', async () => {

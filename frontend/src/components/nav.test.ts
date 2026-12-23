@@ -7,7 +7,8 @@ import { placeAt } from './nav'
 function addresses(app: 'MAC_ROUTES' | 'PHONE_ROUTES'): string[] {
   const pages = main.split(`const ${app} = (`)[1].split('\n)\n')[0].split('Layout />}>')[1]
   const paths = pages.split('\n').filter((line) => !line.includes('<Moved')).flatMap((line) => /path="([^"*]+)"/.exec(line)?.[1] ?? [])
-  return ['/', ...paths.map((p) => p.replace(':tab', p.startsWith('/practice') ? 'library' : 'memory').replace(':id', '3').replace(':slug', 'x'))]
+  const part = (p: string) => (p.startsWith('/practice') ? 'library' : p.startsWith('/progress') ? 'memory' : p.startsWith('/plan') ? 'goals' : 'claude')
+  return ['/', ...paths.map((p) => p.replace(/:(tab|section)/, part(p)).replace(':id', '3').replace(':slug', 'x'))]
 }
 const labels = (path: string, phone = false) => placeAt(path, phone).trail.map((step) => step.label).join(' / ')
 
@@ -31,8 +32,10 @@ describe('where everything is', () => {
     ['/progress/memory', 'Progress / Memory and calibration'],
     ['/interviews/cv', 'Interviews / CV and scope'],
     ['/interviews/12', 'Interviews'],
-    ['/subjects/new', 'Settings / Add a subject'],
-    ['/subjects/drafts/astronomy', 'Settings'],
+    ['/settings/spending', 'Settings / Spending'],
+    ['/plan/depth', 'Plan / Depth and open topics'],
+    ['/subjects/new', 'Settings / Subjects / Add a subject'],
+    ['/subjects/drafts/astronomy', 'Settings / Subjects'],
     ['/guide', 'Guide'],
     ['/mapping', ''],
   ])('puts %s under %s', (path, where) => expect(labels(path)).toBe(where))
@@ -40,6 +43,6 @@ describe('where everything is', () => {
   it('puts a page on the phone under one of its tabs, or nowhere when it is only on your computer', () => {
     expect(labels('/topic/db-indexes', true)).toBe('Topics')
     expect(labels('/stats', true)).toBe('More / Stats')
-    expect(labels('/settings', true)).toBe('')
+    expect(labels('/settings/claude', true)).toBe('')
   })
 })

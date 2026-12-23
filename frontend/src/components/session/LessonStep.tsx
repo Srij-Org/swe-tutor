@@ -906,8 +906,8 @@ function CustomRecapView({ r }: { r: CustomRecap }) {
 /** A lesson you built, at the end of its session: back to the code that showed you needed it. */
 function BuiltLessonDone({ built }: { built: NonNullable<CustomRecap['built']> }) {
   if (!built.studied)
-    return <p className="mb-2">You haven't finished “{built.title}” yet. It's waiting on your <Link to="/plan" className="text-accent underline">Plan</Link>.</p>
-  const further = <p className="mt-1">Want to take it further? Use Build on this, under Studied on your <Link to="/plan" className="text-accent underline">Plan</Link>.</p>
+    return <p className="mb-2">You haven't finished “{built.title}” yet. It's waiting on your <Link to="/plan/research" className="text-accent underline">Plan</Link>.</p>
+  const further = <p className="mt-1">Want to take it further? Use Build on this, under Studied on your <Link to="/plan/research" className="text-accent underline">Plan</Link>.</p>
   if (!built.back_to.length) return <div className="mb-2"><p className="font-medium">You've studied “{built.title}”.</p>{further}</div>
   return (
     <div className="mb-2">

@@ -1,6 +1,6 @@
 // Add a subject: say what you want to learn, wait while Claude drafts it, trim the draft, add it.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubjectDraft } from '../api'
@@ -49,6 +49,10 @@ beforeEach(() => {
       calls.push({ method, url, body })
       if (url.includes('/subjects/estimate')) return json({ usd: 0.4, high: 0.8, subscription: false })
       if (method === 'POST' && url.endsWith('/subjects/drafts')) return json({ ...draft, state: 'writing', subject: null, tracks: [] })
+      if (method === 'PATCH' && body.name) {
+        draft = { ...draft, subject: { ...draft.subject!, name: body.name } }
+        return json(draft)
+      }
       if (method === 'PATCH') {
         draft = { ...draft, tracks: draft.tracks.map((t) => ({ ...t, topics: t.topics.filter((x) => x.id !== body.remove_topic) })), counts: { topics: 1, misconceptions: 1, contrasts: 0 } } as SubjectDraft
         return json(draft)
@@ -93,6 +97,21 @@ describe('Add a subject', () => {
     await expectAccessible()
   })
 
+  it('keeps what you typed until you draft it', async () => {
+    show('/subjects/new')
+    fireEvent.change(await screen.findByLabelText('What do you want to learn?'), { target: { value: 'Astronomy' } })
+    fireEvent.change(screen.getByLabelText(/^Why\?/), { target: { value: 'Stargazing' } })
+    cleanup()
+    show('/subjects/new')
+    expect((await screen.findByLabelText('What do you want to learn?') as HTMLInputElement).value).toBe('Astronomy')
+    fireEvent.click(screen.getByText('Draft my subject'))
+    expect(await screen.findByText(/Claude is drafting your map/)).toBeTruthy()
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ what: 'Astronomy', why: 'Stargazing' })
+    cleanup()
+    show('/subjects/new')
+    expect((await screen.findByLabelText('What do you want to learn?') as HTMLInputElement).value).toBe('')
+  })
+
   it('shows the draft to trim, then adds it and goes back where you came from', async () => {
     show('/subjects/drafts/astronomy?next=/welcome')
     expect(await screen.findByText('Phases of the Moon')).toBeTruthy()
@@ -100,6 +119,8 @@ describe('Add a subject', () => {
     await expectAccessible()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Stars' }))
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false) // nothing writes it again
+    fireEvent.click(screen.getByRole('button', { name: 'Remove for good?' }))
     await waitFor(() => expect(screen.queryByText('Stars')).toBeNull())
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ remove_topic: 'ast-stars' })
     // The last topic can't be removed: a subject needs one.
@@ -107,6 +128,19 @@ describe('Add a subject', () => {
 
     fireEvent.click(screen.getByText('Add Astronomy to my subjects'))
     expect((await screen.findByTestId('where')).textContent).toBe('/welcome')
+  })
+
+  it("keeps a name you've typed as you trim, and adds the subject with it", async () => {
+    show('/subjects/drafts/astronomy?next=/welcome')
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'The night sky' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Stars' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove for good?' }))
+    await waitFor(() => expect(screen.queryByText('Stars')).toBeNull())
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('The night sky')
+    fireEvent.click(screen.getByRole('button', { name: 'Add The night sky to my subjects' }))
+    expect((await screen.findByTestId('where')).textContent).toBe('/welcome')
+    const wrote = calls.filter((c) => c.method !== 'GET').map((c) => (c.method === 'PATCH' ? c.body : c.url))
+    expect(wrote).toEqual([{ remove_topic: 'ast-stars' }, { name: 'The night sky' }, '/api/subjects/drafts/astronomy/add'])
   })
 
   it("won't add a draft with problems, and says what they are", async () => {

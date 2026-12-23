@@ -103,7 +103,7 @@ password that lets Personal Tutor use Claude on your account:
 4. Back on the welcome page, paste it into **Your API key** and click **Save key**.
 
 Treat the key like a password: don't share it. Personal Tutor keeps it only on your computer. If you lose
-it, just create a new one and paste that in (**Settings → Claude API → Use a different key**).
+it, just create a new one and paste that in (**Settings → Claude → Use a different key**).
 
 ## 4. Choose what to learn, tell it about you, then begin
 
@@ -139,13 +139,13 @@ keyboard shortcuts and what the words mean.
   `Personal Tutor`); tip: drag it to your Dock. On Windows, open **Personal Tutor** from the Start menu or
   your Desktop. It opens in your web browser. After an update the first start can take a minute
   or two while it gets your data ready; clicking it again meanwhile just keeps waiting.
-- **To stop:** use **Settings → Quit** in the app. On a Mac you can also right-click **Personal Tutor** in
+- **To stop:** use **Settings → About → Quit** in the app. On a Mac you can also right-click **Personal Tutor** in
   the Dock and choose **Quit**. Your progress is saved as you go.
 - **Costs:** **Settings → Spending** shows what you've spent this month and has a monthly budget
   you can lower. The limit you set on platform.claude.com is the hard stop. Costs go with how
   much you study, not how many subjects you have: you study one at a time.
 - **Your subjects:** switch between them from the subject's name at the top of the app. Reviews in
-  the others wait for you. **Settings → Your subjects** switches subjects on and off (nothing you
+  the others wait for you. **Settings → Subjects** switches subjects on and off (nothing you
   learned is lost).
 - **Your computer must stay on** while you use it, and needs the internet (Claude runs online).
 
@@ -173,7 +173,7 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
   access is on. In **Windows Security → Virus & threat protection → Ransomware protection**, choose
   **Allow an app through Controlled folder access** and add the program the message names. Then quit
   Personal Tutor and open it again.
-- **"Shell questions are off" in Settings (Windows):** install
+- **"Shell questions are off" in Settings → How the tutor works (Windows):** install
   [Git for Windows](https://git-scm.com/download/win), then quit Personal Tutor and open it again.
 - **"Your Anthropic account has no API credits":** add credit at
   [platform.claude.com → Billing](https://platform.claude.com/settings/billing).
@@ -184,7 +184,7 @@ browse them as a linked map, install [Obsidian](https://obsidian.md) (free), cho
 
 ## Updating to a new version
 
-**Have you added topics with Curriculum research (on the Plan page)?** Step 3 below replaces the file
+**Have you added topics with Curriculum research (Plan → Research and lessons)?** Step 3 below replaces the file
 they're kept in, so keep a copy. If you've never used Curriculum research, skip this.
 
 - **Before you start:** open your `swe-tutor` folder (in Finder on a Mac, File Explorer on Windows),
@@ -195,7 +195,7 @@ they're kept in, so keep a copy. If you've never used Curriculum research, skip 
   folder. When asked, click **Replace** on a Mac, or **Replace the file in the destination** on
   Windows. (If the new version came with extra topics in that file, you won't see those.)
 
-1. Quit Personal Tutor (**Settings → Quit**).
+1. Quit Personal Tutor (**Settings → About → Quit**).
 2. Download the new version (step 1) and open its folder.
 3. Select everything in it (**⌘ A** on a Mac, **Ctrl A** on Windows) and drag it all into your
    `swe-tutor` folder. When asked, choose to replace the files (on a Mac, tick **Apply to all** and

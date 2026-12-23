@@ -59,8 +59,8 @@ function show(at: string, Shell = Layout, Host = IslandHost) {
             <Route path="/map" element={<Where />} />
             <Route path="/practice/:tab" element={<Where />} />
             <Route path="/progress/:tab" element={<Where />} />
-            <Route path="/plan" element={<Where />} />
-            <Route path="/settings" element={<Where />} />
+            <Route path="/plan/:section" element={<Where />} />
+            <Route path="/settings/:section" element={<Where />} />
             <Route path="/welcome" element={<Where />} />
             <Route path="/library" element={<Moved to="/practice/library" />} />
             <Route path="/stats" element={<Moved to="/progress/memory" />} />
@@ -78,9 +78,9 @@ describe('a new install, with no subject chosen', () => {
     show('/map')
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/welcome'))
     cleanup()
-    show('/settings')
+    show('/settings/claude')
     await waitFor(() => expect(urls.filter((u) => u.endsWith('/subjects')).length).toBeGreaterThan(1))
-    expect(screen.getByTestId('where').textContent).toBe('/settings')
+    expect(screen.getByTestId('where').textContent).toBe('/settings/claude')
   })
 })
 
@@ -105,7 +105,7 @@ describe('the shell', () => {
     await waitFor(() => expect(within(rail).queryByRole('link', { name: 'Interviews' })).toBeNull())
     expect(within(rail).getAllByRole('link').map((a) => a.textContent)).toEqual(['Today', 'Map', 'Practice', 'Progress', 'Plan', 'Settings'])
     fireEvent.keyDown(window, { key: '5' })
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan'))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan/rhythm'))
   })
 
   it('shows only the Practice tabs your subjects have', async () => {
@@ -171,7 +171,7 @@ describe('the shell', () => {
 
   it('lets the brain move only where it carries information', () => {
     expect(['/', '/map', '/progress', '/progress/memory'].every(liveHere)).toBe(true)
-    expect(['/settings', '/plan', '/practice/library', '/interviews', '/topic/x'].some(liveHere)).toBe(false)
+    expect(['/settings/claude', '/plan/rhythm', '/practice/library', '/interviews', '/topic/x'].some(liveHere)).toBe(false)
   })
 })
 
@@ -187,7 +187,7 @@ describe('moving between pages', () => {
     expect(document.title).toBe('Map – Personal Tutor')
     expect(document.activeElement).toBe(page)
     fireEvent.keyDown(window, { key: '6' })
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan'))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan/rhythm'))
   })
 
   it('starts ⌘K with the last places you were, so Enter goes back to the one before', async () => {
@@ -289,6 +289,41 @@ describe('moving between pages', () => {
     fireEvent.keyDown(search, { key: 'Enter' })
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/practice/leetcode'))
   })
+
+  it("finds a section of Settings or Plan from ⌘K, and lists them only once you've typed", async () => {
+    show('/map')
+    await screen.findByTestId('where')
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    expect(screen.queryByRole('option', { name: /Shelved/ })).toBeNull()
+    const search = screen.getByLabelText('Search pages and topics')
+    fireEvent.change(search, { target: { value: 'shelved' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/plan/shelved'))
+  })
+
+  it("keeps the page still when you only go to another of its sections, and says which you're in", async () => {
+    const Sections = () => <><Link to="/settings/spending">Spending</Link><Link to="/map">Map page</Link></>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/settings/claude']}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/settings/:section" element={<Sections />} />
+              <Route path="/map" element={<p>The map</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(document.title).toBe('Claude – Settings – Personal Tutor'))
+    const link = screen.getByRole('link', { name: 'Map page' })
+    const page = link.parentElement
+    fireEvent.click(screen.getByRole('link', { name: 'Spending' }))
+    await waitFor(() => expect(document.title).toBe('Spending – Settings – Personal Tutor'))
+    expect(screen.getByRole('link', { name: 'Map page' }).parentElement).toBe(page) // not brought in again
+    const trail = within(screen.getByRole('navigation', { name: 'Where you are' }))
+    expect(trail.getAllByRole('listitem').map((step) => step.textContent!.replace(/^\W+/, ''))).toEqual(['Settings', 'Spending'])
+  })
 })
 
 describe('old addresses', () => {
@@ -313,18 +348,18 @@ describe('old addresses', () => {
     expect((await screen.findByTestId('where')).textContent).toBe('/practice/leetcode')
   })
 
-  it('sends Progress → Spend to Settings, beside the budget', async () => {
+  it('sends Progress → Spend to Settings → Spending, beside the budget', async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={['/progress/spend']}>
           <Routes>
             <Route path="/progress/:tab" element={<ProgressHub />} />
-            <Route path="/settings" element={<Where />} />
+            <Route path="/settings/:section" element={<Where />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    expect((await screen.findByTestId('where')).textContent).toBe('/settings')
+    expect((await screen.findByTestId('where')).textContent).toBe('/settings/spending')
   })
 })
 
@@ -357,7 +392,7 @@ describe('warnings', () => {
     expect(warnings(undefined)).toEqual([])
     expect(warnings(STATUS)).toEqual([])
     expect(warnings({ ...STATUS, budget: { spent: 21, budget: 20, warn: true, exceeded: true } })).toEqual([
-      { text: 'Monthly budget reached: $21.00 of $20', tone: 'bad', to: '/settings' },
+      { text: 'Monthly budget reached: $21.00 of $20', tone: 'bad', to: '/settings/spending' },
     ])
   })
 })

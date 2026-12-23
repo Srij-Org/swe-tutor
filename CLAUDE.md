@@ -43,7 +43,7 @@ for the phone). Frontend uses pnpm.
   Claude account (`llm/claude_code.py`); new call paths go through `structured`/`text`/`stream` so
   both backends serve them.
   A new purpose needs a model in `settings_store` `"models"`, an `EFFORT` entry (and
-  `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `pages/Settings.tsx`.
+  `NON_ESSENTIAL` if the budget may skip it) in `client.py`, and a label in `labels.ts` (`PURPOSES`).
 - Keep system prompts in `llm/prompts.py` stable: they are the prompt-cache prefix (one per subject).
 - **Each subject is its own space** (docs/SUBJECTS.md): a device is in one subject, sent as the
   `X-Tutor-Subject` header (`frontend/src/subjectStore.ts`) and held by `scope.py`. Scope through the
@@ -248,7 +248,10 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   opened there is `useKept` (`kept.ts`; a fold is a `Fold`), so Back finds it.
 - A page scrolls in `main` (a panel beside it is `sticky`): one with a scroller of its own loses your place on Back
   and ignores Page Down. A part whose code is loaded when it's shown (`lazy`) goes inside `OnDemand`.
-- A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count.
+- A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count; a setting uses `useSetting`
+  (`settings.ts`) with `SavedNote` and `SaveError` beside it. Only long text gets a Save button, and is a draft
+  (`useDraft`, `drafts.ts`) until it's saved. What nothing brings back takes two presses (`SureButton`).
+- Settings and Plan are sections (`components/Sections.tsx`), each with its own address in `nav.ts`: link to the section.
 - In a session, a question's keys are `useAnswerKeys`, trying an answer is `useRun`/`Ran`, and a model answer is drawn by
   `ModelAnswer` (`components/session/`), never as plain Markdown.
 - The guide (`/guide`, `guide/sections.ts`) and docs/GUIDE.md "How to use it well" say the same things

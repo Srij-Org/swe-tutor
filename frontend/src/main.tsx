@@ -83,9 +83,11 @@ const MAC_ROUTES = (
         <Route path="/library" element={<Moved to="/practice/library" />} />
         <Route path="/projects" element={<Moved to="/practice/projects" />} />
         <Route path="/stats" element={<Moved to="/progress/memory" />} />
-        <Route path="/plan" element={<PlanPage />} />
+        <Route path="/plan" element={<Moved to="/plan/rhythm" />} />
+        <Route path="/plan/:section" element={<PlanPage />} />
         <Route path="/study" element={<StudyPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings" element={<Moved to="/settings/claude" />} />
+        <Route path="/settings/:section" element={<SettingsPage />} />
         <Route path="/subjects/new" element={<SubjectWizardPage />} />
         <Route path="/guide" element={<GuidePage />} />
         <Route path="/subjects/drafts/:slug" element={<SubjectWizardPage />} />

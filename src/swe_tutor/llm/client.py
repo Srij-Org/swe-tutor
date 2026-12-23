@@ -147,7 +147,7 @@ def friendly_error(e: anthropic.APIError) -> LLMError:
             "Billing (API billing is separate from a Claude.ai subscription), then try again."
         )
     if isinstance(e, anthropic.AuthenticationError):
-        return NoAPIKey("The Anthropic API key was rejected. Paste a working key in Settings → Claude API.")
+        return NoAPIKey("The Anthropic API key was rejected. Paste a working key in Settings → Claude.")
     if isinstance(e, anthropic.RateLimitError):
         return RateLimited("Rate limited by the Claude API. Wait a minute and try again.")
     if isinstance(e, anthropic.BadRequestError):
@@ -272,7 +272,7 @@ class LLM:
                 if get_settings().mode == "cloud":
                     raise NoAPIKey("The phone's deployment has no Anthropic API key: add ANTHROPIC_API_KEY to its "
                                    "environment variables in Vercel, then redeploy.")
-                raise NoAPIKey("No Anthropic API key yet. Paste yours in Settings → Claude API.")
+                raise NoAPIKey("No Anthropic API key yet. Paste yours in Settings → Claude.")
             self._client = anthropic.Anthropic(api_key=key, max_retries=3)
         return self._client
 
@@ -310,12 +310,12 @@ class LLM:
         if own and own["exceeded"]:
             raise BudgetExceeded(
                 f"This subject's monthly limit of ${own['budget']:.0f} is reached (spent ${own['spent']:.2f}). "
-                "Raise it in Settings, while in this subject, to use this feature."
+                "Raise it in Settings → Spending, while in this subject, to use this feature."
             )
         if status["exceeded"]:
             raise BudgetExceeded(
                 f"Monthly budget of ${status['budget']:.0f} reached (spent ${status['spent']:.2f}). "
-                "Raise it on the Settings page to use this feature."
+                "Raise it in Settings → Spending to use this feature."
             )
 
     def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0,

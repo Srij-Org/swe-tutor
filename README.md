@@ -55,12 +55,12 @@ make setup
 ```
 
 Create an API key at <https://platform.claude.com/settings/keys> (set a monthly spend limit there
-too), then paste it on the Welcome page (or in Settings → Claude API): it's checked with Anthropic
+too), then paste it on the Welcome page (or in Settings → Claude): it's checked with Anthropic
 and saved to `.env` in this folder. Other settings you can put in `.env` are listed in
 [.env.example](.env.example).
 
 Then, on the Welcome page, choose what to learn (or add a subject), write a few sentences in
-**About you** (later in Plan) and pick any tracks you already know well: every lesson, question and
+**About you** (later in Plan → About you) and pick any tracks you already know well: every lesson, question and
 grade is written with it in mind. Left empty, the tutor assumes no particular background.
 
 Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsidian/Personal Tutor Brain` (`SWE Brain` on installs from before the rename)
@@ -76,11 +76,11 @@ make run
 (Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews, and in software
 engineering one coding question) and press **Start today's session**. `make launcher` adds a *Personal Tutor* app to
 `~/Applications` with a shortcut on the Desktop (the installer does this for you): it stays in the
-Dock while the tutor runs, and quitting it (or Settings → Quit) stops the tutor. Use the shortcut
+Dock while the tutor runs, and quitting it (or Settings → About → Quit) stops the tutor. Use the shortcut
 rather than copying the app: a copy doesn't get the launcher's fixes. The first time, allow it to use
 your Documents folder when macOS asks, so it can update your Obsidian vault. On Windows the
 installer adds *Personal Tutor* to the Start menu and Desktop instead ([scripts/launch.ps1](scripts/launch.ps1)):
-it starts the tutor if it isn't running and opens it; Settings → Quit stops it.
+it starts the tutor if it isn't running and opens it; Settings → About → Quit stops it.
 
 Keyboard shortcuts and a tour of every page are in [docs/GUIDE.md](docs/GUIDE.md).
 
@@ -99,7 +99,7 @@ again, copy it over your `swe-tutor` folder and run the installer again.
 
 **If you used `git clone`:**
 
-1. Quit Personal Tutor (**Settings → Quit**).
+1. Quit Personal Tutor (**Settings → About → Quit**).
 2. Open a terminal in your `swe-tutor` folder (on Windows, open the folder in File Explorer, type
    `powershell` in the address bar and press **Enter**) and get the latest version:
 

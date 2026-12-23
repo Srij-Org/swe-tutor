@@ -30,7 +30,7 @@ export function GoalsCard() {
   const own = goals.data?.own ?? []
   const automatic = goals.data?.automatic ?? []
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={Target}
         title="Your goals"

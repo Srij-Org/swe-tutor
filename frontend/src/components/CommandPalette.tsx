@@ -14,7 +14,7 @@ import { useCurrentSubject, useSwitchSubject } from '../subject'
 import { plural } from '../text'
 import { typing, useDismiss, useFocusTrap, useRestoreFocus, useResults } from '../focus'
 import { islandError } from './Island'
-import { NAV, placeAt, TAB_PAGES, useFeatures } from './nav'
+import { NAV, placeAt, SECTIONS, TAB_PAGES, useFeatures } from './nav'
 import { LevelDots } from './ui'
 
 const STATE_DOT: Record<GraphTopic['state'], string> = {
@@ -132,7 +132,7 @@ function Palette({ setOpen }: { setOpen: (o: boolean) => void }) {
           },
         })),
       ...NAV.filter(shows).map((n) => ({ id: `page:${n.to}`, group: 'Pages' as const, label: n.label, icon: n.icon, run: go(n.to) })),
-      ...TAB_PAGES.filter(shows).map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: [n.under?.label, n.hint].filter(Boolean).join(' · '), icon: n.icon, run: go(n.to) })),
+      ...[...TAB_PAGES, ...(query.trim() ? SECTIONS : [])].filter(shows).map((n) => ({ id: `tab:${n.to}`, group: 'Pages' as const, label: n.label, hint: [n.under?.label, n.hint].filter(Boolean).join(' · '), icon: n.icon, run: go(n.to) })),
     ]
     const tracks = new Map(graph.data?.tracks.map((t) => [t.id, t.name]))
     const topics: Entry[] = (graph.data?.topics ?? []).map((t) => (

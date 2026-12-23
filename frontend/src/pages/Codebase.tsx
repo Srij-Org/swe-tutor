@@ -15,7 +15,7 @@ import { TopUpButton } from '../components/codebase/TopUp'
 import { Fold } from '../components/Fold'
 import { Markdown } from '../components/Markdown'
 import { MermaidDiagram } from '../components/MermaidDiagram'
-import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, SectionHeader, Segmented, SureButton, Tip, Toggle } from '../components/ui'
 import { useSave } from '../save'
 import { plural } from '../text'
 import { CopyLine } from './Codebases'
@@ -617,9 +617,9 @@ function Learn({
                     <Button size="sm" onClick={() => proposals.mutate({ approve: [p.id] })} loading={proposals.isPending}>
                       Add
                     </Button>
-                    <Button size="sm" variant="ghost" aria-label={`Dismiss ${p.name}`} onClick={() => proposals.mutate({ dismiss: [p.id] })}>
+                    <SureButton size="sm" variant="ghost" aria-label={`Dismiss ${p.name}`} again="Dismiss for good?" onSure={() => proposals.mutate({ dismiss: [p.id] })}>
                       <X className="h-4 w-4" />
-                    </Button>
+                    </SureButton>
                   </li>
                 ))}
               </ul>

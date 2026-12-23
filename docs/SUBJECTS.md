@@ -41,7 +41,7 @@ the app opens the new one's Today in its own colour.
 - **Sessions.** You only study the subject you're in. Its reviews come when they're due; another
   subject's reviews wait until you go back to it (nothing is lost while they wait).
 - **Its own settings.** About you, the weekly target (with its own streak and week) and the depth
-  plan are in **Plan**; its colour and its own monthly limit in **Settings → This subject**. The
+  plan are in **Plan**; its colour in **Settings → Subjects** and its own monthly limit in **Settings → Spending**. The
   first time you open a subject, a short welcome asks about you, your hours and where to start.
 - **Shared.** Your Claude connection and models, the overall monthly budget (a subject's limit sits
   inside it), appearance, and where your notes are kept.
@@ -54,7 +54,7 @@ the app opens the new one's Today in its own colour.
 
 ## Choosing your subjects
 
-On the Welcome page, or any time in **Settings → Your subjects**, switch subjects **on or off**. Only
+On the Welcome page, or any time in **Settings → Subjects**, switch subjects **on or off**. Only
 subjects that are on appear in the switcher. Switching one off loses nothing: its reviews wait, and
 your progress is there when you switch it back on.
 
@@ -62,7 +62,7 @@ your progress is there when you switch it back on.
 
 ### In the app
 
-1. **Add a subject** in the switcher's menu, or in **Settings → Your subjects** (or **Something
+1. **Add a subject** in the switcher's menu, or in **Settings → Subjects** (or **Something
    else** on the Welcome page).
 2. Say **what you want to learn**, and if you like **why** and **what you already know**: the draft
    is shaped by both.
@@ -70,7 +70,7 @@ your progress is there when you switch it back on.
    shown before you start: about $0.35, $0.55 or $0.75 of Claude credit (at most double), or nothing
    extra on your Claude subscription.
 4. **Draft my subject.** Claude writes the whole map in about two minutes. You can leave the page:
-   the draft waits under Settings → Your subjects.
+   the draft waits under Settings → Subjects.
 5. **Check it.** You see each track and its topics, and how deep each topic goes. Remove what you
    don't want, rename the subject, or make the whole thing **Lighter** or **Deeper**. If the app
    finds a problem it can't fix itself (it fixes most), it says what, and adding waits until it's
@@ -87,13 +87,12 @@ checked for accuracy by a person: if a topic looks wrong, remove it.
 If you use [Claude Code](https://claude.com/claude-code), the `subject-profile` skill writes a
 subject with more care: it can research the field on the web and asks you questions first. Ask it to
 "add a subject for astronomy" (or type `/subject-profile astronomy`). It writes the files to
-`data/subjects/<id>/` and checks them; restart the tutor, then switch the subject on in Settings.
+`data/subjects/<id>/` and checks them; restart the tutor, then switch the subject on in Settings → Subjects.
 `/subject-profile update <id>` changes one you made.
 
 ### Removing one
 
-Switch it off in Settings → Your subjects (or **Switch <name> off** in Settings → This subject while
-you're in it). It leaves the switcher, and comes back with your progress if you switch it on again.
+Switch it off in Settings → Subjects (while you're in it, there's **Switch <name> off** at the top). It leaves the switcher, and comes back with your progress if you switch it on again.
 Its Obsidian folder stays where it is, untouched until it's back on.
 
 ## For writers: the files

@@ -69,7 +69,7 @@ describe('saver mode', () => {
 
   it('is said once it starts, and more strongly near the limit', () => {
     expect(warnings({ ...STATUS, egress: EGRESS })).toEqual([])
-    expect(warnings({ ...STATUS, egress: SAVER })).toEqual([{ text: 'Shared database saver mode: 4.1 GB of 5 GB used', tone: 'warn', to: '/settings' }])
+    expect(warnings({ ...STATUS, egress: SAVER })).toEqual([{ text: 'Shared database saver mode: 4.1 GB of 5 GB used', tone: 'warn', to: '/settings/about' }])
     expect(warnings({ ...STATUS, egress: { ...SAVER, urgent: true } })[0].tone).toBe('bad')
     expect(warnings({ ...STATUS, egress: { ...SAVER, urgent: true, exceeded: true } })[0].text).toMatch(/used up.*Resets 2 January/)
   })

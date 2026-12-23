@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BookPlus, Loader2, Minus, Plus, Sparkles, X } from 'lucide-react'
-import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type DraftDepth, type DraftEstimate, type SubjectDraft } from '../api'
-import { ARMED, ArmedNote, Button, Card, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, SectionHeader, Segmented, useTwoStep } from '../components/ui'
+import { ARMED, ArmedNote, Button, Card, ErrorBox, Loading, PAGE_NARROW, PageError, PageHeader, SectionHeader, Segmented, SureButton, useTwoStep } from '../components/ui'
+import { useDraft } from '../drafts'
 import { plural } from '../text'
 import { useTitle } from '../title'
 
@@ -28,25 +28,24 @@ export function SubjectWizardPage() {
 function useNext() {
   const [params] = useSearchParams()
   const next = params.get('next')
-  return next && next.startsWith('/') ? next : '/settings'
+  return next && next.startsWith('/') ? next : '/settings/subjects'
 }
 
 function NewSubject() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const next = useNext()
-  const [what, setWhat] = useState('')
-  const [why, setWhy] = useState('')
-  const [known, setKnown] = useState('')
-  const [depth, setDepth] = useState<DraftDepth>('standard')
+  const [asked, set, forget] = useDraft('new-subject', () => ({ what: '', why: '', known: '', depth: 'standard' as DraftDepth }))
+  const { what, why, known, depth } = asked
   const estimate = useQuery({
     queryKey: ['subject-estimate', depth],
     queryFn: () => api.get<DraftEstimate>(`/subjects/estimate?depth=${depth}`),
   })
   const start = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<SubjectDraft>('/subjects/drafts', { what, why, known, depth }),
+    mutationFn: () => api.post<SubjectDraft>('/subjects/drafts', asked),
     onSuccess: (d) => {
+      forget()
       qc.setQueryData(['subject-draft', d.slug], d) // the page opens on "drafting", not a spinner
       qc.invalidateQueries({ queryKey: ['subjects'] })
       navigate(`/subjects/drafts/${d.slug}?next=${encodeURIComponent(next)}`)
@@ -72,7 +71,7 @@ function NewSubject() {
             <span className="text-sm font-medium">What do you want to learn?</span>
             <input
               value={what}
-              onChange={(e) => setWhat(e.target.value)}
+              onChange={(e) => set({ ...asked, what: e.target.value })}
               maxLength={200}
               placeholder="e.g. astronomy, the history of Rome, music theory"
               className="field mt-1.5 w-full px-3 py-2 text-sm"
@@ -82,7 +81,7 @@ function NewSubject() {
             <span className="text-sm font-medium">Why? <span className="font-normal text-muted">(optional)</span></span>
             <textarea
               value={why}
-              onChange={(e) => setWhy(e.target.value)}
+              onChange={(e) => set({ ...asked, why: e.target.value })}
               rows={2}
               maxLength={1000}
               placeholder="e.g. I like stargazing and want to understand what I'm looking at"
@@ -93,7 +92,7 @@ function NewSubject() {
             <span className="text-sm font-medium">What do you already know about it? <span className="font-normal text-muted">(optional)</span></span>
             <textarea
               value={known}
-              onChange={(e) => setKnown(e.target.value)}
+              onChange={(e) => set({ ...asked, known: e.target.value })}
               rows={2}
               maxLength={1000}
               placeholder="e.g. nothing beyond school science"
@@ -103,7 +102,7 @@ function NewSubject() {
           <div>
             <p className="text-sm font-medium">How deep?</p>
             <div className="mt-1.5">
-              <Segmented label="How deep" value={depth} onChange={setDepth} options={DEPTHS.map((d) => ({ value: d.value, label: d.label }))} />
+              <Segmented label="How deep" value={depth} onChange={(d) => set({ ...asked, depth: d })} options={DEPTHS.map((d) => ({ value: d.value, label: d.label }))} />
             </div>
             <p className="mt-1.5 text-xs text-muted">{DEPTHS.find((d) => d.value === depth)?.note}</p>
           </div>
@@ -135,15 +134,15 @@ function DraftView({ slug }: { slug: string }) {
     refetchInterval: (q) => (q.state.data?.state === 'writing' ? 3000 : false),
   })
   useTitle(draft.data && (draft.data.subject?.name ?? `Drafting ${draft.data.request.what}`))
-  const [name, setName] = useState<string | null>(null)
+  const [name, setName] = useDraft<string | null>(`subject-name:${slug}`, () => null) // typed, not saved yet
   const set = (d: SubjectDraft) => qc.setQueryData(['subject-draft', slug], d)
   const change = useMutation({
     meta: { inline: true },
     mutationFn: (body: { name?: string; remove_topic?: string; depth?: 'lighter' | 'deeper' }) =>
       api.patch<SubjectDraft>(`/subjects/drafts/${slug}`, body),
-    onSuccess: (d) => {
+    onSuccess: (d, { name: saved }) => {
       set(d)
-      setName(null)
+      if (saved !== undefined) setName(null)
     },
   })
   const retry = useMutation({
@@ -158,8 +157,12 @@ function DraftView({ slug }: { slug: string }) {
   })
   const add = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<{ id: string }>(`/subjects/drafts/${slug}/add`),
+    mutationFn: async () => {
+      if (renamed) await api.patch(`/subjects/drafts/${slug}`, { name: renamed })
+      return api.post<{ id: string }>(`/subjects/drafts/${slug}/add`)
+    },
     onSuccess: () => {
+      setName(null)
       qc.invalidateQueries()
       navigate(next)
     },
@@ -172,6 +175,8 @@ function DraftView({ slug }: { slug: string }) {
       navigate(next)
     },
   })
+
+  const renamed = name?.trim() && name.trim() !== draft.data?.subject?.name ? name.trim() : null
 
   if (draft.error) return <PageError error={draft.error} onRetry={() => draft.refetch()} />
   if (!draft.data) return <Loading width={PAGE_NARROW} />
@@ -188,7 +193,7 @@ function DraftView({ slug }: { slug: string }) {
             Claude is drafting your map of {d.request.what}: tracks, topics, the big ideas that link them and the
             common misconceptions lessons will clear up. This takes about two minutes.
           </p>
-          <p className="mt-3 text-xs text-muted">You can leave this page: the draft waits under Settings → Your subjects.</p>
+          <p className="mt-3 text-xs text-muted">You can leave this page: the draft waits under Settings → Subjects.</p>
         </Card>
       </div>
     )
@@ -234,9 +239,7 @@ function DraftView({ slug }: { slug: string }) {
               className="field mt-1 block w-full px-3 py-1.5 text-sm sm:w-64"
             />
           </label>
-          {name !== null && name.trim() && name !== d.subject.name && (
-            <Button size="sm" onClick={() => change.mutate({ name })} loading={busy}>Save name</Button>
-          )}
+          {renamed && <Button size="sm" onClick={() => change.mutate({ name: renamed })} loading={busy}>Save name</Button>}
           <span className="ml-auto flex gap-2">
             <Button size="sm" variant="ghost" onClick={() => change.mutate({ depth: 'lighter' })} disabled={busy}>
               <Minus className="h-4 w-4" /> Lighter
@@ -271,15 +274,16 @@ function DraftView({ slug }: { slug: string }) {
                       <p className="text-xs text-muted">{topic.summary}</p>
                     </div>
                     <span className="shrink-0 pt-0.5 font-mono text-label text-muted">to {DEPTH_WORD[topic.target_level] ?? `L${topic.target_level}`}</span>
-                    <Button
+                    <SureButton
                       size="sm"
                       variant="ghost"
                       aria-label={`Remove ${topic.name}`}
+                      again="Remove for good?"
                       disabled={busy || topics <= 1}
-                      onClick={() => change.mutate({ remove_topic: topic.id })}
+                      onSure={() => change.mutate({ remove_topic: topic.id })}
                     >
                       <X className="h-4 w-4" />
-                    </Button>
+                    </SureButton>
                   </li>
                 ))}
               </ul>
@@ -290,7 +294,7 @@ function DraftView({ slug }: { slug: string }) {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Button variant="primary" size="lg" onClick={() => add.mutate()} loading={add.isPending} disabled={d.problems.length > 0 || busy}>
-          Add {d.subject.name} to my subjects
+          Add {renamed ?? d.subject.name} to my subjects
         </Button>
         <Button
           variant={confirm.armed ? 'danger' : 'ghost'}

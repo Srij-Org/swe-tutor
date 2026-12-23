@@ -52,16 +52,15 @@ in the others wait until you go back to them.
 
 Each subject has its own:
 
-- **About you** and **weekly target** (with its own streak and week), in **Plan**;
-- **depth plan**, in **Plan**;
-- **colour** and **monthly limit**, in **Settings → This subject** (the overall budget still applies);
+- **About you**, **weekly target** (with its own streak and week), **goals** and **depth plan**, in **Plan**;
+- **colour**, in **Settings → Subjects**, and **monthly limit**, in **Settings → Spending** (the overall budget still applies);
 - **folder** in your Obsidian notes.
 
 Shared by all of them: your Claude connection and models, the overall budget, appearance, and where
 your notes are kept. The first time you open a subject, a short welcome asks about you, your hours
 and where to start, for that subject alone.
 
-In **Settings → Your subjects** (also on the Welcome page):
+In **Settings → Subjects** (also on the Welcome page):
 
 - **Switch subjects on and off.** Only subjects that are on appear in the switcher. Switching one
   off keeps everything you learned in it: its reviews wait until you switch it back on.
@@ -69,7 +68,7 @@ In **Settings → Your subjects** (also on the Welcome page):
   50 or 80 topics). Claude drafts it in about two minutes; the cost is shown before you start (about
   $0.35 to $0.75, nothing extra on your Claude subscription). Then you see its tracks and topics:
   remove any you don't want, rename it, or make the whole thing lighter or deeper, and add it. A
-  draft waits in Settings if you leave. More in [SUBJECTS.md](SUBJECTS.md).
+  draft waits in Settings → Subjects if you leave. More in [SUBJECTS.md](SUBJECTS.md).
 Pages and tabs only one subject uses appear only while you're in it: Interviews, and Practice's
 LeetCode, Projects, Codebases and Labs belong to software engineering.
 
@@ -139,7 +138,7 @@ differently:
    After a codebase session it's **Keep going on <the codebase>**: its next batch, without going back
    to its page (Something else gives you the daily plan instead).
 
-**Depth plan** (Plan): pick the areas you want to know deeply. They're taken to level 4 or 5;
+**Depth plan** (Plan → Depth and open topics): pick the areas you want to know deeply. They're taken to level 4 or 5;
 everything else stops at level 3 (apply). To stop your learning spreading thin, new topics wait
 while too many are half-finished (8 by default), and your sessions finish those instead. Today
 says when that's happening.
@@ -152,7 +151,7 @@ below it add up your study time, questions answered, longest streak and the hour
 best. Practice questions get a little easier or harder to keep you right about 85% of the time, the
 level where learning is fastest; Progress shows where you are.
 
-**Daily reminder** (Plan → Study rhythm): pick a time and press *Add to Calendar*. It's an event with an alert
+**Daily reminder** (Plan → Rhythm): pick a time and press *Add to Calendar*. It's an event with an alert
 in your own calendar, so it reminds you even when the tutor isn't open, and reaches your phone if
 your calendar syncs.
 
@@ -233,8 +232,7 @@ does).
 
 ## How to use it well, and why it works
 
-The same guide is in the app: the **Guide** button at the top of every page (or **Settings → How to use
-this app well**). There, each part's *Why it works* folds open, and **Why?** links beside questions and
+The same guide is in the app: the **Guide** button at the top of every page (or **Settings → About**). There, each part's *Why it works* folds open, and **Why?** links beside questions and
 lessons open the part they're about.
 
 ### Study a little most days
@@ -410,13 +408,19 @@ Practice → Projects has builds that tie the tracks together. Each milestone is
 Every page is in the rail on the left, and only there: **Today**, **Map**, **Practice**,
 **Progress**, **Interviews** (with software engineering on) and **Plan**, with **Settings** at the
 bottom. **Guide** at the top opens [how to use it well](#how-to-use-it-well-and-why-it-works). The keys `1`-`7` jump to
-them in that order, and search (`⌘K`) finds any page, tab or topic by name. Each thing you might
+them in that order, and search (`⌘K`) finds any page, tab, section or topic by name. Each thing you might
 look for lives in one place: your goals in Plan, your spending in Settings, your streak on Today.
 
 The top of the window says where you are, such as Map / Databases and data modelling / Indexes, and
 each step takes you back up. `⌘K` starts with the last few places you had open in this subject, so
 `⌘K` then `Enter` goes back to the one before. Your browser's Back returns to a page as you left it: at
 the same spot, with what you'd typed, chosen and opened.
+
+**Saving.** In Settings and Plan what you change saves itself, and says **Saved** beside it: a switch
+or a menu at once, a number or a row of picks when you stop. Only longer writing, such as About you,
+waits for its Save button. That writing, your notes and your answers are still there when you come back
+to them unsaved, even if you closed the window. What can't be brought back, like removing a topic from
+a draft, asks for a second press.
 
 | Page | What it's for |
 |---|---|
@@ -427,8 +431,8 @@ the same spot, with what you'd typed, chosen and opened.
 | **Practice → Projects** | Five builds that tie the tracks together (a notes app in the terminal, your own AI-assisted workflow, then an API, then search by meaning, then an AI tool over your notes). Each milestone is reviewed from the code in your own folder, and **Lessons worth building** under the review suggests what to learn from it (LeetCode reviews have it too); the open ones are listed on Plan, where you can also ask for a lesson in your own words. **Build** lets you change the title and what it covers, then writes the lesson; **Study it** checks what it builds on first, then teaches it, and the end screen sends you back to the code that showed the gap. **Build on this** suggests follow-on lessons, each yours to build or dismiss. **Suggest lessons** does the same for a review you had before |
 | **Progress** | Levels learned over time, weekly accuracy, your best topics and the ones needing work (with **Practise** and **Relearn** buttons). **Do your levels last?** shows how often you're right the first time a level you've learned comes back, which says whether a level asks enough of you before it counts. Compared only with your own past |
 | **Progress → Memory and calibration** | Questions per day, how well your confidence matches your results, how well reviews hold |
-| **Plan** | What you're learning toward in this subject: About you, your goals, the depth plan, your weekly target and daily reminder, and curriculum research |
-| **Settings** | **This subject** first (its colour, its own monthly limit, switching it off), then how the app runs: the guide, Claude (your API key or subscription), your subjects, spending and the monthly budget, which Claude model does what, your Obsidian notes, appearance, and Quit |
+| **Plan** | What you're learning toward in this subject, a section at a time: **Rhythm** (your weekly target and daily reminder), **About you**, **Goals**, **Depth and open topics**, **Shelved** tracks, and **Research and lessons** (new topics to add, and lessons worth building) |
+| **Settings** | How the app runs, a section at a time: **Claude** (your API key or subscription), **Spending** (the monthly budget, this subject's own limit, and what it went on), **How the tutor works** (which Claude model does what, and what it writes ahead), **Obsidian** (your notes), **Subjects** (this one's colour, switching subjects on and off, adding one), **Appearance**, and **About** (the guide, and Quit). A dot beside a section means it needs you |
 | **Interviews** | Practice for real job applications: coding, system design and role questions in each company's style (optional, see below). Three tabs: **Applications** (yours and your past work; Add application and Import profiles are at the top), **Practice** (the ladder every drill asks at, timed mock interviews with a debrief at the end, including an AI-allowed coding round, and My questions) and **CV and scope** (your CV, and topics today's interviews don't ask) |
 | **Practice → Codebases** | Learn a real code repository: why it's built the way it is, where things are, how to change it. The **reading path** there is eight small programs from *500 Lines or Less*, in order, then one real repository. Copy a chapter's command into Claude Code; the code is from 2015, so you read it, find your way through it and defend the design (optional, see below) |
 | **Practice → Labs** | Practice that runs for real. The **SQL lab** gives you small tables full of the cases that catch people out (NULLs, ties, rows with no match); you write a query, **Run it** to see its result, and it's marked on what it returns. It practises the SQL topics you've learned, then teaches the next one. The **Git lab** gives you a real repository to work on (a conflict, a commit to find with git bisect, a lost commit to recover) and shows the repository afterwards. The **Debugging and incidents lab** gives you a small package whose test fails, with the real traceback: fix it, **Run tests**, and say the root cause; then logs to search for what went wrong, and a postmortem to write. The **Security lab** gives you code with a hole in it (SQL or shell injection, a path that escapes its folder, a URL fetcher that reaches inside, another user's data, a guessable token, a prompt injection): hidden tests try the attack for real, offline, and your fix must stop it without breaking what the code is for. A fix the attack still gets through is never marked even partly right |
@@ -439,7 +443,7 @@ known, up to level 4). The topics before and after it in its track are at the to
 through a track without going back to the Map.
 
 **Goals.** On a topic's page, **Make it a goal** and daily sessions take the topics on the way to it
-first (reviews carry on as usual). Plan → **Your goals** lists them, how far each is, and
+first (reviews carry on as usual). **Plan → Goals** lists them, how far each is, and
 removes one; it also shows the topics an active codebase or interview adds while it's active.
 
 ## Your notes in Obsidian
@@ -462,13 +466,13 @@ each. Ways the app keeps that down:
 
 - Questions for tomorrow are written overnight at half price.
 - **Settings → Spending** shows what Claude has cost (by day and by feature) beside a monthly budget the app stops at.
-- **Settings → This subject** can give a subject its own monthly limit inside that budget; at it,
+- The subject you're in can have its own monthly limit inside that budget, set there too; at it,
   that subject's extras pause and studying keeps working.
 - The spend limit you set on platform.claude.com is the hard stop.
-- **Settings → Your Claude subscription**: if you pay for Claude (Pro or Max) and have
+- **Settings → Claude → Your Claude subscription**: if you pay for Claude (Pro or Max) and have
   [Claude Code](https://claude.com/claude-code) on this computer, the app can use your plan
   instead of API credits. Run `claude auth login` in Terminal once, press **Check again**,
-  switch on **Use my Claude subscription** and save. Each answer takes a few seconds longer, it
+  and switch on **Use my Claude subscription**. Each answer takes a few seconds longer, it
   uses your plan's usage, and when you hit your usage limit it switches to API credits for a
   while (or waits, if you turn that off). The phone, and web searches for resources, still use
   API credits.
@@ -552,9 +556,9 @@ from recognition, so where a level offers written, traced, worked-out or coding 
 those has to be right before the level counts as learned. Levels you learned before this, or that a
 diagnostic placed, stay learned: their next review asks for a written answer instead.
 
-**Too much on the go.** In **Plan → Open topics**, **Park** a topic you've started to set it aside:
+**Too much on the go.** In **Plan → Depth and open topics**, **Park** a topic you've started to set it aside:
 it leaves your sessions and doesn't count toward your open-topic limit, and its reviews keep
-coming; **Pick up again** brings it back. **Plan → Shelved for now** freezes whole tracks: no new
+coming; **Pick up again** brings it back. **Plan → Shelved** freezes whole tracks: no new
 lessons and no reviews until you take them off the shelf. A level that's resting doesn't use up a
 place either.
 
@@ -580,6 +584,6 @@ your Obsidian notes.
 **I missed a few days.** Nothing is lost. Reviews pile up a little; a 15-minute minimum day clears
 the most urgent ones first.
 
-**Can I change what it teaches?** Plan has curriculum research: describe an area and the tutor
+**Can I change what it teaches?** Plan → Research and lessons has curriculum research: describe an area and the tutor
 proposes topics for you to approve. Topics added for you live in your own data, not in the app's
 files.

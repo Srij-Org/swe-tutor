@@ -128,13 +128,13 @@ export function StatsPage({ part = 'all' }: { part?: 'all' | 'memory' } = {}) {
   )
 }
 
-/** What Claude has cost: per day for the last 30 days, and this month by feature. In Settings beside
- * the budget (`stacked`, inside its card), and on the phone's Stats page as cards of their own. */
+/** What Claude has cost: per day for the last 30 days, and this month by feature. In Settings under
+ * the budget (`stacked`, in one card), and on the phone's Stats page as cards of their own. */
 export function SpendCharts({ s, stacked = false }: { s: Stats; stacked?: boolean }) {
   const maxSpend = Math.max(1e-9, ...Object.values(s.spend.by_purpose))
   const Box = stacked ? Plain : Card
   return (
-    <div className={clsx('mt-6 grid gap-6', !stacked && 'lg:grid-cols-3')}>
+    <div className={clsx('grid gap-6', !stacked && 'mt-6 lg:grid-cols-3')}>
       <Box className={stacked ? undefined : 'lg:col-span-2'}>
         <SectionHeader as={stacked ? 'h3' : undefined} icon={Coins} title="API spend per day" subtitle="Last 30 days, in US dollars." />
         <ChartBox

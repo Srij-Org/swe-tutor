@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { GraduationCap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type LessonSuggestion } from '../api'
+import { inSubject, readDraft, useDraft } from '../drafts'
 import { plural } from '../text'
 import { Fold } from './Fold'
 import { useFeatures } from './nav'
@@ -78,7 +79,7 @@ export function LessonSuggestionsCard() {
   const open = list.data?.filter((s) => s.status === 'suggested' || s.status === 'built') ?? []
   const studied = list.data?.filter((s) => s.status === 'studied') ?? []
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={GraduationCap}
         title="Lessons worth building"
@@ -108,7 +109,7 @@ export function LessonSuggestionsCard() {
 
 function AskForLesson() {
   const qc = useQueryClient()
-  const [text, setText] = useState('')
+  const [text, setText] = useDraft(inSubject('ask-lesson'), () => '')
   const ask = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<LessonSuggestion[]>('/lesson-suggestions/ask', { text }),
@@ -155,7 +156,7 @@ function BuildOn({ s }: { s: LessonSuggestion }) {
   if (s.extended)
     return (
       <p className="mt-3 text-muted">
-        Lessons that build on this are on your <Link to="/plan" className="underline hover:text-accent">Plan</Link>.
+        Lessons that build on this are on your <Link to="/plan/research" className="underline hover:text-accent">Plan</Link>.
       </p>
     )
   return (
@@ -167,17 +168,22 @@ function BuildOn({ s }: { s: LessonSuggestion }) {
   )
 }
 
+const buildDraft = (s: LessonSuggestion) => `build-lesson:${s.id}`
+const buildKey = (s: LessonSuggestion) => ['build-lesson', s.id]
+
 /** Change a suggestion's title and what it covers, then have its lesson written. */
 function BuildForm({ s, onClose }: { s: LessonSuggestion; onClose: () => void }) {
   const qc = useQueryClient()
-  const [title, setTitle] = useState(s.title)
-  const [covers, setCovers] = useState(s.covers.join('\n'))
+  const [{ title, covers }, set, forget] = useDraft(buildDraft(s), () => ({ title: s.title, covers: s.covers.join('\n') }))
+  const writing = useIsMutating({ mutationKey: buildKey(s) }) > 0 // begun here, or before you left and came back
   const build = useMutation({
+    mutationKey: buildKey(s),
     meta: { inline: true },
     mutationFn: () => api.post<LessonSuggestion[]>(`/lesson-suggestions/${s.id}/build`, { title, covers: covers.split('\n') }),
     onSuccess: (list) => {
       qc.setQueryData(LIST, list)
       if (s.fit === 'new') qc.invalidateQueries({ queryKey: ['graph'] }) // a topic joined the map
+      forget()
       onClose()
     },
   })
@@ -186,16 +192,16 @@ function BuildForm({ s, onClose }: { s: LessonSuggestion; onClose: () => void })
       className="mt-3 space-y-3 border border-border p-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (title.trim() && !build.isPending) build.mutate()
+        if (title.trim() && !writing) build.mutate()
       }}
     >
       <label className="block">
         <span className="font-medium">Title</span>
-        <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} className="field mt-1 w-full px-3 py-2" />
+        <input value={title} maxLength={120} onChange={(e) => set({ title: e.target.value, covers })} className="field mt-1 w-full px-3 py-2" />
       </label>
       <label className="block">
         <span className="font-medium">What it covers, one per line</span>
-        <textarea value={covers} rows={4} onChange={(e) => setCovers(e.target.value)} className="field mt-1 w-full p-3" />
+        <textarea value={covers} rows={4} onChange={(e) => set({ title, covers: e.target.value })} className="field mt-1 w-full p-3" />
       </label>
       <p className="text-muted">
         {s.fit === 'new'
@@ -206,10 +212,21 @@ function BuildForm({ s, onClose }: { s: LessonSuggestion; onClose: () => void })
       </p>
       {build.error && <ErrorBox error={build.error} />}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" variant="primary" loading={build.isPending} disabled={!title.trim()}>Build this lesson</Button>
-        <Button size="sm" variant="ghost" type="button" onClick={onClose} disabled={build.isPending}>Cancel</Button>
+        <Button type="submit" size="sm" variant="primary" loading={writing} disabled={!title.trim()}>Build this lesson</Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          type="button"
+          disabled={writing}
+          onClick={() => {
+            forget()
+            onClose()
+          }}
+        >
+          Cancel
+        </Button>
       </div>
-      {build.isPending && <p role="status" className="text-muted">Writing your lesson (a minute or two)…</p>}
+      {writing && <p role="status" className="text-muted">Writing your lesson (a minute or two)…</p>}
     </form>
   )
 }
@@ -217,7 +234,8 @@ function BuildForm({ s, onClose }: { s: LessonSuggestion; onClose: () => void })
 function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?: boolean }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [building, setBuilding] = useState(false)
+  const [opened, setOpened] = useState(() => readDraft(buildDraft(s)) !== undefined || qc.isMutating({ mutationKey: buildKey(s) }) > 0)
+  const building = opened && s.status === 'suggested' // written while you were away: there's nothing left to build
   const set = useMutation({
     meta: { inline: true },
     mutationFn: (status: 'suggested' | 'dismissed') => api.post<LessonSuggestion[]>(`/lesson-suggestions/${s.id}/status`, { status }),
@@ -274,14 +292,14 @@ function Suggestion({ s, why, from }: { s: LessonSuggestion; why: string; from?:
         </p>
       )}
       {building ? (
-        <BuildForm s={s} onClose={() => setBuilding(false)} />
+        <BuildForm s={s} onClose={() => setOpened(false)} />
       ) : s.status === 'built' ? (
         <Button className="mt-3" size="sm" variant="primary" onClick={() => study.mutate()} loading={study.isPending} aria-label={`Study ${s.title}`}>
           Study it
         </Button>
       ) : s.status === 'suggested' ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => setBuilding(true)} aria-label={`Build ${s.title}`}>Build…</Button>
+          <Button size="sm" onClick={() => setOpened(true)} aria-label={`Build ${s.title}`}>Build…</Button>
           <Button size="sm" variant="ghost" onClick={() => set.mutate('dismissed')} loading={set.isPending} aria-label={`Dismiss ${s.title}`}>
             Dismiss
           </Button>

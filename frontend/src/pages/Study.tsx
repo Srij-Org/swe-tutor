@@ -13,7 +13,7 @@ import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_MINUTES_KEY, duration, savedCustomMinute
 import { isDrillTrack, isRepoTrack } from '../brain/regions'
 import { score } from '../components/CommandPalette'
 import { CustomLength } from '../components/CustomLength'
-import { Badge, Button, Card, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, Tip, Toggle } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Loading, NumberField, PAGE_NARROW, PageError, PageHeader, ROW, SectionHeader, Segmented, SureButton, Tip, Toggle } from '../components/ui'
 import { WhyLink } from '../components/WhyLink'
 import { useDismiss, useResults } from '../focus'
 import { useKept } from '../kept'
@@ -108,9 +108,9 @@ export function StudyPage() {
                     onStart={(m) => start.mutate({ topics: p.topics, tracks: p.tracks, minutes: m, style: p.style })}
                   />
                   {p.name && (
-                    <Button size="sm" variant="ghost" aria-label={`Forget ${p.name}`} onClick={() => forget.mutate(p.name!)}>
+                    <SureButton size="sm" variant="ghost" aria-label={`Forget ${p.name}`} again="Forget for good?" onSure={() => forget.mutate(p.name!)}>
                       <Trash2 className="h-4 w-4" />
-                    </Button>
+                    </SureButton>
                   )}
                 </div>
               </li>

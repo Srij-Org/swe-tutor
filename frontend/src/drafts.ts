@@ -1,22 +1,27 @@
 // Half-written answers, kept so clicking away (another step, page or tab, a reload, closing the app)
-// loses nothing: coming back to the question fills it in again, and submitting clears it.
+// loses nothing: coming back to the question fills it in again, and submitting clears it. Anything else you write that
+// waits to be saved or sent (About you, a note, a debrief) is kept the same way, under a name of its own.
 //
 // They live in this browser's storage, not the server. Writes are synchronous, so a reload or a
 // closed window straight after typing keeps the last keystroke (a debounced save to the server
 // would lose it); answers to a private repo's questions never leave this machine; and nothing is
 // added to the database the phone shares. The phone keeps its own drafts the same way.
 //
-// Each draft belongs to one question as it was asked: the session, the step's place in it and the
+// An answer's draft belongs to one question as it was asked: the session, the step's place in it and the
 // item (and, for an interview's follow-ups, the turn). A question asked again in another session,
 // or again later in the same one, starts empty. Abandoned drafts go after DRAFT_DAYS, the oldest go
 // past MAX_DRAFTS, a skipped step's go with it, and a finished session's go when it ends.
 import { useState } from 'react'
+import { currentSubject } from './subjectStore'
 
 const PREFIX = 'tutor.draft:'
 export const DRAFT_DAYS = 30
 export const MAX_DRAFTS = 100
 
 type Stored = { v: unknown; at: number }
+
+/** The draft of something each subject has its own of. */
+export const inSubject = (name: string) => `${name}:${currentSubject() ?? ''}`
 
 /** The drafts of one step of a session (a prefix of their keys). */
 export function stepScope(sessionId: number, progress: { done: number }): string {

@@ -7,7 +7,7 @@ import { Card, ErrorBox, LinkButton, ROW, ROW_LINK, SectionHeader, Toggle } from
 import { useSubjectSwitch } from '../subject'
 import { plural } from '../text'
 
-/** Settings → Your subjects: the subjects on your platform (each its own space, switched between in
+/** Settings → Subjects: the subjects on your platform (each its own space, switched between in
  * the header), drafts waiting, and Add. Saves as you change it: a subject switched off keeps
  * everything you learned, its reviews wait. */
 export function SubjectsCard() {
@@ -18,8 +18,7 @@ export function SubjectsCard() {
   const error = switches.error ?? subjects.error
 
   return (
-    <div id="subjects" className="scroll-mt-6">
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={Library}
         title="Your subjects"
@@ -55,6 +54,5 @@ export function SubjectsCard() {
       )}
       {error != null && <div className="mt-3"><ErrorBox error={error} /></div>}
     </Card>
-    </div>
   )
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates ~/Applications/Personal Tutor.app (and a shortcut to it on the Desktop): starts the tutor in
 # the background (if it isn't running) and opens it in your browser. It stays in the Dock while the
-# tutor runs; quit it there (or use Settings → Quit in the app, or `make stop`) to stop the tutor.
+# tutor runs; quit it there (or use Settings → About → Quit in the app, or `make stop`) to stop the tutor.
 # Safe to re-run.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,7 +30,7 @@ PROBE="$VAULT"
 while [ ! -e "$PROBE" ] && [ "$PROBE" != "/" ]; do PROBE="$(dirname "$PROBE")"; done
 
 # A stay-open app: it sits in the Dock while the tutor runs, quitting it stops the tutor (whoever
-# started it), and it quits by itself once the tutor has stopped (e.g. Settings → Quit in the app).
+# started it), and it quits by itself once the tutor has stopped (e.g. Settings → About → Quit in the app).
 SCRIPT="$(mktemp)"
 cat > "$SCRIPT" <<OSA
 property tutorURL : "http://127.0.0.1:$PORT"

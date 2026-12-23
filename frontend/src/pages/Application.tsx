@@ -7,11 +7,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTitle } from '../title'
 import { api, CORRECT_SCORE, PARTLY_SCORE, ROUND_NAMES, type ApplicationDetail, type InterviewProfile, type InterviewRound } from '../api'
-import { useDraft } from '../drafts'
+import { readDraft, useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { Fold } from '../components/Fold'
 import { useStartDrill } from '../components/today/DrillCard'
-import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, Toggle } from '../components/ui'
+import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, SureButton, Toggle } from '../components/ui'
 import { localDay, plural } from '../text'
 
 const PROVENANCE_SOURCE: Record<ApplicationDetail['source'], string> = {
@@ -328,9 +328,9 @@ function Proposals({ a }: { a: ApplicationDetail }) {
               <Button size="sm" onClick={() => decide.mutate({ approve: [p.id] })} loading={decide.isPending}>
                 <Check className="h-3.5 w-3.5" /> Add topic
               </Button>
-              <Button size="sm" variant="ghost" aria-label={`Dismiss ${p.name}`} onClick={() => decide.mutate({ dismiss: [p.id] })}>
+              <SureButton size="sm" variant="ghost" aria-label={`Dismiss ${p.name}`} again="Dismiss for good?" onSure={() => decide.mutate({ dismiss: [p.id] })}>
                 <X className="h-3.5 w-3.5" />
-              </Button>
+              </SureButton>
             </div>
           </li>
         ))}
@@ -414,16 +414,21 @@ function Recent({ a }: { a: ApplicationDetail }) {
 /** After a real interview: what you were asked. It joins the reported questions and comes up first in drills. */
 function Debrief({ a }: { a: ApplicationDetail }) {
   const qc = useQueryClient()
-  const [heldOn, setHeldOn] = useState(() => localDay())
-  const [rows, setRows] = useState<{ round: InterviewRound; text: string }[]>([{ round: 'coding', text: '' }])
-  const [open, setOpen] = useState(false)
+  const draft = `debrief:${a.id}`
+  const blank = (): { heldOn: string; rows: { round: InterviewRound; text: string }[] } => ({ heldOn: localDay(), rows: [{ round: 'coding', text: '' }] })
+  const [open, setOpen] = useState(() => readDraft(draft) !== undefined) // one you began is as you left it
+  const [{ heldOn, rows }, set] = useDraft(draft, blank)
+  const setRows = (next: typeof rows) => set({ heldOn, rows: next })
+  const close = () => {
+    set(blank())
+    setOpen(false)
+  }
   const save = useMutation({
     meta: { inline: true },
     mutationFn: () => api.post<ApplicationDetail>(`/interviews/${a.id}/debriefs`, { held_on: heldOn, questions: rows.filter((r) => r.text.trim()) }),
     onSuccess: (next) => {
       qc.setQueryData(['interview', String(a.id)], next)
-      setRows([{ round: 'coding', text: '' }])
-      setOpen(false)
+      close()
     },
   })
   const rounds = (a.profile.rounds ?? []).map((r) => r.type)
@@ -451,7 +456,7 @@ function Debrief({ a }: { a: ApplicationDetail }) {
         >
           <label className="flex items-center gap-2 text-sm text-muted">
             Held on
-            <input aria-label="Held on" type="date" value={heldOn} onChange={(e) => setHeldOn(e.target.value)} className="field px-2 py-1 text-sm" />
+            <input aria-label="Held on" type="date" value={heldOn} onChange={(e) => set({ heldOn: e.target.value, rows })} className="field px-2 py-1 text-sm" />
           </label>
           {rows.map((r, i) => (
             <div key={i} className="flex gap-2">
@@ -484,6 +489,9 @@ function Debrief({ a }: { a: ApplicationDetail }) {
             </Button>
             <Button size="sm" variant="primary" type="submit" disabled={!rows.some((r) => r.text.trim())} loading={save.isPending}>
               Save debrief
+            </Button>
+            <Button size="sm" variant="ghost" type="button" onClick={close} disabled={save.isPending}>
+              Cancel
             </Button>
           </div>
           {save.error && <ErrorBox error={save.error} />}

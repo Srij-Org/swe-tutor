@@ -1,4 +1,4 @@
-// Settings → Shared database: how much of Supabase's free monthly reading allowance is used, as the
+// Shared database, in Settings → About: how much of Supabase's free monthly reading allowance is used, as the
 // app counts it (db/meter.py), and a place to put Supabase's own figure so the count follows it.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Database } from 'lucide-react'
@@ -23,7 +23,7 @@ export function EgressCard({ egress: e }: { egress: Egress }) {
   const valid = used.trim() !== '' && Number(used) >= 0 && Number.isInteger(n) && n >= 1 && n <= 28
 
   return (
-    <Card className="mt-6">
+    <Card>
       <SectionHeader
         icon={Database}
         title="Shared database"

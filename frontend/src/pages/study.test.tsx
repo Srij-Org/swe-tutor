@@ -42,15 +42,22 @@ const RECENT: CustomPick = {
 }
 
 let posts: { url: string; body: Record<string, unknown> }[]
+let forgot: string[]
 let picks: { recent: CustomPick[]; saved: CustomPick[] }
 
 beforeEach(() => {
   posts = []
+  forgot = []
   picks = { recent: [], saved: [] }
   localStorage.clear()
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        forgot.push(url)
+        picks = { ...picks, saved: [] }
+        return json({})
+      }
       if (url.endsWith('/graph')) return json(GRAPH)
       if (url.endsWith('/sessions/custom/picks')) return json(picks)
       if (url.endsWith('/sessions/custom/preview')) return json(PREVIEW)
@@ -140,6 +147,20 @@ describe('Study something specific', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start Databases and data modelling' }))
     await waitFor(() => expect(started()).toHaveLength(1))
     expect(started()[0].body).toEqual({ topics: [], tracks: ['databases'], minutes: 45, style: 'quick' })
+  })
+
+  it('forgets a saved plan on the second press, and not if you go on to something else', async () => {
+    picks = { recent: [], saved: [{ ...RECENT, name: 'Exam' }] }
+    show()
+    const forget = await screen.findByRole('button', { name: 'Forget Exam' })
+    fireEvent.click(forget)
+    expect(screen.getByRole('button', { name: 'Forget for good?' })).toBe(forget)
+    fireEvent.blur(forget)
+    fireEvent.click(screen.getByRole('button', { name: 'Forget Exam' }))
+    expect(forgot).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Forget for good?' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Forget/ })).toBeNull())
+    expect(forgot).toEqual(['/api/sessions/custom/picks/Exam'])
   })
 
   it('continues the same picks for a different length, each row with its own', async () => {

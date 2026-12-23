@@ -234,7 +234,7 @@ export function TodayPage() {
 
           {!t.api_key && (
             <div className="border border-warn/40 px-4 py-3 text-sm text-warn">
-              Add your Anthropic API key to start learning. <Link to="/settings" className="underline">Settings</Link>
+              Add your Anthropic API key to start learning. <Link to="/settings/claude" className="underline">Settings</Link>
             </div>
           )}
 

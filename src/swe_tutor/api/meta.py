@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -289,6 +289,9 @@ class SettingsUpdate(BaseModel):
     settings: dict[str, Any]
 
 
+CLOCK = r"([01]\d|2[0-3]):[0-5]\d"  # a time of day, HH:MM
+
+
 @router.put("/settings")
 def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict[str, Any]:
     from swe_tutor.capabilities import CLOUD_SETTINGS, MacOnly, cloud
@@ -330,7 +333,7 @@ def update_settings(body: SettingsUpdate, db: Session = Depends(get_db)) -> dict
             known = {sub.id for sub in db.scalars(select(Subject))} | {SWE_ID}
             if not isinstance(value, dict) or any(k not in known or v not in SUBJECT_WEIGHTS for k, v in value.items()):
                 raise ValueError("Each subject's share of your time is a little, balanced or mostly")
-        if key == "reminder_time" and not (isinstance(value, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value)):
+        if key == "reminder_time" and not (isinstance(value, str) and re.fullmatch(CLOCK, value)):
             raise ValueError("The reminder time is HH:MM, like 19:30")
         if key == "shelved_tracks":
             known = {t.id for t in db.scalars(select(Track))}
@@ -457,12 +460,13 @@ def _stop_server() -> None:
 
 
 @router.get("/reminder.ics")
-def reminder(request: Request, db: Session = Depends(get_db)) -> Response:
+def reminder(request: Request, at: str = Query("", pattern=f"^({CLOCK})?$"), db: Session = Depends(get_db)) -> Response:
     """A daily study reminder for your calendar: it goes off even with the app closed, and a synced
-    calendar takes it to your phone (engine/forecast.py reminder_ics)."""
+    calendar takes it to your phone (engine/forecast.py reminder_ics). `at`: the time on the page, which
+    may still be on its way here; without it, the one you've set."""
     from swe_tutor.engine import forecast
 
-    ics = forecast.reminder_ics(get_setting(db, "reminder_time") or "19:00", str(request.base_url))
+    ics = forecast.reminder_ics(at or get_setting(db, "reminder_time") or "19:00", str(request.base_url))
     return Response(
         ics,
         media_type="text/calendar",

@@ -146,5 +146,8 @@ def test_the_reminder_is_served_as_a_calendar_file_at_your_chosen_time(tmp_path,
         assert client.put("/api/settings", json={"settings": {"reminder_time": "7pm"}}).status_code >= 400
         client.put("/api/settings", json={"settings": {"reminder_time": "07:45"}})
         r = client.get("/api/reminder.ics")
+        changed = client.get("/api/reminder.ics?at=21:15")  # changed on the page a moment ago, and not saved yet
+        assert client.get("/api/reminder.ics?at=9pm").status_code == 422
+    assert "T211500" in changed.text
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/calendar")
     assert "T074500" in r.text and "attachment" in r.headers["content-disposition"]

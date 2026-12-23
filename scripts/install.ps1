@@ -300,5 +300,5 @@ if (-not $NoStart) {
     Say 'Personal Tutor is opening in your web browser.'
 }
 Say 'Next time, open Personal Tutor from the Start menu or your Desktop.'
-Say 'To stop it, use Quit on its Settings page.'
+Say 'To stop it, use Quit in its Settings, under About.'
 Say 'You can close this window.'

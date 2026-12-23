@@ -1,7 +1,7 @@
 // Writing while building a project: what to write and a template to copy, notes kept with the
 // milestone, and the review's notes on the writing.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Milestone, Project } from '../api'
@@ -109,6 +109,24 @@ describe('writing while building', () => {
     const post = calls.find((c) => c.method === 'POST')!
     expect(post.url).toBe('/api/milestones/2/status')
     expect(post.body).toEqual({ status: 'done', notes: 'Search is case-insensitive; delete checks the number.' })
+  })
+
+  it('keeps notes and a folder you typed and left, until the review has them', async () => {
+    show()
+    const notes = async () => (await screen.findByPlaceholderText(/What did you build/)) as HTMLTextAreaElement
+    const folder = () => screen.getByDisplayValue(/^~\/code/) as HTMLInputElement
+    fireEvent.change(await notes(), { target: { value: 'Search ignores case.' } })
+    fireEvent.change(folder(), { target: { value: '~/code/notes-2' } })
+    cleanup()
+    show()
+    expect((await notes()).value).toBe('Search ignores case.')
+    expect(folder().value).toBe('~/code/notes-2')
+    fireEvent.click(screen.getByRole('button', { name: 'Review my code' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ repo_path: '~/code/notes-2', notes: 'Search ignores case.' }))
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/projects')).length).toBeGreaterThan(2)) // it's in, and read again
+    cleanup()
+    show()
+    expect([(await notes()).value, folder().value]).toEqual(['Half done', '~/code/notes']) // what the server has
   })
 
   it('a reviewed milestone shows your notes and the review\'s notes on your writing', async () => {
