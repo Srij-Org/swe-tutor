@@ -107,6 +107,8 @@ export const useBrainScene = () => useSyncExternalStore(subscribe, () => scene)
 export const useBrainRoom = () => useSyncExternalStore(subscribe, () => room)
 /** The brain's place on the page, side on; null while it is free to turn, or not there yet. */
 export const useBrainRest = () => useSyncExternalStore(subscribe, () => scene?.resting ?? null)
+/** Whether the brain has been handed over to the page holding it, free to turn: before that, flying it is undone. */
+export const useBrainFree = () => useSyncExternalStore(subscribe, () => scene?.free ?? false)
 export const useBrainBooting = () => useSyncExternalStore(subscribe, () => booting)
 export const useBrainClaim = () => useSyncExternalStore(subscribe, () => claim)
 /** Set only while the brain didn't load (publishRetry): a page about it shows something else, and offers this. */

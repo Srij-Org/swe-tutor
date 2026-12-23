@@ -31,6 +31,7 @@ from swe_tutor.engine import (
     brain,
     gates,
     hard,
+    interview,
     leetcode,
     lesson_build,
     mastery,
@@ -69,6 +70,21 @@ def graph(db: Session = Depends(get_db)) -> dict[str, Any]:
         "edges": [{"from": e.prereq_id, "to": e.topic_id, "level": e.required_level}
                   for es in g.prereqs.values() for e in es],
     }
+
+
+@router.get("/frontier")
+def ready_topics(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Every topic you could start now, best first: Today's list in its order, then those it holds back for now, then
+    codebases' own. What the Map's graph opens on."""
+    from swe_tutor.engine import session as sess
+
+    g = load_graph(db)
+    beliefs = mastery.mastery_map(db)
+    edges, _ = mastery.topic_edges_and_reach(db, beliefs)
+    applications = interview.active(db) if "interviews" in subjects.features(db) else []
+    offered, held, _ = sess.whats_next(db, g, edges, beliefs, applications, datetime.now(UTC))
+    own = [f for f in compute_frontier(g, edges) if is_repo_track(f.track_id)]
+    return {"topics": [f.topic_id for f in offered + held + own]}
 
 
 @router.get("/brain")

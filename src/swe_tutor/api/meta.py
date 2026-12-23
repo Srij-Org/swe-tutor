@@ -20,7 +20,7 @@ from swe_tutor.db import meter
 from swe_tutor.db.base import get_db
 from swe_tutor.db.models import Project, ReviewUnit, StudySession, Subject, Track
 from swe_tutor.db.settings_store import DEFAULTS, all_settings, get_setting, set_setting
-from swe_tutor.engine import codebase, hard, interview, leetcode, mastery, pace, prepare, project_path, stats
+from swe_tutor.engine import codebase, interview, leetcode, mastery, pace, prepare, project_path, stats
 from swe_tutor.engine import session as study
 from swe_tutor.engine.frontier import compute_frontier, path_to
 from swe_tutor.engine.graph import load_graph
@@ -111,17 +111,8 @@ def today(db: Session = Depends(get_db)) -> dict[str, Any]:
     goals = [g for g in get_setting(db, "goals") or [] if graph.in_scope(g)]
     has = subject_features(db)  # what isn't the subject you're in's is neither read nor sent
     applications = interview.active(db) if "interviews" in has else []
-    steer = interview.steering(db, graph, edges, applications)
-    resting, _ = pace.levels(db, edges, now, hard=set(hard.levels(db, beliefs=beliefs)))
-    started = study._in_progress_topics(db)
-    # A codebase's own topics are started from its page, not suggested here.
-    full = [f for f in compute_frontier(graph, edges, started, goals=steer.goals) if not is_repo_track(f.track_id)]
-    wip = study.open_topics(db, [f for f in full if (f.topic_id, f.level) not in resting])
-    frontier = [
-        f
-        for f in full
-        if (f.topic_id, f.level) not in resting and (f.in_progress or f.topic_id not in steer.held_back)
-    ][:6]
+    offered, _, resting = study.whats_next(db, graph, edges, beliefs, applications, now)
+    wip = study.open_topics(db, offered)
     # Phone sessions resume on the phone, interview drills from their application (or Today's drill card).
     open_session = db.scalars(study.in_subject(
         select(StudySession)
@@ -180,7 +171,7 @@ def today(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "in_progress": f.in_progress,
                 "toward_goal": f.toward_goal,
             }
-            for f in frontier
+            for f in offered[:6]
         ],
         "goals": [
             {

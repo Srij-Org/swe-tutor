@@ -8,7 +8,7 @@ const ev = (topic: string, level: number, kind: BrainEvent['kind'], day: string)
 
 const topic = (id: string, edge: number, extra: Partial<BrainTopic> = {}): BrainTopic => ({
   id, name: id, track_id: 't', edge, target: 3, state: edge ? 'learning' : 'locked', heat: heatAt(edge, 0.9), recall: edge ? 0.9 : 0,
-  cooling: false, added_on: null, ...extra,
+  cooling: false, next_review: null, added_on: null, ...extra,
 })
 
 const EVENTS = [

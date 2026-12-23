@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { expectAccessible } from '../test/axe'
-import { ArmedNote, CopyText, DecodeTitle, Dialog, HEAT_RAMP, LinkButton, NumberField, ProgressBar, scramble, Segmented, Tip, useTwoStep } from './ui'
+import { ArmedNote, CopyText, DecodeTitle, Dialog, HEAT_RAMP, LevelDots, LinkButton, NumberField, ProgressBar, scramble, Segmented, Tip, useTwoStep } from './ui'
 
 describe('DecodeTitle (page titles resolve out of code glyphs once)', () => {
   it('keeps spaces and reveals the text from the left', () => {
@@ -191,7 +191,25 @@ describe('HEAT_RAMP', () => {
   })
 })
 
+describe('LevelDots', () => {
+  it('lights the levels you have, and outlines the one you’re after', () => {
+    render(<LevelDots edge={1} target={3} />)
+    const marks = [...screen.getByRole('img').children].map((d) => (d.className.includes('bg-heat-4') ? 'lit' : (/border-(accent|border-strong)/.exec(d.className)?.[1] ?? '')))
+    expect(marks).toEqual(['lit', 'border-strong', 'accent', 'border-strong', 'border-strong'])
+    expect([...screen.getByRole('img').children].every((d) => (d.className.match(/border-\w/g) ?? []).length === 1)).toBe(true) // one colour each
+  })
+})
+
 describe('Segmented (a radio group)', () => {
+  it('marks nothing when none of its options is chosen', () => {
+    const options = [{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]
+    const { rerender } = render(<Segmented<string | null> label="Range" value="week" onChange={() => {}} options={options} />)
+    const marker = screen.getByRole('radiogroup').firstElementChild!
+    expect(marker.className).not.toContain('opacity-0')
+    rerender(<Segmented<string | null> label="Range" value={null} onChange={() => {}} options={options} />)
+    expect(marker.className).toContain('opacity-0')
+  })
+
   function Three() {
     const [v, setV] = useState('week')
     return <Segmented label="Range" value={v} onChange={setV} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'all', label: 'All' }]} />

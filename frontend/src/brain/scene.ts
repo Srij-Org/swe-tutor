@@ -973,6 +973,11 @@ export class BrainScene {
 
   // ------------------------------------------------------------------ camera
 
+  /** Free to turn, and to be flown about: the Map has it. */
+  get free() {
+    return this.placed && !this.resting
+  }
+
   /** Send the brain to its place on a page: it glides there from where it is, over `ms` (or, the first time, starts
    * there). */
   setFraming(f: Framing, ms = GLIDE_MS) {

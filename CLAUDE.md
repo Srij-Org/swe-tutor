@@ -242,6 +242,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - Overlays use `Dialog` (`components/ui.tsx`), menus close with `useDismiss`; a page's shortcuts are `usePageKeys` (never
   a `keydown` listener added on each render: it misses presses) with `typing()`/`acting()`; radio groups use
   `onRadioArrows`/`radioStop`, and a search field with results under it `useResults` (all `focus.ts`).
+- Where you are on a page is in its address (a tab; the Map's view, track and topic); what you'd typed, ticked or
+  opened there is `useKept` (`kept.ts`), so Back finds it.
 - A page scrolls in `main` (a panel beside it is `sticky`): one with a scroller of its own loses your place on Back
   and ignores Page Down. A part whose code is loaded when it's shown (`lazy`) goes inside `OnDemand`.
 - A change that saves as you make it uses `useSave` (`save.ts`), so two quick ones both count.

@@ -64,13 +64,14 @@ def brain(db: Session, now: datetime | None = None) -> dict[str, Any]:
         e = edges.get(t.id, 0)
         held = [u for u in units.get(t.id, []) if u.level <= e]  # the levels it's lit by
         recall = sum(scheduler.retrievability(u, now) for u in held) / len(held) if held else 1.0
-        cooling = any(u.due <= now for u in held)
+        due = min((scheduler._as_utc(u.due) for u in held), default=None)
         # Kindling goes by whether you've started it, not by its state on the Map: a started topic
         # whose prerequisites are met shows there as frontier, and it still smoulders.
         topics.append({
             "id": t.id, "name": t.name, "track_id": t.track_id, "edge": e, "target": t.target_level,
             "state": states[t.id], "heat": heat(e, recall, t.id in started), "recall": round(recall if e else 0.0, 3),
-            "cooling": cooling, "added_on": t.added_on,
+            "cooling": due is not None and due <= now, "added_on": t.added_on,
+            "next_review": due.isoformat() if due else None,
         })
 
     tracks = []

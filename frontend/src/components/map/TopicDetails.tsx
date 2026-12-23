@@ -40,6 +40,17 @@ export function Glyph({ state, className }: { state: State; className?: string }
   )
 }
 
+/** The tracks in their order, each with its topics in theirs, and how many of those are lit. */
+export function tracksOf(g: GraphData) {
+  return [...g.tracks]
+    .sort((a, b) => a.order - b.order)
+    .map((r) => {
+      const topics = g.topics.filter((t) => t.track_id === r.id).sort((a, b) => a.order - b.order)
+      return { ...r, topics, lit: topics.filter((t) => t.edge > 0).length }
+    })
+}
+export type TrackTopics = ReturnType<typeof tracksOf>[number]
+
 /** Each topic's prerequisites and what it unlocks, and its dependency depth over the whole curriculum
  * (for ordering a path to unlock something). */
 export function topicLinks(g: GraphData) {
