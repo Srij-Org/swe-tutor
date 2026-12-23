@@ -4,14 +4,21 @@ import type { Room } from './fit'
 import type { Vec3 } from './layout'
 import type { Framing } from './scene'
 
+/** The half of the brain you're shown, side on: the one most of Today's labels are about, and the same one on every
+ * page (stage.ts). */
+export type Half = 'left' | 'right'
+/** A way to see the brain from, given as it is for the left half. */
+export const onHalf = (half: Half, [x, y, z]: Vec3): Vec3 => [half === 'left' ? x : -x, y, z]
+
 /** Side on, the way a brain is drawn, from the left and a little above: its front faces right, toward the content.
  * Which way that is seen from, what it is aimed at, and how wide the brain is for its height, seen so. */
 export const SIDE_FROM: Vec3 = [-1, 0.32, 0.08]
 export const SIDE_LOOK: Vec3 = [0, -0.12, 0.02]
 export const SIDE_SHAPE = 1.55
 
-/** How long it takes from its place on one page to the next. */
+/** How long it takes from its place on one page to the next, and to turn round to its other half. */
 export const GLIDE_MS = 500
+export const TURN_MS = 1100
 
 /** From here up the brain stands beside a page's column (Tailwind's `lg`); below, there is only room behind it. */
 export const WIDE = 1024

@@ -8,7 +8,7 @@ import { Link } from 'react-router'
 import type { BrainData, Today } from '../api'
 import { calloutSlots, pickCallouts, type Callout } from './callouts'
 import { SIDE_SHAPE } from './framing'
-import { giveRoom, useBrainRest, useBrainRoom, useBrainScene } from './stage'
+import { faceLabels, giveRoom, useBrainRest, useBrainRoom, useBrainScene } from './stage'
 
 /** Each label's colour, from the heat ramp: what's hot, what's cooling (as far down it as can be read), what's next (the
  * accent). */
@@ -42,6 +42,9 @@ function Labels({ brain, today }: { brain: BrainData; today?: Pick<Today, 'front
   const rest = useBrainRest()
   const room = useBrainRoom()
   const callouts = useMemo(() => pickCallouts(brain, today), [brain, today])
+  useLayoutEffect(() => {
+    if (scene) faceLabels(callouts)
+  }, [scene, callouts])
   // Worked out from where the brain comes to rest, so they stand still while it moves.
   const placed = useMemo(() => {
     if (!scene || !rest || !room) return null

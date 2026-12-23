@@ -40,6 +40,7 @@ const scene = {
     nextFrame = draw
     return () => {}
   },
+  halfOf: () => 'left',
   regionAt: (x: number) => (x < 0 ? null : x < 350 ? 'python' : 'systems'),
   reveal: (track: string | null) => (shown = track),
 } as unknown as BrainScene

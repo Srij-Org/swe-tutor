@@ -228,6 +228,8 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
 - A page gives the brain its place by leaving it an empty `BrainRoom` (in its skeleton too), which `fit.ts` fills;
   one that takes it over calls `claimBrain` in a layout effect, before its data loads (else the brain sets off for the
   corner). What moves is a tween (`tweens.ts`), whose clock passes only as frames are drawn.
+- Every page shows the same half of it, the one most of Today's labels are about (`stage.faceLabels`); a viewpoint is
+  written for the left half and mirrored by `framing.onHalf`.
 - What shows and what a click finds are one rule (`brain/marks.ts`): topics on the far side wait until the
   brain is turned, ones not started until their region is pointed at (`scene.reveal`) or a line reaches them.
 - Ember draws it Molten (`crust.ts`), in the obsidian the owner picked; Ash draws Instrument dust. The owner

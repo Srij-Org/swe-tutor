@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { BrainData } from '../api'
 import { isLight } from '../theme'
 import type { Room } from './fit'
+import { GLIDE_MS, TURN_MS, type Half } from './framing'
 import type { BrainScene, Framing, Heat } from './scene'
 
 /** WebGL2, and not a test browser (jsdom has no canvas). */
@@ -28,6 +29,8 @@ let scene: BrainScene | null = null
 let claim: Claim | null = null
 let retry: (() => void) | null = null
 let room: Room | null = null
+let half: Half = 'left'
+let shown: Half = half // when it was last sent to its place
 let booting = false
 const subs = new Set<() => void>()
 const changed = () => subs.forEach((f) => f())
@@ -89,9 +92,20 @@ export function giveRoom(box: HTMLElement): () => void {
   }
 }
 
-/** Send the brain to its place on the page, over `ms` (BrainStage), and tell what stands round it there. */
-export function placeBrain(framing: Framing, ms?: number) {
-  scene?.setFraming(framing, ms)
+/** Send the brain to its place on the page, over `ms` (BrainStage), or as long as it takes to turn to its other half
+ * on the way, and tell what stands round it there. */
+export function placeBrain(framing: Framing, ms = GLIDE_MS) {
+  scene?.setFraming({ ...framing, half }, ms && half !== shown ? TURN_MS : ms)
+  shown = half
+  changed()
+}
+
+/** Show the half of the brain that most of these labels are about (each, its topics), on this page and those after:
+ * the half you see already, unless more are about the other. */
+export function faceLabels(labels: { topics: string[] }[]) {
+  const to = scene?.halfOf(labels.map((l) => l.topics), half) ?? half
+  if (to === half) return
+  half = to
   changed()
 }
 
@@ -105,6 +119,8 @@ export function publishBooting(on: boolean) {
 export const useBrainScene = () => useSyncExternalStore(subscribe, () => scene)
 /** The space the page leaves the brain (null: none of its own). */
 export const useBrainRoom = () => useSyncExternalStore(subscribe, () => room)
+/** The half of the brain being shown. */
+export const useBrainHalf = () => useSyncExternalStore(subscribe, () => half)
 /** The brain's place on the page, side on; null while it is free to turn, or not there yet. */
 export const useBrainRest = () => useSyncExternalStore(subscribe, () => scene?.resting ?? null)
 /** Whether the brain has been handed over to the page holding it, free to turn: before that, flying it is undone. */

@@ -1,9 +1,9 @@
 // Which topics can be seen on the brain, and which one a click means: the nearest you can see, never one the brain hides.
 import { describe, expect, it } from 'vitest'
 import { eyeFrom } from './fit'
-import { SIDE_FROM, SIDE_LOOK } from './framing'
+import { onHalf, SIDE_FROM, SIDE_LOOK, type Half } from './framing'
 import { cerebrum, cerebrumNormal, place, struck, type BrainTopicRef, type Vec3 } from './layout'
-import { facing, inView, leadTo, nearestMark, waysToSee, type Mark } from './marks'
+import { facing, inView, leads, leadTo, nearestMark, waysToSee, type Mark } from './marks'
 
 const mark = (x: number, y: number, lit = true): Mark => ({ x, y, lit })
 const all = () => true
@@ -75,6 +75,14 @@ describe('what can be seen of the brain', () => {
     const meets = (p: Vec3) => !!struck(eye, unit(p.map((x, k) => x - eye[k]) as Vec3))
     expect(meets([at[0], at[1] + 0.03, at[2]])).toBe(true)
     for (const below of [0.05, 0.2, 0.5]) expect(meets([at[0], at[1] - below, at[2]])).toBe(false)
+  })
+
+  it('is one half of it or the other: how many labels can end on a topic of theirs goes by which', () => {
+    const [left, right]: Vec3[] = [unit([-0.9, 0.3, 0.2]), unit([0.9, 0.2, 0.3])]
+    const from = (half: Half, labels: Vec3[][]) => leads(eyeFrom(onHalf(half, SIDE_FROM), SIDE_LOOK), labels)
+    const labels = [[right], [right, right], [right, left], [left], []]
+    expect([from('left', labels), from('right', labels)]).toEqual([2, 3])
+    expect(from('left', [])).toBe(0)
   })
 
   it('has somewhere to look at every topic from, as near as can be to where you’d like', () => {

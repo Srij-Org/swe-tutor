@@ -24,14 +24,20 @@ export function inView(eye: Vec3, at: Vec3, out: Vec3, facing = (FACING.gone + F
   return !hit || Math.hypot(...minus(cerebrum(hit, false), eye)) > Math.hypot(...minus(at, eye)) - BEHIND
 }
 
-/** Where the line from a label ends, seen from `eye`: on the first of some topics (their directions, the best
- * first) that's in clear view, the `n`th; or, if none is (-1), at the brain's edge below the first. */
+/** Which of some topics (their directions, the best first) the line from a label ends on, seen from `eye`: the first
+ * that's in clear view, or -1. */
+const leadIn = (eye: Vec3, dirs: Vec3[]) => dirs.findIndex((d) => inView(eye, cerebrum(d, false), cerebrumNormal(d), 2 * FACING.full))
+
+/** How many labels (each, the topics it's about) have one to end on, seen from `eye`. */
+export const leads = (eye: Vec3, labels: Vec3[][]) => labels.filter((dirs) => leadIn(eye, dirs) >= 0).length
+
+/** Where the line from a label ends, seen from `eye`: on the topic that `leadIn` gives, the `n`th; or, if that's none
+ * (-1), at the brain's edge below the first. */
 export function leadTo(eye: Vec3, dirs: Vec3[]): { n: number; at: Vec3 } {
-  const spots = dirs.map((d) => cerebrum(d, false))
-  const n = dirs.findIndex((d, i) => inView(eye, spots[i], cerebrumNormal(d), 2 * FACING.full))
-  if (n >= 0) return { n, at: spots[n] }
+  const n = leadIn(eye, dirs)
+  if (n >= 0) return { n, at: cerebrum(dirs[n], false) }
   // Up from under the brain until it is in the way.
-  const [x, y, z] = spots[0]
+  const [x, y, z] = cerebrum(dirs[0], false)
   const meets = (drop: number) => struck(eye, unit(minus([x, y - drop, z], eye)))
   let clear = 1.4
   let drop = clear
