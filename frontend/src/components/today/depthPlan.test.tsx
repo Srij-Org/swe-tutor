@@ -107,7 +107,7 @@ describe('the end of a session', () => {
   const summary = { questions: 10, correct: 8, minutes: 30, topics: [] } as unknown as SessionSummary
   it('offers to keep going with another quarter hour of what comes next', async () => {
     wrap(<CompleteView summary={summary} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Keep going · 15 min' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going · 15 min K' }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.find((c) => c.url.endsWith('/sessions/daily'))?.body).toEqual({ minutes: 15, more: true })
   })
@@ -115,13 +115,13 @@ describe('the end of a session', () => {
     const repo = { slug: 'news-analyser', name: 'News Analyser', prep: false }
     wrap(<CompleteView summary={{ ...summary, repo }} />)
     expect(screen.getByRole('button', { name: 'Something else · 15 min' })).toBeTruthy() // the daily plan stays a click away
-    fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser K' }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.find((c) => c.method === 'POST')?.url).toMatch(/\/codebases\/news-analyser\/session$/)
   })
   it('after interview prep on a codebase, keeps going with its prep', async () => {
     wrap(<CompleteView summary={{ ...summary, repo: { slug: 'news-analyser', name: 'News Analyser', prep: true } }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser K' }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.find((c) => c.method === 'POST')?.url).toMatch(/\/codebases\/news-analyser\/prep\/session$/)
   })

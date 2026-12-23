@@ -76,7 +76,7 @@ describe('the steps of a codebase question', () => {
     expect(screen.getByText('place_order').tagName).toBe('CODE')
     expect(screen.getByText('save').tagName).toBe('CODE')
     expect(screen.queryByText(/`/)).toBeNull()
-    expect(screen.getByText('Steps (click to add)')).toBeTruthy()
+    expect(screen.getByText('Steps (click or drag to add)')).toBeTruthy()
     expect(screen.getByText('The order they happen in')).toBeTruthy()
     expect(screen.queryByText(/program|Lines/)).toBeNull()
   })

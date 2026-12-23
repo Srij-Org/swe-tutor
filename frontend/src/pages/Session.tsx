@@ -42,10 +42,30 @@ const BREAK_AFTER_MS = 40 * 60 * 1000
 const WAIT_SAYS_SO_MS = 300
 // Wide enough for the tutor beside the question (Tailwind's lg).
 const WIDE = '(min-width: 1024px)'
+const isWide = () => window.matchMedia(WIDE).matches
 
-/** Questions you work at (code, a design, a review, a prompt): a wide workspace with the tutor docked
- * beside. Everything else is read: lessons, explanations and short answers sit in a narrow column at
- * reading size, with the tutor sliding over when you ask for it. */
+// Whether you left the tutor open beside your questions, remembered in this browser. Only your opening and closing
+// it count: it never opens itself, except to show a hint you asked for, and then for that step only.
+const TUTOR_KEY = 'tutor.beside'
+
+function tutorLeftOpen(): boolean {
+  try {
+    return localStorage.getItem(TUTOR_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function leaveTutor(open: boolean) {
+  try {
+    localStorage.setItem(TUTOR_KEY, open ? '1' : '0')
+  } catch {
+    // applies for this visit only
+  }
+}
+
+/** Questions you work at (code, a design, a review, a prompt) get a wide workspace. Everything else is read: lessons,
+ * explanations and short answers sit in a narrow column at reading size. */
 const WORKSPACE = new Set(['code', 'modify', 'fix', 'shell', 'sql', 'debug', 'design', 'argue', 'review_diff', 'prompt', 'delegate'])
 export function stepLayout(step: Step | undefined): 'workspace' | 'reading' {
   if (step?.type !== 'item') return 'reading'
@@ -298,9 +318,7 @@ export function SessionPage() {
           : step && step.type !== 'complete'
             ? `topic:${step.topic.id}`
             : null
-  // The tutor sits beside the question on a wide window and slides over it on a narrow one (say,
-  // beside Obsidian), so it starts open only where it fits.
-  const tutor = useTutor(CLOUD ? null : thread, !CLOUD && window.matchMedia(WIDE).matches) // no tutor on the phone
+  const tutor = useTutor(CLOUD ? null : thread) // no tutor on the phone
   const { setOpen: setTutorOpen } = tutor
   // A lesson reopened above the question on screen, so a tutor reply can be kept in it.
   const [reopened, setReopened] = useState<{ lessonId: number; level: number; parts: string[] } | null>(null)
@@ -320,22 +338,22 @@ export function SessionPage() {
         : step.type === 'item' && reopened
           ? { topicId: step.topic.id, level: reopened.level, lessonId: reopened.lessonId, parts: reopened.parts, partIndex: null }
           : undefined
-  // Whether you opened the tutor yourself (its input then takes the keyboard), not a coding step docking it.
+  // Whether you opened the tutor on this step (its input then takes the keyboard), or it was open already.
   const [tutorByHand, setTutorByHand] = useState(false)
-  // Each step opens with the tutor where it belongs: docked beside a workspace (on a wide window),
-  // put away for reading (it slides over when you ask). An earlier step you look back at is read.
-  const working = stepLayout(step)
-  const layout = viewing !== null ? 'reading' : working
+  // An earlier step you look back at is read.
+  const layout = viewing !== null ? 'reading' : stepLayout(step)
   // A lesson part's help is open in its side sheet (the right half of a wide window): the step moves
-  // into the left half, and a docked tutor slides over instead.
+  // into the left half, and the tutor slides over instead of sitting beside it.
   const [helpOpen, setHelpOpen] = useState(false)
   const helpSheet = helpOpen && viewing === null
 
   const stepId = step && step.type !== 'complete' ? (step.type === 'item' ? `item:${step.item.id}` : `${step.type}:${step.topic.id}`) : null
-  useEffect(() => {
-    if (stepId && !CLOUD) setTutorOpen(working === 'workspace' && window.matchMedia(WIDE).matches)
+  // Each step has the tutor as you left it. In a narrow window (say, beside Obsidian) it would be over the question
+  // rather than beside it, so there it waits to be asked for.
+  useLayoutEffect(() => {
+    setTutorOpen(isWide() && tutorLeftOpen())
     setTutorByHand(false)
-  }, [stepId, working, setTutorOpen])
+  }, [stepId, setTutorOpen])
 
   // The step takes the keyboard: its answer box if it has one (so you can type straight away), otherwise
   // the step itself, so Tab starts there.
@@ -357,10 +375,10 @@ export function SessionPage() {
     return () => cancelAnimationFrame(id)
   }, [stepId, turn, focusStep])
   useEffect(() => {
-    // Narrowing the window (to put Obsidian beside it, say) folds the tutor away rather than
-    // leaving it over the question.
+    // Narrowing the window folds the tutor away rather than leaving it over the question; widening it again
+    // brings back one you'd left open.
     const mq = window.matchMedia(WIDE)
-    const onChange = (e: MediaQueryListEvent) => !e.matches && setTutorOpen(false)
+    const onChange = (e: MediaQueryListEvent) => setTutorOpen(e.matches && tutorLeftOpen())
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [setTutorOpen])
@@ -484,7 +502,8 @@ export function SessionPage() {
               ? `reteach:${step.step.of}`
               : 'complete'
 
-  const canSkip = step?.type === 'item' && !step.step.answered && !answered && !marking && !loading && viewing === null
+  const canAnswer = step?.type === 'item' && !step.step.answered && !answered && viewing === null
+  const canSkip = canAnswer && !marking && !loading
   // The interview ladder's top rung is one sitting with no help: no tutor until it's answered.
   // No tutor in a timed mock until its debrief (as in the room); none on a ladder rung that forbids it.
   const inMock = !!step && step.type !== 'complete' && !!step.progress.mock
@@ -492,9 +511,7 @@ export function SessionPage() {
   const canEnd = !!step && step.type !== 'complete' && !ending
   const canBack = pastCount > 0 && !marking && !loading && !error && step?.type !== 'complete'
   // Focus mode: a few quiet seconds on an unanswered question and what's around it fades.
-  const focus = useFocusMode(
-    step?.type === 'item' && !step.step.answered && !answered && !loading && viewing === null && !showKeys,
-  )
+  const focus = useFocusMode(canAnswer && !loading && !showKeys)
   const boot =
     step && step.type !== 'complete' && turn === 0 && step.progress.done === 0 && step.step.type !== 'diagnostic'
       ? step.progress.mock
@@ -609,6 +626,7 @@ export function SessionPage() {
               size="sm"
               onClick={() => {
                 setTutorByHand(true)
+                leaveTutor(true)
                 tutor.setOpen(true)
               }}
             >
@@ -774,11 +792,12 @@ export function SessionPage() {
       </div>
       {!CLOUD && tutor.open && step && step.type !== 'complete' && !noTutor && (
         <aside
+          aria-label="Tutor"
           className={clsx(
             'focus-dim border-l border-border bg-surface',
-            layout === 'workspace' && !helpSheet
-              ? 'w-96 shrink-0 max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl'
-              : 'fixed inset-y-0 right-0 z-40 w-full max-w-md shadow-2xl xl:max-w-sm',
+            helpSheet
+              ? 'fixed inset-y-0 right-0 z-40 w-full max-w-md shadow-2xl xl:max-w-sm'
+              : 'w-96 shrink-0 max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-full max-lg:max-w-md max-lg:shadow-2xl',
           )}
         >
           <TutorPanel
@@ -786,10 +805,12 @@ export function SessionPage() {
             draft={draft.text}
             hintLevel={draft.hintLevel}
             onClose={() => {
+              leaveTutor(false)
               tutor.setOpen(false)
               focusStep()
             }}
             takeFocus={tutorByHand}
+            hints={canAnswer && step.type === 'item' && step.context !== 'diagnostic' && !step.interview?.ai_round}
             keep={keep}
             topic={looked?.topic ?? step.topic}
             note={

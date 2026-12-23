@@ -258,8 +258,9 @@ The same app runs on Vercel with `TUTOR_MODE=cloud` against a shared Supabase Po
   (`settings.ts`) with `SavedNote` and `SaveError` beside it. Only long text gets a Save button, and is a draft
   (`useDraft`, `drafts.ts`) until it's saved. What nothing brings back takes two presses (`SureButton`).
 - Settings and Plan are sections (`components/Sections.tsx`), each with its own address in `nav.ts`: link to the section.
-- In a session, a question's keys are `useAnswerKeys`, trying an answer is `useRun`/`Ran`, and a model answer is drawn by
-  `ModelAnswer` (`components/session/`), never as plain Markdown.
+- In a session, a question's keys are `useAnswerKeys` and its buttons `AnswerBar` (the same `Ways` for both), trying an
+  answer is `useRun`/`Ran`, and a model answer is drawn by `ModelAnswer` (`components/session/`; given `response`, beside
+  yours), never as plain Markdown.
 - The guide (`/guide`, `guide/sections.ts`) and docs/GUIDE.md "How to use it well" say the same things
   (`tests/test_guide.py`); a learning feature worth explaining gets a section, and a `WhyLink` beside it.
 - Pages use `PageHeader` and the `PAGE*` widths; a row that opens something uses `ROW`/`ROW_LINK`; a

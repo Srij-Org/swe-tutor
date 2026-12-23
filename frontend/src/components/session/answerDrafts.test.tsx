@@ -2,7 +2,7 @@
 // reload), come back (it mounts again) and the answer is filled in; submit and it's gone. Every kind
 // of answer box, the interview exchange turn by turn, and a draft never shows on another question.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -158,7 +158,7 @@ describe('every kind of answer box', () => {
     fireEvent.click(screen.getByRole('button', { name: two }))
     first.unmount()
     showItem(it)
-    expect(screen.getByTitle('Click to remove').textContent).toBe(two)
+    expect(within(screen.getByRole('list', { name: /in order|happen in/ })).getByRole('button').textContent).toBe(two)
     fireEvent.click(screen.getByRole('button', { name: one }))
     submit()
     await waitFor(() => expect(server.sent(/\/answer$/)).toHaveLength(1))

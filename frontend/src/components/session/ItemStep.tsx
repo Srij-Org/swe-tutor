@@ -1,18 +1,17 @@
 import clsx from 'clsx'
 import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import { modKey } from '../../platform'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { signalAnswer } from '../SessionLight'
 import { api, CORRECT_SCORE, PARTLY_SCORE, SLIP_STEPS, type AnswerResult, type CatchupPlan, type Concept, type InterviewPointMark, type LearnerNote, type SqlRun, type Step } from '../../api'
 import { INLINE, Markdown } from '../Markdown'
 import type { TutorThread } from '../Tutor'
-import { ARMED, Badge, Button, ErrorBox, LEAVE_ANSWER, LEVEL_NAMES, Tip, useCountUp, useTwoStep } from '../ui'
+import { Badge, Button, ErrorBox, LEVEL_NAMES, Tip, useCountUp, useTwoStep } from '../ui'
 import { MARKING, useWaiting, Waiting } from '../Waiting'
 import { island } from '../Island'
 import { plural } from '../../text'
 import { NoteCard, NoteComposer, NotesByLevel } from '../notes/Notes'
+import { AnswerBar, MAX_HINTS, type Ways } from './AnswerBar'
 import { CatchupPlanCard, NewToMePanel } from './Catchup'
 import { LessonPanel } from './LessonStep'
 import { ModelAnswer, onlyLines } from './ModelAnswer'
@@ -27,7 +26,7 @@ import { useActiveTime } from './useActiveTime'
 import { useAnswerKeys } from './useAnswerKeys'
 import { CLOUD } from '../../mode'
 import { acting, typing, usePageKeys } from '../../focus'
-import { useKeyboardInset } from '../phone/useKeyboardInset'
+import { PinnedToBottom } from '../phone/PinnedToBottom'
 import { clearDraft, isBlank, itemDraftKey, parkedKey, useDraft } from '../../drafts'
 import { timed } from '../../waits'
 import { ChangeResult } from './ChangeTaskInput'
@@ -36,22 +35,6 @@ import { answeredDraft, draftText, expectedSql, hasAnswer, initialDraft, ItemInp
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
-const CONFIDENCE = [
-  { value: 1, label: 'Guessing' },
-  { value: 2, label: 'Unsure' },
-  { value: 3, label: 'Fairly sure' },
-  { value: 4, label: 'Certain' },
-]
-
-// What an armed (pressed once) answer button will do.
-const ARMED_LABEL: Record<string, string> = {
-  ...Object.fromEntries(CONFIDENCE.map((c) => [`c${c.value}`, `Submit as “${c.label}”`])),
-  dk: '“I don\'t know”',
-  new: '“New to me”',
-  reveal: 'Show the model answer (this answer then counts as assisted and comes back sooner)',
-}
-
-const MAX_HINTS = 4
 /** After a miss, Continue (and Enter) waits this long: a moment to see what went wrong before a
  * stray Enter moves on. A right answer moves on at once. */
 export const MISS_HOLD_MS = 1500
@@ -59,11 +42,6 @@ const isMiss = (r: AnswerResult) => {
   const v = r.feedback.verdict
   return v === 'incorrect' || v === 'partially_correct' || (!v && (r.score ?? 0) < CORRECT_SCORE)
 }
-
-// Answered by typing: their box keeps the keys, so ⌘↵ is how you get to the confidence buttons.
-const TYPED_KINDS = new Set(['short', 'scenario', 'design', 'critique', 'argue', 'numeric', 'predict_output', 'code', 'modify', 'fix', 'shell', 'sql', 'debug',
-  'prompt', 'delegate', 'review_diff', 'locate', 'impact', 'planted_bug'])
-
 
 /** What passing a test-out did. A hard top level isn't learned by it yet: it's asked again on a later day. */
 function testedOut(level: number, waits = false) {
@@ -107,6 +85,7 @@ export function ItemStep({
   // Answered before you left and came back: the same marks again, with your answer in the box.
   const before = marked ? null : data.answer
   const result = marked ?? before?.result ?? null
+  const [response, setResponse] = useState(data.answer?.response)
   const kept = !data.step.answered || !!marked
   // Kept if you click away before submitting (another step, page or tab, a reload): drafts.ts.
   const [typed, setDraftState, clearKept] = useDraft<Draft>(
@@ -186,17 +165,8 @@ export function ItemStep({
       ? concepts.filter((c) => c.phrase).map((c) => ({ text: c.phrase, key: c.name, active: unknown.has(c.name) }))
       : undefined
 
-  // ⌘↵ in an answer box leaves it, so the confidence keys work: their row is highlighted.
-  const [leftBox, setLeftBox] = useState(false)
-  useEffect(() => {
-    const onLeave = () => setLeftBox(true)
-    window.addEventListener(LEAVE_ANSWER, onLeave)
-    return () => window.removeEventListener(LEAVE_ANSWER, onLeave)
-  }, [])
-
   const setDraft = (d: Draft) => {
     twoStep.reset() // changing the answer cancels a half-made submit
-    setLeftBox(false)
     setDraftState(d)
     onDraftChange(draftText(item, d), hints)
   }
@@ -235,6 +205,7 @@ export function ItemStep({
       const r = await timed(`mark:${item.kind}`, () => api.post<AnswerResult>(`/sessions/${sessionId}/answer`, s.body, ctl.signal))
       sending.current = null
       setResult(r)
+      setResponse(s.body.response as Record<string, unknown>)
       setHeld(isMiss(r))
       clearKept()
       clearHints()
@@ -256,7 +227,7 @@ export function ItemStep({
   }
 
   const hint = () => {
-    if (hints >= MAX_HINTS || result || noHelp) return
+    if (hints >= MAX_HINTS || result) return
     const next = hints + 1
     // Asked first: a hint the tutor didn't take (it's still replying) isn't counted against the answer.
     const taken = tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
@@ -286,17 +257,13 @@ export function ItemStep({
 
   // The panel and the plan of "new to me" have their own keys, as does the step you look back at.
   const keysOff = paused || submitting || newToMe || !!plan || lessonCatchup
-  const { change, pickingReason, backToAnswer } = useAnswerKeys({
-    on: !keysOff && !result,
-    item,
-    draft,
-    setDraft,
+  const ways: Ways = {
     onSure: (n) => hasAnswer(item, draft) && twoStep.press(`c${n}`, () => submit(n)),
     onDontKnow: () => twoStep.press('dk', () => submit(null, true)),
     onNew: () => twoStep.press('new', () => submit(null, false, true)),
-    onHint: hint,
-    onLeftBox: () => setLeftBox(true),
-  })
+    onHint: noHelp ? undefined : hint,
+  }
+  const { change, pickingReason, backToAnswer } = useAnswerKeys({ on: !keysOff && !result, item, draft, setDraft, ...ways })
   // Once it's marked, Enter continues (after a moment on a miss). Not on a button, link or disclosure:
   // there Enter is that control's own (Save note, Dispute grade).
   usePageKeys((e) => {
@@ -493,107 +460,34 @@ export function ItemStep({
 
       {error != null && <ErrorBox error={error} />}
 
-      {!result && CLOUD ? (
-        <PhoneAnswerBar
-          armed={twoStep.armed}
-          canAnswer={hasAnswer(item, draft)}
-          submitting={submitting}
-          sentWith={sentWith}
-          wait={wait.text}
-          onConfidence={(value) => twoStep.press(`c${value}`, () => submit(value))}
-          onDontKnow={() => twoStep.press('dk', () => submit(null, true))}
-        />
-      ) : !result ? (
-        <div className="space-y-3 border-t border-border pt-4">
-          <p className="text-sm text-muted" aria-live="polite">
-            {submitting ? (
-              <span className="font-medium text-text">
-                {wait.text}
-                {/* After a minute, send it again: the server marks it once, so this can't count it twice.
-                    (Not on the phone, whose server instances don't share the lock that waits for the first.) */}
-                {wait.seconds >= 60 && !CLOUD && (
-                  <Button size="sm" variant="ghost" className="ml-2 align-middle" onClick={tryAgain}>
-                    Try again
-                  </Button>
-                )}
-              </span>
-            ) : twoStep.armed ? (
-              <span className="font-medium text-accent">
-                {ARMED_LABEL[twoStep.armed] ?? 'Press it again'}: press it again to confirm,{' '}
-                {/* Trying with a hint keeps you working out the answer; none taken yet, so offer one. */}
-                {twoStep.armed === 'dk' && hints === 0 && !noHelp ? 'or H for a hint first.' : 'or choose another.'}
-              </span>
-            ) : leftBox ? (
-              <span className="font-medium text-accent">How sure are you? Press 1–4, then the same key again to submit.</span>
-            ) : (
-              <>
-                How sure are you? Choose, then press again to submit. <WhyLink id="confidence" />
-                {TYPED_KINDS.has(item.kind) && (
-                  <span className="text-xs">
-                    {' '}
-                    In the answer box, <kbd>{modKey()}</kbd>
-                    <kbd>↵</kbd> takes you here.
-                  </span>
-                )}
-              </>
-            )}
-          </p>
-          <div className={clsx('flex flex-wrap gap-2 rounded-lg', leftBox && !twoStep.armed && ARMED)}>
-            {CONFIDENCE.map((c) => (
-              <Button
-                key={c.value}
-                onClick={() => twoStep.press(`c${c.value}`, () => submit(c.value))}
-                disabled={!hasAnswer(item, draft) || submitting}
-                loading={submitting && sentWith === `c${c.value}`}
-                variant={c.value >= 3 ? 'primary' : 'secondary'}
-                className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
-                aria-pressed={twoStep.armed === `c${c.value}`}
-              >
-                <kbd className="border-current/30 bg-transparent text-current">{c.value}</kbd> {c.label}
-              </Button>
-            ))}
-            <Button
-              variant="ghost"
-              onClick={() => twoStep.press('dk', () => submit(null, true))}
-              disabled={submitting}
-              className={clsx(twoStep.armed === 'dk' && ARMED)}
-              aria-pressed={twoStep.armed === 'dk'}
-            >
-              <kbd>0</kbd> I don't know
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => twoStep.press('new', () => submit(null, false, true))}
-              disabled={submitting}
-              className={clsx(twoStep.armed === 'new' && ARMED)}
-              aria-pressed={twoStep.armed === 'new'}
-              tip="Some ideas in this question are new to you: learn them first, then come back to it"
-            >
-              <Puzzle className="h-4 w-4" /> New to me <kbd>N</kbd>
-            </Button>
-          </div>
-          {!noHelp && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Button variant="ghost" size="sm" onClick={hint} disabled={hints >= MAX_HINTS || tutor.busy}>
-                <Lightbulb className="h-4 w-4" /> Hint {hints > 0 && `(${hints}/${MAX_HINTS})`} <kbd>H</kbd>
-              </Button>
-              {hints >= MAX_HINTS && !revealed && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => twoStep.press('reveal', () => solution.mutate())}
-                  loading={solution.isPending}
-                  className={clsx(twoStep.armed === 'reveal' && ARMED)}
-                  aria-pressed={twoStep.armed === 'reveal'}
-                >
-                  {twoStep.armed === 'reveal' ? 'Click again to show it' : 'Show solution'}
-                </Button>
-              )}
-              {hints > 0 && <span className="text-xs text-muted">A right answer counts for a little less with a hint.</span>}
-            </div>
-          )}
+      {!result ? (
+        <>
+          <AnswerBar
+            {...ways}
+            kind={item.kind}
+            armed={twoStep.armed}
+            ready={hasAnswer(item, draft)}
+            pending={submitting ? sentWith : solution.isPending ? 'solution' : null}
+            saying={
+              submitting && (
+                <>
+                  {wait.text}
+                  {/* After a minute, send it again: the server marks it once, so this can't count it twice.
+                      (Not on the phone, whose server instances don't share the lock that waits for the first.) */}
+                  {wait.seconds >= 60 && !CLOUD && (
+                    <Button size="sm" variant="ghost" className="ml-2 align-middle" onClick={tryAgain}>
+                      Try again
+                    </Button>
+                  )}
+                </>
+              )
+            }
+            hints={hints}
+            hintBusy={tutor.busy}
+            onSolution={hints >= MAX_HINTS && !revealed && !noHelp ? () => twoStep.press('solution', () => solution.mutate()) : undefined}
+          />
           {solution.error != null && <ErrorBox error={solution.error} />}
-        </div>
+        </>
       ) : result.held ? (
         <HeldAnswer onContinue={onContinue} />
       ) : plan ? (
@@ -625,8 +519,8 @@ export function ItemStep({
         )}
         <FeedbackView
           result={result}
+          response={response}
           kind={item.kind}
-
           language={item.language}
           level={item.level}
           topic={data.topic}
@@ -697,89 +591,6 @@ function ReferencePanel({ reference }: { reference: string }) {
   )
 }
 
-/** The phone's answer controls, pinned to the bottom (and above the keyboard): how sure you are, as
- * four big buttons, then the same one again to submit; or "I don't know". */
-function PhoneAnswerBar({
-  armed,
-  canAnswer,
-  submitting,
-  sentWith,
-  wait,
-  onConfidence,
-  onDontKnow,
-}: {
-  armed: string | null
-  canAnswer: boolean
-  submitting: boolean
-  /** The button that sent the answer being marked: it shows the spinner (`armed` is cleared on sending). */
-  sentWith: string | null
-  /** What the wait says while the answer is out being marked. */
-  wait: string
-  onConfidence: (value: number) => void
-  onDontKnow: () => void
-}) {
-  const keyboard = useKeyboardInset()
-  return (
-    <>
-    <div className="h-52" aria-hidden />
-    <PinnedToBottom>
-    <div
-      className="glass-dense pb-safe fixed inset-x-0 bottom-0 z-20 border-t pt-3"
-      style={keyboard ? { bottom: keyboard } : undefined}
-    >
-      <div className="mx-auto max-w-xl space-y-2 px-4">
-      <p className="text-center text-sm text-muted" aria-live="polite">
-        {submitting ? (
-          wait
-        ) : armed ? (
-          <span className="font-medium text-accent">{ARMED_LABEL[armed] ?? 'Tap it again'}: tap again to confirm.</span>
-        ) : canAnswer ? (
-          'How sure are you? Tap one, then tap it again.'
-        ) : (
-          'Answer, then say how sure you are.'
-        )}
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        {CONFIDENCE.map((c) => (
-          <Button
-            key={c.value}
-            onClick={() => onConfidence(c.value)}
-            disabled={!canAnswer || submitting}
-            loading={submitting && sentWith === `c${c.value}`}
-            variant={c.value >= 3 ? 'primary' : 'secondary'}
-            className={clsx('h-12', armed === `c${c.value}` && ARMED)}
-            aria-pressed={armed === `c${c.value}`}
-          >
-            {c.label}
-          </Button>
-        ))}
-      </div>
-      <Button
-        variant="ghost"
-        onClick={onDontKnow}
-        disabled={submitting}
-        loading={submitting && sentWith === 'dk'}
-        className={clsx('h-11 w-full', armed === 'dk' && ARMED)}
-        aria-pressed={armed === 'dk'}
-      >
-        I don't know
-      </Button>
-      </div>
-    </div>
-    </PinnedToBottom>
-    </>
-  )
-}
-
-/** On the phone, bars pinned to the bottom of the screen are drawn at the top of the page (a
- * portal): inside an animated step they'd be pinned to the step instead (a transform makes its
- * own frame for position: fixed). Outside the step, hiding it doesn't hide them: they go while
- * you look back at an earlier step. */
-function PinnedToBottom({ children }: { children: ReactNode }) {
-  const paused = useContext(StepPaused)
-  return paused ? null : createPortal(children, document.body)
-}
-
 /** The score as a percentage, counting up from zero. */
 const POINT_MARK: Record<InterviewPointMark['met'], { label: string; glyph: string }> = {
   yes: { label: 'Met', glyph: '✓' },
@@ -811,6 +622,7 @@ function MarkedTwice({ marks }: { marks: [number, number] }) {
  * earlier answer you went back to, so nothing on it starts anything new (no "new to me" catch-up). */
 export function FeedbackView({
   result,
+  response,
   kind,
   level,
   topic,
@@ -826,6 +638,8 @@ export function FeedbackView({
   onRegraded,
 }: {
   result: AnswerResult
+  /** What you sent, to go beside the model answer. */
+  response?: Record<string, unknown>
   kind: string
   /** The language a code answer is in, for the model answer's highlighting. */
   language?: string
@@ -1111,12 +925,7 @@ export function FeedbackView({
           </summary>
           <div className="mt-3 space-y-3">
             {f.explanation && <Markdown>{f.explanation}</Markdown>}
-            {modelAnswer && (
-              <>
-                <p className="text-sm font-medium text-muted">Model answer</p>
-                <ModelAnswer text={modelAnswer} kind={kind} language={language} />
-              </>
-            )}
+            {modelAnswer && <ModelAnswer titled text={modelAnswer} kind={kind} language={language} response={response} />}
           </div>
         </details>
       )}

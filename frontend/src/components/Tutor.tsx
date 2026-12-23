@@ -117,6 +117,7 @@ export function TutorPanel({
   takeFocus,
   title = 'Tutor',
   intro,
+  hints = false,
   keep,
 }: {
   tutor: TutorThread
@@ -127,11 +128,13 @@ export function TutorPanel({
   topic?: { id: string; track_id: string }
   /** Shown above the input, e.g. what asking costs before you've answered. */
   note?: string
-  /** You opened it (rather than a coding step docking it): the input takes the keyboard. */
+  /** You've just opened it (it isn't one left open from the step before): the input takes the keyboard. */
   takeFocus?: boolean
   /** Who you're talking to (the interviewer, the AI assistant), and what to say before you've asked. */
   title?: string
   intro?: string
+  /** H asks for a hint here: before you've answered a question, and nowhere else. */
+  hints?: boolean
   /** On a lesson: each reply can be kept under a part of it ("Add to the lesson"). */
   keep?: KeepTarget
 }) {
@@ -199,8 +202,8 @@ export function TutorPanel({
             <p className="text-sm text-muted">{intro}</p>
           ) : (
             <p className="text-sm text-muted">
-              Stuck? Ask a question or press <kbd>H</kbd> for a hint. The tutor guides you step by step instead of giving
-              the answer away: working it out is what makes it stick.
+              Stuck? Ask a question{hints && <> or press <kbd>H</kbd> for a hint</>}. The tutor guides you step by step
+              instead of giving the answer away: working it out is what makes it stick.
             </p>
           ))}
         {tutor.messages.map((m, i) =>

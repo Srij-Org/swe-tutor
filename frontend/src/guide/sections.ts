@@ -159,7 +159,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'keep-going',
     title: 'Breaks and Keep going',
-    how: 'At the end of a session, Keep going gives you another 15 minutes of whatever is most useful next. There’s always something. Stopping is fine too: nothing is lost.',
+    how: 'At the end of a session, Enter finishes and takes you back to Today. Keep going (or K) gives you another 15 minutes of whatever is most useful next: there’s always something. Stopping is fine too: nothing is lost.',
     why: 'A level that keeps going wrong rests for a couple of days and then comes back with a lesson that explains it another way: a short break often does more than more practice that day.',
   },
   {

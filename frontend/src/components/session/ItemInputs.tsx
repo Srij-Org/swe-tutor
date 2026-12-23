@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Play, RotateCcw } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { lazy, useId, type InputHTMLAttributes } from 'react'
 import { api, type ItemPayload, type PromptCaseResult, type SqlRun } from '../../api'
 import { onRadioArrows, radioStop } from '../../focus'
@@ -11,6 +11,7 @@ import { AS_TYPED, Button } from '../ui'
 import { Waiting } from '../Waiting'
 import { MathTextarea } from '../math/MathTextarea'
 import { ChangeTaskInput, changedFiles, DebugInput } from './ChangeTaskInput'
+import { OrderInput } from './OrderInput'
 import { Ran, useRun } from './useRun'
 
 export type Draft = {
@@ -348,7 +349,7 @@ export function ItemInput({
       )
     case 'parsons':
     case 'trace':
-      return <ParsonsInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
+      return <OrderInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'planted_bug':
       return <PlantedBugInput item={item} draft={draft} setDraft={setDraft} disabled={disabled} />
     case 'locate':
@@ -489,89 +490,6 @@ function PlantedBugInput({ item, draft, setDraft, disabled }: { item: ItemPayloa
           rows={4}
           className="w-full rounded-lg border border-border bg-surface p-3 text-sm leading-relaxed outline-none focus:border-accent"
         />
-      </div>
-    </div>
-  )
-}
-
-/** Lines to put in order: a program's (`parsons`), or the steps code goes through (`trace`), which are
- * sentences with code in them, not code. */
-function ParsonsInput({ item, draft, setDraft, disabled }: { item: ItemPayload; draft: Draft; setDraft: (d: Draft) => void; disabled: boolean }) {
-  const all = item.lines ?? []
-  const chosen = draft.lines ?? []
-  const steps = item.kind === 'trace'
-  const line = (text: string) => (steps ? <Markdown className={INLINE}>{text}</Markdown> : text)
-  // (A step's code gets a darker chip than usual: the box it sits in is the usual one's colour.)
-  const lineText = clsx('text-left text-sm wrap-anywhere', steps ? '[&_code]:bg-bg!' : 'font-mono whitespace-pre-wrap')
-  // Track remaining lines by index so duplicate lines are handled correctly.
-  const used = new Map<string, number>()
-  chosen.forEach((l) => used.set(l, (used.get(l) ?? 0) + 1))
-  const remaining: string[] = []
-  const seen = new Map<string, number>()
-  for (const l of all) {
-    const n = (seen.get(l) ?? 0) + 1
-    seen.set(l, n)
-    if (n > (used.get(l) ?? 0)) remaining.push(l)
-  }
-  const move = (i: number, dir: -1 | 1) => {
-    const j = i + dir
-    if (j < 0 || j >= chosen.length) return
-    const copy = chosen.slice()
-    ;[copy[i], copy[j]] = [copy[j], copy[i]]
-    setDraft({ lines: copy })
-  }
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <div className="min-w-0">
-        <p className="mb-2 text-sm font-medium text-muted">{steps ? 'Steps (click to add)' : 'Lines (click to add)'}</p>
-        <div className="space-y-1.5">
-          {remaining.map((l, i) => (
-            <button
-              key={`${l}-${i}`}
-              disabled={disabled}
-              onClick={() => setDraft({ lines: [...chosen, l] })}
-              className={clsx('block w-full rounded-md border border-border bg-surface-2 px-3 py-1.5 hover:border-accent', lineText)}
-            >
-              {line(l)}
-            </button>
-          ))}
-          {remaining.length === 0 && <p className="text-sm text-muted">{steps ? 'Every step is placed.' : 'Every line is placed.'}</p>}
-        </div>
-      </div>
-      <div className="min-w-0">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-sm font-medium text-muted">{steps ? 'The order they happen in' : 'Your program (in order)'}</p>
-          {chosen.length > 0 && !disabled && (
-            <button onClick={() => setDraft({ lines: [] })} className="flex items-center gap-1 text-xs text-muted hover:text-text">
-              <RotateCcw className="h-3 w-3" /> reset
-            </button>
-          )}
-        </div>
-        <div className="min-h-24 space-y-1.5 rounded-lg border border-dashed border-border p-2">
-          {chosen.map((l, i) => (
-            <div key={`${l}-${i}`} className="flex items-center gap-1">
-              <span className="w-5 shrink-0 text-right font-mono text-xs text-muted">{i + 1}</span>
-              <button
-                disabled={disabled}
-                onClick={() => setDraft({ lines: chosen.filter((_, k) => k !== i) })}
-                title="Click to remove"
-                className={clsx('min-w-0 flex-1 rounded-md border border-accent/40 bg-accent-soft px-3 py-1.5', lineText)}
-              >
-                {line(l)}
-              </button>
-              {!disabled && (
-                <div className="flex flex-col">
-                  <button onClick={() => move(i, -1)} className="px-1 text-xs text-muted hover:text-text" aria-label="Move up">
-                    ▲
-                  </button>
-                  <button onClick={() => move(i, 1)} className="px-1 text-xs text-muted hover:text-text" aria-label="Move down">
-                    ▼
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
       </div>
     </div>
   )

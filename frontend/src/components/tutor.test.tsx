@@ -80,6 +80,17 @@ describe('the tutor panel', () => {
     const tutor = useTutor('item:1')
     return <TutorPanel tutor={tutor} />
   }
+  function Hinted({ hints }: { hints?: boolean }) {
+    const tutor = useTutor('item:1')
+    return <TutorPanel tutor={tutor} hints={hints} />
+  }
+
+  it('offers H for a hint only where there are hints', () => {
+    const { rerender } = render(<Hinted hints />)
+    expect(screen.getByText(/^Stuck\?/).textContent).toMatch(/or press H for a hint/)
+    rerender(<Hinted />)
+    expect(screen.getByText(/^Stuck\?/).textContent).toMatch(/^Stuck\? Ask a question\. The tutor guides/)
+  })
 
   it('clears what you typed only once it is sent, and offers Stop while the reply comes', async () => {
     render(<Panel />)

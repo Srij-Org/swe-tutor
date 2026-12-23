@@ -147,7 +147,8 @@ describe('a coding question', () => {
     fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
     fireEvent.click(screen.getByRole('button', { name: /Fairly sure/ }))
     await screen.findByText('A strong answer')
-    expect(document.querySelector('pre code')?.textContent).toContain('def two_sum(nums, target):\n    seen = {}')
+    expect(screen.getByRole('region', { name: 'Model answer' }).textContent).toContain('def two_sum(nums, target):\n    seen = {}')
+    expect(screen.getByRole('region', { name: 'Yours' }).textContent).toContain('def two_sum(n, t): return [0, 1]')
     expect(sent[0].response).toEqual({ code: 'def two_sum(n, t): return [0, 1]', approach: 'Hash map of seen values',
       complexity: 'O(n) time, O(n) space', edge_cases: 'No pair; duplicates' })
   })
@@ -425,10 +426,10 @@ describe('answering from the keyboard', () => {
   it('counts a hint only if it arrives', () => {
     show(item('mcq'), info())
     key('h')
-    expect(screen.getByRole('button', { name: /^Hint \(1\)/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^H Hint \(1\/4\)/ })).toBeTruthy()
     const [, asked] = vi.mocked(tutor.send).mock.lastCall!
     act(() => asked!.onDone!(false))
-    expect(screen.getByRole('button', { name: /^Hint H/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^H Hint$/ })).toBeTruthy()
   })
 
   it('leaves them alone while you type, until ⌘↵ leaves the box', async () => {

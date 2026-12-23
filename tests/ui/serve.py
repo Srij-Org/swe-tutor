@@ -62,7 +62,8 @@ def seed() -> dict[str, int]:
     change = Item(topic_id="py-running-code", level=2, kind="modify", model="dev-seed",
                   prompt="Change `count_words` so it ignores upper and lower case.",
                   data={"starter_code": COUNT_WORDS.format("text"), "reference_answer": COUNT_WORDS.format("text.lower()"),
-                        "tests": "", "explanation": "Lower-case the text before splitting it."})
+                        "tests": "from solution import *\n\ndef test_case():\n    assert count_words('A a') == {'a': 2}\n",
+                        "explanation": "Lower-case the text before splitting it."})
 
     def asking(item: Item) -> StudySession:
         step = {"type": "recall", "topic_id": item.topic_id, "level": item.level, "item_id": item.id}
@@ -82,6 +83,8 @@ def seed() -> dict[str, int]:
             "untouched": asking(choices),  # by the test that answers the one above
             "change": asking(change),
             "editor": asking(change),  # only looked at
+            "answered": asking(change),  # with code, not "I don't know"
+            "order": asking(db.scalars(select(Item).where(Item.kind == "parsons")).first()),
         }
         db.add_all(made.values())
         db.flush()

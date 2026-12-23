@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
-import { useCallback, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type StatusData, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
@@ -10,7 +10,7 @@ import { Markdown } from '../Markdown'
 import { WhyLink } from '../WhyLink'
 import { guideSeen } from '../../guide/sections'
 import { CLOUD } from '../../mode'
-import { acting, usePageKeys } from '../../focus'
+import { acting, typing, usePageKeys } from '../../focus'
 import { NoteComposer, NotesByLevel } from '../notes/Notes'
 import { MathTextarea } from '../math/MathTextarea'
 import { useWriteAhead } from '../Preparation'
@@ -21,7 +21,7 @@ import { LessonNewToMe } from './Catchup'
 import { byPart, PartClarifications, useClarifications } from './Clarifications'
 import { PartHelp } from './LessonHelp'
 
-import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, ProgressBar, StreakFlame, useCountUp } from '../ui'
+import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, ProgressBar, StreakFlame, useAfter, useCountUp } from '../ui'
 import { duration, useStartCustom } from '../../customSession'
 import { CustomLength } from '../CustomLength'
 import { plural } from '../../text'
@@ -741,6 +741,9 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
   const brainFailed = useCallback(() => setNoBrain(true), [])
   const brain = !CLOUD && drawable && !noBrain
   const ignite = [...new Set(learned.length ? learned.map((l) => l.topicId) : summary.topics)]
+  // How it went takes the keyboard: it's read out, and Tab starts from it.
+  const headline = useRef<HTMLHeadingElement>(null)
+  useEffect(() => headline.current?.focus({ preventScroll: true }), [])
 
   return (
     <div className="space-y-8 text-center">
@@ -752,7 +755,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
             {learned.length ? <Sparkles className="h-9 w-9" /> : <CheckCircle2 className="h-9 w-9" />}
           </div>
         )}
-        <h2 className="mt-4 animate-rise font-display text-2xl font-medium [animation-delay:150ms]">
+        <h2 ref={headline} tabIndex={-1} className="mt-4 animate-rise font-display text-2xl font-medium outline-none [animation-delay:150ms]">
           {diagnostic ? 'Diagnostic complete' : recapHeadline(learned.length, confirmed.length, summary)}
         </h2>
         {today.data && today.data.streak > 0 && (
@@ -867,9 +870,7 @@ export function CompleteView({ summary, kind, mastered = [] }: { summary: Sessio
         </>
       ) : (
         <div className="flex justify-center gap-3">
-          <LinkButton variant="primary" to="/">
-            Back to Today
-          </LinkButton>
+          <BackToToday />
           <LinkButton to="/map">See your map</LinkButton>
         </div>
       )}
@@ -928,9 +929,26 @@ function BuiltLessonDone({ built }: { built: NonNullable<CustomRecap['built']> }
   )
 }
 
+/** The way out, and what Enter does at the end of a session: going on is a choice (K, or its button), never what a
+ * press too many starts. One straight after the last question's isn't taken for it: you'd miss how it went. */
+function BackToToday() {
+  const navigate = useNavigate()
+  const settled = useAfter(800)
+  usePageKeys((e) => {
+    if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || acting(e.target)) return
+    e.preventDefault()
+    navigate('/')
+  }, settled)
+  return (
+    <LinkButton variant="primary" to="/">
+      Back to Today <kbd className="border-current/30 bg-transparent text-current">↵</kbd>
+    </LinkButton>
+  )
+}
+
 /** "Keep going": a new session of what comes next (POST /sessions/daily with `more`), never empty.
  * After a codebase session it carries on with that codebase (its next batch, or more of its
- * interview prep), with the daily plan a click away. */
+ * interview prep), with the daily plan a click away. K takes the first of what's offered. */
 function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: CustomRecap }) {
   const navigate = useNavigate()
   const again = useStartCustom()
@@ -946,53 +964,48 @@ function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: C
     meta: { inline: true },
   })
   const failed = same.error ?? more.error ?? again.error
+  const starting = [same, more, again].some((m) => m.isPending || m.isSuccess)
+  // The same picks, carrying on along their path: a new goal from where you are now.
+  const onPath = custom && custom.path_left > 0 ? custom : null
+  const further = (minutes: number) => onPath && again.mutate({ ...onPath.picks, minutes, style: onPath.style })
+  const furtherFor = again.isPending ? again.variables.minutes : null
+  const next = repo ? same : more
+  const carryOn = () => (onPath ? further(15) : next.mutate())
+  usePageKeys((e) => {
+    if (e.key.toLowerCase() !== 'k' || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || starting) return
+    e.preventDefault()
+    carryOn()
+  })
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap justify-center gap-3">
-        {custom && custom.path_left > 0 ? (
-          // The same picks, carrying on along their path: a new goal from where you are now.
-          <>
-            {[15, 30].map((minutes, i) => (
-              <Button
-                key={minutes}
-                variant={i === 0 ? 'primary' : 'secondary'}
-                autoFocus={i === 0}
-                loading={again.isPending && again.variables?.minutes === minutes}
-                onClick={() => again.mutate({ ...custom.picks, minutes, style: custom.style })}
-              >
-                Another {minutes} min on this
-              </Button>
-            ))}
-            <Button loading={more.isPending} onClick={() => more.mutate()}>
-              Something else · 15 min
-            </Button>
-          </>
-        ) : repo ? (
-          <>
-            <Button variant="primary" autoFocus loading={same.isPending} onClick={() => same.mutate()}>
-              Keep going on {repo.name}
-            </Button>
-            <Button loading={more.isPending} onClick={() => more.mutate()}>
-              Something else · 15 min
-            </Button>
-          </>
-        ) : (
-          <Button variant="primary" autoFocus loading={more.isPending} onClick={() => more.mutate()}>
-            Keep going · 15 min
+        <BackToToday />
+        <Button loading={onPath ? furtherFor === 15 : next.isPending} onClick={carryOn}>
+          {onPath ? 'Another 15 min on this' : repo ? `Keep going on ${repo.name}` : 'Keep going · 15 min'} <kbd>K</kbd>
+        </Button>
+        {onPath && (
+          <Button loading={furtherFor === 30} onClick={() => further(30)}>
+            Another 30 min on this
           </Button>
         )}
-        <LinkButton to="/study">Something specific…</LinkButton>
-        <LinkButton to="/">Back to Today</LinkButton>
-        <LinkButton to="/map">See your map</LinkButton>
       </div>
-      {custom && custom.path_left > 0 && (
+      <div className="flex flex-wrap justify-center gap-1">
+        {(onPath || repo) && (
+          <Button size="sm" variant="ghost" loading={more.isPending} onClick={() => more.mutate()}>
+            Something else · 15 min
+          </Button>
+        )}
+        <LinkButton size="sm" variant="ghost" to="/study">Something specific…</LinkButton>
+        <LinkButton size="sm" variant="ghost" to="/map">See your map</LinkButton>
+      </div>
+      {onPath && (
         <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
           Or any length on this:
           <CustomLength
-            title={custom.title}
-            minutes={custom.minutes}
-            loading={again.isPending && ![15, 30].includes(again.variables.minutes)}
-            onStart={(minutes) => again.mutate({ ...custom.picks, minutes, style: custom.style })}
+            title={onPath.title}
+            minutes={onPath.minutes}
+            loading={furtherFor !== null && ![15, 30].includes(furtherFor)}
+            onStart={further}
           />
         </div>
       )}

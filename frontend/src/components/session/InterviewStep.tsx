@@ -12,10 +12,11 @@ import { Markdown } from '../Markdown'
 import { OnDemand } from '../OnDemand'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
-import { ARMED, ArmedNote, AS_TYPED, Badge, Button, Tip, useTwoStep } from '../ui'
-import { THINKING, Waiting } from '../Waiting'
+import { AS_TYPED, Badge, Button, Tip, useTwoStep } from '../ui'
+import { THINKING, useWaiting, Waiting } from '../Waiting'
 import { clearDraft, isBlank, itemDraftKey, readDraft, useDraft, writeDraft } from '../../drafts'
 import { timed } from '../../waits'
+import { AnswerBar, HintButton, MAX_HINTS, type Ways } from './AnswerBar'
 import { ItemInput, RunOutput, TestList, type Draft } from './ItemInputs'
 import { useActiveTime } from './useActiveTime'
 import { useAnswerKeys } from './useAnswerKeys'
@@ -29,12 +30,6 @@ const CodeEditor = lazy(() => import('../CodeEditor'))
 
 type ItemStepData = Extract<Step, { type: 'item' }>
 
-const CONFIDENCE = [
-  { value: 1, label: 'Guessing' },
-  { value: 2, label: 'Unsure' },
-  { value: 3, label: 'Fairly sure' },
-  { value: 4, label: 'Certain' },
-]
 const CODE = ['code', 'modify', 'fix', 'linkout']
 const QUICK = ['mcq', 'two_tier']
 const TIER = { 1: 'core', 2: 'solid', 3: "the role's bar" } as Record<number, string>
@@ -118,6 +113,7 @@ export function InterviewStep({
   // Answered before you left and came back: the same marks again, with your answer in the box.
   const before = marked ? null : data.answer
   const result = marked ?? before?.result ?? null
+  const [response, setResponse] = useState(data.answer?.response)
   const kept = !data.step.answered || !!marked
   // Each turn of the exchange is kept if you click away before sending it (drafts.ts): the answer,
   // until it's sent (a follow-up already asked means it was), then each follow-up's reply.
@@ -138,6 +134,7 @@ export function InterviewStep({
     if (!isBlank(answer, start())) onDraftChange(answer.code ?? answer.text ?? '', 0)
   }, [])
   const [submitting, setSubmitting] = useState(false)
+  const wait = useWaiting(submitting, `interview:${kind}`, THINKING)
   // Submitting takes two presses of the same button: a stray click only highlights it.
   const twoStep = useTwoStep()
   const [error, setError] = useState<string | null>(null)
@@ -166,13 +163,13 @@ export function InterviewStep({
     onDraftChange(a.code ?? a.text ?? '', hints)
   }
 
-  const send = async (response: Record<string, unknown>, conf: number | null, dontKnow = false) => {
+  const send = async (sent: Record<string, unknown>, conf: number | null, dontKnow = false) => {
     if (submitting || result) return
     setSubmitting(true)
     setError(null)
     try {
       const r = await timed(`interview:${kind}`, () => api.post<AnswerResult>(`/sessions/${sessionId}/answer`, {
-        response,
+        response: sent,
         confidence: conf,
         duration_ms: Math.max(activeMs.current, 1000),
         dont_know: dontKnow,
@@ -186,8 +183,11 @@ export function InterviewStep({
         setFollowUps((f) => [...f, { n: r.followup!.n, text: r.followup!.question }])
       } else {
         clearDraft(openKey)
+        // The answer itself, not the last of its follow-ups.
+        const first = dontKnow || !followUps.length ? sent : ai ? aiRoundResponse(aiItem, answer) : toResponse(kind, answer, plan)
+        setResponse(first)
         setResult(r)
-        onAnswered(r, dontKnow || !followUps.length ? response : ai ? aiRoundResponse(aiItem, answer) : toResponse(kind, answer, plan))
+        onAnswered(r, first)
         signalAnswer(r.score, dontKnow ? null : conf)
       }
     } catch (e) {
@@ -221,10 +221,10 @@ export function InterviewStep({
   }
 
   const hint = () => {
-    if (hints >= 4 || result) return
+    if (hints >= MAX_HINTS || result) return
     const next = hints + 1
     // Asked first: a hint the tutor didn't take (it's still replying) isn't counted against the answer.
-    const taken = tutor.send(next === 4 ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
+    const taken = tutor.send(next === MAX_HINTS ? 'Give me the biggest hint you can without the full solution.' : 'Give me a hint.', {
       draft: answer.code ?? answer.text ?? '',
       hintLevel: next,
       onDone: (ok) => !ok && setHints(next - 1), // nor one that never arrived
@@ -234,14 +234,20 @@ export function InterviewStep({
     setHints(next)
   }
 
+  const ways: Ways = {
+    onSure: (n) => ready && twoStep.press(`c${n}`, () => submitMain(n)),
+    onDontKnow: () => twoStep.press('dk', () => {
+      setConfidence(null)
+      send({}, null, true)
+    }),
+    onHint: canHint ? hint : undefined,
+  }
   const { change, pickingReason, backToAnswer } = useAnswerKeys({
     on: !paused && !submitting && !done && !reading && !inFollowUp,
     item,
     draft: answer,
     setDraft: (d) => set({ ...answer, ...d }),
-    onSure: (n) => ready && twoStep.press(`c${n}`, () => submitMain(n)),
-    onDontKnow: () => twoStep.press('dk', () => send({}, null, true)),
-    onHint: canHint ? hint : undefined,
+    ...ways,
   })
 
   return (
@@ -322,11 +328,6 @@ export function InterviewStep({
                 <Bot className="h-4 w-4" /> AI assistant
               </Button>
             )}
-            {canHint && (
-              <Button size="sm" variant="ghost" onClick={hint} disabled={hints >= 4} tip="The tutor's hint: counts like a hint">
-                Hint{hints > 0 && ` (${hints})`} <kbd>H</kbd>
-              </Button>
-            )}
             {info.round === 'design' && info.ladder?.tutor !== false && !inFollowUp && !data.step.answered && (
               <Button size="sm" variant="ghost" onClick={breakDown} loading={breaking} tip="Small questions on this section first, then this question again with your draft">
                 <ListTree className="h-4 w-4" /> Break it down
@@ -383,52 +384,38 @@ export function InterviewStep({
                   autoFocus
                   {...AS_TYPED}
                 />
-                <Button
-                  variant="primary"
-                  disabled={!followText.trim()}
-                  loading={submitting}
-                  onClick={() => send({ text: followText }, confidence ?? 3)}
-                >
-                  Answer the follow-up
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    disabled={!followText.trim()}
+                    loading={submitting}
+                    onClick={() => send({ text: followText }, confidence ?? 3)}
+                  >
+                    Answer the follow-up
+                  </Button>
+                  {canHint && <HintButton hints={hints} disabled={submitting || tutor.busy} onClick={hint} />}
+                </div>
               </>
             )}
           </div>
         ))}
 
         {!result && !inFollowUp && !data.step.answered && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-muted">Submit as</span>
-            {CONFIDENCE.map((c) => (
-              <Button
-                key={c.value}
-                size="sm"
-                disabled={!ready}
-                loading={submitting && confidence === c.value}
-                onClick={() => twoStep.press(`c${c.value}`, () => submitMain(c.value))}
-                className={clsx(twoStep.armed === `c${c.value}` && ARMED)}
-                aria-pressed={twoStep.armed === `c${c.value}`}
-              >
-                <kbd className="border-current/30 bg-transparent text-current">{c.value}</kbd> {c.label}
-              </Button>
-            ))}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => twoStep.press('dk', () => send({}, null, true))}
-              disabled={submitting}
-              className={clsx(twoStep.armed === 'dk' && ARMED)}
-              aria-pressed={twoStep.armed === 'dk'}
-            >
-              <kbd>0</kbd> I don't know
-            </Button>
-            <ArmedNote armed={twoStep.armed}>Press it again to submit, or Esc to cancel.</ArmedNote>
-          </div>
+          <AnswerBar
+            {...ways}
+            kind={kind}
+            armed={twoStep.armed}
+            ready={ready}
+            pending={submitting ? (confidence ? `c${confidence}` : 'dk') : null}
+            saying={wait.text}
+            hints={hints}
+            hintBusy={tutor.busy}
+          />
         )}
-        {submitting && !result && <Waiting kind={`interview:${kind}`} say={THINKING} />}
+        {submitting && inFollowUp && <p role="status" className="text-sm text-muted">{wait.text}</p>}
         {error && <p className="text-sm text-bad">{error}</p>}
         {result?.held && <HeldAnswer onContinue={onContinue} />}
-        {result && !result.held && <InterviewMarks result={result} info={info} kind={kind} language={item.language} midway={data.step.unit_end === false} onContinue={onContinue} />}
+        {result && !result.held && <InterviewMarks result={result} response={response} info={info} kind={kind} language={item.language} midway={data.step.unit_end === false} onContinue={onContinue} />}
         </>
       )}
     </div>
@@ -762,6 +749,7 @@ function CodeAnswer({
  * answer (always), and what comes next. */
 export function InterviewMarks({
   result,
+  response,
   info,
   kind,
   language,
@@ -769,6 +757,8 @@ export function InterviewMarks({
   onContinue,
 }: {
   result: AnswerResult
+  /** What you sent, to go beside the model answer. */
+  response?: Record<string, unknown>
   info: InterviewInfo
   kind: string
   /** The language its code is in, for the model answer's colours. */
@@ -824,7 +814,7 @@ export function InterviewMarks({
         <details open className="border border-border p-3">
           <summary className="cursor-pointer text-sm font-medium">Model answer</summary>
           <div className="mt-2 text-sm">
-            <ModelAnswer text={f.reference_answer} kind={kind} language={language} />
+            <ModelAnswer text={f.reference_answer} kind={kind} language={language} response={response} />
           </div>
           {(f.follow_up_answers ?? []).map((a) => (
             <div key={a.question} className="mt-3 text-sm">

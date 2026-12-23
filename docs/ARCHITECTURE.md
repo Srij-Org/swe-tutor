@@ -603,11 +603,14 @@ in `api.ts`.
     levels learned, kept in the session's `state["tally"]` by `session.submit`, so leaving and
     resuming carries on from it and a catch-up's steps count too). Its layout
     follows the step (`stepLayout`): questions you work at (code, modify, fix, shell, design,
-    review a diff, prompt, delegate) get a wide workspace with the tutor docked beside; lessons,
-    explanations and the rest are read, in a column of about 68 characters a size up, with the
-    tutor sliding over when asked for. The end of a session is the brain's moment
+    review a diff, prompt, delegate) get a wide workspace; lessons, explanations and the rest are
+    read, in a column of about 68 characters a size up. The tutor docks beside either (it slides over a
+    window under 1024 px) and stays the way you left it, remembered on the device: only a hint opens it
+    by itself, for that question. The end of a session is the brain's moment
     (`brain/IgniteBrain.tsx`): it gathers above the recap as it turns to what you learned, which then
-    ignites in turn, with a soft chime if sound is on. No GPU shader library: the phone's light is a still gradient.
+    ignites in turn, with a soft chime if sound is on. Enter goes back to Today from there (not in the first
+    moment, or a second press on the last question would skip the recap) and K keeps going.
+    No GPU shader library: the phone's light is a still gradient.
     How the app behaves, in shared pieces rather than per page:
     - **Failures are never silent or blank.** A page that throws shows `pages/Crashed.tsx` (inside
       its layout, so the frame and rail stay). A mutation that fails raises an island message
@@ -627,10 +630,14 @@ in `api.ts`.
       continues" uses `acting()` so Enter on a button stays that button's. A group of radio buttons is
       one Tab stop with the arrows moving inside it (`onRadioArrows`, `radioStop`), so going back a
       step is ⌥←.
-    - **Questions share their parts** (`components/session/`): the keys that answer one
-      (`useAnswerKeys`), trying an answer without sending it (`useRun`, `Ran`: the last result stays
-      up, marked once the answer has changed since) and the model answer (`ModelAnswer`: laid out as
-      code for the kinds whose answer is code).
+    - **Questions share their parts** (`components/session/`): the ways to answer one, as buttons
+      (`AnswerBar`: four equal ones for how sure you are, the rest on a quiet line below) and as keys
+      (`useAnswerKeys`), both given the same `Ways`; trying an answer without sending it (`useRun`, `Ran`:
+      the last result stays up, marked once the answer has changed since); lines to put in order
+      (`OrderInput`, `order.ts`: a line goes by its number in the question, so the keyboard stays with it as
+      it moves, and the draft changes only when a dragged one is let go); and the model answer
+      (`ModelAnswer`: laid out as code for the kinds whose answer is code and, given what you sent, beside
+      it with the lines that differ marked in the accent, since green and red are for marks: `compare.ts`).
     - **Where you are** is one list, `nav.ts` `PLACES`: a line for each page, with the pages it's under.
       The header's trail (`Trail.tsx`: Map / Databases / Indexes), the tab's title, the light on the rail
       and on the phone's tabs, and ⌘K's recent places all go by it (`title.ts`). A page about one thing
