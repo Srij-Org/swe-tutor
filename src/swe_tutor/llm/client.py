@@ -306,19 +306,22 @@ class LLM:
         return prompts.with_learner(system, profile, spec)
 
     def _check_budget(self, purpose: str, topic: str | None = None) -> None:
+        from swe_tutor.capabilities import cloud
+
         if purpose not in NON_ESSENTIAL:
             return
+        place = "on your computer (Settings → Spending)" if cloud() else "in Settings → Spending"  # the phone has no Settings
         status = budget_status(_subject_of(topic) if topic else None)
         own = status.get("subject")
         if own and own["exceeded"]:
             raise BudgetExceeded(
                 f"This subject's monthly limit of ${own['budget']:.0f} is reached (spent ${own['spent']:.2f}). "
-                "Raise it in Settings → Spending, while in this subject, to use this feature."
+                f"Raise it {place}, while in this subject, to use this feature."
             )
         if status["exceeded"]:
             raise BudgetExceeded(
                 f"Monthly budget of ${status['budget']:.0f} reached (spent ${status['spent']:.2f}). "
-                "Raise it in Settings → Spending to use this feature."
+                f"Raise it {place} to use this feature."
             )
 
     def _log(self, purpose: str, model: str, message: Any = None, error: str = "", price_factor: float = 1.0,

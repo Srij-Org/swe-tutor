@@ -228,6 +228,26 @@ def test_without_sign_in_set_up_it_says_so(cloud, monkeypatch):
     assert cloud.get("/api/health").status_code == 200
 
 
+@pytest.mark.parametrize("phone,place", [(True, "Raise it on your computer (Settings → Spending)"), (False, "Raise it in Settings → Spending")])
+def test_a_budget_reached_says_where_to_raise_it(db, monkeypatch, phone, place):
+    """Settings is only on the computer."""
+    from swe_tutor import capabilities
+    from swe_tutor.db.models import LLMCall
+    from swe_tutor.db.settings_store import set_setting
+    from swe_tutor.llm.client import BudgetExceeded, llm
+
+    monkeypatch.setattr(capabilities, "cloud", lambda: phone)
+    set_setting(db, "active_subjects", ["swe", "psychology"])
+    set_setting(db, "monthly_budget_usd", 2.0)
+    set_setting(db, "subject_budget_usd", 1.0, subject="psychology")
+    db.add(LLMCall(purpose="generate_items", model="claude-sonnet-5-5", cost_usd=3.0, subject_id="psychology"))
+    db.commit()
+    for topic, limit in (("py-functions", "Monthly budget of $2"), ("psy-science", "This subject's monthly limit of $1")):
+        with pytest.raises(BudgetExceeded) as reached:
+            llm._check_budget("resources", topic)
+        assert str(reached.value).startswith(limit) and place in str(reached.value)
+
+
 def test_torch_is_off_on_the_phone(monkeypatch):
     from swe_tutor import capabilities
 

@@ -8,7 +8,7 @@ import { Bot, CheckCircle2, CircleDot, Clock, ExternalLink, ListTree, MessageCir
 import { lazy, useContext, useEffect, useState } from 'react'
 import { api, CORRECT_SCORE, errorText, PARTLY_SCORE, ROUND_NAMES, type AnswerResult, type InterviewInfo, type InterviewPointMark, type KeyTerm, type LadderInfo, type Step } from '../../api'
 import { MermaidDiagram } from '../MermaidDiagram'
-import { Markdown } from '../Markdown'
+import { INLINE, Markdown } from '../Markdown'
 import { OnDemand } from '../OnDemand'
 import { signalAnswer } from '../SessionLight'
 import { TutorPanel, useTutor, type TutorThread } from '../Tutor'
@@ -795,8 +795,9 @@ export function InterviewMarks({
             {ps.map((p) => (
               <li key={p.point} className={clsx('flex gap-2 text-sm', p.counted === false && 'opacity-50')}>
                 <PointIcon met={p.met} />
-                <span className="min-w-0 flex-1">
-                  {p.point}
+                {/* Up a touch: Markdown's lines are taller than the icon's and the tier's. */}
+                <span className="-mt-0.5 min-w-0 flex-1">
+                  <Markdown className={INLINE}>{p.point}</Markdown>
                   {p.note && <span className="block text-xs text-muted">{p.note}</span>}
                 </span>
                 {p.tier && (

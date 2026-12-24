@@ -58,6 +58,7 @@
   --glow-b: rgb(140 47 18 / 0.05);
   --glow-c: rgb(92 32 16 / 0.04);
   --dots: rgb(29 25 22 / 0.07);
+  --vignette: rgb(29 25 22 / 0.12);
   color-scheme: light;
 }
 
@@ -118,6 +119,7 @@
   --glow-b: rgb(255 197 110 / 0.06);
   --glow-c: rgb(255 138 43 / 0.04);
   --dots: rgb(236 228 220 / 0.035);
+  --vignette: rgb(0 0 0 / 0.55); /* the corners in focus mode: paper needs far less */
   color-scheme: dark;
   scrollbar-color: var(--border-strong) transparent; /* hairline scrollbars, not the light native ones */
 }
@@ -947,7 +949,7 @@ mark.concept-mark.is-active {
   z-index: 5;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(75% 70% at 50% 45%, transparent 55%, rgb(0 0 0 / 0.55));
+  background: radial-gradient(75% 70% at 50% 45%, transparent 55%, var(--vignette));
   transition: opacity 1.2s ease;
 }
 [data-focus] .focus-vignette {
