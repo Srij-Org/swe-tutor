@@ -79,6 +79,7 @@ test('the Graph takes one press of Tab to pass; its arrows go from topic to topi
 test('Back finds the List as you left it: the tracks you opened, and how far down you were', async ({ page }) => {
   await page.goto('/map?view=list')
   await page.getByRole('button', { name: 'Open all' }).click()
+  await page.evaluate(async () => void (await document.fonts.ready)) // until then long names take a second line, and rows move
   const row = page.locator('a[data-row]').nth(-25)
   await row.scrollIntoViewIfNeeded()
   const before = await place(page)
