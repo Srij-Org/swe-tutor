@@ -837,7 +837,12 @@ export function FeedbackView({
               <span>
                 <Markdown className={INLINE}>{p.point}</Markdown>
                 {p.asked === false && <span className="text-muted"> · The question didn’t ask for this, so it isn’t marked.</span>}
-                {p.note && <span className="text-muted"> · {p.note}</span>}
+                {p.note && (
+                  <span className="text-muted">
+                    {' · '}
+                    <Markdown className={clsx(INLINE, 'text-current! [&_strong]:text-current!')}>{p.note}</Markdown>
+                  </span>
+                )}
               </span>
             </li>
           ))}

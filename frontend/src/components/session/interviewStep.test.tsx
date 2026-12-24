@@ -120,10 +120,11 @@ describe('an explain-style question', () => {
     expect(onContinue).toHaveBeenCalled()
   })
 
-  it('draws code in a point as code', () => {
-    const points = [{ point: 'Says `dict` finds a key by its hash', met: 'yes' as const, note: '', tier: 1, counted: true, under: null }]
+  it('draws code in a point, and in its note, as code', () => {
+    const points = [{ point: 'Says `dict` finds a key by its hash', met: 'mostly' as const, note: 'Name `hash()` too', tier: 1, counted: true, under: null }]
     show(item('short'), info(), { answered: true }, { response: { text: 'By hashing it.' }, result: result(1, { feedback: { verdict: 'correct', points } }) })
-    expect(screen.getByText('dict', { selector: 'code' }).closest('li')!.textContent).toBe('Says dict finds a key by its hashcore')
+    expect(screen.getByText('dict', { selector: 'code' }).closest('li')!.textContent).toBe('Says dict finds a key by its hashName hash() toocore')
+    expect(screen.getByText('hash()', { selector: 'code' })).toBeTruthy()
   })
 
   it('says what comes after a miss', async () => {

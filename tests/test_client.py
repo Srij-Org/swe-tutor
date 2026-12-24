@@ -1,6 +1,8 @@
 import anthropic
 import httpx2
+import pytest
 
+from swe_tutor.config import get_settings
 from swe_tutor.llm.client import LLMError, NoAPIKey, NoCredits, friendly_error
 
 
@@ -22,5 +24,10 @@ def test_bad_request_shows_the_api_message_not_raw_json():
     assert str(e) == "Claude API rejected the request: max_tokens: too large"
 
 
-def test_auth_error_maps_to_no_api_key():
-    assert isinstance(friendly_error(_err(anthropic.AuthenticationError, 401, "invalid x-api-key")), NoAPIKey)
+@pytest.mark.parametrize("mode,fix", [("local", "Paste a working key in Settings → Claude."), ("cloud", "in Vercel, then redeploy.")])
+def test_a_rejected_key_says_where_a_new_one_goes(monkeypatch, mode, fix):
+    """The phone has no Settings: its key is one of its deployment's variables."""
+    monkeypatch.setenv("TUTOR_MODE", mode)
+    get_settings.cache_clear()
+    e = friendly_error(_err(anthropic.AuthenticationError, 401, "invalid x-api-key"))
+    assert isinstance(e, NoAPIKey) and str(e).endswith(fix)

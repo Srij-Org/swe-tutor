@@ -150,6 +150,9 @@ def friendly_error(e: anthropic.APIError) -> LLMError:
             "Billing (API billing is separate from a Claude.ai subscription), then try again."
         )
     if isinstance(e, anthropic.AuthenticationError):
+        if get_settings().mode == "cloud":  # the phone has no Settings
+            return NoAPIKey("The phone's Anthropic API key was rejected: replace ANTHROPIC_API_KEY in its deployment's "
+                            "environment variables in Vercel, then redeploy.")
         return NoAPIKey("The Anthropic API key was rejected. Paste a working key in Settings → Claude.")
     if isinstance(e, anthropic.RateLimitError):
         return RateLimited("Rate limited by the Claude API. Wait a minute and try again.")
