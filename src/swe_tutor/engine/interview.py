@@ -1594,7 +1594,7 @@ def history(db: Session, app: JobApplication, limit: int = 20) -> list[dict[str,
     rows = db.execute(select(Attempt, Item).join(Item, Attempt.item_id == Item.id)
                       .where(Item.application_id == app.id).order_by(Attempt.created_at.desc()).limit(limit)).all()
     return [{"attempt_id": a.id, "item_id": i.id, "round": (i.data.get("interview") or {}).get("round", "knowledge"),
-             "prompt": " ".join(i.prompt.split())[:160], "score": a.score, "at": a.created_at.isoformat(),
+             "prompt": i.prompt[:300], "score": a.score, "at": a.created_at.isoformat(),
              "provenance": (i.data.get("interview") or {}).get("provenance", "style")} for a, i in rows]
 
 
@@ -1605,7 +1605,7 @@ def due_resolves(db: Session, app: JobApplication) -> list[dict[str, Any]]:
     rows = db.execute(select(InterviewCard, Item).join(Item, InterviewCard.item_id == Item.id).where(
         InterviewCard.application_id == app.id, InterviewCard.due <= datetime.now(UTC), Item.retired.is_(False))
         .order_by(InterviewCard.due)).all()
-    return [{"item_id": i.id, "prompt": " ".join(i.prompt.split())[:120], "due": c.due.isoformat() if c.due else None,
+    return [{"item_id": i.id, "prompt": i.prompt[:300], "due": c.due.isoformat() if c.due else None,
              "last_score": c.last_score} for c, i in rows]
 
 

@@ -459,6 +459,17 @@ describe('drilling for an application', () => {
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/interviews/1/drill'))).toBe(true)
   })
 
+  it('draws code in a question as code, each question still one shortened line', async () => {
+    app = { ...app, reviewed: true,
+      history: [{ ...app.history[0], prompt: '### Locks\n\nWhat does `with lock:` guard here?\n\n```python\nwith lock:\n    total += 1\n```' }],
+      due: [{ ...app.due[0], prompt: 'Why does `dict.get` never raise?' }] }
+    show('/interviews/1')
+    await screen.findByText('Your drills')
+    const lines = ['dict.get', 'with lock:'].map((code) => screen.getByText(code, { selector: 'code' }).closest('.truncate')!)
+    expect(lines.map((l) => l.textContent)).toEqual(['Why does dict.get never raise?', 'Locks What does with lock: guard here?'])
+    expect(lines.flatMap((l) => [...l.querySelectorAll('h1, h2, h3, pre, ul, ol')])).toEqual([]) // nothing that starts a line of its own
+  })
+
   it("counts one answer as one, and gives a round you haven't drilled no score", async () => {
     const round = { drilled: null, stage: 1, topics: 1 }
     app = { ...app, reviewed: true, readiness: { coding: { ...round, score: 0.2, drilled: 0.4, depth: 0, answers: 1 }, design: { ...round, score: null, depth: 1, answers: 0 } } }

@@ -501,6 +501,11 @@ def test_history_and_due_resolves(db, app, marker):
     card = db.get(InterviewCard, hist[0]["item_id"])
     card.due = datetime.now(UTC) - timedelta(minutes=1)
     assert [d["item_id"] for d in interview.due_resolves(db, app)] == [hist[0]["item_id"]]
+    # They're drawn as Markdown: one cut short inside its link shows the link's marks, and links to the wrong place.
+    slug = "longest-substring-without-repeating-characters"
+    item = _item(db, "acme-k2")
+    item.prompt = f"[{slug.replace('-', ' ').title()}](https://leetcode.com/problems/{slug}/) on LeetCode.\n\nSolve it there."
+    assert [q["prompt"] for q in (*interview.history(db, app), *interview.due_resolves(db, app))] == [item.prompt, item.prompt]
 
 
 def test_a_debrief_comes_up_first_in_the_next_drill(db, graph, app, marker):

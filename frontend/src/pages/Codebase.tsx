@@ -664,13 +664,14 @@ function Learn({
                 checked={r.modes.includes(m.id)}
                 onChange={() => toggle(m.id)}
                 label={
-                  <>
+                  <span className="flex flex-wrap items-baseline gap-x-2">
                     {m.name}
-                    {m.target && <span className="ml-2 font-mono text-xs text-faint">L{m.target}</span>}
-                    {m.id in r.questions_by_mode && (
-                      <span className="ml-2 font-mono text-xs font-normal text-faint">{plural(r.questions_by_mode[m.id] ?? 0, 'question')}</span>
-                    )}
-                  </>
+                    {/* With no room beside the name, both go under it. */}
+                    <span className="flex gap-2 font-mono text-xs whitespace-nowrap text-faint">
+                      {m.target && <span>L{m.target}</span>}
+                      {m.id in r.questions_by_mode && <span className="font-normal">{plural(r.questions_by_mode[m.id] ?? 0, 'question')}</span>}
+                    </span>
+                  </span>
                 }
                 description={m.blurb}
               />

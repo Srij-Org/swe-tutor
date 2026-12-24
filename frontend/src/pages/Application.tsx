@@ -2,6 +2,7 @@
 // the bar), skills the curriculum lacks, and drills. Profiles mostly come from imported files
 // (docs/INTERVIEWS.md); edits here are kept when the file changes.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { Archive, ArchiveRestore, Briefcase, Check, ExternalLink, Gauge, Globe, History, Lightbulb, ListChecks, MessageSquarePlus, Play, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -12,10 +13,11 @@ import { readDraft, useDraft } from '../drafts'
 import { useBrainScene } from '../brain/stage'
 import { Fold } from '../components/Fold'
 import { JobNote } from '../components/JobNote'
+import { INLINE, Markdown } from '../components/Markdown'
 import { useStartDrill } from '../components/today/DrillCard'
 import { AS_TYPED, Badge, Button, Card, ErrorBox, LevelDots, Loading, PAGE, PageError, PageHeader, ProgressBar, SectionHeader, SureButton, Toggle } from '../components/ui'
 import { useJob } from '../jobs'
-import { localDay, plural } from '../text'
+import { localDay, oneLine, plural } from '../text'
 
 const PROVENANCE_SOURCE: Record<ApplicationDetail['source'], string> = {
   imported: 'Profile imported from a file',
@@ -393,7 +395,7 @@ function Recent({ a }: { a: ApplicationDetail }) {
           <ul className="space-y-1 text-sm">
             {a.due.map((d) => (
               <li key={d.item_id} className="truncate text-muted">
-                {d.prompt}
+                <Markdown className={clsx(INLINE, 'text-current! [&_strong]:text-current!')}>{oneLine(d.prompt)}</Markdown>
               </li>
             ))}
           </ul>
@@ -404,7 +406,9 @@ function Recent({ a }: { a: ApplicationDetail }) {
           {a.history.map((h) => (
             <li key={h.attempt_id} className="flex items-baseline gap-3">
               <span className="w-24 shrink-0 font-mono text-xs text-faint">{ROUND_NAMES[h.round]}</span>
-              <span className="min-w-0 flex-1 truncate">{h.prompt}</span>
+              <span className="min-w-0 flex-1 truncate">
+                <Markdown className={INLINE}>{oneLine(h.prompt)}</Markdown>
+              </span>
               <Badge tone={h.score >= CORRECT_SCORE ? 'good' : h.score >= PARTLY_SCORE ? 'warn' : 'bad'}>{Math.round(h.score * 100)}%</Badge>
             </li>
           ))}

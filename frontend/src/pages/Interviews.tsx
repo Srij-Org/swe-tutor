@@ -419,7 +419,7 @@ function Exclusions({ exclusions }: { exclusions: Exclusion[] }) {
         }}
       >
         <input aria-label="New exclusion" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add, e.g. Regex syntax" className="field flex-1 px-3 py-2 text-sm" />
-        <Button size="sm" type="submit" disabled={!label.trim()}>
+        <Button type="submit" disabled={!label.trim()}>
           Add
         </Button>
       </form>
