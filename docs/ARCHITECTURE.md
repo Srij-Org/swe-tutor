@@ -663,7 +663,9 @@ in `api.ts`.
       version by itself, at the page you asked for; if that doesn't bring it, it says so (`Crashed.tsx`).
     - **A rebuild with a window open** (`build.ts`, `keepOldFiles.ts`): the window goes on with its own
       build, whose files stay for two weeks or ten builds. `/status` names the build being served, and
-      once that's another the next change of page is a full load, unless something is being saved.
+      once that's another the next change of page is a full load, unless something is being saved. A new
+      window asks whether its copy of the page is current by a label made from what's in it (`app.py`
+      `own_file`): Vercel dates every file the same, so a date can't tell two builds apart.
     - **One header and layout** (`ui.tsx`): `PageHeader` (with `back` and `telemetry`),
       `PAGE_TITLE` everywhere and `HERO_TITLE` for Today and Progress's replay, and three page
       widths (`PAGE`, `PAGE_WIDE`, `PAGE_NARROW`).

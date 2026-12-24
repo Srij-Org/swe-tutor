@@ -312,6 +312,32 @@ def test_a_file_that_is_missing_is_not_kept_as_missing(client):
         assert gone.status_code == 404 and gone.headers["Cache-Control"] == "no-store"
 
 
+def test_a_browser_is_told_when_a_file_has_changed(client):
+    # On the phone's deployment every file has one date, and a new build's page is often the size of the last one's:
+    # only its scripts' names change. A browser asks if its copy is current by the ETag and the date it came with.
+    from swe_tutor.api.app import create_app
+
+    dist = get_settings().frontend_dist
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("", encoding="utf-8", newline="\n")
+    with TestClient(create_app()) as c:
+
+        def sent(name, build):
+            (dist / name).write_text(f'<a href="/assets/index-{build}.js">', encoding="utf-8", newline="\n")
+            os.utime(dist / name, (1_540_000_000, 1_540_000_000))
+            r = c.get("/" if name == "index.html" else f"/{name}")
+            assert f"index-{build}.js" in r.text
+            return r.headers
+
+        for name, kind in (("index.html", "text/html; charset=utf-8"), ("favicon.svg", "image/svg+xml"),
+                           ("manifest.webmanifest", "application/manifest+json")):
+            first, same, changed = sent(name, "a"), sent(name, "a"), sent(name, "b")
+            assert first["ETag"] == same["ETag"] != changed["ETag"], name
+            assert "Last-Modified" not in changed, name  # by itself, it would say nothing had changed
+            assert changed["Content-Type"] == kind
+        assert c.get("/map").headers["Cache-Control"] == "no-cache"  # the page, whatever its address: always asked about
+
+
 def test_today_warms_up_the_start_of_the_planned_session(client):
     from swe_tutor.engine.prepare import WARM_STEPS, preparer
 

@@ -1,11 +1,14 @@
 """FastAPI application: JSON API under /api, the built React app everywhere else."""
 
+import hashlib
 import logging
+import mimetypes
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
@@ -201,6 +204,16 @@ class Assets(StaticFiles):
             raise HTTPException(e.status_code, e.detail, {"Cache-Control": "no-store"}) from e
 
 
+def own_file(path: Path, headers: dict[str, str] | None = None) -> Response:
+    """The app's page, or a file beside it, labelled (its ETag) by what's in it, and with no date. FileResponse goes by
+    the file's date and size, but Vercel gives every file one date, and a new build's page is often the last one's
+    size: a browser asking whether its copy was current was told it was, and stayed on the old build."""
+    body = path.read_bytes()
+    label = hashlib.md5(body, usedforsecurity=False).hexdigest()
+    return Response(body, headers={"ETag": f'"{label}"', **(headers or {})},
+                    media_type=mimetypes.guess_type(path.name)[0] or "text/plain")
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Personal Tutor", lifespan=lifespan)
     app.add_middleware(SubjectScope)  # the subject the request is in (scope.py)
@@ -266,10 +279,10 @@ def create_app() -> FastAPI:
         async def spa(path: str):
             candidate = (dist / path).resolve()
             if path and candidate.is_file() and dist.resolve() in candidate.parents:
-                return FileResponse(candidate)
-            # The page itself is never cached (its scripts are, by their hashed names), so an
-            # update shows on the next load, also on a phone's Home Screen app.
-            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
+                return own_file(candidate)
+            # A browser asks about the page itself every time (its scripts it keeps, by their hashed names),
+            # so an update shows on the next load, also on a phone's Home Screen app.
+            return own_file(dist / "index.html", {"Cache-Control": "no-cache"})
     else:
 
         @app.get("/", include_in_schema=False)
