@@ -23,6 +23,9 @@ def test_pool_settings_per_place():
     assert engine_options("sqlite:////tmp/x.db")["connect_args"]["timeout"] == 30
     mac = engine_options("postgresql+psycopg://u@h/d")
     assert mac["pool_pre_ping"] and mac["pool_size"] == 5
+    # A line that died while the Mac slept is noticed in a minute, not the two hours macOS takes by itself.
+    silent = mac["connect_args"]
+    assert silent["keepalives_idle"] + silent["keepalives_interval"] * silent["keepalives_count"] <= 60
     cloud = engine_options("postgresql+psycopg://u@h:6543/d", serverless=True)
     # Supabase's transaction pooler is the pool, and can't keep prepared statements between calls.
     assert cloud["poolclass"] is NullPool and cloud["connect_args"]["prepare_threshold"] is None

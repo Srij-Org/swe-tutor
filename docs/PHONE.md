@@ -20,7 +20,9 @@ Mac: `uv run tutor` (the full app, as before) ───────────�
 ```
 
 - **One database.** The Mac and the phone share a Supabase Postgres, so a review done on either
-  counts the same (same scheduling, same mastery). The Mac needs internet now.
+  counts the same (same scheduling, same mastery). The Mac needs internet now. A connection that
+  died while the Mac slept is noticed within a minute (`db/base.py`), and a database that has stopped
+  answering holds up quitting the app by about half a minute at most (`STOP_WAIT_S`, `LAST_WRITE_S`).
 - **The phone's deployment** (`index.py`, `vercel.json`, `src/swe_tutor/api/cloud.py`):
   - Its API is an allowlist (`capabilities.CLOUD_ROUTES`); everything else answers 403.
   - Every call needs the sign-in cookie (`api/auth.py`): one password, a year per device.
