@@ -1,9 +1,12 @@
 """The desktop bits on every OS (docs/plans/windows-support.md, phase 4): opening Obsidian, quitting
 cleanly, the Documents folder, and the vault surviving Windows file locks and sync conflict copies."""
 
+import asyncio
 import errno
 import os
 import signal
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -43,6 +46,77 @@ def test_quit_goes_through_python_s_own_ctrl_c_handler(monkeypatch):
     finally:
         signal.signal(signal.SIGINT, old)
     assert got == [True]
+
+
+# `uv run tutor` with a request that never ends, as when the shared database has stopped answering.
+STUCK = """
+import sys, threading, time, types, urllib.request
+
+import fastapi
+
+import swe_tutor
+
+port = int(sys.argv[1])
+app = fastapi.FastAPI()
+
+@app.get("/")
+def stuck():
+    print("stuck", flush=True)
+    time.sleep(60)
+
+def ask():
+    while True:
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}")
+        except OSError:
+            time.sleep(0.05)
+
+threading.Thread(target=ask, daemon=True).start()
+sys.modules["swe_tutor.api.app"] = types.SimpleNamespace(app=app)
+swe_tutor.STOP_WAIT_S = 0.5
+sys.argv = ["tutor", "--no-browser"]
+swe_tutor.main()
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signals to send")
+@pytest.mark.parametrize("how", [signal.SIGTERM, signal.SIGINT], ids=["make stop, the Dock", "Quit in the app, Ctrl+C"])
+def test_a_request_that_never_ends_does_not_keep_the_app_from_stopping(how):
+    """One stuck on the shared database kept the app there for minutes after `make stop`, so it couldn't be opened
+    again (2026-12-24): uvicorn waits for a running request, and after Ctrl+C Python waits for its thread too."""
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = str(free.getsockname()[1])
+    app = subprocess.Popen([sys.executable, "-c", STUCK, port], env={**os.environ, "TUTOR_PORT": port},
+                           stdout=subprocess.PIPE, text=True)
+    try:
+        assert any(line.strip() == "stuck" for line in app.stdout)
+        app.send_signal(how)
+        app.wait(timeout=10)
+    finally:
+        app.kill()
+        app.communicate()
+
+
+def test_a_database_that_stopped_answering_does_not_keep_the_app_from_stopping(monkeypatch):
+    """The last thing it does is store, in that database, how much it has read."""
+    from swe_tutor.api import app
+    from swe_tutor.db import meter
+
+    monkeypatch.setattr(app, "startup", lambda: None)
+    monkeypatch.setattr(app, "LAST_WRITE_S", 0.1)
+    asked, answered = threading.Event(), threading.Event()
+    monkeypatch.setattr(meter, "flush", lambda: (asked.set(), answered.wait(5)))
+
+    async def start_and_stop():
+        async with app.lifespan(app.app):
+            pass
+
+    began = time.monotonic()
+    asyncio.run(start_and_stop())
+    took = time.monotonic() - began
+    answered.set()
+    assert asked.is_set() and took < 4
 
 
 def test_documents_folder():

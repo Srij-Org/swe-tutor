@@ -61,6 +61,9 @@ def engine_options(url: str, serverless: bool = False) -> dict[str, Any]:
         from sqlalchemy.pool import NullPool
 
         return {"poolclass": NullPool, "connect_args": {**connect_args, "prepare_threshold": None}}
+    # A line that died while the Mac slept is noticed within a minute. macOS by itself takes two hours, and a request
+    # that was waiting for an answer on it would wait as long.
+    connect_args |= {"keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 3}
     return {"pool_size": 5, "max_overflow": 5, "pool_pre_ping": True, "pool_recycle": 300,
             "connect_args": connect_args}
 

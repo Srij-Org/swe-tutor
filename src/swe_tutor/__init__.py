@@ -3,6 +3,10 @@
 import os
 import sys
 
+# How long the app waits, once it's told to stop, for the requests still running: long enough for an answer that's
+# being marked, while one stuck on a database that has stopped answering would never finish.
+STOP_WAIT_S = 15
+
 
 def _utf8_relaunch(args: list[str], platform: str = os.name, utf8_mode: int = sys.flags.utf8_mode) -> list[str] | None:
     """The command to restart in UTF-8 mode, or None when not needed.
@@ -45,7 +49,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if not args.no_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    print(f"Personal Tutor running at {url} (Ctrl+C to stop)")
+    print(f"Personal Tutor running at {url} (Ctrl+C to stop)", flush=True)
     uvicorn.run(
-        "swe_tutor.api.app:app", host=settings.host, port=settings.port, reload=args.reload, log_level="warning"
+        "swe_tutor.api.app:app", host=settings.host, port=settings.port, reload=args.reload, log_level="warning",
+        timeout_graceful_shutdown=STOP_WAIT_S,
     )
+    # Quit in the app and Ctrl+C come back here (`make stop` and the Dock end it sooner). Leave now: Python would first
+    # wait for the thread of any request that's still stuck, however long that takes.
+    os._exit(0)

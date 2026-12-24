@@ -24,6 +24,9 @@ from swe_tutor.scope import SubjectScope
 
 log = logging.getLogger(__name__)
 
+# How long the last write may take as the app stops: a database that has stopped answering would never finish it.
+LAST_WRITE_S = 3.0
+
 
 def startup() -> None:
     settings = get_settings()
@@ -177,12 +180,20 @@ async def lifespan(_app: FastAPI):
         cloud_app.startup()
         yield
         return
-    from swe_tutor.db import meter, metrics
+    from swe_tutor.db import metrics
 
     with metrics.source("startup"):
         startup()
     yield
     prepare.preparer.stop()
+    last = threading.Thread(target=_store_reading, name="egress-meter-last", daemon=True)
+    last.start()
+    last.join(LAST_WRITE_S)
+
+
+def _store_reading() -> None:
+    from swe_tutor.db import meter
+
     try:
         meter.flush()
     except Exception:
