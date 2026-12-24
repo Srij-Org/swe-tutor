@@ -405,7 +405,7 @@ function Recent({ a }: { a: ApplicationDetail }) {
         <ul className="mt-4 space-y-1.5 text-sm">
           {a.history.map((h) => (
             <li key={h.attempt_id} className="flex items-baseline gap-3">
-              <span className="w-24 shrink-0 font-mono text-xs text-faint">{ROUND_NAMES[h.round]}</span>
+              <span className="w-28 shrink-0 font-mono text-xs text-faint">{ROUND_NAMES[h.round]}</span>
               <span className="min-w-0 flex-1 truncate">
                 <Markdown className={INLINE}>{oneLine(h.prompt)}</Markdown>
               </span>

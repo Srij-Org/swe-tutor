@@ -13,7 +13,7 @@ describe('rubric points', () => {
       score: 0.925, mastery: null, newly_mastered: false, knocked_out: [],
       feedback: { verdict: 'correct', feedback: 'Right.', points: [
         { point: 'Names a collision', met: 'yes', note: '' },
-        { point: 'Says how keys share a slot', met: 'mostly', note: 'name chaining or probing' },
+        { point: 'Says how keys share a slot', met: 'mostly', note: 'name `chaining` or probing' },
         { point: 'Says why it stays fast', met: 'partly', note: 'vague' },
       ] },
     } as unknown as AnswerResult
@@ -28,7 +28,8 @@ describe('rubric points', () => {
     expect(screen.getByLabelText('Met')).toBeTruthy()
     expect(screen.getByLabelText('Mostly met')).toBeTruthy()
     expect(screen.getByLabelText('Partly met')).toBeTruthy()
-    expect(screen.getByText(/name chaining or probing/)).toBeTruthy()
+    const note = screen.getByText('chaining', { selector: 'code' }) // code in it is drawn as code
+    expect(note.closest('li')!.textContent).toContain('Says how keys share a slot · name chaining or probing')
   })
 })
 

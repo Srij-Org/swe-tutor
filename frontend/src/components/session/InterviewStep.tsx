@@ -798,7 +798,7 @@ export function InterviewMarks({
                 {/* Up a touch: Markdown's lines are taller than the icon's and the tier's. */}
                 <span className="-mt-0.5 min-w-0 flex-1">
                   <Markdown className={INLINE}>{p.point}</Markdown>
-                  {p.note && <span className="block text-xs text-muted">{p.note}</span>}
+                  {p.note && <Markdown className="prose-sm! text-xs! text-muted! [&_code]:text-xs! [&_p]:my-0 [&_strong]:text-current!">{p.note}</Markdown>}
                 </span>
                 {p.tier && (
                   <Tip className="shrink-0 font-mono text-xs text-faint" text={p.counted === false ? 'Not counted yet: marking gets stricter as your marks improve' : undefined}>
