@@ -33,8 +33,9 @@ def offline(request, monkeypatch, tmp_path):
 
     # Software engineering is on in tests; a new install has nothing on (tests/test_fresh_install.py).
     monkeypatch.setitem(DEFAULTS, "active_subjects", ["swe"])
-    from swe_tutor.engine import switch_on
+    from swe_tutor.engine import frontier, switch_on
 
+    monkeypatch.setattr(frontier, "BEGINNER_TOPICS", 0)  # nobody's a beginner (tests/test_beginners.py turns it on)
     monkeypatch.setattr(switch_on, "WRITE_NOTES", False)  # a thread that could outlive its test
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "")

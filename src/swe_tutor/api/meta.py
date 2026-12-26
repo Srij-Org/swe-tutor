@@ -124,15 +124,10 @@ def today(db: Session = Depends(get_db)) -> dict[str, Any]:
         .order_by(StudySession.started_at.desc()),
         graph,
     )).first()
-    diagnosed = sorted(
-        {
-            s.track_id
-            for s in db.scalars(
-                select(StudySession).where(StudySession.kind == "diagnostic", StudySession.ended_at.is_not(None))
-            )
-            if s.track_id
-        }
-    )
+    # "Start from scratch" ends one with nothing asked: its track's diagnostic stays on offer.
+    diagnosed = sorted(db.scalars(select(StudySession.track_id).distinct().where(
+        StudySession.kind == "diagnostic", StudySession.ended_at.is_not(None), StudySession.track_id.is_not(None),
+        StudySession.summary["questions"].as_integer() > 0)))
     project = db.scalars(select(Project).where(Project.status == "active")).first() if "projects" in has else None
     next_milestone = next((m for m in project.milestones if m.status != "done"), None) if project else None
     # With no active project, the next one on the path that's open to start.

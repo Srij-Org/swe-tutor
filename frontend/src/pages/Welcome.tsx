@@ -223,7 +223,7 @@ export function WelcomePage() {
         <SectionHeader
           icon={Compass}
           title={`${n('start')}. Where to start${chosen.length > 1 ? ` in ${subject.name}` : ''}`}
-          subtitle="Choose per track. Later tracks get their own diagnostic from the Today page once you can reach them."
+          subtitle="Choose per track: these come first in your sessions. A diagnostic you skip stays on the Today page, and later tracks get theirs there once you can reach them."
         />
         <div className="mt-4 space-y-4">
           {starts.map((s) => (
@@ -233,6 +233,9 @@ export function WelcomePage() {
                 <div className="min-w-0">
                   <p className="font-medium">{s.name}</p>
                   <p className="text-xs text-muted">{s.note}</p>
+                  {!!s.opens_after?.length && (
+                    <p className="mt-1 text-xs text-muted">Opens once you've learned {s.opens_after.join(' and ')}: sessions teach that first.</p>
+                  )}
                 </div>
               </div>
               <Segmented

@@ -35,7 +35,7 @@ description: How minds work, and how we know.
 style: theory             # theory (cases and evidence), problems (maths, physics) or hands-on (code that runs)
 field: psychology         # as in "a personal psychology tutor" in every prompt (default: the name)
 goal: I want to understand psychology well.   # used when the learner hasn't described themselves
-starts: [psy-methods]     # tracks offered as a first step
+starts: [psy-methods]     # tracks offered as a first step, and taught first to a beginner
 features: []              # pages only this subject uses: interviews, codebases, projects, leetcode, labs
 order: 1
 ```

@@ -5,11 +5,15 @@ topic itself hasn't reached its target level yet. The level to learn is edge + 1
 
 Goals (topics you've chosen to work toward, from a topic's page) pull the frontier their way:
 the topics on the path to one come first.
+
+A beginner in a subject (`beginner`) is taught its starting tracks before the rest.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 
 from swe_tutor.curriculum.loader import is_drill_track, is_repo_track
+from swe_tutor.curriculum.subjects import SWE_ID
 from swe_tutor.engine.graph import Graph
 
 
@@ -71,6 +75,46 @@ def on_the_way(graph: Graph, edges: dict[str, int], goals: list[str] | None) -> 
     return toward
 
 
+# You're a beginner in a subject until this many of its topics are at BEGINNER_LEVEL (or a diagnostic
+# says they are): enough to have finished something, and for questions before a lesson to have an answer.
+BEGINNER_TOPICS = 3
+BEGINNER_LEVEL = 2
+
+
+def _subject_of(graph: Graph, topic_id: str) -> str:
+    return graph.tracks[graph.topics[topic_id].track_id].subject_id or SWE_ID
+
+
+def beginner_subjects(graph: Graph, edges: dict[str, int]) -> set[str]:
+    """The subjects this graph covers that you're a beginner in."""
+    deep = Counter(
+        _subject_of(graph, t) for t, edge in edges.items()
+        if edge >= BEGINNER_LEVEL and t in graph.topics
+        and not is_drill_track(graph.topics[t].track_id) and not is_repo_track(graph.topics[t].track_id)
+    )
+    here = {t.subject_id or SWE_ID for t in graph.tracks.values() if t.id not in graph.idle}
+    return {s for s in here if deep[s] < BEGINNER_TOPICS}
+
+
+def beginner(graph: Graph, edges: dict[str, int], topic_id: str) -> bool:
+    """Whether you're a beginner in this topic's subject."""
+    return topic_id in graph.topics and _subject_of(graph, topic_id) in beginner_subjects(graph, edges)
+
+
+def _first_topics(graph: Graph, edges: dict[str, int]) -> set[str]:
+    """What a beginner is taught first: the starting tracks of the subjects they're new to, and
+    whatever opens one that's still locked."""
+    new_to = beginner_subjects(graph, edges)
+    first: set[str] = set()
+    for track_id in graph.starts:
+        track = graph.tracks.get(track_id)
+        if track is None or (track.subject_id or SWE_ID) not in new_to:
+            continue
+        topics = graph.track_topics(track_id)
+        first |= set(topics) | on_the_way(graph, edges, topics[:1])
+    return first
+
+
 def path_order(graph: Graph, need: dict[str, int] | set[str]) -> list[str]:
     """Topics most fundamental first: each after everything in the set it builds on."""
     ids = set(need)
@@ -91,10 +135,12 @@ def compute_frontier(
     deeper still unlocks something. Once a topic is deep enough for everything that needs it,
     its next level waits behind new topics: widening what you can learn next moves you on
     faster, and the depth still comes through reviews and the topics that use it. Topics on
-    the way to one of your `goals` (topic ids) come before all of that.
+    the way to one of your `goals` (topic ids) come before all of that. For a beginner the starting
+    tracks do too, after goals: an order rather than a boost, as a starting track can weigh little.
     """
     in_progress = in_progress or set()
     toward = on_the_way(graph, edges, goals)
+    first = _first_topics(graph, edges)
     items = []
     for topic in graph.topics.values():
         if track_filter and topic.track_id != track_filter:
@@ -116,7 +162,10 @@ def compute_frontier(
         if topic.id in toward:
             priority *= GOAL_BOOST
         items.append(FrontierItem(topic.id, edge + 1, topic.track_id, round(priority, 4), started, topic.id in toward))
-    items.sort(key=lambda i: (-i.priority, graph.topics[i.topic_id].order_index))
+    def lead(i: FrontierItem) -> int:
+        return 0 if not first or i.toward_goal else 1 if i.topic_id in first else 2
+
+    items.sort(key=lambda i: (lead(i), -i.priority, graph.topics[i.topic_id].order_index))
     return items
 
 
