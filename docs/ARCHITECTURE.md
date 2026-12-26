@@ -207,8 +207,9 @@ in `api.ts`.
      reviews of up to two of its prerequisite levels that are learned but not yet confirmed by a
      review of their own (and not reviewed in the last 20 hours). Unlocks stay fast; what you're
      about to build on is retrieved first.
-   - **Keep going** (`POST /sessions/daily` with `more`, the end-of-session button): another
-     quarter hour, without a second coding block. After a codebase session (`summary["repo"]`,
+   - **Keep going** (`POST /sessions/daily` with `more`, the end-of-session button): the
+     next topic block (`plan_daily(teach=True)`) and what else fits a quarter hour, without a second coding block; the button
+     shows its estimate (`GET /prepare/status?minutes=15&more=true`). After a codebase session (`summary["repo"]`,
      set in `session.end`) the button starts that codebase's next batch instead (its Study or its
      prep endpoint), with the daily continuation as a second button. No daily session is ever empty: when the plan
      has nothing left, `session.keep_going_steps` takes a topic at its target a level deeper
@@ -291,11 +292,14 @@ in `api.ts`.
      evidence and schedules the re-solve. Never on the phone. Every submission, from a session or
      Practice → LeetCode, is kept with its review (`LeetCodeSubmission`, `leetcode.submissions`,
      `GET /leetcode/{slug}/submissions`: Past reviews); the problem row keeps only the latest.
-   - **Session lengths** (`session.fit_to_minutes`): 15 (a minimum day: due reviews and one
-     question), 30 or 45 minutes, or the full plan. Re-tests and recall questions are always
-     kept, reviews take up to a third of the time, then one whole new-topic block, then the
-     coding block's stages in order. A LeetCode problem, when planned, goes in right after the
-     new-topic block, before reviews. The target is weekly (Plan → Rhythm), and the session screen
+   - **Session lengths** (`session.fit_to_minutes`): 15 (a minimum day: what's due and one coding
+     question, no lesson; with nothing due it's planned as 30), 30 or 45 minutes, or the full plan. Re-tests and recall
+     questions are always kept. From 30 minutes so are one whole topic block (one you haven't started first), a planned
+     LeetCode problem, the coding block's first question and the `LEAD_REVIEWS` reviews most at risk, however much is due;
+     then reviews up to a third of the time, the other coding stages and other topics. So a session can run past its name:
+     `session.plan_minutes` is the honest estimate (a lesson with its checks, plus the `LEVEL_QUESTIONS` its level usually
+     takes, the same figure as `custom.level_minutes`), returned by `GET /prepare/status` for the length chosen (`minutes`)
+     with whether anything is due (`quick`), which is when Today offers 15. The target is weekly (Plan → Rhythm), and the session screen
      suggests a 5-minute break after 40 minutes. While you study it shows about how many minutes
      are left (`session.minutes_left`), and starting a new daily session ends an open one (its
      answers are kept), so there's only ever one. `session.study_progress` adds, to the step and

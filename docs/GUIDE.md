@@ -96,8 +96,10 @@ differently:
 
 ## A daily session
 
-1. On **Today**, pick a length: 15 minutes (a *minimum day*: your reviews, and one coding question in software engineering),
-   30, 45, or the full plan. A weekly target in Plan keeps it steady rather than daily.
+1. On **Today**, pick a length: 30, 45, or the full plan, each with one lesson or more. Once something is due there's also
+   15 minutes (a *minimum day*: your reviews, and one coding question in software engineering, with no new lesson). Today says
+   about how long your choice takes: a lesson and its practice are finished once started, so it can be longer than the
+   length's name. A weekly target in Plan keeps it steady rather than daily.
 2. The session mixes reviews, one or two new topics, and (in software engineering) a short coding block. Every other day or
    so, a 45-minute or full session also has a **LeetCode problem** on a pattern you're learning (or
    one due to re-solve): open it on LeetCode, solve it, paste your solution back for a review, or
@@ -133,8 +135,8 @@ differently:
    fix a small bug, change some code or work through a short scenario, instead of just recalling it.
 8. Before a new topic, you may get a quick review of something it builds on that you learned
    recently but haven't been tested on since.
-9. At the end, **Back to Today** (`Enter`) finishes. **Keep going** (`K`) gives you another 15 minutes of
-   whatever is most useful next. There's always something: if nothing new is ready, a topic goes a level
+9. At the end, **Back to Today** (`Enter`) finishes. **Keep going** (`K`) goes on to
+   whatever is most useful next, and says about how long it takes. There's always something: if nothing new is ready, a topic goes a level
    deeper, or reviews come early. After a codebase session it's **Keep going on <the codebase>**: its next
    batch, without going back to its page (Something else gives you the daily plan instead).
 
@@ -244,7 +246,7 @@ lessons open the part they're about.
 
 ### Study a little most days
 
-Open Today and press Start today’s session. Fifteen minutes is a real day: it clears your most urgent reviews first. Set a weekly target in Plan rather than chasing a daily streak.
+Open Today and press Start today’s session. Once reviews are due, fifteen minutes is a real day: it asks your most urgent ones and nothing new. A lesson with its practice takes about half an hour, and Today says about how long each length takes. Set a weekly target in Plan rather than chasing a daily streak.
 
 *Why it works:* Memory holds far better when study is spread over many days than when the same time is crammed into one. Short, regular sessions also leave room for things to come back just before you’d forget them. (Cepeda et al. (2006), Psychological Bulletin: a review of 300+ experiments on spaced practice)
 
@@ -352,7 +354,7 @@ In Plan, pick up to four areas to know deeply; everything else stops at level 3.
 
 ### Breaks and Keep going
 
-At the end of a session, Enter finishes and takes you back to Today. Keep going (or K) gives you another 15 minutes of whatever is most useful next: there’s always something. Stopping is fine too: nothing is lost.
+At the end of a session, Enter finishes and takes you back to Today. Keep going (or K) goes on to whatever is most useful next, and says about how long it takes: there’s always something. Stopping is fine too: nothing is lost.
 
 *Why it works:* A level that keeps going wrong rests for a couple of days and then comes back with a lesson that explains it another way: a short break often does more than more practice that day.
 

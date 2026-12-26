@@ -25,7 +25,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'daily-habit',
     title: 'Study a little most days',
     start: true,
-    how: 'Open Today and press Start today’s session. Fifteen minutes is a real day: it clears your most urgent reviews first. Set a weekly target in Plan rather than chasing a daily streak.',
+    how: 'Open Today and press Start today’s session. Once reviews are due, fifteen minutes is a real day: it asks your most urgent ones and nothing new. A lesson with its practice takes about half an hour, and Today says about how long each length takes. Set a weekly target in Plan rather than chasing a daily streak.',
     why: 'Memory holds far better when study is spread over many days than when the same time is crammed into one. Short, regular sessions also leave room for things to come back just before you’d forget them.',
     source: 'Cepeda et al. (2006), Psychological Bulletin: a review of 300+ experiments on spaced practice',
   },
@@ -159,7 +159,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'keep-going',
     title: 'Breaks and Keep going',
-    how: 'At the end of a session, Enter finishes and takes you back to Today. Keep going (or K) gives you another 15 minutes of whatever is most useful next: there’s always something. Stopping is fine too: nothing is lost.',
+    how: 'At the end of a session, Enter finishes and takes you back to Today. Keep going (or K) goes on to whatever is most useful next, and says about how long it takes: there’s always something. Stopping is fine too: nothing is lost.',
     why: 'A level that keeps going wrong rests for a couple of days and then comes back with a lesson that explains it another way: a short break often does more than more practice that day.',
   },
   {

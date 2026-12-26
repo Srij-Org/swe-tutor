@@ -32,17 +32,16 @@ def test_half_an_hour_with_many_reviews_due_still_teaches_a_new_topic():
     assert new == ["pretest", "lesson", "practice", "practice", "practice"]
     assert not any(s["topic_id"] == "s" for s in steps)  # more practice on a started one waits instead
     assert [s["type"] for s in steps][:2] == ["retest", "retest"]
-    assert sum(sess._step_minutes(s) for s in steps) <= 30 * sess.FIT_SLACK
+    assert [s["type"] for s in steps].count("review") <= 5  # a level is finished once started: little else goes beside it
 
 
-def test_a_quarter_hour_teaches_a_little_only_when_few_reviews_are_due():
-    light = sess.fit_to_minutes(_plan(2), 15)
-    assert [s["type"] for s in light if s["topic_id"] == "n"] == ["lesson"]  # two re-tests and two reviews first
-    assert [s["type"] for s in light].count("review") == 2
-    roomy = sess.fit_to_minutes([s for s in _plan(2) if s["type"] != "retest"], 15)
-    assert [s["type"] for s in roomy if s["topic_id"] == "n"] == ["pretest", "lesson", "practice"]
-    heavy = sess.fit_to_minutes(_plan(10), 15)
-    assert not any(s["topic_id"] == "n" for s in heavy)
+def test_a_quarter_hour_never_teaches_unless_you_keep_going():
+    for reviews in (2, 10):
+        steps = sess.fit_to_minutes(_plan(reviews), 15)
+        assert not any(s["type"] in sess.BLOCK_TYPES for s in steps)
+        assert any(s["type"] == "review" for s in steps)
+    more = sess.fit_to_minutes(_plan(10), 15, teach=True)
+    assert [s["type"] for s in more if s["topic_id"] == "n"] == ["pretest", "lesson", "practice", "practice", "practice"]
 
 
 # ---------------------------------------------------------------- resting

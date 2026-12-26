@@ -412,9 +412,10 @@ def prepare_ahead(body: Prepare, bg: BackgroundTasks) -> dict[str, bool]:
 
 
 @router.get("/prepare/status")
-def prepare_status(session_id: int | None = None) -> dict[str, Any]:
-    """How much of a session (or, without one, the session Start would create) is ready to serve."""
-    return prepare.status(session_id)
+def prepare_status(session_id: int | None = None, minutes: int | None = None, more: bool = False) -> dict[str, Any]:
+    """How much of a session (or, without one, the one Start would create at this length) is ready to
+    serve, and about how long the planned one takes."""
+    return prepare.status(session_id, minutes, more)
 
 
 @router.get("/lessons/{topic_id}/{level}")

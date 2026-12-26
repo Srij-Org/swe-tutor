@@ -778,14 +778,14 @@ def prepare_session(session_id: int) -> int:
     return _run_in_cloud(queued)
 
 
-def planned_steps(db: Session, graph: Graph) -> list[dict[str, Any]]:
-    """The steps the Today page's Start button would create (without changing anything). On the
-    phone's deployment: its review session."""
+def planned_steps(db: Session, graph: Graph, minutes: int | None = None, more: bool = False) -> list[dict[str, Any]]:
+    """The steps the Today page's Start button would create (without changing anything) at the length
+    chosen there, or the end screen's Keep going (`more`). On the phone's deployment: its review session."""
     from swe_tutor.engine.session import plan_daily, plan_pocket
 
     if cloud():
         return plan_pocket(db, graph, minutes=10)
-    return plan_daily(db, graph, consume_recall=False)
+    return plan_daily(db, graph, consume_recall=False, minutes=minutes, coding=not more, teach=more)
 
 
 # Today's warm-up writes this many of the planned session's steps live (full price), so Start is
@@ -816,8 +816,9 @@ STATUS_FRESH_S = 120
 _STATUS_CACHE: dict[tuple, tuple[float, dict[str, Any]]] = {}
 
 
-def status(session_id: int | None = None) -> dict[str, Any]:
-    """How prepared the given session (or, without one, the planned session) is."""
+def status(session_id: int | None = None, minutes: int | None = None, more: bool = False) -> dict[str, Any]:
+    """How prepared the given session (or, without one, the one planned at this length) is, and about
+    how long the planned one takes (`minutes`), and whether anything is due for a 15-minute one (`quick`)."""
     from sqlalchemy import func
 
     from swe_tutor.db.models import Item
@@ -825,10 +826,10 @@ def status(session_id: int | None = None) -> dict[str, Any]:
     out = preparer.status()
     with session_scope() as db:
         newest = db.execute(select(*(select(func.max(m.id)).scalar_subquery() for m in (Item, Lesson, Attempt)))).one()
-        key = (session_id, scope.requested(), preparer.finished, *newest)
+        key = (session_id, minutes, more, scope.requested(), preparer.finished, *newest)
         hit = _STATUS_CACHE.get(key)
         if hit is None or time.monotonic() - hit[0] > STATUS_FRESH_S:
-            hit = (time.monotonic(), _status_of(db, session_id))
+            hit = (time.monotonic(), _status_of(db, session_id, minutes, more))
             _STATUS_CACHE.clear()  # only the latest is asked again
             _STATUS_CACHE[key] = hit
         out.update(hit[1])
@@ -836,8 +837,8 @@ def status(session_id: int | None = None) -> dict[str, Any]:
     return out
 
 
-def _status_of(db: Session, session_id: int | None) -> dict[str, Any]:
-    from swe_tutor.engine.session import session_item_ids
+def _status_of(db: Session, session_id: int | None, minutes: int | None, more: bool) -> dict[str, Any]:
+    from swe_tutor.engine.session import any_due, plan_minutes, session_item_ids
     from swe_tutor.llm import batch
 
     out: dict[str, Any] = {}
@@ -847,8 +848,8 @@ def _status_of(db: Session, session_id: int | None) -> dict[str, Any]:
         steps, exclude = session_steps(graph, s), session_item_ids(s)
         out["kind"] = s.kind
     else:
-        steps, exclude = planned_steps(db, graph), set()
-        out["kind"] = "planned"
+        steps, exclude = planned_steps(db, graph, minutes, more), set()
+        out.update(kind="planned", minutes=round(plan_minutes(steps)), quick=any_due(steps))
     ready = readiness(db, graph, steps, exclude)
     out.update(ready_steps=sum(ready), total_steps=len(steps), next_ready=bool(ready) and ready[0],
                overnight=batch.recently_collected(db), batch_pending=batch.pending(db))
