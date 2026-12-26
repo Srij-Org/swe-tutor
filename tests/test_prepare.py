@@ -109,7 +109,7 @@ def test_preparing_a_session_means_serving_it_never_calls_claude(db, graph, fake
     assert sess.current(db, s)["context"] == "pretest"
     sess.submit(db, s, {"choice": 1}, 2, 20_000)
     assert sess.advance(db, s)["type"] == "lesson"
-    for _ in range(4):
+    for _ in range(2):  # a third miss would stop the level for today (tests/test_struggle_and_coast.py)
         step = sess.advance(db, s)
         if step["type"] != "item":
             break
@@ -118,7 +118,7 @@ def test_preparing_a_session_means_serving_it_never_calls_claude(db, graph, fake
     db.commit()
     # Wrong answers added another practice step, and a re-test of the idea at the end; preparing
     # tops the bank up for the one and writes the other's new question.
-    assert [st["type"] for st in s.state["queue"]] == ["practice", "retest"]
+    assert [st["type"] for st in s.state["queue"]] == ["practice", "practice", "retest"]
     assert prepare.prepare_session(s.id) == 2
     prepare.preparer.drain()
     assert ("retest",) in fake_llm

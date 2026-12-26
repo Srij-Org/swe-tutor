@@ -73,6 +73,9 @@ from swe_tutor.llm.schemas import GradeResult
 from swe_tutor.runner import code_runner
 
 MAX_PRACTICE_PER_LEVEL = 6
+# A first level missed this often in a session's practice (pace.STOP_MISSES) is explained again, asked
+# this many easier questions, and left until tomorrow.
+EASED_QUESTIONS = 2
 REVIEW_CAP = 15
 NEW_TOPICS_PER_SESSION = 3
 REVIEW_CHUNK = 5
@@ -390,6 +393,8 @@ def _queue_retest(s: StudySession, step: dict[str, Any], attempt: Attempt) -> No
         attempt.feedback = {k: v for k, v in attempt.feedback.items() if k != "second_miss"}
     if step["type"] not in RETEST_CONTEXTS or attempt.feedback.get("unfamiliar"):
         return
+    if step["type"] == "practice" and f"{step['topic_id']}:{step['level']}" in _state(s).get("stopped", []):
+        return  # stopped for today (_after_practice): it's re-tested from tomorrow
     if attempt.score >= mastery.CORRECT_SCORE and not attempt.dont_know:
         return
     if mastery.is_partly_right(attempt.score) and not attempt.dont_know:
@@ -1427,6 +1432,62 @@ def testout_level(topic: Topic, edge: int) -> int | None:
     return level if edge < level else None
 
 
+def _testout_steps(topic: Topic, level: int) -> list[dict[str, Any]]:
+    kinds = [k for k in generate.kinds_for(topic.track_id, level, lab=topic.lab) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
+    return [
+        {"type": "testout", "topic_id": topic.id, "level": level, "kinds": kinds, "n": i + 1}
+        for i in range(TESTOUT_QUESTIONS)
+    ]
+
+
+OFFER_CHECKS = 2  # a lesson with fewer checks than this says too little to offer a test-out on
+
+
+def _testout_offer(db: Session, s: StudySession, graph: Graph, step: dict, attempt: Attempt) -> dict[str, Any] | None:
+    """After a topic's first lesson, when every check in it went right first time with no help and no
+    guessing: the offer to test out of the topic instead of practising what you may already know. Once
+    a topic, on the lesson's last check. Not on a level that's been hard, or taught again."""
+    topic_id, level = step["topic_id"], step["level"]
+    topic = graph.topics.get(topic_id)
+    if (level != 1 or s.kind not in ("daily", "focus", "custom") or step.get("catchup") or topic is None
+            or is_repo_track(topic.track_id) or is_drill_track(topic.track_id)):
+        return None
+    state = _state(s)
+    mine = [h for h in state.get("history", []) if (h.get("topic_id"), h.get("level")) == (topic_id, level)]
+    if any(st["type"] in ("lesson", "check") and (st["topic_id"], st["level"]) == (topic_id, level)
+           for st in state.get("queue", [])) or any(h.get("reteach") for h in mine):
+        return None
+    ids = [h["attempt_id"] for h in mine if h["type"] == "check" and h.get("attempt_id")]
+    checks = [*db.scalars(select(Attempt).where(Attempt.id.in_(ids))), attempt] if ids else [attempt]
+    if len(checks) < OFFER_CHECKS or any(
+            a.score < mastery.CORRECT_SCORE or a.hints_used or a.assisted or a.confidence == 1 for a in checks):
+        return None
+    to = testout_level(topic, mastery.topic_edges(db).get(topic_id, 0))
+    if to is None or hard.levels(db, topic_id):
+        return None
+    state["testout_offer"] = {"topic_id": topic_id, "level": to}
+    _save(s, state)
+    return {"level": to}
+
+
+def take_testout(db: Session, s: StudySession) -> dict[str, Any]:
+    """Take the test-out on offer: its questions take the place of the rest of the topic's block, and the
+    first is served. A miss goes back to practice (_after_testout)."""
+    state = _state(s)
+    step = state.get("current") or {}
+    if step.get("type") == "testout" and not step.get("answered"):
+        return current(db, s)  # asked for twice: it's already on screen
+    offer = state.pop("testout_offer", None)
+    if offer is None:
+        raise ValueError("There's no test-out on offer now. You can test out of a topic from its page.")
+    topic_id = offer["topic_id"]
+    rest = [st for st in state.get("queue", [])
+            if not (st["type"] in ("practice", "try_first", "retest") and (st["topic_id"], st["level"]) == (topic_id, step["level"]))]
+    state["queue"] = [*_testout_steps(load_graph(db).topics[topic_id], offer["level"]), *rest]
+    _save(s, state)
+    return advance(db, s)
+
+
 def start_testout(db: Session, topic_id: str) -> StudySession:
     graph = load_graph(db)
     topic = graph.topics[topic_id]
@@ -1436,11 +1497,7 @@ def start_testout(db: Session, topic_id: str) -> StudySession:
         raise ValueError("You already know this topic to its target depth" if edge >= topic.target_level else
                          "You already know this topic to L4. L5 takes two whole answers on different days, so it can't be "
                          "tested out of.")
-    kinds = [k for k in generate.kinds_for(topic.track_id, level, lab=topic.lab) if k not in TESTOUT_SKIP_KINDS] or ["mcq", "short"]
-    queue = [
-        {"type": "testout", "topic_id": topic_id, "level": level, "kinds": kinds, "n": i + 1}
-        for i in range(TESTOUT_QUESTIONS)
-    ]
+    queue = _testout_steps(topic, level)
     s = StudySession(
         kind="focus", subject_id=subjects.of_topic(db, topic_id),
         state={"queue": queue, "current": None, "history": [], "requeued": [], "practice_counts": {}},
@@ -2764,10 +2821,13 @@ def apply_learning(
         missed = attempt.dont_know or attempt.score < mastery.PARTLY_SCORE
         # A level right for today can't be learned until a later day: practising it more is waste.
         done = after or mastery.confirming_today(row)
-        _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed,
-                        new_concept=won.new_concept)
+        pause = _after_practice(db, s, graph, topic_id, level, done, step.get("catchup"), missed=missed,
+                                new_concept=won.new_concept, attempt_id=attempt.id if step["type"] == "practice" else None)
+        if pause:
+            effects["pause"] = pause
     if step["type"] == "check":
         effects["pretest_skipped"] = _after_check(db, s, graph, step, attempt, after)
+        effects["testout_offer"] = _testout_offer(db, s, graph, step, attempt)
     if step["type"] == "build":
         _after_build(db, graph, step, attempt)
     if step["type"] == "testout":
@@ -2838,10 +2898,17 @@ def _after_practice(
     catchup_id: int | None = None,
     missed: bool = False,
     new_concept: bool = False,
-) -> None:
+    attempt_id: int | None = None,
+) -> dict[str, Any] | None:
     """After a practice answer: more practice until the level is learned (an easier question after
     a miss), up to MAX_PRACTICE_PER_LEVEL (a first right answer on a key concept isn't counted), then
-    the weakest prerequisite."""
+    the weakest prerequisite.
+
+    A first level is stopped sooner (attempt_id: the practice answer): at its third miss it's explained
+    again on a short card, asked EASED_QUESTIONS easier questions, then left until tomorrow (pace.levels
+    rests it, so no session today brings it back). A beginner's topic may have no prerequisite to fall
+    back on, and more questions on what didn't make sense are only more misses. Returns that, for the page
+    to say: {card, questions} at the third miss, {done} after the last question."""
     tag = {"catchup": catchup_id} if catchup_id else {}
     state = _state(s)
     queue = list(state.get("queue", []))
@@ -2850,6 +2917,9 @@ def _after_practice(
     counts[key] = counts.get(key, 0) + (not new_concept)
     state["practice_counts"] = counts
     same = [st for st in queue if st["type"] == "practice" and st["topic_id"] == topic_id and st["level"] == level]
+    track_id = graph.topics[topic_id].track_id
+    may_stop = level == 1 and attempt_id is not None and not catchup_id and not is_repo_track(track_id)
+    pause: dict[str, Any] | None = None
 
     if mastered_now:
         # Mastered: skip remaining practice. No write-up follows: the level's questions were just
@@ -2857,6 +2927,17 @@ def _after_practice(
         # recall of its wording. The why is asked by targeted questions at spaced reviews instead.
         # (An explain step queued by an older session is still served; see `current`.)
         queue = [st for st in queue if st not in same]
+    elif may_stop and key in state.get("stopped", []):
+        pause = None if same else {"done": True}
+    elif may_stop and missed and _misses(state, topic_id, level) + 1 >= pace.STOP_MISSES:
+        state["stopped"] = [*state.get("stopped", []), key]
+        queue = [st for st in queue if not (st["type"] in ("practice", "retest") and (st["topic_id"], st["level"]) == (topic_id, level))]
+        card = sum(st.get("type") == "reteach_card" for st in [*state.get("history", []), *queue]) < MAX_CARDS
+        if card:  # none left: more questions with nothing new said would only be more of the same
+            base = {"topic_id": topic_id, "level": level}
+            queue[0:0] = [{"type": "reteach_card", **base, "of": attempt_id, "stopped": True},
+                          *({"type": "practice", **base, "after_miss": True} for _ in range(EASED_QUESTIONS))]
+        pause = {"card": card, "questions": EASED_QUESTIONS if card else 0}
     elif same:
         if missed:  # the next practice question on this level comes easier
             same[0]["after_miss"] = True
@@ -2873,6 +2954,16 @@ def _after_practice(
                 queue[0:0] = [{"type": "remediation", "topic_id": weakest[0], "level": weakest[1], **tag}] * 2
     state["queue"] = queue
     _save(s, state)
+    return pause
+
+
+def _misses(state: dict[str, Any], topic_id: str, level: int) -> int:
+    """Practice answers missed on a level so far this session."""
+    return sum(
+        h.get("type") == "practice" and (h.get("topic_id"), h.get("level")) == (topic_id, level)
+        and not h.get("catchup") and h.get("score", 1.0) < mastery.PARTLY_SCORE
+        for h in state.get("history", [])
+    )
 
 
 def explained(db: Session, topic_id: str) -> bool:
@@ -3036,6 +3127,7 @@ def advance(db: Session, s: StudySession) -> dict[str, Any]:
         state.setdefault("history", []).append({**step})
     state["current"] = None
     state.pop(slip.UNDO_KEY, None)  # moved on: the answer can't be erased now
+    state.pop("testout_offer", None)
     _save(s, state)
     if step and step.get("revisit") and step.get("catchup"):
         from swe_tutor.engine import catchup

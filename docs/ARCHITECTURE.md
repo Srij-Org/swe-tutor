@@ -225,7 +225,15 @@ in `api.ts`.
    - **Test out** (`session.start_testout`): two hard questions at a topic's target depth, L4 at most
      (`session.testout_level`: two quick questions can't stand in for L5's designs); both right marks its
      levels known, whatever they were still missing (a hard level still waits for a later day), a miss
-     leads into its normal block.
+     leads into its normal block. A topic's L1 lesson offers one on its last check (`session._testout_offer`, the reply's
+     `testout_offer`) when every check, `OFFER_CHECKS` or more, went right first time with no hint or guess; taking it
+     (`POST /sessions/{id}/testout`, `session.take_testout`) swaps the rest of the topic's block for the two questions.
+     Moving on lets it go. Not on hard or re-taught levels, catch-ups or codebase topics.
+   - **Three misses stop a first level** (`session._after_practice`, `pace.STOP_MISSES`): the rest of its practice is
+     dropped for a re-teach card (`lesson_help.reteach`, within `MAX_CARDS`) and `EASED_QUESTIONS` easier questions, then
+     it's left. A first topic has no prerequisite to fall back on, so it used to grind. `pace.levels` rests a level 1 with
+     that many practice misses today until tomorrow, worked out from the answers, so a silly mistake or a re-mark takes it
+     back. The reply's `pause` says so. Catch-ups and codebase topics keep the longer cap.
    - **Study something specific** (`engine/custom.py`, kind `custom`, `/study`, `POST
      /sessions/custom`): topics or whole tracks plus minutes. `custom.plan` lays out the path:
      prerequisites first, each only to the level a pick needs (`frontier.path_to`) and checked once

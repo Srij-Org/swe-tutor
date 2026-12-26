@@ -361,7 +361,9 @@ export function ReteachStep({ data, sessionId, onContinue }: {
           {CONTEXT_LABEL.reteach_card} <WhyLink id="retests" />
         </h2>
         <p className="text-sm text-muted">
-          This idea has gone wrong twice running, so here it is another way. About 2 minutes; it's asked again from tomorrow.
+          {data.step.stopped
+            ? "This hasn't clicked yet, so here it is another way. About 2 minutes; then some easier questions, and it's left until tomorrow."
+            : "This idea has gone wrong twice running, so here it is another way. About 2 minutes; it's asked again from tomorrow."}
         </p>
       </div>
       <article className="space-y-3">

@@ -247,7 +247,7 @@ export function SessionPage() {
   const [ending, setEnding] = useState(false)
   const [advanceError, setAdvanceError] = useState<unknown>(null)
   /** What was being done when `advanceError` happened, so Try again does that (not always "next"). */
-  const [failed, setFailed] = useState<'next' | 'skip' | 'later' | 'end' | null>(null)
+  const [failed, setFailed] = useState<'next' | 'skip' | 'later' | 'testout' | 'end' | null>(null)
   const [draft, setDraft] = useState({ text: '', hintLevel: 0 })
   const [answered, setAnswered] = useState(false)
   /** An answer is out being marked: no skipping or going back until it's in. */
@@ -398,12 +398,12 @@ export function SessionPage() {
   }
 
   const moving = useRef(false) // one press moves on once, however fast the next one comes
-  const go = async (path: 'next' | 'skip' | 'later') => {
+  const go = async (path: 'next' | 'skip' | 'later' | 'testout') => {
     if (moving.current) return
     moving.current = true
     // A skipped step doesn't come back in this session: its half-written answer goes with it, unless
     // it's put off ('later' keeps the question for another time; 'skip' takes a bad one out of the bank).
-    const skipped = path !== 'next' && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
+    const skipped = (path === 'skip' || path === 'later') && step && step.type !== 'complete' ? stepScope(sessionId, step.progress) : null
     setViewing(null)
     setAdvancing(true)
     setAdvanceError(null)
@@ -755,6 +755,7 @@ export function SessionPage() {
                     onHelpOpen={setHelpOpen}
                     onMarking={setMarking}
                     onSlipped={() => go('next')}
+                    onTestout={() => go('testout')}
                   />
                 )}
                 {step.type === 'lesson' && (

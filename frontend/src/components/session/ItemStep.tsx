@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
+import { AlertTriangle, BookMarked, BookOpen, CheckCircle2, CircleHelp, FastForward, Lightbulb, MessageSquareWarning, NotebookPen, Puzzle, Sparkles, Target, XCircle } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { signalAnswer } from '../SessionLight'
@@ -52,6 +52,14 @@ function testedOut(level: number, waits = false) {
   ].filter(Boolean).join(' ')
 }
 
+/** Why a level is being left for today (session._after_practice). */
+function pauseText(p: NonNullable<AnswerResult['pause']>) {
+  if (p.done) return "That's enough on this for today. It comes back tomorrow, when a fresh look helps more than another question now."
+  return p.card
+    ? `That's three misses, so more of the same won't help. Next it's explained another way, with ${plural(p.questions, 'easier question')}, and then it's left until tomorrow.`
+    : "That's three misses, so more of the same won't help today. It comes back tomorrow, and your session moves on."
+}
+
 export function ItemStep({
   data,
   sessionId,
@@ -63,6 +71,7 @@ export function ItemStep({
   onHelpOpen,
   onMarking,
   onSlipped,
+  onTestout,
 }: {
   data: ItemStepData
   sessionId: number
@@ -72,6 +81,8 @@ export function ItemStep({
   onContinue: () => void
   /** "Silly mistake": the answer was erased; the page moves on to the next step. */
   onSlipped?: () => void
+  /** Takes the test-out offered after a lesson that all went right. */
+  onTestout?: () => void
   onDraftChange: (text: string, hintLevel: number) => void
   /** True while the answer is out being marked: the page holds skipping and going back meanwhile. */
   onMarking?: (busy: boolean) => void
@@ -530,6 +541,7 @@ export function ItemStep({
           onNewToMe={() => setNewToMe(true)}
           context={data.context}
           onSlipped={onSlipped}
+          onTestout={onTestout}
           onRegraded={(d) => {
             // The answer on screen counts at its new mark (`reply`); an earlier one only shows it.
             setResult(d.reply ?? { ...result, score: d.score, feedback: d.feedback })
@@ -635,6 +647,7 @@ export function FeedbackView({
   language = 'python',
   context,
   onSlipped,
+  onTestout,
   onRegraded,
 }: {
   result: AnswerResult
@@ -656,6 +669,7 @@ export function FeedbackView({
   context?: string
   /** Offers "Silly mistake" on a miss still on screen; called once it's erased, to move on. */
   onSlipped?: () => void
+  onTestout?: () => void
   /** A disputed grade came back: the new mark, to show in place of this one. */
   onRegraded?: (dispute: Regraded) => void
 }) {
@@ -793,6 +807,20 @@ export function FeedbackView({
           {result.testout.passed
             ? testedOut(result.testout.level, result.testout.waits)
             : "Not this time, and that's useful to know. Its lesson and practice come next, so you learn it the usual way."}
+        </div>
+      )}
+
+      {!past && result.pause && <p className="rounded-lg border border-border bg-surface-2 p-3 text-sm">{pauseText(result.pause)}</p>}
+
+      {!past && result.testout_offer && onTestout && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/40 p-3 text-sm">
+          <p className="min-w-0 flex-1 basis-64">
+            You got every question in this lesson right first time. If you already know this, two harder level {result.testout_offer.level} questions
+            can skip you ahead. Miss one and you carry on with practice.
+          </p>
+          <Button size="sm" onClick={onTestout}>
+            <FastForward className="h-4 w-4" /> Test out
+          </Button>
         </div>
       )}
 
