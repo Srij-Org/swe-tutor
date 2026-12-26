@@ -73,8 +73,8 @@ Optional: in Obsidian, choose **Open folder as vault** and pick `Documents/Obsid
 make run
 ```
 
-(Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (15 minutes is a *minimum day*: due reviews, and in software
-engineering one coding question) and press **Start today's session**. `make launcher` adds a *Personal Tutor* app to
+(Without `make`: `uv run tutor`.) This opens <http://127.0.0.1:8765>. Pick a length (once reviews are due, 15 minutes is a *minimum day*: those, and in
+software engineering one coding question) and press **Start today's session**. `make launcher` adds a *Personal Tutor* app to
 `~/Applications` with a shortcut on the Desktop (the installer does this for you): it stays in the
 Dock while the tutor runs, and quitting it (or Settings → About → Quit) stops the tutor. Use the shortcut
 rather than copying the app: a copy doesn't get the launcher's fixes. The first time, allow it to use
@@ -154,7 +154,7 @@ engineering's; the last rows are what theory subjects add.
 | Progress monitoring | The Progress tab: levels learned, weekly accuracy, consistency, best and weakest topics |
 | Confidence calibration | Rate confidence on every answer; confident mistakes are flagged |
 | Guardrailed AI tutoring | The tutor knows the worked solution but reveals one step at a time; full solutions only after an attempt |
-| Sustainable habits | Session lengths of 15 / 30 / 45 minutes, a weekly target, and a break prompt after 40 minutes |
+| Sustainable habits | Session lengths of 15 / 30 / 45 minutes with an honest estimate, a weekly target, and a break prompt after 40 minutes |
 | Refutation of misconceptions (theory) | Each subject lists the wrong beliefs people bring; lessons open by naming one, saying why it's wrong and giving the right idea |
 | Higher-order retrieval (theory) | Questions apply ideas to fresh cases from level 1, not only after facts are known |
 | Judging evidence (theory) | Lessons label each finding (well established, mixed, contested, didn't replicate); deeper levels ask you to judge a study's claim and argue a case |

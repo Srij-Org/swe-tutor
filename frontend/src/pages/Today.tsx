@@ -7,14 +7,14 @@ import { api, type BrainData, type CatchupPlan, type GraphData, type ProgressDat
 import { BrainRoom } from '../brain/BrainRoom'
 import { Markdown } from '../components/Markdown'
 import { useFeatures } from '../components/nav'
-import { SessionReadiness, useWriteAhead } from '../components/Preparation'
+import { SessionReadiness, usePrepStatus, useWriteAhead } from '../components/Preparation'
 import { soYouCan } from '../components/session/Catchup'
 import { CodebaseCard } from '../components/today/CodebaseCard'
 import { DrillCard } from '../components/today/DrillCard'
 import { PaceLine } from '../components/today/PaceLine'
 import { ParkedLine } from '../components/today/ParkedLine'
 import { duration, goalText } from '../customSession'
-import { LENGTH_KEY, savedLength } from '../sessionLength'
+import { about, LENGTH_KEY, savedLength } from '../sessionLength'
 import { plural } from '../text'
 import { ARMED, Badge, Button, Card, DecodeTitle, ErrorBox, Frame, HEAT_RAMP, HERO_TITLE, LevelDots, LinkButton, Loading, PageError, ProgressBar, ROW, ROW_ABOVE, ROW_LINK, SectionHeader, StreakFlame, Tip, useTwoStep } from '../components/ui'
 
@@ -32,29 +32,30 @@ function todayLabel() {
 const LENGTHS: { minutes: number | null; label: string; hint: string; coding: string }[] = [
   {
     minutes: 15, label: '15 min',
-    hint: 'Minimum day: the reviews that are due. Keeps the habit on a low-energy day.',
-    coding: 'Minimum day: due reviews and one coding question. Keeps the habit on a low-energy day.',
+    hint: "Minimum day: only what's due. New lessons need 30 minutes.",
+    coding: "Minimum day: only what's due, and one coding question. New lessons need 30 minutes.",
   },
   {
     minutes: 30, label: '30 min',
-    hint: 'Some reviews and one new topic.',
-    coding: 'Some reviews, one new topic and the start of the coding block.',
+    hint: 'One lesson with its practice, and your most urgent reviews.',
+    coding: 'One lesson with its practice, your most urgent reviews and the start of the coding block.',
   },
   {
     minutes: 45, label: '45 min',
-    hint: 'Reviews, a new topic and more practice on what you know.',
-    coding: 'Reviews, a new topic and more of the coding block.',
+    hint: 'One lesson with its practice, and more of your reviews.',
+    coding: 'One lesson with its practice, more of your reviews and more of the coding block.',
   },
   {
     minutes: null, label: 'Full',
-    hint: 'Everything due: all reviews, and new topics.',
-    coding: 'Everything due: all reviews, new topics, the coding block and any build task.',
+    hint: 'Everything due: all reviews, and one or more lessons.',
+    coding: 'Everything due: all reviews, one or more lessons, the coding block and any build task.',
   },
 ]
-function LengthPicker({ minutes, onChoose }: { minutes: number | null; onChoose: (m: number | null) => void }) {
+/** `quick`: something is due, which is all a 15-minute session is for. */
+function LengthPicker({ minutes, quick, onChoose }: { minutes: number | null; quick: boolean; onChoose: (m: number | null) => void }) {
   return (
     <div role="radiogroup" aria-label="Session length" className="flex gap-1.5">
-      {LENGTHS.map((l) => (
+      {LENGTHS.filter((l) => quick || l.minutes !== 15).map((l) => (
         <button
           key={l.label}
           role="radio"
@@ -125,7 +126,7 @@ function WeekStrip({ days, minutesToday }: { days: { day: string; minutes: numbe
 
 export function TodayPage() {
   const navigate = useNavigate()
-  const [minutes, setMinutes] = useState<number | null>(savedLength)
+  const [chosen, setMinutes] = useState<number | null>(savedLength)
   const chooseLength = (m: number | null) => {
     setMinutes(m)
     try {
@@ -137,6 +138,9 @@ export function TodayPage() {
   const shows = useFeatures()
   const today = useQuery({ queryKey: ['today'], queryFn: () => api.get<Today>('/today') })
   useWriteAhead(today)
+  const plan = usePrepStatus(null, chosen, !!today.data?.onboarded && !today.data.open_session)
+  const quick = !!today.data?.due_reviews || !!plan.data?.quick
+  const minutes = chosen === 15 && !quick ? 30 : chosen // nothing due: there'd be nothing to ask
   const graph = useQuery({ queryKey: ['graph'], queryFn: () => api.get<GraphData>('/graph') })
   const waiting = useQuery({
     queryKey: ['catchups', 'pending'],
@@ -208,6 +212,14 @@ export function TodayPage() {
 
   const [leetcode, projects] = [shows({ feature: 'leetcode' }), shows({ feature: 'projects' })]
   const lengthHint = LENGTHS.find((l) => l.minutes === minutes)?.[projects ? 'coding' : 'hint']
+  const takes = !open && !plan.isPlaceholderData && plan.data?.minutes ? about(plan.data.minutes) : null
+  const lengthNote = (
+    <p className="mt-2 text-xs text-muted">
+      {takes && <span className="text-text">{takes[0].toUpperCase() + takes.slice(1)}. </span>}
+      {lengthHint}
+      {!quick && (open || plan.data) && ' A 15-minute session is for reviews: it appears here when some are due.'}
+    </p>
+  )
 
   return (
     <div>
@@ -266,7 +278,7 @@ export function TodayPage() {
                   ? (t.open_session.goal.total - t.open_session.goal.left) / t.open_session.goal.total
                   : t.open_session.total ? t.open_session.done / t.open_session.total : 0} label="Open session progress" />
                 <div className="mt-5 flex flex-wrap items-center gap-2">
-                  <LengthPicker minutes={minutes} onChoose={chooseLength} />
+                  <LengthPicker minutes={minutes} quick={quick} onChoose={chooseLength} />
                   <Button
                     size="sm"
                     onClick={() => startOver.press('new', () => start.mutate())}
@@ -288,7 +300,7 @@ export function TodayPage() {
                   </Button>
                   <kbd className="ml-auto keys-only">enter</kbd>
                 </div>
-                {lengthHint && <p className="mt-2 text-xs text-muted">{lengthHint}</p>}
+                {lengthNote}
                 {endOpen.error && <div className="mt-3"><ErrorBox error={endOpen.error} /></div>}
                 {start.error && <div className="mt-3"><ErrorBox error={start.error} /></div>}
                 <SessionReadiness sessionId={t.open_session.id} />
@@ -313,11 +325,11 @@ export function TodayPage() {
                   Next: {t.frontier.slice(0, 3).map((f) => f.name).join(', ') || 'nothing on your frontier'}.
                 </p>
                 <div className="mt-5 flex items-center gap-2">
-                  <LengthPicker minutes={minutes} onChoose={chooseLength} />
+                  <LengthPicker minutes={minutes} quick={quick} onChoose={chooseLength} />
                   <kbd className="ml-auto keys-only">enter</kbd>
                 </div>
-                {lengthHint && <p className="mt-2 text-xs text-muted">{lengthHint}</p>}
-                <SessionReadiness sessionId={null} />
+                {lengthNote}
+                <SessionReadiness sessionId={null} minutes={chosen} />
                 {start.error && <div className="mt-3"><ErrorBox error={start.error} /></div>}
               </>
             )}

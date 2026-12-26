@@ -25,12 +25,15 @@ let features: string[]
 let posted: string[]
 let written: unknown[] // which sessions it had written ahead
 let today: Today
+let plan: { minutes?: number; quick?: boolean }
 const fetchToday = (t: Today) => (today = t)
 
 beforeEach(() => {
   posted = []
   written = []
   today = TODAY
+  plan = {}
+  localStorage.clear()
   graphWaits = false
   features = ['leetcode', 'projects']
   vi.stubGlobal(
@@ -47,7 +50,7 @@ beforeEach(() => {
       if (url.includes('/catchups')) return json([])
       if (url.endsWith('/graph')) return graphWaits ? new Promise<Response>(() => {}) : json({ tracks: [], topics: [], edges: [] })
       if (url.endsWith('/progress')) return json({ hero: { this_week: { learned: 4 } }, daily_minutes: [] })
-      if (url.includes('/prepare')) return json({ total_steps: 0, ready_steps: 0 })
+      if (url.includes('/prepare')) return json({ total_steps: 0, ready_steps: 0, ...plan })
       return json({})
     }),
   )
@@ -83,6 +86,23 @@ describe('Today', () => {
     expect(await screen.findByText('LeetCode')).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: '30 min' }))
     expect(screen.getByText(/start of the coding block/)).toBeTruthy()
+  })
+
+  it('offers 15 minutes only when something is due, and says about how long the plan takes', async () => {
+    localStorage.setItem('tutor.sessionMinutes', '15')
+    plan = { minutes: 32, quick: false }
+    fetchToday({ ...TODAY, due_reviews: 0 } as unknown as Today)
+    show()
+    expect(await screen.findByText('About 30 min.')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: '15 min' })).toBeNull()
+    expect(screen.getByRole('radio', { name: '30 min' }).getAttribute('aria-checked')).toBe('true') // the saved 15 has nothing to ask
+    expect(screen.getByText(/appears here when some are due/)).toBeTruthy()
+    cleanup()
+    plan = { minutes: 9, quick: true } // a follow-up is waiting, though no review is due
+    show()
+    expect((await screen.findByRole('radio', { name: '15 min' })).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByText(/New lessons need 30 minutes/)).toBeTruthy()
+    expect(screen.queryByText(/appears here when/)).toBeNull()
   })
 
   it("says what today's session holds and how much of the brain is lit", async () => {

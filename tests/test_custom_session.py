@@ -146,7 +146,7 @@ def test_it_runs_past_its_minutes_and_ends_when_its_goal_is_met(db, graph, fake_
 
 
 def test_a_resting_level_is_dropped_and_the_session_carries_on(db, graph, fake_llm, monkeypatch):
-    s = custom.start(db, ["py-running-code", "math-vectors"], [], 45)
+    s = custom.start(db, ["py-running-code", "math-vectors"], [], 75)  # long enough for both
     from swe_tutor.engine import pace
 
     real = pace.levels

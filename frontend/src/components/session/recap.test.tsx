@@ -138,7 +138,7 @@ describe('what next, at the end of a session', () => {
     let start = () => {}
     ready = new Promise((resolve) => (start = resolve))
     wrap(base)
-    expect(screen.getByRole('button', { name: /Keep going · 15 min/ }).textContent).toContain('K')
+    expect(screen.getByRole('button', { name: /^Keep going/ }).textContent).toContain('K')
     press('k', { repeat: true }) // still down from something before
     expect(started()).toEqual([])
     press('k')

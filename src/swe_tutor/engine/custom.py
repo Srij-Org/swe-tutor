@@ -62,14 +62,11 @@ def picks(graph: Graph, topics: list[str], tracks: list[str]) -> list[str]:
     )
 
 
-LEVEL_QUESTIONS = 4  # practice a level usually takes: its lesson's checks show some of its key concepts, this the rest
-
-
 def level_minutes(level: int, check: bool = False) -> float:
     """About how long a level takes: lesson and practice (and a question before a new
     topic's first lesson), plus the test-out when a prerequisite is checked first. At L5 the practice
     is one design: the second it needs is another day's."""
-    from swe_tutor.engine.session import DESIGN_MINUTES, STEP_MINUTES, TESTOUT_QUESTIONS
+    from swe_tutor.engine.session import DESIGN_MINUTES, LEVEL_QUESTIONS, STEP_MINUTES, TESTOUT_QUESTIONS
 
     practice = DESIGN_MINUTES if level == mastery.MAX_LEVEL else LEVEL_QUESTIONS * STEP_MINUTES["practice"]
     teach = STEP_MINUTES["lesson"] + practice + (STEP_MINUTES["pretest"] if level == 1 else 0)

@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CheckCircle2, Clock, Code2, Eye, Lightbulb, NotebookPen, PlayCircle, Sparkles, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type SessionSummary, type StatusData, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
+import { api, errorText, type CustomRecap, type FindingStrength, type Finding, type GraphData, type HelpKind, type Lesson, type LeetCodeProblem, type LessonPart, type LessonVideo, type PrepStatus, type SessionSummary, type StatusData, type Step, type Today, type TopicRef, type WorkedExample } from '../../api'
 import { IgniteBrain } from '../../brain/IgniteBrain'
 import { useBrainDrawable } from '../../brain/stage'
 import { Markdown } from '../Markdown'
@@ -24,6 +24,7 @@ import { PartHelp } from './LessonHelp'
 import { Badge, Button, ErrorBox, LEVEL_NAMES, LinkButton, ProgressBar, StreakFlame, useAfter, useCountUp } from '../ui'
 import { duration, useStartCustom } from '../../customSession'
 import { CustomLength } from '../CustomLength'
+import { about } from '../../sessionLength'
 import { plural } from '../../text'
 
 /** A topic level first mastered during this session (tallied by the session page). */
@@ -963,6 +964,9 @@ function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: C
     onSuccess: go,
     meta: { inline: true },
   })
+  // How long the next one takes: a level is finished once started, so it's often longer than a quarter hour.
+  const plan = useQuery({ queryKey: ['prepare', 'more'], queryFn: () => api.get<PrepStatus>('/prepare/status?minutes=15&more=true') })
+  const takes = plan.data?.minutes ? ` · ${about(plan.data.minutes)}` : ''
   const failed = same.error ?? more.error ?? again.error
   const starting = [same, more, again].some((m) => m.isPending || m.isSuccess)
   // The same picks, carrying on along their path: a new goal from where you are now.
@@ -981,7 +985,7 @@ function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: C
       <div className="flex flex-wrap justify-center gap-3">
         <BackToToday />
         <Button loading={onPath ? furtherFor === 15 : next.isPending} onClick={carryOn}>
-          {onPath ? 'Another 15 min on this' : repo ? `Keep going on ${repo.name}` : 'Keep going · 15 min'} <kbd>K</kbd>
+          {onPath ? 'Another 15 min on this' : repo ? `Keep going on ${repo.name}` : `Keep going${takes}`} <kbd>K</kbd>
         </Button>
         {onPath && (
           <Button loading={furtherFor === 30} onClick={() => further(30)}>
@@ -992,7 +996,7 @@ function KeepGoing({ repo, custom }: { repo?: SessionSummary['repo']; custom?: C
       <div className="flex flex-wrap justify-center gap-1">
         {(onPath || repo) && (
           <Button size="sm" variant="ghost" loading={more.isPending} onClick={() => more.mutate()}>
-            Something else · 15 min
+            Something else{takes}
           </Button>
         )}
         <LinkButton size="sm" variant="ghost" to="/study">Something specific…</LinkButton>

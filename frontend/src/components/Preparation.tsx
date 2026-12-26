@@ -1,6 +1,6 @@
 // Shows how much of a session is written ahead of time, so waiting is visible and explained.
 
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Loader2, Moon, PenLine } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link } from 'react-router'
@@ -12,15 +12,17 @@ import { useWaiting } from './Waiting'
 const POLL_MS = 2500
 
 /**
- * Preparation progress for a session, or (with null) for the session Start would create.
+ * Preparation progress for a session, or (with null) for the session Start would create at this length.
  * Polls while questions are being written; also for the first few seconds, because the page
  * that triggers preparation may ask before the work is queued.
  */
-function usePrepStatus(sessionId: number | null, enabled = true) {
+export function usePrepStatus(sessionId: number | null, minutes: number | null = null, enabled = true) {
+  const of = sessionId != null ? `?session_id=${sessionId}` : minutes ? `?minutes=${minutes}` : ''
   return useQuery({
-    queryKey: ['prepare', sessionId],
-    queryFn: () => api.get<PrepStatus>(`/prepare/status${sessionId != null ? `?session_id=${sessionId}` : ''}`),
+    queryKey: ['prepare', sessionId, minutes],
+    queryFn: () => api.get<PrepStatus>(`/prepare/status${of}`),
     enabled,
+    placeholderData: sessionId == null ? keepPreviousData : undefined, // while another length is worked out
     refetchInterval: (query) => {
       const d = query.state.data
       if (!d || d.preparing) return POLL_MS
@@ -46,8 +48,8 @@ export function useWriteAhead(today: { isSuccess: boolean; isFetching: boolean; 
 }
 
 /** For the Today card: "Preparing your session… 7/12 ready", then "Ready". */
-export function SessionReadiness({ sessionId }: { sessionId: number | null }) {
-  const p = usePrepStatus(sessionId).data
+export function SessionReadiness({ sessionId, minutes }: { sessionId: number | null; minutes?: number | null }) {
+  const p = usePrepStatus(sessionId, minutes).data
   if (!p || p.total_steps === 0) return null
   const allReady = p.ready_steps >= p.total_steps
   return (

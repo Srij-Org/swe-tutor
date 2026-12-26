@@ -28,6 +28,7 @@ beforeEach(() => {
     if (url.endsWith('/sessions/daily')) return json({ session_id: 42, steps: 5 })
     if (url.includes('/codebases/')) return json({ session_id: 43, steps: 4 })
     if (url.endsWith('/today')) return json({ streak: 0 })
+    if (url.endsWith('/prepare/status?minutes=15&more=true')) return json({ minutes: 32 })
     return json({})
   }))
 })
@@ -105,19 +106,19 @@ describe('Today', () => {
 
 describe('the end of a session', () => {
   const summary = { questions: 10, correct: 8, minutes: 30, topics: [] } as unknown as SessionSummary
-  it('offers to keep going with another quarter hour of what comes next', async () => {
+  it('offers to keep going with what comes next, and says about how long it takes', async () => {
     wrap(<CompleteView summary={summary} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Keep going · 15 min K' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep going · about 30 min K' }))
     expect(await screen.findByText('Session page')).toBeTruthy()
     expect(calls.find((c) => c.url.endsWith('/sessions/daily'))?.body).toEqual({ minutes: 15, more: true })
   })
   it('after a codebase session, keeps going on that codebase', async () => {
     const repo = { slug: 'news-analyser', name: 'News Analyser', prep: false }
     wrap(<CompleteView summary={{ ...summary, repo }} />)
-    expect(screen.getByRole('button', { name: 'Something else · 15 min' })).toBeTruthy() // the daily plan stays a click away
+    expect(await screen.findByRole('button', { name: 'Something else · about 30 min' })).toBeTruthy() // the daily plan stays a click away
     fireEvent.click(screen.getByRole('button', { name: 'Keep going on News Analyser K' }))
     expect(await screen.findByText('Session page')).toBeTruthy()
-    expect(calls.find((c) => c.method === 'POST')?.url).toMatch(/\/codebases\/news-analyser\/session$/)
+    expect(calls.find((c) => c.method === 'POST' && !c.url.endsWith('/prepare'))?.url).toMatch(/\/codebases\/news-analyser\/session$/)
   })
   it('after interview prep on a codebase, keeps going with its prep', async () => {
     wrap(<CompleteView summary={{ ...summary, repo: { slug: 'news-analyser', name: 'News Analyser', prep: true } }} />)

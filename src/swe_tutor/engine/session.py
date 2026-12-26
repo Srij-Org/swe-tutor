@@ -646,9 +646,9 @@ def submit_leetcode(db: Session, s: StudySession, code: str, minutes: int | None
 
 
 # Session lengths. A target you never reach reads as failure, and habits survive missed days
-# (Lally et al., 2010), so a short session on a low-energy day keeps the habit going. From 30
-# minutes every session teaches something new; 15 minutes does when few reviews are due. Rough
-# minutes per step, from your timings once reviews became quick questions.
+# (Lally et al., 2010), so a short session on a low-energy day keeps the habit going: 15 minutes is
+# what's due, never a lesson. From 30 minutes every session teaches, and a level once started is
+# finished, so what's shown is what the plan really takes (plan_minutes), not the length's name.
 SESSION_LENGTHS = (15, 30, 45)
 STEP_MINUTES = {
     "review": 2,
@@ -657,7 +657,7 @@ STEP_MINUTES = {
     "reteach_card": 2,
     "retry": 3,
     "pretest": 2,
-    "lesson": 6,
+    "lesson": 14,  # its parts (6), and a check on each with some asked again (4 of 2 minutes)
     "try_first": 4,
     "practice": 4,
     "build": 30,
@@ -667,7 +667,8 @@ CODING_MINUTES = {"predict": 2, "modify": 8, "make": 12}
 DESIGN_MINUTES = 20  # practice at L5: a one-page design or a whole argument, about 300 words
 FIT_SLACK = 1.1  # estimates are rough: a step that runs a few minutes over is better than none
 BLOCK_TYPES = {"pretest", "lesson", "try_first", "practice", "retry"}
-SHORT_NEW_MAX_REVIEWS = 2  # a 15-minute session with at most this many reviews due still teaches
+LEVEL_QUESTIONS = 4  # practice a level usually takes: its lesson's checks show some of its key concepts, this the rest
+DUE_TYPES = {"review", "recall", "retest", "reteach_card"}  # what a 15-minute session is for
 
 
 def _step_minutes(step: dict[str, Any]) -> float:
@@ -680,18 +681,35 @@ def _step_minutes(step: dict[str, Any]) -> float:
     return STEP_MINUTES.get(step["type"], 4)
 
 
-def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, Any]]:
+def plan_minutes(steps: list[dict[str, Any]]) -> float:
+    """About how long these steps take. A lesson still to come brings the practice its level usually
+    needs (LEVEL_QUESTIONS), which is asked as you go rather than planned."""
+    total = sum(_step_minutes(st) for st in steps)
+    for key in {(st["topic_id"], st["level"]) for st in steps if st["type"] == "lesson" and st.get("part") is None}:
+        if key[1] < mastery.MAX_LEVEL:
+            planned = sum(st["type"] in ("practice", "try_first") and (st["topic_id"], st["level"]) == key for st in steps)
+            total += max(0, LEVEL_QUESTIONS - planned) * STEP_MINUTES["practice"]
+    return total
+
+
+def any_due(steps: list[dict[str, Any]]) -> bool:
+    """Whether a plan has anything a 15-minute session is for (a review pulled forward before a new topic isn't due)."""
+    return any(st["type"] in DUE_TYPES and not st.get("pulled_forward") for st in steps)
+
+
+def fit_to_minutes(steps: list[dict[str, Any]], minutes: int, teach: bool = False) -> list[dict[str, Any]]:
     """Trim a planned session to about `minutes`, keeping its order.
 
-    Kept first: recall questions and re-tests of recent mistakes (they're taken off their lists
-    when planned, so they're never dropped). Then a topic you haven't started (marked `fresh`):
-    a new topic costs more than more practice on a started one, so taken after the reviews it
-    was the first thing dropped and sessions stopped teaching anything new. On a 15-minute
-    "minimum day" it's a short one (lesson and one question), and only with at most
-    SHORT_NEW_MAX_REVIEWS reviews due. Then reviews, until these quick questions fill a third of
-    the time (all but 3 minutes on a 15-minute day), then the coding block's stages in order,
-    then anything else that still fits. A topic block (pretest, lesson, practice) is kept or
-    dropped whole. Dropped reviews stay due and dropped topics stay on your frontier.
+    Recall questions and re-tests of recent mistakes are always kept (they're taken off their lists
+    when planned). A 15-minute "minimum day" adds reviews and the first of the coding block, and no
+    lesson: a level takes about twice that. (`teach`: "Keep going", which does go on to the next one.)
+
+    A longer session always teaches, however much is due: one topic block, whole, one you haven't
+    started (marked `fresh`) before one you have. It also always keeps the reviews most at risk (its
+    first LEAD_REVIEWS), a planned LeetCode problem and the coding block's first question. What else
+    fits comes after: reviews, until the quick questions fill a third of the time, the coding block's
+    other stages in order, then other topics. Dropped reviews stay due and dropped topics stay on
+    your frontier.
     """
     units: list[list[int]] = []
     for i, st in enumerate(steps):
@@ -709,7 +727,7 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
             units.append([i])
 
     def cost(unit: list[int]) -> float:
-        return sum(_step_minutes(steps[i]) for i in unit)
+        return plan_minutes([steps[i] for i in unit])
 
     def kind(unit: list[int]) -> str:
         first = steps[unit[0]]
@@ -718,61 +736,42 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int) -> list[dict[str, 
         return {"review": "review", "coding": "coding", "leetcode": "leetcode"}.get(first["type"], "block")
 
     limit = minutes * FIT_SLACK
-    short_day = minutes <= SESSION_LENGTHS[0]
+    short_day = minutes <= SESSION_LENGTHS[0] and not teach
     review_limit = minutes - 3 if short_day else minutes / 3
     kept: set[int] = {n for n, u in enumerate(units) if kind(u) == "must"}
     used = sum(cost(units[n]) for n in kept)
     review_used = used  # re-tests and recall are quick retrieval too: they share the reviews' time
 
-    def take(n: int) -> bool:
+    def take(n: int, always: bool = False) -> bool:
         nonlocal used
-        if used + cost(units[n]) > limit:
+        if n in kept:
+            return True
+        if used + cost(units[n]) > limit and not always:
             return False
         kept.add(n)
         used += cost(units[n])
         return True
 
-    def reviews() -> None:
-        nonlocal review_used
-        for n, u in enumerate(units):
-            if kind(u) == "review" and review_used + cost(u) <= review_limit and take(n):
-                review_used += cost(u)
-
     blocks = [n for n, u in enumerate(units) if kind(u) == "block"]
     fresh = next((n for n in blocks if steps[units[n][0]].get("fresh")), None)
-    # A LeetCode problem is planned only into a session long enough for it (plan_daily): it goes
-    # in after the new topic, and reviews have what's left.
-    problems = [n for n, u in enumerate(units) if kind(u) == "leetcode"]
-    if fresh is None:
-        reviews()
-        if blocks:
-            take(blocks[0])
-        for n in problems:
-            take(n)
-    elif not short_day:
-        take(fresh)
-        for n in problems:
-            take(n)
-        reviews()
-    else:
-        # A minimum day's reviews first; then, if there were few, the lesson and one question.
-        reviews()
-        if sum(kind(u) == "review" for u in units) <= SHORT_NEW_MAX_REVIEWS:
-            first_practice = next((i for i in units[fresh] if steps[i]["type"] == "practice"), None)
-            whole = units[fresh]
-            for drop in ((), ("pretest", "try_first"), ("pretest", "try_first", "practice")):  # the lesson at least
-                units[fresh] = [
-                    i
-                    for i in whole
-                    if (steps[i]["type"] != "practice" or i == first_practice) and steps[i]["type"] not in drop
-                ]
-                if take(fresh):
-                    break
+    reviews = [n for n, u in enumerate(units) if kind(u) == "review"]
+    if not short_day:
+        # A LeetCode problem is planned only into a session long enough for it (plan_daily).
+        always = [fresh if fresh is not None else blocks[0]] if blocks else []
+        always += [n for n, u in enumerate(units) if kind(u) == "leetcode"]
+        always += [n for n, u in enumerate(units) if kind(u) == "coding"][:1]
+        for n in always:
+            take(n, always=True)
+    for i, n in enumerate(reviews):
+        lead = not short_day and i < LEAD_REVIEWS
+        if (lead or review_used + cost(units[n]) <= review_limit) and take(n, always=lead):
+            review_used += cost(units[n])
     for n, u in enumerate(units):
         if kind(u) == "coding" and not take(n):
             break  # predict, modify, make: a later stage builds on the earlier one
-    for n in blocks[1:]:
-        take(n)
+    for n in blocks:
+        if not short_day or steps[units[n][0]].get("catchup"):  # (a catch-up was asked for)
+            take(n)
     if not kept and units:
         kept.add(0)
     return [steps[i] for n, u in enumerate(units) if n in kept for i in u]
@@ -1007,13 +1006,15 @@ def plan_daily(
     consume_recall: bool = True,
     minutes: int | None = None,
     coding: bool = True,
+    teach: bool = False,
 ) -> list[dict[str, Any]]:
     """The steps of a daily session. consume_recall=False previews it without changing anything.
     It's ordered so a session stopped early has done the most useful part: what's waiting to
     unblock a question, the reviews most at risk, the topic nearest its target and the coding block,
     then re-tests and the other reviews in turn with the other topics.
-    minutes: trim it to about that long (fit_to_minutes); None is the full session. coding=False
-    leaves out the coding block (a "Keep going" session: it's done once a day)."""
+    minutes: trim it to about that long (fit_to_minutes); None is the full session. 15 minutes is for
+    what's due: with nothing due it's planned as 30. coding=False leaves out the coding block, and
+    teach=True has even 15 minutes go on to the next level (a "Keep going" session)."""
     from swe_tutor.engine import interview
 
     beliefs = mastery.mastery_map(db)  # read once: planning changes none of them
@@ -1106,7 +1107,9 @@ def plan_daily(
     build = build_step(db, graph, beliefs)
     steps += [build] if build else []
     steps = review_formats(db, graph, steps, beliefs)
-    return fit_to_minutes(steps, minutes) if minutes else steps
+    if minutes and minutes <= SESSION_LENGTHS[0] and not teach and not any_due(steps):
+        minutes = SESSION_LENGTHS[1]
+    return fit_to_minutes(steps, minutes, teach) if minutes else steps
 
 
 STALE_AFTER = timedelta(hours=12)
@@ -1163,7 +1166,7 @@ def start_daily(db: Session, new_topics: int = NEW_TOPICS_PER_SESSION, minutes: 
         kind="daily",
         subject_id=graph.studying(),
         state={
-            "queue": plan_daily(db, graph, new_topics, minutes=minutes, coding=not more)
+            "queue": plan_daily(db, graph, new_topics, minutes=minutes, coding=not more, teach=more)
             or keep_going_steps(db, graph, minutes or KEEP_GOING_MINUTES),
             "current": None,
             "history": [],
@@ -2112,11 +2115,12 @@ def minutes_left(s: StudySession) -> int:
     left = list(s.state.get("queue", [])) + ([current] if current else [])
 
     def minutes(st: dict[str, Any]) -> float:
-        if st["type"] == "lesson" and st.get("part"):
+        if st["type"] == "lesson" and st.get("part") is not None:
             return 2  # one small part of a lesson already laid out
         return RUNNING_MINUTES.get(st["type"]) or _step_minutes(st)
 
-    return round(sum(minutes(st) for st in left))
+    practice = plan_minutes(left) - sum(_step_minutes(st) for st in left)  # not planned yet, but likely
+    return round(sum(minutes(st) for st in left) + practice)
 
 
 def _progress(s: StudySession, edges: dict[str, int] | None = None) -> dict[str, Any]:

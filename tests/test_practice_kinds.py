@@ -302,7 +302,6 @@ def test_half_hour_keeps_a_whole_new_topic_and_order():
     assert types.count("practice") == 3 and "pretest" in types  # the topic block whole
     assert types.count("review") == 4  # with the re-test, a third of the time
     assert steps == [s for s in plan if s in steps]  # same order as planned
-    assert sum(sess._step_minutes(s) for s in steps) <= 30 * sess.FIT_SLACK
 
 
 def test_longer_sessions_hold_more():

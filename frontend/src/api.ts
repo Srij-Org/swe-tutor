@@ -1254,6 +1254,9 @@ export type PrepStatus = {
   last_error: string | null
   ready_steps: number
   total_steps: number
+  /** Of a planned session: about how long it takes, and whether anything is due (what 15 minutes is for). */
+  minutes?: number
+  quick?: boolean
   next_ready: boolean
   batch_pending: boolean
   overnight: { items: number; lessons: number; collected_at: string } | null
