@@ -32,15 +32,16 @@ const tutor = { thread: 'item:7', messages: [], busy: false, error: null, send: 
 function show(it: ItemPayload, context = 'practice') {
   const onAnswered = vi.fn()
   const onContinue = vi.fn()
+  const onTestout = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <ItemStep data={itemStep(it, context)} sessionId={1} tutor={tutor} onAnswered={onAnswered} onContinue={onContinue}
-          onDraftChange={vi.fn()} />
+          onTestout={onTestout} onDraftChange={vi.fn()} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  return { onAnswered, onContinue }
+  return { onAnswered, onContinue, onTestout }
 }
 
 const key = (k: string, target: Element = document.body, extra: KeyboardEventInit = {}) =>
@@ -59,6 +60,33 @@ describe('answering a multiple-choice question by keyboard', () => {
     await screen.findByText('Correct')
     key('Enter')
     expect(onContinue).toHaveBeenCalled()
+  })
+
+  it('offers a test-out after a lesson that all went right, and Enter still just continues', async () => {
+    answer = result(1, { testout_offer: { level: 3 } })
+    const { onContinue, onTestout } = show(item('mcq'), 'check')
+    key('b')
+    key('3')
+    key('3')
+    expect(await screen.findByText(/two harder level 3 questions/)).toBeTruthy()
+    key('Enter')
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    expect(onTestout).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Test out' }))
+    expect(onTestout).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [{ card: true, questions: 2 }, /explained another way, with 2 easier questions, and then it's left until tomorrow/],
+    [{ card: false, questions: 0 }, /It comes back tomorrow, and your session moves on/],
+    [{ done: true as const }, /That's enough on this for today/],
+  ])('says why a level is being left for today (%o)', async (pause, words) => {
+    answer = result(0, { pause })
+    show(item('mcq'))
+    key('b')
+    key('3')
+    key('3')
+    expect(await screen.findByText(words)).toBeTruthy()
   })
 
   it("can't submit before an answer is picked", () => {

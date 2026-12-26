@@ -512,8 +512,9 @@ export type Step =
       leetcode?: LeetCodeProblem | null
     }
   | { type: 'explain'; step: StepInfo; topic: TopicRef; prompt: string; progress: Progress }
-  /** An idea missed twice running, explained again (engine/lesson_help.py reteach); re-tested from tomorrow. */
-  | { type: 'reteach_card'; step: StepInfo; topic: TopicRef; card: HelpCard; progress: Progress }
+  /** An idea missed twice running, explained again (engine/lesson_help.py reteach); re-tested from tomorrow.
+   * `stopped`: three misses stopped its level for today, so easier questions follow. */
+  | { type: 'reteach_card'; step: StepInfo & { stopped?: boolean }; topic: TopicRef; card: HelpCard; progress: Progress }
   /** A LeetCode problem in a daily session (engine/session.py leetcode_step): solved there, pasted back. */
   | { type: 'leetcode'; step: StepInfo; topic: TopicRef; problem: LeetCodeProblem; progress: Progress }
   | {
@@ -765,6 +766,10 @@ export type AnswerResult = {
   note_prompts?: string[]
   /** A lesson part's question missed: the kind of help on that part most likely to help. */
   help_nudge?: { part: number; kind: HelpKind } | null
+  /** A first level missed three times: explained again (`card`), some easier `questions`, then left until tomorrow (`done`). */
+  pause?: { card: boolean; questions: number; done?: undefined } | { done: true }
+  /** Every check in a topic's first lesson went right first time: test out of it, up to this level, instead of practising. */
+  testout_offer?: { level: number } | null
 
   /** A test-out answer: passed (all right), failed (a miss: learn it normally), or null (more to go).
    * `waits`: passed, but its top level is a hard one, learned once it's right again on a later day. */

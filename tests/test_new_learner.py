@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from swe_tutor.db import models
 from swe_tutor.db.models import Item, Lesson
 from swe_tutor.db.settings_store import set_setting
-from swe_tutor.engine import frontier, mastery, misconceptions
+from swe_tutor.engine import frontier, mastery, misconceptions, pace
 from swe_tutor.engine import session as sess
 from swe_tutor.engine.graph import load_graph
 from swe_tutor.llm import generate, grade
@@ -133,3 +133,14 @@ def test_a_quarter_hour_a_day_asks_what_is_due_and_teaches_when_nothing_is(new_l
         _a_day_passes(db)
     assert all(bool(lessons) != due for lessons, due in days), days
     assert {due for _, due in days} == {True, False}, days
+
+
+def test_a_first_day_of_misses_moves_on_rather_than_grinding(new_learner):
+    db = new_learner
+    set_setting(db, "active_subjects", ["psychology"])
+    db.commit()
+    first = _study(db, 30, itertools.repeat(4))[0][0]  # every answer wrong
+    asked = db.scalar(sa.select(sa.func.count()).select_from(models.Attempt).join(Item, Item.id == models.Attempt.item_id)
+                      .where(models.Attempt.context == "practice", Item.topic_id == first[0]))
+    assert asked == pace.STOP_MISSES + sess.EASED_QUESTIONS
+    assert first not in _study(db, 30, itertools.repeat(4))[0]  # nor in another session the same day

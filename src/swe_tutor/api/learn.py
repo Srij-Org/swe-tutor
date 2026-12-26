@@ -298,6 +298,12 @@ def next_step(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db
     return _after_step(bg, db, session_id, sess.advance(db, _session(db, session_id)))
 
 
+@router.post("/sessions/{session_id}/testout")
+def take_testout(session_id: int, bg: BackgroundTasks, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Take the test-out offered after a lesson that all went right: its first question."""
+    return _after_step(bg, db, session_id, sess.take_testout(db, _session(db, session_id)))
+
+
 @router.post("/sessions/{session_id}/skip")
 def skip_step(session_id: int, bg: BackgroundTasks, retire: bool = True,
               db: Session = Depends(get_db)) -> dict[str, Any]:

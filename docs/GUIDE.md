@@ -113,6 +113,10 @@ differently:
    (the explanation shows up from the next time).
 4. You keep practising a level until you get **3 right in a row** (the lesson's own check questions
    don't count toward the run). Questions get harder as you go, and easier again after a miss.
+   When every check in a topic's first lesson goes right first time, with no hints or guesses, you're offered a **Test out**
+   there and then: two harder questions instead of the practice. Miss one and you go back to practising.
+   The other way round, three misses in a new topic's first level stop it for the day: it's explained another way on a
+   short card, you get two easier questions, and it comes back tomorrow.
 5. Anything you miss comes back with a fresh question at the end of the session and next time.
    Beside the progress bar, a count of what you got right and the levels you learned keeps adding
    up for the whole session, catch-ups included, even if you close it with × and pick it up later.
@@ -539,7 +543,7 @@ These are for people comfortable with a little more setup. You can ignore them e
 **I already know some of this.** On the Welcome page, choose **Take diagnostic** for a track: a
 short quiz finds your level, and each right answer also credits what that topic builds on. Later
 tracks offer their own diagnostic on Today once you can reach them. And **Test out**
-on any topic page. In **Plan → About you** you can mark tracks you know well, so their lessons
+on any topic page, or when a first lesson offers it. In **Plan → About you** you can mark tracks you know well, so their lessons
 let you try first instead of starting with examples.
 
 **I got something wrong that I knew.** One miss doesn't undo a learned level: it brings a review

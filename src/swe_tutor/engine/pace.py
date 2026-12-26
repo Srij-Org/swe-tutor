@@ -11,12 +11,14 @@ And with more topics open than the depth plan allows, ones that have gone quiet 
 rest get finished and new ones can start.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from swe_tutor.curriculum.loader import REPO_TOPIC_PREFIX
 from swe_tutor.db.models import Attempt, Item, ProgressEvent
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import mastery, scheduler
@@ -38,6 +40,9 @@ LOOKBACK = timedelta(days=7)  # struggles older than this are forgotten
 # Answers on one level in a day before it rests until tomorrow, not counting a first right answer on
 # each key concept (session.apply_learning marks those `new_concept`).
 DAILY_CAP = 8
+# A first level's practice missed this often in a day rests until tomorrow too (session._after_practice explains it
+# again first, and says so).
+STOP_MISSES = 3
 # An open topic has gone quiet after this long with no answer on it. Time off doesn't count: it also takes
 # this many days of study since, about what two weeks hold.
 QUIET_AFTER = timedelta(days=14)
@@ -74,6 +79,7 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
         .order_by(Attempt.created_at)
     ).all()
     seen: dict[tuple[str, int], tuple[set, datetime | None, int]] = {}
+    stops: Counter[tuple[str, int]] = Counter()  # a first level's practice misses today
     for topic_id, level, at, context, score, new_concept in rows:
         if level <= edges.get(topic_id, 0):
             continue
@@ -81,6 +87,8 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
         days, last, today = seen.get((topic_id, level), (set(), None, 0))
         if score < mastery.PARTLY_SCORE:
             days, last = days | {at.astimezone().date()}, at
+            stops[(topic_id, level)] += (level == 1 and context == "practice" and at >= day
+                                         and not topic_id.startswith(REPO_TOPIC_PREFIX))
         seen[(topic_id, level)] = (days, last, today + (at >= day and context in PRACTICE_CONTEXTS and not new_concept))
     resting: dict[tuple[str, int], Rest] = {}
     reteach: dict[tuple[str, int], str] = {}
@@ -99,7 +107,7 @@ def levels(db: Session, edges: dict[str, int], now: datetime | None = None,
                 resting[key] = Rest(last + REST, "struggle")
                 continue
             reteach[key] = last.isoformat()
-        if today >= DAILY_CAP:
+        if today >= DAILY_CAP or stops[key] >= STOP_MISSES:
             resting[key] = Rest(day + timedelta(days=1), "today")
     for key, m in waiting.items():
         if mastery.confirming_today(m, now):

@@ -492,6 +492,7 @@ def test_a_diagnostic_answer_the_tutor_helped_with_settles_nothing_as_known(db, 
 def test_wrong_answers_keep_practising_then_remediate(db, graph, fake_llm):
     for t in ["py-running-code", "py-values-types", "py-expressions"]:
         mastery.infer_known(db, t, 3)
+    mastery.infer_known(db, "py-conditionals", 1)  # a first level stops sooner (tests/test_struggle_and_coast.py)
     s = sess.start_focus(db, "py-conditionals")
     sess.advance(db, s)  # past the lesson
     seen_remediation = False

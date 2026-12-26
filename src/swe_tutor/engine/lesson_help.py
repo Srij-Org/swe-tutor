@@ -227,7 +227,8 @@ def reteach_card(db: Session, topic_id: str, level: int, attempt_id: int) -> Les
 
 def reteach(db: Session, graph: Graph, edges: dict[str, int], attempt: Attempt) -> LessonHelp:
     """The card for an idea missed twice running: written from both answers, on the lesson part the
-    question came from when there is one. `attempt` is the second miss."""
+    question came from when there is one. `attempt` is the second miss; or, with no first one, the
+    miss that stopped a level for today (session._after_practice)."""
     from swe_tutor.llm.generate import _topic_context, cached_lesson, check_kinds, missed_text, part_text
 
     item = attempt.item
@@ -243,7 +244,8 @@ def reteach(db: Session, graph: Graph, edges: dict[str, int], attempt: Attempt) 
     prompt = (
         f"{_topic_context(graph, topic, item.level, edges)}\n\n"
         + (f"The lesson part (depth L{item.level}):\n{taught}\n\n" if taught else "")
-        + "The learner has now missed this idea twice running:\n\n"
+        + ("The learner has now missed this idea twice running:\n\n" if first is not None else
+           "The learner has now missed several questions on this level. The latest:\n\n")
         + "\n".join(missed_text(a) for a in (first, attempt) if a is not None)
         + f"\n{prompts.RETEACH_CARD}\n"
         f"Allowed kinds for the check question: {', '.join(check_kinds(topic.track_id, item.level))}."

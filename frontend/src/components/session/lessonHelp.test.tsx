@@ -341,4 +341,23 @@ describe('a re-teach card', () => {
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(onContinue).toHaveBeenCalledTimes(2)
   })
+
+  it('says easier questions follow when three misses stopped the level', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ReteachStep
+            data={{
+              type: 'reteach_card', step: { type: 'reteach_card', topic_id: TOPIC.id, level: 1, of: 7, stopped: true }, topic: TOPIC,
+              card: card({ check: null }), progress: { done: 1, total: 6, minutes_left: 10 },
+            }}
+            sessionId={4}
+            onContinue={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText(/then some easier questions, and it's left until tomorrow/)).toBeTruthy()
+    expect(screen.queryByText(/twice running/)).toBeNull()
+  })
 })
