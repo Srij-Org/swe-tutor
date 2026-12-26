@@ -514,7 +514,7 @@ def plan_session(db: Session, graph: Graph, repo: Repo, minutes: int | None = No
     concepts it uses (up to CONCEPT_TOPICS in all): those are curriculum topics, taught as usual."""
     from swe_tutor.engine import scheduler, stats
     from swe_tutor.engine import session as sess
-    from swe_tutor.engine.frontier import compute_frontier, path_order, path_to
+    from swe_tutor.engine.frontier import beginner, compute_frontier, path_order, path_to
 
     edges = mastery.topic_edges(db)
     own = repo_topics(graph, repo)
@@ -546,7 +546,7 @@ def plan_session(db: Session, graph: Graph, repo: Repo, minutes: int | None = No
                   and edges.get(t, 0) < graph.topics[t].target_level]
         picks = [(t, frontier[t].level) for t in (on_way + others)[:CONCEPT_TOPICS]]
     for topic_id, level in picks:
-        block = sess.topic_block(db, topic_id, level, studied)
+        block = sess.topic_block(db, topic_id, level, studied, beginner=beginner(graph, edges, topic_id))
         # What it's for: a lesson on Python expressions in a News Analyser session says so.
         steps += [{**st, "towards": towards} for st in block] if towards else block
     steps = [{**st, "repo": repo.slug} for st in steps]

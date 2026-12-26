@@ -96,7 +96,7 @@ describe('Today', () => {
   it('says when new topics wait for open ones to go deeper', () => {
     render(<MemoryRouter><PaceLine pace={pace} resting={[]} wip={{ open: 9, limit: 8, paused: true }} /></MemoryRouter>)
     expect(screen.getByText(/New topics wait while 9 are open/)).toBeTruthy()
-    expect(screen.queryByText(/always start one/)).toBeNull()
+    expect(screen.queryByText(/always opens one/)).toBeNull()
   })
   it('says nothing about it below the limit', () => {
     render(<MemoryRouter><PaceLine pace={pace} resting={[]} wip={{ open: 3, limit: 8, paused: false }} /></MemoryRouter>)

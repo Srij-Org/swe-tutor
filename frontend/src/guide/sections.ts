@@ -57,7 +57,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'pretest',
     title: 'A question before the lesson',
     start: true,
-    how: 'A new topic often starts with a question you can’t answer yet. Have a go anyway: it isn’t marked against you. Then read the lesson with your guess in mind.',
+    how: 'Once you have a few topics at level 2, a new one often starts with a question you can’t answer yet. Have a go anyway: it isn’t marked against you. Then read the lesson with your guess in mind.',
     why: 'Trying to answer first, even wrongly, makes the lesson that follows stick better: you notice what you were missing, and the right answer has somewhere to land.',
     source: 'Pan & Sana (2021), Journal of Experimental Psychology: Applied',
   },

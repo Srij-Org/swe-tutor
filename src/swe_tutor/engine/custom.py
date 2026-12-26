@@ -24,7 +24,7 @@ from swe_tutor.curriculum.loader import is_drill_topic, is_repo_track
 from swe_tutor.db.models import StudySession
 from swe_tutor.db.settings_store import get_setting, set_setting
 from swe_tutor.engine import hard, mastery, pace, stats
-from swe_tutor.engine.frontier import missing_prereqs, path_order, path_to
+from swe_tutor.engine.frontier import beginner, missing_prereqs, path_order, path_to
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate
 
@@ -265,12 +265,13 @@ def refill(db: Session, graph: Graph, s: StudySession) -> None:
             c["checked"].append(topic_id)
             steps += _check_steps(graph, topic_id, c["need"][topic_id])
             continue
+        new_to = beginner(graph, edges, topic_id)
         if (topic_id, level) == pinned and f"{topic_id}:{level}" not in c["blocks"]:
             # The lesson that was built, even if you've had another on this level.
-            block = study.topic_block(db, topic_id, level, studied - {pinned})
+            block = study.topic_block(db, topic_id, level, studied - {pinned}, beginner=new_to)
             block = [{**st, "lesson_id": built["lesson_id"]} if st["type"] == "lesson" else st for st in block]
         else:
-            block = study.topic_block(db, topic_id, level, studied, reteach.get((topic_id, level)))
+            block = study.topic_block(db, topic_id, level, studied, reteach.get((topic_id, level)), new_to)
         if kinds := style_kinds(graph, topic_id, level, c["style"]):
             block = [{**st, "kinds": kinds} if st["type"] == "practice" else st for st in block]
         c["blocks"][f"{topic_id}:{level}"] = c["blocks"].get(f"{topic_id}:{level}", 0) + 1

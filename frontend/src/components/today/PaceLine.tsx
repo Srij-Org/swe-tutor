@@ -41,7 +41,7 @@ export function PaceLine({ pace, resting, wip, now = new Date() }: { pace: Pace;
         </p>
       ) : (
         !pace.new_recently && (
-          <p className="text-muted">No new topic in the last week. Sessions of 30 minutes or more always start one.</p>
+          <p className="text-muted">No new topic in the last week: shorter sessions take the ones you've started to level 2 first. A Full session always opens one.</p>
         )
       )}
       {resting.length > 0 && (

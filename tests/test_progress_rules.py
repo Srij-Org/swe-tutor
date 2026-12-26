@@ -110,7 +110,7 @@ def test_an_idea_is_asked_at_most_twice_in_a_session(db, graph, fake_llm):
 
 def test_every_session_starts_a_new_topic_early(graph):
     def f(tid, started):
-        return FrontierItem(tid, 2 if started else 1, graph.topics[tid].track_id, 1.0, started)
+        return FrontierItem(tid, 3 if started else 1, graph.topics[tid].track_id, 1.0, started)
 
     frontier = [
         f("py-running-code", True),

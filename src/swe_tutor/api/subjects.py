@@ -17,6 +17,8 @@ from swe_tutor.db.base import get_db
 from swe_tutor.db.models import ReviewUnit, Setting, Subject, Topic, Track
 from swe_tutor.db.settings_store import DEFAULTS, get_setting, set_setting
 from swe_tutor.engine import switch_on
+from swe_tutor.engine.frontier import is_unlocked, missing_prereqs
+from swe_tutor.engine.graph import curriculum_graph
 from swe_tutor.llm import subject_builder as builder
 
 router = APIRouter()
@@ -70,6 +72,16 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
     named = {s.id: (s.data or {}).get("accent") for s in rows}
     place = {s: i for i, s in enumerate(s.id for s in rows if named[s.id] not in ACCENTS)}
     tracks = {t.id: t for t in db.execute(select(Track.id, Track.name, Track.description)).all()}
+    # Only a subject's welcome says what opens a locked start, so only one waiting for it looks.
+    waiting = any(not (own.get(s) or {}).get("onboarded") for s in active)
+    graph = curriculum_graph(db) if waiting else None
+
+    def opens_after(track_id: str) -> list[str]:
+        first = graph.track_topics(track_id) if graph else []
+        if any(is_unlocked(graph, {}, t) for t in first):
+            return []
+        return [graph.topics[t].name for t, _ in missing_prereqs(graph, {}, first[0])] if first else []
+
     drafts_dir = builder.drafts_dir(get_settings().data_dir)
     drafts = []
     for folder in sorted(drafts_dir.glob("*/")) if drafts_dir.is_dir() else []:
@@ -97,7 +109,7 @@ def list_subjects(db: Session = Depends(get_db)) -> dict[str, Any]:
                 "features": list((s.data or {}).get("features") or []),
                 # Where a beginner starts: the Welcome page offers these.
                 "starts": [
-                    {"id": t, "name": tracks[t].name, "description": tracks[t].description}
+                    {"id": t, "name": tracks[t].name, "description": tracks[t].description, "opens_after": opens_after(t)}
                     for t in (s.data or {}).get("starts") or []
                     if t in tracks
                 ],

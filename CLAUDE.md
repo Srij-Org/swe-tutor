@@ -65,6 +65,8 @@ for the phone). Frontend uses pnpm.
 - No daily session is empty: `session.start_daily` falls back to `keep_going_steps`. Code that
   limits what comes next (caps, rests, the depth plan's open-topic limit) changes *what* is
   offered, never stops the learner studying more.
+- A beginner in a subject (`frontier.beginner`) gets its starting tracks first and no question before a lesson. conftest has
+  the stage off (`frontier.BEGINNER_TOPICS`); `tests/test_beginners.py` and the replay `tests/test_new_learner.py` turn it on.
 - "Right" is `mastery.CORRECT_SCORE` (0.8) and "partly right" is `mastery.PARTLY_SCORE` (0.6) everywhere;
   reference them rather than literals (`api.ts` mirrors both; `tests/test_frontend_mirrors.py` checks).
 - Questions and lessons are written ahead by worker threads (`engine/prepare.py`). Tests run without

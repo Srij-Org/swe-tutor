@@ -23,7 +23,7 @@ let settingsFail: boolean
 let kept: Record<string, unknown>
 let subjectSaves: Promise<void> // held to see what the page shows meanwhile
 
-const subject = (id: string, name: string, starts: { id: string; name: string }[]) => ({
+const subject = (id: string, name: string, starts: { id: string; name: string; opens_after?: string[] }[]) => ({
   id, name, description: `All about ${name.toLowerCase()}.`, style: 'theory', builtin: true, active: active.includes(id),
   topics: 40, due: 0, accent: id === 'swe' ? 'orange' : 'violet', onboarded: welcomed.includes(id),
   features: id === 'swe' ? ['projects'] : [], starts: starts.map((t) => ({ ...t, description: '' })),
@@ -61,7 +61,7 @@ beforeEach(() => {
         return json({
           subjects: [
             subject('swe', 'Software engineering', [{ id: 'maths', name: 'Maths for ML' }, { id: 'python', name: 'Python' }]),
-            subject('psychology', 'Psychology', [{ id: 'psy-methods', name: 'Research methods' }]),
+            subject('psychology', 'Psychology', [{ id: 'psy-methods', name: 'Research methods', opens_after: [] }, { id: 'psy-social', name: 'Social psychology', opens_after: ['Psychology as a science'] }]),
           ],
           drafts: [],
         })
@@ -172,6 +172,13 @@ describe('Welcome', () => {
     await expectAccessible()
   })
 
+  it('says what opens a starting track that is locked at first', async () => {
+    show()
+    await choose('Psychology')
+    expect(await screen.findByText("Opens once you've learned Psychology as a science: sessions teach that first.")).toBeTruthy()
+    expect(screen.getAllByText(/^Opens once/)).toHaveLength(1) // Research methods is open from the start
+  })
+
   it('asks about you before you start', async () => {
     show()
     await choose('Software engineering')
@@ -236,7 +243,9 @@ describe('Welcome', () => {
     expect(screen.getByRole('radiogroup', { name: 'How to start Research methods' }).querySelector('[aria-checked="true"]')!.textContent).toBe('Start from scratch')
     expect(screen.queryByText('Maths for ML')).toBeNull()
     fireEvent.click(screen.getByText('Start learning'))
-    await waitFor(() => expect(posts.map((p) => p.body)).toEqual([{ track_id: 'psy-methods', from_scratch: true }]))
+    await waitFor(() => expect(posts.map((p) => p.body)).toEqual([
+      { track_id: 'psy-methods', from_scratch: true }, { track_id: 'psy-social', from_scratch: true },
+    ]))
     await expectAccessible()
   })
 })

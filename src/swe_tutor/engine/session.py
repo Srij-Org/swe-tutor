@@ -65,7 +65,7 @@ from swe_tutor.engine import (
     stats,
 )
 from swe_tutor.engine import notes as learner_notes
-from swe_tutor.engine.frontier import FrontierItem, compute_frontier, on_the_way, pick_spaced
+from swe_tutor.engine.frontier import FrontierItem, beginner, compute_frontier, on_the_way, pick_spaced
 from swe_tutor.engine.graph import Graph, load_graph
 from swe_tutor.llm import generate, grade, open_book, prompts, tutor
 from swe_tutor.llm.client import llm
@@ -244,12 +244,14 @@ def _practice(base: dict[str, Any], n: int = 3) -> list[dict[str, Any]]:
 
 
 def topic_block(
-    db: Session, topic_id: str, level: int, studied: set[tuple[str, int]] | None = None, reteach: str | None = None
+    db: Session, topic_id: str, level: int, studied: set[tuple[str, int]] | None = None, reteach: str | None = None,
+    beginner: bool = False,
 ) -> list[dict[str, Any]]:
     """Lesson and practice for (topic, level). A lesson you've already studied isn't shown
     again: the block goes straight to questions, with the lesson a click away (has_lesson).
     reteach: the level is back from resting after a struggle (engine/pace.py), so it starts with
-    a new lesson, written after that time, that teaches it another way."""
+    a new lesson, written after that time, that teaches it another way.
+    beginner: you're new to its subject (frontier.beginner), so no question comes before the lesson."""
     base = {"topic_id": topic_id, "level": level}
     if reteach:
         return [{"type": "lesson", "style": "worked", "reteach": reteach, **base}, *_practice(base)]
@@ -264,8 +266,9 @@ def topic_block(
         ]
     # A question before a new topic's first lesson, even one you can't answer, makes the lesson's
     # answer to it stick (pretesting: g = 0.54 for the pretested ideas, St. Hilaire et al., 2024;
-    # Kornell et al., 2009). Its answer is held back and it's asked again after the lesson.
-    pretest = [{"type": "pretest", **base}] if level == 1 else []
+    # Kornell et al., 2009). Its answer is held back and it's asked again after the lesson. Not for a
+    # beginner in the subject: with nothing to guess from, a first session opens on a miss.
+    pretest = [{"type": "pretest", **base}] if level == 1 and not beginner else []
     return [*pretest, {"type": "lesson", "style": style, **base}, *_practice(base)]
 
 
@@ -777,11 +780,29 @@ def fit_to_minutes(steps: list[dict[str, Any]], minutes: int, teach: bool = Fals
     return [steps[i] for n, u in enumerate(units) if n in kept for i in u]
 
 
+SHORT_SESSION = 45  # minutes: up to this, a session holds one topic's block (fit_to_minutes)
+SHALLOW_MAX = 2  # started topics not yet at SHALLOW_LEVEL a short session leaves open before it starts another
+SHALLOW_LEVEL = 2
+
+
+def finish_first(frontier: list, minutes: int | None, wip: tuple[int, int] | None) -> list:
+    """The started topics a short session takes further instead of opening another, the least learned
+    first; none when it may open one. A short session holds one block, so without this it opens a topic
+    a day and takes none past level 1, and level 2 is what most topics need of the ones they build on.
+    A depth plan (`wip`) has its own limit. A level that's resting isn't on the frontier, so one you're
+    stuck on never holds back a new topic."""
+    if minutes is None or minutes > SHORT_SESSION or wip is not None:
+        return []
+    shallow = sorted((f for f in frontier if f.in_progress and f.level <= SHALLOW_LEVEL), key=lambda f: f.level)
+    return shallow if len(shallow) >= SHALLOW_MAX else []
+
+
 def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None,
                 wip: tuple[int, int] | None = None, open_one: bool = False) -> list:
-    """The topics a session teaches: at least one you haven't started (two in a 45-minute or
-    full session), first so they come early, then started ones to take further. Without a
-    reserved place, topics you've started fill every slot and the frontier stops moving.
+    """The topics a session teaches: at least one you haven't started (two in a full session), first
+    so they come early, then started ones to take further. Without a reserved place, topics you've
+    started fill every slot and the frontier stops moving. A short session with two started topics
+    still shallow takes those further instead (finish_first).
 
     `wip`: (topics open, the depth plan's limit). At the limit new topics wait, ones toward a goal
     too (applications alone can set dozens of goals), and the started ones are finished instead:
@@ -796,6 +817,8 @@ def pick_topics(graph: Graph, frontier: list, n: int, minutes: int | None = None
         picks = new if open_one and n > 1 else []
         picks = picks + pick_spaced(graph, started, n - len(picks))
         return picks or (new if n else [])
+    if shallow := finish_first(frontier, minutes, wip):
+        return pick_spaced(graph, shallow, n)
     want_new = min(n, 2 if minutes is None or minutes >= 45 else 1)
     picks = pick_spaced(graph, fresh, want_new)
     picks += pick_spaced(graph, started, n - len(picks))
@@ -1060,7 +1083,8 @@ def plan_daily(
     frontier = one_hard_level(frontier, flagged)
     picks = pick_topics(graph, frontier, new_topics, minutes, wip, open_one=new_topic_due(db, graph, starts))
     # The started topic nearest its target comes first; the rest keep their order.
-    picks.sort(key=lambda f: (not f.in_progress, levels_left(graph, f) if f.in_progress else 0))
+    if not finish_first(frontier, minutes, wip):  # (those come least learned first)
+        picks.sort(key=lambda f: (not f.in_progress, levels_left(graph, f) if f.in_progress else 0))
     # A catch-up left over from a diagnostic or an unfinished session comes first: it unblocks a question.
     from swe_tutor.engine import catchup
 
@@ -1088,7 +1112,8 @@ def plan_daily(
             steps += chunks[i - 1]
         if i < len(picks):
             pick = picks[i]
-            block = topic_block(db, pick.topic_id, pick.level, studied, reteach.get((pick.topic_id, pick.level)))
+            block = topic_block(db, pick.topic_id, pick.level, studied, reteach.get((pick.topic_id, pick.level)),
+                                beginner(graph, edges, pick.topic_id))
             if not pick.in_progress:
                 pulled = prerequisite_reviews(db, graph, pick.topic_id, now, planned, units)
                 planned |= {(st["topic_id"], st["level"]) for st in pulled}
@@ -1307,7 +1332,7 @@ def start_focus(db: Session, topic_id: str) -> StudySession:
         kind="focus",
         subject_id=subjects.of_topic(db, topic_id),
         state={
-            "queue": topic_block(db, topic_id, level),
+            "queue": topic_block(db, topic_id, level, beginner=beginner(load_graph(db), edges, topic_id)),
             "current": None,
             "history": [],
             "requeued": [],
@@ -1363,7 +1388,8 @@ def plan_lab(db: Session, graph: Graph, lab: str, minutes: int | None = None) ->
     after = next((t for t in topics if t.id in open_now and edges.get(t.id, 0) < min(t.target_level, LAB_LEVEL_CAP)),
                  None)
     if after is not None:
-        steps += topic_block(db, after.id, open_now[after.id].level, stats.studied_lessons(db))
+        steps += topic_block(db, after.id, open_now[after.id].level, stats.studied_lessons(db),
+                             beginner=beginner(graph, edges, after.id))
     return fit_to_minutes(steps, minutes) if minutes else steps
 
 
@@ -1430,8 +1456,9 @@ def _after_testout(db: Session, s: StudySession, graph: Graph, step: dict, attem
     state = _state(s)
     queue = [st for st in state.get("queue", []) if not (st["type"] == "testout" and st["topic_id"] == topic_id)]
     if attempt.score < mastery.CORRECT_SCORE:
-        edge = mastery.topic_edges(db).get(topic_id, 0)
-        state["queue"] = queue + topic_block(db, topic_id, min(5, edge + 1))
+        edges = mastery.topic_edges(db)
+        state["queue"] = queue + topic_block(db, topic_id, min(5, edges.get(topic_id, 0) + 1),
+                                             beginner=beginner(graph, edges, topic_id))
         _save(s, state)
         return {"passed": False, "level": level}
     answered = db.scalars(
@@ -2239,7 +2266,8 @@ def outlook(db: Session, graph: Graph, s: StudySession, edges: dict[str, int] | 
                                "questions": TESTOUT_QUESTIONS, "lesson": False,
                                "minutes": TESTOUT_QUESTIONS * STEP_MINUTES["practice"]})
             # The question before a new topic's first lesson, then practice (custom.level_minutes).
-            blocks.append({**base, "kind": "new", "questions": len(_practice(base)) + (g["level"] == 1), "lesson": True,
+            before = g["level"] == 1 and not beginner(graph, edges, g["topic_id"])
+            blocks.append({**base, "kind": "new", "questions": len(_practice(base)) + before, "lesson": True,
                            "minutes": custom.level_minutes(g["level"])})
     for b in blocks:
         b["minutes"] = round(b["minutes"])

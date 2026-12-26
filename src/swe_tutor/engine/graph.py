@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.session import make_transient_to_detached
 
 from swe_tutor.curriculum.subjects import SWE_ID
-from swe_tutor.db.models import Prerequisite, Setting, Topic, Track
+from swe_tutor.db.models import Prerequisite, Setting, Subject, Topic, Track
 from swe_tutor.db.settings_store import DEFAULTS
 
 
@@ -46,6 +46,9 @@ class Graph:
     # The subject this graph is scoped to (scope.py: the subject a request is in): every other
     # subject's tracks are idle. None: every subject you're studying.
     subject: str | None = None
+    # Each subject's starting tracks (subject.yaml `starts`), which a beginner in it is taught first
+    # (engine/frontier.py).
+    starts: set[str] = field(default_factory=set)
 
     def studying(self) -> str | None:
         """The one subject this graph is about: its scope, or the only subject you're studying.
@@ -90,7 +93,7 @@ class Graph:
                      prereqs={k: keep(v) for k, v in self.prereqs.items() if k in topics},
                      dependents={k: keep(v) for k, v in self.dependents.items() if k in topics},
                      shelved=self.shelved, parked=self.parked, park_log=self.park_log, idle=self.idle,
-                     subject_weights=self.subject_weights, subject=self.subject)
+                     subject_weights=self.subject_weights, subject=self.subject, starts=self.starts)
 
     def ancestors(self, topic_id: str) -> set[str]:
         """All transitive prerequisites (excluding the topic itself)."""
@@ -121,12 +124,23 @@ class Graph:
         )
 
 
+def curriculum_graph(db: Session) -> Graph:
+    """Every topic and what it builds on, with none of your choices (what's idle, shelved or parked)."""
+    topics, tracks, prerequisites, starts = _curriculum(db)
+    graph = Graph(topics=topics, tracks=tracks, starts=set(starts))
+    for p in prerequisites:
+        edge = Edge(p["prereq_id"], p["topic_id"], p["required_level"], p["weight"])
+        graph.prereqs.setdefault(edge.topic_id, []).append(edge)
+        graph.dependents.setdefault(edge.prereq_id, []).append(edge)
+    return graph
+
+
 def load_graph(db: Session, subject: str | None = None) -> Graph:
     """The knowledge graph, scoped to `subject` (default: the subject the request is in, scope.py)
     when that's one you're studying: the other subjects' tracks are idle, as if switched off."""
     from swe_tutor import scope
 
-    topics, tracks, prerequisites = _curriculum(db)
+    graph = curriculum_graph(db)
     keys = ("shelved_tracks", "parked_topics", "park_log", "active_subjects", "subject_weights")
     chosen = {s.key: s.value for s in db.scalars(select(Setting).where(Setting.key.in_(keys)))}
     studying = set(chosen.get("active_subjects", DEFAULTS["active_subjects"]) or [])
@@ -136,14 +150,12 @@ def load_graph(db: Session, subject: str | None = None) -> Graph:
         studying = {subject}
     else:
         subject = None
-    graph = Graph(topics=topics, tracks=tracks, shelved=set(chosen.get("shelved_tracks") or []),
-                  parked=set(chosen.get("parked_topics") or []), park_log=dict(chosen.get("park_log") or {}),
-                  idle={t.id for t in tracks.values() if (t.subject_id or SWE_ID) not in studying},
-                  subject_weights=dict(chosen.get("subject_weights") or {}), subject=subject)
-    for p in prerequisites:
-        edge = Edge(p["prereq_id"], p["topic_id"], p["required_level"], p["weight"])
-        graph.prereqs.setdefault(edge.topic_id, []).append(edge)
-        graph.dependents.setdefault(edge.prereq_id, []).append(edge)
+    graph.shelved = set(chosen.get("shelved_tracks") or [])
+    graph.parked = set(chosen.get("parked_topics") or [])
+    graph.park_log = dict(chosen.get("park_log") or {})
+    graph.idle = {t.id for t in graph.tracks.values() if (t.subject_id or SWE_ID) not in studying}
+    graph.subject_weights = dict(chosen.get("subject_weights") or {})
+    graph.subject = subject
     return graph
 
 
@@ -156,7 +168,7 @@ def load_graph(db: Session, subject: str | None = None) -> Graph:
 # objects) and put into each session as objects without a query. Any flush that touches them
 # forgets them; so does CURRICULUM_FRESH_S passing (for a change made by another machine).
 CURRICULUM_FRESH_S = 600
-_KEPT = (Topic, Track, Prerequisite)
+_KEPT = (Topic, Track, Prerequisite, Subject)
 _lock = threading.Lock()
 _kept: dict[str, Any] = {}
 _generation = 0
@@ -184,9 +196,9 @@ def _rebuilt(db: Session, model: type, rows: list[dict[str, Any]]) -> list[Any]:
     return out
 
 
-def _curriculum(db: Session) -> tuple[dict[str, Topic], dict[str, Track], list[dict[str, Any]]]:
-    """The topics and tracks (as this session's objects) and the prerequisites (as values: the
-    graph keeps only its edges)."""
+def _curriculum(db: Session) -> tuple[dict[str, Topic], dict[str, Track], list[dict[str, Any]], list[str]]:
+    """The topics and tracks (as this session's objects), the prerequisites (as values: the
+    graph keeps only its edges) and every subject's starting tracks."""
     # A session with changes of its own (saved or not) reads the database: the kept rows are the
     # committed ones, and would overwrite them.
     own = db.info.get("curriculum_changed") or _touches_curriculum(db)
@@ -197,19 +209,20 @@ def _curriculum(db: Session) -> tuple[dict[str, Topic], dict[str, Track], list[d
     if kept is not None:
         topics = {t.id: t for t in _rebuilt(db, Topic, kept["topics"])}
         tracks = {t.id: t for t in _rebuilt(db, Track, kept["tracks"])}
-        return topics, tracks, kept["prerequisites"]
+        return topics, tracks, kept["prerequisites"], kept["starts"]
     topics = {t.id: t for t in db.scalars(select(Topic))}
     tracks = {t.id: t for t in db.scalars(select(Track))}
     prerequisites = [dict(r._mapping) for r in db.execute(select(
         Prerequisite.prereq_id, Prerequisite.topic_id, Prerequisite.required_level, Prerequisite.weight))]
+    starts = [t for tracks_ in db.scalars(select(Subject.data["starts"])) for t in tracks_ or []]
     if not db.info.get("curriculum_changed"):  # never keep what this session hasn't committed
         rows = {"at": time.monotonic(), "topics": [_columns(t) for t in topics.values()],
                 "tracks": [_columns(t) for t in tracks.values()],
-                "prerequisites": prerequisites}
+                "prerequisites": prerequisites, "starts": starts}
         with _lock:
             if generation == _generation:  # nothing changed while these were read
                 _kept.update(rows)
-    return topics, tracks, prerequisites
+    return topics, tracks, prerequisites, starts
 
 
 def _touches_curriculum(session: Session) -> bool:

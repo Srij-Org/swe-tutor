@@ -61,6 +61,11 @@ in `api.ts`.
    the learner's **depth plan** (`curriculum/depth.py`, setting `depth_plan`, Plan → Depth and
    open topics) rewrites on every curriculum sync: a T-shape, with deep tracks lifted to L4/L5 and
    weighted up, every other topic capped at L3 but never below what a topic built on it needs.
+   A **beginner** in a subject (`frontier.beginner`: fewer than `BEGINNER_TOPICS` of its topics at L2, worked out from the
+   levels, so a diagnostic can end it at once) gets its starting tracks first (`subject.yaml` `starts`, kept on
+   `Graph.starts`, and whatever opens one that's locked), after goals. It's an order, not a boost, since a starting track can
+   weigh little. Welcome says what opens a locked one (`opens_after`). "Start from scratch" asks nothing, so it leaves the
+   track's diagnostic on offer (`/today` `diagnosed_tracks`).
 4. **Diagnostic** (`engine/diagnostic.py`): asks about the topic that best splits the uncertain
    part of the graph, so a right answer settles all its ancestors and a wrong one its descendants.
    A right multiple-choice answer, which a guess gets one time in four, settles only its own
@@ -85,7 +90,7 @@ in `api.ts`.
      for them; `llm/code_notes.py` writes any it left out before the lesson is saved, and for
      lessons from before them a `code_notes` preparation job adds them when the lesson is next
      coming up or reread (purpose `code_notes`, skipped once the budget is spent).
-   - **A pretest** opens a new topic's Level 1 block: one question with its answer held back,
+   - **A pretest** opens a new topic's Level 1 block, except for a beginner in the subject (above), who has nothing to guess from: one question with its answer held back,
      asked again after the lesson (pretesting). It's no evidence either way. If a lesson part's
      check on the same idea (concept names that nearly match, `notes.same_idea`) is answered right
      first, the re-ask is dropped: seconds after a right answer it adds nothing.
@@ -188,8 +193,10 @@ in `api.ts`.
      same and saves nothing.
      No topic and level is asked more
      than twice in a session as a review or re-test (`session.MAX_ASKS`).
-   - **New topics every session** (`session.pick_topics`): at least one topic you haven't
-     started (two in 45-minute and full sessions), placed early. Started topics deep enough for
+   - **New topics** (`session.pick_topics`): at least one topic you haven't
+     started (two in a full session), placed early. A session of up to `SHORT_SESSION` minutes holds one topic's block, so
+     without a depth plan it opens another only while fewer than `SHALLOW_MAX` started topics are below L2
+     (`session.finish_first`); otherwise it takes those further, the least learned first. Resting levels don't count. Started topics deep enough for
      everything that needs them lose their priority boost (`frontier.compute_frontier`). With a
      depth plan, new topics wait while its `wip_limit` topics are open (started, below target),
      ones toward a goal too (the `goals` setting, set from a topic's page, listed with the

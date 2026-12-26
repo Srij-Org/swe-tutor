@@ -100,14 +100,14 @@ differently:
    15 minutes (a *minimum day*: your reviews, and one coding question in software engineering, with no new lesson). Today says
    about how long your choice takes: a lesson and its practice are finished once started, so it can be longer than the
    length's name. A weekly target in Plan keeps it steady rather than daily.
-2. The session mixes reviews, one or two new topics, and (in software engineering) a short coding block. Every other day or
+2. The session mixes reviews, one or two topics, and (in software engineering) a short coding block. Every other day or
    so, a 45-minute or full session also has a **LeetCode problem** on a pattern you're learning (or
    one due to re-solve): open it on LeetCode, solve it, paste your solution back for a review, or
    press **Not today**. Problems open as you learn their pattern: Easy ones once you can recall it,
    Medium once you can explain it, Hard once you can apply it. Every review is kept: on Practice →
    LeetCode, **Past reviews** beside a solved problem shows each solution you pasted and its review.
 3. A new topic starts with a question before the lesson (it's fine to get it wrong: trying first
-   helps the lesson land). The lesson comes in 2 to 4 short parts, each with a check question.
+   helps the lesson land), once three of the subject's topics are at level 2: until then lessons come first. The lesson comes in 2 to 4 short parts, each with a check question.
    Under every piece of code in a lesson, **What this code does** opens a line-by-line
    explanation of it. Lessons written before this get theirs the first time you open them again
    (the explanation shows up from the next time).
@@ -139,6 +139,13 @@ differently:
    whatever is most useful next, and says about how long it takes. There's always something: if nothing new is ready, a topic goes a level
    deeper, or reviews come early. After a codebase session it's **Keep going on <the codebase>**: its next
    batch, without going back to its page (Something else gives you the daily plan instead).
+
+**Your first weeks in a subject.** Its starting tracks (the ones Welcome lists) come first until three of its topics are at
+level 2, or a diagnostic finds you already have them. Goals you set still come before those.
+
+**Going deeper before wider.** In sessions of 45 minutes or less, once two topics you've started are still below level 2 they're
+taken further before another opens. Level 2 is what most topics need of the ones they build on, so this opens more of the
+map. A Full session always opens something new, and a depth plan (next) has its own limit instead.
 
 **Depth plan** (Plan → Depth and open topics): pick the areas you want to know deeply. They're taken to level 4 or 5;
 everything else stops at level 3 (apply). To stop your learning spreading thin, new topics wait
@@ -270,7 +277,7 @@ Press I don’t know (or 0) when you have no idea. If you have a vague one, try 
 
 ### A question before the lesson
 
-A new topic often starts with a question you can’t answer yet. Have a go anyway: it isn’t marked against you. Then read the lesson with your guess in mind.
+Once you have a few topics at level 2, a new one often starts with a question you can’t answer yet. Have a go anyway: it isn’t marked against you. Then read the lesson with your guess in mind.
 
 *Why it works:* Trying to answer first, even wrongly, makes the lesson that follows stick better: you notice what you were missing, and the right answer has somewhere to land. (Pan & Sana (2021), Journal of Experimental Psychology: Applied)
 

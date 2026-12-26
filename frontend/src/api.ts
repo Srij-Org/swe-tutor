@@ -1335,7 +1335,8 @@ export type StatusData = {
 }
 
 /** A track a beginner can start a subject with (Welcome). */
-export type SubjectStart = { id: string; name: string; description: string }
+/** `opens_after`: for a start that's locked at first, the topics that open it (only sent until the subject's welcome is done). */
+export type SubjectStart = { id: string; name: string; description: string; opens_after?: string[] }
 
 /** A subject you have (GET /subjects): what it is, whether you study it, its share of your time. */
 /** The accent colours a subject can have (curriculum/subjects.py ACCENTS; index.css has their values). */
